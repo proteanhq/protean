@@ -1,5 +1,3 @@
-"""Diagnostics: TestCommandNotImperative."""
-
 import pytest
 
 from protean import Domain
@@ -10,8 +8,8 @@ from tests.ir.diagnostics._helpers import (
     _assert_naming_diagnostic_shape,
 )
 
-# Written out by hand, not read from ``IMPERATIVE_VERBS``, so that dropping or
-# misspelling a verb in the set fails a test.
+# The test lists the verbs by hand. When someone drops or misspells a verb in
+# ``IMPERATIVE_VERBS``, a test fails.
 EXPECTED_IMPERATIVE_VERBS = [
     "accept",
     "activate",
@@ -95,8 +93,6 @@ EXPECTED_IMPERATIVE_VERBS = [
 
 
 class TestCommandNotImperative:
-    """Verify COMMAND_NOT_IMPERATIVE naming diagnostics."""
-
     def test_non_imperative_commands_flagged(self):
         domain = Domain(name="CommandNaming", root_path=".")
 
@@ -133,20 +129,12 @@ class TestCommandNotImperative:
         ids=["add-letters-in-a-noun", "close-and-open-letters-in-a-noun"],
     )
     def test_verb_prefix_requires_camelcase_boundary(self, names, expected_flagged):
-        """A name that starts with a verb's letters but has no CamelCase
-        boundary after them is still flagged. `AddressChange` lowercases to
-        `addresschange`, which starts with `add`, yet `Address` is not `Add`
-        followed by a capitalized word. `AddItem` has the boundary and passes.
-        `Closeness` and `Openness` start with `close` and `open` and are
-        flagged."""
+        """`AddressChange` starts with the letters of `add`, and no capital follows them."""
         assert _flagged_commands(None, *names) == expected_flagged
 
     @pytest.mark.parametrize("verb", EXPECTED_IMPERATIVE_VERBS)
     def test_every_listed_verb_is_accepted(self, verb):
-        """A command named `<Verb>Ticket` passes for every verb in the list,
-        such as `CloseTicket`, `RestockTicket` or `MakeTicket`. The check
-        lowercases the name before it compares, so the capital first letter
-        does not get the command flagged."""
+        """The rule lowercases a name before it compares, so `CloseTicket` passes."""
         domain = Domain(name="CommandNamingCommonVerbs", root_path=".")
 
         command_name = f"{verb.capitalize()}Ticket"
@@ -172,8 +160,7 @@ class TestCommandNotImperative:
 
 
 def _flagged_commands(command_verbs=None, *names):
-    """Build a one-aggregate domain with the named commands and return the
-    names reported as ``COMMAND_NOT_IMPERATIVE``."""
+    """Return the short names the rule flags among commands in a one-aggregate domain."""
     domain = Domain(name="CommandNamingProjectVerbs", root_path=".")
     if command_verbs is not None:
         domain.config["lint"]["command_verbs"] = command_verbs
@@ -202,8 +189,6 @@ def _flagged_commands(command_verbs=None, *names):
 
 
 class TestProjectCommandVerbs:
-    """``[lint].command_verbs`` adds a project's own verbs to the built-in list."""
-
     @pytest.mark.parametrize(
         "command_verbs", [None, []], ids=["setting-absent", "empty-list"]
     )
@@ -226,5 +211,4 @@ class TestProjectCommandVerbs:
         assert _flagged_commands(["void"], "VoidInvoice", "Voidance") == {"Voidance"}
 
     def test_built_in_verbs_still_pass(self):
-        """A project verb is accepted alongside the built-in list."""
         assert _flagged_commands(["adjust"], "PlaceOrder", "AdjustStock") == set()

@@ -1,5 +1,3 @@
-"""Diagnostics: TestContracts."""
-
 import pytest
 
 from protean import Domain
@@ -16,15 +14,11 @@ def _empty_domain() -> Domain:
 
 
 class TestContracts:
-    """Verify contracts section."""
-
     @pytest.mark.parametrize(
         "build_domain",
         [build_diagnostics_test_domain, _empty_domain],
         ids=["events-none-published", "empty-domain"],
     )
     def test_contracts_events_empty_when_none_published(self, build_domain):
-        """A domain with no ``published=True`` event, including an empty
-        domain, has an empty list under ``contracts.events``."""
         ir = IRBuilder(build_domain()).build()
         assert ir["contracts"]["events"] == []

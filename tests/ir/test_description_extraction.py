@@ -1,5 +1,3 @@
-"""Tests for description (docstring) extraction across all domain element types."""
-
 import pytest
 
 from protean.ir.builder import IRBuilder
@@ -9,14 +7,12 @@ from .elements import build_description_test_domain
 
 @pytest.fixture
 def desc_ir():
-    """Return the full IR for the description test domain."""
     domain = build_description_test_domain()
     return IRBuilder(domain).build()
 
 
 @pytest.fixture
 def order_cluster(desc_ir):
-    """Return the Order aggregate's cluster."""
     for cluster in desc_ir["clusters"].values():
         if cluster["aggregate"]["name"] == "Order":
             return cluster
@@ -25,8 +21,6 @@ def order_cluster(desc_ir):
 
 @pytest.mark.no_test_domain
 class TestClusterElementDescriptions:
-    """Verify description is captured for elements within aggregate clusters."""
-
     def test_aggregate_description(self, order_cluster):
         assert (
             order_cluster["aggregate"]["description"]
@@ -46,7 +40,6 @@ class TestClusterElementDescriptions:
         assert cmd["description"] == "Request to place a new order."
 
     def test_event_description(self, order_cluster):
-        # Find the user-defined event (not fact events)
         for evt in order_cluster["events"].values():
             if evt["name"] == "OrderPlaced":
                 assert (
@@ -75,8 +68,6 @@ class TestClusterElementDescriptions:
 
 @pytest.mark.no_test_domain
 class TestFlowElementDescriptions:
-    """Verify description is captured for flow elements (domain services, subscribers)."""
-
     def test_domain_service_description(self, desc_ir):
         ds = next(iter(desc_ir["flows"]["domain_services"].values()))
         assert ds["description"] == "Validates orders across business rules."
@@ -88,8 +79,6 @@ class TestFlowElementDescriptions:
 
 @pytest.mark.no_test_domain
 class TestProjectionElementDescriptions:
-    """Verify description is captured for projection-related elements."""
-
     def test_projection_description(self, desc_ir):
         proj_group = next(iter(desc_ir["projections"].values()))
         assert (
@@ -114,16 +103,13 @@ class TestProjectionElementDescriptions:
 
 @pytest.mark.no_test_domain
 class TestDescriptionOmittedWhenEmpty:
-    """Verify description is omitted (sparse) when element has no docstring."""
-
     def test_no_description_when_no_docstring(self):
-        """Elements without docstrings should not have a description key."""
         from .elements import build_command_event_test_domain
 
         domain = build_command_event_test_domain()
         ir = IRBuilder(domain).build()
 
-        # PlaceOrder in this domain has no docstring
+        # PlaceOrder has no docstring in this domain.
         for cluster in ir["clusters"].values():
             for cmd in cluster["commands"].values():
                 if cmd["name"] == "PlaceOrder":

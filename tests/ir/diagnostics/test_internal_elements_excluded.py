@@ -1,5 +1,3 @@
-"""Diagnostics: TestInternalElementsExcluded."""
-
 from protean import Domain
 from protean.core.aggregate import BaseAggregate
 from protean.fields.simple import String
@@ -7,12 +5,7 @@ from protean.ir.builder import IRBuilder
 
 
 class TestInternalElementsExcluded:
-    """Internal framework elements (like Outbox) must not appear in the IR."""
-
     def test_internal_aggregate_excluded_from_elements_index_and_clusters(self):
-        """An aggregate registered with internal=True appears neither in the
-        elements index nor in the clusters section."""
-
         domain = Domain(name="InternalTest", root_path=".")
 
         @domain.aggregate

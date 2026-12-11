@@ -1,15 +1,14 @@
-"""Fixture module whose source uses deprecated import surfaces.
+"""Domain module whose source uses deprecated names, for the DEPRECATED_IMPORT scan.
 
-Exercises the DEPRECATED_IMPORT on-disk scan: the rule resolves a registered
-element's ``module`` to this file, AST-parses it, and matches the deprecated
-``Method`` / ``Nested`` serializer-field call sites and the deprecated
-``protean.utils`` plumbing access below.
+The rule finds a registered element's source file from its ``module`` and
+parses it. It matches the ``Method`` and ``Nested`` serializer-field calls and
+the ``protean.utils`` access below.
 
-The deprecated call sites live inside a class body / function that is **never
-executed at import**, so importing this fixture does not itself fire the runtime
-``DeprecationWarning`` — only the static scan sees them. ``import protean.utils``
-binds the module without triggering its ``__getattr__``; the deprecated name is
-reached only through the attribute access inside ``_uses_deprecated_util``.
+The uses are inside a method and a function that nothing calls. Importing this
+module therefore raises no ``DeprecationWarning`` at run time. Only the static scan sees them.
+``import protean.utils`` binds the module without calling its ``__getattr__``.
+Only the attribute access inside ``_uses_deprecated_util`` reaches the
+deprecated name.
 """
 
 import protean.utils
@@ -18,15 +17,12 @@ from protean.fields import Method, Nested, String
 
 
 class DeprecatedUsageOrder(BaseAggregate):
-    """A plain registered aggregate so this module is scanned by the rule."""
+    """Registered aggregate that makes the rule scan this module."""
 
     name = String(max_length=50)
 
 
 class _LegacySerializer:
-    """Never instantiated; present only so the AST scan sees deprecated
-    serializer-field call sites without the module firing runtime warnings."""
-
     def fields(self) -> dict[str, object]:
         return {
             "full_name": Method("full_name"),
@@ -35,5 +31,4 @@ class _LegacySerializer:
 
 
 def _uses_deprecated_util() -> object:
-    """Never called; a static ``protean.utils`` plumbing access for the scan."""
     return protean.utils.generate_identity()

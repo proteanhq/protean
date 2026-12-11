@@ -1,5 +1,3 @@
-"""Tests for the FastAPI health check router factory."""
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -27,11 +25,6 @@ def client(app):
     return TestClient(app)
 
 
-# ---------------------------------------------------------------------------
-# Liveness
-# ---------------------------------------------------------------------------
-
-
 class TestLiveness:
     @pytest.mark.no_test_domain
     def test_healthz_returns_200(self, client):
@@ -47,11 +40,6 @@ class TestLiveness:
         assert response.status_code == 200
         body = response.json()
         assert body["status"] == "ok"
-
-
-# ---------------------------------------------------------------------------
-# Readiness
-# ---------------------------------------------------------------------------
 
 
 class TestReadiness:
@@ -70,7 +58,7 @@ class TestReadiness:
     def test_readyz_checks_providers(self, client):
         response = client.get("/readyz")
         body = response.json()
-        # Memory provider is always alive
+        # The memory provider always answers a ping.
         for status in body["checks"]["providers"].values():
             assert status == "ok"
 
@@ -79,11 +67,6 @@ class TestReadiness:
         response = client.get("/readyz")
         body = response.json()
         assert body["checks"]["event_store"] == "ok"
-
-
-# ---------------------------------------------------------------------------
-# Router options
-# ---------------------------------------------------------------------------
 
 
 class TestRouterOptions:
@@ -100,11 +83,6 @@ class TestRouterOptions:
     def test_custom_tags(self, domain):
         router = create_health_router(domain, tags=["monitoring"])
         assert "monitoring" in router.tags
-
-
-# ---------------------------------------------------------------------------
-# Degraded state
-# ---------------------------------------------------------------------------
 
 
 class TestDegradedState:
@@ -155,7 +133,6 @@ class TestDegradedState:
 
     @pytest.mark.no_test_domain
     def test_readyz_returns_503_when_provider_raises(self, domain):
-        """Provider raising an exception (not just returning False) is handled."""
         app = FastAPI()
         app.include_router(create_health_router(domain))
         client = TestClient(app)
@@ -172,7 +149,6 @@ class TestDegradedState:
 
     @pytest.mark.no_test_domain
     def test_readyz_returns_503_when_broker_raises(self, domain):
-        """Broker raising an exception is handled."""
         app = FastAPI()
         app.include_router(create_health_router(domain))
         client = TestClient(app)
@@ -189,7 +165,6 @@ class TestDegradedState:
 
     @pytest.mark.no_test_domain
     def test_readyz_returns_503_when_cache_raises(self, domain):
-        """Cache raising an exception is handled."""
         app = FastAPI()
         app.include_router(create_health_router(domain))
         client = TestClient(app)

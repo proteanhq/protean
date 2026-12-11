@@ -1,5 +1,3 @@
-"""Tests for the JSON Schema generator (``protean.ir.generators.schema``)."""
-
 from __future__ import annotations
 
 import json
@@ -29,24 +27,18 @@ from .elements import (
     build_via_and_min_length_domain,
 )
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _elements_fqn(name: str) -> str:
-    """Return the FQN of an element class defined in ``tests.ir.elements``."""
     return f"{elements.__name__}.{name}"
 
 
 def _ir_for(builder_fn):
-    """Build the IR dict from a domain builder function."""
     domain = builder_fn()
     return IRBuilder(domain).build()
 
 
 def _find_element(ir: dict, name: str) -> dict:
-    """Find a data-carrying element by short name in the IR clusters."""
+    """Return the data-carrying element with this short name from the IR clusters."""
     for cluster in ir.get("clusters", {}).values():
         agg = cluster.get("aggregate", {})
         if agg.get("name") == name:
@@ -61,15 +53,8 @@ def _find_element(ir: dict, name: str) -> dict:
     raise KeyError(f"Element {name!r} not found in IR")
 
 
-# ---------------------------------------------------------------------------
-# Basic schema structure
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestSchemaEnvelope:
-    """Verify the top-level JSON Schema envelope."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         ir = _ir_for(build_cluster_test_domain)
@@ -100,21 +85,13 @@ class TestSchemaEnvelope:
         assert keys == sorted(keys)
 
     def test_is_valid_json(self):
-        """Schema must be JSON-serializable and deterministic."""
         json_str = json.dumps(self.schema, sort_keys=True)
         roundtrip = json.loads(json_str)
         assert roundtrip == self.schema
 
 
-# ---------------------------------------------------------------------------
-# Standard field type mappings
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestStandardFieldMappings:
-    """Verify each IR type maps to the correct JSON Schema type."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         ir = _ir_for(build_field_test_domain)
@@ -137,7 +114,7 @@ class TestStandardFieldMappings:
 
     def test_text_field(self):
         p = self.props["description"]
-        # Text is optional → anyOf
+        # Text is optional, so its schema is an anyOf.
         assert "anyOf" in p
         inner = p["anyOf"][0]
         assert inner["type"] == "string"
@@ -158,7 +135,7 @@ class TestStandardFieldMappings:
 
     def test_boolean_field(self):
         p = self.props["is_active"]
-        # Boolean with default → optional
+        # A Boolean with a default is optional.
         assert "anyOf" in p
         inner = p["anyOf"][0]
         assert inner["type"] == "boolean"
@@ -186,15 +163,8 @@ class TestStandardFieldMappings:
         assert p["type"] == "string"
 
 
-# ---------------------------------------------------------------------------
-# Container fields
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestContainerFields:
-    """Verify List and Dict field schema generation."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         ir = _ir_for(build_field_test_domain)
@@ -216,15 +186,8 @@ class TestContainerFields:
         assert inner["type"] == "object"
 
 
-# ---------------------------------------------------------------------------
-# Value object and entity references ($defs and $ref)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestRefAndDefs:
-    """Verify ``$ref`` and ``$defs`` for value objects and entities."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         ir = _ir_for(build_cluster_test_domain)
@@ -241,7 +204,7 @@ class TestRefAndDefs:
 
     def test_value_object_ref(self):
         p = self.schema["properties"]["shipping_address"]
-        # Optional VO field is wrapped in anyOf with null
+        # An optional value object field is an anyOf with null.
         assert "anyOf" in p
         ref_schema = p["anyOf"][0]
         assert ref_schema["$ref"] == f"#/$defs/{_elements_fqn('ShippingAddress')}"
@@ -249,7 +212,7 @@ class TestRefAndDefs:
 
     def test_has_many_ref(self):
         p = self.schema["properties"]["items"]
-        # has_many is optional, so wrapped in anyOf
+        # has_many is optional, so its schema is an anyOf.
         assert "anyOf" in p
         array_schema = p["anyOf"][0]
         assert array_schema["type"] == "array"
@@ -276,15 +239,8 @@ class TestRefAndDefs:
         assert list(defs.keys()) == sorted(defs.keys())
 
 
-# ---------------------------------------------------------------------------
-# Has-one reference
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestHasOneRef:
-    """Verify ``has_one`` generates a ``$ref``."""
-
     def test_has_one_produces_ref(self):
         ir = _ir_for(build_extended_field_test_domain)
         flat = {}
@@ -298,22 +254,15 @@ class TestHasOneRef:
         element = _find_element(ir, "Catalog")
         schema = generate_element_schema(element, all_elements=flat)
 
-        # HasOne is optional, so wrapped in anyOf with null
+        # HasOne is optional, so its schema is an anyOf with null.
         p = schema["properties"]["featured"]
         assert "anyOf" in p
         assert p["anyOf"][0]["$ref"] == f"#/$defs/{_elements_fqn('FeaturedItem')}"
         assert p["anyOf"][1] == {"type": "null"}
 
 
-# ---------------------------------------------------------------------------
-# Optional fields (anyOf with null)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestOptionalFields:
-    """Verify optional (non-required) fields use ``anyOf`` with null."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         ir = _ir_for(build_cluster_test_domain)
@@ -338,15 +287,8 @@ class TestOptionalFields:
         assert "anyOf" not in p
 
 
-# ---------------------------------------------------------------------------
-# Required list
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestRequiredList:
-    """Verify the ``required`` array is correct and sorted."""
-
     def test_required_holds_only_required_fields_in_sorted_order(self):
         ir = _ir_for(build_cluster_test_domain)
         element = _find_element(ir, "Order")
@@ -358,15 +300,8 @@ class TestRequiredList:
         assert "shipping_address" not in schema["required"]
 
 
-# ---------------------------------------------------------------------------
-# Constraints
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestConstraints:
-    """Verify constraints are mapped to JSON Schema keywords."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         ir = _ir_for(build_cluster_test_domain)
@@ -401,15 +336,8 @@ class TestConstraints:
         assert p["minLength"] == 3
 
 
-# ---------------------------------------------------------------------------
-# Status fields with enum
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestStatusFieldSchema:
-    """Verify Status fields generate ``enum`` in JSON Schema."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         ir = _ir_for(build_status_field_domain)
@@ -432,8 +360,6 @@ class TestStatusFieldSchema:
 
 @pytest.mark.no_test_domain
 class TestNumericChoicesSchema:
-    """Verify numeric list choices generate a numeric ``enum``."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         domain = Domain(name="NumericChoicesSchema", root_path=".")
@@ -460,8 +386,6 @@ class TestNumericChoicesSchema:
 
 @pytest.mark.no_test_domain
 class TestMixedNumericChoicesSchema:
-    """Verify a float field whose first choice is an integer accepts its floats."""
-
     def test_enum_accepts_a_float_choice(self):
         domain = Domain(name="MixedNumericChoicesSchema", root_path=".")
 
@@ -476,15 +400,8 @@ class TestMixedNumericChoicesSchema:
         jsonschema.validate(0.5, prop)
 
 
-# ---------------------------------------------------------------------------
-# x-protean-* extension metadata
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestExtensionMetadata:
-    """Verify ``x-protean-*`` extension keys."""
-
     def test_aggregate_extensions(self):
         ir = _ir_for(build_cluster_test_domain)
         element = _find_element(ir, "Order")
@@ -524,15 +441,8 @@ class TestExtensionMetadata:
         assert schema["x-protean-element-type"] == "value_object"
 
 
-# ---------------------------------------------------------------------------
-# Default values
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestDefaultValues:
-    """Verify default values appear in the schema."""
-
     @pytest.mark.parametrize(
         ("field", "expected"), [("is_active", True), ("score", 0.0)]
     )
@@ -545,7 +455,6 @@ class TestDefaultValues:
         assert type(default) is type(expected)
 
     def test_callable_default_omitted(self):
-        """Callable defaults should not appear in JSON Schema."""
         ir = _ir_for(build_extended_field_test_domain)
         element = _find_element(ir, "Catalog")
         schema = generate_element_schema(element)
@@ -554,15 +463,8 @@ class TestDefaultValues:
         assert "<callable>" not in json.dumps(p)
 
 
-# ---------------------------------------------------------------------------
-# Field descriptions
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestFieldDescriptions:
-    """Verify field-level descriptions in the schema."""
-
     def test_description_present(self):
         ir = _ir_for(build_extended_field_test_domain)
         element = _find_element(ir, "Catalog")
@@ -578,24 +480,17 @@ class TestFieldDescriptions:
         assert "description" not in p
 
 
-# ---------------------------------------------------------------------------
-# Reference fields
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestReferenceFields:
-    """Verify reference fields map to string type."""
-
     def test_reference_is_string(self):
         ir = _ir_for(build_cluster_test_domain)
-        # LineItem entity has an auto-generated reference to Order
+        # The LineItem entity has a generated reference to Order.
         element = _find_element(ir, "LineItem")
         schema = generate_element_schema(element)
-        # Reference field should be string (FK value)
+        # A reference holds the foreign key value, a string.
         ref_field = schema["properties"].get("order")
         if ref_field:
-            # It may be anyOf with null for optional ref
+            # An optional reference is an anyOf with null.
             if "anyOf" in ref_field:
                 types = [s.get("type") for s in ref_field["anyOf"]]
                 assert "string" in types
@@ -603,15 +498,8 @@ class TestReferenceFields:
                 assert ref_field["type"] == "string"
 
 
-# ---------------------------------------------------------------------------
-# generate_schemas — full IR processing
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestGenerateSchemas:
-    """Verify ``generate_schemas()`` processes a full IR dict."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         ir = _ir_for(build_cluster_test_domain)
@@ -634,7 +522,6 @@ class TestGenerateSchemas:
             assert "$schema" in schema, f"Missing $schema in {fqn}"
 
     def test_does_not_include_handlers(self):
-        """Handlers and services should not appear in schemas."""
         for fqn in self.schemas:
             schema = self.schemas[fqn]
             elem_type = schema.get("x-protean-element-type", "")
@@ -650,8 +537,6 @@ class TestGenerateSchemas:
 
 @pytest.mark.no_test_domain
 class TestGenerateSchemasWithCommandsEvents:
-    """Verify commands and events are included in ``generate_schemas``."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         ir = _ir_for(build_command_event_test_domain)
@@ -662,15 +547,8 @@ class TestGenerateSchemasWithCommandsEvents:
         assert any(name in fqn for fqn in self.schemas)
 
 
-# ---------------------------------------------------------------------------
-# Determinism
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestDeterminism:
-    """Verify the same IR produces the same schema."""
-
     def test_same_ir_same_schema(self):
         ir1 = _ir_for(build_cluster_test_domain)
         ir2 = _ir_for(build_cluster_test_domain)
@@ -688,15 +566,8 @@ class TestDeterminism:
         assert s1 == s2
 
 
-# ---------------------------------------------------------------------------
-# Integration: rich domain with projections
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestIntegrationDomain:
-    """Test schema generation against the rich integration domain."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         ir = _ir_for(build_integration_domain)
@@ -710,7 +581,6 @@ class TestIntegrationDomain:
             assert schema["x-protean-element-type"] == "projection"
 
     def test_nested_vo_in_entity(self):
-        """LineItem has a Money value object — verify $defs resolution."""
         flat = {}
         for cluster in self.ir.get("clusters", {}).values():
             agg = cluster.get("aggregate", {})
@@ -730,17 +600,9 @@ class TestIntegrationDomain:
             assert json.loads(json_str) == schema
 
 
-# ---------------------------------------------------------------------------
-# Minimal elements, hand-written field dicts and cyclic references
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestMinimalElementsAndFieldShapes:
-    """Schemas for minimal elements, single field dicts and cyclic references."""
-
     def test_element_without_fields(self):
-        """An element with no fields should produce a minimal schema."""
         element = {"element_type": "AGGREGATE", "name": "Empty", "fqn": "app.Empty"}
         schema = generate_element_schema(element)
         assert schema["type"] == "object"
@@ -748,24 +610,20 @@ class TestMinimalElementsAndFieldShapes:
         assert "required" not in schema
 
     def test_element_without_name(self):
-        """An element without a name should not have a title."""
         element = {"fields": {}, "fqn": "app.Anon", "element_type": "COMMAND"}
         schema = generate_element_schema(element)
         assert "title" not in schema
 
     def test_no_defs_when_no_refs(self):
-        """Schema should not have ``$defs`` when there are no references."""
         ir = _ir_for(build_command_event_test_domain)
         element = _find_element(ir, "PlaceOrder")
         schema = generate_element_schema(element)
         assert "$defs" not in schema
 
     def test_ref_without_all_elements(self):
-        """Without ``all_elements``, refs produce minimal object defs."""
         ir = _ir_for(build_cluster_test_domain)
         element = _find_element(ir, "Order")
         schema = generate_element_schema(element, all_elements=None)
-        # $defs should exist but with minimal object schemas
         if "$defs" in schema:
             for def_schema in schema["$defs"].values():
                 assert def_schema == {"type": "object"}
@@ -792,21 +650,18 @@ class TestMinimalElementsAndFieldShapes:
         assert _field_to_schema(field) == expected
 
     def test_value_object_list_produces_array_with_ref(self):
-        """value_object_list kind produces array with $ref items."""
         field = {"kind": "value_object_list", "target": "app.Money"}
         schema = _field_to_schema(field)
         assert schema["type"] == "array"
         assert schema["items"]["$ref"] == "#/$defs/app.Money"
 
     def test_published_event_extension(self):
-        """Published events get x-protean-published."""
         ir = _ir_for(build_published_event_domain)
         element = _find_element(ir, "AccountCreated")
         schema = generate_element_schema(element)
         assert schema.get("x-protean-published") is True
 
     def test_cyclic_reference_does_not_recurse(self):
-        """Cyclic references should not cause infinite recursion."""
         all_elements = {
             "app.A": {
                 "fields": {
@@ -819,7 +674,7 @@ class TestMinimalElementsAndFieldShapes:
                 },
             },
         }
-        # Should complete without RecursionError
+        # The call raises RecursionError when the cycle guard fails.
         defs = _collect_defs(all_elements["app.A"]["fields"], all_elements)
         assert "app.B" in defs
         assert "app.A" in defs

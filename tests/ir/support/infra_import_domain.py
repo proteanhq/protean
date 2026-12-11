@@ -1,17 +1,14 @@
-"""Fixture module whose source imports from ``protean.adapters``.
+"""Domain module that imports from ``protean.adapters``.
 
-Exercises the INFRA_IMPORT_IN_DOMAIN on-path: the rule resolves each element's
-``module`` to this file, AST-parses it, and matches the ``protean.adapters``
-import below. The import is intentionally unused — it *is* the coupling the rule
-flags — so ``InlineBroker`` is imported only to place a real
-``from protean.adapters...`` statement in the module source.
+INFRA_IMPORT_IN_DOMAIN finds each element's source file from its ``module``,
+parses it and matches the ``protean.adapters`` import. The unused
+``InlineBroker`` import is the coupling that the rule flags.
 
-The classes are plain ``BaseAggregate``/``BaseValueObject`` subclasses so the
-consuming test can register them onto a domain while preserving their
-``__module__`` (which is what ``find_spec`` resolves). ``InfraOrder`` embeds
-``Money`` via a ``ValueObject`` field so the value object is placed in the same
-cluster, giving the per-element emission test an aggregate *and* a value object
-that both live in this infra-importing module.
+The classes are plain base-class subclasses, so the test can register them with
+their ``__module__`` unchanged. ``find_spec`` resolves that ``__module__``.
+``InfraOrder`` holds ``Money`` in a ``ValueObject`` field. ``Money`` is then in
+the same cluster. The test that expects one finding per element then gets an
+aggregate and a value object from this module.
 """
 
 from protean.adapters.broker.inline import InlineBroker  # noqa: F401
@@ -31,5 +28,4 @@ class InfraOrder(BaseAggregate):
 
 
 class InfraOrderRepository(BaseRepository):
-    """A repository is *not* a cluster member, so it exercises the scan over
-    all registered domain elements — not just aggregate-cluster members."""
+    """Repository in no cluster, which the rule finds only by scanning all registered elements."""

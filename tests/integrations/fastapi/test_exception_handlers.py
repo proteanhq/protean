@@ -1,5 +1,3 @@
-"""Tests for FastAPI exception handler mappings."""
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -16,7 +14,6 @@ from protean.integrations.fastapi import register_exception_handlers
 
 @pytest.fixture
 def app():
-    """Create a FastAPI app with Protean exception handlers registered."""
     app = FastAPI()
     register_exception_handlers(app)
 
@@ -82,24 +79,20 @@ class TestExceptionHandlerMappings:
         assert response.status_code == 422
 
     def test_error_response_body_format(self, client):
-        """All error responses have a JSON body with an 'error' key."""
         response = client.get("/not-found")
         data = response.json()
         assert "error" in data
 
     def test_validation_error_body_contains_messages(self, client):
-        """ValidationError response body contains the error messages dict."""
         response = client.get("/validation-error")
         data = response.json()
         assert data["error"] == {"name": ["is required"]}
 
     def test_value_error_body_contains_string(self, client):
-        """ValueError response body contains the error string."""
         response = client.get("/value-error")
         data = response.json()
         assert data["error"] == "bad value"
 
     def test_unhandled_exception_returns_500(self, client):
-        """Unregistered exceptions get default FastAPI 500 handling."""
         response = client.get("/generic-error")
         assert response.status_code == 500

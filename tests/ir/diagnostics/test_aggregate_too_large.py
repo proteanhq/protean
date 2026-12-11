@@ -1,16 +1,12 @@
-"""Diagnostics: TestAggregateTooLarge."""
-
 from protean import Domain
 from protean.fields.simple import Float, String
 from protean.ir.builder import IRBuilder
 
 
 class TestAggregateTooLarge:
-    """Detect aggregate clusters with too many entities."""
-
     def test_large_aggregate_detected(self):
         domain = Domain(name="LargeAggTest", root_path=".")
-        # Set limit low for testing
+        # The three entities below exceed a limit of 2.
         domain.config["lint"] = {"aggregate_size_limit": 2}
 
         @domain.aggregate

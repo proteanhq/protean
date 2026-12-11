@@ -1,5 +1,3 @@
-"""Diagnostics: TestSuppressChecksOption."""
-
 from protean import Domain
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
@@ -9,8 +7,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestSuppressChecksOption:
-    """The per-element ``suppress_checks`` option drops the named codes."""
-
     def test_aggregate_suppresses_its_own_code(self):
         domain = Domain(name="SuppressAgg", root_path=".")
 
@@ -25,14 +21,12 @@ class TestSuppressChecksOption:
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
 
-        # Suppressed aggregate: its finding is gone; Kept still has it. This
-        # also proves one element's suppression does not affect another.
         assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" not in _codes_for(ir, "Suppressed")
         assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" in _codes_for(ir, "Kept")
 
     def test_event_suppression_via_registry_no_options_block(self):
-        """Events carry no IR ``options`` block, so suppression must resolve
-        from the registry — this is the load-bearing no-options-block path."""
+        # An event has no ``options`` block in the IR, so its suppression
+        # resolves from the registry.
         domain = Domain(name="SuppressEvent", root_path=".")
 
         @domain.aggregate
@@ -49,8 +43,9 @@ class TestSuppressChecksOption:
         assert "UNHANDLED_EVENT" not in _codes_for(ir, "OrderPlaced")
 
     def test_command_inherits_suppress_checks(self):
-        """Commands pick up ``suppress_checks`` via the inherited option set
-        (``BaseMessageType`` → filtered comprehension in command.py)."""
+        # A command takes ``suppress_checks`` from the option set it inherits
+        # from ``BaseMessageType``. The filtered comprehension in ``command.py``
+        # passes the option on.
         domain = Domain(name="SuppressCommand", root_path=".")
 
         @domain.aggregate
@@ -79,8 +74,7 @@ class TestSuppressChecksOption:
         assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" in _codes_for(ir, "Order")
 
     def test_bare_string_is_normalised_to_single_code(self):
-        """A bare string (not a list) is treated as one code, not iterated
-        character-by-character — otherwise the finding silently survives."""
+        """A bare string iterated by character would match no code and leave the finding in place."""
         domain = Domain(name="SuppressBareString", root_path=".")
 
         @domain.aggregate(suppress_checks="AGGREGATE_WITHOUT_COMMAND_HANDLER")

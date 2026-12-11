@@ -1,9 +1,8 @@
-"""Fixture module whose only ``protean.adapters`` references are guarded.
+"""Domain module whose only ``protean.adapters`` imports are guarded.
 
-The adapter import lives under a ``TYPE_CHECKING`` guard (compile-time only)
-and inside a method body (lazy, runtime-optional). Neither introduces the
-module-level runtime coupling the rule targets — they are the idiomatic ways to
-*avoid* it — so ``INFRA_IMPORT_IN_DOMAIN`` must not flag this module.
+One import is under a ``TYPE_CHECKING`` guard, and one is inside a method body.
+Both are the usual forms that avoid module-level coupling at run time.
+``INFRA_IMPORT_IN_DOMAIN`` must not flag this module.
 """
 
 from typing import TYPE_CHECKING

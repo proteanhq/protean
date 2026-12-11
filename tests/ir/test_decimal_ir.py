@@ -1,5 +1,3 @@
-"""The ``Decimal`` IR type: builder output, schema validation, generators, diff."""
-
 from __future__ import annotations
 
 import decimal
@@ -777,7 +775,6 @@ class TestDiff:
 
 
 def _contract_ir(fields: dict[str, Any]) -> dict[str, Any]:
-    """An IR holding one published event with *fields*."""
     return {
         "clusters": {},
         "projections": {},

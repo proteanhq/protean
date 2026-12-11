@@ -1,5 +1,3 @@
-"""Diagnostics: TestAggregateNoInvariants."""
-
 import pytest
 
 from protean import Domain
@@ -14,9 +12,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestAggregateNoInvariants:
-    """AGGREGATE_NO_INVARIANTS is an INFO-level nudge for an aggregate with no
-    pre/post invariants; abstract aggregates are skipped."""
-
     def test_aggregate_without_invariants_flagged(self):
         domain = Domain(name="NoInvariants", root_path=".")
 
@@ -36,10 +31,10 @@ class TestAggregateNoInvariants:
         assert d["rule"]["rationale"]
         assert d["rule"]["fix"]
         assert d["suggestion"] == d["rule"]["fix"]
-        # End-to-end lock: a real domain built through IRBuilder emits this code
-        # carrying the DX-pack skills that teach it, not just build_diagnostic in
-        # isolation. protean-overview declares AGGREGATE_NO_INVARIANTS; another
-        # skill declaring it later joins the sorted list rather than breaking it.
+        # This checks a real domain built through IRBuilder, beyond
+        # build_diagnostic alone. The protean-overview skill declares
+        # AGGREGATE_NO_INVARIANTS. Another skill that declares the code later
+        # joins the sorted list, and these assertions still pass.
         assert "protean-overview" in d["teaching_skills"]
         assert d["teaching_skills"] == sorted(d["teaching_skills"])
 
@@ -63,8 +58,6 @@ class TestAggregateNoInvariants:
         assert "AGGREGATE_NO_INVARIANTS" not in codes
 
     def test_abstract_aggregate_not_flagged(self):
-        """``abstract`` is sourced from ``meta_`` via the registry; an abstract
-        aggregate with no invariants is skipped before the invariants check."""
         domain = Domain(name="AbstractAgg", root_path=".")
 
         @domain.aggregate(abstract=True)
@@ -91,6 +84,6 @@ class TestAggregateNoInvariants:
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
 
-        # Suppressed on Order, yet the identical shape on Shipment still fires.
+        # Shipment has the same shape as Order and carries no suppression.
         assert "AGGREGATE_NO_INVARIANTS" not in _codes_for(ir, "Order")
         assert "AGGREGATE_NO_INVARIANTS" in _codes_for(ir, "Shipment")

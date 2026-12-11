@@ -1,10 +1,3 @@
-"""Tests that IRBuilder records a handler's subscription options in one form.
-
-Handler Meta accepts ``subscription_type`` and ``subscription_profile`` either
-as the enum member or as its name in a string. The IR records both as the
-lower-case name.
-"""
-
 import json
 from enum import Enum
 from typing import Any
@@ -111,7 +104,6 @@ def _build_subscriptions(
     sub_profile: Any = None,
     custom_profiles: dict[str, Any] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Build the IR and return the four elements' subscription blocks."""
     domain, elements = _build_domain(sub_type, sub_profile, custom_profiles)
     subscriptions = _subscriptions(IRBuilder(domain).build())
     assert set(subscriptions) == {fqn(cls) for cls in elements}
@@ -221,7 +213,6 @@ class TestCustomProfile:
 
 
 def _subscription_schema(version: str) -> dict[str, Any]:
-    """Return a published schema version's subscription definition."""
     path = SCHEMA_PATH.parents[1] / f"v{version}" / "schema.json"
     schema = json.loads(path.read_text(encoding="utf-8"))
     return {"$defs": schema["$defs"], "$ref": "#/$defs/subscription"}

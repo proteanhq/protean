@@ -1,5 +1,3 @@
-"""Diagnostics: TestSubscriberNoStreams."""
-
 from protean import Domain
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
@@ -8,9 +6,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestSubscriberNoStreams:
-    """SUBSCRIBER_NO_STREAMS: a subscriber with no stream has nothing to
-    consume. Keys off ``stream`` (not the removed ``stream_category``)."""
-
     def test_streamless_subscriber_flagged(self):
         domain = Domain(name="NoStreamSub", root_path=".")
 
@@ -21,10 +16,10 @@ class TestSubscriberNoStreams:
 
         domain.init(traverse=False)
 
-        # The subscriber factory hard-requires a stream, so a streamless
-        # subscriber cannot be registered. It can still appear in materialized
-        # IR (loaded or hand-edited), which is what this info rule guards, so
-        # the test sets the stream to None after init.
+        # The subscriber factory requires a stream, so registration cannot
+        # produce a subscriber without one. Materialized IR, loaded or
+        # hand-edited, can still hold one, so the test sets the stream to None
+        # after init.
         PaymentSubscriber.meta_.stream = None
         ir = IRBuilder(domain).build()
 
@@ -35,8 +30,7 @@ class TestSubscriberNoStreams:
         assert finding["level"] == "info"
 
     def test_subscriber_with_stream_not_flagged(self):
-        """A subscriber with a real ``stream`` produces zero findings — guards
-        against a ``stream_category`` regression (the check reads ``stream``)."""
+        """The rule reads ``stream``, so a rule that read ``stream_category`` would fail this test."""
         domain = Domain(name="StreamSub", root_path=".")
 
         @domain.subscriber(broker="default", stream="payment_gateway")

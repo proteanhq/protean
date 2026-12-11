@@ -1,9 +1,3 @@
-"""Tests for the IR generator base utilities.
-
-Checks mermaid_escape, mermaid_fence, short_name, module_path,
-field_type_label, field_summary and sanitize_mermaid_id.
-"""
-
 import pytest
 
 from protean.ir.generators.base import (
@@ -15,10 +9,6 @@ from protean.ir.generators.base import (
     sanitize_mermaid_id,
     short_name,
 )
-
-# ------------------------------------------------------------------
-# mermaid_escape
-# ------------------------------------------------------------------
 
 
 class TestMermaidEscape:
@@ -42,11 +32,6 @@ class TestMermaidEscape:
     )
     def test_quotes_text_with_mermaid_special_characters(self, text, expected):
         assert mermaid_escape(text) == expected
-
-
-# ------------------------------------------------------------------
-# mermaid_fence
-# ------------------------------------------------------------------
 
 
 class TestMermaidFence:
@@ -81,11 +66,6 @@ class TestMermaidFence:
         assert result.endswith("```")
 
 
-# ------------------------------------------------------------------
-# short_name and module_path
-# ------------------------------------------------------------------
-
-
 class TestShortName:
     @pytest.mark.parametrize(
         "fqn, expected",
@@ -111,11 +91,6 @@ class TestModulePath:
     )
     def test_returns_everything_before_last_dot(self, fqn, expected):
         assert module_path(fqn) == expected
-
-
-# ------------------------------------------------------------------
-# field_type_label
-# ------------------------------------------------------------------
 
 
 class TestFieldTypeLabel:
@@ -179,11 +154,6 @@ class TestFieldTypeLabel:
         assert field_type_label(field) == expected
 
 
-# ------------------------------------------------------------------
-# field_summary
-# ------------------------------------------------------------------
-
-
 class TestFieldSummary:
     @pytest.mark.parametrize(
         "field, expected",
@@ -225,11 +195,6 @@ class TestFieldSummary:
     )
     def test_summary_lists_type_and_flags(self, field, expected):
         assert field_summary(field) == expected
-
-
-# ------------------------------------------------------------------
-# sanitize_mermaid_id
-# ------------------------------------------------------------------
 
 
 class TestSanitizeMermaidId:

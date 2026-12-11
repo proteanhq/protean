@@ -1,5 +1,3 @@
-"""Diagnostics: TestEventWithoutData."""
-
 from protean import Domain
 from protean.fields import Identifier
 from protean.fields.simple import String
@@ -7,8 +5,6 @@ from protean.ir.builder import IRBuilder
 
 
 class TestEventWithoutData:
-    """Detect events with zero user-defined fields."""
-
     def test_empty_event_detected(self):
         domain = Domain(name="EmptyEventTest", root_path=".")
 
@@ -46,7 +42,6 @@ class TestEventWithoutData:
         assert "EVENT_WITHOUT_DATA" not in codes
 
     def test_fact_events_excluded(self):
-        """Fact events are auto-generated and should not be flagged."""
         domain = Domain(name="FactEventTest", root_path=".")
 
         @domain.aggregate(fact_events=True)
@@ -56,7 +51,6 @@ class TestEventWithoutData:
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
 
-        # Find the Order cluster
         order_cluster = next(
             c for c in ir["clusters"].values() if c["aggregate"]["name"] == "Order"
         )
@@ -65,6 +59,5 @@ class TestEventWithoutData:
         ]
         assert len(fact_events) > 0, "Expected at least one fact event"
 
-        # The fact event should NOT trigger EVENT_WITHOUT_DATA
         diags = [d for d in ir["diagnostics"] if d["code"] == "EVENT_WITHOUT_DATA"]
         assert len(diags) == 0

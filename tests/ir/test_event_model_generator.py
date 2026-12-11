@@ -1,11 +1,3 @@
-"""Tests for the EventModeling slice-timeline generator.
-
-Checks generate_event_model_slice, generate_event_model_timeline and the
-per-slice helpers: the command -> aggregate -> event -> consumer slices,
-consumer classification (read models vs automations), fact-event exclusion,
-multi-slice ordering, annotations, and empty or partial clusters.
-"""
-
 import pytest
 
 from protean.ir.generators.event_model import (
@@ -20,10 +12,6 @@ from protean.ir.generators.event_model import (
     unmatched_annotations,
 )
 
-# ------------------------------------------------------------------
-# Fixtures: composable IR builders
-# ------------------------------------------------------------------
-
 
 def _cluster(
     fqn: str,
@@ -33,7 +21,6 @@ def _cluster(
     command_handlers: dict | None = None,
     event_handlers: dict | None = None,
 ) -> dict:
-    """Build a minimal cluster dict."""
     return {
         "aggregate": {
             "fqn": fqn,
@@ -143,11 +130,6 @@ def _projector(fqn: str, projector_for: str, handlers: dict) -> dict:
     }
 
 
-# ------------------------------------------------------------------
-# Empty / missing data
-# ------------------------------------------------------------------
-
-
 class TestEmptyIR:
     @pytest.mark.parametrize(
         "ir",
@@ -184,13 +166,7 @@ class TestEmptyIR:
         assert result == generate_event_model_timeline(_ir(clusters=clusters))
 
 
-# ------------------------------------------------------------------
-# AC1: the headline slice (command -> event -> read model)
-# ------------------------------------------------------------------
-
-
 def _headline_ir() -> dict:
-    """One command, one event, one projector that reads it."""
     clusters = {
         "app.Order": _cluster(
             "app.Order",
@@ -248,11 +224,6 @@ class TestHeadlineSlice:
         )
 
 
-# ------------------------------------------------------------------
-# Consumer classification: read models vs automations
-# ------------------------------------------------------------------
-
-
 class TestConsumerClassification:
     def test_event_handler_and_pm_render_as_automations(self):
         clusters = {
@@ -287,11 +258,9 @@ class TestConsumerClassification:
         assert "auto_app_Order_app_FulfillmentPM{{FulfillmentPM}}" in result
         assert "evt_app_OrderPlaced --> auto_app_Order_app_OrderNotifier" in result
         assert "evt_app_OrderPlaced --> auto_app_Order_app_FulfillmentPM" in result
-        # An automation is not a read model
         assert "rm_app_Order" not in result
 
     def test_cross_cluster_event_handler_is_found(self):
-        """An event handler in another cluster still consumes the event."""
         clusters = {
             "app.Order": _cluster(
                 "app.Order",
@@ -328,7 +297,6 @@ class TestConsumerClassification:
         result = generate_event_model_slice(_ir(clusters=clusters), "app.Order")
         assert "cmd_app_PlaceOrder --> agg_app_Order" in result
         assert "agg_app_Order --> evt_app_OrderPlaced" in result
-        # No consumer nodes drawn
         assert "rm_app_Order" not in result
         assert "auto_app_Order" not in result
 
@@ -368,7 +336,6 @@ class TestConsumerClassification:
             "rm_app_Order_app_OrderSummaryProjector[(OrderSummaryProjector → OrderSummary)]"
         )
         assert node_decls == 1
-        # But both events draw an edge to it.
         assert (
             "evt_app_OrderPlaced --> rm_app_Order_app_OrderSummaryProjector" in result
         )
@@ -405,14 +372,8 @@ class TestConsumerClassification:
         assert "→" not in result
 
 
-# ------------------------------------------------------------------
-# Consumer shapes and process-manager lifecycle
-# ------------------------------------------------------------------
-
-
 class TestConsumerShapesAndLifecycle:
     def test_process_manager_start_end_lifecycle_is_rendered(self):
-        """A PM's start/end shows in its label and on the edge from the event."""
         clusters = {
             "app.Order": _cluster(
                 "app.Order",
@@ -453,7 +414,6 @@ class TestConsumerShapesAndLifecycle:
         assert (
             'auto_app_Order_app_FulfillmentPM{{"FulfillmentPM (start, end)"}}' in result
         )
-        # Each triggering event edge is labelled with its own lifecycle role.
         assert (
             "evt_app_OrderPlaced -->|start| auto_app_Order_app_FulfillmentPM" in result
         )
@@ -462,7 +422,6 @@ class TestConsumerShapesAndLifecycle:
         )
 
     def test_process_manager_without_lifecycle_uses_a_plain_edge(self):
-        """A PM with no start/end draws a bare label and an unlabelled edge."""
         clusters = {
             "app.Order": _cluster(
                 "app.Order",
@@ -486,18 +445,11 @@ class TestConsumerShapesAndLifecycle:
         )
         assert "auto_app_Order_app_FulfillmentPM{{FulfillmentPM}}" in result
         assert "evt_app_OrderPlaced --> auto_app_Order_app_FulfillmentPM" in result
-        # No lifecycle edge label.
         assert "-->|" not in result
-
-
-# ------------------------------------------------------------------
-# Consumers that exist but do not handle the slice's events
-# ------------------------------------------------------------------
 
 
 class TestNonMatchingConsumers:
     def test_projector_not_handling_the_event_is_skipped(self):
-        """A projector whose handlers miss the event is not drawn."""
         clusters = {
             "app.Order": _cluster(
                 "app.Order",
@@ -526,7 +478,6 @@ class TestNonMatchingConsumers:
         assert "rm_app_Order" not in result
 
     def test_event_handler_and_pm_not_handling_the_event_are_skipped(self):
-        """An event handler and a PM whose handlers miss the event are not drawn."""
         clusters = {
             "app.Order": _cluster(
                 "app.Order",
@@ -560,12 +511,8 @@ class TestNonMatchingConsumers:
         assert "auto_app_Order" not in result
 
     def test_event_without_type_matches_no_consumers(self):
-        """An event with an empty ``__type__`` renders but matches nothing.
-
-        An empty event type is never a key in any ``handlers`` map, so the
-        membership check in both consumer lookups skips every projector,
-        event handler, and process manager even when all three are present.
-        """
+        # An empty event type is never a key in a ``handlers`` map, so both
+        # consumer lookups skip every consumer.
         clusters = {
             "app.Order": _cluster(
                 "app.Order",
@@ -605,16 +552,9 @@ class TestNonMatchingConsumers:
         result = generate_event_model_slice(
             _ir(clusters=clusters, flows=flows, projections=projections), "app.Order"
         )
-        # The event node still renders...
         assert "evt_app_OrderPlaced([OrderPlaced])" in result
-        # ...but no consumer is matched.
         assert "rm_app_Order" not in result
         assert "auto_app_Order" not in result
-
-
-# ------------------------------------------------------------------
-# Fact events excluded
-# ------------------------------------------------------------------
 
 
 class TestFactEvents:
@@ -633,11 +573,6 @@ class TestFactEvents:
         result = generate_event_model_slice(_ir(clusters=clusters), "app.Order")
         assert "OrderPlaced" in result
         assert "_OrderFact" not in result
-
-
-# ------------------------------------------------------------------
-# Multi-slice ordering / determinism
-# ------------------------------------------------------------------
 
 
 class TestMultiSlice:
@@ -685,14 +620,7 @@ class TestMultiSlice:
         assert first == second
 
 
-# ------------------------------------------------------------------
-# Consumer lookup is indexed, not rescanned per event
-# ------------------------------------------------------------------
-
-
 class _CountingDict(dict):
-    """A dict that counts how many times it is scanned with ``items()``."""
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.scans = 0
@@ -703,7 +631,7 @@ class _CountingDict(dict):
 
 
 def _indexing_ir(event_count: int) -> dict:
-    """One cluster with *event_count* events, plus a projector, EH and PM.
+    """Build one cluster with *event_count* events, a projector, an event handler and a process manager.
 
     ``projections`` and ``flows["process_managers"]`` are counting dicts, so
     a test can see how often the consumer side is scanned.
@@ -752,11 +680,12 @@ def _indexing_ir(event_count: int) -> dict:
 
 
 class TestConsumerIndexing:
-    """Consumer lookup is indexed once per render, not rescanned per event.
+    """Consumer lookup builds its index once per render.
 
-    Without this, every event rescans every projection, cluster and process
-    manager, so a domain with many events and many consumers costs
-    events x consumers work on each `docs generate --type=event-model`.
+    A rescan per event would scan every projection, cluster and process
+    manager for each event. In a domain with many events and many consumers,
+    each run of `docs generate --type=event-model` would then do work in
+    proportion to events times consumers.
     """
 
     @staticmethod
@@ -786,11 +715,6 @@ class TestConsumerIndexing:
             assert f"{evt} --> auto_app_Order_app_OrderPM" in result
 
 
-# ------------------------------------------------------------------
-# Clusters with only commands or only events
-# ------------------------------------------------------------------
-
-
 class TestClustersWithOnlyCommandsOrEvents:
     def test_commands_without_events(self):
         clusters = {
@@ -803,7 +727,6 @@ class TestClustersWithOnlyCommandsOrEvents:
         }
         result = generate_event_model_slice(_ir(clusters=clusters), "app.Order")
         assert "cmd_app_PlaceOrder --> agg_app_Order" in result
-        # No event edges
         assert "--> evt_" not in result
 
     def test_events_without_commands(self):
@@ -817,20 +740,12 @@ class TestClustersWithOnlyCommandsOrEvents:
         }
         result = generate_event_model_slice(_ir(clusters=clusters), "app.Order")
         assert "agg_app_Order --> evt_app_OrderPlaced" in result
-        # No command edges
         assert "--> agg_app_Order" not in result
-
-
-# ------------------------------------------------------------------
-# Slice Given-When-Then (generate_slice_gwt)
-# ------------------------------------------------------------------
 
 
 class TestSliceGwt:
     def test_ac2_one_command_one_event_headline(self):
-        """The headline slice pairs the command and event on the When/Then lines."""
         result = generate_slice_gwt(_headline_ir(), "app.Order")
-        # Exact block: three lines, one blockquote, in Given/When/Then order.
         assert (
             result == "> **Given** Order\n> **When** PlaceOrder\n> **Then** OrderPlaced"
         )
@@ -880,7 +795,6 @@ class TestSliceGwt:
         result = generate_slice_gwt(_ir(clusters=clusters), "app.Order")
         assert "> **Given** Order" in result
         assert "> **When** PlaceOrder" in result
-        # Negative: no results, so no Then line.
         assert "**Then**" not in result
 
     def test_events_only_has_no_when_line(self):
@@ -895,7 +809,6 @@ class TestSliceGwt:
         result = generate_slice_gwt(_ir(clusters=clusters), "app.Order")
         assert "> **Given** Order" in result
         assert "> **Then** OrderPlaced" in result
-        # Negative: no triggers, so no When line.
         assert "**When**" not in result
 
     def test_absent_cluster_returns_empty_string(self):
@@ -984,11 +897,6 @@ class TestSliceGwt:
         first = generate_slice_gwt(ir, "app.Order")
         assert first == generate_slice_gwt(ir, "app.Order")
         assert first == "> **Given** Order\n> **When** CancelOrder, PlaceOrder"
-
-
-# ------------------------------------------------------------------
-# Annotation match set (element_fqns / slice_annotation_targets)
-# ------------------------------------------------------------------
 
 
 class TestElementFqns:
@@ -1085,11 +993,6 @@ class TestElementFqns:
         }
 
 
-# ------------------------------------------------------------------
-# Unmatched annotations report
-# ------------------------------------------------------------------
-
-
 class TestUnmatchedAnnotations:
     def test_matched_key_is_not_reported(self):
         annotations = {"app.Order": {"note": "The fulfillment boundary."}}
@@ -1161,15 +1064,11 @@ class TestUnmatchedAnnotations:
         assert report.endswith(expected_line)
 
 
-# ------------------------------------------------------------------
-# Per-slice annotation rendering (generate_slice_annotations)
-# ------------------------------------------------------------------
-
-
 class TestSliceAnnotations:
     def test_empty_annotations_render_nothing(self):
-        # The no-op path: no annotations means an empty string, which keeps
-        # the no-file baseline byte-identical to the pre-annotation render.
+        # With no annotations file, the renderer returns an empty string, so
+        # its output stays byte-identical to a render without annotation
+        # support.
         assert generate_slice_annotations(_headline_ir(), "app.Order", {}) == ""
 
     @pytest.mark.parametrize(
@@ -1274,11 +1173,6 @@ class TestSliceAnnotations:
         assert all(line.startswith(">") for line in result.splitlines())
 
 
-# ------------------------------------------------------------------
-# Whole-model rendering (generate_event_model_sections)
-# ------------------------------------------------------------------
-
-
 class TestEventModelSections:
     def test_sections_match_the_per_slice_functions(self):
         ir = _headline_ir()
@@ -1318,8 +1212,8 @@ class TestEventModelSections:
         assert [section.notes for section in sections] == [""]
 
     def test_consumer_indexes_are_built_once_for_the_whole_render(self):
-        # The point of this entry point: a render costs one pass over the
-        # projections and process managers, not one per slice.
+        # This entry point exists so that a render makes one pass over the
+        # projections and process managers instead of one per slice.
         ir = _indexing_ir(1)
         ir["clusters"]["app.Shipment"] = _cluster("app.Shipment")
         ir["clusters"]["app.Payment"] = _cluster("app.Payment")

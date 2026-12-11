@@ -1,5 +1,3 @@
-"""Diagnostics: TestAggregateNotNoun."""
-
 import pytest
 
 from protean import Domain
@@ -11,12 +9,7 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestAggregateNotNoun:
-    """Verify AGGREGATE_NOT_NOUN naming diagnostics."""
-
     def test_verb_gerund_and_adjective_aggregates_flagged(self):
-        """Gerund (`OrderProcessing`), verb (`Notify`), and adjective
-        (`Recursive` via `-ive`, `Cancelable` via `-able`) names are all
-        flagged. The adjective suffixes are the issue's required examples."""
         domain = Domain(name="AggNaming", root_path=".")
 
         @domain.aggregate
@@ -63,12 +56,9 @@ class TestAggregateNotNoun:
         ],
     )
     def test_noun_aggregates_are_not_flagged(self, names):
-        """Noun names pass. Agent nouns (`-er`, `-or`) and nouns ending in
-        `-ate` pass because those endings are absent from the pinned suffix
-        set; the test fails if someone adds one of them to
-        ``NON_NOUN_AGGREGATE_SUFFIXES``. A name exactly equal to a suffix
-        (`Able`) does not match itself, because the name must be longer than
-        the suffix."""
+        # ``NON_NOUN_AGGREGATE_SUFFIXES`` holds no ``-er``, ``-or`` or ``-ate``
+        # ending, and adding one fails this test. ``Able`` passes because a name
+        # must be longer than a matching suffix.
         domain = Domain(name="AggNamingNouns", root_path=".")
         for name in names:
             domain.aggregate(type(name, (), {"reference": String(max_length=50)}))

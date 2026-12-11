@@ -1,5 +1,3 @@
-"""Diagnostics: TestEventNotPastTense."""
-
 from protean import Domain
 from protean.fields import Identifier
 from protean.fields.simple import String
@@ -10,8 +8,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestEventNotPastTense:
-    """Verify EVENT_NOT_PAST_TENSE naming diagnostics."""
-
     def test_gerund_events_flagged(self):
         domain = Domain(name="EventNaming", root_path=".")
 
@@ -66,15 +62,12 @@ class TestEventNotPastTense:
         assert findings == []
 
     def test_framework_events_skipped(self):
-        """The ``auto_generated``/``is_fact_event`` guard is load-bearing.
+        """No user chose the name of a generated event, so the rule skips ``OrderSyncing``.
 
-        An auto-generated event ending in ``-ing`` is framework-synthesized,
-        not user-named, so it is skipped; the user-defined gerund event
-        alongside it is flagged. Only the ``auto_generated`` half of the guard
-        shows in behaviour: fact events are always named
-        ``<Aggregate>FactEvent`` and never end in ``-ing``, so the
-        ``is_fact_event`` half is defensive code no domain can trigger. Reverting the
-        guard turns the ``OrderSyncing`` assertion red.
+        Only the ``auto_generated`` half of the guard shows in behaviour. A fact
+        event is always named ``<Aggregate>FactEvent`` and never ends in ``-ing``,
+        so no domain can trigger the ``is_fact_event`` half. Reverting the guard
+        fails the ``OrderSyncing`` assertion.
         """
         from protean.core.event import BaseEvent
 
@@ -97,7 +90,5 @@ class TestEventNotPastTense:
         ir = IRBuilder(domain).build()
         findings = [d for d in ir["diagnostics"] if d["code"] == "EVENT_NOT_PAST_TENSE"]
         flagged = {d["element"] for d in findings}
-        # User-named gerund event IS flagged.
         assert any("OrderShipping" in f for f in flagged)
-        # Auto-generated (framework) gerund event is skipped by the guard.
         assert not any("OrderSyncing" in f for f in flagged)

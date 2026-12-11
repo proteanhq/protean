@@ -1,5 +1,3 @@
-"""Tests for the event and command catalog generator."""
-
 from __future__ import annotations
 
 import pytest
@@ -10,10 +8,6 @@ from protean.ir.generators.catalog import (
     build_event_catalog,
     generate_catalog,
 )
-
-# ---------------------------------------------------------------------------
-# Helpers: composable IR builders
-# ---------------------------------------------------------------------------
 
 
 def _field(
@@ -49,7 +43,7 @@ def _field(
         f["choices"] = choices
     if target is not None:
         f["target"] = target
-        f["kind"] = kind  # caller provides kind
+        f["kind"] = kind
     return f
 
 
@@ -133,11 +127,6 @@ def _ir(
     if contracts is not None:
         ir["contracts"] = contracts
     return ir
-
-
-# ===========================================================================
-# Tests
-# ===========================================================================
 
 
 class TestEmptyIR:
@@ -303,7 +292,6 @@ class TestCommandRendering:
         assert "**Version**: 3" in result
 
     def test_command_no_published_flag(self):
-        """Commands should not show published/fact-event flags."""
         cmds = _command("app.PlaceOrder")
         ir = _ir(clusters=_cluster("app.Order", commands=cmds))
         result = generate_catalog(ir)
@@ -447,8 +435,6 @@ class TestContractSummary:
 
 
 class TestFullIntegration:
-    """Integration test with the ordering-style IR."""
-
     @pytest.fixture()
     def full_ir(self) -> dict:
         order_evts = {
@@ -550,14 +536,8 @@ class TestFullIntegration:
 
     def test_field_tables(self, full_ir: dict):
         result = generate_catalog(full_ir)
-        # Check one field from OrderPlaced
         assert "| customer_name |" in result
         assert "| total_amount |" in result
-
-
-# ===========================================================================
-# build_event_catalog (data-first, evolution-focused)
-# ===========================================================================
 
 
 def _evt(
@@ -646,8 +626,7 @@ class TestBuildEventCatalog:
         assert entry["superseded_by"] == "OrderPlaced"
 
     def test_upcaster_chain_matched_by_bare_name(self):
-        # Upcasters are keyed by bare name, consumers by type string — the
-        # catalog must use the right key for each.
+        # The IR keys upcasters by bare name and consumers by type string.
         ir = _catalog_ir(
             events=_evt("app.OrderPlaced", version=3),
             upcasters={
@@ -685,7 +664,8 @@ class TestBuildEventCatalog:
             process_managers={
                 "app.OrderSaga": {
                     "name": "OrderSaga",
-                    # PM handler values are dicts, not lists — only keys matter.
+                    # Process manager handler values are dicts, so the catalog reads
+                    # only the keys.
                     "handlers": {"Shop.OrderPlaced.v3": {"methods": ["react"]}},
                 }
             },
@@ -698,8 +678,8 @@ class TestBuildEventCatalog:
         ]
 
     def test_unnamed_consumer_is_skipped(self):
-        # A handler dict lacking "name" must not contribute an empty-string
-        # consumer (a defensive guard for hand-authored IR).
+        # Only hand-authored IR holds a handler with no "name". The catalog adds
+        # no empty-string consumer for that handler.
         ir = _catalog_ir(
             events=_evt("app.OrderPlaced", version=3),
             event_handlers={
@@ -710,7 +690,6 @@ class TestBuildEventCatalog:
         assert entry["consumers"] == []
 
     def test_consumers_matched_by_exact_type_string(self):
-        # A handler for a *different* version must not be attributed.
         ir = _catalog_ir(
             events=_evt("app.OrderPlaced", version=3),
             event_handlers={
@@ -740,8 +719,6 @@ class TestBuildEventCatalog:
         assert types == sorted(types)
 
     def test_absent_upcasters_and_empty_ir(self):
-        # `upcasters` key entirely absent (sparse) must not raise.
         ir = _catalog_ir(events=_evt("app.OrderPlaced"))
         assert build_event_catalog(ir)[0]["upcasters"] == []
-        # No clusters at all.
         assert build_event_catalog({}) == []

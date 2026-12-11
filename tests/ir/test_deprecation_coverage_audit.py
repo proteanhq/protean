@@ -1,17 +1,16 @@
-"""Deprecation-coverage audit — every active deprecation must be detectable.
+"""Audit that every active framework-API deprecation is detectable.
 
 The registry in ``protean._deprecation`` is the single source of truth for every
-active framework-API deprecation. This audit enforces the two arms of that
-contract:
+active framework-API deprecation. The audit checks two rules of that contract:
 
-- every ``detection="check"`` entry has a ``protean check`` rule that fires on a
-  fixture domain exercising the deprecated path, and the firing diagnostic
-  reports the entry's removal version;
-- every ``detection="runtime"`` entry records why ``check`` cannot see it and is
-  covered by its per-version ``DeprecationWarning``.
+- Every ``detection="check"`` entry has a ``protean check`` rule that fires on a
+  fixture domain exercising the deprecated path. The firing diagnostic reports
+  the entry's removal version.
+- Every ``detection="runtime"`` entry records why ``check`` cannot see it. A
+  per-version ``DeprecationWarning`` fires for it.
 
-If a new deprecation is added without wiring detection (or without a registry
-entry at its warn site at all), this audit fails.
+This audit fails for a new deprecation with no detection, or with no registry
+entry at its warn site.
 """
 
 import ast
@@ -47,7 +46,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _build_audit_domain() -> Domain:
-    """One domain that exercises every ``detection='check'`` deprecated path."""
+    """Build one domain that exercises every ``detection='check'`` deprecated path."""
     domain = Domain(name="DeprecationAudit", root_path=".")
 
     with warnings.catch_warnings():
@@ -65,7 +64,8 @@ def _build_audit_domain() -> Domain:
         class DoThing:
             name = String(max_length=50)
 
-        # Method / Nested / protean.utils — on-disk DEPRECATED_IMPORT scan.
+        # The DEPRECATED_IMPORT scan reads ``deprecated_usage_domain`` from disk
+        # and finds Method, Nested and protean.utils there.
         domain.register(deprecated_usage_domain.DeprecatedUsageOrder)
 
         domain.init(traverse=False)
@@ -105,8 +105,6 @@ class TestRegistryCompleteness:
 
 
 class TestDeprecationValidation:
-    """The registry's own guardrails: an entry cannot be built malformed."""
-
     def test_unknown_removal_version_raises(self) -> None:
         with pytest.raises(ValueError, match="removal version"):
             Deprecation(
@@ -174,38 +172,36 @@ class TestDeprecationValidation:
 
 
 def _refers_to(target: ast.expr, name: str) -> bool:
-    """True if ``target`` is the bare name ``name`` or an attribute ``.name``."""
     return (isinstance(target, ast.Name) and target.id == name) or (
         isinstance(target, ast.Attribute) and target.attr == name
     )
 
 
 class TestRegistryIsTheOnlyWarnPath:
-    """The central guarantee of #1121: a framework-API deprecation cannot warn
-    without a registry entry, because every warn site routes through
-    ``warn_from_registry`` / ``deprecated_from_registry`` (which read the entry).
+    """A framework-API deprecation cannot warn without a registry entry.
 
-    A pure registry can drift from reality — a future
-    ``warn_deprecated("--foo", removal="1.0.0")`` would warn fine and be invisible
-    to this audit, which only enumerates ``DEPRECATIONS``. This source scan closes
-    that gap: it fails if any ``src/protean`` module reaches for the low-level
-    ``warn_deprecated`` / ``@deprecated`` primitives directly, outside the
+    Every warn site routes through ``warn_from_registry`` or
+    ``deprecated_from_registry``, which read the entry. The rest of this audit
+    enumerates only ``DEPRECATIONS``, so a later
+    ``warn_deprecated("--foo", removal="1.0.0")`` would warn and stay invisible to
+    it. This source scan fails when any ``src/protean`` module calls the low-level
+    ``warn_deprecated`` or ``@deprecated`` primitive directly, outside the
     allowlisted user-declared-event site.
     """
 
-    # ``core/aggregate.py`` warns for a *user*-declared deprecated event (the
-    # ``removal`` comes from the user's event meta, not the framework registry),
-    # so it legitimately uses the low-level primitive. It is not a framework-API
-    # deprecation and is exempt.
+    # ``core/aggregate.py`` warns for a user-declared deprecated event, whose
+    # ``removal`` comes from the user's event meta and not the framework
+    # registry. It uses the low-level primitive for that reason, and the audit
+    # exempts it because it is not a framework-API deprecation.
     _ALLOWLIST = frozenset({"core/aggregate.py"})
 
     @staticmethod
     def _uses_bare_primitive(tree: ast.AST) -> bool:
-        """True if ``tree`` calls ``warn_deprecated`` or applies ``@deprecated``,
-        whether reached by bare name (``warn_deprecated(...)``) or by attribute
-        access (``protean._deprecation.warn_deprecated(...)``). Shared between
-        the real-source-tree scan below and the synthetic-snippet unit tests in
-        ``TestBarePrimitiveMatchForms``.
+        """Return whether ``tree`` calls ``warn_deprecated`` or applies ``@deprecated``.
+
+        The match covers a bare name (``warn_deprecated(...)``) and attribute
+        access (``protean._deprecation.warn_deprecated(...)``). The source-tree
+        scan below and ``TestBarePrimitiveMatchForms`` both call this method.
         """
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and _refers_to(node.func, "warn_deprecated"):
@@ -224,8 +220,8 @@ class TestRegistryIsTheOnlyWarnPath:
         root = Path(protean.__file__).parent
         sites: set[str] = set()
         for path in sorted(root.rglob("*.py")):
-            # ``_deprecation.py`` DEFINES the primitives and the registry
-            # wrappers that legitimately call them; skip it.
+            # ``_deprecation.py`` defines the primitives and the registry
+            # wrappers that call them.
             if path.name == "_deprecation.py":
                 continue
             rel = path.relative_to(root).as_posix()
@@ -244,8 +240,8 @@ class TestRegistryIsTheOnlyWarnPath:
         )
 
     def test_allowlisted_site_still_exists(self) -> None:
-        # If the user-event site is refactored away, trim the allowlist so it
-        # cannot silently excuse a future framework bypass.
+        # The audit skips every allowlisted path, so a stale entry would hide a
+        # later framework bypass. This test fails until the stale entry is removed.
         assert self._bare_primitive_sites() >= self._ALLOWLIST, (
             "Allowlisted bare-primitive site(s) no longer present; trim "
             f"TestRegistryIsTheOnlyWarnPath._ALLOWLIST: {sorted(self._ALLOWLIST)}."
@@ -253,9 +249,7 @@ class TestRegistryIsTheOnlyWarnPath:
 
 
 class TestBarePrimitiveMatchForms:
-    """Direct tests of the bare-primitive AST match across bare-name and
-    attribute-access spellings, so a bypass via ``protean._deprecation.foo``
-    is provably caught and not just "no real site happens to use it today"."""
+    """The AST match catches a bypass spelled with a bare name or with attribute access such as ``protean._deprecation.foo``, whether or not a real site uses that spelling."""
 
     @staticmethod
     def _matches(src: str) -> bool:
@@ -281,8 +275,7 @@ class TestBarePrimitiveMatchForms:
 
 
 class TestCheckArm:
-    """Every ``detection='check'`` entry fires on the fixture domain, and the
-    firing diagnostic reports its removal version."""
+    """Every ``detection='check'`` entry fires on the fixture domain, and the firing diagnostic reports its removal version."""
 
     def test_all_six_check_entries_are_detected_with_removal_version(self) -> None:
         ir = IRBuilder(_build_audit_domain()).build()
@@ -292,10 +285,10 @@ class TestCheckArm:
         assert len(check_entries) == 6, "expected 6 statically-detectable deprecations"
 
         for entry in check_entries:
-            # Tie the entry to a diagnostic emitted by ITS OWN rule (matching the
-            # entry's ``check_code``), not any deprecation message. The code
-            # match stops a message that happens to carry another entry's hint
-            # and removal version from counting as coverage for that entry.
+            # Each entry must match a diagnostic from its own rule, by
+            # ``check_code``. Without the code match, a message that carries
+            # another entry's hint and removal version would count as coverage
+            # for that entry.
             hits = [
                 d
                 for d in diagnostics
@@ -321,10 +314,10 @@ class TestCheckArm:
         assert "protean.utils.generate_identity" in joined
 
     def test_pickled_false_also_fires_deprecated_field(self) -> None:
-        # The residue marker is set for ANY passed ``pickled`` value, not just
-        # ``True`` (the flag is inert either way). ``pickled=False`` must still
-        # trip DEPRECATED_FIELD, or a domain that "turned pickling off" would
-        # quietly keep the dead argument with no check nudge.
+        # Any ``pickled`` value sets the ``_pickled_deprecated`` marker on the
+        # field. The flag has no effect either way. ``pickled=False`` still
+        # produces a DEPRECATED_FIELD diagnostic. A domain that turned pickling
+        # off still gets a ``protean check`` warning about the unused argument.
         domain = Domain(name="PickledFalseAudit", root_path=".")
 
         @domain.aggregate
@@ -344,7 +337,6 @@ class TestCheckArm:
 
 
 def _runtime_arm_update_domain() -> tuple[Domain, type]:
-    """A tiny built domain with one persistable aggregate for the update arms."""
     domain = Domain(name="RuntimeArmUpdate")
 
     @domain.aggregate
@@ -423,10 +415,10 @@ def _trigger_generate_proto_schema_standalone() -> None:
     generate_proto_schema({"name": "E", "fields": {}})
 
 
-# Each runtime deprecation's slug → a callable that exercises its deprecated
-# path. Keyed by slug so the completeness test below can prove the map and the
-# registry's runtime arm stay in lock-step: adding a runtime entry without a
-# trigger here (or vice versa) fails the audit.
+# Map each runtime deprecation's slug to a callable that exercises its deprecated
+# path. The completeness test below compares these keys with the registry's
+# runtime entries, so a runtime entry with no trigger, or a trigger with no
+# entry, fails the audit.
 _RUNTIME_TRIGGERS: dict[str, Callable[[], None]] = {
     "dao_update": _trigger_dao_update,
     "queryset_update": _trigger_queryset_update,
@@ -442,14 +434,10 @@ _RUNTIME_TRIGGERS: dict[str, Callable[[], None]] = {
 }
 
 
+# Like the check arm, these tests read the registry. They reconcile the trigger
+# map against it, then run every runtime entry and take the expected warning
+# class and removal version from the entry itself.
 class TestRuntimeArm:
-    """Every ``detection='runtime'`` entry fires its per-version warning.
-
-    Registry-driven and symmetric with the check arm: the trigger map is
-    reconciled against the registry, then every runtime entry is exercised and
-    its warning class and removal version are asserted from the entry itself.
-    """
-
     def test_every_runtime_entry_has_a_trigger(self) -> None:
         runtime = {slug for slug, e in DEPRECATIONS.items() if e.detection == "runtime"}
         assert runtime == set(_RUNTIME_TRIGGERS), (
@@ -475,7 +463,9 @@ class TestNoFalsePositives:
         @domain.aggregate
         class Order:
             name = String(max_length=50)
-            tags = List(String(max_length=10))  # no pickled= → no residue
+            # With no ``pickled=`` argument, the field carries no
+            # ``_pickled_deprecated`` marker.
+            tags = List(String(max_length=10))
 
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
@@ -485,8 +475,8 @@ class TestNoFalsePositives:
         assert "DEPRECATED_FIELD" not in codes
 
     def test_non_deprecated_import_module_is_not_flagged(self) -> None:
-        # ``infra_import_domain`` imports only live symbols (String, ValueObject,
-        # InlineBroker) — none deprecated — so the import scan stays quiet.
+        # ``infra_import_domain`` imports only symbols that are not deprecated
+        # (String, ValueObject, InlineBroker), so the import scan reports nothing.
         domain = Domain(name="NoDeprecatedImports", root_path=".")
         domain.register(infra_import_domain.Money)
         domain.register(infra_import_domain.InfraOrder)
@@ -501,8 +491,7 @@ class TestNoFalsePositives:
 
 
 class TestImportScanForms:
-    """Direct tests of the static AST scan across every import form it accepts,
-    run on source text with no registered-element module."""
+    """The tests run the static AST scan on source text with no registered-element module, once for each import form it accepts."""
 
     @staticmethod
     def _scan(src: str) -> list[tuple[str, str]]:
@@ -521,8 +510,8 @@ class TestImportScanForms:
         assert self._scan(src) == [("field", "Method")]
 
     def test_whole_module_import_alias_field_call_is_flagged(self) -> None:
-        # ``import protean.fields as pf`` still routes through the runtime
-        # deprecation warning on ``pf.Method(...)``, so the scan must catch it.
+        # ``pf.Method(...)`` after ``import protean.fields as pf`` still emits the
+        # runtime deprecation warning, so the scan catches it too.
         src = "import protean.fields as pf\nx = pf.Method('a')\n"
         assert self._scan(src) == [("field", "Method")]
 
@@ -539,15 +528,14 @@ class TestImportScanForms:
         assert self._scan(src) == [("util", "protean.utils.utcnow_func")]
 
     def test_bare_field_import_without_call_is_not_flagged(self) -> None:
-        # The import is the surface, but the call is the usage — a never-used
-        # import must not fire (matches the runtime warning, which fires on
-        # instantiation).
+        # The runtime warning fires on instantiation, so the scan flags the call
+        # and ignores an import that nothing calls.
         src = "from protean.fields import Method\n"
         assert self._scan(src) == []
 
     def test_non_deprecated_util_name_is_not_flagged(self) -> None:
-        # ``fqn`` is a live export, and the underscore implementations are the
-        # framework's own — neither is a deprecated public shim.
+        # ``fqn`` is a current export that is not deprecated. The underscore names are the framework's own
+        # implementations. Neither is a deprecated public shim.
         src = (
             "import protean.utils\n"
             "a = protean.utils.fqn\n"
@@ -556,8 +544,8 @@ class TestImportScanForms:
         assert self._scan(src) == []
 
     def test_impure_attribute_base_is_not_flagged(self) -> None:
-        # A plumbing name reached off a non-``protean.utils`` base (here a call
-        # result) is not attributable to the module and must be ignored.
+        # Here the base is a call result. The scan ties a name to
+        # ``protean.utils`` only when the base is that module.
         src = "get_utils().generate_identity\n"
         assert self._scan(src) == []
 

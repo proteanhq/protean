@@ -1,5 +1,3 @@
-"""Tests for IRBuilder process manager extraction."""
-
 import copy
 
 import jsonschema
@@ -16,14 +14,12 @@ from .elements import build_process_manager_domain
 
 @pytest.fixture
 def pm_ir():
-    """Return the full IR from the process manager test domain."""
     domain = build_process_manager_domain()
     return IRBuilder(domain).build()
 
 
 @pytest.fixture
 def pm(pm_ir):
-    """Return the OrderFulfillment process manager dict."""
     pms = pm_ir["flows"]["process_managers"]
     for pm in pms.values():
         if pm["name"] == "OrderFulfillment":
@@ -33,8 +29,6 @@ def pm(pm_ir):
 
 @pytest.mark.no_test_domain
 class TestProcessManagerExtraction:
-    """Verify process manager IR structure."""
-
     def test_pm_present(self, pm_ir):
         assert len(pm_ir["flows"]["process_managers"]) == 1
 
@@ -49,7 +43,7 @@ class TestProcessManagerExtraction:
         assert "status" in pm["fields"]
 
     def test_stream_categories(self, pm):
-        # Stream categories are prefixed with domain normalized name
+        # Each stream category carries the normalized domain name as a prefix.
         cats = pm["stream_categories"]
         assert len(cats) == 2
         assert any("flow_order" in c for c in cats)
@@ -59,7 +53,6 @@ class TestProcessManagerExtraction:
         assert len(pm["handlers"]) == 3
 
     def test_handler_has_start(self, pm):
-        """The on_order_placed handler should have start=True."""
         found_start = False
         for handler in pm["handlers"].values():
             if handler.get("start"):
@@ -68,7 +61,6 @@ class TestProcessManagerExtraction:
         assert found_start
 
     def test_handler_has_end(self, pm):
-        """The on_payment_failed handler should have end=True."""
         found_end = False
         for handler in pm["handlers"].values():
             if handler.get("end"):
@@ -77,12 +69,10 @@ class TestProcessManagerExtraction:
         assert found_end
 
     def test_handler_has_correlate(self, pm):
-        """All handlers should have correlate="order_id"."""
         for handler in pm["handlers"].values():
             assert handler.get("correlate") == "order_id"
 
     def test_handler_has_methods(self, pm):
-        """Each handler should have a methods list."""
         for handler in pm["handlers"].values():
             assert "methods" in handler
             assert isinstance(handler["methods"], list)
@@ -123,8 +113,10 @@ class TestProcessManagerExtraction:
 
 
 def _build_identifier_pm_domain() -> Domain:
-    """A domain with two process managers that mark ``key`` as ``identifier=True``,
-    one in each declaration form."""
+    """Build two process managers that mark ``key`` as ``identifier=True``.
+
+    Each process manager uses a different declaration form.
+    """
     domain = Domain(name="IdentifierPMTest", root_path=".")
 
     @domain.aggregate

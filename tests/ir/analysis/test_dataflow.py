@@ -1,5 +1,3 @@
-"""DataflowAnalyzer: statement order, reaching definitions, block coverage."""
-
 import ast
 import logging
 from pathlib import Path
@@ -28,7 +26,6 @@ ELEMENTS_MODULE = elements.__name__
 
 
 def _make_pkg(tmp_path, source):
-    """Write a ``pkg.mod`` module with ``source`` and return the package root."""
     root = tmp_path / "pkg"
     root.mkdir(parents=True, exist_ok=True)
     (root / "__init__.py").write_text("", encoding="utf-8")
@@ -37,11 +34,10 @@ def _make_pkg(tmp_path, source):
 
 
 def _analyzer_for(root):
-    """An analyzer whose provider has the package cached under its walked names.
+    """Return an analyzer and its provider, with the package trees cached under their walked names.
 
-    The on-disk walk caches trees under the names it gives them, so both the
-    analyzer's method nodes and the resolver's ``with`` resolution work off the
-    same trees, without any import machinery.
+    The analyzer's method nodes and the resolver's ``with`` resolution then read the
+    same trees, with no import machinery.
     """
     domain = Domain(name="Dataflow", root_path=str(root))
     provider = SourceProvider(domain)
@@ -51,7 +47,6 @@ def _analyzer_for(root):
 
 
 def _find_func(provider, name, module=MODULE):
-    """The first function named ``name`` in ``module``, top-level or in a class."""
     tree = provider.tree(module)
     assert tree is not None, f"no source for {module}"
     for node in ast.walk(tree):
@@ -64,14 +59,12 @@ def _find_func(provider, name, module=MODULE):
 
 
 def _setup(tmp_path, source, func="m"):
-    """Write ``source``, return ``(flow, node)`` for the method ``func``."""
     analyzer, provider = _analyzer_for(_make_pkg(tmp_path, source))
     node = _find_func(provider, func)
     return analyzer.analyze(MODULE, node), node
 
 
 def _load(scope, name):
-    """The sole ``ast.Name`` load of ``name`` within ``scope``."""
     loads = [
         n
         for n in ast.walk(scope)
@@ -99,7 +92,6 @@ class TestStatementOrdering:
         assert flow.order_of(loop) == 0
         assert flow.order_of(inner) == 1
         assert flow.order_of(after) == 2
-        # Every body statement is reachable through ``statements()``.
         assert set(flow.statements()) == {loop, inner, after}
 
     def test_a_statement_outside_the_body_has_no_order(self, tmp_path):
@@ -161,8 +153,7 @@ class TestReachingDefinitions:
         assert reaching[0].node is node.body[0]
 
     def test_a_name_assigned_in_only_one_arm_may_reach(self, tmp_path):
-        """An ``if`` without an ``else`` leaves the pre-branch value reaching the
-        join too — the branch may not run."""
+        """An ``if`` with no ``else`` may skip its branch, so the value from before the ``if`` also reaches the join."""
         flow, node = _setup(
             tmp_path,
             """
@@ -211,8 +202,7 @@ class TestReachingDefinitions:
         assert reaching[0] in flow.parameters
 
     def test_a_use_fed_by_a_prior_iteration_is_not_missed(self, tmp_path):
-        """In a loop, an assignment later in the body reaches an earlier use on
-        the next iteration — a may-reach analysis must keep it."""
+        """An assignment later in a loop body reaches an earlier use on the next iteration, and a may-reach analysis keeps it."""
         flow, node = _setup(
             tmp_path,
             """
@@ -251,8 +241,6 @@ class TestReachingDefinitions:
         assert reaching[0].kind == DefKind.ANN_ASSIGN
 
     def test_a_bare_annotation_binds_nothing(self, tmp_path):
-        """``x: int`` with no value is a declaration, not a binding, so a use
-        after it does not resolve to it."""
         flow, node = _setup(
             tmp_path,
             """
@@ -287,9 +275,6 @@ class TestReachingDefinitions:
         assert reaching[0].kind == DefKind.AUG_ASSIGN
 
     def test_an_augmented_assignment_to_a_subscript_binds_no_local(self, tmp_path):
-        """``a[i] += n`` writes a subscript, not a local name; its target is a
-        use, so ``a`` and ``i`` are read (and stay bound to their parameters)
-        while no local binding is produced."""
         flow, node = _setup(
             tmp_path,
             """
@@ -301,8 +286,7 @@ class TestReachingDefinitions:
         a_use = _load(aug, "a")
         i_use = _load(aug, "i")
 
-        # The subscript target is recorded as a use of ``a`` and ``i``; neither
-        # is rebound (the write lands on ``a[i]``, an attribute-layer concern).
+        # The dataflow analysis leaves the write to ``a[i]`` to the attribute layer.
         assert [d.kind for d in flow.reaching(a_use)] == [DefKind.PARAMETER]
         assert [d.kind for d in flow.reaching(i_use)] == [DefKind.PARAMETER]
 
@@ -372,9 +356,8 @@ class TestControlFlowBranches:
         assert binders == {first_case, default_case}
 
     def test_a_use_in_a_handler_sees_an_intermediate_body_definition(self, tmp_path):
-        """A handler is enterable after any prefix of the body ran, so a name
-        reassigned inside the body reaches the handler as the full may-set — the
-        intermediate write is not dropped for the body's end state."""
+        # The handler can start after any prefix of the body, so every write to a name
+        # in the body may reach it.
         flow, node = _setup(
             tmp_path,
             """
@@ -397,8 +380,7 @@ class TestControlFlowBranches:
         assert binders == {first, second}
 
     def test_a_use_in_a_finally_sees_an_intermediate_body_definition(self, tmp_path):
-        """``finally`` runs on every path, including an exception before the body
-        finished, so an intermediate write reaches it too."""
+        # ``finally`` runs on every path, including an exception before the body ends.
         flow, node = _setup(
             tmp_path,
             """
@@ -421,8 +403,7 @@ class TestControlFlowBranches:
         assert binders == {first, second}
 
     def test_an_except_binding_shadows_an_outer_name(self, tmp_path):
-        """``except ... as e`` rebinds ``e`` to the caught exception; a use of it
-        in the handler resolves to the empty tuple, not the shadowed parameter."""
+        # ``except ... as e`` rebinds ``e`` to the caught exception.
         flow, node = _setup(
             tmp_path,
             """
@@ -438,9 +419,7 @@ class TestControlFlowBranches:
         assert flow.reaching(use) == ()
 
     def test_a_bare_except_still_sees_a_body_definition(self, tmp_path):
-        """A bare ``except:`` carries no exception type, but it is enterable after
-        any prefix of the body just as a typed handler is, so a body definition
-        reaches its handler."""
+        # A bare ``except:`` can start after any prefix of the body, as a typed handler can.
         flow, node = _setup(
             tmp_path,
             """
@@ -458,10 +437,8 @@ class TestControlFlowBranches:
         assert [d.node for d in flow.reaching(use)] == [body_assign]
 
     def test_a_break_inside_a_try_body_stops_the_handler_entry(self, tmp_path):
-        """A ``break`` partway through a ``try`` body ends the body early: nothing
-        after it runs or can raise, so a later (dead) assignment is not folded
-        into the handler entry — only the definition before the break reaches
-        the handler."""
+        # Nothing after the ``break`` runs or raises, so the dead assignment never
+        # reaches the handler.
         flow, node = _setup(
             tmp_path,
             """
@@ -482,9 +459,8 @@ class TestControlFlowBranches:
         assert [d.node for d in flow.reaching(use)] == [before_break]
 
     def test_a_match_case_that_breaks_does_not_reach_after_the_match(self, tmp_path):
-        """A case whose body always exits via ``break`` falls through to the
-        loop's exit, not to the statement after the ``match``; its definition is
-        not merged into the post-match state."""
+        # ``case 1`` always breaks, so its ``x = a`` leaves the loop and never reaches
+        # ``use(x)``.
         flow, node = _setup(
             tmp_path,
             """
@@ -504,14 +480,10 @@ class TestControlFlowBranches:
         x_b = for_stmt.body[0]
         use = _load(for_stmt.body[2], "x")
 
-        # Only the pre-match ``x = b`` reaches ``use(x)``; ``case 1`` breaks, so
-        # its ``x = a`` exits the loop rather than falling past the match.
         assert {d.node for d in flow.reaching(use)} == {x_b}
 
     def test_a_surviving_arm_reaches_past_a_breaking_arm(self, tmp_path):
-        """When one arm of an ``if`` falls through and the other exits the loop
-        via ``break``, the surviving arm's definition reaches past the ``if`` —
-        the breaking arm contributes nothing to the merge."""
+        # The breaking arm adds nothing to the merge after the ``if``.
         flow, node = _setup(
             tmp_path,
             """
@@ -531,9 +503,8 @@ class TestControlFlowBranches:
         assert [d.node for d in flow.reaching(use)] == [x_a]
 
     def test_a_break_path_definition_survives_the_else(self, tmp_path):
-        """A loop ``else`` runs only when the loop finished without a ``break``;
-        a definition on the break path is a separate exit that must still reach
-        past the ``else``."""
+        # A loop ``else`` runs only when the loop ends without a ``break``. The break path
+        # is a separate exit.
         flow, node = _setup(
             tmp_path,
             """
@@ -559,9 +530,8 @@ class TestControlFlowBranches:
     def test_a_break_does_not_reach_later_statements_in_the_same_iteration(
         self, tmp_path
     ):
-        """A ``break`` exits the loop; a definition on that path must not reach a
-        statement later in the loop body, even through a nested ``if`` — that
-        statement is only ever reached on the non-break path."""
+        # Only the path without the ``break`` reaches the later statement, even through a
+        # nested ``if``.
         flow, node = _setup(
             tmp_path,
             """
@@ -585,9 +555,8 @@ class TestControlFlowBranches:
     def test_a_continue_does_not_reach_later_statements_in_the_same_iteration(
         self, tmp_path
     ):
-        """A ``continue`` jumps back to the loop; a definition on that path must
-        not reach a statement later in the loop body, even through a nested
-        ``if`` — that statement is only ever reached on the other path."""
+        # Only the path without the ``continue`` reaches the later statement, even
+        # through a nested ``if``.
         flow, node = _setup(
             tmp_path,
             """
@@ -609,8 +578,6 @@ class TestControlFlowBranches:
         assert binders == {b_def}
 
     def test_a_deleted_name_no_longer_reaches(self, tmp_path):
-        """``del x`` unbinds ``x``; a use after it resolves to the empty tuple,
-        not the killed definition (the name is unbound at runtime)."""
         flow, node = _setup(
             tmp_path,
             """
@@ -625,8 +592,6 @@ class TestControlFlowBranches:
         assert flow.reaching(use) == ()
 
     def test_a_tuple_del_unbinds_each_name(self, tmp_path):
-        """``del (a, b)`` recurses into the tuple target, unbinding every name;
-        a use of either after it resolves to the empty tuple."""
         flow, node = _setup(
             tmp_path,
             """
@@ -645,8 +610,7 @@ class TestControlFlowBranches:
         assert flow.reaching(use_b) == ()
 
     def test_a_match_capture_shadows_an_outer_name(self, tmp_path):
-        """A capture pattern rebinds its name for the case; a use of it resolves
-        to the empty tuple, not the shadowed parameter."""
+        # A capture pattern rebinds its name for the case.
         flow, node = _setup(
             tmp_path,
             """
@@ -661,9 +625,7 @@ class TestControlFlowBranches:
         assert flow.reaching(use) == ()
 
     def test_a_mapping_rest_capture_shadows_an_outer_name(self, tmp_path):
-        """A ``case {**rest}`` binds ``rest`` to the unmatched keys; the analysis
-        cannot value that capture, so a use of it resolves to the empty tuple,
-        not the shadowed parameter."""
+        # The analysis cannot value the unmatched keys that ``rest`` captures.
         flow, node = _setup(
             tmp_path,
             """
@@ -678,8 +640,7 @@ class TestControlFlowBranches:
         assert flow.reaching(use) == ()
 
     def test_an_in_body_import_shadows_an_outer_name(self, tmp_path):
-        """An in-body import binds a name this analysis cannot value; a use of it
-        resolves to the empty tuple, not the shadowed parameter."""
+        # The analysis cannot value a name that an in-body import binds.
         flow, node = _setup(
             tmp_path,
             """
@@ -693,10 +654,9 @@ class TestControlFlowBranches:
         assert flow.reaching(use) == ()
 
     def test_a_star_import_binds_no_named_value(self, tmp_path):
-        """A ``from x import *`` names no specific binding, so it is skipped
-        rather than killing a name; an unrelated prior definition is intact. (A
-        star import is illegal inside a function at compile time, but the parser
-        the substrate reads through accepts it, so the analyzer must handle it.)"""
+        # A ``from x import *`` names no binding, so the analysis skips it.
+        # A star import inside a function does not compile.
+        # ``ast.parse`` still accepts it.
         flow, node = _setup(
             tmp_path,
             """
@@ -811,8 +771,7 @@ class TestBindingForms:
         assert binders == {seed_def, reassign}
 
     def test_a_while_test_sees_a_definition_from_the_loop_body(self, tmp_path):
-        """The ``while`` test is re-evaluated every iteration, not just before
-        the first one, so a definition the body makes must reach it too."""
+        # Python evaluates the ``while`` test before every iteration.
         flow, node = _setup(
             tmp_path,
             """
@@ -848,8 +807,7 @@ class TestBindingForms:
         assert {p.name for p in flow.parameters} == {"args", "kwargs"}
 
     def test_a_match_guard_records_its_uses(self, tmp_path):
-        """A guard runs before the case body; a parameter it reads resolves to
-        the parameter origin, and a captured name it reads resolves to empty."""
+        # A guard runs before the case body.
         flow, node = _setup(
             tmp_path,
             """
@@ -869,9 +827,8 @@ class TestBindingForms:
 
 class TestReceiverResolution:
     def test_a_variable_receiver_resolves_to_its_assignment_rhs(self, tmp_path):
-        """A repository bound to a local resolves to the
-        ``repository_for(...)`` call that produced it, ready for a later rule to
-        classify the receiver's role."""
+        # A later rule classifies the receiver's role from the ``repository_for(...)``
+        # call.
         flow, node = _setup(
             tmp_path,
             """
@@ -913,8 +870,9 @@ class TestWithCoverage:
         assert flow.covered_by(inside, {"protean.UnitOfWork"})
 
     def test_the_submodule_import_spelling_resolves_too(self, tmp_path):
-        """Resolution, not string-matching: the fully-qualified import spelling
-        resolves to its own FQN, which the consumer's accepted set includes."""
+        # The analysis resolves names and matches no strings, so the submodule spelling
+        # gives its own fully qualified name (FQN). The consumer's accepted set holds that
+        # name.
         flow, node = _setup(
             tmp_path,
             """
@@ -953,8 +911,7 @@ class TestWithCoverage:
         assert not flow.covered_by(outside, {"protean.UnitOfWork"})
 
     def test_an_unresolvable_context_is_carried_as_none(self, tmp_path):
-        """A context manager that resolves to nothing is carried as ``None``,
-        never dropped and never a wrong FQN."""
+        # A context manager that resolves to nothing stays in the coverage as ``None``.
         flow, node = _setup(
             tmp_path,
             """
@@ -985,8 +942,7 @@ class TestWithCoverage:
         assert flow.coverage(inside).contexts[0].fqn is None
 
     def test_a_method_local_import_does_not_resolve_a_context(self, tmp_path):
-        """``with`` contexts resolve from the module-level table only, so a
-        manager imported inside the method is carried as ``None``."""
+        """``with`` contexts resolve from the module-level table only, so a manager imported inside the method is carried as ``None``."""
         flow, node = _setup(
             tmp_path,
             """
@@ -1084,8 +1040,6 @@ class TestAsyncParity:
 
 class TestScopeBoundaries:
     def test_a_comprehension_target_does_not_leak(self, tmp_path):
-        """An outer binding of the comprehension's target still reaches: the
-        comprehension's own ``y`` is a separate scope and does not overwrite it."""
         flow, node = _setup(
             tmp_path,
             """
@@ -1103,8 +1057,6 @@ class TestScopeBoundaries:
         assert binders == {outer}
 
     def test_a_nested_functions_binding_does_not_leak(self, tmp_path):
-        """The nested ``def``'s ``z = 1`` does not overwrite the outer ``z``;
-        the outer binding is what reaches the use."""
         flow, node = _setup(
             tmp_path,
             """
@@ -1123,8 +1075,6 @@ class TestScopeBoundaries:
         assert binders == {outer}
 
     def test_a_lambda_parameter_does_not_leak(self, tmp_path):
-        """The lambda's parameter ``w`` is a separate scope; the outer ``w``
-        binding still reaches the use after it."""
         flow, node = _setup(
             tmp_path,
             """
@@ -1153,15 +1103,14 @@ class TestFailOpen:
     def test_a_free_name_query_never_raises(self, tmp_path):
         flow, _ = _setup(tmp_path, "def m():\n    pass\n")
 
-        # A load node from another tree is simply unrecorded, not an error.
+        # The flow holds no record of a load node from another tree.
         stray = ast.parse("q", mode="eval").body
         assert flow.reaching(stray) == ()
 
     def test_a_break_outside_any_loop_does_not_raise(self, tmp_path):
-        """A ``break`` with no enclosing loop cannot compile, but the parser the
-        substrate reads through accepts it. With no loop frame to record onto,
-        the analyzer must not raise; the break still stops fall-through, so a
-        later statement is never analyzed."""
+        # A ``break`` outside a loop does not compile.
+        # ``ast.parse`` still accepts it.
+        # The analyzer has no loop frame to record the break onto.
         flow, node = _setup(
             tmp_path,
             """
@@ -1177,9 +1126,8 @@ class TestFailOpen:
         assert flow.reaching(_load(node.body[1], "a")) == ()
 
     def test_a_continue_outside_any_loop_does_not_raise(self, tmp_path):
-        """As with a stray ``break``, a ``continue`` with no enclosing loop
-        parses but cannot compile; with no loop frame to record onto the
-        analyzer must accept it without raising."""
+        # A ``continue`` outside a loop does not compile. The parser still accepts it.
+        # No loop frame exists, so the analyzer records nothing for the ``continue``.
         flow, node = _setup(
             tmp_path,
             """
@@ -1195,10 +1143,9 @@ class TestFailOpen:
     def test_an_error_while_building_yields_an_empty_flow(
         self, tmp_path, monkeypatch, caplog
     ):
-        """A body the builder cannot analyze, such as one nested deeper than the
-        interpreter's stack, yields an empty flow and a debug log line, and the
-        error does not reach the caller. Driven by making the build raise, since
-        whether a fixed depth trips the limit depends on the caller's stack."""
+        # Any build error yields an empty flow, such as a body nested deeper than the
+        # interpreter's stack. A fixed depth reaches the limit only on some caller
+        # stacks, so the test makes the build raise.
         analyzer, provider = _analyzer_for(
             _make_pkg(tmp_path, "def m(a):\n    x = a\n")
         )
@@ -1249,11 +1196,11 @@ class TestDeterminism:
             return [(d.name, d.kind, d.order) for d in flow.reaching(use)]
 
         assert _shape(first, first_use) == _shape(second, second_use)
-        assert _shape(first, first_use)  # non-empty: the branch reaches two defs
+        # The branch gives two reaching definitions, so the shape is not empty.
+        assert _shape(first, first_use)
 
     def test_reaching_order_is_stable(self, tmp_path):
-        """A name assigned in both arms of an ``if`` reaches the use from each
-        arm, in document order."""
+        """A name assigned in both arms of an ``if`` reaches the use from each arm, in document order."""
         flow, node = _setup(
             tmp_path,
             """
@@ -1270,8 +1217,8 @@ class TestDeterminism:
 
         reaching = flow.reaching(use)
 
-        # ``x = a`` is statement 1, ``x = b`` statement 2 (the ``if`` is 0); the
-        # tuple is in that concrete document order, then source position.
+        # The analyzer numbers the ``if`` 0, ``x = a`` 1 and ``x = b`` 2.
+        # ``reaching()`` sorts by statement order, then by source position.
         assert [definition.order for definition in reaching] == [1, 2]
         assert [definition.node for definition in reaching] == [
             branch.body[0],
@@ -1327,10 +1274,10 @@ class TestBuilderWiring:
         rename = _find_func(builder.source, "rename", ELEMENTS_MODULE)
         flow = analyzer.analyze(ELEMENTS_MODULE, rename)
 
-        # ``rename(self, label)`` assigns ``self.balance = label`` — an attribute
-        # target binds no local, and ``label`` is a parameter.
+        # ``rename(self, label)`` assigns ``self.balance = label``.
+        # An attribute target binds no local.
         assert {p.name for p in flow.parameters} == {"self", "label"}
-        # The docstring and the assignment: both are statements of the body.
+        # The body holds two statements, the docstring and the assignment.
         assert len(flow.statements()) == 2
         label_use = _load(rename.body[-1], "label")
         assert [d.kind for d in flow.reaching(label_use)] == [DefKind.PARAMETER]

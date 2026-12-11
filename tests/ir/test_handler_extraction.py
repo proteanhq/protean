@@ -1,5 +1,3 @@
-"""Tests for IRBuilder handler, service, and repository extraction."""
-
 import pytest
 
 from protean import Domain, handle
@@ -11,7 +9,6 @@ from .elements import build_handler_test_domain, build_resilient_handler_test_do
 
 @pytest.fixture
 def account_cluster():
-    """Return the Account aggregate's cluster."""
     domain = build_handler_test_domain()
     ir = IRBuilder(domain).build()
     for cluster in ir["clusters"].values():
@@ -22,7 +19,6 @@ def account_cluster():
 
 @pytest.fixture
 def resilient_order_cluster():
-    """Return the Order aggregate's cluster from the resilient handler domain."""
     domain = build_resilient_handler_test_domain()
     ir = IRBuilder(domain).build()
     for cluster in ir["clusters"].values():
@@ -33,8 +29,6 @@ def resilient_order_cluster():
 
 @pytest.mark.no_test_domain
 class TestCommandHandlerExtraction:
-    """Verify command handler IR dict structure."""
-
     def test_command_handler_present(self, account_cluster):
         assert len(account_cluster["command_handlers"]) == 1
 
@@ -59,7 +53,6 @@ class TestCommandHandlerExtraction:
     def test_handlers_map(self, account_cluster):
         ch = next(iter(account_cluster["command_handlers"].values()))
         assert len(ch["handlers"]) >= 1
-        # Handler values should be sorted lists of method names
         for methods in ch["handlers"].values():
             assert isinstance(methods, list)
             assert methods == sorted(methods)
@@ -79,8 +72,6 @@ class TestCommandHandlerExtraction:
 
 @pytest.mark.no_test_domain
 class TestEventHandlerExtraction:
-    """Verify event handler IR dict structure."""
-
     def test_event_handler_present(self, account_cluster):
         assert len(account_cluster["event_handlers"]) == 1
 
@@ -124,8 +115,6 @@ class TestEventHandlerExtraction:
 
 @pytest.mark.no_test_domain
 class TestCommandHandlerResilienceInIR:
-    """Verify that command handler resilience options appear in the IR."""
-
     def test_resilience_present(self, resilient_order_cluster):
         ch = next(iter(resilient_order_cluster["command_handlers"].values()))
         assert "resilience" in ch
@@ -163,8 +152,6 @@ class TestCommandHandlerResilienceInIR:
 
 @pytest.mark.no_test_domain
 class TestEventHandlerResilienceInIR:
-    """Verify that event handler resilience options appear in the IR."""
-
     def test_resilience_present(self, resilient_order_cluster):
         eh = next(iter(resilient_order_cluster["event_handlers"].values()))
         assert "resilience" in eh
@@ -193,8 +180,6 @@ class TestEventHandlerResilienceInIR:
 
 @pytest.mark.no_test_domain
 class TestHandlerResilienceOmittedWhenDefault:
-    """Verify that handlers without resilience options omit the key."""
-
     def test_command_handler_no_resilience_key(self, account_cluster):
         ch = next(iter(account_cluster["command_handlers"].values()))
         assert "resilience" not in ch
@@ -206,8 +191,6 @@ class TestHandlerResilienceOmittedWhenDefault:
 
 @pytest.mark.no_test_domain
 class TestHandlerTimeoutAsSeconds:
-    """Verify a numeric-seconds timeout is captured in the IR."""
-
     def test_numeric_timeout_captured_as_float(self):
         from protean import Domain, handle
         from protean.fields.simple import Identifier, String
@@ -243,8 +226,6 @@ class TestHandlerTimeoutAsSeconds:
 
 @pytest.mark.no_test_domain
 class TestHandlerRetryExceptionInstanceEntry:
-    """A misconfigured non-class retry_exceptions entry must not crash the IR."""
-
     def test_instance_entry_serialized_as_class_fqn(self):
         from protean import Domain, handle
         from protean.fields.simple import Identifier, String
@@ -260,8 +241,8 @@ class TestHandlerRetryExceptionInstanceEntry:
         class Order:
             customer_name = String(max_length=100, required=True)
 
-        # An exception *instance* rather than its class — a misconfiguration
-        # that previously raised an opaque AttributeError from fqn().
+        # An exception instance in place of its class is a misconfiguration.
+        # fqn() used to raise an opaque AttributeError on it.
         @domain.command_handler(part_of=Order, retry_exceptions=[ValueError("boom")])
         class OrderCommandHandler:
             @handle(PlaceOrder)
@@ -283,8 +264,6 @@ class TestHandlerRetryExceptionInstanceEntry:
 
 @pytest.mark.no_test_domain
 class TestApplicationServiceExtraction:
-    """Verify application service IR dict structure."""
-
     def test_app_service_present(self, account_cluster):
         assert len(account_cluster["application_services"]) == 1
 
@@ -305,8 +284,6 @@ class TestApplicationServiceExtraction:
 
 @pytest.mark.no_test_domain
 class TestRepositoryExtraction:
-    """Verify repository IR dict structure."""
-
     def test_repository_present(self, account_cluster):
         assert len(account_cluster["repositories"]) >= 1
 
@@ -325,17 +302,14 @@ class TestRepositoryExtraction:
             assert keys == sorted(keys)
 
     def test_database_omitted_when_default(self, account_cluster):
-        """Repositories with default database='ALL' should not have a database key."""
+        # A repository that sets no ``database`` option holds 'ALL'.
         for repo in account_cluster["repositories"].values():
             assert "database" not in repo
 
 
 @pytest.mark.no_test_domain
 class TestRepositoryDatabaseOption:
-    """Verify repository database option is captured in IR."""
-
     def test_non_default_database_captured(self):
-        """Repository with explicit database option should have it in IR."""
         from protean import Domain
         from protean.fields.simple import String
         from protean.ir.builder import IRBuilder
@@ -363,10 +337,7 @@ class TestRepositoryDatabaseOption:
 
 @pytest.mark.no_test_domain
 class TestProcessManagerCorrelateString:
-    """Verify a process manager handler's string correlate is kept in the IR."""
-
     def test_string_correlate_is_recorded_on_the_handler(self):
-        """A handler declared with correlate="order_id" carries that string."""
         domain = Domain(name="PMStr", root_path=".")
 
         @domain.event(part_of="Order")

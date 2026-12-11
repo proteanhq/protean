@@ -41,7 +41,6 @@ def _order(fields: dict[str, dict[str, Any]]) -> dict[str, Any]:
 
 
 def _ref_of(prop: dict[str, Any], kind: str) -> str:
-    """Return the ``$ref`` a property of the given kind carries."""
     schema = prop["anyOf"][0] if "anyOf" in prop else prop
     if kind in ("value_object", "has_one"):
         return schema["$ref"]
@@ -178,7 +177,6 @@ def test_target_missing_from_the_index_keys_its_minimal_def_by_fqn():
 
 
 def _payload(kind: str, address: dict[str, Any]) -> Any:
-    """Return a value for a field of the given kind that holds ``address``."""
     if kind == "has_many":
         return [address]
     if kind == "dict":

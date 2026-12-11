@@ -1,5 +1,3 @@
-"""ElementIndex: class/method indexing, element resolution, and role tags."""
-
 import ast
 from dataclasses import FrozenInstanceError
 from pathlib import Path
@@ -18,13 +16,13 @@ from tests.ir.support.behavioral_domain import elements, helpers
 
 pytestmark = pytest.mark.no_test_domain
 
-#: The module the fixture elements are defined in, under the name Python
-#: resolves — which is *not* the name the package walk gives the same file.
+#: The fixture elements' module under the name Python resolves. The package walk
+#: gives the same file a different name.
 ELEMENTS_MODULE = elements.__name__
 HELPERS_MODULE = helpers.__name__
-#: The same two files as the package walk names them: module names are built
-#: from the path relative to the root directory's parent, so the walk sees the
-#: package as a top-level ``behavioral_domain``.
+#: The same two files under their walked names. The walk builds a module name from
+#: the path relative to the root directory's parent, so the package's walked name
+#: is a top-level ``behavioral_domain``.
 WALKED_ELEMENTS = "behavioral_domain.elements"
 WALKED_HELPERS = "behavioral_domain.helpers"
 
@@ -34,22 +32,18 @@ PACKAGE_ROOT = str(Path(behavioral_domain.__file__).parent)
 
 
 class Duplicate:
-    """A module-level decoy for the qualname mis-binding test.
-
-    A class of the same name defined inside a function must resolve to *its own*
-    node, not to this one.
-    """
+    """A module-level decoy that a same-named class inside a function never resolves to."""
 
     def module_level_marker(self) -> None:
         pass
 
 
 class Rebuilt:
-    """A module-level decoy for the *rebuilt* element test.
+    """A module-level decoy for the rebuilt element test.
 
-    ``derive_element_class`` flattens a rebuilt element's ``__qualname__`` to
-    the bare class name, so a function-local ``Rebuilt`` registered through a
-    decorator arrives claiming to be this one.
+    ``derive_element_class`` flattens a rebuilt element's ``__qualname__`` to the bare
+    class name, so a function-local ``Rebuilt`` registered through a decorator carries
+    this class's qualname.
     """
 
     def decoy(self) -> None:
@@ -57,16 +51,14 @@ class Rebuilt:
 
 
 class Fieldless:
-    """The same decoy, for an element that carries no methods of its own and
-    so cannot be told apart from this class."""
+    """A module-level decoy for a rebuilt element with no methods, which the index cannot tell apart from this class."""
 
     def decoy(self) -> None:
         pass
 
 
 class Wrapped:
-    """The same decoy again, for an element whose only functions are hidden
-    behind a ``classmethod``/``property`` descriptor."""
+    """A module-level decoy for a rebuilt element whose only functions are wrapped in a ``classmethod`` or ``property`` descriptor."""
 
     def decoy(self) -> None:
         pass
@@ -74,7 +66,6 @@ class Wrapped:
 
 @pytest.fixture(scope="module")
 def domain():
-    """The fixture package registered as a real domain, rooted at the package."""
     domain = Domain(name="Behavioral", root_path=PACKAGE_ROOT)
     domain.register(elements.Wallet, event_sourced=True)
     domain.register(elements.WalletOpened, part_of=elements.Wallet)
@@ -99,13 +90,12 @@ def domain():
 
 @pytest.fixture
 def index(domain):
-    """A fresh index per test, so caching assertions start from zero."""
+    """Build a new index for each test, so caching assertions start from zero."""
     return ElementIndex(domain)
 
 
 class TestElementResolution:
     def test_repository_element_resolves_to_its_class_and_method_nodes(self, index):
-        """The issue's first case: element -> class node -> method nodes."""
         node = index.element_class_node(elements.WalletRepository)
 
         assert isinstance(node, ast.ClassDef)
@@ -113,14 +103,10 @@ class TestElementResolution:
 
         methods = index.element_methods(elements.WalletRepository)
         assert [m.name for m in methods] == ["_cache_key", "find_by_label"]
-        # Node identity, not just names: these are the real nodes from the
-        # class body, in the right class.
         assert all(m.node in node.body for m in methods)
         assert methods[1].node.lineno > node.lineno
 
     def test_methods_belong_to_the_class_that_wrote_them(self, index):
-        """A function nested inside a method, or in a nested class, is not a
-        method of the enclosing class."""
         names = [m.name for m in index.element_methods(elements.Wallet)]
 
         assert names == [
@@ -133,7 +119,8 @@ class TestElementResolution:
             "opened",
             "rename",
         ]
-        assert "evaluate" not in names  # lives on the nested Policy class
+        # ``evaluate`` belongs to the nested ``Policy`` class.
+        assert "evaluate" not in names
 
     def test_nested_class_is_reachable_under_its_dotted_qualname(self, index):
         node = index.class_node(WALKED_ELEMENTS, "Wallet.Policy")
@@ -149,8 +136,8 @@ class TestElementResolution:
         assert index.methods(WALKED_ELEMENTS, "NoSuchClass") == ()
 
     def test_a_registered_subclass_is_not_rebuilt_and_keeps_its_names(self, domain):
-        """The easy half: an element that already subclasses its base is
-        registered as-is, so ``(__module__, __qualname__)`` still names it."""
+        # Protean does not rebuild an element that already subclasses its base.
+        # Its ``(__module__, __qualname__)`` still names it.
         record = domain._domain_registry._elements["AGGREGATE"][
             f"{ELEMENTS_MODULE}.Wallet"
         ]
@@ -163,7 +150,6 @@ class TestElementResolution:
 
 class TestPackageScope:
     def test_helper_module_class_is_indexed_with_no_roles(self, index, domain):
-        """Whole-package scope: a module that registers nothing is still read."""
         keys = [(c.module, c.qualname) for c in index.classes()]
 
         assert (WALKED_HELPERS, "LabelFormatter") in keys
@@ -176,8 +162,8 @@ class TestPackageScope:
         assert keys == sorted(keys)
 
     def test_classes_reports_the_package_only(self, index):
-        """An element resolved on demand from outside the package does not
-        leak into ``classes()``, which would make it order-dependent."""
+        # ``classes()`` leaves out an element resolved on demand from outside the package,
+        # so its result does not depend on lookup order.
         before = [(c.module, c.qualname) for c in index.classes()]
         assert index.element_class_node(elements.Wallet) is not None
 
@@ -185,11 +171,10 @@ class TestPackageScope:
         assert all(module != ELEMENTS_MODULE for module, _ in before)
 
     def test_both_resolution_doors_answer_with_separate_nodes(self, index):
-        """The walked name and the importable name reach the same file, but
-        they are different module *names*, so the file is parsed once per name
-        and the nodes are equal in position without being the same object.
-        A rule joining the two surfaces has to join on
-        ``(module, qualname, lineno)``, never on node identity."""
+        # The walked name and the importable name are two module names for one file.
+        # The provider parses the file once per name, so the two nodes share a position
+        # and are different objects. A rule that matches entries across the two names
+        # compares ``(module, qualname, lineno)``, because node identity differs.
         walked = index.class_entry(WALKED_ELEMENTS, "Wallet")
         resolved = index.class_entry(ELEMENTS_MODULE, "Wallet")
 
@@ -198,9 +183,8 @@ class TestPackageScope:
         assert walked.node is not resolved.node
 
     def test_package_walk_runs_before_a_name_is_resolved(self, domain, monkeypatch):
-        """Ordering matters: the provider lets the on-disk walk override what
-        name resolution cached, so the index must walk first or it can hold a
-        node the provider would later replace."""
+        # The provider lets the on-disk walk replace what name resolution cached. The
+        # index walks first, so it never holds a node that the provider later replaces.
         provider = SourceProvider(domain)
         calls = []
         real_iter_trees = provider.iter_trees
@@ -247,8 +231,8 @@ class TestRoleTags:
                 MethodRole.REPOSITORY_METHOD,
                 id="event-sourced-repository-method",
             ),
-            # A process manager handles events with ``@handle``; the vocabulary
-            # has no separate tag for it, so it shares the event-handler role.
+            # A process manager handles events with ``@handle``. The vocabulary has
+            # no separate tag for it, so it shares the event-handler role.
             pytest.param(
                 elements.WalletProcessManager,
                 "on_opened",
@@ -270,7 +254,6 @@ class TestRoleTags:
         assert index.role_of(element, method) is role
 
     def test_aggregate_behavior_and_apply_are_not_swapped(self, index):
-        """The one pairing that is easy to get backwards."""
         assert index.roles(elements.Wallet) == {
             "rename": MethodRole.AGGREGATE_BEHAVIOR,
             "opened": MethodRole.EVENT_APPLY,
@@ -278,24 +261,22 @@ class TestRoleTags:
         }
 
     def test_apply_wins_over_a_decorator_beside_it(self, index):
-        """``@apply`` stacked with an unrelated decorator is still an apply,
-        and the unrelated one does not knock the method out of the vocabulary."""
+        # An unrelated decorator beside ``@apply`` keeps the method in the vocabulary.
         method = index.element_class_entry(elements.Wallet).method("deposited")
 
         assert method.decorators == ("apply", "audited")
         assert index.role_of(elements.Wallet, "deposited") is MethodRole.EVENT_APPLY
 
     def test_invariants_properties_and_classmethods_are_not_behavior(self, index):
-        """The shallow decorator rule reads ``@invariant.post`` as ``post``,
-        so the name-derived roles stand back rather than call an invariant a
-        behavior. A wrong tag is worse than no tag."""
+        # The shallow decorator rule reads only the last name segment, so it reads
+        # ``@invariant.post`` as ``post``. The index leaves the method untagged, because
+        # a wrong tag costs more than no tag.
         for name in ("balance_non_negative", "label", "describe", "__str__"):
             assert index.role_of(elements.Wallet, name) is None
 
     def test_on_reads_as_handle_off_the_projector_too(self, index):
-        """``on`` is not a projector-only spelling: it is a literal alias of
-        ``handle``, so a command handler written with it is a command-handler
-        method, tag and all."""
+        # ``on`` is the same function as ``handle``, so a command handler method decorated
+        # with ``on`` gets the command-handler tag.
         entry = index.element_class_entry(elements.WalletCommandHandler)
 
         assert entry.method("close_wallet").decorators == ("on",)
@@ -305,7 +286,6 @@ class TestRoleTags:
         )
 
     def test_projector_on_and_handle_are_the_same_role(self, index):
-        """``on`` is an alias of ``handle`` for projectors."""
         assert index.roles(elements.WalletProjector) == {
             "opened": MethodRole.PROJECTOR_ON_EVENT,
             "deposited": MethodRole.PROJECTOR_ON_EVENT,
@@ -327,8 +307,8 @@ class TestRoleTags:
         assert index.role_of(elements.WalletRepository, "_cache_key") is None
 
     def test_unreducible_decorator_leaves_the_method_untagged(self, index):
-        """A subscripted decorator cannot be reduced to a name — the index
-        drops it rather than guessing, and the method is simply untagged."""
+        # The index cannot reduce a subscripted decorator to a name, so it drops that
+        # decorator.
         method = index.element_class_entry(elements.WalletCommandHandler).method(
             "audit"
         )
@@ -342,9 +322,9 @@ class TestRoleTags:
         assert index.role_of(helpers.LabelFormatter, "format") is None
 
     def test_internal_elements_are_not_tagged(self, index, domain):
-        """Protean's own machinery is registered too (the outbox registers an
-        aggregate and a repository per provider). Tagging its methods would put framework code
-        in a rule's findings."""
+        # Protean registers its own machinery as elements, such as an aggregate and a
+        # repository per provider for the outbox. If the index tagged those methods, a
+        # rule would report framework code.
         internal = [
             record.cls
             for records in domain._domain_registry._elements.values()
@@ -357,18 +337,14 @@ class TestRoleTags:
             assert index.roles(cls) == {}
 
     def test_undecorated_methods_on_handler_classes_carry_no_role(self, index):
-        """The negative of the two decorator-driven roles: being on a handler
-        class is not enough, the decorator has to be there."""
         assert index.role_of(elements.WalletEventHandler, "summarise") is None
         assert index.role_of(elements.WalletProjector, "describe") is None
 
     def test_element_types_without_roles_tag_nothing(self, index):
-        """An element type this vocabulary says nothing about — an event, a
-        command, a projection — leaves all its methods untagged."""
         for cls in (elements.WalletOpened, elements.OpenWallet, elements.WalletView):
             assert index.roles(cls) == {}
-        # ``WalletView.label`` is public and in the class body — it is the
-        # element's *type* that carries no role vocabulary.
+        # ``WalletView.label`` is a public method in the class body. The index leaves it
+        # untagged because a projection has no role vocabulary.
         assert index.element_class_entry(elements.WalletView).method("label")
         assert index.role_of(elements.WalletView, "label") is None
 
@@ -378,8 +354,8 @@ class TestRoleTags:
 
 class TestQualnameBinding:
     def test_function_local_class_does_not_bind_to_its_module_level_twin(self, index):
-        """The mis-binding test. A naive last-segment match would answer this
-        with the module-level ``Duplicate``, silently indexing the wrong class."""
+        # An index that matched on the last qualname segment would return the
+        # module-level ``Duplicate``, the wrong class.
 
         class Duplicate:
             def local_marker(self) -> None:
@@ -398,9 +374,8 @@ class TestQualnameBinding:
     @pytest.mark.parametrize(
         "cls",
         [
-            # A dynamically built class can be nameless. Matching on its final
-            # name segment would then match nothing useful, so it is refused up
-            # front.
+            # A dynamically built class can have an empty name. The index refuses such a
+            # class first, because a match on an empty final name segment finds no class.
             pytest.param(type("", (), {"__module__": TEST_MODULE}), id="empty"),
             # CPython refuses a non-string ``__qualname__`` on a real class, but
             # ``element_class_entry`` only requires something with
@@ -419,10 +394,9 @@ class TestQualnameBinding:
 
 
 class TestRebuiltElements:
-    """Registering a class that does not already subclass its base rebuilds it
-    with ``type()``, which resets ``__qualname__`` to the bare class name. The
-    index has to find the class anyway, and must not answer with a same-named
-    class that happens to sit at module level."""
+    # Protean rebuilds a registered class that does not subclass its base with
+    # ``type()``. ``type()`` resets ``__qualname__`` to the bare class name. The index
+    # still finds the class's own definition.
 
     @staticmethod
     def _domain():
@@ -442,8 +416,8 @@ class TestRebuiltElements:
         index = ElementIndex(domain)
         entry = index.element_class_entry(Rebuilt)
 
-        # The premise: registration really did flatten the qualname, so the
-        # module-level ``Rebuilt`` in this file is a live wrong answer.
+        # Protean reset the qualname to the bare class name at registration, so the
+        # module-level ``Rebuilt`` in this file could match by mistake.
         assert Rebuilt.__qualname__ == "Rebuilt"
         assert Rebuilt.__module__ == TEST_MODULE
         assert entry is not None
@@ -469,9 +443,9 @@ class TestRebuiltElements:
         assert entry.qualname.endswith(".Enclosing.Ledger")
 
     def test_a_rebuilt_element_is_pinned_through_descriptors(self):
-        """A ``classmethod`` or ``property`` hides its function behind a
-        descriptor. Not looking through it would leave the element with no
-        vote at all, and the module-level decoy would win by default."""
+        # A ``classmethod`` or ``property`` wraps its function in a descriptor. The index
+        # reads the function through the descriptor. Without that step, the index finds
+        # no methods to compare and matches the module-level decoy.
         domain = self._domain()
 
         @domain.aggregate
@@ -494,8 +468,8 @@ class TestRebuiltElements:
         assert [m.name for m in entry.methods] == ["build", "shown"]
 
     def test_an_ambiguous_rebuilt_element_with_no_methods_resolves_to_nothing(self):
-        """Nothing on the class object says which ``Fieldless`` it is, so the
-        index says it does not know rather than picking the decoy."""
+        # The two ``Fieldless`` classes have the same module and qualname. The index
+        # cannot tell them apart and returns ``None``.
         domain = self._domain()
 
         @domain.aggregate
@@ -512,8 +486,6 @@ class TestRebuiltElements:
 
 class TestFailOpen:
     def test_element_without_source_is_skipped_without_error(self):
-        """The issue's third case, on a *registered* element: a class built by
-        ``type()`` whose module does not resolve."""
         ghost = type(
             "Ghost", (BaseAggregate,), {"__module__": "protean_no_such_module_xyz"}
         )
@@ -528,9 +500,8 @@ class TestFailOpen:
         assert index.roles(ghost) == {}
 
     def test_class_with_a_non_string_module_is_skipped(self, index):
-        """``__module__`` is whatever the class namespace put there — a
-        dynamically built class can carry a non-string, which must not be fed
-        to the provider as a module name."""
+        # A dynamically built class can carry a non-string ``__module__``. The index never
+        # passes it to the provider as a module name.
         odd = type("Odd", (), {"__module__": 42})
 
         assert index.element_class_node(odd) is None
@@ -552,9 +523,8 @@ class TestFailOpen:
         assert keys == [("brokenpkg.good", "Good")]
 
     def test_class_with_an_unhashable_metaclass_has_no_role(self, index):
-        """A metaclass can set ``__hash__ = None``, so the class cannot be
-        looked up in the registered-element map. It is treated as an element
-        the domain does not know, and nothing raises."""
+        # A metaclass can set ``__hash__ = None``, so the registered-element map cannot
+        # look the class up. The index treats it as an element the domain does not know.
 
         class UnhashableMeta(type):
             __hash__ = None
@@ -586,8 +556,8 @@ class TestRepr:
 
 
 class TestSourceShapes:
-    """Shapes that need hand-written source: duplicate definitions, and the
-    decorator forms the fixture package has no natural use for."""
+    # ``behavioral_domain`` holds none of these shapes, so each test writes its own
+    # source.
 
     @staticmethod
     def _index_for(tmp_path, source):
@@ -598,8 +568,7 @@ class TestSourceShapes:
         return ElementIndex(Domain(name="Shapes", root_path=str(package)))
 
     def test_first_definition_of_a_duplicated_class_wins(self, tmp_path):
-        """Redefinition in one module resolves to the first one, so the index
-        is the same whichever way the tree is walked."""
+        # The first definition wins, so the index is the same in any walk order.
         index = self._index_for(
             tmp_path,
             """
@@ -659,7 +628,6 @@ class TestSourceShapes:
         assert index.class_node("shapespkg.mod", "Conditional") is not None
 
     def test_classes_in_try_with_and_else_bodies_are_indexed(self, tmp_path):
-        """The statement walk has to reach every body, not just ``if``."""
         index = self._index_for(
             tmp_path,
             """
@@ -693,8 +661,6 @@ class TestSourceShapes:
         }
 
     def test_class_nested_inside_a_method_gets_both_segments(self, tmp_path):
-        """A class inside a method of a class: the qualname carries the outer
-        class, the method's ``<locals>``, and the inner class."""
         index = self._index_for(
             tmp_path,
             """
@@ -716,8 +682,6 @@ class TestSourceShapes:
         ] == ["deep"]
 
     def test_methods_wrapped_in_a_conditional_are_still_methods(self, tmp_path):
-        """A method under ``if TYPE_CHECKING:`` or inside a ``try`` is written
-        in the class body, so it is a method of the class."""
         index = self._index_for(
             tmp_path,
             """
@@ -746,9 +710,9 @@ class TestSourceShapes:
         ]
 
     def test_a_deeply_nested_expression_does_not_break_the_walk(self, tmp_path):
-        """The walk descends statements only. Descending expressions would put
-        one long arithmetic expression past the recursion limit and take the
-        whole package's index down with it."""
+        # The walk descends statements only. If the walk descended into expressions, one
+        # long arithmetic expression would pass the recursion limit. The whole package's
+        # index would then be lost.
         index = self._index_for(
             tmp_path,
             "x = " + "+".join("1" for _ in range(2000)) + "\n\nclass After: ...\n",
@@ -783,8 +747,8 @@ class TestCachingAndDeterminism:
         assert first is second
 
     def test_an_on_demand_module_is_indexed_once(self, domain, monkeypatch):
-        """The provider caches trees, but re-indexing a cached tree on every
-        lookup would rebuild every entry. The index keeps its own answer."""
+        # The provider caches trees, and re-indexing a cached tree on each lookup would
+        # rebuild every entry.
         provider = SourceProvider(domain)
         asked = []
         real_tree = provider.tree
@@ -802,9 +766,8 @@ class TestCachingAndDeterminism:
         assert asked == [ELEMENTS_MODULE]
 
     def test_the_registry_is_read_once(self):
-        """The element map is a snapshot taken on the first role query, which
-        matches the one-index-per-build lifetime: an element registered after
-        the build started is not part of the build being analysed."""
+        # The index snapshots the element map on the first role query, one index per
+        # build. An element registered after the build starts is not part of that build.
         partial = Domain(name="Snapshot", root_path=PACKAGE_ROOT)
         partial.register(elements.Wallet, event_sourced=True)
         partial.register(elements.WalletOpened, part_of=elements.Wallet)
@@ -822,8 +785,8 @@ class TestCachingAndDeterminism:
         }
 
     def test_entries_cannot_be_rewritten_under_a_later_rule(self, index):
-        """Every rule in a build shares these entries, so an entry that could
-        be reassigned would let one rule poison the next."""
+        # Every rule in a build shares these entries, so a mutable entry would let one
+        # rule change the entries the next rule reads.
         entry = index.element_class_entry(elements.Wallet)
         method = entry.method("rename")
 
@@ -847,21 +810,16 @@ class TestBuilderWiring:
         builder = IRBuilder(domain)
 
         assert builder.index is builder.index
-        # Same provider means the file is parsed once for both layers: the node
-        # the index hands out is a node of the provider's cached tree.
+        # The index and the builder share the provider, so the provider parses the file
+        # once and the index returns a node of the cached tree.
         tree = builder.source.tree(ELEMENTS_MODULE)
         node = builder.index.element_class_node(elements.Wallet)
         assert any(child is node for child in ast.walk(tree))
 
     def test_build_consumes_the_index_through_the_filter_path_rule(self, domain):
-        """The UNINDEXED_FILTER_PATH rule reads method bodies through the
-        behavioral view, so a build now constructs the shared index — the view
-        is the first real consumer of the substrate. It is still built lazily
-        (once, on demand) and shared with the view, not rebuilt per rule.
-
-        (Before any rule consumed the substrate this asserted ``_index is None``
-        after a build. A rule now consumes it, so the polarity flips.)
-        """
+        # The ``UNINDEXED_FILTER_PATH`` rule reads method bodies through the behavioral
+        # view, so a build creates the shared index. The builder creates it once, on
+        # demand, and shares it with the view.
         builder = IRBuilder(domain)
         builder.build()
 

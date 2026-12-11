@@ -1,13 +1,9 @@
-"""Diagnostics: TestHandlerTooBroad."""
-
 from protean import Domain, handle
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
 
 
 class TestHandlerTooBroad:
-    """Detect handlers handling too many message types."""
-
     def test_broad_command_handler_detected(self):
         domain = Domain(name="BroadHandlerTest", root_path=".")
         domain.config["lint"] = {"handler_breadth_limit": 2}
@@ -52,7 +48,6 @@ class TestHandlerTooBroad:
         assert "3 message types" in diags[0]["message"]
 
     def test_broad_event_handler_detected(self):
-        """Event handler handling too many event types is flagged."""
         domain = Domain(name="BroadEventHandlerTest", root_path=".")
         domain.config["lint"] = {"handler_breadth_limit": 2}
 

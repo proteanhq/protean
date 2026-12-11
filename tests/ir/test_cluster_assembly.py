@@ -1,5 +1,3 @@
-"""Tests for IRBuilder cluster assembly of aggregates, entities and value objects."""
-
 import pytest
 
 from protean.ir.builder import IRBuilder
@@ -9,15 +7,12 @@ from .elements import build_cluster_test_domain
 
 @pytest.fixture
 def cluster_ir():
-    """Return the full IR for the cluster test domain."""
     domain = build_cluster_test_domain()
     return IRBuilder(domain).build()
 
 
 @pytest.fixture
 def order_cluster(cluster_ir):
-    """Return the Order aggregate's cluster from the IR."""
-    # Find the cluster keyed by the Order aggregate FQN
     for cluster in cluster_ir["clusters"].values():
         if cluster["aggregate"]["name"] == "Order":
             return cluster
@@ -26,10 +21,8 @@ def order_cluster(cluster_ir):
 
 @pytest.mark.no_test_domain
 class TestClusterStructure:
-    """Verify cluster dict has all required subsections."""
-
     def test_clusters_present(self, cluster_ir):
-        # At least the Order cluster; adapter-internal aggregates may also appear
+        # Adapter-internal aggregates can appear beside the Order cluster.
         assert "tests.ir.elements.Order" in cluster_ir["clusters"]
 
     def test_cluster_has_all_subsections(self, order_cluster):
@@ -63,8 +56,6 @@ class TestClusterStructure:
 
 @pytest.mark.no_test_domain
 class TestAggregateExtraction:
-    """Verify aggregate IR dict structure."""
-
     def test_element_type(self, order_cluster):
         assert order_cluster["aggregate"]["element_type"] == "AGGREGATE"
 
@@ -130,8 +121,6 @@ class TestAggregateExtraction:
 
 @pytest.mark.no_test_domain
 class TestEntityExtraction:
-    """Verify entity appears in the correct cluster."""
-
     def test_entity_is_the_single_line_item_part_of_the_aggregate(self, order_cluster):
         assert len(order_cluster["entities"]) == 1
         entity = next(iter(order_cluster["entities"].values()))
@@ -156,7 +145,7 @@ class TestEntityExtraction:
         assert "limit" in opts
         assert "provider" in opts
         assert "schema_name" in opts
-        # Entity should NOT have aggregate-specific options
+        # These options belong to aggregates only.
         assert "fact_events" not in opts
         assert "is_event_sourced" not in opts
         assert "stream_category" not in opts
@@ -170,8 +159,6 @@ class TestEntityExtraction:
 
 @pytest.mark.no_test_domain
 class TestValueObjectExtraction:
-    """Verify value object appears in the correct cluster."""
-
     def test_vo_is_the_single_shipping_address_part_of_the_aggregate(
         self, order_cluster
     ):
@@ -201,8 +188,6 @@ class TestValueObjectExtraction:
 
 @pytest.mark.no_test_domain
 class TestClusterKeySorting:
-    """Verify cluster-level dict keys are sorted."""
-
     def test_cluster_keys_sorted(self, cluster_ir):
         keys = list(cluster_ir["clusters"].keys())
         assert keys == sorted(keys)

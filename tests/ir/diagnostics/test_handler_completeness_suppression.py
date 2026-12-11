@@ -1,5 +1,3 @@
-"""Diagnostics: TestHandlerCompletenessSuppression."""
-
 from protean import Domain, handle
 from protean.fields import Identifier
 from protean.fields.simple import String
@@ -10,12 +8,11 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestHandlerCompletenessSuppression:
-    """A representative new rule flows through the ``suppress_checks`` path."""
+    """PROCESS_MANAGER_UNCLOSED stands in for the handler completeness rules on the ``suppress_checks`` path."""
 
     def test_suppress_process_manager_unclosed(self):
-        # Positive control: the identical PM without ``suppress_checks`` *is*
-        # flagged — so the negative assertion below proves suppression, not a
-        # rule that silently stopped firing.
+        # The same process manager without ``suppress_checks`` is flagged, so the
+        # rule still runs. The last assertion then tests only the suppression.
         control = Domain(name="ControlPM", root_path=".")
 
         @control.aggregate
@@ -62,6 +59,4 @@ class TestHandlerCompletenessSuppression:
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
 
-        # Unsuppressed this PM would be flagged (see control); ``suppress_checks``
-        # removes it.
         assert "PROCESS_MANAGER_UNCLOSED" not in _codes_for(ir, "OrderSaga")

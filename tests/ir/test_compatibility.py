@@ -1,8 +1,3 @@
-"""Tests for classify_changes — compatibility rule engine.
-
-Pure dict-based tests; no Domain needed.
-"""
-
 from __future__ import annotations
 
 import copy
@@ -17,9 +12,7 @@ from protean.ir.diff import (
 )
 from protean.utils.upcasting import missing_upcaster_source_versions
 
-# ------------------------------------------------------------------
-# Shared helpers (mirrors test_diff.py conventions)
-# ------------------------------------------------------------------
+# These helpers follow the conventions of test_diff.py.
 
 
 def _minimal_ir(**overrides: object) -> dict:
@@ -154,14 +147,8 @@ def _make_projection_group(
 
 
 def _run(left: dict, right: dict) -> CompatibilityReport:
-    """Diff two IRs and classify the changes."""
     diff = diff_ir(left, right)
     return classify_changes(diff, left, right)
-
-
-# ------------------------------------------------------------------
-# CompatibilityReport / CompatibilityChange dataclasses
-# ------------------------------------------------------------------
 
 
 class TestCompatibilityReportDataclass:
@@ -206,11 +193,6 @@ class TestCompatibilityReportDataclass:
         assert "name" in change.message
 
 
-# ------------------------------------------------------------------
-# Identical IRs produce empty report
-# ------------------------------------------------------------------
-
-
 class TestClassifyIdentical:
     def test_no_changes(self):
         ir = _minimal_ir()
@@ -224,11 +206,6 @@ class TestClassifyIdentical:
         report = _run(ir, copy.deepcopy(ir))
         assert report.breaking_changes == []
         assert report.safe_changes == []
-
-
-# ------------------------------------------------------------------
-# Cluster-level additions and removals
-# ------------------------------------------------------------------
 
 
 class TestClassifyClusterAddedRemoved:
@@ -297,11 +274,6 @@ class TestClassifyClusterAddedRemoved:
         assert [c.message for c in report.breaking_changes] == [
             "COMMAND 'app.PlaceOrder' was removed"
         ]
-
-
-# ------------------------------------------------------------------
-# Aggregate field changes
-# ------------------------------------------------------------------
 
 
 class TestClassifyAggregateFieldChanges:
@@ -418,7 +390,6 @@ class TestClassifyAggregateFieldChanges:
         assert "Integer" in change.message
 
     def test_non_type_field_attribute_change_produces_no_entry(self):
-        """Changing max_length is not a compatibility-relevant change."""
         left = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -452,11 +423,6 @@ class TestClassifyAggregateFieldChanges:
         assert report.safe_changes == []
 
 
-# ------------------------------------------------------------------
-# Field renames
-# ------------------------------------------------------------------
-
-
 def _std(type_name: str = "String", **extra: object) -> dict:
     return {"kind": "standard", "type": type_name, **extra}
 
@@ -479,12 +445,12 @@ class TestClassifyFieldRename:
         assert [c.change_type for c in report.safe_changes] == ["field_renamed"]
         assert "name" in report.safe_changes[0].message
         assert "customer_name" in report.safe_changes[0].message
-        # The remove+add pair is suppressed.
+        # The diff holds a remove and add pair. The classifier folds the pair into
+        # one field_renamed.
         assert report.breaking_changes == []
 
     def test_required_field_rename_is_still_safe(self):
-        """A rename to a required field is safe — the alias resolves old
-        payloads, so it is not a 'required field added without default'."""
+        """The alias resolves old payloads, so a rename to a required field is not a 'required field added without default'."""
         left = _minimal_ir(
             clusters={"app.Order": _make_cluster("Order", fields={"name": _std()})}
         )
@@ -503,8 +469,6 @@ class TestClassifyFieldRename:
         assert [c.change_type for c in report.safe_changes] == ["field_renamed"]
 
     def test_rename_without_matching_alias_is_still_breaking(self):
-        """Adding a new field and removing an old one, with no renamed_from
-        linking them, remains a breaking remove+add."""
         left = _minimal_ir(
             clusters={"app.Order": _make_cluster("Order", fields={"name": _std()})}
         )
@@ -519,8 +483,7 @@ class TestClassifyFieldRename:
         assert "field_renamed" not in {c.change_type for c in report.safe_changes}
 
     def test_alias_naming_a_still_present_field_is_not_a_rename(self):
-        """renamed_from must name a *removed* field — if the alias still
-        exists, the new field is a plain addition, not a rename."""
+        """renamed_from must name a removed field, so an alias of a field that still exists makes a plain addition."""
         left = _minimal_ir(
             clusters={"app.Order": _make_cluster("Order", fields={"name": _std()})}
         )
@@ -583,8 +546,7 @@ class TestClassifyFieldRename:
         assert [c.change_type for c in report.safe_changes] == ["field_renamed"]
 
     def test_rename_with_type_change_is_breaking(self):
-        """A rename that also changes the field type is breaking — an old
-        payload's value cannot satisfy the new type."""
+        """An old payload's value cannot satisfy the new type, so a rename that also changes the type is breaking."""
         left = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster("Order", fields={"amount": _std("Integer")})
@@ -608,9 +570,6 @@ class TestClassifyFieldRename:
 
 
 class TestContractFieldRename:
-    """Published-event field renames must not read as breaking in the
-    deprecation-aware contract diff either."""
-
     @staticmethod
     def _ir(events: list[dict]) -> dict:
         return {
@@ -681,9 +640,11 @@ class TestContractFieldRename:
         )
 
     def test_multiple_contract_renames_are_deterministically_ordered(self):
-        """Rename detection iterates the added fields in sorted order, so the
-        emitted ``renamed_fields`` list is stable regardless of set-iteration
-        order (guards against flaky diffs)."""
+        """Rename detection walks the added fields in sorted order.
+
+        The ``renamed_fields`` list then keeps one order on every run, whatever
+        order the set iterates in.
+        """
         left = self._ir(
             [
                 {
@@ -706,19 +667,12 @@ class TestContractFieldRename:
             ]
         )
         renamed = diff_ir(left, right)["contracts"]["renamed_fields"]
-        # Ordered by the (sorted) new field name: yyy (from aaa), zzz (from bbb).
         assert [r["renamed_to"] for r in renamed] == ["yyy", "zzz"]
         assert [r["field"] for r in renamed] == ["aaa", "bbb"]
 
 
-# ------------------------------------------------------------------
-# Evolution-aware compatibility
-# ------------------------------------------------------------------
-
-
 def _evt(name: str, version: int, fields: dict) -> dict:
-    """An event IR entry at a given version (both ``__version__`` and the
-    version-encoding ``__type__`` string move together, as they do in real IR)."""
+    """Return an event IR entry whose ``__version__`` and ``__type__`` carry *version*, as in real IR."""
     return _make_event(
         name,
         f"app.{name}",
@@ -732,10 +686,9 @@ def _cluster_with_events(events: dict) -> dict:
     return _make_cluster("Order", events=events)
 
 
+# Deprecation-aware removal covers internal and event-sourced events at element
+# level, as well as published contracts.
 class TestInternalEventDeprecationGrace:
-    """Deliverable 1: deprecation-aware removal now covers internal/ES events
-    (element-level), not only published contracts."""
-
     def test_deprecated_field_removed_past_removal_is_safe(self):
         left = _minimal_ir(
             clusters={
@@ -797,8 +750,8 @@ class TestInternalEventDeprecationGrace:
             diff_ir(left, right), left, right, current_version="0.16"
         )
         assert report.is_breaking is True
-        # Factual message — states the scheduled removal, does not overclaim
-        # "before its removal version" (which needs a current_version).
+        # The diff leaves "before its removal version" out of the message, because
+        # that claim needs a current_version.
         msg = report.breaking_changes[0].message
         assert "deprecated since v0.15" in msg
         assert "scheduled for removal in v0.18" in msg
@@ -851,8 +804,6 @@ class TestInternalEventDeprecationGrace:
 
 
 class TestUpcasterMitigation:
-    """Deliverable 2: a version bump an upcaster covers is not breaking."""
-
     @staticmethod
     def _ir(events: dict, upcasters: dict | None = None) -> dict:
         overrides: dict = {"clusters": {"app.Order": _cluster_with_events(events)}}
@@ -870,7 +821,6 @@ class TestUpcasterMitigation:
         )
         report = classify_changes(diff_ir(left, right), left, right)
         assert report.is_breaking is False
-        # Both the field removal and the type-string bump are mitigated + cited.
         assert {c.change_type for c in report.safe_changes} == {
             "field_removed",
             "type_string_changed",
@@ -904,8 +854,6 @@ class TestUpcasterMitigation:
         assert report.is_breaking is False
 
     def test_upcaster_gap_leaves_change_breaking(self):
-        """v1->v3 bump with only a v2->v3 upcaster: v1 payloads are stranded, so
-        the change is NOT mitigated."""
         left = self._ir(
             {"app.OrderPlaced": _evt("OrderPlaced", 1, {"amount": _std("Float")})}
         )
@@ -928,8 +876,6 @@ class TestUpcasterMitigation:
         assert report.is_breaking is True
 
     def test_mitigation_leaves_unrelated_breaking_changes(self):
-        """A mitigated event bump coexists with an unrelated breaking change
-        (here an aggregate field removal): only the event's changes downgrade."""
         left = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -955,15 +901,12 @@ class TestUpcasterMitigation:
         )
         report = classify_changes(diff_ir(left, right), left, right)
         assert report.is_breaking is True
-        # Only the aggregate field removal remains breaking.
         assert [c.change_type for c in report.breaking_changes] == ["field_removed"]
         assert report.breaking_changes[0].element_fqn == "app.Order"
-        # The event's version-bump changes were mitigated.
         assert any(c.mitigated_by for c in report.safe_changes)
 
     def test_same_version_field_change_is_not_mitigated(self):
-        """An upcaster does not excuse an in-place change at the *same* version
-        — there was no version bump for it to cover."""
+        """An upcaster does not cover an in-place change at the same version, because no version bump happened."""
         left = self._ir(
             {"app.OrderPlaced": _evt("OrderPlaced", 2, {"amount": _std("Float")})}
         )
@@ -975,9 +918,11 @@ class TestUpcasterMitigation:
         assert report.is_breaking is True
 
     def test_added_event_is_skipped_by_mitigation(self):
-        """The mitigation pass skips a newly-added event (no prior version to
-        bump from). An unrelated breaking change keeps the pass running so the
-        skip branch is exercised."""
+        """The mitigation pass skips a newly added event, which has no prior version to bump from.
+
+        An unrelated breaking change keeps the pass running, so the test reaches
+        the skip branch.
+        """
         left = _minimal_ir(
             clusters={"app.Order": _make_cluster("Order", fields={"legacy": _std()})}
         )
@@ -992,13 +937,10 @@ class TestUpcasterMitigation:
             upcasters={"NewEvent": [{"from_version": 1, "to_version": 2}]},
         )
         report = classify_changes(diff_ir(left, right), left, right)
-        # Aggregate field removed -> breaking; the added event is safe.
         assert report.is_breaking is True
         assert [c.change_type for c in report.breaking_changes] == ["field_removed"]
 
     def test_event_without_version_is_not_mitigated(self):
-        """A malformed event entry lacking ``__version__`` is left breaking
-        rather than crashing the mitigation pass."""
         left_event = _make_event("OrderPlaced", "app.OrderPlaced", {"amount": _std()})
         right_event = _make_event("OrderPlaced", "app.OrderPlaced", {})
         del left_event["__version__"]
@@ -1012,8 +954,6 @@ class TestUpcasterMitigation:
         assert report.is_breaking is True
 
     def test_visibility_flip_riding_a_mitigated_bump_stays_breaking(self):
-        """An upcaster covers the schema transformation, not an orthogonal
-        public->internal visibility flip that happens at the same bump."""
         left_event = _make_event(
             "OrderPlaced",
             "app.OrderPlaced",
@@ -1022,7 +962,8 @@ class TestUpcasterMitigation:
             __type__="Test.OrderPlaced.v1",
             published=True,
         )
-        right_event = _evt("OrderPlaced", 2, {})  # v2, internal (no published)
+        # `_evt` sets no `published` key, so the v2 event is internal.
+        right_event = _evt("OrderPlaced", 2, {})
         left = self._ir({"app.OrderPlaced": left_event})
         right = self._ir(
             {"app.OrderPlaced": right_event},
@@ -1033,7 +974,6 @@ class TestUpcasterMitigation:
         assert [c.change_type for c in report.breaking_changes] == [
             "visibility_public_to_internal"
         ]
-        # The schema-transformation changes are still mitigated.
         assert {c.change_type for c in report.safe_changes} == {
             "field_removed",
             "type_string_changed",
@@ -1041,8 +981,7 @@ class TestUpcasterMitigation:
 
 
 class TestUpcasterCoverageReachesEveryStoredVersion:
-    """A bump is only covered when every version still sitting in the store can
-    reach the new one, and when the chain's key did not move out from under it."""
+    """A bump is covered only when every version still in the store reaches the new one and the chain's key did not move."""
 
     @staticmethod
     def _ir(events: dict, upcasters: dict | None = None) -> dict:
@@ -1052,9 +991,7 @@ class TestUpcasterCoverageReachesEveryStoredVersion:
         return _minimal_ir(**overrides)
 
     def test_deleted_earlier_edge_strands_old_payloads(self):
-        """v2 -> v3 with only the v2 -> v3 edge. The v1 -> v2 edge is gone, so
-        every stored v1 payload is stranded even though the bump in *this* diff
-        is covered. The old rule asked only whether v2 reached v3."""
+        # A check that asks only whether v2 reaches v3 would call this bump covered.
         left = self._ir(
             {"app.OrderPlaced": _evt("OrderPlaced", 2, {"amount": _std("Float")})},
             upcasters={
@@ -1072,8 +1009,6 @@ class TestUpcasterCoverageReachesEveryStoredVersion:
         assert "field_removed" in {c.change_type for c in report.breaking_changes}
 
     def test_intact_chain_from_v1_still_covers_the_bump(self):
-        """The positive control for the case above: keep the v1 -> v2 edge and
-        the same v2 -> v3 bump is covered."""
         left = self._ir(
             {"app.OrderPlaced": _evt("OrderPlaced", 2, {"amount": _std("Float")})},
             upcasters={"OrderPlaced": [{"from_version": 1, "to_version": 2}]},
@@ -1094,15 +1029,15 @@ class TestUpcasterCoverageReachesEveryStoredVersion:
         )
 
     def test_gap_check_matches_the_build_time_diagnostic(self):
-        """The rule the diff applies is the one `UPCASTER_GAP` applies, so the
-        two cannot report different things about the same registry."""
+        """The diff applies the same rule as `UPCASTER_GAP`, so the two cannot disagree about one registry."""
         edges = [(2, 3)]
         assert missing_upcaster_source_versions(edges, 3) == [1]
 
     def test_renamed_event_class_earns_nothing(self):
-        """The chain is keyed by the type string's base. Rename the event class
-        and a stored `Test.OrderPlaced.v1` message reaches no chain registered
-        under `Test.OrderSubmitted`, whatever its edges say."""
+        # The chain is keyed by the type string's base. After the class rename,
+        # the registry keys the upcaster chain by `Test.OrderSubmitted`. No chain
+        # applies to a stored `Test.OrderPlaced.v1` message, whatever the chain's
+        # edges say.
         left = self._ir(
             {"app.OrderPlaced": _evt("OrderPlaced", 1, {"amount": _std("Float")})}
         )
@@ -1126,8 +1061,7 @@ class TestUpcasterCoverageReachesEveryStoredVersion:
         assert report.is_breaking is True
 
     def test_renamed_domain_earns_nothing(self):
-        """Same rule from the other half of the base: the domain moved, so the
-        registered key moved with it."""
+        """The domain is the other half of the type string's base, so a domain rename moves the registered key too."""
         left = self._ir(
             {"app.OrderPlaced": _evt("OrderPlaced", 1, {"amount": _std("Float")})}
         )
@@ -1151,8 +1085,6 @@ class TestUpcasterCoverageReachesEveryStoredVersion:
         assert report.is_breaking is True
 
     def test_version_only_type_string_move_still_covers(self):
-        """The control for the two above: the base holds still and only the
-        version segment moves, which is the ordinary covered bump."""
         left = self._ir(
             {"app.OrderPlaced": _evt("OrderPlaced", 1, {"amount": _std("Float")})}
         )
@@ -1164,8 +1096,7 @@ class TestUpcasterCoverageReachesEveryStoredVersion:
         assert report.is_breaking is False
 
     def test_event_with_no_type_string_is_decided_on_its_versions(self):
-        """A missing `__type__` on both sides compares equal, so it decides
-        nothing and the version rule is left to answer."""
+        """A missing `__type__` on both sides compares equal, so the version rule decides."""
         left = _minimal_ir(
             clusters={
                 "app.Order": _cluster_with_events(
@@ -1202,8 +1133,6 @@ class TestUpcasterCoverageReachesEveryStoredVersion:
 
 
 class TestRenameOnEventStillSafe:
-    """Deliverable 3: the rename signal holds for event-sourced events."""
-
     def test_declared_rename_on_es_event_is_safe(self):
         left = _minimal_ir(
             clusters={
@@ -1230,18 +1159,7 @@ class TestRenameOnEventStillSafe:
         assert [c.change_type for c in report.safe_changes] == ["field_renamed"]
 
 
-# ------------------------------------------------------------------
-# __type__ string changes
-# ------------------------------------------------------------------
-
-
-# ------------------------------------------------------------------
-# Replay hazards on an event-sourced aggregate
-# ------------------------------------------------------------------
-
-
 def _es_options(stream_category: str | None = "order", **overrides: object) -> dict:
-    """Aggregate options for an event-sourced aggregate."""
     options: dict = {
         "auto_add_id_field": True,
         "fact_events": False,
@@ -1262,7 +1180,6 @@ def _es_cluster(
     identity_field: str = "id",
     options: dict | None = None,
 ) -> dict:
-    """An event-sourced aggregate cluster, with @apply handlers."""
     cluster = _make_cluster(
         "Order",
         fields=fields if fields is not None else {"id": _std(), "note": _std()},
@@ -1282,11 +1199,10 @@ def _types(report: CompatibilityReport) -> set[str]:
     return {c.change_type for c in report.breaking_changes}
 
 
+# A replay hazard is a change that stops an event-sourced aggregate from being
+# rebuilt. The diff reports each one as a breaking change of its own.
 @pytest.mark.no_test_domain
 class TestReplayHazards:
-    """A change that stops an event-sourced aggregate being rebuilt is reported
-    on its own, whether or not the aggregate has any other change."""
-
     def test_stream_category_move_is_breaking(self):
         left = _minimal_ir(clusters={"app.Order": _es_cluster()})
         right = _minimal_ir(
@@ -1385,8 +1301,8 @@ class TestReplayHazards:
         assert "event_sourcing_changed" in _types(report)
 
     def test_storage_mode_flip_reports_once_not_four_times(self):
-        """With event sourcing itself moving there is no like-for-like stream to
-        ask about, so the flip is the whole answer."""
+        # Event sourcing is on for only one side, so no stream exists on both
+        # sides to compare. The diff reports only the flip.
         left = _minimal_ir(
             clusters={
                 "app.Order": _es_cluster(
@@ -1412,8 +1328,6 @@ class TestReplayHazards:
         assert "event_sourcing_changed" in _types(report)
 
     def test_hazard_fires_with_no_field_change_at_all(self):
-        """The point of reporting the hazard in its own right: an aggregate whose
-        stream category moved and whose fields did not move is still breaking."""
         left = _minimal_ir(clusters={"app.Order": _es_cluster()})
         right = _minimal_ir(
             clusters={"app.Order": _es_cluster(options=_es_options("orders"))}
@@ -1445,8 +1359,10 @@ class TestReplayHazards:
         )
 
     def test_classic_aggregate_stream_category_is_not_a_replay_hazard(self):
-        """Classic on both sides: state is a table, so nothing here applies. The
-        broader question of a classic aggregate's event stream is out of scope."""
+        """A classic aggregate on both sides keeps its state in a table, so no replay hazard applies.
+
+        A classic aggregate's event stream is out of scope here.
+        """
         left = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -1469,8 +1385,6 @@ class TestReplayHazards:
         assert report.is_breaking is False
 
     def test_identity_field_type_change_is_already_reported(self):
-        """The boundary: the identity field's name holding still while its type
-        moves is `field_type_changed`, not a new hazard type."""
         left = _minimal_ir(
             clusters={"app.Order": _es_cluster(fields={"id": _std("Float")})}
         )
@@ -1483,8 +1397,6 @@ class TestReplayHazards:
         assert "identity_field_changed" not in _types(report)
 
     def test_removed_rebuilding_event_is_already_reported(self):
-        """The other boundary: an event dropped from the domain is
-        `element_removed` on the event."""
         placed = _make_event(
             "OrderPlaced", "app.OrderPlaced", {"amount": _std("Float")}
         )
@@ -1497,9 +1409,6 @@ class TestReplayHazards:
         assert "element_removed" in _types(report)
 
     def test_event_and_its_handler_deleted_together_report_once(self):
-        """Deleting the event class and its `@apply` method is one act. The
-        report is `element_removed` on the event, not that plus a handler
-        removal saying the same thing."""
         placed = _make_event(
             "OrderPlaced", "app.OrderPlaced", {"amount": _std("Float")}
         )
@@ -1520,8 +1429,7 @@ class TestReplayHazards:
         assert "apply_handler_removed" not in _types(report)
 
     def test_dropped_handler_for_a_surviving_event_still_reports(self):
-        """The control: the event is still in the domain, so losing its handler
-        is a hazard of its own and nothing else reports it."""
+        """The event stays in the domain, so losing its handler is a hazard of its own that no other change reports."""
         placed = _make_event(
             "OrderPlaced", "app.OrderPlaced", {"amount": _std("Float")}
         )
@@ -1546,9 +1454,9 @@ class TestReplayHazards:
         ]
 
     def test_hazards_are_neutral_for_the_avro_verdict(self):
-        """A stream move changes where bytes are read from, not the bytes, so it
-        is breaking in the report and neutral for Avro decode (the same split
-        the visibility flips use)."""
+        # A stream move changes where bytes are read from and leaves the bytes
+        # alone. A visibility flip is breaking in the report and neutral for Avro
+        # in the same way.
         left = _minimal_ir(clusters={"app.Order": _es_cluster()})
         right = _minimal_ir(
             clusters={"app.Order": _es_cluster(options=_es_options("orders"))}
@@ -1560,10 +1468,11 @@ class TestReplayHazards:
 
 @pytest.mark.no_test_domain
 class TestEventSourcedAggregateFieldRemoval:
-    """Removing a field from an event-sourced aggregate is safe only when the
-    aggregate declares the name in ``reserved``. The declaration does the
-    migration: replay drops assignments to the reserved name. Without it, or on
-    a classic aggregate, the removal stays breaking."""
+    """Removing a field from an event-sourced aggregate is safe only when the aggregate declares the name in ``reserved``.
+
+    The declaration does the migration: replay drops assignments to the reserved
+    name. Without it, or on a classic aggregate, the removal stays breaking.
+    """
 
     def _safe_types(self, report):
         return {c.change_type for c in report.safe_changes}
@@ -1595,8 +1504,8 @@ class TestEventSourcedAggregateFieldRemoval:
         assert "field_removed" in _types(report)
 
     def test_classic_aggregate_with_reserved_stays_breaking(self):
-        """`reserved` on a classic aggregate earns nothing: its state is a table,
-        not a replayable stream."""
+        # A classic aggregate keeps its state in a table and has no stream to
+        # replay.
         left = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -1624,8 +1533,7 @@ class TestEventSourcedAggregateFieldRemoval:
         assert "field_removed" in _types(report)
 
     def test_field_type_change_stays_breaking_even_with_reserved(self):
-        """A stored snapshot can survive a type change and skip replay, so the
-        type change is not earned safe even with the name reserved."""
+        """A stored snapshot can survive a type change and skip replay, so a reserved name does not make the type change safe."""
         left = _minimal_ir(
             clusters={
                 "app.Order": _es_cluster(fields={"id": _std(), "qty": _std("Float")})
@@ -1644,8 +1552,7 @@ class TestEventSourcedAggregateFieldRemoval:
         assert "field_type_changed" in _types(report)
 
     def test_required_field_add_stays_breaking_even_with_reserved(self):
-        """Replay runs no required-field check, so a newly required field is not
-        proven safe by a reserved declaration."""
+        """Replay runs no required-field check, so a reserved declaration does not prove a newly required field safe."""
         left = _minimal_ir(clusters={"app.Order": _es_cluster(fields={"id": _std()})})
         right = _minimal_ir(
             clusters={
@@ -1660,8 +1567,10 @@ class TestEventSourcedAggregateFieldRemoval:
         assert "required_field_added" in _types(report)
 
     def test_conversion_to_event_sourcing_earns_nothing(self):
-        """The aggregate must already be event-sourced on both sides; the old
-        state is table rows replay cannot rebuild."""
+        """The aggregate must be event-sourced on both sides.
+
+        The old state is table rows, which replay cannot rebuild.
+        """
         left = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -1701,9 +1610,6 @@ class TestEventSourcedAggregateFieldRemoval:
         assert "field_removed" in _types(report)
 
     def test_a_downgraded_removal_cannot_hide_a_moved_stream(self):
-        """The load-bearing case. The reserved removal downgrades and the stream
-        move is still reported, so the report stays breaking and names the real
-        reason."""
         left = _minimal_ir(
             clusters={"app.Order": _es_cluster(fields={"id": _std(), "note": _std()})}
         )
@@ -1780,8 +1686,8 @@ class TestEventSourcedAggregateFieldRemoval:
         assert "element_removed" in _types(report)
 
     def test_a_child_entity_removal_is_not_covered(self):
-        """The downgrade is the aggregate's own, keyed by ``element_fqn``. A
-        child entity carries its own fqn and is persisted in its own right."""
+        # The downgrade belongs to the aggregate and is keyed by ``element_fqn``.
+        # A child entity carries its own fqn and is persisted separately.
         left_cluster = _es_cluster(
             fields={"id": _std()}, options=_es_options(reserved=["note"])
         )
@@ -1803,8 +1709,6 @@ class TestEventSourcedAggregateFieldRemoval:
         assert report.breaking_changes[0].element_fqn == "app.LineItem"
 
     def test_a_child_event_removal_is_not_covered(self):
-        """Same boundary from the other side: a rebuilding event's own field
-        removal is not earned by the aggregate's reserved names."""
         left = _minimal_ir(
             clusters={
                 "app.Order": _es_cluster(
@@ -1828,8 +1732,6 @@ class TestEventSourcedAggregateFieldRemoval:
         assert report.breaking_changes[0].element_fqn == "app.OrderPlaced"
 
     def test_only_the_reserved_field_of_two_removed_downgrades(self):
-        """Per-field matching: two fields removed, one reserved. The reserved one
-        downgrades; the other stays breaking."""
         left = _minimal_ir(
             clusters={
                 "app.Order": _es_cluster(
@@ -1854,13 +1756,12 @@ class TestEventSourcedAggregateFieldRemoval:
         assert report.safe_changes[0].mitigated_by == "reserved"
 
 
+# When a name leaves an event-sourced aggregate's ``reserved``, the earlier
+# removal of that field is breaking again. The diff that removed the field
+# reported the removal. This class covers the only report of the dropped
+# reservation.
 @pytest.mark.no_test_domain
 class TestReservationRemoved:
-    """Dropping a name from an event-sourced aggregate's ``reserved`` takes back
-    the field removal that declaration earned. The removal was reported in the
-    diff that made it, so this is the only place the reservation going away is
-    reported at all."""
-
     def test_dropping_a_reservation_is_breaking(self):
         left = _minimal_ir(
             clusters={
@@ -1893,8 +1794,6 @@ class TestReservationRemoved:
         assert "reservation_removed" not in _types(report)
 
     def test_only_the_dropped_name_is_reported(self):
-        """Per name: an aggregate that keeps one reservation and drops the other
-        names the one it dropped."""
         left = _minimal_ir(
             clusters={
                 "app.Order": _es_cluster(
@@ -1914,8 +1813,8 @@ class TestReservationRemoved:
         assert [c.field_name for c in report.breaking_changes] == ["memo"]
 
     def test_adding_a_reservation_reports_nothing(self):
-        """A name arriving in ``reserved`` is the declaration being made, which
-        the removal it earns is reported for."""
+        # Adding a name to ``reserved`` is the declaration itself. The diff reports
+        # it only through the field removal that it makes safe.
         left = _minimal_ir(clusters={"app.Order": _es_cluster(fields={"id": _std()})})
         right = _minimal_ir(
             clusters={
@@ -1929,8 +1828,7 @@ class TestReservationRemoved:
         assert "reservation_removed" not in _types(report)
 
     def test_a_classic_aggregate_dropping_a_reservation_reports_nothing(self):
-        """Nothing replays a classic aggregate, so its reserved names carry no
-        replay meaning to take back."""
+        """Nothing replays a classic aggregate, so its reserved names carry no replay meaning to take back."""
         left = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -1956,8 +1854,6 @@ class TestReservationRemoved:
         assert "reservation_removed" not in _types(report)
 
     def test_a_removed_aggregate_reports_only_its_removal(self):
-        """The whole aggregate going away takes its reservations with it, and
-        ``element_removed`` is the report for that."""
         left = _minimal_ir(
             clusters={
                 "app.Order": _es_cluster(
@@ -1970,8 +1866,7 @@ class TestReservationRemoved:
         assert [c.change_type for c in report.breaking_changes] == ["element_removed"]
 
     def test_dropping_a_reservation_leaves_the_avro_verdict_full(self):
-        """A replay hazard moves no payload bytes, so it is neutral for Avro
-        decode and breaking in the report."""
+        """A replay hazard moves no payload bytes, so it is neutral for Avro decode and breaking in the report."""
         left = _minimal_ir(
             clusters={
                 "app.Order": _es_cluster(
@@ -1985,8 +1880,6 @@ class TestReservationRemoved:
         assert report.avro_verdict == "FULL"
 
     def test_a_removal_earned_in_the_same_diff_is_not_double_reported(self):
-        """The field goes and the name arrives in ``reserved`` together. Nothing
-        was taken back, so only the downgraded removal is reported."""
         left = _minimal_ir(
             clusters={"app.Order": _es_cluster(fields={"id": _std(), "note": _std()})}
         )
@@ -2045,16 +1938,11 @@ class TestClassifyTypeStringChanged:
         )
 
 
-# ------------------------------------------------------------------
-# Visibility changes (published flag)
-# ------------------------------------------------------------------
-
-
 class TestClassifyVisibilityChanged:
     def test_public_to_internal_is_breaking(self):
         left_event = _make_event("OrderPlaced", "app.OrderPlaced", published=True)
         right_event = _make_event("OrderPlaced", "app.OrderPlaced")
-        # right has no 'published' key — internal
+        # With no `published` key, the right event is internal.
 
         left = _minimal_ir(
             clusters={
@@ -2099,11 +1987,6 @@ class TestClassifyVisibilityChanged:
         change = report.safe_changes[0]
         assert change.change_type == "visibility_internal_to_public"
         assert change.element_fqn == "app.OrderPlaced"
-
-
-# ------------------------------------------------------------------
-# Cluster sub-section: events
-# ------------------------------------------------------------------
 
 
 class TestClassifyEventChanges:
@@ -2221,11 +2104,6 @@ class TestClassifyEventChanges:
         assert change.change_type == "field_type_changed"
 
 
-# ------------------------------------------------------------------
-# Cluster sub-section: commands
-# ------------------------------------------------------------------
-
-
 class TestClassifyCommandChanges:
     def test_added_command_is_safe(self):
         cmd = _make_command("CancelOrder", "app.CancelOrder")
@@ -2284,11 +2162,6 @@ class TestClassifyCommandChanges:
         change = report.breaking_changes[0]
         assert change.change_type == "required_field_added"
         assert "quantity" in change.message
-
-
-# ------------------------------------------------------------------
-# Cluster sub-section: entities
-# ------------------------------------------------------------------
 
 
 class TestClassifyEntityChanges:
@@ -2356,11 +2229,6 @@ class TestClassifyEntityChanges:
         assert "qty" in change.message
 
 
-# ------------------------------------------------------------------
-# Cluster sub-section: value_objects
-# ------------------------------------------------------------------
-
-
 class TestClassifyValueObjectChanges:
     def test_added_value_object_is_safe(self):
         vo = {
@@ -2400,11 +2268,6 @@ class TestClassifyValueObjectChanges:
         change = report.breaking_changes[0]
         assert change.change_type == "element_removed"
         assert change.element_fqn == "app.Address"
-
-
-# ------------------------------------------------------------------
-# Cluster sub-section: database_models
-# ------------------------------------------------------------------
 
 
 class TestClassifyDatabaseModelChanges:
@@ -2483,11 +2346,6 @@ class TestClassifyDatabaseModelChanges:
         assert "tax" in change.message
 
 
-# ------------------------------------------------------------------
-# Projection changes
-# ------------------------------------------------------------------
-
-
 class TestClassifyProjectionChanges:
     def test_added_projection_is_safe(self):
         left = _minimal_ir()
@@ -2561,9 +2419,6 @@ class TestClassifyProjectionChanges:
         assert change.change_type == "field_type_changed"
 
     def test_projection_group_change_with_only_projector_added_not_classified(self):
-        """A projection group whose inner projection element is unchanged but
-        has a new projector produces no compatibility entries — projectors are
-        runtime wiring, not a persisted schema."""
         projector = {
             "element_type": "PROJECTOR",
             "fqn": "app.DashProjector",
@@ -2578,20 +2433,14 @@ class TestClassifyProjectionChanges:
         left = _minimal_ir(projections={"app.Dashboard": left_group})
         right = _minimal_ir(projections={"app.Dashboard": right_group})
         report = _run(left, right)
-        # The projection element itself is unchanged; projectors are not classified
+        # Projectors are runtime wiring and hold no persisted schema.
         assert report.breaking_changes == []
         assert report.safe_changes == []
 
 
-# ------------------------------------------------------------------
-# Non-persisted sections are not classified
-# ------------------------------------------------------------------
-
-
+# Command handlers, event handlers, repositories, application services and flows
+# hold no persisted schema.
 class TestClassifyNonPersistedSectionsIgnored:
-    """command_handlers, event_handlers, repositories, application_services,
-    and flows are runtime wiring — not persisted schema."""
-
     def test_command_handler_changes_not_classified(self):
         cmd_handler = {
             "element_type": "COMMAND_HANDLER",
@@ -2606,7 +2455,6 @@ class TestClassifyNonPersistedSectionsIgnored:
         right_cluster["command_handlers"] = {"app.OrderHandler": cmd_handler}
         right = _minimal_ir(clusters={"app.Order": right_cluster})
         report = _run(left, right)
-        # command_handler additions should not produce any entries
         assert report.breaking_changes == []
         assert report.safe_changes == []
 
@@ -2631,11 +2479,6 @@ class TestClassifyNonPersistedSectionsIgnored:
         assert report.safe_changes == []
 
 
-# ------------------------------------------------------------------
-# Multiple changes in one diff
-# ------------------------------------------------------------------
-
-
 class TestClassifyMultipleChanges:
     def test_mixed_breaking_and_safe_changes(self):
         left = _minimal_ir(
@@ -2655,12 +2498,12 @@ class TestClassifyMultipleChanges:
                     "Order",
                     fields={
                         "name": {"kind": "standard", "type": "String"},
-                        # old_field removed (breaking)
-                        # new_optional added (safe)
+                        # Dropping old_field is breaking, and adding new_optional
+                        # is safe.
                         "new_optional": {"kind": "standard", "type": "String"},
                     },
                 ),
-                # new cluster (safe)
+                # A new cluster is safe.
                 "app.Product": _make_cluster("Product"),
             }
         )
@@ -2694,11 +2537,6 @@ class TestClassifyMultipleChanges:
         assert any("'c'" in m for m in removed_fields)
 
 
-# ------------------------------------------------------------------
-# classify_changes with real domains
-# ------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestClassifyWithRealDomains:
     def test_classify_identical_domain_is_empty(self):
@@ -2713,11 +2551,6 @@ class TestClassifyWithRealDomains:
         assert report.breaking_changes == []
         assert report.safe_changes == []
         assert report.is_breaking is False
-
-
-# ------------------------------------------------------------------
-# Avro compatibility verdicts (BACKWARD / FORWARD / FULL / NONE)
-# ------------------------------------------------------------------
 
 
 def _fld(type_name: str = "String", **extra: object) -> dict:
@@ -2775,8 +2608,9 @@ class TestAvroVerdict:
         assert _run(left, right).avro_verdict == "NONE"
 
     def test_required_rename_is_backward(self):
-        # Backward via the emitted Avro alias; forward-unsafe because an old
-        # reader cannot fill the now-absent required old name.
+        # The emitted Avro alias makes the rename backward-compatible. New data
+        # lacks the required old name, so an old reader fails and the rename is
+        # not forward-compatible.
         report = _run(
             self._agg({"old_name": _fld("String", required=True)}),
             self._agg(
@@ -2793,8 +2627,8 @@ class TestAvroVerdict:
         assert report.avro_verdict == "FULL"
 
     def test_add_required_with_callable_default_is_forward_not_backward(self):
-        # A callable default is not emittable as a static Avro default, so a new
-        # reader has no value for old data → not BACKWARD.
+        # A callable default cannot be emitted as a static Avro default, so a new
+        # reader has no value for old data and the verdict is not BACKWARD.
         report = _run(
             self._agg({}),
             self._agg({"seq": _fld("Auto", required=True, default="<callable>")}),
@@ -2840,7 +2674,8 @@ class TestAvroVerdict:
         assert report.avro_verdict == "BACKWARD"
 
     def test_backward_only_and_forward_only_intersect_to_none(self):
-        # remove-required (BACKWARD) ∧ add-required-no-default (FORWARD) → NONE.
+        # Removing a required field gives BACKWARD and adding one with no default
+        # gives FORWARD, so together they give NONE.
         report = _run(
             self._agg({"amount": _fld("Float", required=True)}),
             self._agg({"qty": _fld("Integer", required=True)}),
@@ -2856,10 +2691,12 @@ class TestAvroVerdict:
         )
         right = _minimal_ir(
             clusters={
-                "app.A": _make_cluster("A", fields={}),  # remove required → BACKWARD
+                # Removing a required field gives BACKWARD.
+                "app.A": _make_cluster("A", fields={}),
+                # Adding a required field with no default gives FORWARD.
                 "app.B": _make_cluster(
                     "B", fields={"y": _fld("Integer", required=True)}
-                ),  # add required-no-default → FORWARD
+                ),
             }
         )
         report = _run(left, right)
@@ -2870,7 +2707,8 @@ class TestAvroVerdict:
         assert report.avro_verdict == "NONE"
 
     def test_intersection_across_changes(self):
-        # add-optional (FULL) ∧ remove-required (BACKWARD) → BACKWARD overall.
+        # Adding an optional field gives FULL and removing a required one gives
+        # BACKWARD, so the result is BACKWARD.
         report = _run(
             self._agg({"amount": _fld("Float", required=True)}),
             self._agg({"note": _fld("String")}),
@@ -2901,8 +2739,8 @@ class TestAvroVerdict:
             }
         )
         report = _run(left, right)
-        # A public→internal flip is breaking, but it changes the publication
-        # contract, not the payload bytes, so it is Avro-neutral.
+        # A public to internal flip is breaking. It changes the publication
+        # contract and leaves the payload bytes alone, so it is Avro-neutral.
         assert report.is_breaking is True
         assert report.avro_verdict == "FULL"
 
@@ -2939,8 +2777,8 @@ class TestAvroVerdict:
             upcasters={"OrderPlaced": [{"from_version": 1, "to_version": 2}]},
         )
         report = _run(left, right)
-        # The upcaster covers v1→v2, so the type change is mitigated
-        # (backward-safe at read time) → BACKWARD, not NONE.
+        # The upcaster covers v1 to v2, so the type change is backward-safe at
+        # read time and the verdict is BACKWARD instead of NONE.
         assert report.avro_verdict == "BACKWARD"
         assert any(c.mitigated_by for c in report.safe_changes)
 
@@ -2951,18 +2789,15 @@ class TestAvroVerdict:
         breaks = report.avro_direction_breaks()
         assert len(breaks) == 1
         direction, change = breaks[0]
-        assert direction == "FORWARD"  # removing a required field breaks forward
+        assert direction == "FORWARD"
         assert change.change_type == "field_removed"
 
 
+# A schema registry enforces Avro resolution on the schema that
+# `generators/avro.py` emits. These tests check the verdict against fastavro's
+# resolution of that schema.
 @pytest.mark.no_test_domain
 class TestVerdictMatchesFastavro:
-    """The verdict must agree with real Avro resolution of the emitted `.avsc`.
-
-    This guards against the verdict drifting from what a schema registry would
-    actually enforce on the schema `generators/avro.py` emits.
-    """
-
     def _avsc(self, fields: dict) -> dict:
         from protean.ir.generators.avro import generate_avro_schema
 
@@ -2971,7 +2806,7 @@ class TestVerdictMatchesFastavro:
         )
 
     def _resolves(self, writer_fields: dict, reader_fields: dict, record: dict) -> bool:
-        """True if a record written with *writer_fields* decodes under *reader_fields*."""
+        """Return whether a record written with *writer_fields* decodes under *reader_fields*."""
         import io
 
         fastavro = pytest.importorskip("fastavro")
@@ -2995,17 +2830,18 @@ class TestVerdictMatchesFastavro:
         old = {"old_name": _fld("String", required=True)}
         new = {"new_name": _fld("String", required=True, renamed_from=["old_name"])}
         assert _run(self._agg(old), self._agg(new)).avro_verdict == "BACKWARD"
-        # BACKWARD: a new-schema reader decodes old-written data (via the alias).
+        # BACKWARD: a reader on the new schema decodes old data through the alias.
         assert self._resolves(old, new, {"old_name": "x"}) is True
-        # not FORWARD: an old-schema reader cannot decode new-written data.
+        # Not FORWARD: a reader on the old schema cannot decode new data.
         assert self._resolves(new, old, {"new_name": "x"}) is False
 
     def test_add_optional_full_matches_fastavro(self):
         old = {"a": _fld("String", required=True)}
         new = {"a": _fld("String", required=True), "note": _fld("String")}
         assert _run(self._agg(old), self._agg(new)).avro_verdict == "FULL"
-        assert self._resolves(old, new, {"a": "x"}) is True  # backward
-        assert self._resolves(new, old, {"a": "x", "note": None}) is True  # forward
+        # The first call checks backward resolution and the second forward.
+        assert self._resolves(old, new, {"a": "x"}) is True
+        assert self._resolves(new, old, {"a": "x", "note": None}) is True
 
     def test_add_required_no_default_not_backward_matches_fastavro(self):
         old = {"a": _fld("String", required=True)}
@@ -3014,7 +2850,7 @@ class TestVerdictMatchesFastavro:
             "amount": _fld("Float", required=True),
         }
         assert _run(self._agg(old), self._agg(new)).avro_verdict == "FORWARD"
-        # not BACKWARD: the new reader needs `amount`, absent from old data.
+        # Not BACKWARD: the new reader needs `amount`, which old data lacks.
         assert self._resolves(old, new, {"a": "x"}) is False
 
     def test_add_required_decimal_with_unemitted_default_matches_fastavro(self):

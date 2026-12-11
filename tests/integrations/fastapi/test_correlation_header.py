@@ -1,14 +1,3 @@
-"""Tests for X-Correlation-ID header extraction, propagation, and injection.
-
-Verifies that:
-- ``X-Correlation-ID`` from the request is stored in ``g.request_correlation_id``
-  and used as the default correlation ID during command processing.
-- ``X-Request-ID`` is used as a fallback when ``X-Correlation-ID`` is absent.
-- ``domain.process(cmd, correlation_id=...)`` beats the header value.
-- Requests without either header auto-generate a correlation ID (for domain-mapped routes).
-- The response always includes ``X-Correlation-ID`` for domain-mapped routes.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -22,10 +11,6 @@ from protean.fields import Identifier, String
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle
-
-# ---------------------------------------------------------------------------
-# Domain elements
-# ---------------------------------------------------------------------------
 
 
 class Order(BaseAggregate):
@@ -46,13 +31,7 @@ class OrderCommandHandler(BaseCommandHandler):
         return {"placed": command.order_id}
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _make_app(domain) -> FastAPI:
-    """Create a FastAPI app with DomainContextMiddleware."""
     app = FastAPI()
     app.add_middleware(
         DomainContextMiddleware,
@@ -70,7 +49,6 @@ def _make_app(domain) -> FastAPI:
 
     @app.post("/orders/explicit-correlation")
     def create_order_explicit():
-        """Endpoint that passes an explicit correlation_id to domain.process."""
         order_id = str(uuid4())
         current_domain.process(
             PlaceOrder(order_id=order_id, customer_name="Bob"),
@@ -81,7 +59,6 @@ def _make_app(domain) -> FastAPI:
 
     @app.get("/orders/inspect-g")
     def inspect_g():
-        """Return correlation-related g attributes for inspection."""
         return {
             "request_correlation_id": getattr(g, "request_correlation_id", None),
         }
@@ -91,11 +68,6 @@ def _make_app(domain) -> FastAPI:
         return {"status": "ok"}
 
     return app
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(autouse=True)
@@ -116,16 +88,8 @@ def client(app) -> TestClient:
     return TestClient(app)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Header extraction and propagation
-# ---------------------------------------------------------------------------
-
-
 class TestCorrelationHeaderExtraction:
-    """X-Correlation-ID is extracted from the request and stored in g."""
-
     def test_correlation_id_stored_in_g(self, client):
-        """X-Correlation-ID header value is available as g.request_correlation_id."""
         response = client.get(
             "/orders/inspect-g",
             headers={"X-Correlation-ID": "abc123"},
@@ -134,7 +98,6 @@ class TestCorrelationHeaderExtraction:
         assert response.json()["request_correlation_id"] == "abc123"
 
     def test_request_id_fallback(self, client):
-        """X-Request-ID is used when X-Correlation-ID is absent."""
         response = client.get(
             "/orders/inspect-g",
             headers={"X-Request-ID": "req-456"},
@@ -143,7 +106,6 @@ class TestCorrelationHeaderExtraction:
         assert response.json()["request_correlation_id"] == "req-456"
 
     def test_correlation_id_beats_request_id(self, client):
-        """X-Correlation-ID takes precedence over X-Request-ID."""
         response = client.get(
             "/orders/inspect-g",
             headers={
@@ -155,41 +117,30 @@ class TestCorrelationHeaderExtraction:
         assert response.json()["request_correlation_id"] == "corr-wins"
 
     def test_auto_generated_when_no_header(self, client):
-        """Without either header, a correlation ID is still auto-generated."""
         response = client.get("/orders/inspect-g")
         assert response.status_code == 200
         auto_id = response.json()["request_correlation_id"]
         assert auto_id is not None
-        assert len(auto_id) == 32  # UUID4 hex
-
-
-# ---------------------------------------------------------------------------
-# Tests: Command processing uses header correlation ID
-# ---------------------------------------------------------------------------
+        # An auto-generated correlation ID is a UUID4 hex string.
+        assert len(auto_id) == 32
 
 
 class TestCommandCorrelationFromHeader:
-    """Commands pick up the HTTP header correlation ID when no explicit ID is given."""
-
     def test_header_correlation_id_propagates_to_command(self, client, test_domain):
-        """Command processed during request uses X-Correlation-ID from request."""
         response = client.post(
             "/orders",
             headers={"X-Correlation-ID": "http-corr-123"},
         )
         assert response.status_code == 200
 
-        # Verify the response header reflects the same correlation ID
         assert response.headers["X-Correlation-ID"] == "http-corr-123"
 
-        # Verify the command stored in the event store has the right correlation ID
         messages = test_domain.event_store.read("test::order:command")
         assert len(messages) >= 1
         last_cmd = messages[-1]
         assert last_cmd.metadata.domain.correlation_id == "http-corr-123"
 
     def test_request_id_fallback_propagates_to_command(self, client, test_domain):
-        """Command uses X-Request-ID when X-Correlation-ID is absent."""
         response = client.post(
             "/orders",
             headers={"X-Request-ID": "fallback-req-789"},
@@ -203,14 +154,12 @@ class TestCommandCorrelationFromHeader:
         assert last_cmd.metadata.domain.correlation_id == "fallback-req-789"
 
     def test_explicit_correlation_id_beats_header(self, client, test_domain):
-        """domain.process(cmd, correlation_id=...) overrides the header value."""
         response = client.post(
             "/orders/explicit-correlation",
             headers={"X-Correlation-ID": "header-value"},
         )
         assert response.status_code == 200
 
-        # The explicit override should win
         assert response.headers["X-Correlation-ID"] == "explicit-override-id"
 
         messages = test_domain.event_store.read("test::order:command")
@@ -219,14 +168,13 @@ class TestCommandCorrelationFromHeader:
         assert last_cmd.metadata.domain.correlation_id == "explicit-override-id"
 
     def test_auto_generated_when_no_header(self, client, test_domain):
-        """Without any header, a correlation ID is still auto-generated."""
         response = client.post("/orders")
         assert response.status_code == 200
 
-        # Response should still include X-Correlation-ID (auto-generated)
         assert "X-Correlation-ID" in response.headers
         auto_id = response.headers["X-Correlation-ID"]
-        assert len(auto_id) == 32  # UUID4 hex is 32 chars
+        # A UUID4 hex string has 32 characters.
+        assert len(auto_id) == 32
 
         messages = test_domain.event_store.read("test::order:command")
         assert len(messages) >= 1
@@ -234,16 +182,8 @@ class TestCommandCorrelationFromHeader:
         assert last_cmd.metadata.domain.correlation_id == auto_id
 
 
-# ---------------------------------------------------------------------------
-# Tests: Response header injection
-# ---------------------------------------------------------------------------
-
-
 class TestResponseCorrelationHeader:
-    """Response always includes X-Correlation-ID reflecting what was used."""
-
     def test_response_echoes_supplied_id(self, client):
-        """Response includes the same X-Correlation-ID that was sent."""
         response = client.post(
             "/orders",
             headers={"X-Correlation-ID": "echo-me"},
@@ -251,18 +191,15 @@ class TestResponseCorrelationHeader:
         assert response.headers["X-Correlation-ID"] == "echo-me"
 
     def test_response_includes_auto_generated_id(self, client):
-        """Response includes auto-generated X-Correlation-ID when none sent."""
         response = client.post("/orders")
         assert "X-Correlation-ID" in response.headers
 
     def test_no_header_on_unmapped_routes(self, client):
-        """Routes without domain context don't get correlation headers."""
         response = client.get("/health")
         assert response.status_code == 200
         assert "X-Correlation-ID" not in response.headers
 
     def test_response_header_for_read_endpoint_with_header(self, client):
-        """Even non-command endpoints echo X-Correlation-ID within domain context."""
         response = client.get(
             "/orders/inspect-g",
             headers={"X-Correlation-ID": "read-req-id"},
@@ -271,30 +208,20 @@ class TestResponseCorrelationHeader:
         assert response.headers["X-Correlation-ID"] == "read-req-id"
 
     def test_response_header_for_read_endpoint_without_header(self, client):
-        """Domain-mapped read endpoints get an auto-generated correlation ID."""
         response = client.get("/orders/inspect-g")
         assert response.status_code == 200
         assert "X-Correlation-ID" in response.headers
         assert len(response.headers["X-Correlation-ID"]) == 32
 
 
-# ---------------------------------------------------------------------------
-# Tests: Event propagation (existing mechanism)
-# ---------------------------------------------------------------------------
-
-
 class TestEventCorrelationPropagation:
-    """Events raised during command processing inherit the correlation ID."""
-
     def test_events_inherit_correlation_from_http_header(self, client, test_domain):
-        """Events produced by the command handler carry the same correlation ID."""
         response = client.post(
             "/orders",
             headers={"X-Correlation-ID": "trace-through-events"},
         )
         assert response.status_code == 200
 
-        # Read fact events from the event store — they should carry the same correlation
         order_id = response.json()["order_id"]
         events = test_domain.event_store.read(f"test::order-fact-{order_id}")
         assert len(events) > 0, "Expected at least one fact event"

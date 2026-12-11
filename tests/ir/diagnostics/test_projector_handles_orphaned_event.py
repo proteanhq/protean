@@ -1,5 +1,3 @@
-"""Diagnostics: TestProjectorHandlesOrphanedEvent."""
-
 from protean import Domain, handle
 from protean.core.aggregate import BaseAggregate
 from protean.fields import Identifier
@@ -11,9 +9,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestProjectorHandlesOrphanedEvent:
-    """PROJECTOR_HANDLES_ORPHANED_EVENT: a projector handling an event that no
-    cluster registers is wired to a type that can never be dispatched."""
-
     def test_orphaned_event_flagged(self):
         domain = Domain(name="Orphan", root_path=".")
 
@@ -37,11 +32,10 @@ class TestProjectorHandlesOrphanedEvent:
 
         domain.init(traverse=False)
 
-        # A live domain cannot wire a projector to an unregistered event (the
-        # ``@handle`` decorator requires a registered event class). The orphan
-        # the rule guards, a stale ``__type__`` left after a rename or removal,
-        # appears only in materialized IR loaded from an older or hand-edited
-        # source, so the test adds the ghost type to the handler map.
+        # The ``@handle`` decorator requires a registered event class, so a live
+        # domain cannot wire a projector to an unregistered event. After a rename
+        # or a removal, an older or hand-edited source can still put a stale
+        # ``__type__`` in materialized IR.
         method = next(iter(OrderViewProjector._handlers[OrderPlaced.__type__]))
         OrderViewProjector._handlers["Orphan.RemovedEvent.v1"] = {method}
 
@@ -52,16 +46,15 @@ class TestProjectorHandlesOrphanedEvent:
         finding = findings[0]
         assert "OrderViewProjector" in finding["element"]
         assert finding["level"] == "warning"
-        # The orphaned type is named; the registered OrderPlaced is not flagged.
         assert "RemovedEvent" in finding["message"]
         assert not any("OrderPlaced" in f["message"] for f in findings)
 
     def test_internal_aggregate_event_not_flagged(self):
-        """An ``internal`` aggregate is excluded from clusters, but its events
-        are still registered and dispatchable — a projector handling one is not
-        an orphan. The registered-type set must span all registered events, not
-        just clustered ones."""
+        """The events of an ``internal`` aggregate are registered and dispatched.
 
+        The aggregate itself stays out of clusters. The rule builds its set of registered types from every registered event,
+        including events outside clusters.
+        """
         domain = Domain(name="InternalEvt", root_path=".")
 
         @domain.aggregate
@@ -93,9 +86,7 @@ class TestProjectorHandlesOrphanedEvent:
         assert _findings(ir, "PROJECTOR_HANDLES_ORPHANED_EVENT") == []
 
     def test_cross_aggregate_registered_event_not_flagged(self):
-        """A projector legitimately handles events from other aggregates; the
-        registered-type lookup spans all clusters, so a foreign-but-registered
-        event is not an orphan."""
+        """A projector may handle events from other aggregates, so the rule looks up registered types across all clusters."""
         domain = Domain(name="CrossAgg", root_path=".")
 
         @domain.aggregate

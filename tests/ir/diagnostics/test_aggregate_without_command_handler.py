@@ -1,13 +1,9 @@
-"""Diagnostics: TestAggregateWithoutCommandHandler."""
-
 from protean import Domain, handle
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
 
 
 class TestAggregateWithoutCommandHandler:
-    """Detect aggregates with no command handler (no write path)."""
-
     def test_aggregate_without_handler_detected(self):
         domain = Domain(name="NoHandlerFmt", root_path=".")
 

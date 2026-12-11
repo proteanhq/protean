@@ -1,11 +1,3 @@
-"""Meta-schema validation and advanced edge case tests for JSON Schema generation.
-
-Every generated schema is validated against JSON Schema Draft 2020-12
-meta-schema to ensure standards compliance.  Additional edge case tests
-cover empty aggregates, deeply nested structures, combined constraints,
-status transitions, event-sourced aggregates, and fact events.
-"""
-
 from __future__ import annotations
 
 import jsonschema
@@ -32,21 +24,16 @@ from .elements import (
     build_via_and_min_length_domain,
 )
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 _META_SCHEMA_URI = "https://json-schema.org/draft/2020-12/schema"
 
 
 def _ir_for(builder_fn):
-    """Build the IR dict from a domain builder function."""
     domain = builder_fn()
     return IRBuilder(domain).build()
 
 
 def _find_element(ir: dict, name: str) -> dict:
-    """Find a data-carrying element by short name in the IR clusters."""
+    """Return the data-carrying element with this short name from the IR clusters."""
     for cluster in ir.get("clusters", {}).values():
         agg = cluster.get("aggregate", {})
         if agg.get("name") == name:
@@ -62,20 +49,12 @@ def _find_element(ir: dict, name: str) -> dict:
 
 
 def _validate_against_meta_schema(schema: dict) -> None:
-    """Validate a schema dict against JSON Schema Draft 2020-12 meta-schema."""
     validator_cls = jsonschema.validators.validator_for({"$schema": _META_SCHEMA_URI})
     validator_cls.check_schema(schema)
 
 
-# ---------------------------------------------------------------------------
-# Meta-schema validation: every domain builder
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestMetaSchemaValidation:
-    """All generated schemas must validate against the Draft 2020-12 meta-schema."""
-
     @pytest.mark.parametrize(
         "builder_fn",
         [
@@ -116,15 +95,8 @@ class TestMetaSchemaValidation:
         _validate_against_meta_schema(schema)
 
 
-# ---------------------------------------------------------------------------
-# Edge case: empty aggregate (only auto id field)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestEmptyAggregate:
-    """Aggregate with no user-defined fields (only auto-generated id)."""
-
     def test_empty_aggregate_schema(self):
         domain = Domain(name="EmptyTest", root_path=".")
 
@@ -145,15 +117,8 @@ class TestEmptyAggregate:
         _validate_against_meta_schema(schema)
 
 
-# ---------------------------------------------------------------------------
-# Edge case: deeply nested structures (aggregate → entity → VO)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestDeeplyNested:
-    """Aggregate containing entity that contains a value object."""
-
     def test_three_level_nesting(self):
         ir = _ir_for(build_integration_domain)
         flat = {}
@@ -164,28 +129,20 @@ class TestDeeplyNested:
             for section in ("entities", "value_objects"):
                 flat.update(cluster.get(section, {}))
 
-        # Order → LineItem (entity) → Money (VO)
         element = _find_element(ir, "Order")
         schema = generate_element_schema(element, all_elements=flat)
 
         assert "$defs" in schema
         assert f"{elements.__name__}.LineItem" in schema["$defs"]
 
-        # Money should also be in $defs (from nested resolution)
+        # Nested resolution adds Money to ``$defs`` as well.
         assert f"{elements.__name__}.Money" in schema["$defs"]
 
         _validate_against_meta_schema(schema)
 
 
-# ---------------------------------------------------------------------------
-# Edge case: all constraint types combined
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCombinedConstraints:
-    """Field with multiple constraint types set simultaneously."""
-
     def test_integer_all_constraints(self):
         field = {
             "kind": "standard",
@@ -215,15 +172,8 @@ class TestCombinedConstraints:
         assert schema["enum"] == ["A", "B", "C"]
 
 
-# ---------------------------------------------------------------------------
-# Edge case: status fields with transition maps
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestStatusWithTransitions:
-    """Status fields with transition maps produce correct enum."""
-
     def test_status_enum_values(self):
         ir = _ir_for(build_status_field_domain)
         schemas = generate_schemas(ir)
@@ -246,15 +196,8 @@ class TestStatusWithTransitions:
         _validate_against_meta_schema(schema)
 
 
-# ---------------------------------------------------------------------------
-# Edge case: event-sourced aggregates
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestEventSourcedAggregate:
-    """Event-sourced aggregates carry correct extension metadata."""
-
     def test_is_event_sourced_extension(self):
         ir = _ir_for(build_es_aggregate_domain)
         schemas = generate_schemas(ir)
@@ -267,15 +210,8 @@ class TestEventSourcedAggregate:
         _validate_against_meta_schema(schema)
 
 
-# ---------------------------------------------------------------------------
-# Edge case: fact events (auto-generated)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestFactEvents:
-    """Fact events carry auto-generated and is-fact-event metadata."""
-
     def test_fact_event_metadata(self):
         ir = _ir_for(build_command_event_test_domain)
         schemas = generate_schemas(ir)
@@ -292,33 +228,23 @@ class TestFactEvents:
             _validate_against_meta_schema(schema)
 
 
-# ---------------------------------------------------------------------------
-# End-to-end: realistic domain → generate schemas → validate → payload
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestEndToEndPayloadValidation:
-    """Generate schemas from the integration domain and validate sample payloads."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         ir = _ir_for(build_integration_domain)
         self.schemas = generate_schemas(ir)
 
     def test_valid_command_payload(self):
-        """A valid PlaceOrder payload passes validation."""
         schema = next(s for fqn, s in self.schemas.items() if "PlaceOrder" in fqn)
         jsonschema.validate({"customer_name": "Alice"}, schema)
 
     def test_invalid_command_payload_missing_required(self):
-        """PlaceOrder payload missing required field fails validation."""
         schema = next(s for fqn, s in self.schemas.items() if "PlaceOrder" in fqn)
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate({}, schema)
 
     def test_valid_event_payload(self):
-        """A valid OrderPlaced payload passes validation."""
         schema = next(s for fqn, s in self.schemas.items() if "OrderPlaced" in fqn)
         payload = {
             "order_id": "order-123",
@@ -328,7 +254,6 @@ class TestEndToEndPayloadValidation:
         jsonschema.validate(payload, schema)
 
     def test_invalid_event_payload_wrong_type(self):
-        """OrderPlaced payload with wrong type fails validation."""
         schema = next(s for fqn, s in self.schemas.items() if "OrderPlaced" in fqn)
         payload = {
             "order_id": "order-123",

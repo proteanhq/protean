@@ -1,13 +1,3 @@
-"""Diagnostics: UNRAISED_EVENT.
-
-The producer-side mirror of UNHANDLED_EVENT: it flags a cluster event that no
-aggregate or entity method raises. The rule keys on the ``raise_`` method name
-plus the constructed event, never on the receiver role, so the factory idiom is
-recognized. It stays in scope for published events and fails open on a class the
-index cannot reach. These are the cases that keep an advisory from firing on
-correct code, so the negatives carry more weight than the single positive.
-"""
-
 import pytest
 
 from protean import Domain
@@ -30,8 +20,7 @@ def _domain(name: str) -> Domain:
 
 class TestUnraisedEventIsFlagged:
     def test_an_event_no_method_raises_is_flagged(self):
-        """``Account.open`` raises ``Opened`` and nothing raises ``Closed``, so
-        only ``Closed`` is flagged."""
+        """``Account.open`` raises ``Opened``, and no method raises ``Closed``."""
         domain = _domain("UnraisedPositive")
         domain.register(m.Account)
         domain.register(m.Opened, part_of=m.Account)
@@ -50,9 +39,10 @@ class TestUnraisedEventIsFlagged:
         assert d["rule"]["fix"]
 
     def test_an_analyzed_aggregate_with_no_methods_is_flagged(self):
-        """The contrast for the fail-open case below: ``Note`` has no methods but
-        the index reaches its source, so it is analyzed and its unraised event is
-        flagged. Fail-open gates on the class entry, not on empty methods."""
+        """``Note`` has no methods, and the index reaches its source, so the rule checks it.
+
+        The rule fails open only on a class with no index entry, and ``Note`` has one.
+        """
         domain = _domain("UnraisedNoMethods")
         domain.register(m.Note)
         domain.register(m.Noted, part_of=m.Note)
@@ -63,10 +53,12 @@ class TestUnraisedEventIsFlagged:
         assert [d["element"] for d in findings] == [fqn(m.Noted)]
 
     def test_a_published_unraised_event_stays_in_scope(self):
-        """UNHANDLED_EVENT skips published events as intentionally external; this
-        rule keeps them, because a published event is still produced in the
-        domain and should be raised by some method. ``Dispatched``, which
-        ``Order.dispatch`` raises, is not flagged."""
+        """No method raises the published ``Shipped``.
+
+        ``Order.dispatch`` raises ``Dispatched``.
+        """
+        # UNHANDLED_EVENT skips published events. This rule checks them, because
+        # a method in the domain still has to raise a published event.
         domain = _domain("UnraisedPublished")
         domain.register(m.Order)
         domain.register(m.Dispatched, part_of=m.Order)
@@ -78,13 +70,12 @@ class TestUnraisedEventIsFlagged:
         assert [d["element"] for d in findings] == [fqn(m.Shipped)]
 
     def test_a_constructed_but_unraised_event_is_flagged(self):
-        """``Workflow.draft`` constructs ``Drafted`` but never raises it, while a
-        sibling method raises ``Prepared``. Construction alone is not a raise, so
-        ``Drafted`` is flagged and ``Prepared`` is not. This makes the ``raise_``
-        guard the deciding factor: without it, bare construction would count as a
-        raise and clear ``Drafted``. It also pins the correlation to the method,
-        not the class: a class-level check would see the raise in ``prepare`` and
-        the construction in ``draft`` and wrongly clear ``Drafted``."""
+        """``Workflow.draft`` constructs ``Drafted`` and never raises it.
+
+        ``Workflow.prepare`` raises ``Prepared``. Without the ``raise_`` guard, the construction would count as a raise and
+        clear ``Drafted``. A check per class would see the raise in ``prepare``
+        and the construction in ``draft``, and would clear ``Drafted`` as well.
+        """
         domain = _domain("UnraisedConstructOnly")
         domain.register(m.Workflow)
         domain.register(m.Prepared, part_of=m.Workflow)
@@ -98,10 +89,10 @@ class TestUnraisedEventIsFlagged:
     def test_an_event_imported_in_a_method_that_does_not_raise_it_is_flagged(
         self,
     ):
-        """``Journal.flag`` imports ``Flagged`` inside the method and constructs
-        it without calling ``raise_``. The import resolves the construction, and
-        construction alone is still not a raise, so ``Flagged`` is flagged. The
-        three events the sibling methods import and raise are not."""
+        """``Journal.flag`` imports ``Flagged`` in its body and constructs it without ``raise_``.
+
+        The sibling methods import and raise the other three events.
+        """
         domain = _domain("UnraisedLocalImportNoRaise")
         domain.register(m.Journal)
         for event in (j.Voided, j.Reversed, j.Archived, j.Flagged):
@@ -120,10 +111,11 @@ class TestUnraisedEventIsFlagged:
 
 class TestTheRuleStaysSilent:
     def test_the_factory_idiom_raise_is_recognized(self):
-        """``user.raise_(Registered(...))`` inside a classmethod leaves the
-        receiver role ``UNKNOWN``. The rule keys on the ``raise_`` name and the
-        constructed event, so it does not flag ``Registered``. Keying on the role
-        would break this case."""
+        """``user.raise_(Registered(...))`` in a classmethod leaves the receiver role ``UNKNOWN``.
+
+        The rule keys on the ``raise_`` name and the constructed event. A rule
+        keyed on the receiver role would flag ``Registered``.
+        """
         domain = _domain("UnraisedFactory")
         domain.register(m.User)
         domain.register(m.Registered, part_of=m.User)
@@ -137,10 +129,7 @@ class TestTheRuleStaysSilent:
         ids=["absolute", "relative", "aliased"],
     )
     def test_an_event_imported_inside_the_raising_method_is_not_flagged(self, event):
-        """A method that imports its event in its own body and raises it counts
-        as raising it, whether the import is absolute, relative or aliased.
-        ``Flagged`` is co-registered as a firing control: it is imported but
-        never raised, so the rule must still report it."""
+        """``Flagged`` is imported and never raised, so its finding shows that the rule still runs."""
         domain = _domain(f"UnraisedLocalImport{event.__name__}")
         domain.register(m.Journal)
         domain.register(event, part_of=m.Journal)
@@ -153,10 +142,11 @@ class TestTheRuleStaysSilent:
         assert fqn(event) not in elements
 
     def test_a_comprehension_reusing_the_imported_name_keeps_the_raise(self):
-        """``Journal.tally`` imports ``Tallied``, uses the name as a
-        comprehension's loop variable, then raises it. The loop variable binds
-        only inside the comprehension, so the construction inside ``raise_``
-        still resolves to the event."""
+        """``Journal.tally`` imports ``Tallied``, reuses the name as a comprehension's loop variable, then raises it.
+
+        The loop variable binds only inside the comprehension, so the construction
+        inside ``raise_`` resolves to the event.
+        """
         domain = _domain("UnraisedLocalImportComprehension")
         domain.register(m.Journal)
         domain.register(j.Tallied, part_of=m.Journal)
@@ -170,9 +160,10 @@ class TestTheRuleStaysSilent:
         assert fqn(j.Tallied) not in elements
 
     def test_an_entity_method_raise_is_recognized(self):
-        """The rule scans entity methods too: ``BasketLine.add`` raises
-        ``LineAdded``, so it is not flagged even though the aggregate root raises
-        nothing."""
+        """``BasketLine.add`` raises ``LineAdded``.
+
+        The aggregate root raises nothing.
+        """
         domain = _domain("UnraisedEntity")
         domain.register(m.Basket)
         domain.register(m.BasketLine, part_of=m.Basket)
@@ -197,9 +188,6 @@ class TestTheRuleStaysSilent:
         assert _findings(IRBuilder(domain).build(), CODE) == []
 
     def test_it_fails_open_when_the_cluster_classes_are_unreachable(self):
-        """A cluster whose aggregate resolves to no indexed source (here a
-        dynamically-created class the index cannot reach) is skipped, so its
-        unraised event is not flagged and the build still succeeds."""
         domain = _domain("UnraisedFailOpen")
         ghost = type(
             "GhostAggregate", (BaseAggregate,), {"name": String(max_length=50)}

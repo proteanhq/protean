@@ -1,12 +1,6 @@
-"""BehavioralView: the three query families, the filter convenience, sharing.
+"""The tests register the behavior corpus as a real domain, as the fact-catalog tests do.
 
-The view is a read-only façade over the five substrate layers. These tests prove
-it surfaces each family (elements → methods, per-method facts, dataflow), that
-its ``filter_call_sites`` convenience returns the exact fields an element filters
-on, that it reuses the builder's one provider/index (a module is parsed once),
-and that it fails open on a class with no source. The behavior corpus is
-registered as a real domain so a construction resolves and a repository query is
-recognized, exactly as the fact-catalog tests do.
+The registry then resolves a construction and recognizes a repository query.
 """
 
 from pathlib import Path
@@ -30,8 +24,7 @@ from tests.ir.support.behavioral_domain import behavior
 
 pytestmark = pytest.mark.no_test_domain
 
-#: The behavior module under the name Python resolves it by — the name whose
-#: FQNs match what the registry recorded, which a package walk's name does not.
+# The registry records FQNs under Python's module name, which differs from a walk's name.
 BEHAVIOR_MODULE = behavior.__name__
 
 PACKAGE_ROOT = str(Path(behavioral_domain.__file__).parent)
@@ -39,7 +32,6 @@ PACKAGE_ROOT = str(Path(behavioral_domain.__file__).parent)
 
 @pytest.fixture(scope="module")
 def order_domain():
-    """The behavior fixture registered as a real domain."""
     domain = Domain(name="ViewBehavioral", root_path=PACKAGE_ROOT)
     domain.register(behavior.Order)
     domain.register(behavior.OrderShipped, part_of=behavior.Order)
@@ -50,13 +42,11 @@ def order_domain():
 
 @pytest.fixture(scope="module")
 def view(order_domain):
-    """A view built the way a builder builds it, over its own provider/index."""
     return IRBuilder(order_domain).view
 
 
 class TestElementsToMethods:
     def test_element_methods_returns_the_written_methods(self, view):
-        """The first family: an element's methods, straight from the index."""
         methods = view.element_methods(behavior.OrderRepository)
 
         assert len(methods) > 0, "OrderRepository must have indexed methods"
@@ -73,7 +63,6 @@ class TestElementsToMethods:
 
 class TestPerMethodFacts:
     def test_element_facts_maps_names_to_facts(self, view):
-        """The second family: name -> MethodFacts, from the catalog."""
         facts = view.element_facts(behavior.OrderRepository)
 
         assert set(facts) >= {"active", "by_reference", "dynamic"}
@@ -82,12 +71,10 @@ class TestPerMethodFacts:
         assert query.field_names == ("status",)
 
     def test_method_facts_by_node_returns_that_bodys_facts(self, view):
-        """The by-node door resolves a method node to its own body's facts.
+        """The test asserts the values ``method_facts`` computes for ``between``.
 
-        Asserts the concrete values ``method_facts`` computes for ``between``
-        (its two repository ``filter`` calls, in source order) rather than
-        comparing to ``element_facts``, which is the same cached object by
-        construction and so would match under any regression.
+        ``element_facts`` returns the same cached object by construction, so a
+        comparison with it would match under any regression.
         """
         entry = view.element_class_entry(behavior.OrderRepository)
         node = entry.method("between").node
@@ -104,24 +91,16 @@ class TestPerMethodFacts:
 
 class TestFilterCallSites:
     def test_filter_call_sites_reports_each_site_and_its_fields_in_order(self, view):
-        """The headline convenience: the element's ``filter`` sites and fields,
-        in the order the contract promises — methods by name, then call-sites
-        within a method in source order.
-
-        ``active`` filters on ``status``; ``between`` filters twice
-        (``status`` + ``channel``, then ``reference``), which pins both
-        field-name order and call-site-within-a-method order; ``dynamic``
-        filters on ``**filters`` so names no field. ``by_reference`` uses
-        ``find``, not ``filter``, so it is not a filter call-site.
-        """
         sites = view.filter_call_sites(behavior.OrderRepository)
 
         assert len(sites) > 0, "OrderRepository has filter call-sites"
         for site in sites:
             assert isinstance(site, FilterCallSite)
-        # An ordered sequence, not a set: the assertion pins the view's
-        # determinism contract (name order across methods, source order within
-        # a method) and the source order of a multi-field filter's field names.
+        # ``between`` filters twice, on ``status`` and ``channel`` and then on
+        # ``reference``. That pins both the field-name order and the call-site
+        # order within a method. ``dynamic`` filters on ``**filters`` and so
+        # names no field. ``by_reference`` calls ``find``, so it has no filter
+        # call site.
         pairs = [(site.method_name, site.field_names) for site in sites]
         assert pairs == [
             ("active", ("status",)),
@@ -140,17 +119,14 @@ class TestFilterCallSites:
         assert active.location.path.endswith("behavior.py")
 
     def test_a_non_repository_filter_is_not_reported_as_a_filter_site(self, view):
-        """A ``.filter(...)`` on a plain local is a filter call but not a
-        repository one, so the view excludes it.
+        """``stale`` calls ``rows.filter(...)`` on a parameter, so its receiver role is ``UNKNOWN``.
 
-        ``stale`` calls ``rows.filter(...)`` on a parameter, so its receiver
-        role is ``UNKNOWN``, not ``REPOSITORY_QUERY``. This guards the
-        ``receiver_role is REPOSITORY_QUERY`` half of the predicate: without it
-        a plain-object ``.filter`` would be misreported as a repository filter
-        site.
+        The test guards the ``receiver_role is REPOSITORY_QUERY`` half of the
+        predicate. Without it, the view would report a plain-object ``.filter``
+        as a repository filter site.
         """
-        # The call really is a ``filter`` fact — only its receiver role differs,
-        # so the exclusion is proven to hinge on the role, not the method name.
+        # The call is a ``filter`` fact, so the exclusion depends on the receiver
+        # role alone.
         stale_call = next(
             c
             for c in view.element_facts(behavior.OrderRepository)["stale"].calls
@@ -171,7 +147,6 @@ class TestFilterCallSites:
 
 class TestDataflowSurface:
     def test_method_flow_surfaces_dataflow_for_a_body(self, view):
-        """The third family: the analyzer's MethodFlow, reached through the view."""
         entry = view.element_class_entry(behavior.OrderRepository)
         node = entry.method("by_reference").node
 
@@ -179,8 +154,8 @@ class TestDataflowSurface:
 
         assert isinstance(flow, MethodFlow)
         assert len(flow.statements()) > 0
-        # ``by_reference(self, reference)`` — its parameters are dataflow bindings
-        # the view exposes, proving the dataflow layer is surfaced, not re-implemented.
+        # The parameters of ``by_reference(self, reference)`` are bindings of the
+        # dataflow layer, which the view passes through without reimplementing.
         assert "reference" in {param.name for param in flow.parameters}
 
 
@@ -188,10 +163,10 @@ class TestSharedProviderAndIndex:
     def test_the_view_is_cached_and_reuses_the_builders_provider_and_index(
         self, order_domain
     ):
-        """ "Built once per run": one view, over the builder's one provider/index.
+        """A view that built its own provider would parse a module twice.
 
-        If the view built its own provider a module would parse twice; the shared
-        identity is what the "one parse per run" contract rests on.
+        The "one parse per run" contract holds only while the view shares the
+        builder's provider and index.
         """
         builder = IRBuilder(order_domain)
 
@@ -201,7 +176,6 @@ class TestSharedProviderAndIndex:
         assert first._index is builder.index, "shares the builder's index"
 
     def test_the_facts_and_dataflow_share_the_one_provider(self, order_domain):
-        """The catalog and analyzer under the view use the same provider too."""
         builder = IRBuilder(order_domain)
         view = builder.view
 
@@ -210,8 +184,6 @@ class TestSharedProviderAndIndex:
         assert view._facts._index is builder.index
 
     def test_a_standalone_view_builds_its_own_provider_and_index(self, order_domain):
-        """With no provider/index passed, the view builds fresh ones and still
-        answers — the default path for a view with no builder to share with."""
         view = BehavioralView(order_domain)
 
         assert isinstance(view._provider, SourceProvider)
@@ -221,8 +193,6 @@ class TestSharedProviderAndIndex:
 
 class TestFailOpen:
     def test_a_class_with_no_source_yields_empty_from_every_query(self, view):
-        """Negative: a dynamically-created class has no source, so every element
-        query returns empty rather than raising."""
         ghost = type("Ghost", (), {})
 
         assert view.element_class_entry(ghost) is None
@@ -233,7 +203,6 @@ class TestFailOpen:
 
 class TestInternalSurface:
     def test_the_view_is_not_re_exported_from_protean(self):
-        """The view is internal: it must not leak onto ``protean``/``protean.ir``."""
         assert "BehavioralView" not in getattr(protean, "__all__", [])
         assert not hasattr(protean, "BehavioralView")
         assert not hasattr(protean.ir, "BehavioralView")

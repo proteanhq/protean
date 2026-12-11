@@ -1,5 +1,3 @@
-"""Tests for CLI `protean ir show` command."""
-
 import json
 import os
 import sys
@@ -15,8 +13,6 @@ runner = CliRunner()
 
 
 class TestIRShowJSON:
-    """Tests for `protean ir show --format json`."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -27,7 +23,6 @@ class TestIRShowJSON:
 
     def test_json_is_default_format(self):
         change_working_directory_to("test7")
-        # No --format flag: the output is the IR as a JSON object.
         result = runner.invoke(app, ["ir", "show", "-d", "publishing7.py"])
         assert result.exit_code == 0
         ir = json.loads(result.output)
@@ -45,8 +40,6 @@ class TestIRShowJSON:
 
 
 class TestIRShowCanonical:
-    """Tests for `protean ir show --canonical`."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -67,14 +60,12 @@ class TestIRShowCanonical:
             assert key in ir, f"canonical output dropped {key!r}"
 
     def test_default_includes_generated_at(self):
-        """Negative control: without --canonical, the timestamp is present."""
         change_working_directory_to("test7")
         result = runner.invoke(app, ["ir", "show", "-d", "publishing7.py"])
         ir = json.loads(result.output)
         assert "generated_at" in ir
 
     def test_canonical_is_stable_across_runs(self):
-        """Two canonical runs of an unchanged domain produce identical output."""
         change_working_directory_to("test7")
         first = runner.invoke(
             app, ["ir", "show", "-d", "publishing7.py", "--canonical"]
@@ -87,7 +78,7 @@ class TestIRShowCanonical:
         assert first.output == second.output
 
     def test_canonical_is_noop_with_summary_format(self):
-        """--canonical has no effect on summary output (documented behavior)."""
+        # The CLI reference documents --canonical as json-only.
         change_working_directory_to("test7")
         result = runner.invoke(
             app,
@@ -97,12 +88,9 @@ class TestIRShowCanonical:
         assert "Domain:" in result.output
 
     def test_canonical_matches_fix_hook_output(self, tmp_path):
-        """`ir show --canonical` and the --fix hook write byte-identical baselines.
-
-        Guards against key-ordering drift between the two baseline writers: a
-        user who follows the hook's `ir show` hint and one who lets `--fix`
-        regenerate must get the same `.protean/ir.json` bytes.
-        """
+        # A user can follow the hook's `ir show` hint or let `--fix` regenerate
+        # the baseline. Both writers must produce the same `.protean/ir.json`
+        # bytes, with keys in the same order.
         from protean.cli.hooks import _regenerate_ir
 
         change_working_directory_to("test7")
@@ -115,8 +103,6 @@ class TestIRShowCanonical:
 
 
 class TestIRShowSummary:
-    """Tests for `protean ir show --format summary`."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -126,8 +112,8 @@ class TestIRShowSummary:
         os.chdir(cwd)
 
     def test_summary_lists_domain_version_checksum_and_counts(self):
-        # ir show accepts 'summary' although ir check does not, so each
-        # command checks --format against its own valid set.
+        # `ir show` accepts 'summary' and `ir check` does not, so each command
+        # checks --format against its own set of values.
         change_working_directory_to("test7")
         result = runner.invoke(
             app, ["ir", "show", "-d", "publishing7.py", "-f", "summary"]
@@ -138,8 +124,10 @@ class TestIRShowSummary:
 
 
 class TestIRFormatValidation:
-    """`ir show` and `ir check` reject an unknown --format, each against its
-    own valid set, before doing any work."""
+    """`ir show` and `ir check` reject an unknown --format before they load the domain.
+
+    The tests can name a domain that does not exist for this reason.
+    """
 
     @pytest.fixture(autouse=True)
     def reset_path(self):
@@ -157,7 +145,7 @@ class TestIRFormatValidation:
         )
         assert result.exit_code != 0
         assert "invalid --format" in result.output
-        # Lists the values ir show actually accepts.
+        # The error message lists the formats `ir show` accepts.
         assert "summary" in result.output
 
     def test_check_rejects_bogus_format(self):
@@ -171,17 +159,17 @@ class TestIRFormatValidation:
 
 
 class TestIRShowUpcasters:
-    """Upcasters register through the standard lifecycle, so they appear in the
-    IR that `protean ir show` renders.
+    """Upcasters register through the standard lifecycle, so they appear in the IR that `protean ir show` renders.
 
-    Asserts against ``load_domain_ir`` (exactly the data `ir show` prints)
-    rather than the CliRunner-captured stdout: capturing a subprocess-free
-    CLI's stdout is order-fragile in a shared test process, and the `ir show`
-    renderer over the elements index is generic and already covered.
+    The test asserts on the return value of ``load_domain_ir``. That function
+    returns the data `ir show` prints. In a shared test process, test order
+    changes the stdout that CliRunner captures from the in-process CLI. Other
+    tests cover the `ir show` renderer, which is generic over the elements index.
     """
 
-    # Absolute path + explicit `:domain`: cwd-independent (this file's other
-    # classes chdir) and skips directory-traversal discovery.
+    # An absolute path with an explicit `:domain` works from any working
+    # directory, which the other classes in this file change. It also skips
+    # directory discovery.
     _UPCASTER_DOMAIN = (
         f"{Path(__file__).resolve().parents[1] / 'support' / 'domains' / 'test29' / 'domain29.py'}"
         ":domain"
@@ -197,8 +185,6 @@ class TestIRShowUpcasters:
 
 
 class TestIRShowErrors:
-    """Tests for error handling in `protean ir show`."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]

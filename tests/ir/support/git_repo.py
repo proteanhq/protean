@@ -1,4 +1,4 @@
-"""A git repository holding a committed IR, for tests of the git-based IR commands.
+"""Git repository helper for the tests of the git-based IR commands.
 
 Use it with the ``isolated_git`` fixture, which keeps the caller's git
 environment and config out of these commands.
@@ -11,8 +11,7 @@ from typing import Any
 
 
 def commit_ir(repo: Path, ir: Any, ir_dir: str = ".protean") -> None:
-    """Create a git repository at *repo* holding *ir* committed as
-    ``<ir_dir>/ir.json``."""
+    """Commit *ir* as ``<ir_dir>/ir.json`` in a new git repository at *repo*."""
     (repo / ir_dir).mkdir(parents=True, exist_ok=True)
     (repo / ir_dir / "ir.json").write_text(json.dumps(ir), encoding="utf-8")
     for command in (

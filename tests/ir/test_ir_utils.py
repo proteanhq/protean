@@ -1,5 +1,3 @@
-"""Tests for the shared IR loading utilities in protean.cli._ir_utils."""
-
 import json
 import os
 import sys
@@ -70,8 +68,6 @@ def _one_line(text: str) -> str:
 
 
 class TestLoadIrFile:
-    """Tests for load_ir_file — loading IR from a JSON file."""
-
     def test_loads_valid_json(self, tmp_path):
         ir = {"ir_version": "0.1.0", "clusters": {}}
         path = tmp_path / "test.json"
@@ -92,8 +88,6 @@ class TestLoadIrFile:
 
 
 class TestLoadDomainIr:
-    """Tests for load_domain_ir: building IR from a live domain."""
-
     def test_returns_ir_dict(self, domain_dir):
         result = load_domain_ir(domain_dir("ir_utils_good_domain", _GOOD_DOMAIN))
 
@@ -121,7 +115,9 @@ class TestLoadDomainIr:
 
 class TestUsageExit:
     """``usage_exit=True`` reports a load failure on stderr and exits 2.
-    The default also reports on stderr, and exits 1 through ``Abort``."""
+
+    The default also reports on stderr, and exits 1 through ``Abort``.
+    """
 
     def test_default_prints_to_stderr_and_aborts(self, tmp_path, capsys):
         with pytest.raises(Abort):

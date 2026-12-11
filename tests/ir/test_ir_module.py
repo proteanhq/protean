@@ -1,11 +1,7 @@
-"""Tests for protean.ir module-level utilities."""
-
 import pytest
 
 
 class TestIRModuleGetattr:
-    """Verify deferred import of IRBuilder via __getattr__."""
-
     def test_import_irbuilder(self):
         from protean.ir import IRBuilder
 

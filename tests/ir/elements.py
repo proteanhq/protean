@@ -1,4 +1,4 @@
-"""Shared test domain elements for IR builder tests."""
+"""Functions that build domains for the IR tests."""
 
 from protean import Domain, handle, invariant
 from protean.core.aggregate import apply
@@ -358,12 +358,7 @@ def build_process_manager_domain() -> Domain:
 
 
 def build_published_event_domain() -> Domain:
-    """Build a domain with published events for contract testing.
-
-    The ``published`` Meta option was added in a separate commit on main.
-    We set the attribute manually here so this builder works regardless
-    of whether the branch has been rebased onto that commit.
-    """
+    """Build a domain with published events for contract testing."""
     domain = Domain(name="PublishedTest", root_path=".")
 
     @domain.event(part_of="Account")
@@ -381,7 +376,6 @@ def build_published_event_domain() -> Domain:
 
     domain.init(traverse=False)
 
-    # Manually mark AccountCreated as published
     AccountCreated.meta_.published = True
 
     return domain
@@ -449,29 +443,15 @@ def build_database_model_domain() -> Domain:
 
 
 def build_integration_domain() -> Domain:
-    """Build a rich domain exercising all IR sections simultaneously.
-
-    Contains:
-    - 3 aggregates: Order, Inventory, Shipment
-    - Shared value object: Money
-    - Commands and events on each aggregate
-    - Cross-aggregate event handler (Inventory reacts to OrderPlaced)
-    - Process manager (OrderFulfillment spans Order + Shipment)
-    - Projection + projector (OrderDashboard)
-    - Subscriber (ExternalPaymentSubscriber)
-    """
+    """Build a domain that fills every IR section at once."""
     from protean.utils.mixins import read
 
     domain = Domain(name="Fulfillment", root_path=".")
-
-    # --- Shared value object ---
 
     @domain.value_object
     class Money:
         amount = Float(default=0.0)
         currency = String(max_length=3, default="USD")
-
-    # --- Aggregate 1: Order ---
 
     @domain.entity(part_of="Order")
     class LineItem:
@@ -505,8 +485,6 @@ def build_integration_domain() -> Domain:
         def handle_place_order(self, command):
             pass
 
-    # --- Aggregate 2: Inventory ---
-
     @domain.event(part_of="Inventory")
     class StockReserved:
         product_name = String(required=True)
@@ -519,13 +497,11 @@ def build_integration_domain() -> Domain:
 
     @domain.event_handler(part_of=Inventory)
     class InventoryReactor:
-        """Cross-aggregate handler: reacts to OrderPlaced."""
+        """Cross-aggregate handler that reacts to ``OrderPlaced``."""
 
         @handle(OrderPlaced)
         def on_order_placed(self, event):
             pass
-
-    # --- Aggregate 3: Shipping ---
 
     @domain.command(part_of="Shipment")
     class CreateShipment:
@@ -543,8 +519,6 @@ def build_integration_domain() -> Domain:
         address = String(max_length=500)
         dispatched = Boolean(default=False)
 
-    # --- Process manager: spans Order + Shipment ---
-
     @domain.process_manager(stream_categories=["order", "shipment"])
     class OrderFulfillment:
         order_id = Identifier()
@@ -558,8 +532,6 @@ def build_integration_domain() -> Domain:
         @handle(ShipmentDispatched, correlate="order_id", end=True)
         def on_shipment_dispatched(self, event):
             self.status = "fulfilled"
-
-    # --- Projection + projector ---
 
     @domain.projection
     class OrderDashboard:
@@ -587,8 +559,6 @@ def build_integration_domain() -> Domain:
         @read(GetOrderDashboard)
         def by_order(self, query):
             pass
-
-    # --- Subscriber ---
 
     @domain.subscriber(broker="default", stream="payment_gateway")
     class ExternalPaymentSubscriber:

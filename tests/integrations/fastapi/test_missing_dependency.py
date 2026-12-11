@@ -1,11 +1,3 @@
-"""The FastAPI integration reports an install hint when fastapi is absent (ADR-0029).
-
-``fastapi`` ships in the optional ``protean[server]`` extra. Importing
-``protean.integrations.fastapi`` without it must fail with a message naming the
-extra, not a bare ``ModuleNotFoundError`` from deep inside the package. An
-import error from a fastapi that is installed surfaces unchanged.
-"""
-
 import importlib
 
 import pytest
@@ -13,6 +5,8 @@ import pytest
 from tests.shared import module_unavailable
 
 pytestmark = pytest.mark.no_test_domain
+
+# The install hint follows an architecture decision record (ADR-0029).
 
 
 def test_importing_integration_without_fastapi_reports_actionable_error():
@@ -39,7 +33,6 @@ def test_import_error_from_an_installed_fastapi_is_raised_unchanged():
 
 
 def test_integration_imports_normally_when_fastapi_is_present():
-    # Sanity check that the guard does not interfere with the happy path.
     module = importlib.import_module("protean.integrations.fastapi")
 
     assert hasattr(module, "DomainContextMiddleware")

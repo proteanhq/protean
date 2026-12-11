@@ -1,5 +1,3 @@
-"""Diagnostics: TestCommandHandlerCrossCluster."""
-
 from protean import Domain, handle
 from protean.fields import Identifier
 from protean.fields.simple import String
@@ -10,9 +8,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestCommandHandlerCrossCluster:
-    """COMMAND_HANDLER_CROSS_CLUSTER: a command handler processing another
-    cluster's command puts that aggregate's write path outside its boundary."""
-
     def test_cross_cluster_command_flagged(self):
         domain = Domain(name="CrossCluster", root_path=".")
 
@@ -40,12 +35,10 @@ class TestCommandHandlerCrossCluster:
 
         domain.init(traverse=False)
 
-        # The framework forbids a command handler from targeting another
-        # cluster's command (handler_setup validates command/handler part_of
-        # equality), so this cannot come from registration. It can appear in
-        # materialized IR loaded from an older or hand-edited source, which is
-        # the state the diagnostic guards, so the test adds the foreign command
-        # type to the handler map.
+        # Handler setup requires the command and the handler to share part_of,
+        # so registration rejects a handler for another cluster's command. An
+        # older or hand-edited source can still put one in materialized IR. The
+        # test adds the foreign command type to the handler map to reach it.
         method = next(iter(OrderCommandHandler._handlers[PlaceOrder.__type__]))
         OrderCommandHandler._handlers[DispatchShipment.__type__] = {method}
 
@@ -56,10 +49,8 @@ class TestCommandHandlerCrossCluster:
         finding = findings[0]
         assert "OrderCommandHandler" in finding["element"]
         assert finding["level"] == "warning"
-        # Pin the cluster *attribution*, not just any "Order"/"Shipment"
-        # substring (the handler name and command type contain those already):
-        # the message must name both distinct cluster FQNs — the handler's own
-        # cluster and the command's owning cluster.
+        # The handler name and the command type already contain "Order" and
+        # "Shipment", so the test checks for the FQN of each cluster.
         order_cluster = next(k for k in ir["clusters"] if k.endswith(".Order"))
         shipment_cluster = next(k for k in ir["clusters"] if k.endswith(".Shipment"))
         assert order_cluster != shipment_cluster
@@ -89,8 +80,6 @@ class TestCommandHandlerCrossCluster:
         assert _findings(ir, "COMMAND_HANDLER_CROSS_CLUSTER") == []
 
     def test_unregistered_command_type_skipped(self):
-        """A command type in the handler map but registered in no cluster is
-        attributable to no owner and must be skipped, not flagged."""
         domain = Domain(name="UnregisteredCmd", root_path=".")
 
         @domain.aggregate
@@ -109,7 +98,7 @@ class TestCommandHandlerCrossCluster:
 
         domain.init(traverse=False)
 
-        # Inject a command type owned by no registered cluster.
+        # No cluster registers this command type, so it has no owner.
         method = next(iter(OrderCommandHandler._handlers[PlaceOrder.__type__]))
         OrderCommandHandler._handlers["Ghost.Unknown.v1"] = {method}
 
@@ -118,8 +107,8 @@ class TestCommandHandlerCrossCluster:
         assert _findings(ir, "COMMAND_HANDLER_CROSS_CLUSTER") == []
 
     def test_cross_cluster_event_handler_not_flagged(self):
-        """An event handler reacting across clusters is legitimate; the
-        command-only rule must ignore event handlers."""
+        # An event handler may handle another cluster's event, so the rule
+        # checks command handlers only.
         domain = Domain(name="EventCross", root_path=".")
 
         @domain.aggregate

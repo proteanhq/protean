@@ -1,5 +1,3 @@
-"""Tests for IR staleness detection — src/protean/ir/staleness.py and `protean ir check` CLI."""
-
 import json
 import os
 import subprocess
@@ -26,13 +24,7 @@ from tests.shared import change_working_directory_to
 runner = CliRunner()
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _write_ir(directory: Path, ir_dict: dict) -> Path:
-    """Write *ir_dict* as ir.json into *directory* and return the path."""
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "ir.json"
     path.write_text(json.dumps(ir_dict, indent=2), encoding="utf-8")
@@ -40,10 +32,9 @@ def _write_ir(directory: Path, ir_dict: dict) -> Path:
 
 
 def _live_ir_for_test7() -> dict:
-    """Return the live IR dict for the test7 domain (publishing7.py).
+    """Return the live IR of the test7 domain in ``publishing7.py``.
 
-    Caller is responsible for setting the working directory to test7
-    before calling this.
+    The caller sets the working directory to test7 first.
     """
     from protean.ir.builder import IRBuilder
     from protean.utils.domain_discovery import derive_domain
@@ -53,15 +44,8 @@ def _live_ir_for_test7() -> dict:
     return IRBuilder(domain).build()
 
 
-# ---------------------------------------------------------------------------
-# TestLoadStoredIr
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestLoadStoredIr:
-    """Unit tests for load_stored_ir()."""
-
     @pytest.mark.parametrize("subdir", ["", "nonexistent"])
     def test_returns_none_without_an_ir_file(self, tmp_path, subdir):
         # An empty directory and a missing directory both hold no ir.json.
@@ -106,15 +90,8 @@ class TestLoadStoredIr:
             load_stored_ir(tmp_path)
 
 
-# ---------------------------------------------------------------------------
-# TestStalenessResult
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestStalenessResult:
-    """Unit tests for the StalenessResult dataclass and StalenessStatus enum."""
-
     def test_status_values(self):
         assert StalenessStatus.FRESH.value == "fresh"
         assert StalenessStatus.STALE.value == "stale"
@@ -166,15 +143,8 @@ class TestStalenessResult:
         assert result.ir_file is None
 
 
-# ---------------------------------------------------------------------------
-# TestCheckStaleness — function-level tests using a real domain file
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckStalenessFresh:
-    """check_staleness() returns FRESH when the stored checksum matches."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -199,8 +169,7 @@ class TestCheckStalenessFresh:
         assert result.ir_file.name == "ir.json"
 
     def test_fresh_when_baseline_has_old_schema_url(self):
-        """Baselines written before the IR's ``$schema`` URL moved to the docs
-        site still name ``protean.dev``. The URL alone does not make them stale."""
+        """Protean wrote ``protean.dev`` into ``$schema`` before the URL moved to the docs site."""
         live_ir = _live_ir_for_test7()
         assert live_ir["$schema"] == SCHEMA_URL
         live_ir["$schema"] = f"https://protean.dev/ir/v{SCHEMA_VERSION}/schema.json"
@@ -227,11 +196,10 @@ class TestCheckStalenessFresh:
         assert json.loads(result.output)["status"] == "fresh"
 
     def test_raises_when_no_domain_is_found(self, tmp_path, monkeypatch):
-        """A stored IR present but no derivable domain must raise, not crash.
+        """Discovery finds no domain with no domain path, no PROTEAN_DOMAIN and no domain.py.
 
-        With no domain path, no PROTEAN_DOMAIN and no domain.py in the
-        working directory, discovery finds no domain (derive_domain is typed
-        Domain | None), and check_staleness must not call .init() on None.
+        ``derive_domain`` returns ``Domain | None``, and check_staleness must not
+        call ``.init()`` on None.
         """
         from protean.exceptions import NoDomainException
 
@@ -251,11 +219,7 @@ class TestCheckStalenessFresh:
 
 @pytest.mark.no_test_domain
 class TestShowAndCheckProduceSameChecksum:
-    """``protean ir show`` and ``check_staleness()`` must use the same
-    domain initialization so their checksums agree.
-
-    Regression test for https://github.com/proteanhq/protean/issues/835
-    """
+    """``protean ir show`` and ``check_staleness()`` share one domain initialization (#835)."""
 
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
@@ -268,8 +232,6 @@ class TestShowAndCheckProduceSameChecksum:
         os.chdir(cwd)
 
     def test_ir_show_output_is_fresh_according_to_check(self):
-        """Write IR via the same path as ``protean ir show``, then verify
-        ``check_staleness`` considers it fresh with the same checksums."""
         from protean.cli._ir_utils import load_domain_ir
 
         show_ir = load_domain_ir("publishing7.py")
@@ -284,8 +246,6 @@ class TestShowAndCheckProduceSameChecksum:
 
 @pytest.mark.no_test_domain
 class TestCheckStalenessStale:
-    """check_staleness() returns STALE when checksums differ."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -313,8 +273,6 @@ class TestCheckStalenessStale:
 
 @pytest.mark.no_test_domain
 class TestCheckStalenessNoIR:
-    """check_staleness() returns NO_IR when no ir.json exists."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -338,15 +296,8 @@ class TestCheckStalenessNoIR:
         assert result.ir_file is None
 
 
-# ---------------------------------------------------------------------------
-# TestCheckStalenessVersionMismatch — schema version discipline
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckStalenessVersionMismatch:
-    """check_staleness() distinguishes an older-schema baseline from stale content."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -391,7 +342,7 @@ class TestCheckStalenessVersionMismatch:
         assert isinstance(result.stored_version, str)
 
     def test_same_version_differing_checksum_is_stale(self):
-        # Negative #1: matching version but stale content → STALE, not mismatch.
+        # A matching version with stale content is STALE.
         _write_ir(
             self._protean_dir,
             {"ir_version": SCHEMA_VERSION, "checksum": "sha256:outdated"},
@@ -402,7 +353,7 @@ class TestCheckStalenessVersionMismatch:
         assert result.status == StalenessStatus.STALE
 
     def test_disabled_gate_wins_over_version_mismatch(self):
-        # Negative #3: staleness disabled → FRESH even when versions differ.
+        # With staleness disabled the result is FRESH, even when versions differ.
         _write_ir(
             self._protean_dir,
             {"ir_version": "0.0.9", "checksum": "sha256:whatever"},
@@ -417,15 +368,8 @@ class TestCheckStalenessVersionMismatch:
         assert result.status == StalenessStatus.FRESH
 
 
-# ---------------------------------------------------------------------------
-# TestCheckCLIText — `protean ir check` text output
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckCLIText:
-    """CLI `protean ir check` command — text format."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -479,8 +423,8 @@ class TestCheckCLIText:
         assert SCHEMA_VERSION in result.output
 
     def test_malformed_version_markup_does_not_crash(self):
-        # A stored ir_version carrying rich-markup syntax must not raise
-        # MarkupError from _print_check_text — it is escaped and exits 3.
+        # _print_check_text escapes rich markup in a stored ir_version, so it
+        # raises no MarkupError and exits 3.
         _write_ir(
             self._protean_dir,
             {"ir_version": "[/bold]", "checksum": "sha256:whatever"},
@@ -489,16 +433,15 @@ class TestCheckCLIText:
             app,
             ["ir", "check", "-d", "publishing7.py", "--dir", str(self._protean_dir)],
         )
-        # A clean typer.Exit surfaces as SystemExit; a MarkupError (the bug)
-        # would surface as a MarkupError with exit_code 1.
+        # A clean typer.Exit surfaces as SystemExit. A MarkupError, the bug, would
+        # surface with exit_code 1.
         assert result.exit_code == 3
         assert isinstance(result.exception, SystemExit)
         assert "version mismatch" in result.output.lower()
 
     def test_malformed_stale_checksum_markup_does_not_crash(self):
-        # A stored checksum carrying rich-markup syntax must not raise
-        # MarkupError from the STALE branch of _print_check_text — it is
-        # escaped and exits 1.
+        # The STALE branch of _print_check_text escapes rich markup in a stored
+        # checksum, so it raises no MarkupError and exits 1.
         _write_ir(
             self._protean_dir,
             {"ir_version": SCHEMA_VERSION, "checksum": "[/bold]sha256:outdated"},
@@ -507,23 +450,15 @@ class TestCheckCLIText:
             app,
             ["ir", "check", "-d", "publishing7.py", "--dir", str(self._protean_dir)],
         )
-        # STALE also exits 1, so exit_code alone can't distinguish the bug —
-        # check that the exception is a clean typer.Exit (SystemExit), not an
-        # uncaught MarkupError.
+        # STALE also exits 1, so the exit code alone cannot show the bug. The
+        # exception must be a clean typer.Exit (SystemExit).
         assert result.exit_code == 1
         assert isinstance(result.exception, SystemExit)
         assert "stale" in result.output.lower()
 
 
-# ---------------------------------------------------------------------------
-# TestCheckCLIJSON — `protean ir check --format json`
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckCLIJSON:
-    """CLI `protean ir check --format json` command."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -564,7 +499,7 @@ class TestCheckCLIJSON:
         assert parsed["domain_checksum"] == live_ir["checksum"]
         assert parsed["stored_checksum"] == live_ir["checksum"]
         assert "ir_file" in parsed
-        # stored_version/current_version are only populated on a mismatch.
+        # The report fills stored_version and current_version only on a mismatch.
         assert parsed["stored_version"] is None
         assert parsed["current_version"] is None
 
@@ -590,15 +525,8 @@ class TestCheckCLIJSON:
         assert parsed["current_version"] == SCHEMA_VERSION
 
 
-# ---------------------------------------------------------------------------
-# TestCheckCLIExitCodes — exit code contract
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckCLIExitCodes:
-    """CLI `protean ir check` exits with the correct code."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -624,8 +552,8 @@ class TestCheckCLIExitCodes:
         assert result.exit_code == 2
 
     def test_exit_2_when_domain_load_fails_after_ir_found(self):
-        # Write a valid ir.json so check_staleness proceeds past the NO_IR path,
-        # then fails when trying to load the invalid domain module.
+        # A valid ir.json takes check_staleness past the NO_IR path. The check
+        # then fails when it loads the invalid domain module.
         _write_ir(self._protean_dir, {"checksum": "sha256:abc"})
         result = runner.invoke(
             app,
@@ -641,8 +569,9 @@ class TestCheckCLIExitCodes:
         assert result.exit_code == 2
 
     def test_exit_2_when_load_stored_ir_raises(self):
-        # Make ir.json a directory to trigger OSError → ValueError from load_stored_ir,
-        # which propagates up through check_staleness and is caught by the generic handler.
+        # An ir.json that is a directory raises OSError. load_stored_ir turns the
+        # OSError into ValueError. The error propagates out of check_staleness, and the
+        # CLI's generic handler catches it.
         ir_as_dir = self._protean_dir / "ir.json"
         self._protean_dir.mkdir(parents=True, exist_ok=True)
         ir_as_dir.mkdir()
@@ -660,18 +589,8 @@ class TestCheckCLIExitCodes:
         assert result.exit_code == 2
 
 
-# ---------------------------------------------------------------------------
-# TestPrintCheckTextWithoutChecksumOrFile
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestPrintCheckTextWithoutChecksumOrFile:
-    """The `protean ir check` text output for a result with no checksum or IR
-    file: it leaves out the checksum and file lines, names the `.protean`
-    directory when no IR exists, and still names both versions on a version
-    mismatch."""
-
     def test_fresh_with_none_checksum(self, capsys):
         from protean.cli.ir import _print_check_text
         from protean.ir.staleness import StalenessResult, StalenessStatus
@@ -734,7 +653,7 @@ class TestPrintCheckTextWithoutChecksumOrFile:
             stored_version="0.0.9",
             current_version="0.1.0",
         )
-        # None ir_file must not raise; both versions appear in the message.
+        # A None ir_file must not raise.
         _print_check_text(result)
 
         captured = capsys.readouterr()
@@ -742,16 +661,8 @@ class TestPrintCheckTextWithoutChecksumOrFile:
         assert "0.1.0" in captured.out
 
 
-# ---------------------------------------------------------------------------
-# TestStalenessDiagnostic
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestStalenessDiagnostic:
-    """staleness_diagnostic() surfaces the IR_STALE coded diagnostic with its
-    resolving operation, and the named command clears it end to end."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -766,9 +677,9 @@ class TestStalenessDiagnostic:
         _write_ir(self._protean_dir, {"checksum": "sha256:outdated0000000000000000"})
 
     def test_non_stale_statuses_have_no_diagnostic(self):
-        # Negative: IR_STALE is scoped to STALE only. Iterate every other status
-        # so a status added later is covered automatically (NO_IR and
-        # VERSION_MISMATCH are distinct outcomes and must not surface IR_STALE).
+        # IR_STALE belongs to STALE only. The loop covers every other status, so
+        # a status added later is checked too. NO_IR and VERSION_MISMATCH are
+        # separate outcomes and must not report IR_STALE.
         non_stale = [s for s in StalenessStatus if s != StalenessStatus.STALE]
         assert non_stale
         for status in non_stale:
@@ -802,8 +713,6 @@ class TestStalenessDiagnostic:
     def test_dispatching_the_named_command_clears_the_diagnostic(
         self, monkeypatch, isolated_git
     ):
-        # End to end: emit → dispatch the resolving command the diagnostic names
-        # → re-check → the diagnostic is gone.
         self._write_stale_ir()
 
         stale = check_staleness("publishing7.py", self._protean_dir)
@@ -811,9 +720,9 @@ class TestStalenessDiagnostic:
         assert diag is not None
         op = diag["resolving_operation"]
 
-        # Resolve the named command through the console-script table, so the
-        # dispatched callable is whatever `op["command"]` actually maps to (not a
-        # hook imported by name). A wrong command string fails the lookup here.
+        # The console-script table resolves the named command, so the test
+        # dispatches whatever `op["command"]` maps to. A wrong command string
+        # fails the lookup here.
         scripts = {ep.name: ep for ep in entry_points(group="console_scripts")}
         assert op["command"] in scripts
         entry = scripts[op["command"]].load()
@@ -825,8 +734,8 @@ class TestStalenessDiagnostic:
         subprocess.run(["git", "init", str(work_tree)], capture_output=True, check=True)
         monkeypatch.setenv("GIT_DIR", str(work_tree / ".git"))
         monkeypatch.setenv("GIT_WORK_TREE", str(work_tree))
-        # Dispatch exactly what the diagnostic names (`protean-check-staleness
-        # --fix`), plus the --domain/--dir context an agent supplies.
+        # Dispatch what the diagnostic names (`protean-check-staleness --fix`),
+        # with the --domain and --dir context an agent supplies.
         argv = [
             op["command"],
             *op["args"],

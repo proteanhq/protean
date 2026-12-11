@@ -1,5 +1,3 @@
-"""A FastAPI app that calls ``domain.init()`` logs at INFO with no environment set."""
-
 import logging
 from contextlib import asynccontextmanager
 

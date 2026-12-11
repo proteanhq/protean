@@ -1,5 +1,3 @@
-"""Diagnostics: TestDiagnostics."""
-
 from protean import Domain, handle
 from protean.fields import Identifier
 from protean.fields.simple import String
@@ -11,8 +9,6 @@ from tests.ir.elements import build_published_event_domain
 
 
 class TestDiagnostics:
-    """Verify UNHANDLED_EVENT diagnostics."""
-
     def test_unhandled_event_diagnostic(self):
         domain = build_diagnostics_test_domain()
         ir = IRBuilder(domain).build()
@@ -63,19 +59,16 @@ class TestDiagnostics:
         assert len(unused) == 0
 
     def test_published_events_excluded_from_unhandled(self):
-        """Published events are intentionally external and should not
-        be flagged as unhandled."""
+        """A published event is meant for consumers outside the domain, so the rule does not flag it."""
         domain = build_published_event_domain()
         ir = IRBuilder(domain).build()
         unhandled = [d for d in ir["diagnostics"] if d["code"] == "UNHANDLED_EVENT"]
-        # AccountCreated is published, so it is not flagged
+        # The domain publishes AccountCreated and leaves AccountUpdated unpublished.
         unhandled_fqns = [d["element"] for d in unhandled]
         assert not any("AccountCreated" in f for f in unhandled_fqns)
-        # AccountUpdated is not published, so it is flagged
         assert any("AccountUpdated" in f for f in unhandled_fqns)
 
     def test_fact_events_excluded_from_unhandled(self):
-        """Fact events are auto-generated and should not be flagged."""
         domain = Domain(name="FactTest", root_path=".")
 
         @domain.event(part_of="Order")
@@ -90,7 +83,5 @@ class TestDiagnostics:
         ir = IRBuilder(domain).build()
         unhandled = [d for d in ir["diagnostics"] if d["code"] == "UNHANDLED_EVENT"]
         unhandled_names = [d["element"] for d in unhandled]
-        # The fact event (auto-generated) should not appear
         assert not any("OrderFactEvent" in n for n in unhandled_names)
-        # But OrderPlaced (user-defined, no handler) should appear
         assert any("OrderPlaced" in n for n in unhandled_names)

@@ -1,5 +1,3 @@
-"""Diagnostics: TestEsEventMissingApply."""
-
 from protean import Domain
 from protean.core.aggregate import apply
 from protean.fields import Identifier
@@ -11,10 +9,7 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestEsEventMissingApply:
-    """Verify ES_EVENT_MISSING_APPLY diagnostics."""
-
     def test_missing_apply_detected(self):
-        """ES aggregate with events but no @apply handler for one."""
         domain = Domain(name="EsMissing", root_path=".")
 
         @domain.event(part_of="Wallet")
@@ -33,7 +28,7 @@ class TestEsEventMissingApply:
             def created(self, event: WalletCreated) -> None:
                 pass
 
-            # No @apply for FundsAdded
+            # FundsAdded has no @apply method.
 
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
@@ -57,7 +52,6 @@ class TestEsEventMissingApply:
         assert len(missing) == 0
 
     def test_non_es_aggregate_not_checked(self):
-        """Non-ES aggregates should not trigger ES_EVENT_MISSING_APPLY."""
         domain = build_diagnostics_test_domain()
         ir = IRBuilder(domain).build()
         missing = [
@@ -66,7 +60,6 @@ class TestEsEventMissingApply:
         assert len(missing) == 0
 
     def test_fact_events_excluded_from_apply_check(self):
-        """Fact events should not require @apply handlers."""
         domain = Domain(name="EsFact", root_path=".")
 
         @domain.event(part_of="Account")
@@ -86,5 +79,4 @@ class TestEsEventMissingApply:
         missing = [
             d for d in ir["diagnostics"] if d["code"] == "ES_EVENT_MISSING_APPLY"
         ]
-        # Fact event should not be flagged
         assert len(missing) == 0

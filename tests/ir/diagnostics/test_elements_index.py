@@ -1,5 +1,3 @@
-"""Diagnostics: TestElementsIndex."""
-
 import pytest
 
 from protean.ir.builder import IRBuilder
@@ -9,8 +7,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestElementsIndex:
-    """Verify elements index structure."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         self.domain = build_diagnostics_test_domain()

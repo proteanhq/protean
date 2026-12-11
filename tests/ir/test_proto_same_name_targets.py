@@ -1,10 +1,8 @@
-"""Protobuf generation with two referenced targets that share a short name.
+"""The generator declares a message from the same ``.proto`` file under the target's short name.
 
-A message defined in the same ``.proto`` file is declared under the target's
-short name. Two targets from different packages with one short name, or a
-target named like the file's main message, cannot both be declared there, so
-the generator raises ``ValueError`` naming both FQNs instead of dropping one.
-The standalone mode (no ``import_path``) is deprecated.
+Two targets with one short name from different packages, or a target named like
+the file's main message, cannot share that name. The generator raises
+``ValueError`` and names both FQNs, so neither target is dropped silently.
 """
 
 from __future__ import annotations
@@ -101,7 +99,6 @@ class TestStandaloneModeIsDeprecated:
             warnings.simplefilter("always")
             schemas = generate_proto_schemas(ir)
 
-        # Two elements, one warning: the call warns, not each element.
         assert sorted(schemas) == ["billing.Address", "sales.Order"]
         messages = _deprecations(caught)
         assert len(messages) == 1
@@ -119,7 +116,6 @@ class TestStandaloneModeIsDeprecated:
         message = str(record[0].message)
         assert "generate_proto_schema() without import_path" in message
         assert 'write_schemas(..., fmt="protobuf")' in message
-        # The warning points at the caller, not at the generator module.
         assert record[0].filename == __file__
 
     def test_generate_proto_schema_with_import_path_does_not_warn(self):

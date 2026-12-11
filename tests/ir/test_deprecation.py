@@ -1,5 +1,3 @@
-"""Tests for deprecation support in domain elements, fields, IR, and diff."""
-
 from __future__ import annotations
 
 import re
@@ -20,14 +18,8 @@ from protean.ir.diff import (
 from protean.utils import _normalize_deprecated
 from protean.utils.mixins import handle, read
 
-# =====================================================================
-# _normalize_deprecated
-# =====================================================================
-
 
 class TestNormalizeDeprecated:
-    """Tests for the ``_normalize_deprecated`` helper."""
-
     @pytest.mark.parametrize(
         ("value", "expected"),
         [
@@ -100,15 +92,8 @@ class TestNormalizeDeprecated:
         assert "trailing zeros" not in message
 
 
-# =====================================================================
-# Element-level deprecated option
-# =====================================================================
-
-
 @pytest.mark.no_test_domain
 class TestElementDeprecatedOption:
-    """Test the ``deprecated`` decorator option on domain elements."""
-
     @pytest.fixture(autouse=True)
     def setup_domain(self) -> None:
         self.domain = Domain(name="TestDeprecated")
@@ -201,14 +186,7 @@ class TestElementDeprecatedOption:
                 pass
 
 
-# =====================================================================
-# Field-level deprecated
-# =====================================================================
-
-
 class TestFieldDeprecated:
-    """Test the ``deprecated`` parameter on fields."""
-
     @pytest.mark.parametrize(
         ("options", "expected"),
         [
@@ -231,21 +209,13 @@ class TestFieldDeprecated:
             String(deprecated={"removal": "0.18"})
 
     def test_deprecated_preserved_in_field_attribute(self) -> None:
-        """Verify deprecated metadata survives on the field object for IR extraction."""
         from protean.fields.association import Reference
 
         field = Reference("SomeClass", deprecated={"since": "0.15", "removal": "0.18"})
         assert field.deprecated == {"since": "0.15", "removal": "0.18"}
 
 
-# =====================================================================
-# FieldSpec deprecated
-# =====================================================================
-
-
 class TestFieldSpecDeprecated:
-    """Test the ``deprecated`` parameter on FieldSpec."""
-
     @pytest.mark.parametrize(
         ("value", "expected"),
         [
@@ -281,16 +251,10 @@ class TestFieldSpecDeprecated:
         assert "_deprecated" not in extra
 
 
-# =====================================================================
-# Normalizer parity — field-level, FieldSpec, and element-level entry
-# points all delegate to the same `_normalize_deprecated` implementation.
-# =====================================================================
-
-
+# `Field`, `FieldSpec` and the element decorator all call
+# `_normalize_deprecated`, so they accept and reject the same inputs.
 @pytest.mark.no_test_domain
 class TestNormalizerParity:
-    """Field, FieldSpec, and element entry points must agree on the same inputs."""
-
     @pytest.fixture(autouse=True)
     def setup_domain(self) -> None:
         self.domain = Domain(name="TestNormalizerParity")
@@ -315,10 +279,10 @@ class TestNormalizerParity:
     def test_rejection_parity(self, value: object) -> None:
         from protean.fields.spec import FieldSpec
 
-        # `match="deprecated"` locks these to the normalizer's own errors
-        # (both its messages mention "deprecated"); an unrelated
-        # ConfigurationError, e.g. from a reordered "unknown option" check,
-        # would not match and would correctly fail this test.
+        # `match="deprecated"` limits these to the normalizer's own errors, whose
+        # messages both mention "deprecated". An unrelated ConfigurationError,
+        # such as one from a reordered "unknown option" check, would not match
+        # and would fail this test.
         with pytest.raises(ConfigurationError, match="deprecated"):
             String(deprecated=value)
 
@@ -392,22 +356,16 @@ class TestNormalizerParity:
             FieldSpec(str, deprecated={"removal": "0.18"})
 
     def test_configuration_error_is_not_a_value_error(self) -> None:
-        """Locks the documented breaking change: field-level `deprecated`
-        errors are `ConfigurationError`, which callers relying on the old
-        `except ValueError` will no longer catch.
-        """
+        # Callers that catch ValueError do not catch a field-level `deprecated`
+        # error. This is a documented breaking change.
         assert not issubclass(ConfigurationError, ValueError)
 
     def test_clone_preserves_already_normalized_deprecated(self) -> None:
-        """`Field._clone` re-runs the normalizer on an already-normalized
-        dict; the result must be unchanged (the normalizer is idempotent).
-
-        Uses `ValueObjectList`, a genuine `protean.fields.base.Field`
-        subclass whose constructor accepts no extra required positional
-        args (so `Field._clone`'s generic `self.__class__(**kwargs)` works)
-        — `String()` (used elsewhere in this file for "field-level" checks)
-        actually returns a `FieldSpec`, which has no `_clone`.
-        """
+        # `Field._clone` passes the normalized dict back through the normalizer.
+        # An unchanged result shows the normalizer is idempotent.
+        # `String()` returns a `FieldSpec`, which has no `_clone`. `ValueObjectList`
+        # is a `Field` subclass. Its constructor needs no extra positional
+        # arguments, so `Field._clone` can rebuild it with `self.__class__(**kwargs)`.
         from protean.fields.basic import ValueObjectList
 
         field = ValueObjectList(deprecated={"since": "0.15", "removal": "0.18"})
@@ -417,33 +375,23 @@ class TestNormalizerParity:
     def test_reference_field_invalid_deprecated_raises_configuration_error(
         self,
     ) -> None:
-        """Exercises `Field.__init__` (base.py) directly via `Reference`, the
-        one genuine `Field` subclass entry point in this parity suite — the
-        other "field-level" checks above go through `String()`, which is a
-        `FieldSpec` factory, not `Field`.
-        """
+        # `Reference` calls `Field.__init__` in base.py directly. It is the only
+        # `Field` subclass in this parity suite. The other field-level checks
+        # above go through `String()`, a `FieldSpec` factory.
         from protean.fields.association import Reference
 
         with pytest.raises(ConfigurationError, match="deprecated"):
             Reference("SomeClass", deprecated={"removal": "0.18"})
 
 
-# =====================================================================
-# IR Builder — deprecated in IR output
-# =====================================================================
-
-
 @pytest.mark.no_test_domain
 class TestIRBuilderDeprecated:
-    """Test that deprecated metadata appears in the built IR."""
-
     @pytest.fixture(autouse=True)
     def setup_domain(self) -> None:
         self.domain = Domain(name="TestIR")
 
     @staticmethod
     def _find_cluster(ir: dict, cls: type) -> dict:
-        """Find the cluster containing the given aggregate class."""
         from protean.utils import fqn as get_fqn
 
         target_fqn = get_fqn(cls)
@@ -533,16 +481,8 @@ class TestIRBuilderDeprecated:
         }
 
 
-# =====================================================================
-# IR Builder — event superseded_by
-# =====================================================================
-
-
 @pytest.mark.no_test_domain
 class TestIRBuilderSupersededBy:
-    """`superseded_by` is emitted into the IR event entry and named in the
-    DEPRECATED_ELEMENT diagnostic."""
-
     @pytest.fixture(autouse=True)
     def setup_domain(self) -> None:
         self.domain = Domain(name="TestSuperseded")
@@ -633,15 +573,8 @@ class TestIRBuilderSupersededBy:
         assert "superseded by" not in dep_diags[0]["message"]
 
 
-# =====================================================================
-# IR Diagnostics — DEPRECATED_ELEMENT and DEPRECATED_FIELD
-# =====================================================================
-
-
 @pytest.mark.no_test_domain
 class TestIRDiagnosticsDeprecated:
-    """Test DEPRECATED_ELEMENT and DEPRECATED_FIELD diagnostics."""
-
     @pytest.fixture(autouse=True)
     def setup_domain(self) -> None:
         self.domain = Domain(name="TestDiag")
@@ -719,14 +652,7 @@ class TestIRDiagnosticsDeprecated:
         assert len(dep_diags) == 2
 
 
-# =====================================================================
-# _classify_removal
-# =====================================================================
-
-
 class TestClassifyRemoval:
-    """Tests for ``_classify_removal`` in the diff engine."""
-
     @pytest.mark.parametrize(
         ("deprecated", "current_version", "expected"),
         [
@@ -771,7 +697,7 @@ class TestClassifyRemoval:
         )
 
     def test_versions_that_cannot_be_ordered_are_premature(self) -> None:
-        # ``"1.x"`` parses to ``(1, "x")``; comparing ``0`` with ``"x"`` raises
+        # ``"1.x"`` parses to ``(1, "x")``. Comparing ``0`` with ``"x"`` raises
         # ``TypeError``, so the removal cannot be confirmed as past due.
         result = _classify_removal(
             {"since": "0.15", "removal": "1.x"},
@@ -780,18 +706,12 @@ class TestClassifyRemoval:
         assert result == "premature_removal"
 
 
-# =====================================================================
-# diff_ir / classify_changes — checking every deprecated block
-# =====================================================================
-
-
 def _element(element_type: str, fqn: str, **extra: object) -> dict:
     return {"element_type": element_type, "fqn": fqn, "fields": {}, **extra}
 
 
 def _ir_with(path: str, deprecated: object) -> tuple[dict, str]:
-    """Return an IR holding *deprecated* at *path*, and the subject an error
-    names for it."""
+    """Return an IR holding *deprecated* at *path*, and the subject an error names for it."""
     ir: dict = {
         "clusters": {},
         "projections": {},
@@ -890,9 +810,6 @@ _PATHS = [
 
 
 class TestDiffChecksEveryDeprecatedBlock:
-    """The diff checks every ``deprecated`` block in both IRs before comparing,
-    so a malformed one is refused whether or not anything around it changed."""
-
     @pytest.mark.parametrize("path", _PATHS)
     @pytest.mark.parametrize("side", ["left", "right"])
     def test_number_is_refused_when_nothing_is_removed(
@@ -965,8 +882,6 @@ class TestDiffChecksEveryDeprecatedBlock:
         ],
     )
     def test_shape_that_is_not_an_object_is_left_to_the_diff(self, shape: dict) -> None:
-        """The check reads only ``deprecated`` blocks, and skips a section or
-        entry of another shape."""
         _check_deprecations(shape, "left")
 
     def test_field_named_deprecated_is_not_read_as_a_block(self) -> None:
@@ -991,17 +906,9 @@ class TestDiffChecksEveryDeprecatedBlock:
             classify_changes({}, ir, ir, current_version=current_version)  # type: ignore[arg-type]
 
 
-# =====================================================================
-# diff_ir — deprecation-aware contract diffing
-# =====================================================================
-
-
 class TestDiffIRDeprecation:
-    """Test deprecation-aware contract diffing."""
-
     @staticmethod
     def _make_ir(events: list[dict]) -> dict:
-        """Build a minimal IR dict with contracts."""
         return {
             "clusters": {},
             "projections": {},
@@ -1126,7 +1033,6 @@ class TestDiffIRDeprecation:
         assert len(expected) == 1
 
     def test_type_change_still_breaking(self) -> None:
-        """Type changes are always breaking, regardless of deprecation."""
         left = self._make_ir(
             [{"fqn": "app.OrderPlaced", "type": "App.OrderPlaced.v1", "fields": {}}]
         )
@@ -1140,14 +1046,7 @@ class TestDiffIRDeprecation:
         assert breaking[0]["type"] == "contract_type_changed"
 
 
-# =====================================================================
-# _parse_version_tuple
-# =====================================================================
-
-
 class TestParseVersionTuple:
-    """Tests for ``_parse_version_tuple`` in the diff engine."""
-
     @pytest.mark.parametrize(
         ("version", "expected"),
         [
@@ -1169,25 +1068,17 @@ class TestParseVersionTuple:
         assert _parse_version_tuple("0.18") < _parse_version_tuple("0.18.1")
 
     def test_classify_removal_with_invalid_version_falls_back(self) -> None:
-        """Invalid versions should not crash — falls back to premature."""
         result = _classify_removal(
             {"since": "0.15", "removal": "not-a-version"},
             current_version="also-bad",
         )
-        # Both are non-numeric strings; comparison still works (string vs string)
-        # but the key thing is no crash
+        # Both versions are non-numeric strings, so they compare as strings. The
+        # test checks only that the call does not crash.
         assert result in ("expected_removal", "premature_removal")
-
-
-# =====================================================================
-# IR Builder — deprecated in all element types
-# =====================================================================
 
 
 @pytest.mark.no_test_domain
 class TestIRBuilderDeprecatedAllElements:
-    """Test that deprecated metadata is emitted for every element type."""
-
     @pytest.fixture(autouse=True)
     def setup_domain(self) -> None:
         self.domain = Domain(name="TestAllElements")
@@ -1477,15 +1368,8 @@ class TestIRBuilderDeprecatedAllElements:
         assert qh["deprecated"] == {"since": "0.16"}
 
 
-# =====================================================================
-# IR Diagnostics — deprecated in projections and flows
-# =====================================================================
-
-
 @pytest.mark.no_test_domain
 class TestIRDiagnosticsDeprecatedExtended:
-    """Test DEPRECATED_ELEMENT diagnostics for projections and flows."""
-
     @pytest.fixture(autouse=True)
     def setup_domain(self) -> None:
         self.domain = Domain(name="TestDiagExt")
@@ -1523,8 +1407,6 @@ class TestIRDiagnosticsDeprecatedExtended:
         assert "deprecated since v0.16" in dep_diags[0]["message"]
 
     def test_deprecated_field_without_removal_diagnostic(self) -> None:
-        """Field deprecated with no removal version."""
-
         @self.domain.aggregate
         class Order:
             old_field = String(deprecated="0.14")
@@ -1558,22 +1440,13 @@ class TestIRDiagnosticsDeprecatedExtended:
         assert "removal in v0.19" in dep_diags[0]["message"]
 
 
-# =====================================================================
-# IR Builder — field deprecated via ResolvedField (FieldSpec path)
-# =====================================================================
-
-
 @pytest.mark.no_test_domain
 class TestIRBuilderFieldDeprecatedResolvedField:
-    """Test deprecated on ResolvedField fields (FieldSpec-based)."""
-
     @pytest.fixture(autouse=True)
     def setup_domain(self) -> None:
         self.domain = Domain(name="TestRFDeprecated")
 
     def test_resolved_field_deprecated_in_ir(self) -> None:
-        """FieldSpec-based fields emit deprecated via _extract_resolved_field."""
-
         @self.domain.aggregate
         class Order:
             name = String()
@@ -1611,8 +1484,6 @@ class TestIRBuilderFieldDeprecatedResolvedField:
         assert cmd["fields"]["old_field"]["deprecated"] == {"since": "0.14"}
 
     def test_event_field_deprecated_in_published_contract(self) -> None:
-        """Deprecated field in a published event appears in contracts."""
-
         @self.domain.aggregate
         class Order:
             pass

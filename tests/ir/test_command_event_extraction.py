@@ -1,5 +1,3 @@
-"""Tests for IRBuilder command and event extraction."""
-
 import pytest
 
 from protean.ir.builder import IRBuilder
@@ -9,7 +7,6 @@ from .elements import build_command_event_test_domain
 
 @pytest.fixture
 def order_cluster():
-    """Return the Order aggregate's cluster from the command/event test domain."""
     domain = build_command_event_test_domain()
     ir = IRBuilder(domain).build()
     for cluster in ir["clusters"].values():
@@ -20,8 +17,6 @@ def order_cluster():
 
 @pytest.mark.no_test_domain
 class TestCommandExtraction:
-    """Verify command IR dict structure."""
-
     def test_commands_present(self, order_cluster):
         assert len(order_cluster["commands"]) == 2
 
@@ -31,7 +26,7 @@ class TestCommandExtraction:
 
     def test_command_type_format(self, order_cluster):
         for cmd in order_cluster["commands"].values():
-            # Type format: DomainName.ClassName.vN
+            # The type string has the form `DomainName.ClassName.vN`.
             assert cmd["__type__"].startswith("Ordering.")
             assert cmd["__type__"].endswith(".v1")
 
@@ -65,10 +60,8 @@ class TestCommandExtraction:
 
 @pytest.mark.no_test_domain
 class TestEventExtraction:
-    """Verify event IR dict structure."""
-
     def test_events_present(self, order_cluster):
-        # 2 explicit events + 1 auto-generated fact event
+        # The domain declares two events. The aggregate adds a third, its fact event.
         assert len(order_cluster["events"]) >= 2
 
     def test_event_element_type(self, order_cluster):
@@ -119,8 +112,6 @@ class TestEventExtraction:
 
 @pytest.mark.no_test_domain
 class TestFactEvent:
-    """Verify auto-generated fact events are captured."""
-
     def test_fact_event_exists(self, order_cluster):
         fact_events = [
             e for e in order_cluster["events"].values() if e["is_fact_event"]
@@ -137,10 +128,7 @@ class TestFactEvent:
 
 @pytest.mark.no_test_domain
 class TestVersionOption:
-    """Verify that the `version` decorator option sets __version__ on events and commands."""
-
     def test_event_version_via_option(self):
-        """Events can set version via decorator option."""
         from protean import Domain
         from protean.fields.simple import Identifier, String
         from protean.ir.builder import IRBuilder
@@ -166,7 +154,6 @@ class TestVersionOption:
         pytest.fail("OrderPlaced not found")
 
     def test_command_version_via_option(self):
-        """Commands can set version via decorator option."""
         from protean import Domain
         from protean.fields.simple import String
         from protean.ir.builder import IRBuilder
@@ -192,7 +179,6 @@ class TestVersionOption:
         pytest.fail("PlaceOrder not found")
 
     def test_version_option_default_is_1(self):
-        """Without explicit version, __version__ defaults to 1."""
         from protean import Domain
         from protean.fields.simple import Identifier, String
         from protean.ir.builder import IRBuilder
@@ -218,7 +204,6 @@ class TestVersionOption:
         pytest.fail("OrderPlaced not found")
 
     def test_version_option_rejects_non_positive(self):
-        """Non-positive version raises IncorrectUsageError."""
         import pytest as _pytest
 
         from protean import Domain
@@ -234,7 +219,6 @@ class TestVersionOption:
                 order_id = Identifier(required=True)
 
     def test_version_option_conflicts_with_class_version(self):
-        """Setting both version option and __version__ class attribute raises error."""
         import pytest as _pytest
 
         from protean import Domain

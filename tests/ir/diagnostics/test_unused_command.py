@@ -1,5 +1,3 @@
-"""Diagnostics: TestUnusedCommand."""
-
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
     build_diagnostics_test_domain,
@@ -7,8 +5,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestUnusedCommand:
-    """Verify UNUSED_COMMAND diagnostics."""
-
     def test_unused_command_detected(self):
         domain = build_diagnostics_test_domain()
         ir = IRBuilder(domain).build()

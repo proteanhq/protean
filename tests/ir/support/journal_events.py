@@ -1,7 +1,7 @@
 """Events that ``unraised_event_domain.Journal`` imports inside its methods.
 
-They live apart from ``Journal`` so its module binds none of their names at
-module level.
+With the events in this module, ``unraised_event_domain`` binds none of their
+names at module level.
 """
 
 from protean.core.event import BaseEvent

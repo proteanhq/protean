@@ -1,5 +1,3 @@
-"""Tests for IRBuilder domain service extraction."""
-
 import pytest
 
 from protean.ir.builder import IRBuilder
@@ -9,7 +7,6 @@ from .elements import build_domain_service_domain
 
 @pytest.fixture
 def flows():
-    """Return the flows section from the domain service test domain."""
     domain = build_domain_service_domain()
     ir = IRBuilder(domain).build()
     return ir["flows"]
@@ -17,8 +14,6 @@ def flows():
 
 @pytest.mark.no_test_domain
 class TestDomainServiceExtraction:
-    """Verify domain service IR structure."""
-
     def test_domain_service_present(self, flows):
         assert len(flows["domain_services"]) == 1
 

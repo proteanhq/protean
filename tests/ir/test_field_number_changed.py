@@ -1,9 +1,10 @@
-"""``classify_changes()`` reports an event whose Protobuf field numbers move.
+"""The Protobuf generator numbers fields 1..N in sorted name order.
 
-The Protobuf generator numbers fields 1..N in sorted name order. Within one
-``__version__``, an event change that gives a kept field a different number is
-a breaking ``field_number_changed``. The ShopStream ``PointsEarned`` event is
-the worked case: renaming ``amount`` to ``points`` moves four field numbers.
+Within one ``__version__``, ``classify_changes()`` reports a breaking
+``field_number_changed`` when an event change gives a kept field a different
+number. The ShopStream ``PointsEarned``
+event is the worked case: renaming ``amount`` to ``points`` moves four field
+numbers.
 """
 
 from __future__ import annotations
@@ -70,7 +71,7 @@ _POINTS_EARNED = {
 
 
 def _renamed_fields() -> dict:
-    """``PointsEarned`` with ``amount`` renamed to ``points``.
+    """Return the ``PointsEarned`` fields with ``amount`` renamed to ``points``.
 
     Sorted: account_id 1, balance_after 2, customer_id 3, occurred_at 4,
     points 5, reason 6.
@@ -247,8 +248,6 @@ def _cluster_ir(**cluster_kwargs: Any) -> dict:
 
 
 class TestOtherElementsAreNotChecked:
-    """Only events are checked; the same rename elsewhere reports no move."""
-
     def test_aggregate(self):
         report = _run(
             _cluster_ir(fields=_POINTS_EARNED), _cluster_ir(fields=_renamed_fields())
@@ -320,7 +319,7 @@ class TestEventOnOneSideOnly:
 class TestRenameMatching:
     def test_a_renamed_from_naming_a_kept_field_is_not_a_rename(self):
         # ``amount`` stays, so ``aaa_amount`` is a plain addition that moves
-        # every field; ``amount`` is matched to itself, not to ``aaa_amount``.
+        # every field. ``amount`` matches itself and never ``aaa_amount``.
         fields = {
             **_POINTS_EARNED,
             "aaa_amount": _std(type="Integer", renamed_from=["amount"]),
@@ -363,7 +362,7 @@ class TestRenameMatching:
 
     def test_a_kept_field_carrying_renamed_from_is_matched_by_name(self):
         # ``reason`` stays and names the removed ``customer_id`` as an old
-        # name; only the name match counts for ``reason``.
+        # name. Only the name match counts for ``reason``.
         fields = {k: v for k, v in _POINTS_EARNED.items() if k != "customer_id"}
         fields["reason"] = _std(renamed_from=["customer_id"])
 
@@ -376,7 +375,7 @@ class TestRenameMatching:
 
 
 class TestGeneratedEventsAreNotChecked:
-    """Nobody can bump the version of an event the framework defines."""
+    """An application author cannot bump the version of an event the framework defines."""
 
     @pytest.mark.parametrize("flag", ["is_fact_event", "auto_generated"])
     def test_a_flagged_event_reports_no_number_change(self, flag):
@@ -442,8 +441,8 @@ class TestAvroSafety:
     def test_the_event_verdict_ignores_the_number_change(self):
         report = _run(_event_ir(_POINTS_EARNED), _event_ir(_renamed_fields()))
 
-        # ``field_renamed`` is forward-unsafe because ``amount`` was required;
-        # the number change adds no direction break of its own.
+        # ``field_renamed`` is forward-unsafe because ``amount`` was required.
+        # The number change adds no direction break of its own.
         assert report.avro_verdicts_by_element()[EVENT_FQN] == "BACKWARD"
         assert [c.change_type for _, c in report.avro_direction_breaks()] == [
             "field_renamed"
@@ -479,13 +478,7 @@ class TestGeneratorAndCheckShareTheNumbering:
         }
 
 
-# ------------------------------------------------------------------
-# Command line: `protean ir diff` and the `protean-check-compat` hook
-# ------------------------------------------------------------------
-
-
 def _build(**fields: Any) -> dict[str, Any]:
-    """The IR of a ``Shop`` domain with a version-1 ``Placed`` event."""
     domain = Domain(name="Shop")
     order = domain.aggregate(
         type("Order", (), {"__module__": "shop", "name": String()})

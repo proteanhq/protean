@@ -373,9 +373,9 @@ def _diff_cli(tmp_path, left, right, *extra: str):
 
 
 def _breaking_section(output: str) -> str:
-    """The "Breaking Changes" list of the text output, with line wrapping removed.
+    """Return the "Breaking Changes" list of the text output, with line wrapping removed.
 
-    The Avro verdict printed after it repeats the report's messages, so a count
+    The Avro verdict printed after the list repeats the report's messages. A count
     over the whole output would see a break more than once.
     """
     flat = " ".join(output.split())

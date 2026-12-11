@@ -1,5 +1,3 @@
-"""Tests for protean.ir.git — loading IR files from git commits."""
-
 import json
 import os
 import subprocess
@@ -10,9 +8,6 @@ from protean.ir.git import GitError, load_ir_from_commit
 
 pytestmark = pytest.mark.usefixtures("isolated_git")
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 _GIT_ENV_KEYS = {
     "GIT_AUTHOR_NAME": "test",
@@ -23,7 +18,6 @@ _GIT_ENV_KEYS = {
 
 
 def _git_env(tmp_path: str) -> dict[str, str]:
-    """Build a minimal env dict for git commands in test repos."""
     env = dict(os.environ)
     env.update(_GIT_ENV_KEYS)
     env["HOME"] = str(tmp_path)
@@ -31,14 +25,12 @@ def _git_env(tmp_path: str) -> dict[str, str]:
 
 
 def _init_repo(tmp_path) -> dict[str, str]:
-    """Initialise a git repo in tmp_path and return the env dict."""
     env = _git_env(str(tmp_path))
     subprocess.run(["git", "init"], cwd=tmp_path, capture_output=True, check=True)
     return env
 
 
 def _commit_ir(tmp_path, ir_dict: dict, env: dict[str, str], msg: str = "ir") -> str:
-    """Write ir_dict to .protean/ir.json, commit, and return the SHA."""
     ir_dir = tmp_path / ".protean"
     ir_dir.mkdir(exist_ok=True)
     (ir_dir / "ir.json").write_text(json.dumps(ir_dict), encoding="utf-8")
@@ -62,11 +54,8 @@ def _commit_ir(tmp_path, ir_dict: dict, env: dict[str, str], msg: str = "ir") ->
 
 @pytest.mark.no_test_domain
 class TestLoadIrFromCommit:
-    """Unit tests for load_ir_from_commit()."""
-
     @pytest.fixture(autouse=True)
     def _chdir(self, tmp_path, monkeypatch):
-        """All tests run from inside the tmp_path git repo."""
         monkeypatch.chdir(tmp_path)
         self.tmp_path = tmp_path
 
@@ -167,7 +156,6 @@ class TestLoadIrFromCommit:
             load_ir_from_commit("HEAD")
 
     def test_raises_git_error_when_not_a_repo(self, tmp_path, monkeypatch):
-        # Use a separate fresh directory that is NOT a git repo
         empty = tmp_path / "norepo"
         empty.mkdir()
         monkeypatch.chdir(empty)
@@ -189,7 +177,6 @@ class TestLoadIrFromCommit:
         assert sig.parameters["path"].default == ".protean/ir.json"
 
     def test_custom_path(self):
-        """Can load IR from a non-default path."""
         env = _init_repo(self.tmp_path)
         ir_dict = {"checksum": "sha256:custom"}
         custom_dir = self.tmp_path / "custom"
@@ -215,8 +202,6 @@ class TestLoadIrFromCommit:
 
 @pytest.mark.no_test_domain
 class TestGitErrorException:
-    """Tests for the GitError exception class."""
-
     def test_git_error_is_exception(self):
         assert issubclass(GitError, Exception)
 

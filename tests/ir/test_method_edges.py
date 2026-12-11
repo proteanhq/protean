@@ -1,10 +1,7 @@
-"""Tests for the ``method_edges`` derivation post-pass (#1433).
+"""The behavioral view parses method source, so the fixtures are in ``tests/ir/support/method_edges_domain.py``.
 
-The builder materializes two behavioral edges into the IR: ``raises`` (which
-event FQNs an aggregate or entity method raises) and ``invokes`` (which element
-method a handler method calls). Both are read from method bodies through the
-behavioral view, so the fixtures live in an on-disk module
-(``tests/ir/support/method_edges_domain.py``) whose source the view can parse.
+``raises`` lists the events an aggregate or entity method raises. ``invokes``
+lists the element methods a handler method calls.
 """
 
 import jsonschema
@@ -25,7 +22,6 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _build_domain() -> Domain:
-    """Register the whole method-edges fixture cluster onto a fresh domain."""
     domain = Domain(name="MethodEdges", root_path=".")
     domain.register(m.Order)
     domain.register(m.OrderLine, part_of=m.Order)
@@ -63,31 +59,32 @@ def _fq(name: str) -> str:
 
 
 class TestRaises:
-    """``raises`` is derived by co-location on aggregates and entities."""
+    """The builder adds a registered event to ``raises`` when a method builds and raises it in one body."""
 
     def test_self_rooted_raise_records_the_event(self, ir):
         agg = ir["clusters"][_fq("Order")]["aggregate"]
         assert agg["method_edges"]["place"] == {"raises": [_fq("OrderPlaced")]}
 
     def test_factory_idiom_raise_records_the_event(self, ir):
-        # ``order.raise_(...)`` in a classmethod: the receiver role is UNKNOWN,
-        # but the derivation keys on the called method name, so it still counts.
+        # In a classmethod, the view cannot classify the receiver of
+        # ``order.raise_(...)``. The builder matches on the called method name,
+        # so the raise still counts.
         agg = ir["clusters"][_fq("Order")]["aggregate"]
         assert agg["method_edges"]["register_new"] == {
             "raises": [_fq("OrderRegistered")]
         }
 
     def test_two_events_built_one_raised_records_both(self, ir):
-        # Pins the documented over-report: the method builds OrderShipped and
-        # OrderDelivered and raises only one, but both are recorded.
+        # The method builds OrderShipped and OrderDelivered and raises one of
+        # them. The IR records both, an over-report the docs describe.
         agg = ir["clusters"][_fq("Order")]["aggregate"]
         assert agg["method_edges"]["split"] == {
             "raises": [_fq("OrderDelivered"), _fq("OrderShipped")]
         }
 
     def test_value_object_beside_a_raise_is_not_recorded(self, ir):
-        # ``annotate`` builds an OrderTag value object next to the raise; only
-        # the registered event contributes to ``raises``.
+        # ``annotate`` builds an OrderTag value object next to the raise. Only the
+        # registered event goes into ``raises``.
         agg = ir["clusters"][_fq("Order")]["aggregate"]
         assert agg["method_edges"]["annotate"] == {"raises": [_fq("OrderCancelled")]}
         assert _fq("OrderTag") not in agg["method_edges"]["annotate"]["raises"]
@@ -108,9 +105,9 @@ class TestRaises:
         assert entity["method_edges"] == {"adjust": {"raises": [_fq("LineAdjusted")]}}
 
     def test_an_event_imported_inside_the_method_is_recorded(self):
-        """Each ``Journal`` method imports its event inside its body: an
-        absolute, a relative and an aliased import. ``flag`` constructs its
-        event without raising it, so it has no edge."""
+        # Each Journal method imports its event inside its body, with an
+        # absolute, a relative or an aliased import. ``flag`` builds its event and
+        # never raises it, so it has no edge.
         domain = Domain(name="MethodEdgesLocalImport", root_path=".")
         domain.register(journal.Journal)
         for event in (j.Voided, j.Reversed, j.Archived, j.Flagged):
@@ -127,8 +124,7 @@ class TestRaises:
         }
 
     def test_a_comprehension_reusing_the_imported_name_keeps_the_edge(self):
-        """``tally`` uses ``Tallied`` as a comprehension's loop variable before
-        it raises the imported event, and the edge is still recorded."""
+        """``tally`` uses ``Tallied`` as a comprehension loop variable before it raises the event."""
         domain = Domain(name="MethodEdgesComprehension", root_path=".")
         domain.register(journal.Journal)
         domain.register(j.Tallied, part_of=journal.Journal)
@@ -141,8 +137,6 @@ class TestRaises:
 
 
 class TestInvokes:
-    """``invokes`` is derived by name-surface recognition against the scope."""
-
     def test_command_handler_invokes_unambiguous_method(self, ir):
         handler = ir["clusters"][_fq("Order")]["command_handlers"][
             _fq("OrderCommandHandler")
@@ -152,22 +146,21 @@ class TestInvokes:
         }
 
     def test_invoke_edge_targets_an_entity_method(self, ir):
-        # ``adjust`` is defined only on the OrderLine entity, so the resolved
-        # edge names the entity half of the cluster surface (every other
-        # positive invoke test resolves to the aggregate ``Order.place``).
+        # Only the OrderLine entity defines ``adjust``, so the edge names an entity
+        # method. Every other positive invoke test resolves to ``Order.place`` on
+        # the aggregate.
         handler = ir["clusters"][_fq("Order")]["event_handlers"][_fq("OrderNotifier")]
         assert handler["method_edges"]["on_cancelled"] == {
             "invokes": [{"element": _fq("OrderLine"), "method": "adjust"}]
         }
 
     def test_ambiguous_name_records_no_invoke(self, ir):
-        # ``handle_touch`` calls ``touch``, which both Order and OrderLine
-        # define, so no edge is recorded and the method is absent.
+        # ``handle_touch`` calls ``touch``. Order and OrderLine both define
+        # ``touch``, so the IR records no edge and leaves the method out.
         #
-        # Pin the precondition, so this stays an ambiguity test and does not
-        # silently degrade into a no-match test: ``touch`` genuinely resolves
-        # to two cluster elements. Drop either ``touch`` and the call would
-        # match one element and wrongly record an edge.
+        # The two asserts below keep this an ambiguity test: ``touch`` resolves
+        # to two cluster elements. With either ``touch`` dropped, the call would
+        # match one element and record an edge.
         assert "touch" in m.Order.__dict__
         assert "touch" in m.OrderLine.__dict__
         handler = ir["clusters"][_fq("Order")]["command_handlers"][
@@ -176,10 +169,10 @@ class TestInvokes:
         assert "handle_touch" not in handler["method_edges"]
 
     def test_computed_callee_records_no_invoke(self, ir):
-        # ``handle_touch`` also calls through a subscript, which has no trailing
-        # name to look up in the surface. Pin the precondition through the view:
-        # one of its calls really does carry ``method is None``, so this stays a
-        # computed-callee test rather than passing for the ambiguity reason.
+        # ``handle_touch`` also calls through a subscript. A subscript call has no
+        # trailing name to look up. The view check below confirms that one call
+        # carries ``method is None``. Without that check, the test could pass
+        # because ``touch`` is ambiguous.
         view = BehavioralView(_build_domain())
         facts = view.element_facts(m.OrderCommandHandler)["handle_touch"]
         assert any(call.method is None for call in facts.calls)
@@ -209,8 +202,9 @@ class TestInvokes:
         }
 
     def test_handler_whose_events_are_all_unowned_gets_no_edges(self):
-        # A projector wired only to a stale event type no cluster owns has an
-        # empty scope, so even a call that would otherwise match records nothing.
+        # A projector wired only to a stale event type has an empty scope, because
+        # no cluster owns that type. Even a call that would otherwise match
+        # records nothing.
         domain = Domain(name="OrphanScope", root_path=".")
 
         @domain.aggregate
@@ -237,18 +231,17 @@ class TestInvokes:
 
         domain.init(traverse=False)
 
-        # Baseline: wired to OrderPlaced, whose cluster owns Order, ``project``
-        # resolves the ``place`` call and records the edge. Without this the
-        # absence below could not be told apart from a projector that never
-        # records edges at all.
+        # Wired to OrderPlaced, whose cluster owns Order, ``project`` resolves the
+        # ``place`` call and records the edge. Without this baseline, a projector
+        # that never records edges would also pass the check below.
         ir = IRBuilder(domain).build()
         projector = ir["projections"][fqn(OrderView)]["projectors"][fqn(GhostProjector)]
         assert projector["method_edges"]["project"] == {
             "invokes": [{"element": fqn(Order), "method": "place"}]
         }
 
-        # Rewire the projector to handle only a stale type (a renamed/removed
-        # event), the one shape that reaches an empty invoke scope.
+        # Rewire the projector to handle only the stale type of a renamed or
+        # removed event. Only this setup gives an empty invoke scope.
         method = next(iter(GhostProjector._handlers[OrderPlaced.__type__]))
         GhostProjector._handlers.clear()
         GhostProjector._handlers["OrphanScope.RemovedEvent.v1"] = {method}
@@ -260,9 +253,6 @@ class TestInvokes:
 
 
 class TestSparsity:
-    """A method with no edge is absent; an element with no edged method has no
-    ``method_edges`` key at all."""
-
     def test_element_with_no_edged_method_has_no_key(self, ir):
         catalog = ir["clusters"][_fq("Catalog")]["aggregate"]
         assert "method_edges" not in catalog
@@ -280,16 +270,12 @@ class TestSparsity:
 
 
 class TestFailOpen:
-    """An element whose source cannot be read yields no edges, build succeeds."""
-
     def test_unreadable_source_yields_no_edges(self):
-        # A dynamically-built aggregate has no source file, so the view returns
-        # empty facts for it. Its method constructs and raises a *registered*
-        # event — the exact shape that earns the on-disk ``Order.place`` an
-        # edge — so an unreadable source is the only remaining reason no edge
-        # is recorded. The on-disk ``Order`` is registered alongside as a
-        # positive control: with the derivation active its ``place`` edge is
-        # present, so the Ghost's empty result cannot be blamed on a dead pass.
+        # A dynamically built aggregate has no source file, so the view returns
+        # empty facts for it. Its method builds and raises a registered event, as
+        # the on-disk ``Order.place`` does. The missing source is then the only
+        # reason it gets no edge. The on-disk ``Order`` is a positive control. Its
+        # ``place`` edge shows that the builder ran the derivation.
         def _raise_method(self):
             self.raise_(m.OrderPlaced(order_id=self.id))
 
@@ -306,17 +292,13 @@ class TestFailOpen:
 
         ir = IRBuilder(domain).build()
 
-        # Positive control: the on-disk twin's raise IS materialized.
         on_disk = ir["clusters"][_fq("Order")]["aggregate"]
         assert on_disk["method_edges"]["place"] == {"raises": [_fq("OrderPlaced")]}
-        # Fail-open: the source-less Ghost, written the same way, records nothing.
         cluster = ir["clusters"][fqn(Ghost)]
         assert "method_edges" not in cluster["aggregate"]
 
 
 class TestSchemaConformance:
-    """The materialized ``method_edges`` validates against the current schema."""
-
     def test_built_ir_validates(self, ir):
         jsonschema.validate(ir, load_schema())
 
@@ -326,12 +308,7 @@ class TestSchemaConformance:
         ids=["empty-map", "method-with-neither-side"],
     )
     def test_an_empty_edge_map_is_rejected(self, ir, method_edges):
-        """Sparsity is a schema rule, not just a builder habit.
-
-        The builder only ever writes a non-empty map, and leaves out a method
-        that has no edges. An empty map, at either level, came from somewhere
-        else and should not validate.
-        """
+        """The schema rejects an empty edge map, which the builder never writes."""
         ir["clusters"][_fq("Catalog")]["aggregate"]["method_edges"] = method_edges
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate(ir, load_schema())

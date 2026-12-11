@@ -1,10 +1,3 @@
-"""Tests for IR -> Avro and Protobuf schema emission.
-
-Covers field-type mapping, optional handling (Avro unions / proto3 `optional`),
-logical / well-known types, deterministic Protobuf field numbers, per-version
-file emission, and an fastavro round-trip parse of the generated Avro.
-"""
-
 import json
 import re
 from pathlib import Path, PurePosixPath
@@ -75,8 +68,8 @@ class TestAvroMapping:
         ids=["no-default", "non-null-default"],
     )
     def test_optional_is_null_first_union_defaulting_to_null(self, spec):
-        # Avro requires a union default to match the first branch (null), so a
-        # non-null IR default must not leak onto a null-first union.
+        # Avro requires a union default to match the first branch, which is null.
+        # A non-null IR default must stay off a null-first union.
         schema = generate_avro_schema(_elem("E", {"note": spec}))
         note = next(f for f in schema["fields"] if f["name"] == "note")
         assert note["type"] == ["null", "string"]
@@ -89,8 +82,8 @@ class TestAvroMapping:
         assert "default" not in name
 
     def test_renamed_from_emits_aliases(self):
-        # A declared rename becomes Avro field aliases so a reader on the new
-        # schema resolves data written under the old name (backward-compatible).
+        # A declared rename becomes Avro field aliases, so a reader on the new
+        # schema resolves data written under the old name.
         schema = generate_avro_schema(
             _elem(
                 "E",
@@ -115,7 +108,8 @@ class TestAvroRoundTrip:
                 },
             )
         )
-        parsed = fastavro.parse_schema(schema)  # raises on an invalid schema
+        # parse_schema raises on an invalid schema.
+        parsed = fastavro.parse_schema(schema)
         assert parsed["name"].endswith("OrderPlaced")
 
 
@@ -134,7 +128,7 @@ class TestProtobufMapping:
             )
         assert 'syntax = "proto3";' in proto
         assert 'import "google/protobuf/timestamp.proto";' in proto
-        # Numbers assigned 1..N in sorted field-name order.
+        # Field numbers run from 1 in sorted field-name order.
         assert "  string aaa = 1;" in proto
         assert "  optional int64 bbb = 2;" in proto
         assert "  optional .google.protobuf.Timestamp ccc = 3;" in proto
@@ -159,9 +153,10 @@ class TestProtobufMapping:
             assert generate_proto_schema(element) == generate_proto_schema(element)
 
     def test_adding_a_field_renumbers_alphabetically_later_fields(self):
-        # Documents the emission-only numbering: field numbers are NOT stable
-        # across schema evolution (see the changelog / docs caveat). Inserting
-        # 'a' shifts every alphabetically-later field's number.
+        # The generator assigns field numbers at emission, in sorted field-name
+        # order. It stores no numbers, so they change as the schema evolves.
+        # docs/reference/cli/schema.md states this caveat. Inserting 'a' shifts
+        # the number of every field after it in alphabetical order.
         with pytest.warns(RemovedInProtean020Warning):
             before = generate_proto_schema(
                 _elem("E", {"b": _f("String"), "c": _f("String")})
@@ -171,8 +166,8 @@ class TestProtobufMapping:
                 _elem("E", {"a": _f("String"), "b": _f("String"), "c": _f("String")})
             )
         assert "  optional string b = 1;" in before
-        assert "  optional string a = 1;" in after  # 'a' claims number 1
-        assert "  optional string b = 2;" in after  # 'b' shifted 1 -> 2
+        assert "  optional string a = 1;" in after
+        assert "  optional string b = 2;" in after
 
 
 class TestSchemaWriterFormats:
@@ -202,7 +197,7 @@ class TestSchemaWriterFormats:
             write_schemas({}, tmp_path, fmt="yaml")
 
     def test_non_data_and_fieldless_elements_are_skipped(self, tmp_path):
-        # A cluster whose aggregate has no fields, plus no data events.
+        # The aggregate has no fields. The cluster has no data events.
         ir = {
             "clusters": {
                 "app.Empty": {
@@ -241,16 +236,17 @@ class TestAvroComplexFields:
         )
         total = next(f for f in schema["fields"] if f["name"] == "total")
         fee = next(f for f in schema["fields"] if f["name"] == "fee")
-        # Fields are emitted sorted, so `fee` (first) defines the Money record
-        # and `total` (second) references it by fullname (namespace.Name).
-        assert fee["type"][1]["type"] == "record"  # ["null", {record}]
+        # Fields come out sorted, so `fee` comes first and defines the Money
+        # record. `total` comes second and refers to the record by full name
+        # (namespace.Name).
+        assert fee["type"][1]["type"] == "record"
         assert fee["type"][1]["name"] == "Money"
         assert total["type"] == ["null", "app.Money"]
 
     def test_cross_namespace_value_object_referenced_twice_is_valid(self):
         # A shared-kernel value object reused across clusters must be referenced
-        # by fullname; a bare short name would resolve against the enclosing
-        # namespace and yield an invalid, non-existent type.
+        # by full name. A bare short name would resolve against the enclosing
+        # namespace and name a type that does not exist.
         fastavro = pytest.importorskip("fastavro")
         money = {
             "element_type": "VALUE_OBJECT",
@@ -282,11 +278,12 @@ class TestAvroComplexFields:
                 "sales.ordering.Order": order,
             },
         )
-        fastavro.parse_schema(schema)  # must not raise on the second reference
+        # parse_schema raises if the second reference is invalid.
+        fastavro.parse_schema(schema)
         total = next(f for f in schema["fields"] if f["name"] == "total")
         fee = next(f for f in schema["fields"] if f["name"] == "fee")
-        assert fee["type"][1]["namespace"] == "shared.kernel"  # defines record
-        assert total["type"] == ["null", "shared.kernel.Money"]  # by fullname
+        assert fee["type"][1]["namespace"] == "shared.kernel"
+        assert total["type"] == ["null", "shared.kernel.Money"]
 
     def test_has_many_and_value_object_list_become_array_of_record(self):
         order = _elem(
@@ -422,7 +419,6 @@ class TestGenerateAllSchemas:
 
 
 def _uuid_logical_types(schemas: dict[str, Any]) -> list[Any]:
-    """Collect every node in the schemas that carries ``logicalType: uuid``."""
     found: list[Any] = []
 
     def walk(node: Any) -> None:
@@ -506,14 +502,12 @@ class TestAvroFieldMetadata:
         )
         assert schema["doc"] == "An event"
         by_name = {f["name"]: f for f in schema["fields"]}
-        assert by_name["seq"]["type"] == "long"  # increment -> long
-        assert by_name["status"]["default"] == "new"  # required + default
-        assert by_name["note"]["doc"] == "a note"  # field description
+        assert by_name["seq"]["type"] == "long"
+        assert by_name["status"]["default"] == "new"
+        assert by_name["note"]["doc"] == "a note"
 
 
 class TestFlatElementSkips:
-    """Fieldless and non-data-carrying flat elements are skipped."""
-
     def _ir(self):
         return {
             "clusters": {
@@ -525,13 +519,13 @@ class TestFlatElementSkips:
                         "fields": {"id": _f("Identifier", identifier=True)},
                     },
                     "events": {
-                        # Data type but no "fields" -> skipped.
+                        # A data type with no "fields" key.
                         "app.NoFields": {
                             "element_type": "EVENT",
                             "name": "NoFields",
                             "fqn": "app.NoFields",
                         },
-                        # Non-data element type -> skipped.
+                        # A non-data element type.
                         "app.NotData": {
                             "element_type": "SUBSCRIBER",
                             "name": "NotData",
@@ -566,7 +560,7 @@ class TestFlatElementSkips:
 
 class TestProtobufComplexFields:
     def test_scalar_increment_reference_and_dict(self):
-        # Sorted field order is meta, ref, seq -> numbers 1, 2, 3.
+        # The sorted field order is meta, ref, seq, so the numbers are 1, 2, 3.
         with pytest.warns(RemovedInProtean020Warning):
             proto = generate_proto_schema(
                 _elem(
@@ -583,9 +577,11 @@ class TestProtobufComplexFields:
                     },
                 )
             )
-        assert "  map<string, string> meta = 1;" in proto  # map carries no label
-        assert "  optional string ref = 2;" in proto  # reference -> string
-        assert "  int64 seq = 3;" in proto  # increment auto -> int64
+        # A map takes no label, a reference maps to string, and an auto
+        # increment maps to int64.
+        assert "  map<string, string> meta = 1;" in proto
+        assert "  optional string ref = 2;" in proto
+        assert "  int64 seq = 3;" in proto
 
     def test_unresolvable_value_object_target_becomes_map(self):
         with pytest.warns(RemovedInProtean020Warning):
@@ -595,8 +591,8 @@ class TestProtobufComplexFields:
         assert "  map<string, string> x = 1;" in proto
 
     def test_without_import_path_referenced_messages_are_inlined(self):
-        # With no path lookup the file stays self-contained: Money and Currency
-        # are emitted as sibling messages and named by their short names.
+        # With no import_path, the file defines Money and Currency itself, as
+        # sibling messages named by their short names.
         currency = {
             "element_type": "VALUE_OBJECT",
             "name": "Currency",
@@ -616,8 +612,8 @@ class TestProtobufComplexFields:
                 },
             },
         }
-        # Currency is reached both directly and via Money, exercising the
-        # already-emitted guard.
+        # Order reaches Currency directly and through Money, so the generator
+        # must skip a message it already wrote.
         order = _elem(
             "Order",
             {
@@ -658,10 +654,6 @@ class TestProtobufComplexFields:
         )
 
 
-# ---------------------------------------------------------------------------
-# Protobuf trees: files import each other and define each message once
-# ---------------------------------------------------------------------------
-
 _PROTO_SCALARS = {
     "string",
     "bytes",
@@ -692,10 +684,11 @@ _FIELD_RE = re.compile(
 
 
 def _parse_proto(text: str) -> dict[str, Any]:
-    """Parse the generator's output shape; any other line fails the test.
+    """Parse the generator's output shape, and fail the test on any other line.
 
-    Returns the package, the imports, every message's scoped name (``Outer``
-    or ``Outer.Inner``) and each field type with the scope it appears in.
+    Returns:
+        ``messages`` holds scoped names such as ``Outer.Inner``. ``types`` pairs
+        each field type with its scope.
     """
     packages: list[str] = []
     imports: list[str] = []
@@ -827,8 +820,8 @@ def _vo_field(target: str, kind: str = "value_object") -> dict[str, Any]:
     return {"kind": kind, "type": "VO", "target": target}
 
 
-# Module-level, so the fqn (and with it the proto package) is a plain dotted
-# module path; a class defined in a function carries "<locals>" in its fqn.
+# The class is at module level, so its fqn and proto package are a plain dotted
+# module path. A class defined in a function carries "<locals>" in its fqn.
 class Dimensions(BaseValueObject):
     weight = Float()
 

@@ -1,22 +1,13 @@
-"""Fixture module for UNRAISED_EVENT.
+"""Domain module for the UNRAISED_EVENT tests.
 
-The rule reads each aggregate/entity method body through the behavioral view. An
-event counts as raised when one method both calls ``raise_`` and constructs that
-event. Nothing here executes: the rule only parses the source, so the raises
-never need a running domain.
+The rule reads each aggregate and entity method body through the behavioral
+view. An event counts as raised when one method both calls ``raise_`` and
+constructs that event. The rule parses this source and runs none of it, so the
+raises need no running domain.
 
-The two facts behind a raise are separate. ``self.raise_(Opened(...))`` records
-a ``raise_`` call and a construction of ``Opened``; the rule ties them at the
-method level. ``User.register`` proves the factory idiom: ``user.raise_(...)``
-leaves the receiver role ``UNKNOWN``, and the rule still recognizes it because it
-keys on the ``raise_`` method name and the constructed event, never on the role.
-
-``Journal`` imports its events from ``journal_events`` inside the methods that
-raise them: an absolute import, a relative one, and an aliased one. The events
-live in another module so that no module-level name in this file can resolve
-them. Those count as raised. Its
-``flag`` method imports ``Flagged`` and never calls ``raise_``, so ``Flagged``
-stays unraised.
+``self.raise_(Opened(...))`` records two separate facts: a ``raise_`` call and a
+construction of ``Opened``. The rule matches the two facts within one method. It keys on the ``raise_`` method name and the constructed event, and
+never on the receiver role.
 """
 
 from protean.core.aggregate import BaseAggregate
@@ -34,8 +25,10 @@ class Closed(BaseEvent):
 
 
 class Account(BaseAggregate):
-    """``open`` raises ``Opened`` through ``self.raise_``. Nothing raises
-    ``Closed``, so ``Closed`` is the unraised event."""
+    """Aggregate whose ``Closed`` event nothing raises.
+
+    ``open`` raises ``Opened`` through ``self.raise_``.
+    """
 
     name = String(max_length=50)
 
@@ -48,8 +41,10 @@ class Registered(BaseEvent):
 
 
 class User(BaseAggregate):
-    """``register`` raises ``Registered`` through the factory idiom: the raise is
-    on a local ``user``, so the receiver role is ``UNKNOWN``."""
+    """Aggregate that raises ``Registered`` through the factory idiom in ``register``.
+
+    The raise is on a local ``user``, so the receiver role is ``UNKNOWN``.
+    """
 
     name = String(max_length=50)
 
@@ -69,8 +64,11 @@ class Shipped(BaseEvent):
 
 
 class Order(BaseAggregate):
-    """``dispatch`` raises ``Dispatched``. ``Shipped`` is registered
-    ``published`` but nothing raises it, so it is still in scope for this rule."""
+    """Aggregate whose ``Shipped`` event is registered ``published`` and never raised.
+
+    ``dispatch`` raises ``Dispatched``. A published event that nothing raises is
+    still in scope for this rule.
+    """
 
     name = String(max_length=50)
 
@@ -83,9 +81,11 @@ class Noted(BaseEvent):
 
 
 class Note(BaseAggregate):
-    """Analyzed (the index reaches its source) but has no methods, so its
-    ``Noted`` event is unraised and flagged. The contrast to a fail-open cluster
-    whose classes the index cannot reach."""
+    """Aggregate with no methods, so the rule flags its ``Noted`` event as unraised.
+
+    The index reaches this source. The case contrasts with a fail-open cluster,
+    whose classes the index cannot reach.
+    """
 
     text = String(max_length=50)
 
@@ -95,8 +95,10 @@ class LineAdded(BaseEvent):
 
 
 class BasketLine(BaseEntity):
-    """An entity that raises ``LineAdded``. Proves the rule scans entity methods,
-    not only the aggregate root."""
+    """Entity that raises ``LineAdded``.
+
+    The rule scans entity methods as well as aggregate methods.
+    """
 
     sku = String(max_length=50)
     basket = Reference("Basket")
@@ -115,16 +117,20 @@ class BaseCreated(BaseEvent):
 
 
 class AbstractBase(BaseAggregate):
-    """Registered ``abstract``. Its ``BaseCreated`` event is skipped: the rule
-    excludes clusters whose aggregate is abstract, as the other cluster-walking
-    rules do."""
+    """Aggregate registered ``abstract``, so the rule skips its ``BaseCreated`` event.
+
+    Every other rule that walks clusters also excludes an abstract aggregate's
+    cluster.
+    """
 
     name = String(max_length=50)
 
 
 class Ledger(BaseAggregate):
-    """Registered ``fact_events``. The generated fact event is auto-generated,
-    so it is excluded even though nothing raises it."""
+    """Aggregate registered with ``fact_events``.
+
+    The rule excludes its generated fact event, which nothing raises.
+    """
 
     balance = String(max_length=50)
 
@@ -138,12 +144,14 @@ class Drafted(BaseEvent):
 
 
 class Workflow(BaseAggregate):
-    """``prepare`` raises ``Prepared`` through ``self.raise_``. ``draft``
-    constructs ``Drafted`` but never raises it. Construction alone is not a
-    raise, so ``Drafted`` is flagged and ``Prepared`` is not. This is what makes
-    the ``raise_`` guard the deciding factor, and it pins the correlation to the
-    method: a class-level check would see the ``raise_`` in ``prepare`` and the
-    construction in ``draft`` and wrongly clear ``Drafted``."""
+    """Aggregate whose ``draft`` method constructs ``Drafted`` and never raises it.
+
+    ``prepare`` raises ``Prepared`` through ``self.raise_``. A construction
+    alone is no raise, so the rule flags ``Drafted`` and leaves ``Prepared``.
+    The case also proves that the rule matches within one method. A check per
+    class would find the ``raise_`` in ``prepare`` and the construction in
+    ``draft``. It would then clear ``Drafted`` by mistake.
+    """
 
     name = String(max_length=50)
 
@@ -160,11 +168,14 @@ class Vanished(BaseEvent):
 
 
 class Journal(BaseAggregate):
-    """Each method imports the event it uses inside its own body. ``void``,
-    ``reverse`` and ``archive`` raise their events through an absolute, a
-    relative and an aliased import. ``flag`` imports ``Flagged`` and never
-    raises it. ``tally`` reuses ``Tallied`` as a comprehension's loop variable
-    before it raises the imported event."""
+    """Aggregate whose methods import their events from ``journal_events``.
+
+    ``void``, ``reverse`` and ``archive`` raise their events through an
+    absolute, a relative and an aliased import, and those events count as
+    raised. ``flag`` imports ``Flagged`` and never raises it, so ``Flagged``
+    stays unraised. ``tally`` uses the name ``Tallied`` as a comprehension's
+    loop variable before it raises the imported event.
+    """
 
     name = String(max_length=50)
 

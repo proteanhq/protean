@@ -398,8 +398,8 @@ class TestIrDiffCommand:
             (c["change_type"], c["element_fqn"], c["field_name"])
             for c in compatibility["breaking_changes"]
         )
-        # On the left no cluster holds TierPrice, so it sits in the top-level
-        # value_objects section; typing the dict moves it into Price's cluster,
+        # On the left no cluster holds TierPrice, so the IR lists it in the
+        # top-level value_objects section. Typing the dict moves it into Price's cluster,
         # which reads as removed from the section and added to the cluster.
         assert breaks == [
             ("element_removed", "shop.TierPrice", None),

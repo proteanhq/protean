@@ -1,5 +1,3 @@
-"""Tests for IRBuilder index extraction and schema metadata."""
-
 import pytest
 
 from protean import Index, Q
@@ -71,7 +69,6 @@ class TestIndexExtraction:
         domain, _product_cls = _indexed_domain()
         ir = domain.to_ir()
 
-        # Locate the Product aggregate IR entry.
         agg_ir = None
         for cluster in ir["clusters"].values():
             if cluster.get("aggregate", {}).get("name") == "Product":

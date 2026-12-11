@@ -1,17 +1,6 @@
-"""Tests for the aggregate cluster diagram generator.
-
-Checks generate_cluster_diagram: single-cluster filtering,
-aggregate stereotypes, entity and value object rendering, cross-aggregate
-references, invariant notes, and empty input.
-"""
-
 import pytest
 
 from protean.ir.generators.clusters import generate_cluster_diagram
-
-# ------------------------------------------------------------------
-# Fixtures — minimal IR dicts for focused tests
-# ------------------------------------------------------------------
 
 
 def _minimal_aggregate(
@@ -21,7 +10,6 @@ def _minimal_aggregate(
     options: dict | None = None,
     invariants: dict | None = None,
 ) -> dict:
-    """Build a minimal cluster with just an aggregate."""
     return {
         fqn: {
             "aggregate": {
@@ -62,11 +50,6 @@ def _ir_with_clusters(clusters: dict) -> dict:
     return {"clusters": clusters}
 
 
-# ------------------------------------------------------------------
-# Empty / missing clusters
-# ------------------------------------------------------------------
-
-
 class TestEmptyIR:
     @pytest.mark.parametrize(
         "ir",
@@ -82,11 +65,6 @@ class TestEmptyIR:
         ir = _ir_with_clusters(_minimal_aggregate())
         result = generate_cluster_diagram(ir, cluster_fqn="app.DoesNotExist")
         assert result == "classDiagram"
-
-
-# ------------------------------------------------------------------
-# Single aggregate rendering
-# ------------------------------------------------------------------
 
 
 class TestSingleAggregate:
@@ -114,7 +92,8 @@ class TestSingleAggregate:
         }
         ir = _ir_with_clusters(_minimal_aggregate(fields=fields))
         result = generate_cluster_diagram(ir)
-        # Constraints use Mermaid generic notation ~tag~ (no parentheses)
+        # The generator writes a constraint in Mermaid generic notation, `~tag~`,
+        # with no parentheses.
         assert "+id Auto~identifier~" in result
         assert "+name String~required~" in result
 
@@ -140,11 +119,6 @@ class TestSingleAggregate:
         assert "<<Aggregate, EventSourced, FactEvents>>" in result
 
 
-# ------------------------------------------------------------------
-# Invariant notes
-# ------------------------------------------------------------------
-
-
 class TestInvariantNotes:
     def test_no_invariants_no_note(self):
         ir = _ir_with_clusters(_minimal_aggregate(invariants={"pre": [], "post": []}))
@@ -160,11 +134,6 @@ class TestInvariantNotes:
         result = generate_cluster_diagram(ir)
         assert 'note for app_Order "pre_check"' in result
         assert 'note for app_Order "post_check"' in result
-
-
-# ------------------------------------------------------------------
-# Entities with has_many relationships
-# ------------------------------------------------------------------
 
 
 class TestEntities:
@@ -207,11 +176,6 @@ class TestEntities:
     def test_has_many_relationship(self, ir_with_entity):
         result = generate_cluster_diagram(ir_with_entity)
         assert 'app_Order "1" o-- "*" app_OrderItem : items' in result
-
-
-# ------------------------------------------------------------------
-# Value Objects with composition
-# ------------------------------------------------------------------
 
 
 class TestValueObjects:
@@ -273,11 +237,6 @@ class TestValueObjects:
         assert "app_Order *-- app_Tag : tags" in result
 
 
-# ------------------------------------------------------------------
-# Cross-aggregate references
-# ------------------------------------------------------------------
-
-
 class TestCrossAggregateReferences:
     @pytest.fixture()
     def ir_with_cross_ref(self):
@@ -317,12 +276,10 @@ class TestCrossAggregateReferences:
         assert "app_OrderItem ..> app_Product : product_id" in result
 
     def test_single_cluster_no_cross_refs(self, ir_with_cross_ref):
-        """When filtering to a single cluster, cross-refs are not shown."""
         result = generate_cluster_diagram(ir_with_cross_ref, cluster_fqn="app.Order")
         assert "..>" not in result
 
     def test_aggregate_level_cross_ref(self):
-        """Reference field on aggregate itself (not entity) is rendered."""
         order_clusters = _minimal_aggregate(
             fqn="app.Order",
             fields={
@@ -343,7 +300,6 @@ class TestCrossAggregateReferences:
         assert "app_Order ..> app_Customer : customer_id" in result
 
     def test_self_referencing_entity_excluded(self):
-        """Reference fields pointing back to own aggregate are not cross-refs."""
         clusters = _minimal_aggregate(
             fqn="app.Order",
             fields={
@@ -373,11 +329,6 @@ class TestCrossAggregateReferences:
         assert "..>" not in result
 
 
-# ------------------------------------------------------------------
-# Single-cluster filtering
-# ------------------------------------------------------------------
-
-
 class TestSingleClusterFilter:
     def test_single_cluster_only(self):
         order_clusters = _minimal_aggregate(fqn="app.Order")
@@ -390,11 +341,6 @@ class TestSingleClusterFilter:
         result = generate_cluster_diagram(ir, cluster_fqn="app.Order")
         assert "app_Order" in result
         assert "app_Product" not in result
-
-
-# ------------------------------------------------------------------
-# Multiple clusters rendered together
-# ------------------------------------------------------------------
 
 
 class TestMultipleClusters:
@@ -411,11 +357,6 @@ class TestMultipleClusters:
         assert "app_Product" in result
 
 
-# ------------------------------------------------------------------
-# Field constraint rendering
-# ------------------------------------------------------------------
-
-
 class TestFieldConstraints:
     def test_unconstrained_field(self):
         fields = {
@@ -424,7 +365,6 @@ class TestFieldConstraints:
         }
         ir = _ir_with_clusters(_minimal_aggregate(fields=fields))
         result = generate_cluster_diagram(ir)
-        # No constraint tag — just the type
         assert "+notes String" in result
         assert "~" not in result.split("+notes")[1].split("\n")[0]
 
@@ -442,7 +382,6 @@ class TestFieldConstraints:
         assert "+email String~unique~" in result
 
     def test_display_name_uses_short_name(self):
-        """The class label uses the short (unqualified) element name."""
         clusters = _minimal_aggregate(fqn="catalogue.category.Category")
         ir = _ir_with_clusters(clusters)
         result = generate_cluster_diagram(ir)

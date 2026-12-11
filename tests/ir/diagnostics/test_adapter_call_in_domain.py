@@ -1,5 +1,3 @@
-"""Diagnostics: TestAdapterCallInDomain."""
-
 import pytest
 
 from protean import Domain
@@ -16,15 +14,12 @@ from tests.ir.support import adapter_call_domain
 
 
 class TestAdapterCallInDomain:
-    """ADAPTER_CALL_IN_DOMAIN (opt-in) flags a domain element whose method body
-    calls a statically-resolved ``protean.adapters.*`` symbol."""
-
     def test_this_rule_catches_what_the_import_rule_misses(self):
-        """The positive fixture reaches the adapter through ``import protean``
-        attribute access. INFRA_IMPORT_IN_DOMAIN's module-level name-prefix check
-        does not see it (no top-level ``protean.adapters`` import), so with both
-        rules on only ADAPTER_CALL_IN_DOMAIN fires. The call-site rule finds
-        something the import rule does not."""
+        """The positive fixture reaches the adapter by attribute access on ``import protean``.
+
+        INFRA_IMPORT_IN_DOMAIN checks module-level name prefixes and finds no
+        top-level ``protean.adapters`` import.
+        """
         domain = _build_adapter_call_domain(
             "AdapterUnique",
             {"check_adapter_calls": True, "check_infra_imports": True},
@@ -37,8 +32,10 @@ class TestAdapterCallInDomain:
         assert "INFRA_IMPORT_IN_DOMAIN" not in codes
 
     def test_default_off_emits_nothing(self):
-        """With the flag absent the method returns immediately: no body is
-        parsed, no diagnostic emitted, even though the method calls an adapter."""
+        """The fixture method calls an adapter.
+
+        Without the flag, the rule returns before it parses any body.
+        """
         domain = _build_adapter_call_domain("AdapterOff")
         ir = IRBuilder(domain).build()
 
@@ -58,15 +55,17 @@ class TestAdapterCallInDomain:
         ],
     )
     def test_call_that_does_not_resolve_to_an_adapter_is_not_flagged(self, silent):
-        """The rule flags only a call that statically resolves into the
-        ``protean.adapters`` package. It skips an adapter reached through a
-        fetched local-variable receiver (it cannot resolve, so it is not
-        guessed at), a self-rooted DAO call, a resolved call to a non-adapter
-        such as ``protean.utils.fqn``, and a callee in ``protean.adaptersfoo``,
-        which shares the string prefix but is a different package.
+        """The rule flags only a call that statically resolves into the ``protean.adapters`` package.
+
+        It skips an adapter on a fetched local-variable receiver, because it
+        cannot resolve that receiver. It also skips a self-rooted DAO call and a resolved call
+        to a non-adapter such as ``protean.utils.fqn``. A callee in
+        ``protean.adaptersfoo`` shares the string prefix and is a different
+        package.
 
         ``AdapterCallOrder`` is registered beside each case and must still be
-        flagged, so an empty result cannot pass when the rule did not run."""
+        flagged. An empty result then fails when the rule did not run.
+        """
         domain = _build_adapter_call_domain(
             "AdapterSilent",
             {"check_adapter_calls": True},
@@ -84,10 +83,11 @@ class TestAdapterCallInDomain:
         ids=["aggregate-with-function-local-import-alias", "value-object"],
     )
     def test_adapter_call_is_flagged_with_the_adapter_fqn(self, element):
-        """The rule flags an adapter call bound by an aliased import inside the
-        method, and it flags any registered element type, so a value object's
-        method that calls an adapter is flagged like an aggregate's. The
-        message names the method and the adapter's FQN."""
+        """The rule flags an adapter call bound by an aliased import inside the method.
+
+        It covers any registered element type, so it flags a value object's
+        method the same as an aggregate's.
+        """
         domain = _build_adapter_call_domain(
             "AdapterFlagged",
             {"check_adapter_calls": True},
@@ -102,8 +102,6 @@ class TestAdapterCallInDomain:
         assert "protean.adapters.broker.inline.InlineBroker" in findings[0]["message"]
 
     def test_multi_site_emits_one_per_call_in_source_order(self):
-        """A method with two adapter calls emits two diagnostics, in source
-        order: the second (Redis, later line) after the first (inline)."""
         domain = _build_adapter_call_domain(
             "AdapterMulti",
             {"check_adapter_calls": True},
@@ -114,14 +112,12 @@ class TestAdapterCallInDomain:
         agg_fqn = fqn(adapter_call_domain.MultiCallOrder)
         findings = [d for d in _adapter_findings(ir) if d["element"] == agg_fqn]
         assert len(findings) == 2
-        # Source order: inline broker call precedes the redis broker call.
+        # The fixture calls the inline broker on an earlier line than the Redis
+        # broker.
         assert "InlineBroker" in findings[0]["message"]
         assert "RedisBroker" in findings[1]["message"]
 
     def test_multiple_elements_emit_in_fqn_order(self):
-        """Two registered elements each emit their findings; the emission order
-        over elements is fqn-sorted (``AdapterCallOrder`` before
-        ``MultiCallOrder``)."""
         domain = _build_adapter_call_domain(
             "AdapterFqnOrder",
             {"check_adapter_calls": True},
@@ -135,12 +131,11 @@ class TestAdapterCallInDomain:
         elements_in_order = [d["element"] for d in _adapter_findings(ir)]
         agg = fqn(adapter_call_domain.AdapterCallOrder)
         multi = fqn(adapter_call_domain.MultiCallOrder)
-        # AdapterCallOrder (1 finding) sorts before MultiCallOrder (2 findings).
+        # Findings are sorted by element FQN. AdapterCallOrder's one finding
+        # comes first, though MultiCallOrder is registered first.
         assert elements_in_order == [agg, multi, multi]
 
     def test_per_element_suppression_removes_only_that_element(self):
-        """``suppress_checks`` on one element silences only its findings; a
-        second infra-calling element in the domain is untouched."""
         domain = Domain(name="AdapterSuppress", root_path=".")
         domain.config["lint"] = {"check_adapter_calls": True}
         domain.register(
@@ -156,9 +151,6 @@ class TestAdapterCallInDomain:
         assert fqn(adapter_call_domain.MultiCallOrder) in elements
 
     def test_suppressions_allow_list_grandfathers_first_n(self):
-        """``suppressions = {code: 1}`` grandfathers exactly the first finding in
-        the deterministic ``(code, element, ...)`` order, leaving the tail. With
-        three findings across two elements, one is silenced and two survive."""
         domain = _build_adapter_call_domain(
             "AdapterAllowList",
             {
@@ -173,20 +165,21 @@ class TestAdapterCallInDomain:
         ir = IRBuilder(domain).build()
 
         survivors = [d["element"] for d in _adapter_findings(ir)]
-        # AdapterCallOrder's single finding sorts first and is grandfathered;
-        # MultiCallOrder's two findings are the deterministic tail that survives.
+        # Findings sort by ``(code, element, ...)``. AdapterCallOrder's one finding
+        # sorts first and is grandfathered.
         assert survivors == [fqn(adapter_call_domain.MultiCallOrder)] * 2
 
     def test_duplicate_fqn_is_scanned_once(self):
-        """Two classes sharing a fully-qualified name (same module and name,
-        different element buckets) are scanned once. The ``seen`` guard dedupes
-        by FQN, so the source's adapter call is flagged a single time, not
-        twice."""
+        """Two classes in different element buckets share one module and name.
+
+        The ``seen`` guard removes duplicates by FQN, so the rule flags the
+        source's adapter call once.
+        """
         domain = Domain(name="AdapterDup", root_path=".")
         domain.config["lint"] = {"check_adapter_calls": True}
         module = adapter_call_domain.__name__
-        # Both map to the real ``AdapterCallOrder`` source (which calls an
-        # adapter), so without the dedupe the call would be flagged twice.
+        # Both classes map to the source of the real ``AdapterCallOrder``, which
+        # calls an adapter.
         vo = type(
             "AdapterCallOrder",
             (BaseValueObject,),
@@ -206,8 +199,7 @@ class TestAdapterCallInDomain:
         assert [d["element"] for d in _adapter_findings(ir)].count(dup_fqn) == 1
 
     def test_unresolvable_module_fails_open(self):
-        """An element whose ``__module__`` resolves to no source file yields
-        empty facts. The rule emits nothing and the build is not aborted."""
+        """The rule gets empty facts for an element whose ``__module__`` has no source file."""
         domain = Domain(name="AdapterFailOpen", root_path=".")
         domain.config["lint"] = {"check_adapter_calls": True}
         broken = type(
@@ -220,13 +212,10 @@ class TestAdapterCallInDomain:
         ir = IRBuilder(domain).build()
 
         assert _adapter_findings(ir) == []
-        # Build completed and produced a diagnostics list (not aborted).
         assert isinstance(ir["diagnostics"], list)
 
     def test_the_rule_runs_through_domain_to_ir(self):
-        """``IRBuilder`` is not the only entry point: ``Domain.to_ir()`` is what
-        the CLI, the hooks and the observatory go through, and the rule fires
-        there too."""
+        """The CLI, the hooks and the observatory build the IR through ``Domain.to_ir()``."""
         domain = _build_adapter_call_domain(
             "AdapterToIr", {"check_adapter_calls": True}
         )
@@ -238,11 +227,6 @@ class TestAdapterCallInDomain:
         ]
 
     def test_emitted_diagnostic_matches_the_frozen_expectation(self):
-        """The full emitted payload for the positive fixture (code, element,
-        level, message and rule text), pinned verbatim.
-
-        Any later change to how call-sites are located
-        or messaged shows up as a diff here instead of passing silently."""
         domain = _build_adapter_call_domain(
             "AdapterFrozen", {"check_adapter_calls": True}
         )
@@ -264,6 +248,8 @@ class TestAdapterCallInDomain:
             "Depend on domain-layer abstractions and let the adapter be "
             "wired through the domain's provider configuration instead."
         )
+        # A change to how the rule finds or words a call site fails this exact
+        # comparison.
         assert _adapter_findings(ir) == [
             {
                 "code": "ADAPTER_CALL_IN_DOMAIN",

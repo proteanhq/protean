@@ -88,10 +88,10 @@ class TestCustomFieldIR:
         assert brand_field["required"] is True
 
 
+# The builder serializes a custom default, an instance of the custom type,
+# because the IR holds only JSON.
 @pytest.mark.no_test_domain
 class TestCustomFieldDefaultInIR:
-    """A custom default is an instance of the custom type; the IR is JSON."""
-
     def test_custom_default_is_serialized(self, ir_with_default):
         cluster = next(
             c

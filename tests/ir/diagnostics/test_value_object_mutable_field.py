@@ -1,5 +1,3 @@
-"""Diagnostics: TestValueObjectMutableField."""
-
 import pytest
 
 from protean import Domain
@@ -12,10 +10,9 @@ from tests.ir.diagnostics._helpers import (
 )
 
 
+# A ``list`` or ``dict`` field gives a value object mutable state, which breaks
+# equality by value.
 class TestValueObjectMutableField:
-    """VALUE_OBJECT_MUTABLE_FIELD flags a value object with a ``list``/``dict``
-    field (mutable state breaks equality-by-value)."""
-
     @pytest.mark.parametrize("mutable_field", [List, Dict], ids=["list", "dict"])
     def test_mutable_field_flagged(self, mutable_field):
         domain = Domain(name="VOMutable", root_path=".")
@@ -64,8 +61,8 @@ class TestValueObjectMutableField:
         assert "VALUE_OBJECT_MUTABLE_FIELD" not in codes
 
     def test_abstract_aggregate_vo_not_flagged(self):
-        """A mutable-field VO reachable only through an abstract aggregate is
-        skipped along with its (non-instantiable) enclosing cluster."""
+        # An abstract aggregate cannot be instantiated, so the rule checks no
+        # element of its cluster.
         domain = Domain(name="VOAbstract", root_path=".")
 
         @domain.aggregate(abstract=True)
@@ -105,7 +102,8 @@ class TestValueObjectMutableField:
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
 
-        # Suppressed on ShippingLabel, yet the identical shape on Manifest still
-        # fires: the rule is active and suppression is selective.
+        # Manifest has the same shape, a ``String`` and a ``List``, with no
+        # suppression. Manifest still gets a warning, so the rule is active
+        # and suppression applies to one element only.
         assert "VALUE_OBJECT_MUTABLE_FIELD" not in _codes_for(ir, "ShippingLabel")
         assert "VALUE_OBJECT_MUTABLE_FIELD" in _codes_for(ir, "Manifest")

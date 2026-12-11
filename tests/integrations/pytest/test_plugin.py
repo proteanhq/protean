@@ -1,9 +1,4 @@
-"""Tests for the Protean pytest plugin.
-
-Each test directly invokes the plugin hook functions with mock objects,
-so the tests work regardless of whether the ``pytest11`` entry point is
-installed.
-"""
+"""The tests call the plugin hooks with mock objects, so they run whether or not the ``pytest11`` entry point is installed."""
 
 import os
 from unittest import mock
@@ -12,10 +7,7 @@ from protean.integrations.pytest.plugin import pytest_addoption, pytest_configur
 
 
 class TestPluginHooks:
-    """Tests for plugin auto-configuration hooks."""
-
     def test_protean_env_set_by_default(self):
-        """pytest_configure sets PROTEAN_ENV=test when no --protean-env is passed."""
         config = mock.MagicMock()
         config.getoption.return_value = "test"
 
@@ -25,7 +17,6 @@ class TestPluginHooks:
             assert os.environ.get("PROTEAN_ENV") == "test"
 
     def test_protean_env_option_registered(self):
-        """pytest_addoption registers --protean-env and --update-snapshots."""
         parser = mock.MagicMock()
         pytest_addoption(parser)
 
@@ -35,7 +26,6 @@ class TestPluginHooks:
         assert "--update-snapshots" in option_names
 
     def test_standard_markers_registered(self):
-        """pytest_configure registers standard markers."""
         config = mock.MagicMock()
         config.getoption.return_value = "test"
 
@@ -53,7 +43,6 @@ class TestPluginHooks:
         assert "slow" in marker_names
 
     def test_update_snapshots_sets_module_flag(self):
-        """pytest_configure propagates --update-snapshots to protean.testing."""
         import protean.testing as testing_mod
 
         config = mock.MagicMock()
@@ -75,7 +64,6 @@ class TestPluginHooks:
             testing_mod._update_snapshots = original
 
     def test_protean_env_respects_existing(self):
-        """Plugin uses setdefault — doesn't overwrite pre-existing PROTEAN_ENV."""
         config = mock.MagicMock()
         config.getoption.return_value = "test"
 

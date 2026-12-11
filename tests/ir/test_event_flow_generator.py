@@ -1,10 +1,3 @@
-"""Tests for the event flow diagram generator.
-
-Checks generate_event_flow_diagram, generate_cluster_event_flow and
-generate_downstream_consumers_diagram: cluster subgraphs, command and event
-node shapes, handler edges, process managers, projectors, and empty input.
-"""
-
 import pytest
 
 from protean.ir.generators.events import (
@@ -12,10 +5,6 @@ from protean.ir.generators.events import (
     generate_downstream_consumers_diagram,
     generate_event_flow_diagram,
 )
-
-# ------------------------------------------------------------------
-# Fixtures: composable IR builders
-# ------------------------------------------------------------------
 
 
 def _cluster(
@@ -26,7 +15,6 @@ def _cluster(
     command_handlers: dict | None = None,
     event_handlers: dict | None = None,
 ) -> dict:
-    """Build a minimal cluster dict."""
     return {
         "aggregate": {
             "fqn": fqn,
@@ -107,11 +95,6 @@ def _event_handler(fqn: str, handlers: dict) -> dict:
     }
 
 
-# ------------------------------------------------------------------
-# Empty / missing data
-# ------------------------------------------------------------------
-
-
 class TestEmptyIR:
     @pytest.mark.parametrize(
         "ir",
@@ -122,11 +105,6 @@ class TestEmptyIR:
     )
     def test_no_clusters_renders_bare_header(self, ir):
         assert generate_event_flow_diagram(ir) == "flowchart LR"
-
-
-# ------------------------------------------------------------------
-# Subgraph rendering
-# ------------------------------------------------------------------
 
 
 class TestSubgraphs:
@@ -155,11 +133,6 @@ class TestSubgraphs:
         assert "subgraph app_Payment" in result
 
 
-# ------------------------------------------------------------------
-# Command nodes (parallelogram shape)
-# ------------------------------------------------------------------
-
-
 class TestCommandNodes:
     def test_command_parallelogram_shape(self):
         clusters = {
@@ -172,11 +145,6 @@ class TestCommandNodes:
         }
         result = generate_event_flow_diagram(_ir(clusters=clusters))
         assert "cmd_app_PlaceOrder[/PlaceOrder/]" in result
-
-
-# ------------------------------------------------------------------
-# Event nodes (stadium/rounded shape)
-# ------------------------------------------------------------------
 
 
 class TestEventNodes:
@@ -207,11 +175,6 @@ class TestEventNodes:
         result = generate_event_flow_diagram(_ir(clusters=clusters))
         assert "OrderPlaced" in result
         assert "_OrderFact" not in result
-
-
-# ------------------------------------------------------------------
-# Command handler edges: cmd -> handler -> aggregate
-# ------------------------------------------------------------------
 
 
 class TestCommandHandlerEdges:
@@ -247,11 +210,6 @@ class TestCommandHandlerEdges:
     def test_aggregate_to_event_edge(self, ir_with_handler):
         result = generate_event_flow_diagram(ir_with_handler)
         assert "agg_app_Order --> evt_app_OrderPlaced" in result
-
-
-# ------------------------------------------------------------------
-# Event handler nodes and edges
-# ------------------------------------------------------------------
 
 
 class TestEventHandlers:
@@ -290,11 +248,6 @@ class TestEventHandlers:
         }
         result = generate_event_flow_diagram(_ir(clusters=clusters))
         assert "evt_app_OrderPlaced --> eh_app_NotificationHandler" in result
-
-
-# ------------------------------------------------------------------
-# Process managers
-# ------------------------------------------------------------------
 
 
 class TestProcessManagers:
@@ -354,7 +307,6 @@ class TestProcessManagers:
 
     def test_pm_node_with_lifecycle(self, ir_with_pm):
         result = generate_event_flow_diagram(ir_with_pm)
-        # Should have start and end annotations
         assert "start, end" in result
         assert "FulfillmentPM" in result
 
@@ -371,7 +323,6 @@ class TestProcessManagers:
         assert "evt_app_PaymentConfirmed --> pm_app_FulfillmentPM" in result
 
     def test_pm_without_lifecycle(self):
-        """PM with no start/end handlers should have plain label."""
         clusters = {
             "app.Order": _cluster(
                 "app.Order",
@@ -401,12 +352,7 @@ class TestProcessManagers:
         }
         result = generate_event_flow_diagram(_ir(clusters=clusters, flows=flows))
         assert "pm_app_SimplePM[SimplePM]" in result
-        assert "-->|" not in result  # No edge labels
-
-
-# ------------------------------------------------------------------
-# Projectors
-# ------------------------------------------------------------------
+        assert "-->|" not in result
 
 
 class TestProjectors:
@@ -459,15 +405,9 @@ class TestProjectors:
         assert "evt_app_OrderCancelled --> proj_app_OrderDashboardProjector" in result
 
 
-# ------------------------------------------------------------------
-# Full integration test with example IR
-# ------------------------------------------------------------------
-
-
 class TestFullIntegration:
     @pytest.fixture()
     def ordering_ir(self):
-        """A small but complete ordering domain IR."""
         clusters = {
             "app.Order": _cluster(
                 "app.Order",
@@ -585,11 +525,6 @@ class TestFullIntegration:
         assert "PaymentConfirmed" in result
 
 
-# ------------------------------------------------------------------
-# Per-cluster event flow
-# ------------------------------------------------------------------
-
-
 class TestClusterEventFlow:
     @pytest.mark.parametrize(
         "ir, cluster_fqn",
@@ -689,14 +624,8 @@ class TestClusterEventFlow:
         result = generate_cluster_event_flow(
             _ir(clusters=clusters, flows=flows), "app.Order"
         )
-        # Cluster flow should NOT include event handlers or PMs
         assert "OrderNotifier" not in result
         assert "FulfillmentPM" not in result
-
-
-# ------------------------------------------------------------------
-# Downstream consumers diagram
-# ------------------------------------------------------------------
 
 
 class TestDownstreamConsumers:
@@ -827,15 +756,12 @@ class TestDownstreamConsumers:
             ),
         }
         result = generate_downstream_consumers_diagram(_ir(clusters=clusters))
-        # Should NOT include command flow
         assert "PlaceOrder" not in result
         assert "OrderCH" not in result
-        # Should include event handler in a subgraph
         assert "OrderNotifier" in result
         assert "Event Handlers" in result
 
     def test_all_consumer_types_together(self):
-        """All three consumer types appear with subgraphs in one diagram."""
         clusters = {
             "app.Order": _cluster(
                 "app.Order",
@@ -887,19 +813,14 @@ class TestDownstreamConsumers:
         result = generate_downstream_consumers_diagram(
             _ir(clusters=clusters, flows=flows, projections=projections)
         )
-        # All three subgraphs present
         assert "Event Handlers" in result
         assert "Process Managers" in result
         assert "Projectors" in result
-        # Event nodes pre-declared with short labels
         assert "OrderPlaced" in result
-        # Lifecycle labels on PM edges
         assert "|start, end|" in result
-        # Projector target label
         assert "Dashboard" in result
 
     def test_pm_plain_edge_in_downstream(self):
-        """PM without lifecycle markers has plain edges."""
         clusters = {
             "app.Order": _cluster(
                 "app.Order",
@@ -931,4 +852,4 @@ class TestDownstreamConsumers:
             _ir(clusters=clusters, flows=flows)
         )
         assert "SimplePM" in result
-        assert "-->|" not in result  # No lifecycle labels
+        assert "-->|" not in result

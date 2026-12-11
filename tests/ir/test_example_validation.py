@@ -1,5 +1,3 @@
-"""Tests that example IR files validate against the schema structure."""
-
 import json
 from pathlib import Path
 
@@ -9,7 +7,6 @@ from protean.ir import EXAMPLES_DIR
 
 
 def _example_files():
-    """Yield parametrized paths for each example JSON file."""
     for path in sorted(EXAMPLES_DIR.glob("*.json")):
         yield pytest.param(path, id=path.stem)
 
@@ -23,8 +20,6 @@ class TestExamplesExist:
 
 @pytest.mark.no_test_domain
 class TestExampleStructure:
-    """Validate examples have the expected top-level keys and metadata."""
-
     @pytest.mark.parametrize("example_path", list(_example_files()))
     def test_example_has_required_keys(self, example_path: Path):
         data = json.loads(example_path.read_text(encoding="utf-8"))

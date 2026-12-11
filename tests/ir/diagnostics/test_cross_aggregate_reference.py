@@ -1,5 +1,3 @@
-"""Diagnostics: TestCrossAggregateReference."""
-
 from protean import Domain
 from protean.fields import HasMany, HasOne, Reference
 from protean.fields.simple import Float, String
@@ -11,9 +9,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestCrossAggregateReference:
-    """CROSS_AGGREGATE_REFERENCE flags a ``Reference`` to a different
-    aggregate's root, but never a child→own-root back-pointer."""
-
     def test_reference_to_other_aggregate_flagged(self):
         domain = Domain(name="CrossRef", root_path=".")
 
@@ -24,7 +19,7 @@ class TestCrossAggregateReference:
         @domain.aggregate
         class Customer:
             name = String()
-            order = Reference(Order)  # points at a *different* aggregate's root
+            order = Reference(Order)
 
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
@@ -37,27 +32,24 @@ class TestCrossAggregateReference:
         assert d["element"] == fqn(Customer)
         assert d["field"] == "order"
         assert d["level"] == "warning"
-        # diagnostic schema
         assert d["category"] == "aggregate_design"
         assert d["rule"]["rationale"]
         assert d["rule"]["fix"]
         assert d["suggestion"] == d["rule"]["fix"]
 
     def test_child_back_pointer_not_flagged(self):
-        """The load-bearing compliant case: a child entity referencing its own
-        aggregate root (target == own cluster key) is never flagged, and the
-        root's ``HasMany`` is out of scope."""
         domain = Domain(name="PostBlog", root_path=".")
 
         @domain.aggregate
         class Post:
             title = String()
-            comments = HasMany("Comment")  # root→child composition, out of scope
+            # The rule ignores a HasMany from the root to its child.
+            comments = HasMany("Comment")
 
         @domain.entity(part_of=Post)
         class Comment:
             content = String()
-            post = Reference(Post)  # child→own-root back-pointer, target == own
+            post = Reference(Post)
 
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
@@ -66,8 +58,6 @@ class TestCrossAggregateReference:
         assert "CROSS_AGGREGATE_REFERENCE" not in codes
 
     def test_associations_only_not_flagged(self):
-        """An aggregate holding only ``HasOne``/``HasMany`` (no ``Reference``)
-        is never flagged, regardless of target."""
         domain = Domain(name="OnlyAssoc", root_path=".")
 
         @domain.aggregate
@@ -91,9 +81,8 @@ class TestCrossAggregateReference:
         assert "CROSS_AGGREGATE_REFERENCE" not in codes
 
     def test_reference_to_entity_not_flagged(self):
-        """The ``target in cluster_keys`` guard: a ``Reference`` whose target is
-        another aggregate's child *entity* (not a cluster key / root) is out of
-        scope and never flagged. Deleting that guard must fail this test."""
+        # The rule flags a Reference only when its target is an aggregate root.
+        # Deleting the ``target in cluster_keys`` guard fails this test.
         domain = Domain(name="RefToEntity", root_path=".")
 
         @domain.aggregate
@@ -107,7 +96,7 @@ class TestCrossAggregateReference:
 
         @domain.aggregate
         class Wishlist:
-            product = Reference(Product)  # target is an entity, not a root
+            product = Reference(Product)
 
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
@@ -116,8 +105,7 @@ class TestCrossAggregateReference:
         assert "CROSS_AGGREGATE_REFERENCE" not in codes
 
     def test_abstract_aggregate_not_flagged(self):
-        """An abstract aggregate carrying a cross-aggregate ``Reference`` is
-        skipped — the shape only exists on a non-instantiable base."""
+        # Nothing instantiates an abstract aggregate, so the rule skips it.
         domain = Domain(name="CrossRefAbstract", root_path=".")
 
         @domain.aggregate
@@ -149,12 +137,12 @@ class TestCrossAggregateReference:
 
         @domain.aggregate
         class Invoice:
-            order = Reference(Order)  # identical shape, not suppressed
+            order = Reference(Order)
 
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
 
-        # Suppressed on Customer, yet the identical shape on Invoice still fires:
-        # the rule is active and suppression is selective, not a global no-op.
+        # Invoice has the same shape and is still flagged, so the suppression
+        # covers Customer only.
         assert "CROSS_AGGREGATE_REFERENCE" not in _codes_for(ir, "Customer")
         assert "CROSS_AGGREGATE_REFERENCE" in _codes_for(ir, "Invoice")

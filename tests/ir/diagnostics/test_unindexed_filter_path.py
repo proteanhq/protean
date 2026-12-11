@@ -1,10 +1,7 @@
-"""Diagnostics: TestUnindexedFilterPath.
+"""Test the rule against the sample domain in :mod:`tests.ir.support.unindexed_filter_domain.catalog`.
 
-UNINDEXED_FILTER_PATH joins the declared-index half of the IR with the
-filter-path half from the behavioral substrate: it flags an aggregate field a
-repository query filters on that no declared index covers. The corpus lives in
-:mod:`tests.ir.support.unindexed_filter_domain.catalog` because the rule reads
-method bodies through the substrate, which needs real, importable source.
+The rule reads method bodies through the static analysis in
+``protean.ir.analysis``, which needs real, importable source.
 """
 
 import re
@@ -21,17 +18,14 @@ from tests.ir.support.unindexed_filter_domain import catalog
 
 CORPUS_ROOT = str(Path(_pkg.__file__).parent)
 
-# The message names the call-site as ``filtered by `<fqn>.<method>, line N```.
 _CALLSITE_RE = re.compile(r"filtered by `(?P<fqn>[\w.]+)\.(?P<method>\w+), line (\d+)`")
 
 
 def _flagged(ir: dict) -> list[dict]:
-    """Diagnostics with code ``UNINDEXED_FILTER_PATH``."""
     return [d for d in ir["diagnostics"] if d["code"] == "UNINDEXED_FILTER_PATH"]
 
 
 def _method_of(finding: dict) -> str:
-    """The call-site method name a finding's message reports."""
     match = _CALLSITE_RE.search(finding["message"])
     assert match, f"message names no call-site: {finding['message']}"
     return match.group("method")
@@ -43,12 +37,11 @@ def _flagged_methods(ir: dict) -> list[str]:
 
 @pytest.fixture(scope="module")
 def flagged_ir() -> dict:
-    """The shared corpus registered as one domain, built once.
+    """Return the IR of the whole corpus, built once per module.
 
-    ``Order`` carries a single-column ``Index("status")`` and a composite
-    ``Index("channel", "region")``; ``Account`` carries no index but a ``unique``
-    email. The repositories and the application service filter across the whole
-    field surface, so one build holds every indexed and every flagged case.
+    ``Account`` carries no index and a ``unique`` email. The repositories and the
+    application service filter on every field, so one build holds every indexed
+    and every flagged case.
     """
     domain = Domain(name="UnindexedFilterPath", root_path=CORPUS_ROOT)
     domain.register(
@@ -63,37 +56,24 @@ def flagged_ir() -> dict:
 
 
 class TestUnindexedFilterPath:
-    """The rule flags a filtered field no declared index covers, and leaves the
-    covered and unresolvable ones alone."""
-
-    # ── Indexed fields: no finding ───────────────────────────────────────
-
     def test_indexed_field_not_flagged(self, flagged_ir):
-        """A filter on the leading (only) column of ``Index("status")`` is
-        covered."""
         assert "filter_indexed" not in _flagged_methods(flagged_ir)
 
     def test_leading_composite_column_not_flagged(self, flagged_ir):
-        """The leading column of a composite index is covered."""
         assert "filter_leading_composite" not in _flagged_methods(flagged_ir)
 
     def test_identity_get_not_flagged(self, flagged_ir):
-        """A ``get`` on the identifier field is covered, because every backend
-        indexes the primary key."""
+        """Every backend indexes the primary key."""
         assert "get_identity" not in _flagged_methods(flagged_ir)
 
     def test_unique_field_not_flagged(self, flagged_ir):
-        """A filter on a ``unique`` field is covered by the unique constraint."""
+        """The unique constraint covers a ``unique`` field."""
         assert "filter_unique" not in _flagged_methods(flagged_ir)
 
-    # ── Flagged fields: one finding per uncovered call-site ──────────────
-
     def test_plain_field_flagged(self, flagged_ir):
-        """A repository filter on a non-indexed field is flagged, attributed to
-        the aggregate FQN with the field name."""
         findings = [d for d in _flagged(flagged_ir) if _method_of(d) == "filter_plain"]
-        # ``filter_plain`` exists on both repositories (Order.name, Account.city);
-        # pin the Order one.
+        # Both repositories define ``filter_plain``, on Order.name and
+        # Account.city, so the test picks the Order one.
         order = [d for d in findings if d["element"] == fqn(catalog.Order)]
         assert len(order) == 1, order
         finding = order[0]
@@ -102,14 +82,12 @@ class TestUnindexedFilterPath:
         assert finding["level"] == "warning"
         assert "Order" in finding["message"]
         assert "name" in finding["message"]
-        # The finding carries a non-empty rule and a field-specific suggestion.
         assert finding["rule"]["rationale"]
         assert finding["rule"]["fix"]
         assert "name" in finding["suggestion"]
 
     def test_nonleading_composite_column_flagged(self, flagged_ir):
-        """A filter on a non-leading column of a composite index alone is not
-        served by that index, so it is flagged."""
+        """A composite index serves a filter on its leading column only."""
         findings = [
             d
             for d in _flagged(flagged_ir)
@@ -120,17 +98,12 @@ class TestUnindexedFilterPath:
         assert findings[0]["element"] == fqn(catalog.Order)
 
     def test_get_on_plain_field_flagged(self, flagged_ir):
-        """The rule reads the whole query surface, not only ``filter``: a
-        ``get`` on a non-identity field is flagged too."""
         findings = [d for d in _flagged(flagged_ir) if _method_of(d) == "get_plain"]
         assert len(findings) == 1, findings
         assert findings[0]["field"] == "name"
 
     def test_operator_lookup_filters_the_base_field(self, flagged_ir):
-        """An operator lookup (``name__contains``) filters its base field; the
-        rule strips the ``__<lookup>`` suffix and flags the uncovered base
-        ``name`` (not the composite keyword), so the suggested ``Index`` names
-        the real column."""
+        """The rule strips the ``__<lookup>`` suffix from ``name__contains``, so the suggested ``Index`` names the column ``name``."""
         findings = [
             d for d in _flagged(flagged_ir) if _method_of(d) == "filter_operator_lookup"
         ]
@@ -139,14 +112,9 @@ class TestUnindexedFilterPath:
         assert "name" in findings[0]["suggestion"]
 
     def test_operator_lookup_on_indexed_base_not_flagged(self, flagged_ir):
-        """An operator lookup on an indexed base field (``status__in``) strips
-        to the covered ``status``, so it is not flagged. Removing the suffix
-        must not report a covered column."""
         assert "filter_indexed_operator_lookup" not in _flagged_methods(flagged_ir)
 
     def test_second_aggregate_attributed(self, flagged_ir):
-        """A finding on a different aggregate is attributed to its own FQN, not
-        to the first one: the rule joins each aggregate on its own."""
         account = [
             d for d in _flagged(flagged_ir) if d["element"] == fqn(catalog.Account)
         ]
@@ -155,14 +123,6 @@ class TestUnindexedFilterPath:
         assert _method_of(account[0]) == "filter_plain"
 
     def test_application_service_filter_path_found(self, flagged_ir):
-        """Whole-package scope: a filter path in an application service that
-        references the aggregate class by name joins to that aggregate.
-
-        The message names the call site: the FQN of the element where the
-        query is written (the application service), the method, and the source
-        line. The ``element`` key names the aggregate the finding is attributed
-        to. The message holds no absolute path, so the content-checksummed IR
-        is the same on every machine."""
         findings = [
             d for d in _flagged(flagged_ir) if _method_of(d) == "by_plain_field"
         ]
@@ -178,33 +138,29 @@ class TestUnindexedFilterPath:
         assert "/" not in finding["message"], "no absolute path in the message"
 
     def test_one_finding_per_call_site(self, flagged_ir):
-        """Two ``filter`` call-sites on the same field yield two findings, not
-        one. The sibling persistence rule also reports each occurrence."""
+        """UNBOUNDED_INDEXED_STRING also reports each occurrence."""
         findings = [d for d in _flagged(flagged_ir) if _method_of(d) == "filter_twice"]
         assert len(findings) == 2, findings
         assert all(d["field"] == "name" for d in findings)
 
-    # ── Unresolvable / dynamic paths: skipped, no false positive ─────────
-
     def test_dynamic_filter_not_flagged(self, flagged_ir):
-        """``filter(**kwargs)`` names no field, so it self-skips."""
+        """``filter(**kwargs)`` names no field."""
         assert "filter_dynamic" not in _flagged_methods(flagged_ir)
 
     def test_variable_receiver_not_flagged(self, flagged_ir):
-        """A ``.filter`` on a plain parameter (receiver role UNKNOWN) is not a
-        repository query, so it is skipped rather than guessed."""
+        """A ``.filter`` on a plain parameter has receiver role UNKNOWN, so the rule skips it."""
         assert "filter_variable" not in _flagged_methods(flagged_ir)
 
     def test_application_service_variable_receiver_not_flagged(self, flagged_ir):
-        """The application-service path is subject to the same skip: a filter on
-        an unresolvable receiver is not joined."""
         assert "by_variable" not in _flagged_methods(flagged_ir)
 
     def test_no_message_carries_an_absolute_path(self, flagged_ir):
-        """Diagnostics are part of the content-checksummed IR, so a message must
-        not embed the absolute source path the substrate carries. That path
-        would make a committed baseline differ per machine and break the
-        staleness check across machines."""
+        """The IR carries a content checksum.
+
+        An absolute source path in a message would make a committed baseline
+        differ per machine. That difference would break the staleness check
+        across machines.
+        """
         findings = _flagged(flagged_ir)
         assert len(findings) > 0
         for finding in findings:
@@ -212,16 +168,15 @@ class TestUnindexedFilterPath:
             assert ".py" not in finding["message"], finding["message"]
 
     def test_total_finding_count_is_exact(self, flagged_ir):
-        """A pin on the whole corpus: exactly the eight uncovered call-sites
-        fire (the seven plain/composite/get/twice/second-aggregate/app-service
-        sites plus the operator-lookup base), so a regression that over- or
-        under-emits is caught."""
+        """The rule reports each uncovered call site in the sample domain once.
+
+        The sites are ``filter_plain`` on each repository,
+        ``filter_nonleading_composite``, ``get_plain``, both ``filter_twice``
+        calls, ``by_plain_field`` and ``filter_operator_lookup``.
+        """
         assert len(_flagged(flagged_ir)) == 8
 
     def test_determinism_same_domain_same_findings(self):
-        """Same corpus built twice yields identical findings in identical
-        order."""
-
         def build() -> list[dict]:
             domain = Domain(name="UnindexedFilterPathDet", root_path=CORPUS_ROOT)
             domain.register(
@@ -240,11 +195,6 @@ class TestUnindexedFilterPathSuppression:
     """All three suppression layers silence a UNINDEXED_FILTER_PATH finding."""
 
     def _order_with_plain_filter(self, name: str, **register_kwargs) -> dict:
-        """Order (no index) + a repository filtering the plain ``name`` field.
-
-        ``register_kwargs`` flow to the aggregate registration, so a test can
-        attach ``suppress_checks``. Returns the built IR.
-        """
         domain = Domain(name=name, root_path=CORPUS_ROOT)
         domain.register(catalog.Order, **register_kwargs)
         domain.register(catalog.OrderRepository, part_of=catalog.Order)
@@ -252,22 +202,18 @@ class TestUnindexedFilterPathSuppression:
         return IRBuilder(domain).build()
 
     def test_control_domain_has_the_finding(self):
-        """Without suppression the plain-field filter is flagged. The
-        suppression tests below compare against this result."""
+        """The suppression tests in this class compare against this finding."""
         ir = self._order_with_plain_filter("SuppressControl")
         assert any(d["field"] == "name" for d in _flagged(ir))
 
     def test_suppress_checks_on_aggregate_removes_finding(self):
-        """Per-element ``suppress_checks`` resolves against the aggregate FQN in
-        ``element`` (the finding is keyed on the aggregate, where the ``Index()``
-        fix lives)."""
+        """The rule keys the finding on the aggregate, because the ``Index()`` fix goes there."""
         ir = self._order_with_plain_filter(
             "SuppressAgg", suppress_checks=["UNINDEXED_FILTER_PATH"]
         )
         assert _flagged(ir) == []
 
     def test_lint_suppressions_allow_list_grandfathers(self):
-        """``[lint].suppressions`` grandfathers the first N findings per code."""
         domain = Domain(name="SuppressAllowList", root_path=CORPUS_ROOT)
         domain.config["lint"] = {"suppressions": {"UNINDEXED_FILTER_PATH": 100}}
         domain.register(catalog.Order)
@@ -279,8 +225,7 @@ class TestUnindexedFilterPathSuppression:
 
 @pytest.fixture(scope="module")
 def receiver_ir() -> dict:
-    """A domain registering the receiver-resolution corpus: a service filtering
-    through a repository class (case 1) and through an event class (case 4)."""
+    """Return the IR of a service that filters through a repository class (case 1) and an event class (case 4)."""
     domain = Domain(name="ReceiverCases", root_path=CORPUS_ROOT)
     domain.register(catalog.Order, indexes=[Index("status")])
     domain.register(catalog.OrderRepository, part_of=catalog.Order)
@@ -291,13 +236,16 @@ def receiver_ir() -> dict:
 
 
 class TestUnindexedFilterPathReceiverResolution:
-    """The four target-resolution cases: a receiver that resolves to a
-    repository (1) or an aggregate (2), a self-rooted repository query (3), and
-    a receiver that resolves to something else (4)."""
+    """The rule resolves the target of a filter in four cases.
+
+    1. The receiver resolves to a repository.
+    2. The receiver resolves to an aggregate.
+    3. A repository query is rooted at ``self``.
+    4. The receiver resolves to another element.
+    """
 
     def test_receiver_resolving_to_a_repository_joins_case_1(self, receiver_ir):
-        """A ``OrderRepository.filter(...)`` receiver resolves to the registered
-        repository, so the target is that repository's aggregate."""
+        """``OrderRepository.filter(...)`` resolves to the registered repository, so the target is its aggregate."""
         findings = [
             d for d in _flagged(receiver_ir) if _method_of(d) == "via_repository_class"
         ]
@@ -308,19 +256,22 @@ class TestUnindexedFilterPathReceiverResolution:
     def test_receiver_resolving_to_a_non_repository_element_is_skipped_case_4(
         self, receiver_ir
     ):
-        """A receiver that resolves to a registered element that is neither a
-        repository nor an aggregate (here an event) has no join target."""
+        """The receiver resolves to an event.
+
+        An event is neither a repository nor an aggregate, so the filter has no
+        join target.
+        """
         assert "via_event_class" not in _flagged_methods(receiver_ir)
 
 
 class TestUnindexedFilterPathBoundary:
-    """Documented false-negative boundaries the rule deliberately does not
-    cross."""
+    """The rule misses these cases by design, as its documentation states."""
 
     def test_abstract_aggregate_target_not_flagged(self):
-        """An abstract aggregate emits no table, so a filter path joined to one
-        is not flagged. The sibling persistence rule skips abstract aggregates
-        the same way."""
+        """An abstract aggregate emits no table.
+
+        UNBOUNDED_INDEXED_STRING skips an abstract aggregate the same way.
+        """
         domain = Domain(name="AbstractTarget", root_path=CORPUS_ROOT)
         domain.register(catalog.Order, abstract=True)
         domain.register(catalog.OrderRepository, part_of=catalog.Order)
@@ -329,10 +280,7 @@ class TestUnindexedFilterPathBoundary:
         assert _flagged(ir) == []
 
     def test_raw_index_does_not_cover_a_filtered_field(self):
-        """A ``RawIndex`` carries opaque DDL and no ``fields`` key, so it never
-        contributes a covered column. A filter on the field it happens to index
-        is still flagged, because the rule reads only structured ``Index``
-        columns."""
+        """A ``RawIndex`` carries opaque DDL and no ``fields`` key, so the rule reads no covered column from it."""
         domain = Domain(name="RawIndexTarget", root_path=CORPUS_ROOT)
         domain.register(
             catalog.Order,
@@ -341,7 +289,6 @@ class TestUnindexedFilterPathBoundary:
         domain.register(catalog.OrderRepository, part_of=catalog.Order)
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
-        # ``filter_plain`` filters ``name``; the RawIndex is not read, so it flags.
         assert any(
             _method_of(d) == "filter_plain" and d["field"] == "name"
             for d in _flagged(ir)
@@ -350,9 +297,11 @@ class TestUnindexedFilterPathBoundary:
 
 @pytest.fixture(scope="module")
 def scalar_scope_ir() -> dict:
-    """``Customer`` embeds an ``address`` value object, references ``Vendor``,
-    and carries a plain ``name``; its repository filters all three. No index is
-    declared, so only the scalar filter is eligible to fire."""
+    """Return the IR of ``Customer``, whose repository filters on ``address``, ``vendor`` and ``name``.
+
+    ``address`` is a value object, ``vendor`` references ``Vendor`` and ``name`` is
+    plain. No index is declared, so only the scalar filter can fire.
+    """
     domain = Domain(name="ScalarScope", root_path=CORPUS_ROOT)
     domain.register(catalog.Address)
     domain.register(catalog.Vendor)
@@ -363,13 +312,10 @@ def scalar_scope_ir() -> dict:
 
 
 class TestUnindexedFilterPathScalarScope:
-    """A filter naming a non-scalar field (a value object, an association) is
-    outside the rule's scalar scope and left alone: the rule cannot suggest an
-    ``Index`` on a name that maps to no single column."""
+    """The rule skips a filter on a value object or an association, because no single column takes that field's name."""
 
     def test_scalar_filter_is_the_positive_control(self, scalar_scope_ir):
-        """A plain scalar filter on the aggregate still fires, so the
-        value-object skip below is a real exclusion, not an empty finding set."""
+        """The scalar filter fires, so the skips in this class exclude real findings."""
         findings = [
             d for d in _flagged(scalar_scope_ir) if _method_of(d) == "filter_scalar"
         ]
@@ -377,14 +323,12 @@ class TestUnindexedFilterPathScalarScope:
         assert findings[0]["field"] == "name"
 
     def test_value_object_filter_is_not_flagged(self, scalar_scope_ir):
-        """A filter naming a value-object field is left alone: a value object
-        expands into several columns, none named for the field, so no ``Index``
-        on the field name could cover it."""
+        """A value object expands into several columns, none of which takes the field's name."""
         assert "filter_value_object" not in _flagged_methods(scalar_scope_ir)
 
     def test_reference_filter_is_not_flagged(self, scalar_scope_ir):
-        """A filter naming a ``Reference`` field is left alone: the persisted FK
-        column lives under a differently-named shadow attribute
-        (``vendor_id``), never under the reference's own declared name
-        (``vendor``), so no ``Index`` on the declared name could cover it."""
+        """The persisted foreign key column takes the shadow name ``vendor_id``.
+
+        No column takes the declared name ``vendor``.
+        """
         assert "filter_reference" not in _flagged_methods(scalar_scope_ir)

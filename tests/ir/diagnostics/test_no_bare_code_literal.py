@@ -1,14 +1,9 @@
-"""No diagnostic-code string literal may live outside ``ir/diagnostics.py``.
+"""Check that only the registry in ``ir/diagnostics.py`` spells a diagnostic code string.
 
-The code registry is the single place a code string is written. Every producer
-references a :class:`DiagnosticCode` member instead. This source-scan enforces
-that: if any ``.py`` under ``protean`` (other than the registry itself) contains
-a bare string literal equal to a known code, this test fails and names the file
-and line, so a new rule that hard-codes ``"UNHANDLED_EVENT"`` is caught in
-review rather than drifting from the registry.
-
-Modelled on ``tests/ir/test_deprecation_coverage_audit.py``'s AST-scan
-precedent.
+Every producer references a :class:`DiagnosticCode` member. The test fails on a
+bare code literal in any other ``.py`` under ``protean`` and names its file and
+line. A reviewer then sees a new rule that hard-codes ``"UNHANDLED_EVENT"``. The
+scan copies the AST scan in ``tests/ir/test_deprecation_coverage_audit.py``.
 """
 
 import ast
@@ -17,7 +12,6 @@ from pathlib import Path
 import protean
 from protean.ir.diagnostics import DiagnosticCode
 
-# The registry module is where the code strings are DEFINED; it is exempt.
 REGISTRY_MODULE = "ir/diagnostics.py"
 
 
@@ -26,15 +20,13 @@ def _code_values() -> set[str]:
 
 
 def find_bare_code_literals(source: str, codes: set[str]) -> list[tuple[int, str]]:
-    """Return ``(lineno, code)`` for every string literal in ``source`` whose
-    value is exactly one of ``codes``.
+    """Return ``(lineno, code)`` for every string literal in ``source`` equal to one of ``codes``.
 
-    Membership is exact, so a docstring or comment that merely mentions a code
-    inside a longer sentence never matches — only a literal that IS the code,
-    which is how a code is spelled at a producer site (``"code": "..."`` /
-    ``check_code="..."``). This matches whole-literal spellings only; a code
-    assembled from fragments (``"UNHANDLED" + "_EVENT"``, ``"".join(...)``)
-    would evade it, but no producer ever builds a code that way.
+    A docstring or comment that mentions a code in a longer sentence never
+    matches. A producer site spells a code as a whole literal (``"code": "..."``
+    or ``check_code="..."``). The scan misses a code built from fragments, such as
+    ``"UNHANDLED" + "_EVENT"`` or ``"".join(...)``. No producer builds a code that
+    way.
     """
     tree = ast.parse(source)
     hits = [
@@ -70,8 +62,8 @@ def test_no_source_file_hardcodes_a_diagnostic_code():
 
 
 def test_scanner_flags_a_planted_bare_literal():
-    # The matcher must actually catch a bare code, not just pass because the
-    # tree happens to be clean.
+    # A scanner that matches nothing would also pass
+    # ``test_no_source_file_hardcodes_a_diagnostic_code``.
     codes = _code_values()
     planted = 'diagnostic = {"code": "UNHANDLED_EVENT", "level": "warning"}\n'
     hits = find_bare_code_literals(planted, codes)
@@ -79,8 +71,6 @@ def test_scanner_flags_a_planted_bare_literal():
 
 
 def test_scanner_ignores_a_mention_inside_prose():
-    # A docstring/message that names a code inside a longer string is not a bare
-    # code literal and must not be flagged.
     codes = _code_values()
     prose = '"""This mirrors the UNHANDLED_EVENT diagnostic for reference."""\n'
     assert find_bare_code_literals(prose, codes) == []

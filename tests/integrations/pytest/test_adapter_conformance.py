@@ -1,13 +1,3 @@
-"""Tests for the adapter conformance pytest plugin.
-
-Each test directly invokes the plugin hook functions with mock objects,
-following the same pattern as ``test_plugin.py``.
-
-The ``TestConformancePluginIntegration`` class runs the conformance suite
-in isolated subprocess pytest sessions, verifying that the plugin
-fixtures and hooks work end-to-end.
-"""
-
 import importlib
 import shutil
 import subprocess
@@ -59,10 +49,7 @@ class TestDeprecation:
 
 
 class TestOptionRegistration:
-    """Tests for pytest_addoption hook."""
-
     def test_all_options_registered(self):
-        """All four CLI options are registered on the conformance group."""
         parser = mock.MagicMock()
         group = mock.MagicMock()
         parser.getgroup.return_value = group
@@ -79,10 +66,9 @@ class TestOptionRegistration:
         assert "--db-extra" in option_names
 
     def test_db_option_conflict_handled(self):
-        """--db conflict (already defined by tests/conftest.py) is swallowed."""
+        """``tests/conftest.py`` also defines ``--db``, so the hook ignores the ValueError from ``addoption``."""
         parser = mock.MagicMock()
         group = mock.MagicMock()
-        # First call (--db) raises, rest succeed
         group.addoption.side_effect = [
             ValueError("already defined"),
             None,
@@ -91,14 +77,12 @@ class TestOptionRegistration:
         ]
         parser.getgroup.return_value = group
 
-        # Should not raise
         pytest_addoption(parser)
 
-        # The remaining three options should still be registered
+        # The hook still adds the other three options after the ``--db`` clash.
         assert group.addoption.call_count == 4
 
     def test_db_default_is_memory(self):
-        """--db defaults to MEMORY."""
         parser = mock.MagicMock()
         group = mock.MagicMock()
         parser.getgroup.return_value = group
@@ -110,10 +94,7 @@ class TestOptionRegistration:
 
 
 class TestMarkerRegistration:
-    """Tests for pytest_configure hook."""
-
     def test_capability_markers_registered(self):
-        """All capability markers are registered."""
         config = mock.MagicMock()
 
         pytest_configure(config)
@@ -123,7 +104,6 @@ class TestMarkerRegistration:
             assert any(marker_name in m for m in marker_calls)
 
     def test_database_marker_registered(self):
-        """The 'database' marker is registered."""
         config = mock.MagicMock()
 
         pytest_configure(config)
@@ -132,7 +112,6 @@ class TestMarkerRegistration:
         assert any("database" in m for m in marker_calls)
 
     def test_no_test_domain_marker_registered(self):
-        """The 'no_test_domain' marker is registered."""
         config = mock.MagicMock()
 
         pytest_configure(config)
@@ -142,17 +121,13 @@ class TestMarkerRegistration:
 
 
 class TestBuiltinDbConfigs:
-    """Tests for BUILTIN_DB_CONFIGS constant."""
-
     def test_every_builtin_provider_has_a_config(self):
-        """Read from the entry points, because a hand-written list here goes
-        stale in silence: a provider with no entry falls through to
-        ``{"provider": <key>}`` with no ``database_uri``, and ``Domain.init()``
-        cannot reach a server. MySQL shipped that way.
+        """Read the providers from Protean's entry points, because a hand-written list misses a new provider.
 
-        Only Protean's own, since ``BUILTIN_DB_CONFIGS`` is by definition the
-        built-ins. A third-party provider brings its own config, and reading
-        every installed distribution would fail this for anyone who has one.
+        A provider with no config falls through to ``{"provider": <key>}`` with no
+        ``database_uri``, and ``Domain.init()`` cannot reach a server. MySQL shipped
+        that way. A third-party provider ships its own config, so the test reads the
+        entry points of the ``protean`` distribution only.
         """
         registered = {
             ep.name
@@ -177,9 +152,7 @@ class TestBuiltinDbConfigs:
     def test_a_third_party_provider_needs_no_builtin_config(
         self, tmp_path, monkeypatch
     ):
-        """`protean.databases` is a public extension point, and an external
-        adapter brings its own config. Enumerating every installed
-        distribution would fail this for whoever has one installed."""
+        """``protean.databases`` is a public extension point, so an installed external adapter passes the check above."""
         dist = tmp_path / "acme_protean_db-1.0.dist-info"
         dist.mkdir()
         (dist / "METADATA").write_text(
@@ -199,8 +172,7 @@ class TestBuiltinDbConfigs:
         self.test_every_builtin_provider_has_a_config()
 
     def test_both_mysql_servers_are_keyed_separately(self):
-        """One provider, two servers, and SQLAlchemy reports a different
-        dialect name for each, so each needs its own key and URI."""
+        """SQLAlchemy reports a different dialect name for MySQL and MariaDB, so each needs its own key and URI."""
         assert BUILTIN_DB_CONFIGS["MYSQL"]["provider"] == "mysql"
         assert BUILTIN_DB_CONFIGS["MARIADB"]["provider"] == "mysql"
         assert (
@@ -209,17 +181,14 @@ class TestBuiltinDbConfigs:
         )
 
     def test_each_config_has_provider_key(self):
-        """Every config dict has a 'provider' key."""
         for key, config in BUILTIN_DB_CONFIGS.items():
             assert "provider" in config, f"{key} config missing 'provider'"
 
     def test_memory_is_minimal(self):
-        """Memory config is just {'provider': 'memory'}."""
         assert BUILTIN_DB_CONFIGS["MEMORY"] == {"provider": "memory"}
 
     def test_configs_use_default_ports_without_the_test_tree(self):
-        """A downstream install has no ``tests.shared``, so the built-in
-        configs fall back to each server's default port."""
+        """A downstream install has no ``tests.shared``, so each built-in config uses its server's default port."""
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", RemovedInProtean020Warning)
@@ -241,8 +210,6 @@ class TestBuiltinDbConfigs:
 
 
 class TestMarkerToCapability:
-    """Tests for MARKER_TO_CAPABILITY constant."""
-
     def test_all_expected_markers_present(self):
         expected = {
             "basic_storage",
@@ -267,21 +234,16 @@ class TestMarkerToCapability:
 
 
 class TestResolveDbConfig:
-    """Tests for resolve_db_config function."""
-
     def test_builtin_memory(self):
-        """--db=MEMORY returns built-in memory config."""
         result = resolve_db_config(db_key="MEMORY")
         assert result == {"provider": "memory"}
 
     def test_builtin_postgresql(self):
-        """--db=POSTGRESQL returns built-in postgresql config."""
         result = resolve_db_config(db_key="POSTGRESQL")
         assert result["provider"] == "postgresql"
         assert "database_uri" in result
 
     def test_custom_provider_takes_priority(self):
-        """--db-provider takes priority over --db."""
         result = resolve_db_config(
             db_key="MEMORY",
             db_provider="dynamodb",
@@ -293,7 +255,6 @@ class TestResolveDbConfig:
         }
 
     def test_custom_provider_with_extras(self):
-        """--db-extra JSON is merged into the config."""
         result = resolve_db_config(
             db_provider="dynamodb",
             db_extra='{"region": "us-east-1", "pool_size": 5}',
@@ -303,21 +264,16 @@ class TestResolveDbConfig:
         assert result["pool_size"] == 5
 
     def test_custom_provider_without_uri(self):
-        """--db-provider without --db-uri omits database_uri."""
         result = resolve_db_config(db_provider="dynamodb")
         assert result == {"provider": "dynamodb"}
 
     def test_unknown_db_key_becomes_provider_name(self):
-        """An unknown --db value is lowercased and used as provider name."""
         result = resolve_db_config(db_key="DYNAMODB")
         assert result == {"provider": "dynamodb"}
 
 
 class TestCollectionModifyItems:
-    """Tests for pytest_collection_modifyitems hook."""
-
     def _make_item(self, markers: list[str] | None = None) -> mock.MagicMock:
-        """Build a mock pytest Item with given markers."""
         item = mock.MagicMock(spec=["fixturenames", "get_closest_marker"])
         item.fixturenames = []
         markers = markers or []
@@ -331,7 +287,6 @@ class TestCollectionModifyItems:
         return item
 
     def test_db_fixture_injected_for_basic_storage(self):
-        """Tests marked basic_storage get the db fixture."""
         item = self._make_item(markers=["basic_storage"])
         config = mock.MagicMock()
 
@@ -340,7 +295,6 @@ class TestCollectionModifyItems:
         assert "db" in item.fixturenames
 
     def test_db_fixture_injected_for_database_marker(self):
-        """Tests marked 'database' get the db fixture."""
         item = self._make_item(markers=["database"])
         config = mock.MagicMock()
 
@@ -349,7 +303,6 @@ class TestCollectionModifyItems:
         assert "db" in item.fixturenames
 
     def test_db_fixture_not_injected_for_unmarked(self):
-        """Tests without capability markers don't get the db fixture."""
         item = self._make_item(markers=[])
         config = mock.MagicMock()
 
@@ -358,7 +311,6 @@ class TestCollectionModifyItems:
         assert "db" not in item.fixturenames
 
     def test_db_fixture_not_duplicated(self):
-        """If db is already in fixturenames, it's not added again."""
         item = self._make_item(markers=["basic_storage"])
         item.fixturenames = ["db"]
         config = mock.MagicMock()
@@ -368,7 +320,7 @@ class TestCollectionModifyItems:
         assert item.fixturenames.count("db") == 1
 
     def test_capability_annotated_on_item(self):
-        """Capability info is stored on the item for the skip fixture."""
+        """The skip fixture reads the capability that the hook stores on the item."""
         item = self._make_item(markers=["native_json"])
         config = mock.MagicMock()
 
@@ -379,7 +331,6 @@ class TestCollectionModifyItems:
         assert caps == DatabaseCapabilities.NATIVE_JSON
 
     def test_transactional_capability_annotation(self):
-        """Transactional marker annotates with both transaction flags."""
         item = self._make_item(markers=["transactional"])
         config = mock.MagicMock()
 
@@ -391,7 +342,6 @@ class TestCollectionModifyItems:
         assert DatabaseCapabilities.SIMULATED_TRANSACTIONS in caps
 
     def test_no_annotation_for_unmarked(self):
-        """Unmarked tests don't get capability annotation."""
         item = self._make_item(markers=[])
         config = mock.MagicMock()
 
@@ -402,13 +352,12 @@ class TestCollectionModifyItems:
 
 @pytest.mark.no_test_domain
 class TestConformancePluginIntegration:
-    """Integration tests running the plugin in isolated subprocess pytest sessions.
+    """Run the conformance plugin in a separate pytest process.
 
-    Each test copies one generic test file into a temporary directory next to
-    a conftest that loads the conformance plugin, then runs pytest there under
-    an empty ini file. Run in place, the generic files would pick up this
-    repository's own conftest, which defines the same fixtures, and the
-    plugin would never be exercised.
+    Each test copies one generic test file and a conftest that loads the plugin into
+    a temporary directory. It runs pytest there under an empty ini file. In this
+    repository, a generic file would load the repository's own conftest. That
+    conftest defines the same fixtures, and the plugin would never run.
     """
 
     def _run_pytest_subprocess(
@@ -418,7 +367,6 @@ class TestConformancePluginIntegration:
         test_file: str,
         extra_args: list[str],
     ) -> subprocess.CompletedProcess[str]:
-        """Run one generic test file in a subprocess with an isolated conftest."""
         from protean.testing import get_generic_test_dir
 
         (tmp_path / "conftest.py").write_text(conftest_content)
@@ -451,7 +399,6 @@ class TestConformancePluginIntegration:
         )
 
     def test_plugin_runs_basic_storage_tests(self, tmp_path: Path):
-        """The conformance plugin can run basic_storage tests against memory."""
         result = self._run_pytest_subprocess(
             tmp_path,
             DOCS_OPT_IN,
@@ -462,7 +409,6 @@ class TestConformancePluginIntegration:
         assert "passed" in result.stdout
 
     def test_plugin_skips_unsupported_capabilities(self, tmp_path: Path):
-        """Tests for capabilities the provider lacks are skipped."""
         result = self._run_pytest_subprocess(
             tmp_path, DOCS_OPT_IN, "test_native_json.py", ["--db=MEMORY"]
         )
@@ -489,7 +435,6 @@ class TestConformancePluginIntegration:
     def test_plugin_skips_transactional_tests_without_any_transactions(
         self, tmp_path: Path
     ):
-        """A provider with neither transaction flag skips transactional tests."""
         conftest = (
             DOCS_OPT_IN
             + """
@@ -525,7 +470,6 @@ def db_config():
     def test_plugin_skips_tests_when_provider_has_part_of_a_marker(
         self, tmp_path: Path
     ):
-        """A provider with only some of a marker's flags skips that marker's tests."""
         conftest = (
             DOCS_OPT_IN
             + """
@@ -559,7 +503,6 @@ def db_config():
         assert "failed" not in result.stdout
 
     def test_plugin_works_with_user_overridden_db_config(self, tmp_path: Path):
-        """User can override db_config fixture in their own conftest."""
         conftest = (
             DOCS_OPT_IN
             + """

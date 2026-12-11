@@ -1,5 +1,3 @@
-"""Tests for CLI `protean ir diff` command."""
-
 import copy
 import json
 import os
@@ -21,7 +19,6 @@ runner = CliRunner()
 
 
 def _write_ir(tmp_path, filename, ir_dict):
-    """Write an IR dict to a JSON file and return the path string."""
     path = tmp_path / filename
     path.write_text(json.dumps(ir_dict, indent=2), encoding="utf-8")
     return str(path)
@@ -33,7 +30,6 @@ _TEST7_DOMAIN = str(
 
 
 def _minimal_ir(**overrides):
-    """Minimal IR dict for CLI tests."""
     ir = {
         "$schema": "https://protean.dev/ir/v0.1.0/schema.json",
         "checksum": "sha256:abc123",
@@ -62,7 +58,6 @@ def _minimal_ir(**overrides):
 def _make_cluster(
     name, fields=None, events=None, commands=None, event_handlers=None, **extra
 ):
-    """Build a minimal cluster dict."""
     cluster = {
         "aggregate": {
             "element_type": "AGGREGATE",
@@ -98,7 +93,6 @@ def _make_cluster(
 
 @pytest.fixture()
 def ir_pair(tmp_path):
-    """Create two IR JSON files with a known difference."""
     from tests.ir.elements import build_cluster_test_domain, build_handler_test_domain
 
     ir1 = IRBuilder(build_cluster_test_domain()).build()
@@ -112,7 +106,6 @@ def ir_pair(tmp_path):
 
 @pytest.fixture()
 def identical_pair(tmp_path):
-    """Create two identical IR JSON files."""
     from tests.ir.elements import build_cluster_test_domain
 
     ir = IRBuilder(build_cluster_test_domain()).build()
@@ -153,7 +146,6 @@ class TestDiffText:
         result = runner.invoke(app, ["ir", "diff", "-l", left, "-r", right])
         assert result.exit_code == 0
         assert "No changes" in result.output
-        # With no changes the Avro verdict block is left out.
         assert "Avro compatibility" not in result.output
 
     def test_text_is_default_format(self, ir_pair):
@@ -161,19 +153,16 @@ class TestDiffText:
         result = runner.invoke(app, ["ir", "diff", "-l", left, "-r", right])
         assert result.exit_code in (1, 3)
         assert "IR Diff" in result.output
-        # Default format is text, not JSON
         with pytest.raises(json.JSONDecodeError):
             json.loads(result.output)
 
 
 @pytest.mark.no_test_domain
 class TestAvroNeutralBreaksAreNamed:
-    """A break Avro has no opinion about still has to be named in the text
-    output. Moving an event-sourced aggregate's stream category strands its
-    whole history without touching a payload byte, so the Avro verdict stays
-    FULL and the "breaks FORWARD/BACKWARD" lines say nothing about it. Before
-    the classified report reached this output, the command exited 1 and printed
-    "breaking changes are present - see above" with nothing above naming one."""
+    """An event-sourced aggregate cannot replay its stored events after its stream category or identity field moves, or after it drops an ``@apply`` handler.
+
+    Each break changes no payload byte, so the Avro verdict stays FULL.
+    """
 
     @staticmethod
     def _es_ir(stream_category="order", identity_field="id", apply_handlers=None):
@@ -229,7 +218,6 @@ class TestAvroNeutralBreaksAreNamed:
         flat = " ".join(result.output.split())
         assert "Breaking Changes" in flat
         assert "Stream category changed" in flat
-        # The Avro verdict has nothing to say about it, which is the whole point.
         assert "Avro compatibility: FULL" in flat
 
     def test_a_moved_identity_field_is_named(self, tmp_path):
@@ -260,8 +248,6 @@ class TestAvroNeutralBreaksAreNamed:
 
 @pytest.mark.no_test_domain
 class TestDiffTextNamesEachKindOfChange:
-    """The text output names each kind of change the diff finds."""
-
     @pytest.mark.parametrize(
         "left_clusters, right_clusters, exit_code",
         [
@@ -526,7 +512,6 @@ class TestDiffTextNamesEachKindOfChange:
         assert "PaymentSub" in result.output
 
     def test_text_shows_event_subsection_changes(self, tmp_path):
-        """Events added within a cluster show in text output."""
         event = {
             "__type__": "Test.OrderPlaced.v1",
             "__version__": 1,
@@ -559,17 +544,9 @@ class TestDiffTextNamesEachKindOfChange:
         assert "OrderPlaced" in result.output
 
 
-# ------------------------------------------------------------------
-# CI Exit Codes
-# ------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestDiffExitCodes:
-    """CI-friendly exit codes: 0 = no changes, 1 = breaking, 3 = non-breaking."""
-
     def test_exit_1_when_breaking_changes(self, tmp_path):
-        """Removing a published event is breaking → exit 1."""
         left = _write_ir(
             tmp_path,
             "left.json",
@@ -593,8 +570,7 @@ class TestDiffExitCodes:
 
 
 class TestDiffRefusesRemovalVersionWrittenAsANumber:
-    """A number cannot keep a trailing zero (0.20 arrives as 0.2), so the
-    diff refuses it with an error naming the element or field."""
+    """A JSON parser reads the number 0.20 as 0.2, so a removal version written as a number loses its trailing zero."""
 
     _DEPRECATED = {"since": "0.15", "removal": 0.2}
 
@@ -623,7 +599,8 @@ class TestDiffRefusesRemovalVersionWrittenAsANumber:
         result = runner.invoke(
             app, ["ir", "diff", "-l", left, "-r", right, "-f", "json"]
         )
-        # Rich wraps the error at the terminal width; compare without breaks.
+        # Rich wraps the error at the terminal width, so the comparison drops
+        # the line breaks.
         return result, " ".join(result.output.split())
 
     def _assert_refused(self, result, output, subject, side="left"):
@@ -668,7 +645,6 @@ class TestDiffRefusesRemovalVersionWrittenAsANumber:
         self._assert_refused(result, output, "field 'legacy' of AGGREGATE 'app.Order'")
 
     def test_unchanged_field(self, tmp_path):
-        """The check covers every field, not only removed ones."""
         fields = {"legacy": self._legacy_field(self._DEPRECATED)}
         result, output = self._run(
             tmp_path, self._order_ir(fields), self._order_ir(fields)
@@ -687,7 +663,6 @@ class TestDiffRefusesRemovalVersionWrittenAsANumber:
         )
 
     def test_removal_version_written_as_a_string_is_classified(self, tmp_path):
-        """The same removal with a string version runs to a normal verdict."""
         legacy = self._legacy_field({"since": "0.15", "removal": "0.20"})
         result, output = self._run(
             tmp_path, self._order_ir({"legacy": legacy}), self._order_ir({})
@@ -697,15 +672,8 @@ class TestDiffRefusesRemovalVersionWrittenAsANumber:
         assert json.loads(result.output)["summary"]["has_changes"] is True
 
 
-# ------------------------------------------------------------------
-# Auto-baseline: --domain only (no --left/--right)
-# ------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestDiffAutoBaseline:
-    """Auto-baseline mode: `protean ir diff --domain my_app`."""
-
     @pytest.fixture(autouse=True)
     def _setup(self, tmp_path):
         from tests.shared import change_working_directory_to
@@ -750,8 +718,7 @@ class TestDiffAutoBaseline:
         assert result.exit_code == 0
 
     def test_baseline_with_old_schema_url_gives_no_diff(self):
-        """Baselines written before the IR's ``$schema`` URL moved to the docs
-        site still name ``protean.dev``. The URL alone is not a change."""
+        """Protean wrote ``protean.dev`` as the ``$schema`` URL in baselines before the URL moved to the docs site."""
         live_ir = self._live_ir()
         assert live_ir["$schema"].startswith("https://docs.proteanhq.com/assets/ir/")
         baseline = dict(
@@ -783,9 +750,8 @@ class TestDiffAutoBaseline:
         assert result.exit_code == 0
 
     def test_auto_baseline_detects_changes(self):
-        # Store a different IR as baseline
         stale_ir = self._live_ir()
-        stale_ir["clusters"] = {}  # Remove all clusters
+        stale_ir["clusters"] = {}
         stale_ir["checksum"] = "sha256:fake"
         self._protean_dir.mkdir(parents=True)
         (self._protean_dir / "ir.json").write_text(
@@ -809,7 +775,6 @@ class TestDiffAutoBaseline:
         assert parsed["summary"]["has_changes"] is True
 
     def test_auto_baseline_aborts_on_invalid_json(self):
-        """ValueError from load_stored_ir is caught and produces a clean error."""
         self._protean_dir.mkdir(parents=True)
         (self._protean_dir / "ir.json").write_text("{ bad json }", encoding="utf-8")
         result = runner.invoke(
@@ -848,15 +813,8 @@ class TestDiffAutoBaseline:
         assert result.exit_code == 0
 
 
-# ------------------------------------------------------------------
-# Git baseline: --domain --base <commit>
-# ------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestDiffGitBaseline:
-    """Git baseline mode: `protean ir diff --domain my_app --base HEAD`."""
-
     @pytest.fixture(autouse=True)
     def _setup(self, tmp_path):
         self._original_path = sys.path[:]
@@ -882,7 +840,6 @@ class TestDiffGitBaseline:
         )
 
     def test_base_head_no_changes(self):
-        """When the baseline IR matches the live domain, exit 0."""
         commit_ir(self._repo, self._live_ir())
         result = self._diff("-f", "json")
         parsed = json.loads(result.output)
@@ -892,8 +849,6 @@ class TestDiffGitBaseline:
     def test_callers_git_ignore_file_does_not_stop_the_baseline_commit(
         self, monkeypatch, tmp_path_factory
     ):
-        """A caller ignore file that matches ``.protean/`` does not reach the
-        baseline repository's ``git add``."""
         config_home = tmp_path_factory.mktemp("xdg")
         (config_home / "git").mkdir()
         (config_home / "git" / "ignore").write_text(".protean/\n", encoding="utf-8")
@@ -911,7 +866,8 @@ class TestDiffGitBaseline:
 
     def test_base_event_model_format(self):
         """--base renders the event-model format over the same git loader."""
-        commit_ir(self._repo, _minimal_ir())  # empty baseline, so slices are added
+        # The baseline is empty, so every slice is added.
+        commit_ir(self._repo, _minimal_ir())
         result = self._diff("--format=event-model")
         assert result.exit_code != 0
         assert "Model changes:" in result.output
@@ -926,15 +882,8 @@ class TestDiffGitBaseline:
         assert result.stdout == ""
 
 
-# ------------------------------------------------------------------
-# Module-level import tests for new exports
-# ------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestIRModuleGitExports:
-    """Verify new git-related exports from protean.ir."""
-
     def test_import_git_error(self):
         from protean.ir import GitError
 
@@ -950,8 +899,6 @@ class TestIRModuleGitExports:
 
 @pytest.mark.no_test_domain
 class TestAvroVerdictCLI:
-    """`protean ir diff` surfaces the Avro compatibility verdict."""
-
     def _agg_ir(self, tmp_path, filename, fields):
         return _write_ir(
             tmp_path,
@@ -1015,12 +962,13 @@ class TestAvroVerdictCLI:
         )
         assert "Avro compatibility" in result.output
         assert "FORWARD" in result.output
-        # Adding a required field with no default breaks BACKWARD; the
-        # explanation line names the direction.
+        # Adding a required field with no default breaks BACKWARD, and the
+        # explanation line names that direction.
         assert "breaks BACKWARD" in result.output
 
     def test_text_full_verdict_notes_breaking_visibility_flip(self, tmp_path):
-        # A public→internal flip is breaking but Avro-neutral → FULL with a note.
+        # Unpublishing an event is a breaking change. The payload stays the
+        # same, so the Avro verdict is FULL with a note.
         def _event(published):
             entry = {
                 "__type__": "Test.OrderPlaced.v1",
@@ -1067,13 +1015,7 @@ class TestAvroVerdictCLI:
         assert "payload-compatible" in result.output
 
 
-# ------------------------------------------------------------------
-# Model diff: --format=event-model
-# ------------------------------------------------------------------
-
-
 def _em_command(name, fields=None):
-    """Minimal command element for a cluster."""
     return {
         "element_type": "COMMAND",
         "fqn": f"app.{name}",
@@ -1084,7 +1026,6 @@ def _em_command(name, fields=None):
 
 
 def _em_command_handler(name):
-    """Minimal command handler — the wiring the event model does not draw."""
     return {
         "element_type": "COMMAND_HANDLER",
         "fqn": f"app.{name}",
@@ -1095,17 +1036,15 @@ def _em_command_handler(name):
 
 
 def _em_type(name, version=1):
-    """The `__type__` a consumer's handler map keys on for event *name*.
+    """Return the `__type__` of event *name*.
 
-    Consumers are matched to events by `__type__`, not by FQN, so a fixture
-    whose handler map keys on anything else describes a consumer no slice
-    draws.
+    Consumers match events by `__type__`. A handler map keyed on the FQN or any
+    other value matches no event, and no slice draws its consumer.
     """
     return f"Test.{name}.v{version}"
 
 
 def _em_event(name, fields=None, is_fact_event=False, version=1):
-    """Minimal event element for a cluster."""
     return {
         "element_type": "EVENT",
         "fqn": f"app.{name}",
@@ -1118,7 +1057,7 @@ def _em_event(name, fields=None, is_fact_event=False, version=1):
 
 
 def _em_event_handler(name, handlers=None):
-    """Minimal event handler — an automation the event model draws."""
+    """Build an event handler, an automation the event model draws."""
     return {
         "element_type": "EVENT_HANDLER",
         "fqn": f"app.{name}",
@@ -1129,7 +1068,7 @@ def _em_event_handler(name, handlers=None):
 
 
 def _em_projector(name, projection_name, handlers=None):
-    """Minimal projector — the read model's consumer node the diagram draws."""
+    """Build a projector, the consumer node of a read model in the diagram."""
     return {
         "element_type": "PROJECTOR",
         "fqn": f"app.{name}",
@@ -1141,7 +1080,7 @@ def _em_projector(name, projection_name, handlers=None):
 
 
 def _em_process_manager(name, handlers=None):
-    """Minimal process manager — a cross-cluster automation under flows."""
+    """Build a process manager, a cross-cluster automation under ``flows``."""
     return {
         "element_type": "PROCESS_MANAGER",
         "fqn": f"app.{name}",
@@ -1152,7 +1091,6 @@ def _em_process_manager(name, handlers=None):
 
 
 def _em_projection_group(name, fields=None, projectors=None):
-    """Minimal projection group (a read model)."""
     return {
         "projection": {
             "element_type": "PROJECTION",
@@ -1181,12 +1119,9 @@ def _changed_lines(output):
 
 @pytest.mark.no_test_domain
 class TestDiffEventModelFormat:
-    """`protean ir diff --format=event-model` renders the diff in slices."""
-
     def test_added_command_is_one_named_added_slice(self, tmp_path):
-        # AC #1: a new command (and its handler) in an existing cluster is one
-        # added slice, named for the command. The command handler is wiring the
-        # event model never draws, so it must not add a second line.
+        # The event model never draws a command handler, so a new command and
+        # its handler give one added slice.
         left = _write_ir(
             tmp_path,
             "left.json",
@@ -1217,9 +1152,8 @@ class TestDiffEventModelFormat:
         assert "ShipHandler" not in result.output
 
     def test_new_cluster_expands_to_one_slice_per_command(self, tmp_path):
-        # AC #2: a whole new cluster collapses to one diff entry, so the
-        # renderer reads the right snapshot and reports every command as an
-        # added slice, named.
+        # The diff reports a whole new cluster as one entry, so the renderer
+        # reads the right snapshot to name every command.
         left = _write_ir(tmp_path, "left.json", _minimal_ir())
         right = _write_ir(
             tmp_path,
@@ -1249,7 +1183,7 @@ class TestDiffEventModelFormat:
 
     def test_command_less_new_cluster_names_the_aggregate(self, tmp_path):
         # A new cluster with no command has no trigger to name, so the
-        # aggregate is named instead — the new cluster is never silent.
+        # renderer names the aggregate.
         left = _write_ir(tmp_path, "left.json", _minimal_ir())
         right = _write_ir(
             tmp_path,
@@ -1264,10 +1198,9 @@ class TestDiffEventModelFormat:
         assert _added_lines(result.output) == ["  + slice Order (new cluster)"]
 
     def test_removed_cluster_expands_to_one_slice_per_command(self, tmp_path):
-        # The mirror of the new-cluster expansion: a whole removed cluster
-        # collapses to one diff entry, so the renderer reads the left snapshot
-        # and reports every command it had as a removed slice, named. Collapsing
-        # a multi-command cluster to a single aggregate line would lose triggers.
+        # The diff reports a whole removed cluster as one entry, so the
+        # renderer reads the left snapshot to name every command. One aggregate
+        # line for a multi-command cluster would leave out its commands.
         left = _write_ir(
             tmp_path,
             "left.json",
@@ -1297,7 +1230,7 @@ class TestDiffEventModelFormat:
 
     def test_command_less_removed_cluster_names_the_aggregate(self, tmp_path):
         # A removed cluster with no command has no trigger to name, so the
-        # aggregate is named instead — the removed cluster is never silent.
+        # renderer names the aggregate.
         left = _write_ir(
             tmp_path,
             "left.json",
@@ -1312,7 +1245,6 @@ class TestDiffEventModelFormat:
         assert _removed_lines(result.output) == ["  - slice Order (removed cluster)"]
 
     def test_removed_projection_is_removed_read_model(self, tmp_path):
-        # AC #3.
         left = _write_ir(
             tmp_path,
             "left.json",
@@ -1329,7 +1261,6 @@ class TestDiffEventModelFormat:
         assert _removed_lines(result.output) == ["  - read model OrderSummary"]
 
     def test_projection_gains_field_is_changed_read_model(self, tmp_path):
-        # AC #4: names the slice and the field.
         left = _write_ir(
             tmp_path,
             "left.json",
@@ -1358,7 +1289,6 @@ class TestDiffEventModelFormat:
         assert "read model OrderSummary: field total added" in result.output
 
     def test_identical_snapshots_report_no_model_changes(self, tmp_path):
-        # AC #5.
         ir = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -1377,9 +1307,9 @@ class TestDiffEventModelFormat:
         assert "No model changes." in result.output
 
     def test_non_slice_change_does_not_fabricate_a_slice(self, tmp_path):
-        # A domain-metadata attribute is a real IR change (non-zero exit) but
-        # not a model change, so the slice view stays honest: no fabricated
-        # slice, just "No model changes.".
+        # The diff exits non-zero on a change to a domain metadata attribute.
+        # That change is no model change, so the event-model output draws no
+        # slice.
         left = _write_ir(tmp_path, "left.json", _minimal_ir())
         right_ir = _minimal_ir()
         right_ir["domain"]["command_processing"] = "async"
@@ -1394,7 +1324,6 @@ class TestDiffEventModelFormat:
         assert "slice" not in result.output
 
     def test_exit_code_parity_with_text_across_change_classes(self, tmp_path):
-        # AC #6: same inputs, same exit code, whichever format.
         added_cmd_right = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -1444,15 +1373,14 @@ class TestDiffEventModelFormat:
             assert text.exit_code == event_model.exit_code, (
                 f"{label}: text={text.exit_code} event-model={event_model.exit_code}"
             )
-            # Witness that the renderer actually ran: every case here is a real
-            # model change, so the event-model output must carry the header. A
-            # bare exit-code check would still pass if the branch fell through
-            # to the text renderer.
+            # Every case here is a model change. The header proves that the
+            # event-model renderer ran. An exit-code check alone would pass if
+            # the branch fell through to the text renderer.
             assert "Model changes:" in event_model.output, label
 
     def test_exit_code_parity_under_warn_strictness(self, tmp_path):
-        # AC #6: a breaking change (removed cluster) exits 0 under warn
-        # strictness, and both formats agree.
+        # Warn strictness exits 0 on a breaking change such as a removed
+        # cluster.
         protean_dir = tmp_path / ".protean"
         protean_dir.mkdir()
         (protean_dir / "config.toml").write_text(
@@ -1506,8 +1434,6 @@ class TestDiffEventModelFormat:
 
 @pytest.mark.no_test_domain
 class TestDiffEventModelClusterChanges:
-    """The changed-cluster render path: intrinsic participants and the filter."""
-
     def _run(self, tmp_path, left_ir, right_ir):
         left = _write_ir(tmp_path, "left.json", left_ir)
         right = _write_ir(tmp_path, "right.json", right_ir)
@@ -1518,9 +1444,6 @@ class TestDiffEventModelClusterChanges:
         )
 
     def test_changed_cluster_reports_each_intrinsic_participant(self, tmp_path):
-        # An existing cluster whose aggregate, an event, and a command each
-        # change: every moved participant is named under Changed, and the whole
-        # cluster-change path (aggregate/event/command) is exercised.
         left_ir = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -1571,9 +1494,9 @@ class TestDiffEventModelClusterChanges:
         assert "slice Order: command PlaceOrder field note added" in changed
 
     def test_fact_events_are_filtered_non_fact_events_are_reported(self, tmp_path):
-        # Added and changed fact events are dropped (the diagram never draws
-        # them); a non-fact event added alongside them is reported. The cluster
-        # keeps a command on both sides so the change is a cluster change.
+        # The diagram never draws a fact event, so the renderer drops an added
+        # or changed one. The Order cluster keeps PlaceOrder on both sides, so
+        # the diff reports a changed cluster.
         left_ir = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -1595,7 +1518,6 @@ class TestDiffEventModelClusterChanges:
                     "Order",
                     commands={"app.PlaceOrder": _em_command("PlaceOrder")},
                     events={
-                        # A changed fact event: its new field must not surface.
                         "app.FactOrder": _em_event(
                             "FactOrder",
                             fields={
@@ -1604,9 +1526,7 @@ class TestDiffEventModelClusterChanges:
                             },
                             is_fact_event=True,
                         ),
-                        # An added fact event: dropped.
                         "app.FactShipped": _em_event("FactShipped", is_fact_event=True),
-                        # An added non-fact event: reported.
                         "app.OrderShipped": _em_event("OrderShipped"),
                     },
                 )
@@ -1618,9 +1538,8 @@ class TestDiffEventModelClusterChanges:
         assert "FactOrder" not in result.output
 
     def test_a_removed_fact_event_is_not_reported(self, tmp_path):
-        # A removed event's fact flag can only be read from the left snapshot.
-        # The diagram never drew the fact event, so losing it is not a model
-        # change; losing the non-fact event beside it is.
+        # Only the left snapshot holds a removed event's fact flag. The diagram
+        # never drew the fact event, so losing it is no model change.
         left_ir = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -1648,7 +1567,6 @@ class TestDiffEventModelClusterChanges:
         assert "FactOrder" not in result.output
 
     def test_a_fact_event_turning_into_an_event_joins_the_model(self, tmp_path):
-        # The slice gains a node it did not draw before.
         left_ir = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -1676,9 +1594,9 @@ class TestDiffEventModelClusterChanges:
         )
 
     def test_an_event_type_change_is_a_changed_event(self, tmp_path):
-        # `__type__` is what every consumer routes on, so a version bump rewires
-        # the slice even though no field moved. It is not a field change, so it
-        # renders as a bare "changed" instead of vanishing.
+        # Every consumer routes on `__type__`, so a version bump changes the
+        # slice edges with no field moved. The renderer reports the event as a
+        # bare "changed" line.
         left_ir = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -1703,9 +1621,8 @@ class TestDiffEventModelClusterChanges:
         )
 
     def test_an_aggregate_invariant_or_option_change_is_a_changed_slice(self, tmp_path):
-        # The aggregate is a node the slice draws, so a change to it is a model
-        # change whether or not it touched a field. Reporting only field deltas
-        # printed "No model changes." over a changed invariant.
+        # The slice draws the aggregate, so a change to it is a model change
+        # even when no field moved.
         left_cluster = _make_cluster(
             "Order", commands={"app.PlaceOrder": _em_command("PlaceOrder")}
         )
@@ -1722,7 +1639,8 @@ class TestDiffEventModelClusterChanges:
         )
 
     def test_a_command_option_change_is_a_changed_slice(self, tmp_path):
-        # Same for the command that triggers the slice.
+        # The slice draws the command that triggers it, so a command change
+        # with no field moved is a model change.
         left_command = _em_command("PlaceOrder")
         right_command = dict(left_command, options={"part_of": "app.Order"})
         result = self._run(
@@ -1747,9 +1665,9 @@ class TestDiffEventModelClusterChanges:
         )
 
     def test_a_method_edges_only_change_is_not_a_model_change(self, tmp_path):
-        # `method_edges` is the fail-open raise/invoke derivation the event
-        # model generators deliberately do not read, so a delta confined to it
-        # draws nothing different.
+        # `method_edges` holds the fail-open raise and invoke derivation. The
+        # event model generators never read it, so a change confined to it
+        # draws nothing new.
         left_cluster = _make_cluster(
             "Order", commands={"app.PlaceOrder": _em_command("PlaceOrder")}
         )
@@ -1768,8 +1686,6 @@ class TestDiffEventModelClusterChanges:
 
 @pytest.mark.no_test_domain
 class TestDiffEventModelAutomationRouting:
-    """Automations added/removed route to Added/Removed, not to Changed."""
-
     def _run(self, tmp_path, left_ir, right_ir):
         left = _write_ir(tmp_path, "left.json", left_ir)
         right = _write_ir(tmp_path, "right.json", right_ir)
@@ -1780,7 +1696,6 @@ class TestDiffEventModelAutomationRouting:
         )
 
     def _order_cluster(self, event_handlers=None):
-        """An Order cluster raising one drawn event, for consumers to match."""
         return _make_cluster(
             "Order",
             commands={"app.PlaceOrder": _em_command("PlaceOrder")},
@@ -1789,9 +1704,9 @@ class TestDiffEventModelAutomationRouting:
         )
 
     def test_event_handler_add_and_remove_route_to_added_and_removed(self, tmp_path):
-        # An event handler is an automation. Adding one is a new consumer (the
-        # Added section), removing one is a lost consumer (the Removed section),
-        # not a self-contradictory "~ ... added" line under Changed.
+        # The renderer lists a new event handler under Added and a lost one
+        # under Removed. A "~ ... added" line under Changed would contradict
+        # itself.
         handlers = {_em_type("OrderPlaced"): ["on_placed"]}
         left_ir = _minimal_ir(
             clusters={
@@ -1837,8 +1752,8 @@ class TestDiffEventModelAutomationRouting:
         assert result.output.strip() == "No model changes."
 
     def test_added_process_manager_routes_to_added(self, tmp_path):
-        # A brand-new process manager is a new automation, so it lands under
-        # Added with a "+" — not under Changed with a "~".
+        # A new process manager is a new automation, so the renderer lists it
+        # under Added with a "+".
         cluster = {"app.Order": self._order_cluster()}
         left_ir = _minimal_ir(clusters=cluster)
         right_ir = _minimal_ir(
@@ -2033,8 +1948,6 @@ class TestDiffEventModelAutomationRouting:
 
 @pytest.mark.no_test_domain
 class TestDiffEventModelProjectors:
-    """A read model changes when its projector (consumer node) is rewired."""
-
     def test_projector_add_remove_and_rewire_are_reported(self, tmp_path):
         # The projection's own fields are identical on both sides, so the only
         # signal is the projectors. A projector is the read model's node in the
@@ -2197,9 +2110,9 @@ class TestDiffEventModelProjectors:
         assert result.output.strip() == "No model changes."
 
     def test_a_projector_method_rename_is_not_a_read_model_change(self, tmp_path):
-        # A projector is drawn from the event `__type__` keys in its `handlers`
-        # map; the mapped method names are not read. Renaming the method under
-        # the same event leaves the read model's node unchanged.
+        # The renderer draws a projector from the event `__type__` keys in its
+        # `handlers` map and never reads the mapped method names. Renaming the
+        # method under the same event leaves the read model's node unchanged.
         left_ir = _minimal_ir(
             clusters={
                 "app.Order": _make_cluster(
@@ -2258,8 +2171,6 @@ class TestDiffEventModelProjectors:
 
 @pytest.mark.no_test_domain
 class TestDiffEventModelConsumerTopology:
-    """A consumer comes and goes with the events around it, not just its own delta."""
-
     def _run(self, tmp_path, left_ir, right_ir):
         left = _write_ir(tmp_path, "left.json", left_ir)
         right = _write_ir(tmp_path, "right.json", right_ir)
@@ -2270,7 +2181,6 @@ class TestDiffEventModelConsumerTopology:
         )
 
     def _wired_ir(self, events=None):
-        """An Order cluster plus a handler and a projector wired to OrderPlaced."""
         handlers = {_em_type("OrderPlaced"): ["on_placed"]}
         return _minimal_ir(
             clusters={
@@ -2325,8 +2235,8 @@ class TestDiffEventModelConsumerTopology:
         assert "  + read model OrderSummary: projector Proj1" in added
 
     def test_removing_the_only_matched_event_removes_its_consumers(self, tmp_path):
-        # Nothing about the handler or the projector changed; the event they
-        # both hang off is gone, so their nodes are gone with it.
+        # The handler and the projector are unchanged. The event they both
+        # match is removed, so the diagram drops their nodes.
         left_ir = self._wired_ir()
         right_ir = self._wired_ir(events={})
         result = self._run(tmp_path, left_ir, right_ir)
@@ -2471,11 +2381,11 @@ class TestDiffEventModelConsumerTopology:
         assert _added_lines(result.output) == ["  + read model OrderSummary"]
 
     def test_a_handler_moved_to_another_cluster_is_a_changed_automation(self, tmp_path):
-        # The handler keeps its FQN and is drawn on both sides, so it is neither
-        # gained nor lost, but it hangs off a different aggregate's event now.
-        # The diff reports that as a removed handler under Order plus an added
-        # one under Shipment, never as a change, so the node move is only
-        # visible in the slices the two snapshots draw it in.
+        # The handler keeps its FQN and the diagram draws it on both sides. On
+        # the right it matches an event of the Shipment aggregate. The diff
+        # reports a removed handler under Order and an added one under
+        # Shipment, and no changed handler. Only the slices of the two
+        # snapshots show that the node moved.
         def _ir(order_handlers, shipment_handlers):
             return _minimal_ir(
                 clusters={
@@ -2644,7 +2554,7 @@ class TestDiffEventModelConsumerTopology:
         assert not any("Proj1" in ln for ln in _removed_lines(result.output))
 
     def _two_event_order_ir(self, order_events):
-        """An Order cluster with a handler and a projector wired to both events.
+        """Build an Order cluster with a handler and a projector wired to both events.
 
         Both consumers key on OrderPlaced and OrderShipped, so each is one node
         drawn from two edges. Varying *order_events* moves one edge without
@@ -2680,11 +2590,10 @@ class TestDiffEventModelConsumerTopology:
     def test_losing_one_of_two_same_cluster_edges_is_reported_as_the_event(
         self, tmp_path
     ):
-        # Both consumers keep their edge from OrderPlaced, so their nodes, their
-        # labels and the one slice they are drawn in are identical on both
-        # sides. Only OrderShipped is gone. The lost OrderShipped edge surfaces
-        # as the removed event, not as a consumer change: neither consumer
-        # actually changed, the event it also reacted to did.
+        # Both consumers keep their edge from OrderPlaced. Their nodes, their
+        # labels and their slice are the same on both sides. Only OrderShipped
+        # is gone, so the lost edge surfaces as the
+        # removed event and the diff reports neither consumer.
         left_ir = self._two_event_order_ir(
             {
                 "app.OrderPlaced": _em_event("OrderPlaced"),
@@ -2703,10 +2612,9 @@ class TestDiffEventModelConsumerTopology:
     def test_a_second_same_cluster_event_turning_into_a_fact_event_is_reported(
         self, tmp_path
     ):
-        # The mirror by cause: OrderShipped stays in the cluster but becomes a
-        # fact event, which the diagram stops drawing. The consumers keep their
-        # OrderPlaced edge, so again the change reads on the event line, not on
-        # the consumers.
+        # OrderShipped stays in the cluster and becomes a fact event, which the
+        # diagram does not draw. The consumers keep their
+        # OrderPlaced edge, so the change again shows on the event line alone.
         left_ir = self._two_event_order_ir(
             {
                 "app.OrderPlaced": _em_event("OrderPlaced"),
@@ -2747,11 +2655,6 @@ class TestDiffEventModelConsumerTopology:
         assert "  ~ slice Order: event OrderShipped added" in changed
         assert not any("Notifier" in ln for ln in changed)
         assert not any("Proj1" in ln for ln in changed)
-
-
-# ------------------------------------------------------------------
-# Errors exit 2 on stderr; results exit 0 / 1 / 3
-# ------------------------------------------------------------------
 
 
 def _good_file(tmp_path, name="good.json"):
@@ -2889,12 +2792,6 @@ _ERROR_CASES = {
 
 @pytest.mark.no_test_domain
 class TestDiffErrorsExit2:
-    """A usage, load or config error exits 2 with its message on stderr,
-    prints nothing on stdout and stops before the diff runs, at every
-    strictness. An IR the comparison or a renderer rejects also exits 2 with
-    nothing on stdout, after the diff runs; under ``off`` the comparison does
-    not run, so an IR only the comparison rejects exits 0."""
-
     @pytest.fixture(autouse=True)
     def _setup(self, tmp_path, monkeypatch):
         import protean.cli.ir
@@ -3090,7 +2987,7 @@ class TestDiffErrorsExit2:
         ],
     )
     def test_ir_only_the_event_model_renderer_rejects_exits_2(self, bad_ir):
-        # The comparison accepts these shapes; only the renderer reads them.
+        # The comparison accepts these shapes. Only the renderer reads them.
         right = _write_ir(self._tmp, "bad_shape.json", bad_ir)
         result = runner.invoke(
             app,
@@ -3112,8 +3009,8 @@ class TestDiffErrorsExit2:
         assert result.stdout == ""
 
     def test_ir_only_the_text_renderer_rejects_exits_2(self):
-        # The comparison accepts a diagnostic without a message; only the
-        # text renderer reads the message.
+        # The comparison accepts a diagnostic without a message. Only the text
+        # renderer reads the message.
         right = _write_ir(
             self._tmp,
             "bad_shape.json",
@@ -3186,8 +3083,6 @@ class TestDiffErrorsExit2:
 
 @pytest.mark.no_test_domain
 class TestDiffResultCodesAcrossFormats:
-    """The result code is the same for text, json and event-model output."""
-
     def _pair(self, tmp_path, kind):
         cluster = {"app.Order": _make_cluster("Order")}
         if kind == "none":

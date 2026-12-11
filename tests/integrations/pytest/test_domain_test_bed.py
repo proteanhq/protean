@@ -1,5 +1,3 @@
-"""Tests for DomainFixture."""
-
 import warnings
 from unittest import mock
 
@@ -19,25 +17,19 @@ CLOSED_PORT_URI = "redis://127.0.0.1:1/0"
 
 @pytest.fixture
 def domain():
-    """Create a minimal test domain."""
     return Domain(name="testbed_domain")
 
 
 class TestSetup:
-    """Tests for DomainFixture.setup()."""
-
     def test_calls_domain_init(self, domain):
-        """setup() calls domain.init()."""
         bed = DomainFixture(domain)
 
         with mock.patch.object(domain, "init") as mock_init:
-            # Mock providers to avoid real DB calls
             domain.databases = {}
             bed.setup()
             mock_init.assert_called_once()
 
     def test_creates_database_artifacts(self, domain):
-        """setup() calls create_schema on each provider."""
         bed = DomainFixture(domain)
         mock_provider = mock.MagicMock()
 
@@ -48,10 +40,7 @@ class TestSetup:
 
 
 class TestTeardown:
-    """Tests for DomainFixture.teardown()."""
-
     def test_drops_database_artifacts(self, domain):
-        """teardown() calls drop_schema on each provider."""
         bed = DomainFixture(domain)
         mock_provider = mock.MagicMock()
         domain.databases = {"default": mock_provider}
@@ -61,13 +50,9 @@ class TestTeardown:
 
 
 class TestDomainContext:
-    """Tests for DomainFixture.domain_context()."""
-
     def test_yields_domain(self, domain):
-        """Context manager yields the domain instance."""
         bed = DomainFixture(domain)
 
-        # Mock the stores to avoid real infrastructure
         mock_provider = mock.MagicMock()
         mock_broker = mock.MagicMock()
         mock_event_store = mock.MagicMock()
@@ -79,7 +64,6 @@ class TestDomainContext:
             assert ctx_domain is domain
 
     def test_resets_providers(self, domain):
-        """Context manager resets all providers on exit."""
         bed = DomainFixture(domain)
 
         mock_provider = mock.MagicMock()
@@ -95,7 +79,6 @@ class TestDomainContext:
         mock_provider.clear.assert_called_once()
 
     def test_resets_brokers(self, domain):
-        """Context manager resets all brokers on exit."""
         bed = DomainFixture(domain)
 
         mock_provider = mock.MagicMock()
@@ -111,7 +94,6 @@ class TestDomainContext:
         mock_broker.clear.assert_called_once()
 
     def test_resets_event_store(self, domain):
-        """Context manager resets event store on exit."""
         bed = DomainFixture(domain)
 
         mock_provider = mock.MagicMock()
@@ -127,7 +109,6 @@ class TestDomainContext:
         mock_event_store.clear.assert_called_once()
 
     def test_cleanup_on_exception(self, domain):
-        """Data stores are reset even when the test raises an exception."""
         bed = DomainFixture(domain)
 
         mock_provider = mock.MagicMock()
@@ -140,13 +121,11 @@ class TestDomainContext:
         with pytest.raises(RuntimeError), bed.domain_context():
             raise RuntimeError("test failure")
 
-        # Cleanup still happens
         mock_provider.clear.assert_called_once()
         mock_broker.clear.assert_called_once()
         mock_event_store.clear.assert_called_once()
 
     def test_activates_domain_context(self, domain):
-        """current_domain resolves to the correct domain inside the context."""
         bed = DomainFixture(domain)
 
         mock_provider = mock.MagicMock()
@@ -163,7 +142,6 @@ class TestDomainContext:
 
 
 def _mock_stores(domain):
-    """Replace the domain's stores with mocks and return them."""
     domain.databases = {"default": mock.MagicMock()}
     domain.brokers = {"default": mock.MagicMock()}
     domain.event_store = mock.MagicMock()
@@ -175,7 +153,6 @@ def _mock_stores(domain):
 
 
 def _restore_ctx_stack(top):
-    """Pop contexts off the global stack until ``top`` is on top again."""
     while _domain_ctx_stack.top is not None and _domain_ctx_stack.top is not top:
         _domain_ctx_stack.pop()
     assert _domain_ctx_stack.top is top
@@ -203,8 +180,6 @@ def _count(domain, aggregate_cls):
 
 
 class TestDomainContextIsolation:
-    """domain_context() resets its own domain's data, whatever else is pushed."""
-
     def test_leaked_context_resets_only_the_fixture_domain(self):
         domain_a = Domain(name="domain_a")
         domain_b = Domain(name="domain_b")
@@ -218,10 +193,10 @@ class TestDomainContextIsolation:
                 pytest.raises(AssertionError, match="Popped wrong domain context"),
                 bed_a.domain_context(),
             ):
-                # Leave domain B's context pushed when the test body ends
+                # Domain B's context stays pushed when the block ends.
                 domain_b.domain_context().push()
 
-            # The leaked context and the fixture's own context are both gone
+            # The fixture pops the leaked context and its own context.
             assert _domain_ctx_stack.top is top_before
         finally:
             _restore_ctx_stack(top_before)
@@ -282,13 +257,12 @@ class TestDomainContextIsolation:
         try:
             with pytest.raises(AssertionError, match="Popped wrong domain context"):
                 with bed.domain_context():
-                    # Pop the fixture's own context, then push two others
                     _domain_ctx_stack.pop()
                     first = Domain(name="first").domain_context()
                     first.push()
                     Domain(name="second").domain_context().push()
 
-            # Only the top context was popped; ``first`` is still there
+            # The fixture pops only the top context, so ``first`` stays.
             assert _domain_ctx_stack.top is first
         finally:
             _restore_ctx_stack(top_before)
@@ -313,10 +287,7 @@ class TestDomainContextIsolation:
 
 
 class TestSetupDelegatesToPublicAPI:
-    """Verify DomainFixture delegates to Domain's public lifecycle methods."""
-
     def test_setup_calls_setup_database(self, domain):
-        """setup() delegates to domain.setup_database()."""
         bed = DomainFixture(domain)
 
         with mock.patch.object(domain, "init"):
@@ -331,7 +302,6 @@ class TestSetupDelegatesToPublicAPI:
                 mock_setup.assert_called_once()
 
     def test_teardown_calls_drop_database(self, domain):
-        """teardown() delegates to domain.drop_database()."""
         bed = DomainFixture(domain)
 
         with mock.patch.object(domain, "drop_database") as mock_drop:
@@ -355,8 +325,6 @@ def _setup_and_record(domain: Domain) -> list[warnings.WarningMessage]:
 
 
 class TestSetupBrokerReachability:
-    """setup() warns once for each configured broker that does not answer."""
-
     def test_unreachable_redis_broker_warns(self, domain):
         pytest.importorskip("redis")
         domain.config["brokers"]["external"] = {
@@ -453,8 +421,6 @@ class TestSetupBrokerReachability:
 
 
 class TestDescribeBroker:
-    """_describe_broker() names a broker without exposing its password."""
-
     def test_names_broker_and_redacted_uri(self, domain):
         pytest.importorskip("redis")
         domain.config["brokers"]["external"] = {
@@ -496,8 +462,6 @@ class TestDescribeBroker:
 
 
 class TestDisplayUri:
-    """_display_uri() shows a broker URI with its password replaced."""
-
     @pytest.mark.parametrize(
         "uri, expected",
         [

@@ -1,5 +1,3 @@
-"""Diagnostics: TestInfraImportInDomain."""
-
 import importlib.util
 
 import pytest
@@ -22,22 +20,19 @@ from tests.ir.support import (
 
 
 class TestInfraImportInDomain:
-    """INFRA_IMPORT_IN_DOMAIN (opt-in) flags domain elements whose source module
-    imports from ``protean.adapters``."""
-
     def test_default_off_emits_nothing(self):
-        """With the flag absent the method returns immediately: no file is
-        parsed, no diagnostic is emitted, even though the module does import
-        infra."""
+        """The module imports from ``protean.adapters``, and the rule still emits nothing.
+
+        With ``check_infra_imports`` absent, the rule returns before it parses any
+        file.
+        """
         domain = _build_infra_domain("InfraOff")
         ir = IRBuilder(domain).build()
 
         assert _infra_findings(ir) == []
 
     def test_clean_domain_with_flag_on_is_not_flagged(self):
-        """An element defined in this test module, which imports protean
-        modules but nothing from ``protean.adapters``, is not flagged with the
-        rule on."""
+        """This test module imports from ``protean`` and never from ``protean.adapters``."""
         domain = Domain(name="CleanInfra", root_path=".")
         domain.config["lint"] = {"check_infra_imports": True}
 
@@ -60,13 +55,10 @@ class TestInfraImportInDomain:
 
         elements = [d["element"] for d in _infra_findings(ir)]
         assert fqn(infra_import_domain.InfraOrder) not in elements
-        # The value object in the same module is untouched by the aggregate's
-        # per-element suppression.
+        # Money is in the same module and keeps its finding.
         assert fqn(infra_import_domain.Money) in elements
 
     def test_suppressions_allow_list_grandfathers_first_n(self):
-        """Two infra-importing elements with ``suppressions = {code: 1}`` leaves
-        exactly one survivor: the deterministically-ranked tail."""
         domain = _build_infra_domain(
             "InfraAllowList",
             {
@@ -84,14 +76,11 @@ class TestInfraImportInDomain:
                 fqn(infra_import_domain.Money),
             ]
         )
-        # First in (code, element, ...) order is grandfathered; the tail lives.
+        # The allow list exempts the first finding in (code, element, ...) order.
         assert survivors == all_elements[1:]
 
     def test_non_cluster_element_is_scanned(self):
-        """A repository is not an aggregate-cluster member, yet it lives in the
-        infra-importing module. The scan includes *every* registered domain
-        element, so the repository is flagged too, not just the aggregate and
-        value object inside the cluster."""
+        """A repository belongs to no aggregate cluster, and the rule scans every registered domain element."""
         domain = _build_infra_domain("InfraRepo", {"check_infra_imports": True})
         domain.register(
             infra_import_domain.InfraOrderRepository,
@@ -104,9 +93,7 @@ class TestInfraImportInDomain:
         assert fqn(infra_import_domain.InfraOrderRepository) in elements
 
     def test_from_import_alias_form_is_detected(self):
-        """``from protean import adapters`` (module ``protean``, alias
-        ``adapters``) must be caught. The rule inspects imported alias names,
-        not only ``ImportFrom.module``."""
+        """The rule reads the imported names as well as ``ImportFrom.module``, so it catches ``from protean import adapters``."""
         domain = Domain(name="InfraFromForm", root_path=".")
         domain.config["lint"] = {"check_infra_imports": True}
         domain.register(infra_from_import_domain.FromFormOrder)
@@ -117,9 +104,10 @@ class TestInfraImportInDomain:
         assert fqn(infra_from_import_domain.FromFormOrder) in elements
 
     def test_guarded_and_lazy_imports_are_not_flagged(self):
-        """An adapter import reachable only under ``TYPE_CHECKING`` or inside a
-        method body introduces no module-level runtime coupling, so it must not
-        be flagged. Those are the idiomatic ways to avoid coupling."""
+        """An adapter import under ``TYPE_CHECKING`` or inside a method body adds no runtime coupling at module level.
+
+        Both are the usual ways to avoid that coupling.
+        """
         domain = Domain(name="InfraGuarded", root_path=".")
         domain.config["lint"] = {"check_infra_imports": True}
         domain.register(infra_guarded_domain.GuardedOrder)
@@ -134,10 +122,10 @@ class TestInfraImportInDomain:
         ids=["parent-is-not-a-package", "empty-module-name"],
     )
     def test_element_with_no_source_file_is_skipped(self, module_name):
-        """When an element's ``__module__`` resolves to no source file, the rule
-        skips it without error and the diagnostics pass is not aborted. For
-        ``os.no_such_sub``, ``find_spec`` raises because ``os`` is a module, not
-        a package. An empty module name is skipped before any lookup."""
+        """``find_spec`` raises for ``os.no_such_sub``, because ``os`` has no ``__path__``.
+
+        The rule skips an empty module name before any lookup.
+        """
         domain = Domain(name="InfraNoSource", root_path=".")
         domain.config["lint"] = {"check_infra_imports": True}
         broken = type(
@@ -152,13 +140,12 @@ class TestInfraImportInDomain:
         assert _infra_findings(ir) == []
 
     def test_unparseable_source_fails_open(self, tmp_path, monkeypatch):
-        """When a resolved source file cannot be AST-parsed, the rule fails open:
-        the module is treated as not importing infra rather than crashing the
-        build. The module imports ``protean.adapters`` when it is loaded, and
-        its file is then overwritten with invalid source, so a parse of the
-        original source would flag it. The domain's root is the same
-        directory, so the walk over the domain's package meets the broken file
-        too and skips it."""
+        """The test loads a module that imports ``protean.adapters`` and then overwrites its file with invalid source.
+
+        A parse of the original source would flag the module. The rule scans the
+        domain's package from the same directory, so it parses the broken file
+        there too and skips it.
+        """
         module_name = "infra_unparseable_module"
         source = tmp_path / f"{module_name}.py"
         source.write_text(
@@ -171,8 +158,8 @@ class TestInfraImportInDomain:
             "    name = String(max_length=50)\n"
         )
         monkeypatch.syspath_prepend(str(tmp_path))
-        # Loaded from its file without entering sys.modules, so no other test
-        # sees it.
+        # The module loads from its file and stays out of sys.modules, so no
+        # other test sees it.
         spec = importlib.util.spec_from_file_location(module_name, source)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -187,10 +174,10 @@ class TestInfraImportInDomain:
         assert _infra_findings(ir) == []
 
     def test_duplicate_fqn_is_scanned_once(self):
-        """Two distinct classes sharing a fully-qualified name (same module and
-        name, different element buckets) are scanned once, not twice. The
-        ``seen`` guard dedupes by FQN, so the infra-importing FQN is flagged a
-        single time."""
+        """Two classes share a module and a name in different element buckets.
+
+        The ``seen`` guard dedupes by FQN, so the rule flags that FQN once.
+        """
         domain = Domain(name="InfraDup", root_path=".")
         domain.config["lint"] = {"check_infra_imports": True}
         module = infra_import_domain.__name__
@@ -213,8 +200,7 @@ class TestInfraImportInDomain:
         assert [d["element"] for d in _infra_findings(ir)].count(dup_fqn) == 1
 
     def test_the_rule_runs_through_domain_to_ir(self):
-        """``IRBuilder`` is not the only entry point: ``Domain.to_ir()`` is what
-        the CLI, the hooks and the observatory go through."""
+        """The CLI, the hooks and the observatory build the IR through ``Domain.to_ir()``."""
         domain = _build_infra_domain("InfraToIr", {"check_infra_imports": True})
 
         findings = _infra_findings(domain.to_ir())
@@ -227,12 +213,10 @@ class TestInfraImportInDomain:
         )
 
     def test_emitted_diagnostics_match_the_frozen_expectation(self):
-        """The full emitted payload for the infra fixtures (codes, elements,
-        order, levels, messages and rule text), pinned verbatim.
+        """The expectation pins the codes, elements, order, levels, messages and rule text verbatim.
 
-        The expectation was written from the current output. Any later
-        change to how source is located, parsed or cached shows up as a diff
-        here instead of passing silently.
+        If a later change alters how the rule locates, parses or caches source,
+        this test fails.
         """
         domain = _build_infra_domain("InfraFrozen", {"check_infra_imports": True})
         ir = IRBuilder(domain).build()

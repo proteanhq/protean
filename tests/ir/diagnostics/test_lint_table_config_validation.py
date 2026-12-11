@@ -1,5 +1,3 @@
-"""Diagnostics: TestLintTableConfigValidation."""
-
 import pytest
 
 from protean import Domain
@@ -20,16 +18,18 @@ BAD_COMMAND_VERBS = [
 
 
 class TestLintTableConfigValidation:
-    """``[lint]`` itself must be a table. Non-CLI entry points (``protean
-    generate``, materialize hooks, staleness detection) build the IR directly
-    without going through ``protean check``'s validation, so the builder must
-    reject a malformed ``[lint]`` before any ``[lint]``-scoped rule reads it."""
+    """Some entry points build the IR without the validation in ``protean check``.
+
+    These are ``protean generate``, the materialize hooks and the staleness check.
+    The builder therefore rejects a non-table ``[lint]`` before any rule reads it.
+    """
 
     @pytest.mark.parametrize("lint", [5, "not-a-table"], ids=["integer", "string"])
     def test_non_table_lint_raises_configuration_error(self, lint):
-        """The guard fires before *any* rule reads ``[lint]``. The
-        ``aggregate_size_limit`` rule reads it before the suppression stage, so
-        a guard placed only before suppressions would let it through."""
+        """``aggregate_size_limit`` reads ``[lint]`` before the suppression stage.
+
+        A guard placed only before the suppression stage would run after that read.
+        """
         domain = Domain(name="BadLintTable", root_path=".")
         domain.config["lint"] = lint
 
@@ -43,8 +43,6 @@ class TestLintTableConfigValidation:
 
 
 class TestLintOptionTypeValidation:
-    """A wrong type for a ``[lint]`` option raises ``ConfigurationError``."""
-
     @pytest.mark.parametrize(
         "lint, message",
         [
@@ -127,8 +125,8 @@ class TestLintOptionTypeValidation:
         assert len(ir["clusters"]) == 1
 
     def test_bad_level_builds(self):
-        # The IR builder does not read ``level``; only ``protean check`` and
-        # ``protean verify`` reject a bad one.
+        # The IR builder never reads ``level``. Only ``protean check`` and
+        # ``protean verify`` reject a bad ``level``.
         domain = Domain(name="BadLintLevel", root_path=".")
         domain.config["lint"] = {"level": 5}
 
@@ -202,9 +200,7 @@ class TestDomainCheckRaisesOnBadLintOption:
             domain.check(traverse=False)
 
     def test_other_ir_build_failure_is_reported_as_an_error(self):
-        """An aggregate whose ``__doc__`` is not a string makes the IR build
-        raise. ``check`` reports the failure as an error instead of raising
-        it."""
+        """An aggregate whose ``__doc__`` is not a string makes the IR build raise."""
         domain = Domain(name="CheckIRBuildFails", root_path=".")
 
         @domain.aggregate

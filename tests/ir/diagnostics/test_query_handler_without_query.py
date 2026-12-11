@@ -1,5 +1,3 @@
-"""Diagnostics: TestQueryHandlerWithoutQuery."""
-
 from protean import Domain, handle
 from protean.fields import Identifier
 from protean.fields.simple import String
@@ -11,9 +9,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestQueryHandlerWithoutQuery:
-    """QUERY_HANDLER_WITHOUT_QUERY: a projection wiring a query handler but
-    declaring no query has a read path nothing can invoke."""
-
     def test_query_handler_without_query_flagged(self):
         domain = Domain(name="QHNoQuery", root_path=".")
 
@@ -21,8 +16,8 @@ class TestQueryHandlerWithoutQuery:
         class OrderView:
             order_id = Identifier(identifier=True)
 
-        # A query handler needs only a projection (no ``@read`` method is
-        # required); with no ``Query`` declared, its read path is unreachable.
+        # A query handler needs only a projection and no ``@read`` method. With
+        # no ``Query`` declared, nothing can invoke its read path.
         @domain.query_handler(part_of=OrderView)
         class OrderViewQueryHandler:
             pass

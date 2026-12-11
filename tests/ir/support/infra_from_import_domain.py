@@ -1,9 +1,8 @@
-"""Fixture module using the ``from protean import adapters`` import form.
+"""Domain module that imports adapters as ``from protean import adapters``.
 
-For an ``ast.ImportFrom`` the rule must inspect the imported *alias* names
-(``protean`` + ``.adapters``), not only ``node.module`` (``protean``), or this
-evasion form slips past the ``protean.adapters`` match that catches the dotted
-``import protean.adapters`` and ``from protean.adapters.x import Y`` forms.
+The rule matches ``protean.adapters`` in ``import protean.adapters`` and in
+``from protean.adapters.x import Y``. In this form ``node.module`` is only
+``protean``, so the rule also reads the imported alias names.
 """
 
 from protean import adapters  # noqa: F401

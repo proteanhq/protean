@@ -1,5 +1,3 @@
-"""Diagnostics: TestESAggregateNoEvents."""
-
 from protean import Domain
 from protean.fields.simple import Float
 from protean.ir.builder import IRBuilder
@@ -10,9 +8,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestESAggregateNoEvents:
-    """ES_AGGREGATE_NO_EVENTS flags an ``event_sourced=True`` aggregate with no
-    events (it cannot reconstitute state)."""
-
     def test_es_aggregate_without_events_flagged(self):
         domain = Domain(name="ESNoEvents", root_path=".")
 
@@ -51,7 +46,6 @@ class TestESAggregateNoEvents:
         assert "ES_AGGREGATE_NO_EVENTS" not in codes
 
     def test_non_event_sourced_without_events_not_flagged(self):
-        """The ``is_event_sourced`` guard fails first for a plain aggregate."""
         domain = Domain(name="NonESNoEvents", root_path=".")
 
         @domain.aggregate
@@ -65,9 +59,10 @@ class TestESAggregateNoEvents:
         assert "ES_AGGREGATE_NO_EVENTS" not in codes
 
     def test_fact_events_do_not_count_as_domain_events(self):
-        """The framework-generated ``FactEvent`` (``auto_generated``) lands in
-        ``cluster["events"]`` but cannot reconstitute an ES aggregate by replay,
-        so an ES aggregate with only fact events is still flagged."""
+        """Replaying a fact event cannot rebuild an event-sourced aggregate.
+
+        The IR still lists the fact event in ``cluster["events"]``.
+        """
         domain = Domain(name="ESFactOnly", root_path=".")
 
         @domain.aggregate(event_sourced=True, fact_events=True)
@@ -82,8 +77,7 @@ class TestESAggregateNoEvents:
         assert diags[0]["element"] == fqn(Account)
 
     def test_abstract_es_aggregate_not_flagged(self):
-        """An abstract ``event_sourced=True`` aggregate with no events is skipped
-        — the missing-events shape only exists on a non-instantiable base."""
+        """The rule skips an abstract aggregate, because nothing instantiates it."""
         domain = Domain(name="ESAbstract", root_path=".")
 
         @domain.aggregate(event_sourced=True, abstract=True)
@@ -112,6 +106,7 @@ class TestESAggregateNoEvents:
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
 
-        # Suppressed on Account, yet the identical shape on Ledger still fires.
+        # Ledger has the same shape and is still flagged, so the suppression
+        # covers Account only.
         assert "ES_AGGREGATE_NO_EVENTS" not in _codes_for(ir, "Account")
         assert "ES_AGGREGATE_NO_EVENTS" in _codes_for(ir, "Ledger")

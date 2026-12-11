@@ -1,5 +1,3 @@
-"""A value object with a string `part_of` lands in its aggregate's IR cluster."""
-
 from protean.core.aggregate import BaseAggregate
 from protean.core.value_object import BaseValueObject
 from protean.fields import Dict, Float, String, ValueObject

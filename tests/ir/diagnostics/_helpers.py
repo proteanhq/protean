@@ -77,7 +77,6 @@ def build_diagnostics_test_domain() -> Domain:
 
 
 def _build_domain_with_rules(rules: list[str]) -> Domain:
-    """Helper: build a minimal domain with custom lint rules configured."""
     domain = Domain(name="CustomRuleTest", root_path=".")
     domain.config["lint"] = {"rules": rules}
 
@@ -90,7 +89,7 @@ def _build_domain_with_rules(rules: list[str]) -> Domain:
 
 
 def build_all_categories_domain() -> Domain:
-    """A domain that emits at least one diagnostic per built-in category."""
+    """Build a domain that emits at least one diagnostic in each built-in category."""
     domain = Domain(name="AllCategories", root_path=".")
 
     @domain.aggregate(deprecated={"since": "0.15", "removal": "1.0"})
@@ -111,13 +110,10 @@ def build_all_categories_domain() -> Domain:
 
 
 def _build_aggregate_design_domain() -> Domain:
-    """Emits all four aggregate-design fitness-function codes so the shared
-    schema-enrichment assertions cover their emit sites too.
+    """Build a domain that emits the four aggregate-design fitness-function codes.
 
-    ``CROSS_AGGREGATE_REFERENCE`` (Customer→Order), ``ES_AGGREGATE_NO_EVENTS``
-    (event-sourced Ledger with no events), ``VALUE_OBJECT_MUTABLE_FIELD``
-    (a VO with a ``List`` field), and ``AGGREGATE_NO_INVARIANTS`` (every
-    aggregate here lacks invariants).
+    No aggregate here has an invariant, which emits ``AGGREGATE_NO_INVARIANTS``.
+    The shared schema-enrichment assertions then cover all four emit sites.
     """
     domain = Domain(name="AggregateDesign", root_path=".")
 
@@ -144,9 +140,12 @@ def _build_aggregate_design_domain() -> Domain:
 
 
 def _build_completeness_domain() -> Domain:
-    """Emits UNUSED_COMMAND, PUBLISHED_NO_EXTERNAL_BROKER,
+    """Build a domain that emits seven built-in codes.
+
+    The codes are UNUSED_COMMAND, PUBLISHED_NO_EXTERNAL_BROKER,
     PROJECTION_WITHOUT_PROJECTOR, AGGREGATE_TOO_LARGE, HANDLER_TOO_BROAD,
-    DEPRECATED_FIELD (plus AGGREGATE_WITHOUT_COMMAND_HANDLER)."""
+    DEPRECATED_FIELD and AGGREGATE_WITHOUT_COMMAND_HANDLER.
+    """
     domain = Domain(name="EnrichCompleteness", root_path=".")
     domain.config["lint"] = {"aggregate_size_limit": 1, "handler_breadth_limit": 1}
 
@@ -197,8 +196,11 @@ def _build_completeness_domain() -> Domain:
 
 
 def _build_es_domain() -> Domain:
-    """Emits ES_EVENT_MISSING_APPLY and DEPRECATED_OPTION (the ``is_event_sourced``
-    alias emit site in ``_diagnose_deprecated_options``)."""
+    """Build a domain that emits ES_EVENT_MISSING_APPLY and DEPRECATED_OPTION.
+
+    DEPRECATED_OPTION comes from the ``is_event_sourced`` alias site in
+    ``_diagnose_deprecated_options``.
+    """
     import warnings
 
     domain = Domain(name="EnrichEs", root_path=".")
@@ -227,9 +229,11 @@ def _build_es_domain() -> Domain:
 
 
 def _build_flow_fitness_domain() -> Domain:
-    """Emits QUERY_HANDLER_WITHOUT_QUERY, PROJECTOR_HANDLES_ORPHANED_EVENT,
-    and PROCESS_MANAGER_UNCLOSED (the 3.5.4 rules exercised for schema
-    enrichment)."""
+    """Build a domain that emits the three flow-fitness codes for schema enrichment.
+
+    The codes are QUERY_HANDLER_WITHOUT_QUERY, PROJECTOR_HANDLES_ORPHANED_EVENT
+    and PROCESS_MANAGER_UNCLOSED.
+    """
     domain = Domain(name="EnrichFlowFitness", root_path=".")
 
     @domain.aggregate
@@ -266,9 +270,10 @@ def _build_flow_fitness_domain() -> Domain:
 
     domain.init(traverse=False)
 
-    # An orphaned projector handler key (a stale ``__type__`` no live domain can
-    # register) only exists in materialized IR — inject it so the enrichment
-    # sweep covers the PROJECTOR_HANDLES_ORPHANED_EVENT emit site.
+    # A projector handler key for a stale ``__type__`` is orphaned. No live
+    # domain can register one, so only materialized IR holds it. The key is
+    # injected here so the enrichment assertions cover the
+    # PROJECTOR_HANDLES_ORPHANED_EVENT emit site.
     method = next(iter(OrderViewProjector._handlers[OrderPlaced.__type__]))
     OrderViewProjector._handlers["EnrichFlowFitness.RemovedEvent.v1"] = {method}
 
@@ -276,13 +281,14 @@ def _build_flow_fitness_domain() -> Domain:
 
 
 def _all_builtin_diagnostics() -> list[dict]:
-    """Diagnostics covering every built-in code, merged from focused domains.
+    """Return diagnostics for every built-in code, merged from small domains.
 
-    A single domain cannot naturally emit all built-in codes without
-    interactions, so each code (or small compatible group) gets a minimal
-    domain. The merged list drives the schema-enrichment assertions across
-    *every* emit site — including the second ``DEPRECATED_OPTION`` site
-    (command ``published``), which is otherwise unasserted.
+    Rules interact when one domain holds the setups for every built-in code.
+    This helper builds one minimal domain per code or compatible group. The
+    schema-enrichment assertions run over the merged list, which covers every
+    emit site.
+    That includes the second ``DEPRECATED_OPTION`` site (command
+    ``published``), which no other test asserts on.
     """
     import warnings
 
@@ -299,8 +305,9 @@ def _all_builtin_diagnostics() -> list[dict]:
         )
     ).build()["diagnostics"]
 
-    # DEPRECATED_OPTION — command ``published`` emit site (distinct dict from
-    # the aggregate-alias site above; both are hand-copied and must be checked).
+    # A command's ``published`` option emits DEPRECATED_OPTION from its own dict.
+    # This dict and the dict for the aggregate's ``is_event_sourced`` alias are
+    # both copied by hand, so the enrichment assertions must cover both.
     cmd_domain = Domain(name="EnrichCmdOption", root_path=".")
 
     @cmd_domain.aggregate
@@ -317,14 +324,14 @@ def _all_builtin_diagnostics() -> list[dict]:
     cmd_domain.init(traverse=False)
     diagnostics += IRBuilder(cmd_domain).build()["diagnostics"]
 
-    # DEPRECATED_IMPORT — on-disk scan of a module using Method/Nested and a
-    # deprecated ``protean.utils`` plumbing access.
+    # DEPRECATED_IMPORT comes from an on-disk scan of a module that uses
+    # ``Method``, ``Nested`` and a deprecated ``protean.utils`` plumbing access.
     import_domain = Domain(name="EnrichDeprecatedImport", root_path=".")
     import_domain.register(deprecated_usage_domain.DeprecatedUsageOrder)
     import_domain.init(traverse=False)
     diagnostics += IRBuilder(import_domain).build()["diagnostics"]
 
-    # CIRCULAR_CLUSTER_DEPENDENCY — a 2-cluster identity-reference cycle.
+    # Two aggregates that reference each other emit CIRCULAR_CLUSTER_DEPENDENCY.
     cycle_domain = Domain(name="EnrichCycle", root_path=".")
 
     @cycle_domain.aggregate
@@ -340,7 +347,7 @@ def _all_builtin_diagnostics() -> list[dict]:
     cycle_domain.init(traverse=False)
     diagnostics += IRBuilder(cycle_domain).build()["diagnostics"]
 
-    # INFRA_IMPORT_IN_DOMAIN — opt-in; the fixture module imports protean.adapters.
+    # The fixture module imports ``protean.adapters``, for INFRA_IMPORT_IN_DOMAIN.
     infra_domain = Domain(name="EnrichInfra", root_path=".")
     infra_domain.config["lint"] = {"check_infra_imports": True}
     infra_domain.register(infra_import_domain.Money)
@@ -348,18 +355,17 @@ def _all_builtin_diagnostics() -> list[dict]:
     infra_domain.init(traverse=False)
     diagnostics += IRBuilder(infra_domain).build()["diagnostics"]
 
-    # ADAPTER_CALL_IN_DOMAIN — opt-in; the fixture method calls protean.adapters.
+    # The fixture method calls ``protean.adapters``, for ADAPTER_CALL_IN_DOMAIN.
     adapter_domain = Domain(name="EnrichAdapterCall", root_path=".")
     adapter_domain.config["lint"] = {"check_adapter_calls": True}
     adapter_domain.register(adapter_call_domain.AdapterCallOrder)
     adapter_domain.init(traverse=False)
     diagnostics += IRBuilder(adapter_domain).build()["diagnostics"]
 
-    # 3.5.4 flow-fitness rules reachable from a live domain.
     diagnostics += IRBuilder(_build_flow_fitness_domain()).build()["diagnostics"]
 
-    # SUBSCRIBER_NO_STREAMS — the subscriber factory hard-requires a stream, so
-    # null it post-init to reach the materialized-IR state the rule guards.
+    # The subscriber factory requires a stream, so this helper clears the stream
+    # after ``init``. SUBSCRIBER_NO_STREAMS guards that materialized-IR state.
     sub_domain = Domain(name="EnrichSubscriber", root_path=".")
 
     @sub_domain.subscriber(broker="default", stream="payments")
@@ -371,9 +377,10 @@ def _all_builtin_diagnostics() -> list[dict]:
     PaymentSubscriber.meta_.stream = None
     diagnostics += IRBuilder(sub_domain).build()["diagnostics"]
 
-    # COMMAND_HANDLER_CROSS_CLUSTER — handler_setup forbids a handler targeting
-    # another cluster's command, so inject the foreign command type into the
-    # handler map (the state stored/hand-edited IR can carry).
+    # ``handler_setup`` refuses a handler for another cluster's command, so this
+    # helper injects the foreign command type into the handler map. Stored or
+    # hand-edited IR can carry that state, which COMMAND_HANDLER_CROSS_CLUSTER
+    # guards.
     xc_domain = Domain(name="EnrichCrossCluster", root_path=".")
 
     @xc_domain.aggregate
@@ -403,7 +410,7 @@ def _all_builtin_diagnostics() -> list[dict]:
     OrderCommandHandler._handlers[DispatchShipment.__type__] = {method}
     diagnostics += IRBuilder(xc_domain).build()["diagnostics"]
 
-    # Naming conventions — one domain emits all three info-level naming codes.
+    # One domain emits all three info-level naming codes.
     naming_domain = Domain(name="EnrichNaming", root_path=".")
 
     @naming_domain.event(part_of="OrderProcessing")
@@ -425,17 +432,16 @@ def _all_builtin_diagnostics() -> list[dict]:
 
 
 def _codes_for(ir: dict, element_substr: str) -> list[str]:
-    """Codes of diagnostics whose element FQN contains ``element_substr``."""
     return [
         d["code"] for d in ir["diagnostics"] if element_substr in d.get("element", "")
     ]
 
 
 def _build_five_finding_domain(suppressions: dict | None = None) -> Domain:
-    """Domain with five AGGREGATE_WITHOUT_COMMAND_HANDLER findings.
+    """Build a domain with five AGGREGATE_WITHOUT_COMMAND_HANDLER findings, one per aggregate.
 
-    One per aggregate (OrderA..OrderE), so the total order over survivors is
-    by aggregate FQN — deterministic and independent of rule execution order.
+    The findings that survive suppression then sort by aggregate FQN. The order
+    is deterministic and does not depend on the order the rules run in.
     """
     domain = Domain(name="AllowList", root_path=".")
 
@@ -481,10 +487,6 @@ def _adapter_findings(ir: dict) -> list[dict]:
 def _build_adapter_call_domain(
     name: str, lint: dict | None = None, elements: tuple[type, ...] | None = None
 ) -> Domain:
-    """Register adapter-call fixture element(s) onto a fresh domain.
-
-    ``elements`` defaults to the single positive-case aggregate; pass a tuple to
-    register several fixture classes at once. ``lint`` populates ``[lint]``."""
     domain = Domain(name=name, root_path=".")
     if lint is not None:
         domain.config["lint"] = lint
@@ -495,7 +497,6 @@ def _build_adapter_call_domain(
 
 
 def _build_handler_io_domain(name: str, *handlers: type) -> Domain:
-    """Register the handler-I/O fixture aggregate, event, and given handlers."""
     domain = Domain(name=name, root_path=".")
     domain.register(handler_io_domain.IoOrder)
     domain.register(handler_io_domain.IoPlaced, part_of=handler_io_domain.IoOrder)
@@ -511,8 +512,6 @@ def _build_handler_io_domain(name: str, *handlers: type) -> Domain:
 
 
 def _build_infra_domain(name: str, lint: dict | None = None, **register_kwargs):
-    """Register the infra-importing fixture aggregate (and its embedded value
-    object) onto a fresh domain. ``register_kwargs`` flow to the aggregate."""
     domain = Domain(name=name, root_path=".")
     if lint is not None:
         domain.config["lint"] = lint
@@ -523,7 +522,6 @@ def _build_infra_domain(name: str, lint: dict | None = None, **register_kwargs):
 
 
 def _findings(ir: dict, code: str) -> list[dict]:
-    """Diagnostics carrying the given code."""
     return [d for d in ir["diagnostics"] if d["code"] == code]
 
 

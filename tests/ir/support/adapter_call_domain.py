@@ -1,17 +1,14 @@
-"""Fixture module whose method bodies call ``protean.adapters.*``.
+"""Domain module whose methods call ``protean.adapters`` code.
 
-Exercises the ADAPTER_CALL_IN_DOMAIN on-path: the rule reads each registered
-element's method bodies through the behavioral view and flags a call whose
-callee statically resolves under ``protean.adapters``. Nothing here executes —
-the rule only parses the source — so the adapter call sites never need the
-adapter to be constructable, and the string paths need not exist at runtime.
+ADAPTER_CALL_IN_DOMAIN reads each registered element's method bodies through
+the behavioral view. It flags a call whose callee resolves under
+``protean.adapters``. The rule parses this source and runs none of it, so the
+adapters are never built and the attribute paths need not exist at run time.
 
-The unique catch this rule adds over INFRA_IMPORT_IN_DOMAIN is the call reached
-through ``import protean`` attribute access: the import rule's module-level
-name-prefix check sees only ``protean`` and does not flag it, yet the call site
-``protean.adapters...(...)`` is real runtime coupling. So this module imports
-only ``protean`` at the top — no top-level ``from protean.adapters`` — to keep
-the positive cases the *unique* catch of the call-site rule.
+The rule catches a call that INFRA_IMPORT_IN_DOMAIN misses: an adapter reached
+through ``import protean`` attribute access. The import rule checks module-level
+import names and sees only ``protean``. This module imports only ``protean`` at
+the top, so each positive case here is one that only the call rule catches.
 """
 
 import protean
@@ -21,9 +18,7 @@ from protean.fields import String
 
 
 class AdapterCallOrder(BaseAggregate):
-    """Positive: a method reaches an adapter through ``import protean``
-    attribute access — the coupling INFRA_IMPORT_IN_DOMAIN's module-level
-    name-prefix check misses."""
+    """Positive case: a method reaches an adapter through ``import protean`` attribute access."""
 
     name = String(max_length=50)
 
@@ -32,9 +27,7 @@ class AdapterCallOrder(BaseAggregate):
 
 
 class AdapterCallMoney(BaseValueObject):
-    """Positive, non-aggregate: a value object whose own method calls an
-    adapter. Proves the rule is element-type-agnostic — it fires on any
-    registered element bucket, not only aggregates."""
+    """Positive case on a value object: the rule fires on every registered element type."""
 
     amount = String(max_length=10)
 
@@ -43,10 +36,12 @@ class AdapterCallMoney(BaseValueObject):
 
 
 class SiblingPrefixOrder(BaseAggregate):
-    """Negative — sibling prefix: the callee resolves to ``protean.adaptersfoo``,
-    which shares the ``protean.adapters`` string prefix but is a *different*
-    package. The dot-boundary guard (``startswith("protean.adapters.")``, not a
-    bare string-prefix test) must not flag it."""
+    """Negative case: the callee resolves to ``protean.adaptersfoo``, another package.
+
+    That package shares the ``protean.adapters`` string prefix. The rule matches
+    ``startswith("protean.adapters.")`` with the dot, so it must not flag this
+    call.
+    """
 
     name = String(max_length=50)
 
@@ -55,8 +50,7 @@ class SiblingPrefixOrder(BaseAggregate):
 
 
 class MultiCallOrder(BaseAggregate):
-    """Positive, multi-site: two adapter call-sites in one method → two
-    diagnostics, emitted in source order."""
+    """Positive case with two adapter calls in one method, which give two findings in source order."""
 
     name = String(max_length=50)
 
@@ -67,9 +61,11 @@ class MultiCallOrder(BaseAggregate):
 
 
 class LocalImportOrder(BaseAggregate):
-    """Positive: the adapter is bound by a function-local import. The method's
-    own imports resolve for uses after them, so the aliased call resolves to
-    the adapter and is flagged."""
+    """Positive case: a function-local import binds the adapter.
+
+    A method's own imports resolve for the uses after them, so the aliased call
+    resolves to the adapter.
+    """
 
     name = String(max_length=50)
 
@@ -80,9 +76,10 @@ class LocalImportOrder(BaseAggregate):
 
 
 class InjectedReceiverOrder(BaseAggregate):
-    """Negative — unresolved callee: the adapter arrives through a fetched
-    local-variable receiver, so its root does not resolve and the call is
-    skipped rather than guessed at."""
+    """Negative case: the adapter comes from a local variable, so the callee does not resolve.
+
+    The rule skips a call it cannot resolve.
+    """
 
     name = String(max_length=50)
 
@@ -92,23 +89,23 @@ class InjectedReceiverOrder(BaseAggregate):
 
 
 class CleanOrder(BaseAggregate):
-    """Clean: a self-rooted repository/DAO call resolves to no FQN, and a
-    resolved framework call names a non-adapter symbol — neither touches
-    ``protean.adapters``, so the rule must not over-flag either."""
+    """Clean case: no call reaches ``protean.adapters``, so the rule must flag nothing."""
 
     name = String(max_length=50)
 
     def total(self):
-        # ``protean.utils.fqn`` resolves (via ``import protean``) but is not an
-        # adapter, so the resolved-but-not-adapter path is skipped, not flagged.
+        # ``protean.utils.fqn`` resolves through ``import protean`` and is no
+        # adapter, so the rule skips it.
         protean.utils.fqn(type(self))
+        # A call on ``self._dao`` resolves to no FQN.
         return self._dao.filter(name="x")
 
 
 class UnregisteredHelper:
-    """A plain class with an identical adapter call, deliberately left
-    unregistered, to prove the rule is domain-scoped: it is never visited, so
-    it is never flagged."""
+    """Plain class with the same adapter call, left unregistered.
+
+    The rule visits only registered elements, so it never flags this class.
+    """
 
     def provision(self):
         return protean.adapters.broker.inline.InlineBroker("default", None, {})

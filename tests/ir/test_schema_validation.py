@@ -1,5 +1,3 @@
-"""Tests that validate generated IR output against the JSON Schema."""
-
 import json
 from datetime import date, datetime
 from decimal import Decimal as PyDecimal
@@ -40,13 +38,8 @@ from .elements import (
 
 @pytest.fixture(scope="module")
 def schema():
-    """Load the IR JSON Schema once per module."""
     return load_schema()
 
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 _DOMAIN_BUILDERS = [
     pytest.param(build_field_test_domain, id="field_test"),
@@ -66,20 +59,12 @@ _DOMAIN_BUILDERS = [
 
 
 def _example_files():
-    """Yield parametrized paths for each example JSON file."""
     for path in sorted(EXAMPLES_DIR.glob("*.json")):
         yield pytest.param(path, id=path.stem)
 
 
-# ---------------------------------------------------------------------------
-# Test domain IR validates against schema
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestGeneratedIRValidation:
-    """Validate IR generated from each test domain against the JSON Schema."""
-
     @pytest.mark.parametrize("builder", _DOMAIN_BUILDERS)
     def test_generated_ir_validates(self, schema, builder):
         domain = builder()
@@ -95,15 +80,8 @@ class TestGeneratedIRValidation:
             )
 
 
-# ---------------------------------------------------------------------------
-# Example file IR validates against schema
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestExampleFileValidation:
-    """Validate shipped example IR files against the JSON Schema."""
-
     @pytest.mark.parametrize("example_path", list(_example_files()))
     def test_example_validates_against_schema(self, schema, example_path: Path):
         data = json.loads(example_path.read_text(encoding="utf-8"))
@@ -124,8 +102,6 @@ class _Level(Enum):
 
 @pytest.mark.no_test_domain
 class TestNumericChoicesValidation:
-    """Validate IR whose fields carry numeric choices against the JSON Schema."""
-
     def test_numeric_choices_validate(self, schema):
         domain = Domain(name="NumericChoices", root_path=".")
 

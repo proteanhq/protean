@@ -1,11 +1,7 @@
-"""IR and schemas for a ``ValueObject`` field on a command or event.
+"""A command or event resolves a ``ValueObject`` field into a plain field typed by the value object class.
 
-A command or event turns its ``ValueObject`` fields into plain resolved fields
-typed by the value object class. The IR records each one as a ``value_object``
-field with the value object's FQN as ``target``, the kind and target an
-aggregate's ``ValueObject`` field gets, and a value object that only messages
-hold joins the message's aggregate cluster. A value object's own single-value
-field gets the same entry.
+The IR records that field with the kind ``value_object`` and the value object's
+FQN as ``target``, as it does for an aggregate's ``ValueObject`` field.
 """
 
 import copy

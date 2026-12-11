@@ -1,18 +1,3 @@
-"""The diagnostic-code registry: completeness, the breaking-change snapshot,
-and the resolve/build helpers.
-
-``protean.ir.diagnostics`` is the single source of truth for every diagnostic
-code and its metadata. These tests hold three promises:
-
-- every code has full, well-formed metadata, and the registry's code set is
-  exactly the set of codes the producers actually reference (no orphan entry, no
-  producer code missing from the registry);
-- the code set is frozen against accidental rename/removal — a change is a
-  reviewed breaking change, not a silent one;
-- :func:`build_diagnostic` resolves metadata by code and reproduces the wire
-  shape, and the thin ``_warnings`` channel can resolve rationale/fix by lookup.
-"""
-
 import ast
 import hashlib
 import sys
@@ -35,8 +20,8 @@ from protean.ir.diagnostics import (
     resolve,
 )
 
-# Categories a code may carry. Adding one is a deliberate change: extend this set
-# in the same commit so a typo'd category ("bounded_contex") fails here.
+# Add a new category to this set in the same commit. The metadata test then
+# fails on a misspelt category such as "bounded_contex".
 ALLOWED_CATEGORIES = frozenset(
     {
         "aggregate_design",
@@ -56,16 +41,15 @@ ALLOWED_CATEGORIES = frozenset(
 # The schema's diagnostic ``level`` enum (schema.json).
 ALLOWED_LEVELS = frozenset({"error", "warning", "info"})
 
-# How a code reaches a user: a static ``protean check`` rule, a code carried on
-# an exception raised at init/runtime, or a code the staleness check surfaces.
+# A code reaches a user as a static ``protean check`` rule (``lint``), on an
+# exception raised at init or run time (``raise``), or from the staleness check
+# (``staleness``).
 ALLOWED_KINDS = frozenset({"lint", "raise", "staleness"})
 
-# The producers that reference diagnostic codes, relative to the source root.
-# ``domain/__init__.py``, ``domain/config.py``, ``core/entity.py``,
-# ``core/repository.py`` and ``core/value_object.py`` reference the
-# init/runtime ``kind="raise"`` codes;
-# ``ir/staleness.py`` references the ``kind="staleness"`` code; the rest
-# reference the ``kind="lint"`` rules.
+# The producer files, relative to the source root. ``ir/staleness.py``
+# references the ``kind="staleness"`` code. ``domain/__init__.py``,
+# ``domain/config.py`` and the ``core/`` files reference the ``kind="raise"``
+# codes. The other producer files reference the ``kind="lint"`` rules.
 PRODUCER_FILES = (
     "ir/builder.py",
     "domain/validation.py",
@@ -84,7 +68,7 @@ def _src_root() -> Path:
 
 
 def _referenced_codes() -> set[str]:
-    """Every ``DiagnosticCode.<NAME>`` referenced across the producer files."""
+    """Return every ``DiagnosticCode.<NAME>`` that the producer files reference."""
     referenced: set[str] = set()
     root = _src_root()
     for rel in PRODUCER_FILES:
@@ -115,7 +99,6 @@ class TestRegistryCompleteness:
             assert meta.fix.strip(), f"{code} has an empty fix"
 
     def test_registry_matches_codes_the_producers_reference(self):
-        # No orphan registry entry, no producer code missing from the registry.
         referenced = _referenced_codes()
         registry_names = {code.name for code in REGISTRY}
         assert referenced == registry_names, {
@@ -125,11 +108,10 @@ class TestRegistryCompleteness:
 
 
 class TestGoldenSnapshot:
-    # The frozen public code set. A code is a stable public identifier: renaming
-    # or removing one breaks callers who match on it (CI gates, SARIF consumers,
-    # suppression lists). Updating this snapshot is a DELIBERATE, REVIEWED
-    # breaking change — do it in the same PR as the rename/removal, not to make a
-    # red test green.
+    # A code is a stable public identifier. Renaming or removing one breaks
+    # callers who match on it, such as CI gates, SARIF consumers and suppression
+    # lists. Update this snapshot only as a reviewed breaking change, in the same
+    # PR as the rename or removal, and never to make a failing test pass.
     EXPECTED_CODES = frozenset(
         {
             "ADAPTER_CALL_IN_DOMAIN",
@@ -188,11 +170,11 @@ class TestGoldenSnapshot:
         }
     )
 
-    # The codes carried on init/runtime exceptions (``kind="raise"``) rather than
-    # emitted by ``protean check`` (``kind="lint"``). The metadata digest below
-    # does not cover ``kind``, so this freezes the lint/raise split on its own: a
-    # code flipped between the two surfaces fails here, deliberately, because it
-    # changes whether the code is documented in the check catalog.
+    # The codes carried on init or run-time exceptions (``kind="raise"``). The
+    # metadata digest below leaves out ``kind``, so this set freezes the
+    # lint/raise split on its own. This test fails when a code moves between the
+    # two kinds. The move changes whether the check catalog documents the
+    # code.
     EXPECTED_RAISE_CODES = frozenset(
         {
             "CONFIG_AMBIGUOUS_ELEMENT_NAME",
@@ -230,9 +212,9 @@ class TestGoldenSnapshot:
             "no longer raise": sorted(self.EXPECTED_RAISE_CODES - actual),
         }
 
-    # The codes produced by staleness_diagnostic (``kind="staleness"``), neither
-    # a ``protean check`` lint rule nor an exception-carried code. Frozen on its
-    # own so a code added to (or flipped into) this surface is a reviewed change.
+    # The codes that staleness_diagnostic produces (``kind="staleness"``). This
+    # set freezes them on their own, so a code added to or moved into this kind
+    # is a reviewed change.
     EXPECTED_STALENESS_CODES = frozenset({"IR_STALE"})
 
     def test_staleness_kind_split_is_frozen(self):
@@ -242,10 +224,10 @@ class TestGoldenSnapshot:
             "no longer staleness": sorted(self.EXPECTED_STALENESS_CODES - actual),
         }
 
-    # The code to command map: which codes carry a resolving operation and the
-    # exact command each dispatches to. Populated only where a real command
-    # clears the failure, with no invented commands. Freezing it here means
-    # adding a pairing (or changing a command/args) is a reviewed change.
+    # This map pairs each code that has a resolving operation with its exact
+    # command. A code appears here only where a real command clears the
+    # failure. Freezing the map makes a new pairing, or a changed command or
+    # argument, a reviewed change.
     EXPECTED_RESOLUTIONS = {
         "IR_STALE": ("protean-check-staleness", ("--fix",)),
     }
@@ -265,23 +247,20 @@ class TestGoldenSnapshot:
 
 
 def _meta_digest(meta: CodeMeta) -> str:
-    """A stable short hash over a code's full metadata text."""
     canon = f"{meta.category}␟{meta.level}␟{meta.meaning}␟{meta.rationale}␟{meta.fix}"
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()[:16]
 
 
 class TestMetadataSnapshot:
-    # The frozen text of every code's metadata (category, level, meaning,
-    # rationale, fix), captured as a per-code digest. The code-set snapshot above
-    # freezes the identifiers; this freezes the words behind them. The rationale
-    # and fix are the public, human-facing surface a code resolves to (they ride
-    # the IR/SARIF/check wire), so a silent wording drift should fail the build,
-    # not slip through because the string stayed non-empty.
+    # The code-set snapshot freezes the identifiers. These per-code digests
+    # freeze the metadata text of each code. Users read the rationale and fix on
+    # the IR, SARIF and check output, so a change of wording fails the build even
+    # when the string stays non-empty.
     #
-    # A red test here means a code's metadata text changed. If that change is
-    # intentional, regenerate the digest for the affected code(s) in the SAME
-    # commit as the edit — that is the reviewed acknowledgement that the public
-    # text moved. Do not blanket-refresh to make the test green.
+    # When this test fails for an intended change, regenerate the digest of each
+    # affected code in the same commit as the edit. The reviewer then sees the
+    # digest change beside the text change. Never refresh every digest to make the
+    # test pass.
     EXPECTED_DIGESTS = {
         "ADAPTER_CALL_IN_DOMAIN": "b709063b030e4922",
         "AGGREGATE_NOT_NOUN": "9b8de4a5ad83aec8",
@@ -348,13 +327,13 @@ class TestMetadataSnapshot:
         assert not drifted, {"code: (expected, actual)": drifted}
 
     def test_snapshot_has_an_entry_per_code(self):
-        # Guards against a new code that never got a frozen digest, or a stale
-        # digest left behind after a code was removed.
+        # This catches a new code with no frozen digest, and a digest left behind
+        # for a removed code.
         assert set(self.EXPECTED_DIGESTS) == {code.value for code in DiagnosticCode}
 
     def test_digest_detects_a_text_change(self):
-        # Proves the digest actually reacts to a wording edit — a snapshot that
-        # hashed to a constant would pass test_metadata_text_is_frozen vacuously.
+        # A digest that hashed to a constant would let test_metadata_text_is_frozen
+        # pass on any text.
         code = DiagnosticCode.AGGREGATE_TOO_LARGE
         meta = REGISTRY[code]
         tweaked = CodeMeta(
@@ -383,9 +362,9 @@ class TestResolve:
 
     def test_warnings_channel_code_resolves_rationale_and_fix(self):
         # LOW_POOL_SIZE is emitted only on the thin ``_warnings`` channel, which
-        # carries code + context and no rule block. Its rationale/fix must still
-        # be resolvable by lookup so the "every diagnostic names its fix"
-        # contract holds for it.
+        # carries the code and context and no rule block. A lookup must still
+        # find its rationale and fix, so that the "every diagnostic names its
+        # fix" contract holds for it.
         meta = resolve(DiagnosticCode.LOW_POOL_SIZE)
         assert meta.rationale.strip()
         assert meta.fix.strip()
@@ -398,7 +377,8 @@ class TestBuildDiagnostic:
         d = build_diagnostic(code, element="app.Order", message="too big")
 
         assert d["code"] == "AGGREGATE_TOO_LARGE"
-        # A plain str, not an enum member, on the wire.
+        # DiagnosticCode is a str subclass, so only an exact type check detects an
+        # enum member on the wire.
         assert type(d["code"]) is str
         assert d["category"] == meta.category
         assert d["level"] == meta.level
@@ -428,7 +408,7 @@ class TestBuildDiagnostic:
         )
         assert d["level"] == "warning"
         assert d["rule"] == {"rationale": "site rationale", "fix": "site fix"}
-        # suggestion still defaults to the resolved (overridden) fix.
+        # ``suggestion`` defaults to the overridden fix.
         assert d["suggestion"] == "site fix"
 
     def test_suggestion_override_is_independent_of_fix(self):
@@ -439,19 +419,15 @@ class TestBuildDiagnostic:
             suggestion="name = String(max_length=255)",
         )
         assert d["suggestion"] == "name = String(max_length=255)"
-        # fix stays the registry canonical, distinct from suggestion.
         assert d["rule"]["fix"] == REGISTRY[DiagnosticCode.UNBOUNDED_INDEXED_STRING].fix
 
     def test_return_shape_matches_typed_diagnostic_keys(self):
         d = build_diagnostic(
             DiagnosticCode.UNHANDLED_EVENT, element="app.Thing", message="m"
         )
-        # Every required key is present, and no key outside the typed shape is.
-        # Asserting equality against the required keys alone held only while no
-        # DX-pack skill declared it taught this code: the day one does,
-        # build_diagnostic attaches the optional ``teaching_skills`` and the
-        # shape is still right. Which codes carry optional data is the pack's
-        # business; the wire shape is this test's.
+        # ``build_diagnostic`` attaches the optional ``teaching_skills`` once a
+        # DX-pack skill declares this code. An equality check against the
+        # required keys would then fail.
         assert set(Diagnostic.__required_keys__) <= set(d)
         assert set(d) <= set(Diagnostic.__required_keys__) | set(
             Diagnostic.__optional_keys__
@@ -462,8 +438,6 @@ class TestBuildDiagnostic:
         assert "teaching_skills" in Diagnostic.__optional_keys__
 
     def test_resolving_operation_attached_from_registry(self):
-        # A code that maps to a resolving command carries the operation as a
-        # structured {command, args, display} block, resolved from the registry.
         d = build_diagnostic(DiagnosticCode.IR_STALE, element="app.domain", message="m")
         assert d["resolving_operation"] == {
             "command": "protean-check-staleness",
@@ -472,8 +446,6 @@ class TestBuildDiagnostic:
         }
 
     def test_resolving_operation_omitted_when_code_has_no_command(self):
-        # Negative: a code with no resolving command carries no field, and no
-        # command is invented.
         d = build_diagnostic(
             DiagnosticCode.UNHANDLED_EVENT, element="app.Thing", message="m"
         )
@@ -535,14 +507,13 @@ class TestResolvingOperation:
 
 
 class TestResolutionCommandsAreReal:
-    """The command a diagnostic names must be a command that actually exists.
+    """The command a diagnostic names must be a declared console script.
 
-    A resolving operation's whole promise is "an agent can run this directly."
-    The command is a bare string in the registry; the console script that makes
-    it runnable is declared separately in ``pyproject.toml``. Tie the two
-    together so a rename or typo on either side fails here, instead of handing an
-    agent a "command not found". This is the same guard shape the docs-code
-    catalogs use (`tests/test_diagnostic_codes_are_documented.py`).
+    An agent runs a resolving operation's command directly. The registry holds
+    the command as a bare string. ``pyproject.toml`` declares the console script
+    that runs it. A rename or typo on either side fails here,
+    so an agent never gets a "command not found". The docs-code catalogs use the
+    same guard in `tests/test_diagnostic_codes_are_documented.py`.
     """
 
     def _declared_scripts(self) -> set[str]:
@@ -551,7 +522,8 @@ class TestResolutionCommandsAreReal:
         return set(data["project"]["scripts"])
 
     def test_there_are_resolution_commands_to_check(self):
-        # Guards against a vacuous pass if the resolution map ever empties out.
+        # With an empty resolution map, the next test would pass without
+        # asserting on any command.
         commands = {
             m.resolution.command for m in REGISTRY.values() if m.resolution is not None
         }

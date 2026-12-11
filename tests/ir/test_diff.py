@@ -8,7 +8,6 @@ from protean.ir.diff import diff_ir
 
 
 def _minimal_ir(**overrides: object) -> dict:
-    """Build a minimal valid IR dict for diff testing."""
     ir: dict = {
         "$schema": "https://protean.dev/ir/v0.1.0/schema.json",
         "checksum": "sha256:abc123",
@@ -46,7 +45,6 @@ def _make_cluster(
     options: dict | None = None,
     **extra_sections: dict,
 ) -> dict:
-    """Build a minimal cluster dict."""
     cluster: dict = {
         "aggregate": {
             "element_type": "AGGREGATE",
@@ -108,11 +106,6 @@ def _make_command(name: str, fqn: str, fields: dict | None = None) -> dict:
     }
 
 
-# ------------------------------------------------------------------
-# Identical IRs
-# ------------------------------------------------------------------
-
-
 class TestDiffIdentical:
     def test_no_changes(self):
         ir = _minimal_ir()
@@ -131,11 +124,6 @@ class TestDiffIdentical:
         ir = _minimal_ir()
         result = diff_ir(ir, copy.deepcopy(ir))
         assert result["summary"]["has_breaking_changes"] is False
-
-
-# ------------------------------------------------------------------
-# Cluster changes
-# ------------------------------------------------------------------
 
 
 class TestDiffClusters:
@@ -159,11 +147,6 @@ class TestDiffClusters:
         right = _minimal_ir(clusters={"app.Order": copy.deepcopy(cluster)})
         result = diff_ir(left, right)
         assert result["summary"]["has_changes"] is False
-
-
-# ------------------------------------------------------------------
-# Field-level changes
-# ------------------------------------------------------------------
 
 
 class TestDiffFields:
@@ -217,11 +200,6 @@ class TestDiffFields:
             "fields"
         ]["changed"]["name"]
         assert field_change["max_length"] == {"left": 100, "right": 200}
-
-
-# ------------------------------------------------------------------
-# Sub-section changes (entities, events, commands within a cluster)
-# ------------------------------------------------------------------
 
 
 class TestDiffClusterSubsections:
@@ -284,11 +262,6 @@ class TestDiffClusterSubsections:
         }
 
 
-# ------------------------------------------------------------------
-# Options changes
-# ------------------------------------------------------------------
-
-
 class TestDiffOptions:
     def test_changed_option(self):
         left_opts = {
@@ -312,11 +285,6 @@ class TestDiffOptions:
         assert opts["changed"]["is_event_sourced"] == {"left": False, "right": True}
 
 
-# ------------------------------------------------------------------
-# Contract changes and breaking change detection
-# ------------------------------------------------------------------
-
-
 class TestDiffContracts:
     def _contract_event(
         self,
@@ -325,7 +293,6 @@ class TestDiffContracts:
         version: int = 1,
         fields: dict | None = None,
     ) -> dict:
-        """Helper to build a contract event entry with language-neutral keys."""
         return {
             "fields": fields or {},
             "fqn": fqn,
@@ -388,11 +355,6 @@ class TestDiffContracts:
         assert result["summary"]["has_breaking_changes"] is False
 
 
-# ------------------------------------------------------------------
-# Invariant changes
-# ------------------------------------------------------------------
-
-
 class TestDiffInvariants:
     def test_added_invariant(self):
         left_cluster = _make_cluster("Order")
@@ -418,11 +380,6 @@ class TestDiffInvariants:
         result = diff_ir(left, right)
         inv = result["clusters"]["changed"]["app.Order"]["aggregate"]["invariants"]
         assert "check_stock" in inv["pre"]["removed"]
-
-
-# ------------------------------------------------------------------
-# Handler wiring changes
-# ------------------------------------------------------------------
 
 
 class TestDiffHandlers:
@@ -510,11 +467,6 @@ class TestDiffHandlers:
         assert handler_changed["right"] == ["on_placed", "log_placed"]
 
 
-# ------------------------------------------------------------------
-# Apply handler changes (ES aggregates)
-# ------------------------------------------------------------------
-
-
 class TestDiffApplyHandlers:
     def test_added_apply_handler(self):
         left_cluster = _make_cluster("Account")
@@ -549,14 +501,8 @@ class TestDiffApplyHandlers:
         }
 
 
-# ------------------------------------------------------------------
-# Scalar attribute changes
-# ------------------------------------------------------------------
-
-
 class TestDiffScalarAttributes:
     def test_changed_element_name(self):
-        """Renaming an element (same FQN, different name) shows in attributes."""
         left_event = _make_event("OrderPlaced", "app.OrderPlaced")
         right_event = _make_event("OrderPlaced", "app.OrderPlaced")
         right_event["name"] = "OrderWasPlaced"
@@ -607,11 +553,6 @@ class TestDiffScalarAttributes:
         ]["attributes"]
         assert attrs["changed"]["__type__"]["left"] == "Test.OrderPlaced.v1"
         assert attrs["changed"]["__type__"]["right"] == "Test.OrderPlaced.v2"
-
-
-# ------------------------------------------------------------------
-# Projection sub-section changes
-# ------------------------------------------------------------------
 
 
 class TestDiffProjectionSubsections:
@@ -676,11 +617,6 @@ class TestDiffProjectionSubsections:
         assert "app.GetDashboard" in proj_change["queries"]["added"]
 
 
-# ------------------------------------------------------------------
-# Diagnostics
-# ------------------------------------------------------------------
-
-
 class TestDiffDiagnostics:
     def test_added_diagnostic(self):
         left = _minimal_ir()
@@ -727,11 +663,6 @@ class TestDiffDiagnostics:
         assert result.get("diagnostics", {}) == {}
 
 
-# ------------------------------------------------------------------
-# Domain config changes
-# ------------------------------------------------------------------
-
-
 class TestDiffDomain:
     def test_changed_domain_config(self):
         left = _minimal_ir()
@@ -747,11 +678,6 @@ class TestDiffDomain:
         right["domain"]["name"] = "NewName"
         result = diff_ir(left, right)
         assert "name" in result["domain"]["changed"]
-
-
-# ------------------------------------------------------------------
-# Projections
-# ------------------------------------------------------------------
 
 
 class TestDiffProjections:
@@ -804,11 +730,6 @@ class TestDiffProjections:
         }
 
 
-# ------------------------------------------------------------------
-# Flows
-# ------------------------------------------------------------------
-
-
 class TestDiffFlows:
     def test_added_subscriber(self):
         left = _minimal_ir()
@@ -851,11 +772,6 @@ class TestDiffFlows:
         assert "app.Fulfillment" in result["flows"]["process_managers"]["removed"]
 
 
-# ------------------------------------------------------------------
-# Summary
-# ------------------------------------------------------------------
-
-
 class TestDiffSummary:
     def test_checksums_in_summary(self):
         left = _minimal_ir(checksum="sha256:left111")
@@ -886,15 +802,8 @@ class TestDiffSummary:
         assert result["summary"]["has_changes"] is True
 
 
-# ------------------------------------------------------------------
-# Integration: diff with real domains
-# ------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestDiffWithRealDomains:
-    """Use actual domain builders to generate IRs and diff them."""
-
     def test_diff_same_domain_is_empty(self):
         from protean.ir.builder import IRBuilder
 
@@ -914,19 +823,11 @@ class TestDiffWithRealDomains:
         ir2 = IRBuilder(build_handler_test_domain()).build()
         result = diff_ir(ir1, ir2)
         assert result["summary"]["has_changes"] is True
-        # Both have different aggregates, so clusters differ
+        # The two domains define different aggregates.
         assert result["clusters"]
 
 
-# ------------------------------------------------------------------
-# method_edges (raise/invoke derivation) diffing
-# ------------------------------------------------------------------
-
-
 class TestDiffMethodEdges:
-    """A gained, lost or altered method edge is reported once, under the owning
-    element, and not a second time under ``attributes``."""
-
     def test_changed_raises_reported_once_under_the_element(self):
         left_cluster = _make_cluster("Order")
         left_cluster["aggregate"]["method_edges"] = {
@@ -947,7 +848,6 @@ class TestDiffMethodEdges:
             "left": {"raises": ["app.OrderPlaced"]},
             "right": {"raises": ["app.OrderPlaced", "app.OrderShipped"]},
         }
-        # The change must not leak into the scalar-attribute pass.
         assert "attributes" not in agg_delta
 
     def test_added_and_removed_method_edges(self):
@@ -969,8 +869,8 @@ class TestDiffMethodEdges:
         assert edges["removed"] == {"gone": {"raises": ["app.OrderPlaced"]}}
 
     def test_unchanged_method_is_left_out_of_the_delta(self):
-        # A method present on both sides with identical edges is not reported,
-        # so a one-method change on a multi-method element stays readable.
+        # Leaving out unchanged methods keeps a one-method change on a
+        # multi-method element readable.
         left_cluster = _make_cluster("Order")
         left_cluster["aggregate"]["method_edges"] = {
             "place": {"raises": ["app.OrderPlaced"]},
@@ -992,10 +892,9 @@ class TestDiffMethodEdges:
         assert "removed" not in edges
 
     def test_changed_invokes_on_a_handler_reported_once(self):
-        # ``_diff_element`` is shared across every subsection, so a changed
-        # ``invokes`` edge on a command handler (a non-aggregate element, an
-        # invoke-shaped value) diffs the same way and stays out of
-        # ``attributes``.
+        # A command handler is a non-aggregate element with an invoke-shaped
+        # edge. ``_diff_element`` serves every subsection, so the handler's
+        # changed ``invokes`` edge diffs the same way as an aggregate's.
         def _handler(invokes):
             return {
                 "element_type": "COMMAND_HANDLER",
@@ -1042,5 +941,4 @@ class TestDiffMethodEdges:
             "element": "app.OrderLine",
             "method": "adjust",
         }
-        # The change must not leak into the scalar-attribute pass.
         assert "attributes" not in handler_delta

@@ -1,5 +1,3 @@
-"""Diagnostics: TestCustomLintRules."""
-
 import logging
 
 import pytest
@@ -12,8 +10,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestCustomLintRules:
-    """Custom lint rules loaded from [lint] rules config."""
-
     def test_good_rule_appends_diagnostics(self):
         domain = _build_domain_with_rules([f"{_FIXTURES}.good_rule"])
         ir = IRBuilder(domain).build()
@@ -50,9 +46,7 @@ class TestCustomLintRules:
         ],
     )
     def test_rule_adds_no_invalid_finding(self, rule, code):
-        """An empty rule adds nothing, and a finding that lacks required keys or
-        uses a level other than ``info`` or ``warning`` is dropped. Custom rules
-        cannot use ``error``, which is reserved for the domain validator."""
+        """A custom finding may use ``info`` or ``warning`` only, because the domain validator owns ``error``."""
         domain = _build_domain_with_rules([f"{_FIXTURES}.{rule}"])
         ir = IRBuilder(domain).build()
 
@@ -69,15 +63,11 @@ class TestCustomLintRules:
         ids=["returns-a-string", "returns-a-non-dict-item", "path-without-a-module"],
     )
     def test_unusable_rule_does_not_break_the_build(self, rule_path):
-        """A rule that returns something other than a list of dicts, or a rule
-        path with no module part, is skipped and the build still returns its
-        diagnostics list."""
         domain = _build_domain_with_rules([rule_path])
         ir = IRBuilder(domain).build()
         assert isinstance(ir["diagnostics"], list)
 
     def test_raising_rule_is_skipped(self, caplog):
-        """A rule that throws an exception is logged and skipped."""
         domain = _build_domain_with_rules([f"{_FIXTURES}.raising_rule"])
         with caplog.at_level(logging.WARNING, logger="protean.ir.builder"):
             ir = IRBuilder(domain).build()
@@ -88,11 +78,9 @@ class TestCustomLintRules:
             for r in caplog.records
         )
 
-        # The build does not crash and still returns its diagnostics.
         assert isinstance(ir["diagnostics"], list)
 
     def test_import_failure_skipped(self, caplog):
-        """A non-existent rule path is logged and skipped."""
         domain = _build_domain_with_rules(["nonexistent.module.rule"])
         with caplog.at_level(logging.WARNING, logger="protean.ir.builder"):
             ir = IRBuilder(domain).build()

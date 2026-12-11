@@ -1,12 +1,3 @@
-"""Schemas for a ``Dict`` field whose values are a value object.
-
-A ``Dict(value_type=ValueObject(Address))`` field carries the value object's
-FQN as ``target`` in the IR, and each schema generator types the map's values
-as that value object. An untyped ``Dict()`` keeps the plain map output. A
-value object that a placed value object holds, in a ``Dict`` or a single-value
-field, joins the holder's cluster.
-"""
-
 import io
 import json
 import re
@@ -289,7 +280,7 @@ class TestAvro:
     def test_value_object_used_twice_is_defined_once(self, flat):
         _, index = flat
         schema = generate_avro_schema(_element(index, Customer), all_elements=index)
-        fastavro.parse_schema(schema)  # raises on a duplicate record definition
+        fastavro.parse_schema(schema)  # Raises on a duplicate record definition.
         address_book = self._field_type(schema, "address_book")
         shipping = self._field_type(schema, "shipping_address")
         # ``address_book`` sorts first, so it defines the record and
@@ -1023,9 +1014,6 @@ class TestPriceBookReproduction:
 
 
 class TestStringReference:
-    """A value object named by a string and registered after the holder gets
-    the same IR as one passed as a class."""
-
     @staticmethod
     def _build(by_name):
         domain = Domain(name="Tariff")
@@ -1091,9 +1079,6 @@ class TestStringReference:
 
 
 class TestStringReferenceOnOtherHolders:
-    """A value object holder and an entity holder get the same IR with a
-    string reference as with a class."""
-
     @staticmethod
     def _build(holder_base, by_name):
         domain = Domain(name="Tariff")

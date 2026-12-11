@@ -1,11 +1,10 @@
-"""Guard the published IR schema against drift from the runtime schema.
+"""The published IR schema must stay a byte-identical copy of the runtime schema.
 
-The runtime schema under ``src/protean/ir/schema/vX/schema.json`` is the source
-of truth — ``IRBuilder`` emits against it and examples validate against it. The
-published copy under ``docs/assets/ir/vX/schema.json`` (served to consumers) must
-be a **byte-identical** copy. Any structural change to the runtime schema that
-forgets to re-publish the docs copy fails these tests, which run in the core
-suite (and therefore in CI).
+``IRBuilder`` writes against the runtime schema in
+``src/protean/ir/schema/vX/schema.json``. The example IR files in
+``src/protean/ir/examples`` validate against it. Consumers download the copy in
+``docs/assets/ir/vX/schema.json``. These tests run in the core suite and in CI.
+They fail when a runtime schema change lands without a re-published docs copy.
 """
 
 import json
@@ -15,24 +14,21 @@ import pytest
 
 from protean.ir import SCHEMA_URL, load_schema
 
-# Repo root: tests/ir/test_schema_publication.py → parents[2] is the repo root.
+# This file is two directories below the repo root.
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _RUNTIME_SCHEMA_ROOT = _REPO_ROOT / "src" / "protean" / "ir" / "schema"
 _PUBLISHED_SCHEMA_ROOT = _REPO_ROOT / "docs" / "assets" / "ir"
 
 
 def _runtime_schema_files() -> list[Path]:
-    """Every runtime ``schema.json`` under a versioned directory."""
     return sorted(_RUNTIME_SCHEMA_ROOT.glob("v*/schema.json"))
 
 
 @pytest.mark.no_test_domain
 class TestSchemaPublication:
-    """Published schemas mirror the runtime schemas byte-for-byte."""
-
     def test_at_least_one_runtime_schema_exists(self):
-        # Guard against the parametrized tests below passing vacuously if the
-        # glob ever returns nothing (e.g. a moved directory).
+        # The parametrized tests below pass with nothing to check when the glob
+        # returns nothing, for example after a directory move.
         runtime = _runtime_schema_files()
         assert len(runtime) > 0, (
             f"Expected runtime schemas under {_RUNTIME_SCHEMA_ROOT} but found none"

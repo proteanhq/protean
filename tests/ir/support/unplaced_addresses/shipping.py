@@ -1,5 +1,4 @@
-"""A second ``Address`` value object, in another module, that only a
-projection holds."""
+"""A second ``Address`` value object in another module, held only by a projection."""
 
 from protean.core.projection import BaseProjection
 from protean.core.value_object import BaseValueObject

@@ -1,21 +1,21 @@
-"""Fixture module for the ``method_edges`` derivation post-pass (#1433).
+"""Domain module for the ``method_edges`` step of the IR builder.
 
-The builder derives two behavioral edges by reading method bodies through the
-behavioral view, so the elements here live in a real on-disk module: nothing
-executes, the derivation only parses the source.
+The builder reads method bodies through the behavioral view to derive two kinds
+of behavioral edge. The elements therefore need a module on disk. The builder
+parses this source and runs none of it.
 
-- ``raises`` (aggregates and entities): every event constructed in a method that
-  also calls ``raise_`` is recorded, keyed on the called method name so the
-  ``user.raise_(...)`` factory idiom counts. It over-reports by co-location — a
-  method building two events and raising one records both.
-- ``invokes`` (command handlers, event handlers, projectors, process managers): a
-  call whose method name matches exactly one method of the elements in scope is
-  recorded; an ambiguous name (shared by two elements) is skipped.
+For aggregates and entities, the builder derives ``raises``. It records every
+event constructed in a method with a ``raise_`` call. It matches the called
+method name, so a ``user.raise_(...)`` call in a factory method counts. It
+over-reports: when a method builds two events and raises one, both are recorded.
 
-``Order`` and its cluster carry every case the acceptance criteria name; the
-handlers, process manager and projector each invoke ``Order.place`` to exercise
-their own scope resolution. ``Catalog`` is the sparsity control: its one method
-neither raises nor invokes, so it carries no ``method_edges`` key at all.
+For command handlers, event handlers, projectors and process managers, the
+builder derives ``invokes``. It records a call whose method name matches exactly
+one method of the elements in scope. It skips a name that two elements share.
+
+``Order`` and its cluster carry the ``raises`` cases. The handlers, the process
+manager and the projector each call ``Order.place`` to test their own scope
+lookup.
 """
 
 from protean import handle
@@ -64,43 +64,43 @@ class Order(BaseAggregate):
     name = String(max_length=50)
 
     def place(self):
-        # Self-rooted raise of a freshly constructed event: the base case.
+        # The base case: ``self.raise_`` of a newly constructed event.
         event = OrderPlaced(order_id=self.id)
         self.raise_(event)
 
     def annotate(self):
-        # A value object is built next to the raise; only the event counts.
+        # The value object built beside the raise records no edge.
         tag = OrderTag(label="priority")
         self.raise_(OrderCancelled(order_id=self.id))
         return tag
 
     def split(self):
-        # Two events built, one raised: both recorded (the documented
-        # over-report), pinned so it cannot change silently.
+        # The method builds two events and raises one, and both are recorded.
+        # This case pins the documented over-report.
         shipped = OrderShipped(order_id=self.id)
         delivered = OrderDelivered(order_id=self.id)
         self.raise_(shipped)
         return delivered
 
     def preview(self):
-        # An event constructed but never raised: no ``raise_``, so no edge.
+        # With no ``raise_`` call, the constructed event records no edge.
         return OrderPlaced(order_id=self.id)
 
     @classmethod
     def register_new(cls, name):
-        # The factory idiom: the aggregate is built into a local and the raise
-        # goes through it, so the receiver role is UNKNOWN — it still counts.
+        # The factory idiom raises through a local, so the receiver role is
+        # UNKNOWN. The edge still counts.
         order = cls(name=name)
         order.raise_(OrderRegistered(order_id=order.id))
         return order
 
     def escalate(self, event):
-        # Calls ``raise_`` but constructs no event of its own (it re-raises a
-        # passed-in one), so co-location finds nothing to record: no edge.
+        # The method re-raises an event it receives and constructs none, so no
+        # edge is recorded.
         self.raise_(event)
 
     def touch(self):
-        # A plain method whose name collides with the entity's ``touch``.
+        # ``OrderLine.touch`` has the same name.
         return self.name
 
 
@@ -108,12 +108,10 @@ class OrderLine(BaseEntity):
     label = String(max_length=50)
 
     def adjust(self):
-        # An entity raises, too: proves the derivation is not aggregate-only.
+        # An entity raise shows that the derivation covers entities too.
         self.raise_(LineAdjusted(order_id=self.id))
 
     def touch(self):
-        # Collides with ``Order.touch`` — a handler call to ``touch`` is
-        # ambiguous across the cluster and records no edge.
         return self.label
 
 
@@ -129,33 +127,35 @@ class TouchOrder(BaseCommand):
 class OrderCommandHandler(BaseCommandHandler):
     @handle(PlaceOrder)
     def handle_place(self, command):
-        # ``place`` matches exactly one cluster method (Order.place): invoked.
+        # ``place`` matches one cluster method, ``Order.place``, so the edge is
+        # recorded.
         order = Order(name=command.name)
         order.place()
 
     @handle(TouchOrder)
     def handle_touch(self, command):
-        # ``touch`` matches two cluster methods (Order + OrderLine): skipped, so
-        # this method carries no edge and is absent from ``method_edges``.
+        # ``touch`` matches ``Order.touch`` and ``OrderLine.touch``, so the
+        # builder skips it. This method then has no ``method_edges`` entry.
         order = Order(name="x")
         order.touch()
-        # A computed callee has no trailing name to look up, so it contributes
-        # nothing either. Written here so ``handle_touch`` stays edge-free.
+        # The builder finds no trailing name in a computed callee, so it adds no
+        # edge.
+        # It is in this method so that ``handle_touch`` stays without edges.
         {"place": order.place}[command.order_id]()
 
 
 class OrderNotifier(BaseEventHandler):
     @handle(OrderPlaced)
     def on_placed(self, event):
-        # An event handler resolves its scope through its own ``part_of``
-        # cluster, the same as a command handler.
+        # An event handler finds its scope through its own ``part_of`` cluster,
+        # the same as a command handler.
         order = Order(name="notify")
         order.place()
 
     @handle(OrderCancelled)
     def on_cancelled(self, event):
-        # ``adjust`` is defined only on the OrderLine entity, so this invoke
-        # edge names the entity half of the cluster surface, not the aggregate.
+        # Only the ``OrderLine`` entity defines ``adjust``, so this invoke edge
+        # names the entity.
         line = OrderLine(label="revised")
         line.adjust()
 
@@ -166,8 +166,8 @@ class OrderProcess(BaseProcessManager):
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event):
-        # A process manager has no ``part_of`` cluster: its scope is the union
-        # of the clusters the messages it handles reach (here, Order's).
+        # A process manager has no ``part_of`` cluster. Its scope is the union
+        # of the clusters of the messages it handles, here the ``Order`` cluster.
         self.order_id = event.order_id
         order = Order(name="pm")
         order.place()
@@ -181,15 +181,14 @@ class OrderView(BaseProjection):
 class OrderViewProjector(BaseProjector):
     @handle(OrderPlaced)
     def project_placed(self, event):
-        # A projector resolves its scope like a process manager: the union of
-        # the clusters of the events it handles.
+        # As for a process manager, a projector's scope is the union of the
+        # clusters of the events it handles.
         order = Order(name="proj")
         order.place()
 
 
 class Catalog(BaseAggregate):
-    """Sparsity control: a method that neither raises nor invokes, so the
-    element carries no ``method_edges`` key."""
+    """Control case: its one method neither raises nor invokes, so it has no ``method_edges`` key."""
 
     title = String(max_length=50)
 

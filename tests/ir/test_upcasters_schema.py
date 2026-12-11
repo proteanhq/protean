@@ -1,5 +1,3 @@
-"""The IR schema defines the ``upcasters`` section."""
-
 import pytest
 from jsonschema import ValidationError, validate
 

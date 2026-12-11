@@ -1,11 +1,3 @@
-"""The top-level ``value_objects`` IR section: value objects no cluster places.
-
-Covers the builder section, schema validation, the three schema generators,
-the written schema tree, ``protean ir diff`` and ``classify_changes``, the
-clash error, abstract and unheld value objects, and the two ``protean check``
-findings that read the section.
-"""
-
 from __future__ import annotations
 
 import copy
@@ -52,7 +44,6 @@ SHIPPING_FQN = fqn(ShippingAddress)
 
 
 def _ir(*elements: type, **options: Any) -> dict[str, Any]:
-    """Return the IR of a domain that registers *elements* in order."""
     domain = Domain(name="Unplaced", root_path=".")
     for element in elements:
         domain.register(element, **options.get(element.__name__, {}))
@@ -70,9 +61,11 @@ def _schema() -> dict[str, Any]:
 
 
 def _address_ir(**fields: Any) -> dict[str, Any]:
-    """Return the IR of a ``ShippingAddress`` with *fields*, held only by a
-    projection. Every call gives the classes the same FQNs, so two IRs diff
-    the same value object."""
+    """Return the IR of a projection-held ``ShippingAddress`` value object.
+
+    Each call builds the classes with the same fully qualified names, so a diff
+    of two IRs compares one value object.
+    """
     address = type(
         "ShippingAddress",
         (BaseValueObject,),

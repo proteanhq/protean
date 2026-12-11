@@ -1,5 +1,3 @@
-"""Tests for IRBuilder event-sourced aggregate extraction."""
-
 import pytest
 
 from protean.domain import Domain
@@ -10,7 +8,6 @@ from .elements import build_es_aggregate_domain
 
 
 def _order_cluster(reserved=None):
-    """Build a single-aggregate domain and return the Order cluster's IR."""
     domain = Domain(name="Shop", root_path=".")
 
     options = {"event_sourced": True}
@@ -33,7 +30,6 @@ def _order_cluster(reserved=None):
 
 @pytest.fixture
 def bank_cluster():
-    """Return the BankAccount aggregate's cluster."""
     domain = build_es_aggregate_domain()
     ir = IRBuilder(domain).build()
     for cluster in ir["clusters"].values():
@@ -44,8 +40,6 @@ def bank_cluster():
 
 @pytest.mark.no_test_domain
 class TestESAggregateExtraction:
-    """Verify event-sourced aggregate IR structure."""
-
     def test_is_event_sourced(self, bank_cluster):
         assert bank_cluster["aggregate"]["options"]["is_event_sourced"] is True
 
@@ -65,8 +59,6 @@ class TestESAggregateExtraction:
 
 @pytest.mark.no_test_domain
 class TestReservedOptionExtraction:
-    """`reserved` is recorded in the aggregate's IR options, sparsely."""
-
     def test_reserved_recorded_sorted(self):
         cluster = _order_cluster(reserved=["note", "archived"])
         assert cluster["aggregate"]["options"]["reserved"] == ["archived", "note"]

@@ -1,5 +1,3 @@
-"""Tests for IRBuilder database model extraction."""
-
 import pytest
 
 from protean.ir.builder import IRBuilder
@@ -9,7 +7,6 @@ from .elements import build_database_model_domain
 
 @pytest.fixture
 def db_model_ir():
-    """Return full IR for the database model test domain."""
     domain = build_database_model_domain()
     builder = IRBuilder(domain)
     return builder.build()
@@ -17,7 +14,6 @@ def db_model_ir():
 
 @pytest.fixture
 def customer_cluster(db_model_ir):
-    """Return the Customer aggregate cluster from the IR."""
     clusters = db_model_ir["clusters"]
     for cluster in clusters.values():
         if cluster["aggregate"]["name"] == "Customer":
@@ -27,14 +23,11 @@ def customer_cluster(db_model_ir):
 
 @pytest.fixture
 def database_models(customer_cluster):
-    """Return the database_models dict from the Customer cluster."""
     return customer_cluster["database_models"]
 
 
 @pytest.mark.no_test_domain
 class TestDatabaseModelExtraction:
-    """Verify _extract_database_model() produces correct IR dicts."""
-
     def test_database_models_present(self, database_models):
         assert len(database_models) == 2
 
@@ -83,7 +76,6 @@ class TestDatabaseModelExtraction:
 
     @staticmethod
     def _find_model(database_models: dict, name: str) -> dict:
-        """Find a database model dict by class name."""
         for model in database_models.values():
             if model["name"] == name:
                 return model

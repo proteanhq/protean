@@ -1,5 +1,3 @@
-"""Integration tests for IR builder — exercises all sections simultaneously."""
-
 import pytest
 from jsonschema import ValidationError, validate
 
@@ -24,11 +22,6 @@ def schema():
     return load_schema()
 
 
-# ---------------------------------------------------------------------------
-# Schema validation
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestSchemaValidation:
     def test_ir_validates_against_schema(self, ir, schema):
@@ -42,7 +35,6 @@ class TestSchemaValidation:
             )
 
     def test_canonical_ir_validates_against_schema(self, ir, schema):
-        """A canonical baseline (no generated_at) is still schema-conformant."""
         from protean.ir.constants import canonical_ir
 
         canonical = canonical_ir(ir)
@@ -55,11 +47,6 @@ class TestSchemaValidation:
                 f"  Path: {'.'.join(str(p) for p in exc.absolute_path)}\n"
                 f"  Message: {exc.message}"
             )
-
-
-# ---------------------------------------------------------------------------
-# Top-level structure
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
@@ -86,11 +73,6 @@ class TestTopLevelStructure:
     def test_checksum_format(self, ir):
         assert ir["checksum"].startswith("sha256:")
         assert len(ir["checksum"]) == 71
-
-
-# ---------------------------------------------------------------------------
-# Clusters
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
@@ -135,7 +117,7 @@ class TestClusters:
         """InventoryReactor handles OrderPlaced from another aggregate."""
         inv = self._cluster_by_name(ir, "Inventory")
         handler = next(iter(inv["event_handlers"].values()))
-        # handler map keys are __type__ strings for handled events
+        # The handler map keys are the ``__type__`` strings of the handled events.
         handled_types = list(handler["handlers"].keys())
         assert len(handled_types) == 1
         assert "OrderPlaced" in handled_types[0]
@@ -158,11 +140,6 @@ class TestClusters:
         pytest.fail(f"Cluster '{name}' not found")
 
 
-# ---------------------------------------------------------------------------
-# Projections
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestProjections:
     def test_projection_count(self, ir):
@@ -181,11 +158,6 @@ class TestProjections:
         assert len(projector["handlers"]) == 2
 
 
-# ---------------------------------------------------------------------------
-# Flows
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestFlows:
     def test_process_manager_present(self, ir):
@@ -197,7 +169,7 @@ class TestFlows:
     def test_process_manager_stream_categories(self, ir):
         pm = next(iter(ir["flows"]["process_managers"].values()))
         categories = pm["stream_categories"]
-        # Stream categories are prefixed with domain name
+        # Each stream category carries the domain name as a prefix.
         assert any("order" in c for c in categories)
         assert any("shipment" in c for c in categories)
 
@@ -206,7 +178,6 @@ class TestFlows:
         handlers = pm["handlers"]
         assert len(handlers) == 2
 
-        # Find start handler and end handler
         start_found = False
         end_found = False
         for handler_meta in handlers.values():
@@ -227,11 +198,6 @@ class TestFlows:
 
     def test_domain_services_empty(self, ir):
         assert ir["flows"]["domain_services"] == {}
-
-
-# ---------------------------------------------------------------------------
-# Elements index
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
@@ -267,8 +233,8 @@ class TestElementsIndex:
         assert len(ir["elements"]["COMMAND"]) == 2
 
     def test_event_count(self, ir):
-        # OrderPlaced, OrderShipped, StockReserved, ShipmentDispatched
-        # (_OrderFulfillmentTransition is internal/auto-generated, excluded)
+        # OrderPlaced, OrderShipped, StockReserved and ShipmentDispatched. The IR
+        # leaves out _OrderFulfillmentTransition, which Protean generates.
         assert len(ir["elements"]["EVENT"]) == 4
 
     def test_projection_in_index(self, ir):
@@ -297,39 +263,25 @@ class TestElementsIndex:
             assert fqns == sorted(fqns), f"Elements[{etype}] not sorted"
 
 
-# ---------------------------------------------------------------------------
-# Diagnostics
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestDiagnostics:
     def test_diagnostics_is_list(self, ir):
         assert isinstance(ir["diagnostics"], list)
 
     def test_unhandled_events_detected(self, ir):
-        """StockReserved has no handler — should produce a diagnostic."""
         unhandled = [d for d in ir["diagnostics"] if d["code"] == "UNHANDLED_EVENT"]
         unhandled_elements = {d["element"] for d in unhandled}
-        # StockReserved is defined but never handled
+        # The domain defines StockReserved and never handles it.
         assert any("StockReserved" in el for el in unhandled_elements)
-
-
-# ---------------------------------------------------------------------------
-# Determinism
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
 class TestDeterminism:
     def test_identical_structure(self):
-        """Two IR builds from the same domain are identical, checksum
-        included, apart from the generated_at timestamp."""
         domain = build_integration_domain()
         ir1 = domain.to_ir()
         ir2 = domain.to_ir()
 
-        # Remove non-deterministic field
         ir1.pop("generated_at")
         ir2.pop("generated_at")
         assert ir1 == ir2

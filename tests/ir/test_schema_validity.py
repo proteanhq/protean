@@ -1,5 +1,3 @@
-"""Tests that the IR schema is valid JSON Schema 2020-12."""
-
 import json
 
 import pytest
@@ -9,8 +7,6 @@ from protean.ir import SCHEMA_PATH, load_schema
 
 @pytest.mark.no_test_domain
 class TestSchemaFile:
-    """Verify the schema file is loadable and well-formed."""
-
     def test_schema_file_loads_as_a_json_schema_object(self):
         assert SCHEMA_PATH.exists(), f"Schema file missing at {SCHEMA_PATH}"
         data = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
@@ -33,8 +29,6 @@ class TestSchemaFile:
 
 @pytest.mark.no_test_domain
 class TestSchemaCompleteness:
-    """Verify key definitions exist in the schema."""
-
     def test_all_element_definitions_present(self):
         defs = load_schema()["$defs"]
         expected = [
@@ -121,11 +115,11 @@ class TestSchemaCompleteness:
             assert prop in required, f"Missing required property: {prop}"
 
     def test_generated_at_is_optional(self):
-        """`generated_at` is a documented property but NOT required.
+        """``generated_at`` is a documented property that ``required`` leaves out.
 
-        Canonical baselines (`protean ir show --canonical`) omit it;
-        keeping it out of ``required`` lets those files stay schema-conformant
-        while still carrying a ``$schema`` pointer.
+        ``protean ir show --canonical`` writes baselines without it. Because
+        ``required`` leaves it out, those baselines pass schema validation and
+        still carry a ``$schema`` pointer.
         """
         schema = load_schema()
         assert "generated_at" in schema["properties"]

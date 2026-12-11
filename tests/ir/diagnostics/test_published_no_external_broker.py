@@ -1,5 +1,3 @@
-"""Diagnostics: TestPublishedNoExternalBroker."""
-
 from protean import Domain
 from protean.fields import Identifier
 from protean.fields.simple import String
@@ -7,8 +5,6 @@ from protean.ir.builder import IRBuilder
 
 
 class TestPublishedNoExternalBroker:
-    """Detect published events with no external brokers configured."""
-
     def test_published_event_without_broker_flagged(self):
         domain = Domain(name="PubNoBrokerTest", root_path=".")
 

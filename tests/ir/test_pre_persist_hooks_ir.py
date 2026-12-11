@@ -1,10 +1,3 @@
-"""The IR records what a save writes: ``auto_now`` flags and enrichers.
-
-A ``DateTime``/``Date`` field records ``auto_now`` / ``auto_now_add`` when set.
-Registered enrichers appear in a top-level ``enrichers`` section, by kind and
-in registration order, so ``protean ir diff`` shows when either changes.
-"""
-
 import copy
 import json
 

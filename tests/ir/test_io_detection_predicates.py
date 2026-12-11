@@ -1,10 +1,11 @@
-"""``is_external_io_call`` / ``is_persistence_call``: the shared detection seam.
+"""Two checks call these predicates, so a wrong answer breaks both.
 
-Both the `IO_INSIDE_UNIT_OF_WORK` upgrade check and the
-`HANDLER_PERSISTS_AND_CALLS_OUT` diagnostic ask "does this resolved callee reach
-outside the process / reach a repository". Getting the verb gate and the
-degenerate inputs right here is what keeps both from either firing on pure
-string work or going blind to the common shape.
+The ``IO_INSIDE_UNIT_OF_WORK`` upgrade check and the
+``HANDLER_PERSISTS_AND_CALLS_OUT`` diagnostic call them. ``is_external_io_call``
+answers whether a resolved callee reaches outside the process.
+``is_persistence_call`` answers whether it reaches a repository. When the verb
+check or the result for a degenerate input is wrong, both checks flag pure string
+work or miss the common call shape.
 """
 
 import pytest
@@ -19,8 +20,9 @@ class TestIsExternalIoCall:
             "httpx.post",
             "requests.get",
             "aiohttp.request",
-            "urllib.request.urlopen",  # unambiguous name, any root
-            "some.broker.publish",  # unambiguous name
+            # urlopen and publish are unambiguous I/O names under any root.
+            "urllib.request.urlopen",
+            "some.broker.publish",
             "mailer.send_email",
         ],
     )
@@ -30,11 +32,15 @@ class TestIsExternalIoCall:
     @pytest.mark.parametrize(
         "callee",
         [
-            "urllib.parse.urlencode",  # rooted in an I/O module, pure string work
-            "requests.Session",  # a constructor, not a request
-            "httpx.Client",  # ditto
-            "mymodule.get",  # verb, but not rooted in an I/O module
-            "some.local.helper",  # neither
+            # Rooted in an I/O module, but it only builds a string.
+            "urllib.parse.urlencode",
+            # The constructors make no request.
+            "requests.Session",
+            "httpx.Client",
+            # An I/O verb outside any I/O module.
+            "mymodule.get",
+            # Neither an I/O verb nor an I/O module.
+            "some.local.helper",
         ],
     )
     def test_a_non_io_call_does_not(self, callee):
@@ -50,8 +56,8 @@ class TestIsPersistenceCall:
         "callee",
         [
             "protean.current_domain.repository_for",
-            # The dominant import spelling resolves to a different root, so the
-            # match is on the trailing accessor name, not the full path.
+            # The common import spelling resolves to a different root, so the
+            # match uses the trailing accessor name.
             "protean.utils.globals.current_domain.repository_for",
             "domain.repository_for",
         ],

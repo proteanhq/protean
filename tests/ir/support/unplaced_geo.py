@@ -1,5 +1,4 @@
-"""A ``ShippingAddress`` value object that holds a ``Geo`` value object, with
-only a projection holding the address."""
+"""Only a projection holds ``ShippingAddress``, which holds a ``Geo`` value object."""
 
 from protean.core.projection import BaseProjection
 from protean.core.value_object import BaseValueObject

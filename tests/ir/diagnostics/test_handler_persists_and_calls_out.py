@@ -1,9 +1,4 @@
-"""Diagnostics: TestHandlerPersistsAndCallsOut.
-
-The rule is advisory, so its negative cases carry more weight than its positive
-one. A check that fires on the shape ADR-0031 tells people to write is a check
-people learn to ignore, and the split-across-siblings shape is exactly that.
-"""
+"""Test the rule behind the decision that a handler method persists or calls out, never both (ADR-0031)."""
 
 import pytest
 
@@ -35,7 +30,7 @@ class TestHandlerPersistsAndCallsOut:
         assert d["rule"]["fix"]
 
     def test_it_is_advisory_rather_than_a_warning(self):
-        """A warning would push people to silence it on code the docs endorse."""
+        """Developers would silence a warning on code that the docs recommend."""
         assert REGISTRY[CODE].level == "info"
 
     @pytest.mark.parametrize(
@@ -47,11 +42,12 @@ class TestHandlerPersistsAndCallsOut:
         ids=["persist-and-call-on-one-line", "unambiguous-io-name"],
     )
     def test_a_call_after_a_persist_is_flagged(self, handler, callee):
-        """A persist and the call on the same physical line, the call second,
-        still fires: ordering is on `(line, column)`, not the line alone.
-        `urllib.request.urlopen` is in `UNAMBIGUOUS_IO_NAMES` and resolves
-        module-rooted, so it counts without the module+verb path, through real
-        source and not only in the predicate unit test."""
+        """The rule orders a persist and a call by `(line, column)`, so a call after a persist on one line is flagged.
+
+        `urllib.request.urlopen` is in `UNAMBIGUOUS_IO_NAMES` and resolves from
+        its module, so it counts without the module and verb check. This case
+        runs it through real source as well as the predicate unit test.
+        """
         domain = _build_handler_io_domain(f"Io{handler.__name__}", handler)
 
         findings = _findings(IRBuilder(domain).build(), CODE)
@@ -59,10 +55,14 @@ class TestHandlerPersistsAndCallsOut:
         assert callee in findings[0]["message"]
 
     def test_a_process_manager_method_is_flagged_too(self):
-        """The PM dispatch loop wraps each method in its own Unit of Work
-        (`process_manager.py`), so the hazard is identical to an event
-        handler's. ADR-0031 defers process managers on sibling *failure*
-        isolation, which is a state-transition question and a different one."""
+        """In `process_manager.py`, the loop that dispatches to a process manager wraps each method in its own Unit of Work.
+
+        A process manager method therefore has the same hazard as an event
+        handler. In the persist-or-call-out decision (ADR-0031), the maintainer
+        deferred failure isolation between sibling methods of a process manager.
+        The deferred question is about state transitions and is separate from
+        this hazard.
+        """
         domain = _build_handler_io_domain("IoPm", handler_io_domain.IoFulfillmentPM)
         ir = IRBuilder(domain).build()
 
@@ -72,8 +72,11 @@ class TestHandlerPersistsAndCallsOut:
         assert "on_placed" in findings[0]["message"]
 
     def test_the_fix_names_the_process_manager_alternative(self):
-        """Splitting a PM method in two records two transitions where the author
-        wanted one, so the generic remedy misfires there."""
+        """The generic fix does not suit a process manager.
+
+        When an author splits a process manager method in two, the process
+        manager records two transitions for one intended change.
+        """
         assert "process manager" in REGISTRY[CODE].fix
 
 
@@ -100,19 +103,19 @@ class TestTheRuleStaysSilent:
         ],
     )
     def test_a_handler_without_the_hazard_is_not_flagged(self, handler):
-        """The rule stays silent when a method does only one of the two, and in
-        these cases:
+        """The rule stays silent on a method that only persists or only calls out, and in these cases.
 
         - A call before the first persist runs outside the transaction, which
           opens at the first repository access.
-        - One sibling persists and another calls out. This is the remedy the
-          rule suggests, so firing here would make the rule self-defeating.
-        - `urllib.parse.urlencode` is rooted in an I/O module and does no I/O.
-          The module alone is not enough; the call has to be named like a
-          request.
-        - `httpx.Client()` builds a client; it sends nothing.
-        - A call through a local alias does not resolve. Reporting nothing keeps
-          the verdict reproducible."""
+        - One sibling method persists and another calls out. Developers write
+          this split under the persist-or-call-out decision (ADR-0031). The rule
+          suggests the same split as its fix.
+        - `urllib.parse.urlencode` comes from an I/O module and does no I/O. The
+          rule flags a call only when its name reads as a request.
+        - `httpx.Client()` builds a client and sends nothing.
+        - A call through a local alias does not resolve. The rule reports
+          nothing, so its result stays reproducible.
+        """
         domain = _build_handler_io_domain(f"Io{handler.__name__}", handler)
 
         assert _findings(IRBuilder(domain).build(), CODE) == []
@@ -120,8 +123,7 @@ class TestTheRuleStaysSilent:
 
 class TestSuppression:
     def test_suppress_checks_silences_it_on_that_handler(self):
-        """The rule writes no suppression logic of its own; `_apply_suppressions`
-        handles it centrally, and this pins that the rule inherits it."""
+        """The rule has no suppression code of its own and inherits it from `_apply_suppressions`."""
         domain = _build_handler_io_domain(
             "IoSuppressed", handler_io_domain.PersistsAndCallsOut
         )

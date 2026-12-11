@@ -1,8 +1,8 @@
-"""IR extraction of the ``sequential_by`` option (#830, ADR-0028).
+"""The partition-per-key ADR (ADR-0028) defines the ``sequential_by`` option.
 
-The field is sparse: it appears on a handler's IR dict only when set, and
-carries the declared value (a field name for event/command handlers, the
-boolean opt-in for process managers; a field name for projectors too).
+The key appears on a handler's IR dict only when set. It carries the declared
+value: a field name for event handlers, command handlers and projectors, and
+the boolean opt-in for process managers.
 """
 
 import copy
@@ -88,9 +88,9 @@ def _build_ir():
     domain.register(Order)
     domain.register(OrderPlaced, part_of=Order)
     domain.register(PlaceOrder, part_of=Order)
-    # Same category (order) is partitioned by the PM on order_id, so the event
-    # handler on it must agree (one key per category); the command handler is on
-    # a separate command category and can use a different key.
+    # The process manager partitions the order category on order_id, so the
+    # event handler on that category must use the same key. The command handler
+    # is on a separate command category and can use a different key.
     domain.register(PartitionedOrderHandler, part_of=Order, sequential_by="order_id")
     domain.register(PlainOrderHandler, part_of=Order)
     domain.register(OrderCommandHandler, part_of=Order, sequential_by="client_id")
@@ -190,7 +190,6 @@ def _error_paths(ir):
 
 
 def _path_to(ir, name):
-    """Return the JSON path to ``name``'s ``sequential_by`` key."""
     path = (
         _handler_path(ir, name)
         or _projector_path(ir, name)

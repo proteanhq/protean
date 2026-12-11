@@ -1,5 +1,3 @@
-"""Diagnostics: TestDiagnosticSchemaEnrichment."""
-
 import pytest
 
 from protean.ir.builder import IRBuilder
@@ -11,8 +9,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestDiagnosticSchemaEnrichment:
-    """Every built-in diagnostic carries category, rule, and suggestion."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         self.domain = build_all_categories_domain()
@@ -20,9 +16,7 @@ class TestDiagnosticSchemaEnrichment:
         self.diagnostics = self.ir["diagnostics"]
 
     def test_every_builtin_emit_site_carries_enriched_keys(self):
-        """Assert across *all* built-in codes — not just the five
-        ``build_all_categories_domain`` produces. A missing/typo ``rule``/
-        ``suggestion`` key at any of the 19 emit sites fails here."""
+        """The test covers every built-in code, beyond those ``build_all_categories_domain`` produces."""
         diagnostics = _all_builtin_diagnostics()
         observed = {d["code"] for d in diagnostics}
         assert observed >= _BUILTIN_CODES, (
@@ -30,7 +24,8 @@ class TestDiagnosticSchemaEnrichment:
         )
         for d in diagnostics:
             if d["code"] not in _BUILTIN_CODES:
-                continue  # custom/foreign findings are not schema-enriched
+                # The built-in schema does not apply to a custom or foreign finding.
+                continue
             rule = d.get("rule")
             assert d.get("category"), f"{d['code']} missing category"
             assert isinstance(rule, dict), f"{d['code']} missing rule dict"
@@ -49,8 +44,8 @@ class TestDiagnosticSchemaEnrichment:
             assert d.get("suggestion"), f"{d['code']} missing suggestion"
 
     def test_suggestion_defaults_to_rule_fix(self):
-        # The separate ``suggestion`` key is the forward-compat AI-override
-        # hook; for shipped rules it equals ``rule["fix"]`` (no override yet).
+        # ``suggestion`` is a separate key so that an AI override can replace it
+        # later.
         assert len(self.diagnostics) > 0
         for d in self.diagnostics:
             assert d["suggestion"] == d["rule"]["fix"]

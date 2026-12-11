@@ -1,5 +1,3 @@
-"""Diagnostics: TestProjectionWithoutProjector."""
-
 from protean import Domain, handle
 from protean.fields import Identifier
 from protean.fields.simple import String
@@ -7,8 +5,6 @@ from protean.ir.builder import IRBuilder
 
 
 class TestProjectionWithoutProjector:
-    """Detect projections with no projector to populate them."""
-
     def test_no_warning_when_projector_exists(self):
         domain = Domain(name="WithProjTest", root_path=".")
 
@@ -38,8 +34,7 @@ class TestProjectionWithoutProjector:
         assert "PROJECTION_WITHOUT_PROJECTOR" not in codes
 
     def test_no_warning_when_externally_populated(self):
-        """A projection marked externally_populated (subscriber/handler-written,
-        the ACL pattern) must not be flagged even with no co-located projector."""
+        """A subscriber or handler writes an ``externally_populated`` projection, as in the ACL pattern."""
         domain = Domain(name="AclProjTest", root_path=".")
 
         @domain.aggregate
@@ -63,9 +58,7 @@ class TestProjectionWithoutProjector:
         assert proj_warnings == []
 
     def test_projection_without_projector_warns_once(self):
-        """A plain projection with no projector gets one warning that names the
-        projection. The opt-out is explicit, so this also fails if
-        ``externally_populated`` defaults to on."""
+        """The opt-out is explicit, so this test also fails if ``externally_populated`` defaults to on."""
         domain = Domain(name="PlainProjTest", root_path=".")
 
         @domain.aggregate

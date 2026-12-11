@@ -1,5 +1,3 @@
-"""Diagnostics: EVENT_HANDLER_FOREIGN_EVENT (cross-cluster event handling)."""
-
 from protean import Domain, handle
 from protean.fields import Identifier
 from protean.fields.simple import Float, String
@@ -8,11 +6,6 @@ from protean.utils import fqn
 
 
 class TestEventHandlerForeignEvent:
-    """EVENT_HANDLER_FOREIGN_EVENT flags an event handler whose ``part_of``
-    cluster differs from the cluster that owns an event it handles. Scope is
-    ``event_handlers`` only — projectors and process managers are excluded by
-    construction."""
-
     def test_foreign_event_flagged(self):
         domain = Domain(name="FEBasic", root_path=".")
 
@@ -44,21 +37,16 @@ class TestEventHandlerForeignEvent:
         d = diags[0]
         assert d["element"] == fqn(FulfillmentHandler)
         assert d["level"] == "warning"
-        # The diagnostic schema: category and rule metadata
         assert d["category"] == "handler_completeness"
         assert d["rule"]["rationale"]
         assert d["rule"]["fix"]
         assert d["suggestion"] == d["rule"]["fix"]
-        # Pin the owner-vs-handler direction: the handler's own cluster is
-        # named via "part_of", the event's owning cluster is named via
-        # "owned by cluster" — swapping them must fail this assertion.
+        # The message names the handler's cluster after "part_of" and the event's
+        # cluster after "owned by cluster", so a swap of the two fails here.
         assert "FulfillmentHandler (part_of Fulfillment)" in d["message"]
         assert "owned by cluster Order" in d["message"]
 
     def test_two_foreign_events_yield_two_findings(self):
-        """A handler handling two foreign events (from two different clusters)
-        produces two findings — one per handled foreign ``__type__`` — and a
-        same-cluster event it also handles produces none."""
         domain = Domain(name="FEMulti", root_path=".")
 
         @domain.aggregate
@@ -112,12 +100,12 @@ class TestEventHandlerForeignEvent:
         assert "FulfillmentStarted" not in messages
 
     def test_projector_out_of_scope(self):
-        """A projector consuming ANOTHER cluster's event is compliant by
-        design — this rule reads only ``event_handlers``, never projectors.
-        The projector here is ``part_of`` neither cluster and handles
-        ``Fulfillment``'s event, so if projectors were ever pulled into the
-        scan by mistake this test would catch it; a same-cluster projector
-        would pass vacuously even with a scope bug."""
+        """A projector may handle another cluster's event, so the rule reads ``event_handlers`` only.
+
+        The projector here belongs to neither cluster and handles
+        ``Fulfillment``'s event. A projector in the event's own cluster would
+        pass even if the rule scanned projectors.
+        """
         domain = Domain(name="FEProjector", root_path=".")
 
         @domain.aggregate
@@ -150,8 +138,7 @@ class TestEventHandlerForeignEvent:
         assert "EVENT_HANDLER_FOREIGN_EVENT" not in codes
 
     def test_process_manager_out_of_scope(self):
-        """A process manager coordinating two clusters' events is compliant
-        by design — this rule never reads ``ir["flows"]``."""
+        """A process manager may coordinate events from two clusters, so the rule never reads ``ir["flows"]``."""
         domain = Domain(name="FEPm", root_path=".")
 
         @domain.event(part_of="FlowOrder")
@@ -190,10 +177,10 @@ class TestEventHandlerForeignEvent:
         assert "EVENT_HANDLER_FOREIGN_EVENT" not in codes
 
     def test_orphaned_event_type_not_flagged(self):
-        """A handled ``__type__`` owned by no cluster in this domain (here, an
-        event that belongs to an entirely different domain) is not flagged.
-        There is no owning cluster to compare against, and no other rule
-        flags this shape either."""
+        """The handled event belongs to another domain, so no cluster here owns its ``__type__``.
+
+        No other rule flags this shape either.
+        """
         other_domain = Domain(name="FEOrphanSource", root_path=".")
 
         @other_domain.aggregate
@@ -225,18 +212,12 @@ class TestEventHandlerForeignEvent:
         assert "EVENT_HANDLER_FOREIGN_EVENT" not in codes
 
     def test_command_handler_never_flagged(self):
-        """Disjointness with command handlers: this rule reads only
-        ``event_handlers``, so a command handler must never appear under
-        ``EVENT_HANDLER_FOREIGN_EVENT`` even in a domain that also has a
-        genuinely cross-cluster event handler.
+        """The rule reads ``event_handlers`` only, so a command handler never appears in its findings.
 
-        (A cross-cluster *command* handler cannot be constructed here — the
-        framework's ``_validate_command_handler_method`` already rejects a
-        command handler whose command belongs to a different aggregate, i.e.
-        ``COMMAND_HANDLER_CROSS_CLUSTER`` is unreachable at this
-        point in the tree. The command handler below is same-cluster, which
-        is the only shape the framework allows; the assertion that matters is
-        that it never appears under our rule's findings.)
+        ``_validate_command_handler_method`` rejects a command handler for another
+        aggregate's command. Registration therefore cannot produce a
+        ``COMMAND_HANDLER_CROSS_CLUSTER`` finding. The command handler here
+        belongs to its own command's cluster.
         """
         domain = Domain(name="FEDisjoint", root_path=".")
 
@@ -279,10 +260,11 @@ class TestEventHandlerForeignEvent:
         assert diags[0]["element"] != fqn(OrderCommandHandler)
 
     def test_event_without_type_is_skipped_from_ownership(self):
-        """An event carrying no ``__type__`` contributes no ownership entry, so
-        a handler handling it has nothing to compare against and is not flagged.
-        A real event always carries a ``__type__``, so the test clears it on the
-        built IR and runs the diagnostic again."""
+        """An event with no ``__type__`` has no owner to compare against.
+
+        A real event always has a ``__type__``, so the test clears it on the
+        built IR and runs the diagnostic again.
+        """
         domain = Domain(name="FENoType", root_path=".")
 
         @domain.aggregate
@@ -307,12 +289,10 @@ class TestEventHandlerForeignEvent:
         builder = IRBuilder(domain)
         ir = builder.build()
 
-        # Sanity: with an intact __type__ this is a genuine foreign-event finding.
         assert any(
             d["code"] == "EVENT_HANDLER_FOREIGN_EVENT" for d in ir["diagnostics"]
         )
 
-        # Strip __type__ from Order's event so it registers no owner.
         for event in ir["clusters"][fqn(Order)]["events"].values():
             event["__type__"] = None
 

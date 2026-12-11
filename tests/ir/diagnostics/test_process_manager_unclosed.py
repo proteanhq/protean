@@ -1,5 +1,3 @@
-"""Diagnostics: TestProcessManagerUnclosed."""
-
 from protean import Domain, handle
 from protean.fields import Identifier
 from protean.fields.simple import String
@@ -10,9 +8,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestProcessManagerUnclosed:
-    """PROCESS_MANAGER_UNCLOSED: a process manager with no ``end=True`` handler
-    never signals completion, so its instances accumulate."""
-
     def test_unclosed_pm_flagged(self):
         domain = Domain(name="UnclosedPM", root_path=".")
 
@@ -74,10 +69,10 @@ class TestProcessManagerUnclosed:
         assert _findings(ir, "PROCESS_MANAGER_UNCLOSED") == []
 
     def test_handlerless_pm_not_flagged(self):
-        """A process manager with no handlers has no flow to close — it is not
-        reported ``PROCESS_MANAGER_UNCLOSED`` (which would carry a misleading
-        "no ``end=True`` handler" message). Only a PM that *has* handlers, none
-        terminating, is flagged."""
+        """A process manager with no handlers has no flow to close.
+
+        A finding would carry the misleading message "no ``end=True`` handler".
+        """
         domain = Domain(name="HandlerlessPM", root_path=".")
 
         @domain.aggregate
@@ -98,8 +93,8 @@ class TestProcessManagerUnclosed:
 
         domain.init(traverse=False)
 
-        # A handler-less PM only appears in materialized IR (a live PM keeps its
-        # registered handlers) — drop the handler map to exercise that state.
+        # A live process manager keeps its registered handlers. Only materialized
+        # IR holds a process manager with no handlers.
         OrderSaga._handlers = {}
         ir = IRBuilder(domain).build()
 

@@ -1,5 +1,3 @@
-"""Tests for IRBuilder field extraction."""
-
 import typing
 from datetime import UTC, date, datetime
 from decimal import Decimal as PyDecimal
@@ -24,7 +22,6 @@ from .elements import (
 
 @pytest.fixture
 def product_fields():
-    """Return extracted fields for the Product aggregate."""
     domain = build_field_test_domain()
     builder = IRBuilder(domain)
     product_cls = None
@@ -38,8 +35,6 @@ def product_fields():
 
 @pytest.mark.no_test_domain
 class TestFieldKinds:
-    """Verify each field kind is correctly identified."""
-
     def test_standard_string(self, product_fields):
         f = product_fields["name"]
         assert f["kind"] == "standard"
@@ -96,9 +91,6 @@ class TestFieldKinds:
         assert f["type"] == "Dict"
 
     def test_dict_of_value_objects_field(self, product_fields):
-        # A typed Dict(value_type=ValueObject(...)) is a dict whose IR entry
-        # carries the value object's name as its content_type and its FQN as
-        # its target.
         f = product_fields["address_book"]
         assert f["kind"] == "dict"
         assert f["type"] == "Dict"
@@ -124,8 +116,6 @@ class TestFieldKinds:
 
 @pytest.mark.no_test_domain
 class TestSparseRepresentation:
-    """Verify only non-default attributes are emitted."""
-
     def test_required_only_when_true(self, product_fields):
         assert product_fields["name"].get("required") is True
         assert "required" not in product_fields["price"]
@@ -135,7 +125,7 @@ class TestSparseRepresentation:
         assert "identifier" not in product_fields["name"]
 
     def test_unique_not_duplicated_for_identifier(self, product_fields):
-        # identifier implies unique — unique should not appear separately
+        # An identifier field is unique, so ``unique`` would repeat it.
         assert "unique" not in product_fields["id"]
 
     def test_auto_generated_only_when_true(self, product_fields):
@@ -155,10 +145,10 @@ class TestSparseRepresentation:
         assert "sanitize" not in product_fields["price"]
 
     def test_sanitize_absent_for_an_unset_string_or_text(self, product_fields):
-        # An unset String/Text field carries no IR marker: whether it sanitizes
-        # is resolved from the domain default at validation time, not declared on
-        # the field. This guards against a regression that emitted the marker for
-        # anything but an explicit ``sanitize=True`` (e.g. ``is not False``).
+        # Protean resolves the sanitize setting of an unset String or Text
+        # field from the domain default at validation time, so the IR records
+        # no marker for it. A check
+        # written as ``is not False`` would emit the marker here.
         assert "sanitize" not in product_fields["description"]  # unset Text
 
     def test_sanitize_absent_for_an_explicit_false_string(self):
@@ -170,15 +160,12 @@ class TestSparseRepresentation:
 
         domain.init(traverse=False)
         fields = IRBuilder(domain)._extract_fields(Note)
-        # An explicit ``sanitize=False`` records no IR marker either: only
-        # ``sanitize=True`` is the declared, marker-worthy intent.
+        # The IR records a marker only for an explicit ``sanitize=True``.
         assert "sanitize" not in fields["body"]
 
 
 @pytest.mark.no_test_domain
 class TestDefaultSerialization:
-    """Verify default values are serialized correctly."""
-
     def test_literal_default(self, product_fields):
         assert product_fields["is_active"]["default"] is True
 
@@ -186,14 +173,11 @@ class TestDefaultSerialization:
         assert product_fields["score"]["default"] == 0.0
 
     def test_no_default_omits_key(self, product_fields):
-        # name has no default
         assert "default" not in product_fields["name"]
 
 
 @pytest.mark.no_test_domain
 class TestChoices:
-    """Verify choices are extracted as sorted lists."""
-
     def test_choices_present(self, product_fields):
         assert "choices" in product_fields["status"]
         assert product_fields["status"]["choices"] == [
@@ -205,16 +189,12 @@ class TestChoices:
 
 @pytest.mark.no_test_domain
 class TestContentType:
-    """Verify content_type for List fields."""
-
     def test_list_content_type(self, product_fields):
         assert product_fields["tags"].get("content_type") == "String"
 
 
 @pytest.mark.no_test_domain
 class TestFieldsSorted:
-    """Verify field dict keys are sorted alphabetically."""
-
     def test_keys_sorted(self, product_fields):
         for name, field_dict in product_fields.items():
             keys = list(field_dict.keys())
@@ -225,14 +205,8 @@ class TestFieldsSorted:
         assert names == sorted(names)
 
 
-# ---------------------------------------------------------------------------
-# Extended field tests — HasOne, callable default, description
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def catalog_fields():
-    """Return extracted fields for the Catalog aggregate."""
     domain = build_extended_field_test_domain()
     builder = IRBuilder(domain)
     catalog_cls = None
@@ -246,8 +220,6 @@ def catalog_fields():
 
 @pytest.mark.no_test_domain
 class TestHasOneField:
-    """Verify HasOne field extraction."""
-
     def test_has_one_kind(self, catalog_fields):
         f = catalog_fields["featured"]
         assert f["kind"] == "has_one"
@@ -260,8 +232,6 @@ class TestHasOneField:
 
 @pytest.mark.no_test_domain
 class TestCallableDefault:
-    """Verify callable defaults serialize as '<callable>'."""
-
     def test_callable_default_is_string(self, catalog_fields):
         f = catalog_fields["items_cache"]
         assert f["default"] == "<callable>"
@@ -269,8 +239,6 @@ class TestCallableDefault:
 
 @pytest.mark.no_test_domain
 class TestFieldDescription:
-    """Verify description attribute extraction."""
-
     def test_description_present(self, catalog_fields):
         f = catalog_fields["name"]
         assert f["description"] == "Catalog name"
@@ -280,14 +248,8 @@ class TestFieldDescription:
         assert "description" not in f
 
 
-# ---------------------------------------------------------------------------
-# Status field IR extraction tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def status_fields():
-    """Return extracted fields for the Order aggregate with Status fields."""
     domain = build_status_field_domain()
     builder = IRBuilder(domain)
     order_cls = None
@@ -301,8 +263,6 @@ def status_fields():
 
 @pytest.mark.no_test_domain
 class TestStatusFieldExtraction:
-    """Verify Status field kind, type, and transitions in IR."""
-
     def test_status_kind(self, status_fields):
         f = status_fields["status"]
         assert f["kind"] == "status"
@@ -326,7 +286,6 @@ class TestStatusFieldExtraction:
         assert "DRAFT" in f["choices"]
 
     def test_status_without_transitions(self, status_fields):
-        """Status field without transitions should not have transitions key."""
         f = status_fields["category"]
         assert f["kind"] == "status"
         assert f["type"] == "Status"
@@ -337,14 +296,8 @@ class TestStatusFieldExtraction:
         assert f["default"] == "DRAFT"
 
 
-# ---------------------------------------------------------------------------
-# Via attribute and min_length tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def author_fields():
-    """Return extracted fields for the Author aggregate."""
     domain = build_via_and_min_length_domain()
     builder = IRBuilder(domain)
     author_cls = None
@@ -358,8 +311,6 @@ def author_fields():
 
 @pytest.mark.no_test_domain
 class TestHasOneVia:
-    """Verify HasOne via attribute extraction."""
-
     def test_has_one_via_present(self, author_fields):
         f = author_fields["bio"]
         assert f["kind"] == "has_one"
@@ -373,8 +324,6 @@ class TestHasOneVia:
 
 @pytest.mark.no_test_domain
 class TestMinLength:
-    """Verify min_length attribute extraction."""
-
     def test_min_length_present(self, author_fields):
         f = author_fields["name"]
         assert f["min_length"] == 3
@@ -384,14 +333,8 @@ class TestMinLength:
         assert "min_length" not in f
 
 
-# ---------------------------------------------------------------------------
-# Reference field and HasMany via tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def customer_fields():
-    """Return extracted fields for the Customer aggregate (has HasMany with via)."""
     domain = build_database_model_domain()
     builder = IRBuilder(domain)
     customer_cls = None
@@ -405,7 +348,6 @@ def customer_fields():
 
 @pytest.fixture
 def order_entity_fields():
-    """Return extracted fields for the Order entity (has auto-generated Reference)."""
     domain = build_database_model_domain()
     builder = IRBuilder(domain)
     order_cls = None
@@ -419,8 +361,6 @@ def order_entity_fields():
 
 @pytest.mark.no_test_domain
 class TestReferenceFieldExtraction:
-    """Verify Reference field extraction including linked_attribute and auto_generated."""
-
     def test_reference_kind(self, order_entity_fields):
         f = order_entity_fields["customer"]
         assert f["kind"] == "reference"
@@ -441,8 +381,6 @@ class TestReferenceFieldExtraction:
 
 @pytest.mark.no_test_domain
 class TestHasManyVia:
-    """Verify HasMany via attribute extraction."""
-
     def test_has_many_via_present(self, customer_fields):
         f = customer_fields["orders"]
         assert f["kind"] == "has_many"
@@ -454,22 +392,13 @@ class TestHasManyVia:
         assert "via" not in f
 
 
-# ---------------------------------------------------------------------------
-# Fields read from the built IR: value object lists, required value objects,
-# unique fields and value bounds
-# ---------------------------------------------------------------------------
-
-
 def _aggregate_fields(ir: dict, name: str) -> dict:
-    """Return the field dicts of the aggregate called ``name`` in the IR."""
     cluster = next(c for c in ir["clusters"].values() if c["aggregate"]["name"] == name)
     return cluster["aggregate"]["fields"]
 
 
 @pytest.mark.no_test_domain
 class TestValueObjectListField:
-    """Verify ValueObjectList fields are extracted with their element type."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         domain = Domain(name="VOListTest", root_path=".")
@@ -489,14 +418,12 @@ class TestValueObjectListField:
         self.article_fields = _aggregate_fields(IRBuilder(domain).build(), "Article")
 
     def test_value_object_list_targets_its_value_object(self):
-        """A list of value objects has kind value_object_list and targets the VO."""
         assert self.article_fields["tags"] == {
             "kind": "value_object_list",
             "target": self.tag_fqn,
         }
 
     def test_scalar_value_object_list_targets_its_python_type(self):
-        """A ValueObjectList of a scalar type targets the Python type's FQN."""
         assert self.article_fields["scores"] == {
             "kind": "value_object_list",
             "target": "builtins.float",
@@ -505,8 +432,6 @@ class TestValueObjectListField:
 
 @pytest.mark.no_test_domain
 class TestRequiredValueObjectField:
-    """Verify a required ValueObject field is marked required in the IR."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         domain = Domain(name="ReqVOTest", root_path=".")
@@ -525,21 +450,16 @@ class TestRequiredValueObjectField:
         self.user_fields = _aggregate_fields(IRBuilder(domain).build(), "User")
 
     def test_required_value_object_field_is_marked_required(self):
-        """A ValueObject field declared required=True carries required: True."""
         assert self.user_fields["email"]["required"] is True
 
     def test_required_value_object_field_keeps_value_object_kind(self):
-        """Marking a ValueObject field required keeps its kind and target."""
         assert self.user_fields["email"]["kind"] == "value_object"
         assert self.user_fields["email"]["target"] == self.email_fqn
 
 
 @pytest.mark.no_test_domain
 class TestUniqueNonIdentifierField:
-    """Verify unique=True on a non-identifier field is recorded in the IR."""
-
     def test_unique_non_identifier_field_is_marked_unique(self):
-        """A non-identifier field declared unique=True carries unique: True."""
         domain = Domain(name="UniqueTest", root_path=".")
 
         @domain.aggregate
@@ -554,10 +474,7 @@ class TestUniqueNonIdentifierField:
 
 @pytest.mark.no_test_domain
 class TestMaxValueField:
-    """Verify max_value is extracted from a numeric field."""
-
     def test_max_value_is_recorded(self):
-        """A field declared with max_value=100 carries max_value: 100."""
         domain = Domain(name="MaxValTest", root_path=".")
 
         @domain.aggregate
@@ -576,7 +493,6 @@ class _EvenNumber(Enum):
 
 
 def _choices_ir(**fields) -> dict:
-    """Build the IR of one aggregate with ``fields`` and return its field dicts."""
     domain = Domain(name="ChoicesTest", root_path=".")
     aggregate_cls = type("Gauge", (), fields)
     domain.aggregate(aggregate_cls)
@@ -586,8 +502,6 @@ def _choices_ir(**fields) -> dict:
 
 @pytest.mark.no_test_domain
 class TestChoicesKeepTheirType:
-    """Verify list choices keep their type and sort by value."""
-
     def test_integer_list_choices_stay_integers_in_numeric_order(self):
         choices = _choices_ir(size=Integer(choices=[10, 2, 4]))["size"]["choices"]
         assert choices == [2, 4, 10]
@@ -617,8 +531,6 @@ class TestChoicesKeepTheirType:
 
 @pytest.mark.no_test_domain
 class TestMixedTypeChoices:
-    """Verify choices of mixed types build and sort the same on every build."""
-
     def test_mixed_choices_sort_by_type_name_then_value(self):
         choices = _choices_ir(code=String(choices=["a", 3, "b", 1]))["code"]["choices"]
         assert choices == [1, 3, "a", "b"]
@@ -642,8 +554,6 @@ class TestMixedTypeChoices:
 
 @pytest.mark.no_test_domain
 class TestChoicesInJsonForm:
-    """Verify choices JSON cannot encode are written in their JSON form."""
-
     def test_decimal_choices_are_decimal_strings_in_numeric_order(self):
         choices = _choices_ir(
             price=Decimal(choices=[PyDecimal("10.50"), PyDecimal("2.5")])
@@ -688,8 +598,6 @@ class TestChoicesInJsonForm:
 
 @pytest.mark.no_test_domain
 class TestChoicesFieldType:
-    """Verify the IR type of a numeric field with choices."""
-
     def test_float_field_with_an_integer_first_choice_is_a_float(self):
         entry = _choices_ir(ratio=Float(choices=[1, 0.5]))["ratio"]
         assert entry["type"] == "Float"

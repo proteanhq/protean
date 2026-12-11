@@ -1,5 +1,3 @@
-"""Diagnostics: TestSuppressionAllowList."""
-
 import pytest
 
 from protean import Domain
@@ -12,8 +10,6 @@ from tests.ir.diagnostics._helpers import (
 
 
 class TestSuppressionAllowList:
-    """``[lint].suppressions`` grandfathers the first N findings per code."""
-
     def _handler_gap_elements(self, ir: dict) -> list[str]:
         return sorted(
             d["element"]
@@ -22,8 +18,7 @@ class TestSuppressionAllowList:
         )
 
     def test_survivors_are_the_deterministic_tail(self):
-        """The survivors are exactly those ranked *after* position N in the
-        (code, element, field, message) total order, not just count minus N."""
+        """The allow list exempts the first N findings in (code, element, field, message) order."""
         domain = _build_five_finding_domain({"AGGREGATE_WITHOUT_COMMAND_HANDLER": 2})
         ir = IRBuilder(domain).build()
 
@@ -36,7 +31,7 @@ class TestSuppressionAllowList:
             }
         )
         assert len(all_elements) == 5
-        expected_survivors = all_elements[2:]  # first 2 grandfathered away
+        expected_survivors = all_elements[2:]
         assert self._handler_gap_elements(ir) == expected_survivors
 
     def test_build_is_deterministic(self):
@@ -56,8 +51,6 @@ class TestSuppressionAllowList:
         assert len(self._handler_gap_elements(ir)) == 5
 
     def test_custom_rule_findings_are_subject_to_allow_list(self):
-        """Custom findings with only the minimal keys are still allow-listed
-        and default to category='custom'. The absent keys raise no KeyError."""
         domain = Domain(name="CustomAllowList", root_path=".")
         domain.config["lint"] = {
             "rules": [f"{_FIXTURES}.repeated_code_rule"],
@@ -72,14 +65,17 @@ class TestSuppressionAllowList:
         ir = IRBuilder(domain).build()
 
         repeated = [d for d in ir["diagnostics"] if d["code"] == "REPEATED"]
-        assert len(repeated) == 2  # 3 emitted, first 1 grandfathered
+        # The allow list exempts the first of the three findings the rule emits.
+        assert len(repeated) == 2
         assert all(d["category"] == "custom" for d in repeated)
 
     def test_grandfathered_set_follows_sort_not_emission_order(self):
-        """The load-bearing ``survivors.sort(...)``: findings emitted OUT of
-        sort order (z, a, q, b, k) must be grandfathered by *sorted* order, so
-        the first two removed are ``a``/``b``, not the first two *emitted*
-        (``z``/``a``). Replacing the sort with a no-op would fail this."""
+        """The rule emits findings in the order z, a, q, b, k.
+
+        The allow list exempts ``a`` and ``b``, the first two in sorted order.
+        With ``survivors.sort(...)`` replaced by a no-op, the allow list would
+        exempt ``z`` and ``a``, and the test would fail.
+        """
         domain = Domain(name="ScrambledAllowList", root_path=".")
         domain.config["lint"] = {
             "rules": [f"{_FIXTURES}.scrambled_code_rule"],
@@ -96,5 +92,4 @@ class TestSuppressionAllowList:
         survivors = sorted(
             d["element"] for d in ir["diagnostics"] if d["code"] == "SCRAMBLED"
         )
-        # sorted(z,a,q,b,k) = a,b,k,q,z; first two (a,b) grandfathered away.
         assert survivors == ["test.k", "test.q", "test.z"]

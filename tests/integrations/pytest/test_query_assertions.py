@@ -1,10 +1,4 @@
-"""Tests for the query-shape assertion primitives.
-
-The core logic runs against an in-process SQLite engine passed explicitly, so
-these are plain core tests (no Docker, no adapter marker). Engine resolution
-from the active domain and the no-op behaviour on non-SQLAlchemy backends are
-covered separately.
-"""
+"""The tests pass an in-process SQLite engine, so they run as core tests with no Docker and no adapter marker."""
 
 import pytest
 
@@ -62,13 +56,13 @@ class TestAssertQueryCount:
         assert any("SELECT 42" in s for s in statements)
 
     def test_pragma_and_transaction_statements_are_not_counted(self, engine):
-        # Only data round trips count; PRAGMA/SET and BEGIN/COMMIT do not.
+        # The count leaves out PRAGMA, SET, BEGIN and COMMIT statements.
         with engine.connect() as conn, assert_query_count(1, engine=engine):
             conn.execute(text("PRAGMA case_sensitive_like = ON"))
             conn.execute(text("SELECT 1"))
 
     def test_does_not_swallow_block_exception(self, engine):
-        # A failure inside the block propagates; the count is not asserted over it.
+        # The count is not asserted when the block raises, so the ValueError propagates.
         with pytest.raises(ValueError), assert_query_count(1, engine=engine):
             raise ValueError("boom")
 
@@ -124,8 +118,8 @@ class TestAssertNoOverfetch:
                     )
 
     def test_bound_limit_parameter_is_resolved(self, engine):
-        # A SQLAlchemy-built LIMIT renders as a bound parameter (``LIMIT ?`` on
-        # SQLite), not a literal — the over-fetch must still be detected.
+        # A SQLAlchemy-built LIMIT renders as the bound parameter ``LIMIT ?`` on
+        # SQLite, with no literal value.
         rows = table("t", sa_column("id"))
         with engine.connect() as conn:
             with pytest.raises(AssertionError, match=r"Over-fetch detected"):
@@ -140,8 +134,6 @@ class TestAssertNoOverfetch:
 
 
 class TestLimitValueResolution:
-    """``_limit_values`` resolves LIMIT across paramstyles, deterministically."""
-
     def test_literal(self):
         assert list(_limit_values("SELECT id FROM t LIMIT 50", None)) == [50]
 
@@ -158,25 +150,22 @@ class TestLimitValueResolution:
         assert list(_limit_values(stmt, (0, 50, 0))) == [50]
 
     def test_unresolvable_parameter_is_skipped(self):
-        # Missing/non-int bound value is skipped rather than guessed.
         assert list(_limit_values("SELECT id FROM t LIMIT %(p)s", {})) == []
         assert list(_limit_values("SELECT id FROM t LIMIT ?", ("x",))) == []
 
     def test_parameter_without_a_bound_value_is_skipped(self):
-        # A placeholder past the end of the parameters is skipped.
         assert list(_limit_values("SELECT id FROM t LIMIT ?", ())) == []
 
 
 @pytest.mark.no_test_domain
 class TestNoOpOnMemoryBackend:
-    """With a memory-backed domain (no SQLAlchemy engine), the primitives are
-    no-ops. A dedicated memory domain is built so the result does not depend on
-    the ``--db`` the suite runs under."""
+    """The class builds its own memory domain, so the result does not depend on the suite's ``--db``."""
 
     @pytest.fixture
     def memory_domain(self):
         domain = Domain(name="QueryAssertionsMemory")
-        domain.init(traverse=False)  # default provider is the in-memory adapter
+        # The default provider is the in-memory adapter.
+        domain.init(traverse=False)
         with domain.domain_context():
             yield domain
 
@@ -195,8 +184,7 @@ class TestNoOpOnMemoryBackend:
 
 @pytest.mark.no_test_domain
 class TestNoOpWithoutDomain:
-    """With no domain bound at all, engine resolution degrades to a no-op
-    rather than raising (the ``current_domain`` proxy resolves to ``None``)."""
+    """With no domain bound, the ``current_domain`` proxy resolves to ``None`` and the primitives do nothing."""
 
     def test_query_count_is_noop_without_domain(self):
         with assert_query_count(999):
@@ -214,8 +202,6 @@ class _Counter(BaseAggregate):
 
 @pytest.mark.no_test_domain
 class TestEngineResolutionFromDomain:
-    """The engine is resolved from ``current_domain`` when not passed explicitly."""
-
     @pytest.fixture
     def sqlite_domain(self):
         domain = Domain(name="QueryAssertions")
@@ -227,7 +213,8 @@ class TestEngineResolutionFromDomain:
         domain.init(traverse=False)
         with domain.domain_context():
             provider = provider_adapter(domain, "default")
-            domain.repository_for(_Counter)._dao  # register the table in metadata
+            # The ``_dao`` property registers the table in the provider metadata.
+            domain.repository_for(_Counter)._dao
             provider._metadata.create_all(provider._engine)
             yield domain
 
@@ -235,7 +222,6 @@ class TestEngineResolutionFromDomain:
         repo = sqlite_domain.repository_for(_Counter)
         repo.add(_Counter(name="a"))
 
-        # No explicit engine: resolved from the active domain's default provider.
-        # ``with_total=False`` keeps it to a single SELECT (no extra count query).
+        # ``with_total=False`` keeps the query to one SELECT with no count query.
         with assert_query_count(1):
             repo._dao.query.filter(name="a").all(with_total=False)

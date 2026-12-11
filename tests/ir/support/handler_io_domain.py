@@ -1,15 +1,13 @@
-"""Fixture module for HANDLER_PERSISTS_AND_CALLS_OUT.
+"""Domain module for the HANDLER_PERSISTS_AND_CALLS_OUT tests.
 
-The rule reads each handler's method bodies through the behavioral view and
+The rule reads each handler's method bodies through the behavioral view. It
 flags a method where a `repository_for(...)` call and a call into a known I/O
-library both statically resolve. Nothing here executes: the rule only parses the
-source, so the HTTP calls never need a server and the repository calls never
-need a database.
+library both resolve. The rule parses this source and runs none of it, so the
+HTTP calls need no server and the repository calls need no database.
 
-Both signals must *resolve* for the rule to fire. `repository_for` resolves and
-is the persistence signal; the `repo.get(...)` and `repo.add(...)` that follow
-resolve to nothing, which is why the rule keys on the former. `AliasedCallOut`
-exists to pin that an unresolvable call is skipped rather than guessed at.
+Both calls must resolve for the rule to fire. The `repo.get(...)` and
+`repo.add(...)` calls resolve to nothing, so the rule detects persistence from
+`repository_for`. `AliasedCallOut` tests the skip of an unresolved call.
 """
 
 import urllib.parse
@@ -37,8 +35,7 @@ class IoPlaced(BaseEvent):
 
 
 class PersistsAndCallsOut(BaseEventHandler):
-    """Positive: one method does both, so the call runs inside the transaction
-    the repository access opened."""
+    """Positive case: the call out runs inside the transaction that the repository access opened."""
 
     @handle(IoPlaced)
     def persists_and_calls_out(self, event):
@@ -49,8 +46,10 @@ class PersistsAndCallsOut(BaseEventHandler):
 
 
 class OnlyCallsOut(BaseEventHandler):
-    """Negative: no repository access, so no transaction is open and the call
-    costs only wall-clock time."""
+    """Negative case: with no repository access, no transaction is open during the call.
+
+    The call then costs only wall-clock time.
+    """
 
     @handle(IoPlaced)
     def notify_partner(self, event):
@@ -58,7 +57,7 @@ class OnlyCallsOut(BaseEventHandler):
 
 
 class OnlyPersists(BaseEventHandler):
-    """Negative: a transaction, but nothing reaching outside it."""
+    """Negative case: a transaction with no call out."""
 
     @handle(IoPlaced)
     def record(self, event):
@@ -67,9 +66,12 @@ class OnlyPersists(BaseEventHandler):
 
 
 class SplitAcrossSiblings(BaseEventHandler):
-    """Negative, and the one that matters most: this is the shape ADR-0031
-    tells people to write. Firing here would be the noise the rule exists to
-    avoid."""
+    """Most important negative case: persist and call out in separate handler methods.
+
+    Authors write this shape by the ADR on handlers that persist or call out
+    (ADR-0031). A finding here would be the false positive that the rule exists
+    to avoid.
+    """
 
     @handle(IoPlaced)
     def persist_half(self, event):
@@ -82,9 +84,10 @@ class SplitAcrossSiblings(BaseEventHandler):
 
 
 class AliasedCallOut(BaseEventHandler):
-    """Negative: the call goes through a local alias, so its callee does not
-    resolve. Reported as nothing rather than guessed at, which is what keeps
-    the verdict reproducible."""
+    """Negative case: the call goes through a local alias, so its callee does not resolve.
+
+    The rule reports nothing for that call, which keeps the result reproducible.
+    """
 
     @handle(IoPlaced)
     def persists_and_calls_indirectly(self, event):
@@ -99,9 +102,12 @@ def _resolve_sender():
 
 
 class IoFulfillmentPM(BaseProcessManager):
-    """Positive, process manager: its dispatch loop wraps each method in its own
-    Unit of Work too, so a method that persists and then calls out holds locks
-    across the call exactly as an event handler would."""
+    """Positive case on a process manager.
+
+    The process manager's dispatch loop also wraps each method in its own Unit
+    of Work. A method that persists and then makes an external call holds locks
+    during that call, the same as in an event handler.
+    """
 
     order_id = Identifier()
     status = String(default="new")
@@ -115,8 +121,11 @@ class IoFulfillmentPM(BaseProcessManager):
 
 
 class BuildsAUrlOnly(BaseEventHandler):
-    """Negative: `urllib.parse.urlencode` is rooted in an I/O module but does
-    pure string work. Without the verb gate the module alone would flag it."""
+    """Negative case: `urllib.parse.urlencode` comes from an I/O module and does only string work.
+
+    Without the verb check, the rule would flag this call from the module name
+    alone.
+    """
 
     @handle(IoPlaced)
     def record(self, event):
@@ -126,7 +135,7 @@ class BuildsAUrlOnly(BaseEventHandler):
 
 
 class BuildsAClientOnly(BaseEventHandler):
-    """Negative: `httpx.Client` is a constructor, not a request."""
+    """Negative case: `httpx.Client` is a constructor and sends no request."""
 
     @handle(IoPlaced)
     def record(self, event):
@@ -136,8 +145,10 @@ class BuildsAClientOnly(BaseEventHandler):
 
 
 class CallsOutBeforePersisting(BaseEventHandler):
-    """Negative: the call runs before the first repository access, so it is
-    outside the transaction. Co-location alone is not the hazard; ordering is."""
+    """Negative case: the external call runs before the first repository access and the transaction.
+
+    Two calls in one method are a hazard only in the order persist, then call out.
+    """
 
     @handle(IoPlaced)
     def record(self, event):
@@ -147,8 +158,11 @@ class CallsOutBeforePersisting(BaseEventHandler):
 
 
 class PersistsThenReachesAnUnambiguousName(BaseEventHandler):
-    """Positive through a name in ``UNAMBIGUOUS_IO_NAMES``: `urlopen` reaches the
-    network and resolves module-rooted, so it counts on its own."""
+    """Positive case through a name in ``UNAMBIGUOUS_IO_NAMES``.
+
+    The rule counts `urlopen` without the verb check, because it reaches the
+    network and resolves from its module.
+    """
 
     @handle(IoPlaced)
     def record(self, event):
@@ -158,10 +172,12 @@ class PersistsThenReachesAnUnambiguousName(BaseEventHandler):
 
 
 class PersistsThenCallsOutOnOneLine(BaseEventHandler):
-    """Positive: persist and the call share one physical line, the call second.
-    Ordering has to use the column, not the line alone, to see it. The one line
-    is fenced from the formatter, which would otherwise split the semicolon and
-    defeat the point of the case."""
+    """Positive case: the persist call and the call out share one line, with the call out second.
+
+    The rule compares columns as well as lines to find the order. The
+    ``fmt: off`` comments stop ``ruff format`` from splitting the line at the
+    semicolon.
+    """
 
     @handle(IoPlaced)
     def record(self, event):

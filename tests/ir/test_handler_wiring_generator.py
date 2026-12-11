@@ -1,5 +1,3 @@
-"""Tests for the handler wiring diagram generator."""
-
 from __future__ import annotations
 
 import pytest
@@ -14,10 +12,6 @@ from protean.ir.generators.handlers import (
     generate_single_projector_diagram,
     generate_subscriber_diagram,
 )
-
-# ---------------------------------------------------------------------------
-# Helpers: composable IR builders
-# ---------------------------------------------------------------------------
 
 
 def _command(
@@ -171,11 +165,6 @@ def _ir(
     return ir
 
 
-# ===========================================================================
-# Tests
-# ===========================================================================
-
-
 class TestEmptyIR:
     @pytest.mark.parametrize(
         "ir",
@@ -184,7 +173,6 @@ class TestEmptyIR:
             pytest.param(
                 {"clusters": {}, "flows": {}, "projections": {}}, id="empty_clusters"
             ),
-            # Clusters exist but have no handlers of any kind.
             pytest.param(_ir(clusters=_cluster("app.Order")), id="no_handlers"),
         ],
     )
@@ -370,7 +358,6 @@ class TestProcessManagers:
             process_managers=pm,
         )
         result = generate_handler_wiring_diagram(ir)
-        # No lifecycle-labelled edges when start=False and end=False
         assert "-->|" not in result
 
     def test_pm_without_lifecycle(self):
@@ -391,12 +378,10 @@ class TestProcessManagers:
             process_managers=pm,
         )
         result = generate_handler_wiring_diagram(ir)
-        # No lifecycle annotation on node label
         lines = result.split("\n")
         pm_lines = [
             line for line in lines if "SimplePM" in line and "subgraph" not in line
         ]
-        # The PM label should be just "SimplePM" without parenthetical
         for line in pm_lines:
             if "pm_app_SimplePM" in line and "[" in line:
                 assert "(start" not in line
@@ -431,7 +416,8 @@ class TestProjectors:
         result = generate_handler_wiring_diagram(ir)
         assert "DashProjector" in result
         assert "Dashboard" in result
-        assert "\u2192" in result  # arrow character
+        # The label joins projector and projection with a right arrow, U+2192.
+        assert "\u2192" in result
 
     def test_event_to_projector_edge(self):
         evts = _event("app.OrderPlaced")
@@ -469,7 +455,7 @@ class TestSubscribers:
         assert "GenericSubscriber" in result
 
     def test_no_external_edges(self):
-        """Subscribers have no incoming edges (they read from broker streams)."""
+        """Subscribers read from broker streams, so no edge points into them."""
         sub = _subscriber("app.StripeSubscriber", stream="stripe_webhooks")
         ir = _ir(subscribers=sub)
         result = generate_handler_wiring_diagram(ir)
@@ -479,8 +465,7 @@ class TestSubscribers:
 
 
 class TestFullIntegration:
-    """Integration test with a rich IR similar to the ordering example."""
-
+    # The fixture IR follows the ordering example domain.
     @pytest.fixture()
     def full_ir(self) -> dict:
         order_cmds = {
@@ -585,7 +570,7 @@ class TestFullIntegration:
         assert "FulfillmentPM" in result
 
     def test_edges_after_subgraphs(self, full_ir: dict):
-        """Edges appear after all 'end' keywords (Mermaid best practice)."""
+        # The Mermaid docs advise writing every edge after the last subgraph ``end``.
         result = generate_handler_wiring_diagram(full_ir)
         lines = result.split("\n")
         last_end_idx = max(i for i, line in enumerate(lines) if line.strip() == "end")
@@ -593,14 +578,7 @@ class TestFullIntegration:
         assert all(idx > last_end_idx for idx in edge_lines)
 
 
-# ===========================================================================
-# Per-category generator tests
-# ===========================================================================
-
-
 class TestPerCategoryEmpty:
-    """All per-category generators return 'flowchart TD' for empty IR."""
-
     @pytest.mark.parametrize(
         "generate",
         [
@@ -640,7 +618,6 @@ class TestCommandHandlerDiagram:
         assert "Command Handlers" in result
         assert "OrderCH" in result
         assert "PlaceOrder" in result
-        # Should NOT contain event handler content
         assert "NotifyHandler" not in result
         assert "Event Handlers" not in result
 
@@ -681,7 +658,6 @@ class TestEventHandlerDiagram:
         result = generate_event_handler_diagram(ir)
         assert "Event Handlers" in result
         assert "NotifyHandler" in result
-        # Should NOT contain command handler content
         assert "OrderCH" not in result
         assert "Command Handlers" not in result
 
@@ -710,7 +686,6 @@ class TestProcessManagerDiagram:
         assert "Process Managers" in result
         assert "FulfillmentPM" in result
         assert "|start|" in result
-        # Should NOT contain subscriber content
         assert "StripeSubscriber" not in result
         assert "Subscribers" not in result
 
@@ -733,7 +708,6 @@ class TestProjectorDiagram:
         assert "Projectors" in result
         assert "DashProjector" in result
         assert "Dashboard" in result
-        # Should NOT contain subscriber content
         assert "StripeSubscriber" not in result
 
 
@@ -753,13 +727,7 @@ class TestSubscriberDiagram:
         assert "Subscribers" in result
         assert "StripeSubscriber" in result
         assert "stripe_webhooks" in result
-        # Should NOT contain event handler content
         assert "NotifyHandler" not in result
-
-
-# ===========================================================================
-# Per-cluster command handler tests
-# ===========================================================================
 
 
 class TestClusterCommandHandlerDiagram:
@@ -803,14 +771,8 @@ class TestClusterCommandHandlerDiagram:
         result = generate_cluster_command_handler_diagram(ir, "app.Order")
         assert "OrderCH" in result
         assert "PlaceOrder" in result
-        # Should NOT contain Payment cluster content
         assert "PaymentCH" not in result
         assert "ConfirmPayment" not in result
-
-
-# ===========================================================================
-# Per-projector tests
-# ===========================================================================
 
 
 class TestSingleProjectorDiagram:
@@ -864,5 +826,4 @@ class TestSingleProjectorDiagram:
         )
         result = generate_single_projector_diagram(ir, "app.Dashboard")
         assert "DashProjector" in result
-        # Should NOT contain Stats projector content
         assert "StatsProjector" not in result

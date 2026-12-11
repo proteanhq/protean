@@ -1,5 +1,3 @@
-"""Tests for IRBuilder projections and flows extraction."""
-
 import pytest
 
 from protean import Domain, handle
@@ -8,7 +6,6 @@ from protean.ir.builder import IRBuilder
 
 
 def build_projection_test_domain() -> Domain:
-    """Build a domain with a projection, projector, query, and query handler."""
     from protean.utils.mixins import read
 
     domain = Domain(name="Reporting", root_path=".")
@@ -50,7 +47,6 @@ def build_projection_test_domain() -> Domain:
 
 
 def build_subscriber_test_domain() -> Domain:
-    """Build a domain with a subscriber."""
     domain = Domain(name="Integrations", root_path=".")
 
     @domain.subscriber(broker="default", stream="external_events")
@@ -64,8 +60,6 @@ def build_subscriber_test_domain() -> Domain:
 
 @pytest.mark.no_test_domain
 class TestProjectionExtraction:
-    """Verify projection structure in IR."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         domain = build_projection_test_domain()
@@ -133,7 +127,6 @@ class TestProjectionExtraction:
     def test_query_type_no_version(self):
         proj_entry = next(iter(self.ir["projections"].values()))
         query = next(iter(proj_entry["queries"].values()))
-        # Queries don't have version suffix
         assert "__type__" in query
         assert not query["__type__"].endswith(".v1")
 
@@ -153,8 +146,6 @@ class TestProjectionExtraction:
 
 @pytest.mark.no_test_domain
 class TestSubscriberExtraction:
-    """Verify subscriber structure in IR flows."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         domain = build_subscriber_test_domain()
@@ -183,8 +174,6 @@ class TestSubscriberExtraction:
 
 @pytest.mark.no_test_domain
 class TestFlowsStructure:
-    """Verify flows dict has all required subsections."""
-
     def test_flows_subsections(self):
         domain = Domain(name="Empty", root_path=".")
         domain.init(traverse=False)

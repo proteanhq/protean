@@ -1,5 +1,3 @@
-"""Diagnostics: TestSuppressionsConfigValidation."""
-
 import pytest
 
 from protean import Domain
@@ -9,8 +7,6 @@ from protean.ir.builder import IRBuilder
 
 
 class TestSuppressionsConfigValidation:
-    """``[lint].suppressions`` must be a table of non-negative integers."""
-
     def _domain_with_suppressions(self, suppressions) -> Domain:
         domain = Domain(name="BadSuppressions", root_path=".")
         domain.config["lint"] = {"suppressions": suppressions}
@@ -27,7 +23,7 @@ class TestSuppressionsConfigValidation:
         [
             ({"AGGREGATE_TOO_LARGE": "3"}, "non-negative integer"),
             ({"AGGREGATE_TOO_LARGE": -1}, "non-negative integer"),
-            # ``bool`` is an ``int`` subclass, so it must be rejected, not read as 1.
+            # ``bool`` subclasses ``int``, so the check rejects it and never reads it as 1.
             ({"AGGREGATE_TOO_LARGE": True}, "non-negative integer"),
             (5, "table of"),
         ],

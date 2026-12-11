@@ -1,5 +1,3 @@
-"""Tests for the process manager node label in the handler and event diagrams."""
-
 from __future__ import annotations
 
 import pytest

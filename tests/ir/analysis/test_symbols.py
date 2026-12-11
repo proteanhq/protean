@@ -1,5 +1,3 @@
-"""SymbolResolver: import/def symbol tables, use-site resolution, classification."""
-
 import ast
 from pathlib import Path
 from textwrap import dedent
@@ -14,8 +12,7 @@ from tests.ir.support.behavioral_domain import elements, helpers
 
 pytestmark = pytest.mark.no_test_domain
 
-#: The elements module under the name Python resolves it by — the name whose
-#: FQNs match what the registry recorded, which the walk's name does not.
+# The registry records FQNs under Python's module name, which differs from the walk's name.
 ELEMENTS_MODULE = elements.__name__
 HELPERS_MODULE = helpers.__name__
 
@@ -30,9 +27,8 @@ def _use_site(expression):
 def _make_pkg(tmp_path, files):
     """Write a ``pkg`` package on disk and return its root directory.
 
-    ``files`` maps a path relative to the package root to source; an
-    ``__init__.py`` is added if none is given. Nothing is imported: the targets
-    of the import statements need not exist, since the resolver only parses.
+    ``files`` maps a path relative to the package root to source. The resolver
+    only parses, so the targets of the import statements need not exist.
     """
     root = tmp_path / "pkg"
     for relative, source in files.items():
@@ -46,22 +42,20 @@ def _make_pkg(tmp_path, files):
 
 
 def _walked_resolver(root):
-    """A resolver whose provider has the package cached under its walked names.
+    """Return a resolver over the walked package.
 
-    The package walk reads the files from disk (no import machinery), so the
-    trees and origins are cached under the names the walk gives them and
-    ``resolve`` answers without ever calling ``find_spec``.
+    The provider caches each tree and origin under the name the walk gives it.
+    The walk reads the files from disk with no import machinery, so ``resolve``
+    answers without calling ``find_spec``.
     """
     domain = Domain(name="Symbols", root_path=str(root))
     provider = SourceProvider(domain)
-    # Force the on-disk walk so trees/origins are cached under walked names.
     dict(provider.iter_trees())
     return SymbolResolver(domain, provider)
 
 
 @pytest.fixture(scope="module")
 def element_domain():
-    """The fixture package registered as a real domain, for classification."""
     domain = Domain(name="Behavioral", root_path=PACKAGE_ROOT)
     domain.register(elements.Wallet, event_sourced=True)
     domain.register(elements.WalletOpened, part_of=elements.Wallet)
@@ -135,8 +129,8 @@ class TestShadowing:
                 "pkg.mod.build",
                 id="def-after-import",
             ),
-            # The reverse shape: binding by source order (not imports then
-            # definitions) is what keeps this from being a wrong FQN.
+            # In this case the import is the last binding. A table that bound
+            # imports first and definitions after would give the wrong FQN.
             pytest.param(
                 """
                 class Order: ...
@@ -207,9 +201,7 @@ class TestShadowing:
     def test_a_rebinding_degrades_an_imported_name_to_unresolved(
         self, tmp_path, source, names
     ):
-        """A module-level rebinding over an imported name gives it a value the
-        table cannot follow, so every rebound name is dropped and resolves to
-        ``None``: a miss, never the stale import FQN."""
+        """A module-level rebinding gives an imported name a value that static analysis cannot determine."""
         resolver = _walked_resolver(_make_pkg(tmp_path, {"mod.py": source}))
 
         for name in names:
@@ -272,8 +264,6 @@ class TestRelativeImports:
         assert resolver.symbols(module)[name] == fqn
 
     def test_an_import_that_escapes_the_top_level_binds_nothing(self, tmp_path):
-        """A relative import walking past the top-level package is left
-        unresolved, never bound to a fabricated FQN."""
         resolver = _walked_resolver(
             _make_pkg(tmp_path, {"sub/mod.py": "from ... import x\n"})
         )
@@ -283,8 +273,6 @@ class TestRelativeImports:
     def test_a_top_level_module_cannot_anchor_a_relative_import(
         self, tmp_path, monkeypatch
     ):
-        """A single-file module with no parent package cannot anchor a relative
-        import, so it binds nothing rather than a malformed FQN."""
         (tmp_path / "loosemod.py").write_text("from . import x\n", encoding="utf-8")
         monkeypatch.syspath_prepend(str(tmp_path))
         resolver = SymbolResolver(Domain(name="Loose", root_path=""))
@@ -351,7 +339,7 @@ class TestUseSiteResolution:
 class TestMethodScope:
     @staticmethod
     def _scope(tmp_path, source):
-        """The resolver and the scope of ``run``, the first function in ``mod``."""
+        """Return the resolver, the scope of ``run`` (the first function in ``mod``) and ``run``."""
         resolver = _walked_resolver(_make_pkg(tmp_path, {"mod.py": source}))
         tree = resolver._provider.tree("pkg.mod")
         method = next(
@@ -363,7 +351,6 @@ class TestMethodScope:
 
     @staticmethod
     def _use(method, text):
-        """The first use site in ``method`` whose source text is ``text``."""
         return next(
             n
             for n in ast.walk(method)
@@ -373,8 +360,6 @@ class TestMethodScope:
         )
 
     def test_a_plain_import_binds_its_top_name(self, tmp_path):
-        """``import acme.events`` binds ``acme``; a later attribute walk off it
-        reconstructs the rest of the FQN."""
         _, scope, method = self._scope(
             tmp_path,
             """
@@ -400,8 +385,6 @@ class TestMethodScope:
         assert scope.resolve(self._use(method, "Closed")) == "acme.events.Closed"
 
     def test_each_name_keeps_the_position_of_its_own_first_import(self, tmp_path):
-        """``Closed`` is first imported above the use of ``Opened``, but
-        ``Opened`` is first imported below it, so that use stays unresolved."""
         _, scope, method = self._scope(
             tmp_path,
             """
@@ -412,6 +395,8 @@ class TestMethodScope:
                 return Opened
             """,
         )
+        # The first import brings ``Closed`` only. ``Opened`` arrives in the
+        # second import, so its use above that import stays unresolved.
         uses = [
             n for n in ast.walk(method) if isinstance(n, ast.Name) and n.id == "Opened"
         ]
@@ -420,9 +405,6 @@ class TestMethodScope:
         assert [scope.resolve(n) for n in uses] == [None, "acme.events.Opened"]
 
     def test_the_module_table_is_untouched(self, tmp_path):
-        """The scope reads the method's imports without adding them to the
-        module table, so ``resolve(module, node)`` keeps its module-only
-        meaning for every other caller."""
         resolver, scope, method = self._scope(
             tmp_path,
             """
@@ -435,6 +417,9 @@ class TestMethodScope:
         )
         use = self._use(method, "Closed")
 
+        # The scope must not add the method's imports to the module table.
+        # ``resolve(module, node)`` then keeps its module-only meaning for other
+        # callers.
         assert scope.resolve(use) == "acme.events.Closed"
         assert resolver.resolve("pkg.mod", use) == "acme.legacy.Closed"
         assert resolver.symbols("pkg.mod") == {
@@ -446,8 +431,6 @@ class TestMethodScope:
     def test_a_nested_definition_of_the_name_leaves_it_unresolved(
         self, tmp_path, keyword
     ):
-        """A nested ``def`` or ``class`` named like the import rebinds the name
-        in the method, so no single FQN is right for the use after both."""
         body = "pass" if keyword == "class" else "return None"
         _, scope, method = self._scope(
             tmp_path,
@@ -463,8 +446,7 @@ class TestMethodScope:
         assert scope.resolve(self._use(method, "Closed")) is None
 
     def test_a_bare_annotation_of_the_name_keeps_the_import(self, tmp_path):
-        """``Closed: type`` with no value binds nothing at runtime, so a later
-        use still gets the import's FQN."""
+        """``Closed: type`` with no value binds nothing at runtime, so a later use still gets the import's FQN."""
         _, scope, method = self._scope(
             tmp_path,
             """
@@ -478,8 +460,7 @@ class TestMethodScope:
         assert scope.resolve(self._use(method, "Closed")) == "acme.events.Closed"
 
     def test_a_walrus_in_a_bare_annotation_target_leaves_it_unresolved(self, tmp_path):
-        """``cache[(Closed := factory)]: int`` evaluates its subscript target,
-        so the walrus rebinds the name and the later use has no single FQN."""
+        """``cache[(Closed := factory)]: int`` evaluates its subscript target, so the walrus rebinds the name and the later use has no single FQN."""
         _, scope, method = self._scope(
             tmp_path,
             """
@@ -494,8 +475,7 @@ class TestMethodScope:
 
     @pytest.mark.parametrize("target", ["count", "self.count"])
     def test_a_walrus_in_an_annotation_keeps_the_import(self, tmp_path, target):
-        """Python never evaluates a local variable's annotation, so a walrus
-        inside one binds nothing and a later use keeps the import's FQN."""
+        """Python never evaluates a local variable's annotation, so a walrus inside one binds nothing and a later use keeps the import's FQN."""
         _, scope, method = self._scope(
             tmp_path,
             f"""
@@ -509,8 +489,7 @@ class TestMethodScope:
         assert scope.resolve(self._use(method, "Closed")) == "acme.events.Closed"
 
     def test_an_annotated_assignment_of_the_name_leaves_it_unresolved(self, tmp_path):
-        """``Closed: type = ...`` rebinds the name, so the later use has no
-        single FQN."""
+        """``Closed: type = ...`` rebinds the name, so the later use has no single FQN."""
         _, scope, method = self._scope(
             tmp_path,
             """
@@ -524,8 +503,7 @@ class TestMethodScope:
         assert scope.resolve(self._use(method, "Closed")) is None
 
     def test_a_parameter_of_the_same_name_does_not_block_the_import(self, tmp_path):
-        """A parameter is bound before the body runs, so the import after it
-        rebinds the name and a later use gets the import's FQN."""
+        """A parameter is bound before the body runs, so the import after it rebinds the name and a later use gets the import's FQN."""
         _, scope, method = self._scope(
             tmp_path,
             """
@@ -544,8 +522,11 @@ class TestMethodScope:
     def test_a_parameter_with_a_conditional_import_leaves_it_unresolved(
         self, tmp_path, signature
     ):
-        """When the import may not run, a later use can still see the argument
-        the caller passed, so no single FQN is right for it."""
+        """The import may not run.
+
+        A later use can then see the argument the caller passed, so it has no
+        single FQN.
+        """
         _, scope, method = self._scope(
             tmp_path,
             f"""
@@ -576,8 +557,7 @@ class TestMethodScope:
     def test_a_parameter_with_a_later_unconditional_import_leaves_it_unresolved(
         self, tmp_path
     ):
-        """The first import is conditional, so a use between it and the
-        unconditional one can still see the argument."""
+        """The first import is conditional, so a use between it and the unconditional one can still see the argument."""
         _, scope, method = self._scope(
             tmp_path,
             """
@@ -594,8 +574,7 @@ class TestMethodScope:
 
     @pytest.mark.parametrize("keyword", ["global", "nonlocal"])
     def test_a_declared_outer_name_leaves_it_unresolved(self, tmp_path, keyword):
-        """The import then binds the outer name, which a path that skips the
-        import still sees."""
+        """The import then binds the outer name, which a path that skips the import still sees."""
         _, scope, method = self._scope(
             tmp_path,
             f"""
@@ -626,8 +605,7 @@ class TestMethodScope:
     def test_a_walrus_in_a_nested_scope_header_leaves_it_unresolved(
         self, tmp_path, nested
     ):
-        """Decorators, defaults, annotations, bases and keywords run in the
-        method's own scope, so a walrus in one rebinds the method's name."""
+        """Decorators, defaults, annotations, bases and keywords run in the method's own scope, so a walrus in one rebinds the method's name."""
         _, scope, method = self._scope(
             tmp_path,
             f"""
@@ -657,8 +635,7 @@ class TestMethodScope:
         assert scope.resolve(self._use(method, "Closed")) is None
 
     def test_a_star_import_binds_no_use_site(self, tmp_path):
-        """``ast.parse`` accepts a ``*`` import in a function. It binds no name
-        a use site can carry, so other names keep their resolution."""
+        """``ast.parse`` accepts a ``*`` import in a function."""
         _, scope, method = self._scope(
             tmp_path,
             """
@@ -695,7 +672,7 @@ class TestComprehensionScope:
 
     @staticmethod
     def _resolved_closed_uses(tmp_path, body, *, is_async=False):
-        """What each ``Closed`` load in ``run`` resolves to, in source order."""
+        """Return what each ``Closed`` load in ``run`` resolves to, in source order."""
         source = (
             f"{'async ' if is_async else ''}def run(rows, pairs):\n"
             "    from acme.events import Closed\n"
@@ -747,8 +724,7 @@ class TestComprehensionScope:
         assert resolved == [None, "acme.events.Closed"]
 
     def test_the_outermost_iterable_runs_in_the_method_scope(self, tmp_path):
-        """The element is the first load in source order, the iterable's root
-        the second. The attribute chain on that root resolves too."""
+        """The element is the first load in source order, and the iterable's root the second."""
         body = ["names = [Closed for Closed in Closed.__subclasses__()]"]
         resolved = self._resolved_closed_uses(tmp_path, body)
         _, scope, method = TestMethodScope._scope(
@@ -808,8 +784,10 @@ class TestComprehensionScope:
     def test_a_comprehension_that_binds_no_such_name_keeps_the_import(
         self, tmp_path, comprehension
     ):
-        """An attribute or subscript target binds no name, so it shadows
-        nothing. The subscript's index is evaluated and still resolves."""
+        """An attribute or subscript target binds no name, so it shadows nothing.
+
+        Python evaluates the subscript's index, and the index still resolves.
+        """
         resolved = self._resolved_closed_uses(tmp_path, [f"names = {comprehension}"])
 
         assert resolved == ["acme.events.Closed"]
@@ -834,9 +812,10 @@ class TestComprehensionScope:
         assert resolved == ["acme.events.Closed"]
 
     def test_a_target_shadows_a_module_level_import_too(self, tmp_path):
-        """Only the module imports ``Closed``. The element is the
-        comprehension's target, so it is ``None``; the use after it resolves
-        through the module table."""
+        """The inner comprehension's element is its own target, so it resolves to ``None``.
+
+        The use after it resolves through the module table.
+        """
         source = (
             "from acme.events import Closed\n"
             "def run(rows):\n"
@@ -862,8 +841,6 @@ class TestComprehensionScope:
         ]
 
     def test_another_rebinding_still_counts(self, tmp_path):
-        """Leaving the comprehension target out of the rebindings keeps the
-        assignment that also rebinds the name."""
         resolved = self._resolved_closed_uses(
             tmp_path,
             ["names = [Closed for Closed in rows]", "Closed = 1", "return Closed"],
@@ -891,8 +868,6 @@ class TestDomainElementClassification:
     def test_a_registered_element_use_site_resolves_and_classifies(
         self, element_domain, name
     ):
-        """A module-level element used by name resolves to its FQN, and that
-        FQN is a registered domain element, not a framework symbol."""
         resolver = SymbolResolver(element_domain)
 
         fqn = resolver.resolve(ELEMENTS_MODULE, _use_site(name))
@@ -904,8 +879,6 @@ class TestDomainElementClassification:
     def test_a_framework_import_resolves_and_classifies_as_framework(
         self, element_domain
     ):
-        """A use of an imported framework symbol resolves through the import and
-        reads as framework, not as a domain element."""
         resolver = SymbolResolver(element_domain)
 
         fqn = resolver.resolve(ELEMENTS_MODULE, _use_site("apply"))
@@ -921,8 +894,7 @@ class TestDomainElementClassification:
         assert not resolver.is_domain_element("my_app.orders.Order")
 
     def test_the_element_set_is_snapshotted_on_first_use(self):
-        """The element FQNs are read once, matching the one-resolver-per-build
-        lifetime: an element registered afterwards is not seen."""
+        """The resolver reads the element FQNs once, to match its lifetime of one build."""
         domain = Domain(name="Snapshot", root_path=PACKAGE_ROOT)
         domain.register(elements.Wallet, event_sourced=True)
         domain.register(elements.WalletOpened, part_of=elements.Wallet)
@@ -988,8 +960,7 @@ class TestDeterminism:
 
 class TestBuilderWiring:
     def test_resolver_shares_the_builders_provider(self):
-        """A resolver built on a builder's provider reads a module the builder
-        already parsed without parsing it again."""
+        """A resolver built on a builder's provider reads a module the builder already parsed without parsing it again."""
         domain = Domain(name="Wiring", root_path=PACKAGE_ROOT)
         domain.register(elements.Wallet, event_sourced=True)
         domain.init(traverse=False)
