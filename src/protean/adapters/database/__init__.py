@@ -52,6 +52,26 @@ def _without_password(uri: Any) -> str:
     return f"{scheme}://{username}{':***' if password is not None else ''}@{location}"
 
 
+def _database_name(element_cls: type[Any]) -> str:
+    """Return the name of the database that persists ``element_cls``."""
+    # ``domain.init()`` copies the aggregate's ``database`` onto each entity,
+    # so an entity looked up before ``init()`` reads it from its aggregate.
+    owner: Any = element_cls
+    seen: set[type[Any]] = set()
+    while owner.element_type == DomainObjects.ENTITY and not hasattr(
+        owner.meta_, "database"
+    ):
+        if owner in seen:
+            raise ConfigurationError(
+                f"The `part_of` chain of `{element_cls.__name__}` loops back "
+                "on itself; an entity chain must end at an aggregate"
+            )
+        seen.add(owner)
+        owner = owner.meta_.part_of
+    database: str = owner.meta_.database
+    return database
+
+
 def _known_database_types() -> set[str]:
     """Return the database types a repository or database model may name.
 
@@ -311,7 +331,7 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
         if self._databases is None:
             self._initialize()
 
-        provider_name = part_of.meta_.database
+        provider_name = _database_name(part_of)
         assert self._databases is not None
 
         if provider_name not in self._databases:

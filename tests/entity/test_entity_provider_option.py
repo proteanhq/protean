@@ -47,6 +47,61 @@ class TestEntityUsesTheAggregateDatabase:
         assert Order.meta_.database == "other"
         assert Item.meta_.database == "other"
 
+    def test_repository_before_init_uses_the_aggregate_database(self, test_domain):
+        test_domain.config["databases"]["other"] = {"provider": "memory"}
+
+        @test_domain.aggregate(database="other")
+        class Order:
+            items = HasMany("Item")
+
+        @test_domain.entity(part_of=Order)
+        class Item:
+            name: String()
+
+        test_domain.databases._initialize()
+        repository = test_domain.repository_for(Item)
+
+        assert repository._provider.name == "other"
+
+    def test_repository_before_init_walks_a_nested_entity_chain(self, test_domain):
+        test_domain.config["databases"]["other"] = {"provider": "memory"}
+
+        @test_domain.aggregate(database="other")
+        class Order:
+            items = HasMany("Item")
+
+        @test_domain.entity(part_of=Order)
+        class Item:
+            notes = HasMany("Note")
+
+        @test_domain.entity(part_of=Item)
+        class Note:
+            text: String()
+
+        test_domain.databases._initialize()
+        repository = test_domain.repository_for(Note)
+
+        assert repository._provider.name == "other"
+
+    def test_repository_before_init_refuses_a_part_of_loop(self, test_domain):
+        @test_domain.entity(part_of="Second")
+        class First:
+            name: String()
+
+        @test_domain.entity(part_of=First)
+        class Second:
+            name: String()
+
+        First.meta_.part_of = Second
+
+        with pytest.raises(ConfigurationError) as exc:
+            test_domain.repository_for(First)
+
+        assert exc.value.args[0] == (
+            "The `part_of` chain of `First` loops back on itself; "
+            "an entity chain must end at an aggregate"
+        )
+
 
 class TestEntityRefusesTheDatabaseOption:
     @pytest.fixture(autouse=True)
