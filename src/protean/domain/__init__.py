@@ -114,12 +114,19 @@ from protean.utils import (
     Clock,
     DomainObjects,
     SystemClock,
+    folders,
     fqn,
 )
 from protean.utils import (
     Processing as Processing,
 )
-from protean.utils.class_form import CLASS_DOMAIN, CLASS_KEYWORDS, FRAMEWORK_BUILT
+from protean.utils.class_form import (
+    CLASS_DOMAIN,
+    CLASS_KEYWORDS,
+    FRAMEWORK_BUILT,
+    HELD_BY,
+    PENDING_INIT,
+)
 from protean.utils.container import Element
 from protean.utils.idempotency import IdempotencyStore
 from protean.utils.logging import (
@@ -145,6 +152,7 @@ from .command_processor import CommandProcessor
 from .config import Config2, ConfigAttribute, _find_config_file
 from .config import logger as config_logger
 from .context import DomainContext, _DomainContextGlobals
+from .folder_assignment import claim_and_assign
 from .handler_setup import HandlerConfigurator
 from .infrastructure import InfrastructureManager
 from .query_processor import QueryProcessor
@@ -359,6 +367,20 @@ class Domain:
         # so a later repository or database model is checked as it registers.
         self._validated = False
 
+        # Set while ``init()`` runs. A class registered then is part of it and
+        # waits for no later ``init()``.
+        self._preparing = False
+
+        # Set once ``init()`` or ``check()`` has assigned the classes of the
+        # domain's folder. A class statement that runs in the folder after that
+        # raises.
+        self._folder_assigned = False
+
+        # The classes registered after ``init()``, which wait for the next one.
+        self._pending_init: list[type] = []
+
+        self._closed = False
+
         self._idempotency_store: IdempotencyStore | None = None
 
         self._trace_emitter: TraceEmitter | None = None
@@ -533,8 +555,17 @@ class Domain:
 
     def _prepare_elements(self, traverse: bool) -> None:
         """Load and resolve the elements, and set event and command types."""
+        self._preparing = True
+        try:
+            self._load_elements(traverse)
+        finally:
+            self._preparing = False
+
+    def _load_elements(self, traverse: bool) -> None:
         if traverse is True:
-            self._traverse()
+            claim_and_assign(self)
+
+        self._resolver.register_shared_value_objects()
 
         # An aggregate builds the shadow fields of an embedded value object
         # from its fields, so value objects resolve their class names first.
@@ -589,11 +620,24 @@ class Domain:
         ``PROTEAN_NO_AUTO_LOGGING`` environment variable is ``1`` or ``true``
         in any case. A failure in this step does not stop ``init``.
 
+        With ``traverse`` on, the domain claims its folder: the folder of the
+        domain file and every subfolder, up to a subfolder that holds its own
+        ``domain.toml``, ``.domain.toml`` or ``pyproject.toml``. ``init``
+        registers each concrete element class with no domain whose module
+        lies in that folder. ``close()`` releases the claim.
+
         Args:
             traverse: Import every module in the domain file's folder and its
                 subfolders, so their elements register. With ``False``, an
                 element registers only when your code imports its module, so
                 import subscribers and event handlers where the domain runs.
+
+        Raises:
+            IncorrectUsageError: When the folder overlaps the folder of another
+                domain that has not closed, or when that domain holds a class
+                in this folder.
+            ConfigurationError: When an imported module creates an element
+                class with no domain outside every domain's folder.
         """
         self._init(traverse)
 
@@ -613,8 +657,10 @@ class Domain:
             )
             self._missing_config_dir = None
 
+        self._closed = False
         self._prepare(traverse=traverse)
         self._validated = True
+        self._release_pending()
 
         self._initialize(connect=connect)
 
@@ -830,7 +876,11 @@ class Domain:
 
         logger.debug(f"Loading domain from {root_dir}...")
 
-        for directory in _directories_to_traverse(root_dir):
+        # A module imported under another dotted name, such as ``src.shop.orders``
+        # for ``shop.orders``, would otherwise run twice and give two classes.
+        imported = _ImportedFiles()
+
+        for directory in folders.directories_in(root_dir):
             for filename in sorted(os.listdir(directory)):
                 package_path = directory[len(str(system_folder_path)) + 1 :]
                 module_name = package_path.replace(os.sep, ".")
@@ -839,6 +889,7 @@ class Domain:
                 if (
                     os.path.isfile(full_file_path)
                     and os.path.splitext(filename)[1] == ".py"
+                    and not imported.holds(full_file_path)
                     and not self._is_domain_file(full_file_path)
                 ):
                     _load_domain_module(directory, filename, module_name)
@@ -875,14 +926,21 @@ class Domain:
         self._router = MessageRouter(self.registry)
 
     def close(self) -> None:
-        """Close the domain's adapter connections and release their resources.
+        """Close the domain's adapter connections and release its folder.
 
         Closes the adapters in reverse initialization order, so dependents close
         before their dependencies. A failure to close one adapter is logged, and
         the rest still close. A repeated call reaches the adapters again. Each
         registry guards against a double close, and the outcome then depends on
         the adapter.
+
+        Another domain can then claim the folder. A later ``init()`` of this
+        domain claims it again. The classes the domain holds stay registered.
         """
+        folders.release(self)
+        self._folder_assigned = False
+        self._closed = True
+
         logger.info("Closing domain infrastructure...")
 
         closeables: list[tuple[str, _Closeable]] = [
@@ -1028,11 +1086,15 @@ class Domain:
         element_cls: type[_T],
         internal: bool = False,
         auto_generated: bool = False,
+        *,
+        framework: bool = False,
         **opts: Any,
     ) -> type[_T]:
         """Build an element class from ``element_cls`` and register it.
 
-        The class keywords of a class statement join ``opts``.
+        The class keywords of a class statement join ``opts``. A class that
+        registers after ``init()``, outside ``init()`` and not for the
+        framework, waits for the next ``init()``.
 
         Raises:
             IncorrectUsageError: When the class statement gave ``element_cls``
@@ -1081,6 +1143,7 @@ class Domain:
             self._file_database_model(new_cls)
 
         self._domain_registry.register_element(new_cls, internal, auto_generated)
+        self._hold(new_cls, wait=not framework)
 
         if has_fields(new_cls):
             _record_pending_field_resolutions(self._pending_class_resolutions, new_cls)
@@ -1090,6 +1153,43 @@ class Domain:
         )
 
         return cast("type[_T]", new_cls)
+
+    def _hold(self, element_cls: type, *, wait: bool) -> None:
+        """Record that this domain holds ``element_cls``."""
+        setattr(element_cls, HELD_BY, self)
+        if wait and self._validated and not self._preparing:
+            setattr(element_cls, PENDING_INIT, self)
+            self._pending_init.append(element_cls)
+
+    def _release_pending(self) -> None:
+        """Let the classes registered after the last ``init()`` build and run."""
+        for element_cls in self._pending_init:
+            if element_cls.__dict__.get(PENDING_INIT) is self:
+                delattr(element_cls, PENDING_INIT)
+        self._pending_init = []
+
+    def _register_framework_element(
+        self,
+        element_cls: type[_T],
+        *,
+        internal: bool = False,
+        auto_generated: bool = False,
+        **options: Any,
+    ) -> type[_T]:
+        """Register a class the framework builds, with options authors may not use.
+
+        Fact events, transition events, the outbox and inbox classes and the
+        custom field conformance subject register here. Such a class never
+        waits for a later ``init()``.
+        """
+        return self._register_element(
+            element_cls.element_type,  # type: ignore[attr-defined]
+            element_cls,
+            internal,
+            auto_generated,
+            framework=True,
+            **options,
+        )
 
     def _rebuild_value_objects(self) -> None:
         self._resolver.rebuild_value_objects()
@@ -2807,29 +2907,25 @@ def _record_pending_meta_resolutions(
         pending[new_cls.meta_.part_of].append(("QueryHandlerProjectionCls", (new_cls)))
 
 
-def _directories_to_traverse(root_dir: Path) -> list[str]:
-    """Return ``root_dir`` and each immediate subfolder that holds no separate domain."""
-    # Sorted so modules load, and enrichers register, in the same order
-    # on every filesystem. `os.listdir` returns entries in arbitrary order.
-    subdirectories = [
-        name
-        for name in sorted(os.listdir(root_dir))
-        if os.path.isdir(os.path.join(root_dir, name)) and name not in ["__pycache__"]
-    ]
+class _ImportedFiles:
+    """The resolved file of each module in ``sys.modules``."""
 
-    directories_to_traverse = [str(root_dir)]
+    def __init__(self) -> None:
+        self._files: set[str] = set()
+        self._names: set[str] = set()
 
-    files_to_check = ["domain.toml", ".domain.toml", "pyproject.toml"]
-    for subdirectory in subdirectories:
-        subdirectory_path = os.path.join(root_dir, subdirectory)
-        if not any(
-            file
-            for file in files_to_check
-            if os.path.isfile(os.path.join(subdirectory_path, file))
-        ):
-            directories_to_traverse.append(subdirectory_path)
-
-    return directories_to_traverse
+    def holds(self, file: str) -> bool:
+        """Return whether a module in ``sys.modules`` was loaded from ``file``."""
+        # Each module the traversal loads can import others, so the modules
+        # added since the last call join the set.
+        for name, module in list(sys.modules.items()):
+            if name in self._names:
+                continue
+            self._names.add(name)
+            module_file = getattr(module, "__file__", None)
+            if isinstance(module_file, str):
+                self._files.add(os.path.realpath(module_file))
+        return os.path.realpath(file) in self._files
 
 
 def _load_domain_module(directory: str, filename: str, module_name: str) -> None:

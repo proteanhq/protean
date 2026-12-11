@@ -626,11 +626,14 @@ class TestConstraintEnforcement:
 
 
 class TestMixedStyles:
-    def test_mixed_assign_and_plain_on_aggregate(self):
+    def test_mixed_assign_and_plain_on_aggregate(self, test_domain):
         class MixedAgg(BaseAggregate):
             name = String(max_length=50, required=True)
             description: str | None = None
             count = Integer(default=0)
+
+        test_domain.register(MixedAgg)
+        test_domain.init(traverse=False)
 
         obj = MixedAgg(name="Test", description="A description")
         assert obj.name == "Test"
@@ -651,10 +654,13 @@ class TestMixedStyles:
         assert vo.label == "Hello"
         assert vo.note == "World"
 
-    def test_mixed_constraint_enforcement(self):
+    def test_mixed_constraint_enforcement(self, test_domain):
         class MixedAgg(BaseAggregate):
             constrained = String(max_length=5, required=True)
             unconstrained: str | None = None
+
+        test_domain.register(MixedAgg)
+        test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError):
             MixedAgg(constrained="too long string")
@@ -756,27 +762,36 @@ class TestAnnotationIdentifier:
         assert df["order_id"].identifier is True
         assert "id" not in df
 
-    def test_annot_identifier_instantiation(self):
+    def test_annot_identifier_instantiation(self, test_domain):
         class Agg(BaseAggregate):
             order_id: Identifier(identifier=True)
             total: Float(default=0.0)
+
+        test_domain.register(Agg)
+        test_domain.init(traverse=False)
 
         obj = Agg(order_id="ORD-001", total=99.99)
         assert obj.order_id == "ORD-001"
         assert obj.total == 99.99
 
-    def test_annot_identifier_auto_generated(self):
+    def test_annot_identifier_auto_generated(self, test_domain):
         class Agg(BaseAggregate):
             order_id: Identifier(identifier=True)
             name: String(max_length=50)
+
+        test_domain.register(Agg)
+        test_domain.init(traverse=False)
 
         obj = Agg(name="Test")
         assert obj.order_id is not None
 
-    def test_annot_identifier_in_to_dict(self):
+    def test_annot_identifier_in_to_dict(self, test_domain):
         class Agg(BaseAggregate):
             order_id: Identifier(identifier=True)
             name: String(max_length=50)
+
+        test_domain.register(Agg)
+        test_domain.init(traverse=False)
 
         obj = Agg(order_id="ORD-001", name="Test")
         d = obj.to_dict()
@@ -840,10 +855,17 @@ class TestAnnotationIdentifier:
         assert df["ent_id"].identifier is True
         assert "id" not in df
 
-    def test_annot_identifier_entity_instantiation(self):
+    def test_annot_identifier_entity_instantiation(self, test_domain):
+        class Parent(BaseAggregate):
+            name: String(max_length=30)
+
         class Ent(BaseEntity):
             ent_id: Identifier(identifier=True)
             label: String(max_length=30)
+
+        test_domain.register(Parent)
+        test_domain.register(Ent, part_of=Parent)
+        test_domain.init(traverse=False)
 
         obj = Ent(ent_id="e1", label="Widget")
         assert obj.ent_id == "e1"
@@ -902,13 +924,16 @@ class TestAnnotationIdentifier:
             assert meta_a[name].identifier == meta_b[name].identifier
             assert meta_a[name].required == meta_b[name].required
 
-    def test_annot_multiple_fields_all_resolved(self):
+    def test_annot_multiple_fields_all_resolved(self, test_domain):
         class Agg(BaseAggregate):
             agg_id: Identifier(identifier=True)
             name: String(max_length=100, required=True)
             score: Float(min_value=0.0, max_value=100.0)
             count: Integer(default=0)
             active: Boolean(default=True)
+
+        test_domain.register(Agg)
+        test_domain.init(traverse=False)
 
         df = declared_fields(Agg)
         assert df["agg_id"].identifier is True

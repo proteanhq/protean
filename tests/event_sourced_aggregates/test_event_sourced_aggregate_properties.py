@@ -30,9 +30,14 @@ class TestEventSourcedAggregateEquivalence:
 
         assert user1 == user2 == user3
 
-    def test_event_sourced_aggregate_equivalence_with_different_element(test_domain):
+    def test_event_sourced_aggregate_equivalence_with_different_element(
+        self, test_domain
+    ):
         class Person(User):
             pass
+
+        test_domain.register(Person, event_sourced=True)
+        test_domain.init(traverse=False)
 
         identifier = str(uuid4())
         person1 = Person(name="John Doe", age=25, id=identifier)

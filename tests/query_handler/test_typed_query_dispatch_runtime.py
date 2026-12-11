@@ -50,7 +50,9 @@ class TestTypedQueryRuntime:
         assert list(GetTypedOrder.__container_fields__) == ["order_id"]
         assert list(GetUntypedOrder.__container_fields__) == ["order_id"]
 
-    def test_typed_query_instantiates(self):
+    def test_typed_query_instantiates(self, test_domain):
+        _register(test_domain)
+
         query = GetTypedOrder(order_id="order-1")
         assert query.order_id == "order-1"
         assert query.payload == {"order_id": "order-1"}

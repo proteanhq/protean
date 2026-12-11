@@ -350,6 +350,14 @@ class TestUnresolvedAssociationTarget:
 
 
 class TestFromValueObject:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        test_domain.register(Cart)
+        test_domain.register(LineItem, part_of=Cart)
+        test_domain.register(ShippingDetail, part_of=Cart)
+        test_domain.register(Invoice, part_of=Cart)
+        test_domain.init(traverse=False)
+
     def test_basic_round_trip(self):
         VO = value_object_from_entity(LineItem)
         vo = VO(product_id="P1", price=9.99, quantity=2)

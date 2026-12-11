@@ -31,7 +31,9 @@ def test_event_definition_without_aggregate_or_stream(test_domain):
 
     assert (
         exc.value.args[0]
-        == "Event `UserLoggedIn` needs to be associated with an aggregate or a stream"
+        == "Event `UserLoggedIn` needs to be associated with an aggregate or a "
+        "stream. Give it `part_of`, or map an event from another system with "
+        "`domain.register_external_event()`."
     )
 
 

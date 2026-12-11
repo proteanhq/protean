@@ -192,6 +192,10 @@ class TestEmailVOBehavior:
 
 
 class TestEmailVOEmbedding:
+    @pytest.fixture(autouse=True)
+    def register_user(self, test_domain):
+        test_domain.register(User)
+
     def test_that_user_has_all_the_required_fields(self):
         assert all(
             field_name in declared_fields(User) for field_name in ["email", "name"]
@@ -224,6 +228,10 @@ class TestEmailVOEmbedding:
 
 
 class TestBalanceVOEmbedding:
+    @pytest.fixture(autouse=True)
+    def register_account(self, test_domain):
+        test_domain.register(Account)
+
     def test_that_account_has_all_the_required_fields(self):
         assert all(
             field_name in declared_fields(Account) for field_name in ["balance", "kind"]
@@ -267,11 +275,12 @@ class TestNamedEmbedding:
         assert "connected_id" in declared_fields(PolymorphicConnection)
         assert "connected_type" in declared_fields(PolymorphicConnection)
 
-    def test_that_explicit_names_are_preserved_in_aggregate(self):
+    def test_that_explicit_names_are_preserved_in_aggregate(self, test_domain):
         assert len(declared_fields(PolymorphicOwner)) == 2
         assert "id" in declared_fields(PolymorphicOwner)
         assert "connector" in declared_fields(PolymorphicOwner)
 
+        test_domain.register(PolymorphicOwner)
         owner = PolymorphicOwner()
         attrs = attributes(owner)
         assert attrs is not None

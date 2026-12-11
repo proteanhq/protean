@@ -205,7 +205,7 @@ class TestBooleanField:
         with pytest.raises(ValidationError):
             VO(married="x")
 
-    def test_default_value(self):
+    def test_default_value(self, test_domain):
         class Youth(BaseAggregate):
             name = String(max_length=50)
             married = Boolean(default=False)
@@ -213,6 +213,10 @@ class TestBooleanField:
         class Adult(BaseAggregate):
             name = String(max_length=50)
             married = Boolean(default=True)
+
+        test_domain.register(Youth)
+        test_domain.register(Adult)
+        test_domain.init(traverse=False)
 
         youth = Youth(name="Baby Doe")
         adult = Adult(name="John Doe")

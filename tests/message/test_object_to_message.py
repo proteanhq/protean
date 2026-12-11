@@ -6,8 +6,9 @@ from protean import apply
 from protean.core.aggregate import BaseAggregate
 from protean.core.command import BaseCommand
 from protean.core.event import BaseEvent
-from protean.exceptions import ConfigurationError
+from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
+from protean.ir.diagnostics import DiagnosticCode
 from protean.utils.eventing import Message
 
 
@@ -184,7 +185,8 @@ def test_construct_message_from_either_event_or_command(test_domain):
 
 
 def test_object_is_registered_with_domain():
-    with pytest.raises(ConfigurationError) as exc:
+    with pytest.raises(IncorrectUsageError) as exc:
         Message.from_domain_object(Activate(id=str(uuid4())))
 
-    assert exc.value.args[0] == "`Activate` should be registered with a domain"
+    assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+    assert "is not registered in a domain" in str(exc.value)

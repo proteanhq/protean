@@ -23,14 +23,14 @@ def run_fixture(fixture, *args):
 @contextmanager
 def bookstore():
     """Load the bookstore example and enter its conftest fixtures."""
-    example = load_example("guides/fastapi/testing-endpoints/001.py")
+    example = load_example("guides/fastapi/testing-endpoints/001.py", own_folders=True)
     with run_fixture(example.app_fixture) as app_fixture:
         with run_fixture(example._ctx, app_fixture):
             yield example, example.client.__wrapped__()
 
 
 def test_the_conftest_recipe_makes_processing_sync_and_resets_data_between_tests():
-    example = load_example("guides/fastapi/testing-endpoints/001.py")
+    example = load_example("guides/fastapi/testing-endpoints/001.py", own_folders=True)
     Customer = example.Customer
 
     with run_fixture(example.app_fixture) as app_fixture:
@@ -105,7 +105,7 @@ def test_the_error_helper_checks_the_status_and_the_message():
 
 
 def test_each_path_prefix_runs_in_its_own_domain():
-    example = load_example("guides/fastapi/testing-endpoints/002.py")
+    example = load_example("guides/fastapi/testing-endpoints/002.py", own_folders=True)
     with (
         run_fixture(example.identity_fixture) as identity,
         run_fixture(example.ordering_fixture) as ordering,

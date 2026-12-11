@@ -20,14 +20,14 @@ AGGREGATE = (DomainObjects.AGGREGATE,)
 
 # Pytest finds fixtures by module attribute, so binding the page's own fixtures
 # here makes the page's test functions run against them.
-_page = load_example("guides/multi-domain-applications/001.py")
+_page = load_example("guides/multi-domain-applications/001.py", own_folders=True)
 identity_fixture = _page.identity_fixture
 fulfillment_fixture = _page.fulfillment_fixture
 
 
 @pytest.fixture
 def example():
-    module = load_example("guides/multi-domain-applications/001.py")
+    module = load_example("guides/multi-domain-applications/001.py", own_folders=True)
     for domain in (
         module.identity_domain,
         module.catalogue_domain,

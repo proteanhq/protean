@@ -165,6 +165,10 @@ def _key_value_cache() -> Cache:
 
 
 class TestAKeyValueOnlyCache:
+    @pytest.fixture(autouse=True)
+    def _register_person(self, test_domain):
+        test_domain.register(Person)
+
     @pytest.mark.parametrize(
         ("call", "flag"),
         [
@@ -231,6 +235,10 @@ class TestAKeyValueOnlyCache:
 
 
 class TestReads:
+    @pytest.fixture(autouse=True)
+    def _register_person(self, test_domain):
+        test_domain.register(Person)
+
     def test_get_names_an_unregistered_projection(self):
         cache = _key_value_cache()
 

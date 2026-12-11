@@ -39,8 +39,15 @@ def module_name_for(path: str) -> str:
     return "docs_src_" + re.sub(r"[^0-9A-Za-z_]", "_", stem)
 
 
-def load_example(path: str, root: Path = DOCS_SRC) -> types.ModuleType:
+def load_example(
+    path: str, root: Path = DOCS_SRC, *, own_folders: bool = False
+) -> types.ModuleType:
     """Load the example at ``path`` (relative to ``root``) and return its module.
+
+    With ``own_folders``, each ``Domain`` the module binds gets an empty root
+    folder of its own. Pass it for an example file that stands for several
+    packages: rooted in the example's folder, its domains would claim one folder
+    together, and ``init()`` would import every other example in that folder.
 
     The module is executed fresh on every call and registered in
     ``sys.modules`` under :func:`module_name_for`, so code that looks a class
@@ -66,6 +73,10 @@ def load_example(path: str, root: Path = DOCS_SRC) -> types.ModuleType:
         # Do not leave a half-run module behind for the next import to find.
         sys.modules.pop(name, None)
         raise
+    if own_folders:
+        for value in vars(module).values():
+            if isinstance(value, Domain):
+                value.root_path = tempfile.mkdtemp(prefix="docs-src-domain-")
     return module
 
 

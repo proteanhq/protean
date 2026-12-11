@@ -273,6 +273,9 @@ class Address:
     coordinates = ValueObject(Coordinates)  # Nested VO
 
 
+# A class registered after init() builds only after the next init()
+domain.init(traverse=False)
+
 # Pass the nested value object as an object (or as a dict, see below)
 address = Address(
     street="123 Broadway",

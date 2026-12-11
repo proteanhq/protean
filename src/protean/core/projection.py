@@ -44,7 +44,7 @@ from protean.utils import (
     _reject_invariants,
     inflection,
 )
-from protean.utils.class_form import ElementModelMetaclass
+from protean.utils.class_form import ElementModelMetaclass, check_held
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
 from protean.utils.reflection import (
     _FIELDS,
@@ -291,6 +291,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
                 f"{self.__class__.__name__} class has been marked abstract"
                 f" and cannot be instantiated"
             )
+        check_held(self.__class__)
 
         # Protean generates shadow fields such as ``address_street``. They and
         # the ``ValueObject`` values must not reach Pydantic's ``__init__``,

@@ -318,8 +318,7 @@ class HandlerConfigurator:
     ) -> None:
         transition_cls = generator_fn(pm_cls)
 
-        self._domain._register_element(
-            DomainObjects.EVENT,
+        self._domain._register_framework_element(
             transition_cls,
             internal=True,
             auto_generated=True,

@@ -20,6 +20,10 @@ class CustomerSummary(BaseProjection):
 def domain(test_domain):
     test_domain.register(OrderSummary, cache="default")
     test_domain.register(CustomerSummary, cache="default")
+    # A plain `init()` here would also tear down and rebuild every cache
+    # adapter. Clearing the pending registration wait is enough to let
+    # these projections build and run.
+    test_domain._release_pending()
     return test_domain
 
 

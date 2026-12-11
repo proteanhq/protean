@@ -35,7 +35,7 @@ from protean.server.supervisor import (
     _termination_budget,
     _worker_entry,
 )
-from tests.shared import change_working_directory_to
+from tests.shared import change_working_directory_to, close_support_domains
 
 
 @pytest.fixture(autouse=True)
@@ -785,6 +785,7 @@ class TestSupervisorEventStoreGuard:
 
         yield
 
+        close_support_domains()
         sys.path[:] = original_path
         os.chdir(cwd)
 

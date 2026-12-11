@@ -18,4 +18,11 @@ class Product(BaseEntity):
 
 # --8<-- [end:what_you_write]
 
+
+@domain.aggregate
+class Catalogue:
+    pass
+
+
+domain.register(Product, part_of=Catalogue)
 domain.init(traverse=False)

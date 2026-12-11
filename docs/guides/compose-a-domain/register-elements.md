@@ -33,6 +33,62 @@ documentation to understand the additional options supported by that element.
 
 See [element decorators](../../reference/domain-elements/element-decorators.md) for the full list of domain elements and their options.
 
+## By folder
+
+`domain.init()` registers each element class in the domain's folder, including
+a class with no decorator and no `domain=`. The domain's folder is the folder
+that holds the domain file, with every subfolder at any depth.
+
+```text
+shop/
+├── domain.py        # shop = Domain()
+├── orders/
+│   └── order.py     # class Order(BaseAggregate)
+└── billing/
+    ├── domain.toml
+    ├── domain.py    # billing = Domain()
+    └── invoice.py   # class Invoice(BaseAggregate)
+```
+
+Here `shop.init()` registers `Order`. A subfolder that holds a `domain.toml`,
+`.domain.toml` or `pyproject.toml` file starts another domain's folder, so
+`Invoice` belongs to `billing` alone.
+
+The traversal skips `__pycache__`, every folder whose name starts with a dot,
+every folder that holds `pyvenv.cfg` and every symlinked folder. A class in a
+skipped folder lies outside every domain's folder.
+
+A folder belongs to one domain. When a second domain calls `init()` on a folder
+that overlaps a folder another live domain holds, `init()` raises
+`IncorrectUsageError` and names the first domain. `domain.close()` releases the
+folder. `init(traverse=False)` claims no folder, so you register each class with
+a decorator, `domain=` or `register()`.
+
+These rules apply once a domain holds its folder:
+
+- A class in the folder that names another domain, through `domain=`, a
+  `part_of` class or a concrete parent class, raises `IncorrectUsageError`. The
+  message names both domains.
+- A class statement inside a function in the folder raises
+  `IncorrectUsageError` after `init()`. Declare element classes at module level.
+- A class that you register with `register()` after `init()` waits for the next
+  `init()`. Until then, building it or dispatching a message to it raises
+  `IncorrectUsageError`.
+- Building a concrete element class that no domain holds raises
+  `IncorrectUsageError`. The message lists the folders that live domains hold.
+  A shared value object and an event mapped with `register_external_event()`
+  build with no domain.
+- An abstract class (`abstract=True`) registers in no domain. Use one as a base
+  that subclasses share.
+
+Domains share only value objects and events. A value object outside every
+domain's folder with no `part_of` serves each domain whose elements name its
+class in a field. Each of those domains registers it at `init()`. An event with
+no `part_of` needs a mapping from `register_external_event()`, or `init()`
+raises `IncorrectUsageError`. When a domain's traversal first imports a concrete
+class of any other kind from outside every folder, `init()` raises
+`ConfigurationError`.
+
 ## Explicit registration
 
 You can also choose to register elements manually.

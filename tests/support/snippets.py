@@ -408,6 +408,7 @@ import json
 import os
 import signal
 import sys
+import tempfile
 import threading
 import types
 
@@ -445,10 +446,17 @@ del warm_up, warm_up_uow
 # domain after its caller's module, so its caller must stay the block.
 built = []
 
+# Give each Domain an empty root folder of its own. Every page's file sits
+# under one docs folder, so a domain rooted there by its caller's file would
+# claim the classes of every other domain on the page. ``__new__`` runs before
+# ``__init__`` reads the variable, and a ``root_path`` argument still wins.
+roots = tempfile.TemporaryDirectory()
+
 
 def recording_new(cls, *args, **kwargs):
     instance = object.__new__(cls)
     built.append(instance)
+    os.environ["DOMAIN_ROOT_PATH"] = tempfile.mkdtemp(dir=roots.name)
     return instance
 
 

@@ -8,6 +8,9 @@ in that domain through the same factory as the decorator form.
 """
 
 import difflib
+import weakref
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from pydantic import ConfigDict
@@ -18,7 +21,8 @@ from pydantic._internal._model_construction import (
 from pydantic._internal._typing_extra import parent_frame_namespace
 
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.utils import _normalize_deprecated
+from protean.ir.diagnostics import DiagnosticCode
+from protean.utils import _normalize_deprecated, folders
 from protean.utils.container import Options
 
 if TYPE_CHECKING:
@@ -41,6 +45,27 @@ CLASS_DOMAIN = "__protean_class_domain__"
 
 # Set while a class waits to register at the end of its creation.
 _PENDING_REGISTRATION = "__protean_pending_registration__"
+
+# The domain that registered the class last. Only the class's own ``__dict__``
+# is read, so a subclass holds no domain until it registers.
+HELD_BY = "__protean_held_by__"
+
+# The domain a class registered in after that domain's ``init()``. The class
+# waits for the next ``init()`` of that domain.
+PENDING_INIT = "__protean_pending_init__"
+
+# Set on an event class that a domain mapped with ``register_external_event()``.
+EXTERNAL_EVENT = "__protean_external_event__"
+
+# Every concrete class a class statement created with no domain, in creation
+# order. Folder assignment at ``init()`` reads it.
+_folder_candidates: "weakref.WeakKeyDictionary[type, None]" = (
+    weakref.WeakKeyDictionary()
+)
+
+# One list per running traversal. Each list collects the candidates the
+# traversal creates.
+_collectors: list[list[type]] = []
 
 # The Elasticsearch ``Document`` metaclass passes no keywords to
 # ``__init_subclass__``, so the model metaclass hands them over in the namespace.
@@ -261,6 +286,8 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
 
     setattr(cls, CLASS_KEYWORDS, keywords)
     setattr(cls, CLASS_DOMAIN, resolved)
+    if not own.get(FRAMEWORK_BUILT):
+        _apply_folder_rules(cls, resolved, abstract=bool(keywords.get("abstract")))
     if (
         resolved is not None
         and not keywords.get("abstract")
@@ -269,6 +296,121 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
         if not keywords:
             _refuse_unstated_links(cls)
         setattr(cls, _PENDING_REGISTRATION, True)
+
+
+def _apply_folder_rules(cls: type, resolved: "Domain | None", abstract: bool) -> None:
+    """Apply the folder rules of ADR-0051 to *cls* as it is created.
+
+    Raises:
+        IncorrectUsageError: When the class statement gives *cls* a domain other
+            than the one whose folder holds it, or when it runs in the folder of
+            a domain that has already initialised.
+    """
+    folder_domain = folders.domain_of_class(cls)
+    if resolved is not None:
+        if folder_domain is not None and folder_domain is not resolved:
+            raise IncorrectUsageError(
+                f"`{cls.__name__}` gets domain `{resolved.name}` from its class "
+                f"statement and lies in the folder of domain "
+                f"`{folder_domain.name}`. An element belongs to one domain."
+            )
+        return
+    if abstract:
+        return
+    if folder_domain is not None and folder_domain._folder_assigned:
+        raise IncorrectUsageError(
+            f"`{cls.__name__}` is declared in the folder of domain "
+            f"`{folder_domain.name}`, which has already initialised. Declare "
+            f"element classes at module level, so `init()` assigns them."
+        )
+    _folder_candidates[cls] = None
+    for collected in _collectors:
+        collected.append(cls)
+
+
+def folder_candidates() -> list[type]:
+    """Return every concrete class a class statement created with no domain."""
+    return list(_folder_candidates.keys())
+
+
+@contextmanager
+def collect_created() -> Iterator[list[type]]:
+    """Collect the concrete classes with no domain created inside the block."""
+    collected: list[type] = []
+    _collectors.append(collected)
+    try:
+        yield collected
+    finally:
+        _collectors.remove(collected)
+
+
+def is_exempt_from_holding(cls: type) -> bool:
+    """Return whether *cls* may build with no domain.
+
+    A class the framework builds for its own use, an event a domain mapped
+    with ``register_external_event()`` and a value object outside every folder
+    with no ``part_of`` build with no domain.
+    """
+    own = cls.__dict__
+    if own.get(FRAMEWORK_BUILT) or own.get(EXTERNAL_EVENT):
+        return True
+    element_type = getattr(cls, "element_type", None)
+    return (
+        getattr(element_type, "name", None) == "VALUE_OBJECT"
+        and not getattr(cls.meta_, "part_of", None)  # type: ignore[attr-defined]
+        and folders.domain_of_class(cls) is None
+    )
+
+
+def check_held(cls: type) -> None:
+    """Raise when *cls* is a concrete class no initialised domain holds.
+
+    Raises:
+        IncorrectUsageError: When no domain holds *cls*, or when its domain
+            registered it after ``init()`` and has not run ``init()`` since.
+    """
+    own = cls.__dict__
+    if own.get(HELD_BY) is not None and own.get(PENDING_INIT) is None:
+        return
+    _refuse_unheld(cls)
+
+
+def check_not_pending(cls: type) -> None:
+    """Raise when the domain of *cls* registered it after ``init()``.
+
+    Raises:
+        IncorrectUsageError: When ``init()`` has not run since the registration.
+    """
+    if cls.__dict__.get(PENDING_INIT) is not None:
+        _refuse_unheld(cls)
+
+
+def _refuse_unheld(cls: type) -> None:
+    own = cls.__dict__
+    pending = own.get(PENDING_INIT)
+    if pending is not None:
+        raise IncorrectUsageError(
+            f"`{cls.__name__}` was registered in domain `{pending.name}` after "
+            f"its `init()`. Call `init()` on domain `{pending.name}` again "
+            f"before you use `{cls.__name__}`.",
+            code=DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED,
+        )
+    if own.get(HELD_BY) is not None or is_exempt_from_holding(cls):
+        return
+
+    claimed = folders.claimed_folders()
+    if claimed:
+        where = "Domain folders: " + ", ".join(
+            f"`{root}` (domain `{domain.name}`)" for root, domain in claimed
+        )
+    else:
+        where = "No domain has claimed a folder"
+    raise IncorrectUsageError(
+        f"`{cls.__name__}` is not registered in a domain. {where}. Declare "
+        f"`{cls.__name__}` in a domain's folder, or register it with "
+        f"`domain.register({cls.__name__})`.",
+        code=DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED,
+    )
 
 
 def _refuse_unstated_links(cls: type) -> None:

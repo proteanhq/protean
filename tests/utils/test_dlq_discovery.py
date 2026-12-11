@@ -35,7 +35,7 @@ class TestDiscoverSubscriptions:
         class OrderEventHandler:
             pass
 
-        domain.init()
+        domain.init(traverse=False)
 
         infos = discover_subscriptions(domain)
         assert len(infos) >= 1
@@ -52,7 +52,7 @@ class TestDiscoverSubscriptions:
 
     def test_discover_subscriptions_empty_domain(self):
         domain = Domain(__file__, "EmptyDLQ")
-        domain.init()
+        domain.init(traverse=False)
 
         infos = discover_subscriptions(domain)
         assert infos == []
@@ -72,7 +72,7 @@ class TestDiscoverSubscriptions:
         class UserHandler:
             pass
 
-        domain.init()
+        domain.init(traverse=False)
 
         streams = collect_dlq_streams(domain)
         assert len(streams) >= 1
@@ -97,7 +97,7 @@ class TestDiscoverSubscriptions:
         class AccountHandler2:
             pass
 
-        domain.init()
+        domain.init(traverse=False)
 
         streams = collect_dlq_streams(domain)
         # Both handlers read the same stream, so its DLQ stream appears once.
@@ -119,7 +119,7 @@ class TestDiscoverSubscriptions:
         class InvoiceCommandHandler:
             pass
 
-        domain.init()
+        domain.init(traverse=False)
 
         infos = discover_subscriptions(domain)
         cmd_info = next(
@@ -151,7 +151,7 @@ class TestDiscoverSubscriptions:
         class ProductProjector:
             pass
 
-        domain.init()
+        domain.init(traverse=False)
 
         infos = discover_subscriptions(domain)
         proj_info = next(
@@ -292,7 +292,7 @@ class TestDiscoverSubscriptions:
         class ShipmentHandler:
             pass
 
-        domain.init()
+        domain.init(traverse=False)
 
         infos = discover_subscriptions(domain)
         ship_info = next(
@@ -324,7 +324,7 @@ class TestDiscoverSubscriptions:
         class TicketHandler:
             pass
 
-        domain.init()
+        domain.init(traverse=False)
 
         streams = collect_dlq_streams(domain)
         assert len(streams) == 2
@@ -354,7 +354,7 @@ class TestDiscoverSubscriptions:
         class CartHandler:
             pass
 
-        domain.init()
+        domain.init(traverse=False)
 
         assert _infer_stream_category(CartHandler) == "testinfer::all_carts"
 
@@ -373,7 +373,7 @@ class TestDiscoverSubscriptions:
         class WarehouseHandler:
             pass
 
-        domain.init()
+        domain.init(traverse=False)
 
         stream_cat = _infer_stream_category(WarehouseHandler)
         assert stream_cat is not None

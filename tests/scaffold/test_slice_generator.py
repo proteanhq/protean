@@ -743,7 +743,9 @@ def test_name_clashing_with_another_module_only_is_allowed():
     assert "from .commands import BaseAggregate" in _content_for(
         plan, "command_handlers.py"
     )
-    assert "class OrderBase(BaseAggregate):" in _content_for(plan, "aggregate_base.py")
+    assert "class OrderBase(BaseAggregate, abstract=True):" in _content_for(
+        plan, "aggregate_base.py"
+    )
     for op in plan.operations:
         assert isinstance(op, CreateFileOperation)
         compile(op.content, op.path, "exec")
@@ -759,7 +761,7 @@ def test_domain_variable_clashing_with_the_generated_base_only_is_allowed():
 
     base = _content_for(plan, "aggregate_base.py")
     assert "from protean.core.aggregate import BaseAggregate" in base
-    assert "class OrderBase(BaseAggregate):" in base
+    assert "class OrderBase(BaseAggregate, abstract=True):" in base
     assert "from myproj.domain import BaseAggregate" in _content_for(
         plan, "aggregate.py"
     )
@@ -2520,7 +2522,7 @@ def test_slice_whose_command_takes_a_framework_import_name_runs(tmp_path):
         in (project / "src/scaffolded/crate/commands.py").read_text()
     )
     assert (
-        "class CrateBase(BaseAggregate):"
+        "class CrateBase(BaseAggregate, abstract=True):"
         in (project / "src/scaffolded/crate/aggregate_base.py").read_text()
     )
 

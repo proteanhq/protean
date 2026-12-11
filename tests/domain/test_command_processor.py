@@ -7,8 +7,9 @@ import pytest
 from protean.core.aggregate import BaseAggregate
 from protean.core.command import BaseCommand
 from protean.core.command_handler import BaseCommandHandler
-from protean.exceptions import ConfigurationError
+from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
+from protean.ir.diagnostics import DiagnosticCode
 from protean.utils.mixins import handle
 
 
@@ -94,13 +95,16 @@ class TestProcess:
         assert result == {"opened": identifier}
 
     def test_unregistered_command_raises_error(self, test_domain):
-        """Instantiating the unregistered command raises the ``ConfigurationError``."""
+        """Instantiating the unregistered command raises ``IncorrectUsageError``."""
 
         class UnknownCommand(BaseCommand):
             foo: String()
 
-        with pytest.raises(ConfigurationError, match="should be registered"):
+        with pytest.raises(IncorrectUsageError) as exc:
             test_domain.process(UnknownCommand(foo="bar"))
+
+        assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+        assert "is not registered in a domain" in str(exc.value)
 
 
 class TestHandlerFor:

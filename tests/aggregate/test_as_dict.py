@@ -17,11 +17,14 @@ from protean.utils import _utcnow_func
 
 
 class TestAggregateWithNoEnclosedEntitiesOrValueObjects:
-    def test_basic_as_dict(self):
+    def test_basic_as_dict(self, test_domain):
         class Post(BaseAggregate):
             title: String(required=True, max_length=1000)
             slug: String(required=True, max_length=1024)
             content: Text(required=True)
+
+        test_domain.register(Post)
+        test_domain.init(traverse=False)
 
         post = Post(title="Test Post", slug="test-post", content="Do Re Mi Fa")
 
@@ -33,12 +36,15 @@ class TestAggregateWithNoEnclosedEntitiesOrValueObjects:
             "_version": -1,
         }
 
-    def test_as_dict_with_date_fields(self):
+    def test_as_dict_with_date_fields(self, test_domain):
         class Post(BaseAggregate):
             title: String(required=True, max_length=1000)
             slug: String(required=True, max_length=1024)
             content: Text(required=True)
             posted_at: DateTime(default=_utcnow_func)
+
+        test_domain.register(Post)
+        test_domain.init(traverse=False)
 
         current_time = datetime.now(UTC)
         post = Post(
@@ -162,6 +168,9 @@ class TestAggregateWithNoEnclosedEntitiesOrValueObjects:
         class User(BaseAggregate):
             email = ValueObject(Email, required=True)
             password: String(required=True, max_length=255)
+
+        test_domain.register(User)
+        test_domain.init(traverse=False)
 
         user = User(email=Email(address="john.doe@gmail.com"), password="secret")
         assert user.to_dict() == {

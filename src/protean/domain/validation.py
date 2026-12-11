@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from protean.core.aggregate import refuse_unique_fields_under_event_sourcing
@@ -17,7 +18,8 @@ from protean.exceptions import (
 from protean.fields import HasMany, HasOne
 from protean.fields.spec import _UNSET
 from protean.ir.diagnostics import DiagnosticCode
-from protean.utils import DomainObjects, fqn
+from protean.utils import DomainObjects, folders, fqn
+from protean.utils.class_form import HELD_BY, is_exempt_from_holding
 from protean.utils.reflection import declared_fields, has_fields
 
 if TYPE_CHECKING:
@@ -732,3 +734,43 @@ def _check_association_target(owner_cls: Any, field_obj: Any) -> None:
             f"HasOne/HasMany associations must target entities within "
             f"the same aggregate cluster."
         )
+
+
+def check_created_classes(domain: Domain, created: list[type]) -> None:
+    """Raise for each concrete class with no domain that the traversal created.
+
+    The check covers the domain's own classes only (ADR-0051 decision 4). A
+    class in the domain's root folder or below it, which the folder rules put
+    in this domain, in another domain or in no domain, is left alone. So is a
+    class in another live domain's folder. A value object with no ``part_of``,
+    a mapped external event and a class the framework built for its own use
+    build with no domain.
+
+    Raises:
+        ConfigurationError: Naming each such class.
+    """
+    root = domain._root_dir().resolve()
+    names = [
+        f"`{cls.__name__}` ({cls.__module__})"
+        for cls in created
+        if cls.__dict__.get(HELD_BY) is None
+        and not is_exempt_from_holding(cls)
+        and not _in_some_folder(cls, root)
+    ]
+    if names:
+        raise ConfigurationError(
+            f"Domain `{domain.name}` imported {', '.join(names)} while it loaded "
+            f"its folder `{root}`. Each class lies outside every domain folder "
+            f"and belongs to no domain. Move it into the folder, or register it "
+            f"with `domain.register()`."
+        )
+
+
+def _in_some_folder(cls: type, root: Path) -> bool:
+    file = folders.module_file(cls.__module__)
+    if file is None:
+        return False
+    directory = Path(file).resolve().parent
+    if directory == root or root in directory.parents:
+        return True
+    return folders.domain_of_file(file) is not None

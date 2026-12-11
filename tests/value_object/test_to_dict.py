@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 
+import pytest
+
 from protean.core.aggregate import BaseAggregate
 from protean.core.value_object import BaseValueObject
 from protean.fields.basic import DateTime, String
@@ -25,6 +27,11 @@ class EntityWithDateTimeVO(BaseAggregate):
 
 
 class TestAsDict:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        test_domain.register(SimpleVOEntity)
+        test_domain.register(EntityWithDateTimeVO)
+
     def test_empty_simple_vo(self):
         simple = SimpleVOEntity(id=12)
         assert simple.to_dict() == {"_version": -1, "id": 12}

@@ -25,7 +25,7 @@ from protean.utils import (
     _ensure_template_dict,
     _reject_invariants,
 )
-from protean.utils.class_form import ElementModelMetaclass
+from protean.utils.class_form import ElementModelMetaclass, check_held
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.eventing import _annotate_value_object_fields
 from protean.utils.reflection import _FIELDS
@@ -153,6 +153,8 @@ class BaseQuery(
         # which a real subclass never does.
         if cls is BaseQuery or cls.__pydantic_generic_metadata__["origin"] is BaseQuery:
             raise NotSupportedError("BaseQuery cannot be instantiated")
+        if not cls.meta_.abstract:
+            check_held(cls)
         return super().__new__(cls)
 
     @classmethod

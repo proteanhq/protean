@@ -382,7 +382,7 @@ class TestDomainEventEquivalence:
         assert person1._events[0] != person2._events[0]
 
     def test_that_two_domain_events_with_different_values_are_not_considered_equal_with_different_types(
-        self,
+        self, test_domain
     ):
         identifier = str(uuid.uuid4())
 
@@ -391,6 +391,10 @@ class TestDomainEventEquivalence:
 
         class UserAdded(PersonAdded):
             pass
+
+        test_domain.register(User)
+        test_domain.register(UserAdded, part_of=User)
+        test_domain.init(traverse=False)
 
         event_1 = PersonAdded(id=identifier, first_name="John", last_name="Doe")
         event_2 = UserAdded(id=identifier, first_name="John", last_name="Doe")

@@ -37,4 +37,9 @@ def cache(test_domain: Domain) -> Cache:
     `CacheEntry` is registered so `get` can rebuild its entries.
     """
     test_domain.register(CacheEntry)
+    # A plain `init()` here would also tear down and rebuild every cache
+    # adapter, so the `adapter` fixture some tests request would hold a
+    # reference to a discarded adapter. Clearing the pending registration
+    # wait is enough to let `CacheEntry` build and run.
+    test_domain._release_pending()
     return test_domain.cache_for(CacheEntry)

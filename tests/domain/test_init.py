@@ -13,7 +13,9 @@ class TestDomainInitMethodCalls:
         test_domain.init(traverse=False)
         mock_validate_domain.assert_called_once()
 
-    def test_domain_init_calls_traverse(self, test_domain):
+    def test_domain_init_calls_traverse(self, test_domain, tmp_path):
+        # An empty folder, so the domain claims no test module's classes.
+        test_domain.root_path = str(tmp_path)
         mock_traverse = Mock()
         test_domain._traverse = mock_traverse
         test_domain.init()

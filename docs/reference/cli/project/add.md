@@ -37,7 +37,7 @@ For `aggregate`, `add` plans one complete vertical slice under
 
 - `__init__.py`: a docstring only, so the package initializer stays side-effect
   free (see [ADR-0030](../../../adr/0030-canonical-project-layout.md)).
-- `aggregate_base.py`: the generated base, `class <Name>Base(BaseAggregate)`,
+- `aggregate_base.py`: the generated base, `class <Name>Base(BaseAggregate, abstract=True)`,
   carrying the fields and a `create` factory that raises the created event.
 - `aggregate.py`: the hand-owned subclass,
   `@domain.aggregate class <Name>(<Name>Base)`, where you add invariants and

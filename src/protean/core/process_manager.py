@@ -38,7 +38,11 @@ from protean.utils import (
     fqn,
     inflection,
 )
-from protean.utils.class_form import ElementModelMetaclass
+from protean.utils.class_form import (
+    ElementModelMetaclass,
+    check_held,
+    check_not_pending,
+)
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
 from protean.utils.eventing import (
     DomainMeta,
@@ -294,6 +298,7 @@ class BaseProcessManager(
                 f"{self.__class__.__name__} class has been marked abstract"
                 f" and cannot be instantiated"
             )
+        check_held(self.__class__)
 
         if args:
             merged: dict[str, Any] = {}
@@ -362,6 +367,7 @@ class BaseProcessManager(
         handler runs, it saves the new state as a transition event in its own
         stream.
         """
+        check_not_pending(cls)
         domain_object: BaseCommand | BaseEvent | BaseQuery[Any] = (
             item.to_domain_object() if isinstance(item, Message) else item
         )

@@ -27,7 +27,9 @@ def test_that_base_domain_service_class_cannot_be_instantiated():
         BaseDomainService()
 
 
-def test_that_domain_service_can_be_instantiated():
+def test_that_domain_service_can_be_instantiated(test_domain):
+    test_domain.register(Aggregate1)
+    test_domain.register(Aggregate2)
     service = perform_something(Aggregate1(), Aggregate2())
     assert service is not None
 
@@ -43,7 +45,9 @@ def test_that_domain_service_needs_to_be_associated_with_at_least_2_aggregates(
         test_domain.register(bad_domain_service, part_of=[Aggregate1])
 
 
-def test_that_domain_service_is_a_callable_class():
+def test_that_domain_service_is_a_callable_class(test_domain):
+    test_domain.register(Aggregate1)
+    test_domain.register(Aggregate2)
     assert callable(perform_something(Aggregate1(), Aggregate2()))
 
 

@@ -22,6 +22,10 @@ from tests.shared import (
     provider_adapter,
 )
 
+# The folder assignment tests copy these trees into `tmp_path` and import the
+# copies. Collecting the originals would run their class statements.
+collect_ignore = ["support/folder_trees"]
+
 
 def pytest_configure(config):
     # Tests import elements from the `docs_src` examples.
@@ -305,6 +309,17 @@ def broker_config(request):
             "TTL": 300,
         },
     }[request.config.getoption("--broker", "INLINE")]
+
+
+@pytest.fixture(autouse=True)
+def restore_folder_claims():
+    """Drop the folder claims of every domain a test left open."""
+    from protean.utils import folders
+
+    before = dict(folders._claims)
+    yield
+    folders._claims.clear()
+    folders._claims.update(before)
 
 
 @pytest.fixture(autouse=True)

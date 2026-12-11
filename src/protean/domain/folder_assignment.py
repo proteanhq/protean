@@ -1,0 +1,76 @@
+"""Claim a domain's folder at ``init()`` and assign the classes it holds (ADR-0051)."""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING
+
+from protean.domain.validation import check_created_classes
+from protean.exceptions import IncorrectUsageError
+from protean.utils import DomainObjects, folders
+from protean.utils.class_form import (
+    HELD_BY,
+    collect_created,
+    folder_candidates,
+)
+
+if TYPE_CHECKING:
+    from protean.domain import Domain
+
+logger = logging.getLogger(__name__)
+
+
+def claim_and_assign(domain: Domain) -> None:
+    """Claim the domain's folder, import its modules and register its classes.
+
+    A domain whose ``root_path`` names no directory claims nothing and logs a
+    warning.
+
+    Raises:
+        IncorrectUsageError: When the folder overlaps another live domain's
+            folder, or when another live domain holds a class in the folder.
+        ConfigurationError: When the traversal created a concrete class with no
+            domain outside the folder.
+    """
+    root = domain._root_dir()
+    if not root.is_dir():
+        logger.warning(
+            "Root path '%s' of domain '%s' is not a directory; the domain "
+            "claims no folder and imports no modules",
+            domain.root_path,
+            domain.name,
+        )
+        return
+
+    folders.claim(domain, root.resolve())
+    domain._folder_assigned = False
+    with collect_created() as created:
+        domain._traverse()
+    _assign(domain)
+    domain._folder_assigned = True
+    check_created_classes(domain, created)
+
+
+def _assign(domain: Domain) -> None:
+    """Register each class with no domain whose module file lies in the folder."""
+    mapped = {id(cls) for cls in domain._events_and_commands.values()}
+    for cls in folder_candidates():
+        if folders.domain_of_class(cls) is not domain:
+            continue
+        holder = cls.__dict__.get(HELD_BY)
+        if holder is domain:
+            continue
+        if holder is not None and not holder._closed:
+            raise IncorrectUsageError(
+                f"`{cls.__name__}` lies in the folder of domain `{domain.name}` "
+                f"and is registered in domain `{holder.name}`. An element "
+                f"belongs to one domain."
+            )
+        element_type = getattr(cls, "element_type", None)
+        if element_type not in list(DomainObjects):
+            continue
+        # An event the domain mapped from another system stays out of the
+        # registry (ADR-0051 decision 9).
+        if id(cls) in mapped and not cls.meta_.part_of:  # type: ignore[attr-defined]
+            continue
+        domain._register_element(element_type, cls)

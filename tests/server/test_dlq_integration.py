@@ -515,7 +515,7 @@ class TestDLQDiscoveryIntegration:
         class WidgetHandler:
             pass
 
-        domain.init()
+        domain.init(traverse=False)
 
         infos = discover_subscriptions(domain)
         handler_names = [i.handler_name for i in infos]
@@ -536,7 +536,7 @@ class TestDLQDiscoveryIntegration:
         class GadgetCommandHandler:
             pass
 
-        domain.init()
+        domain.init(traverse=False)
 
         infos = discover_subscriptions(domain)
         handler_names = [i.handler_name for i in infos]
@@ -576,7 +576,7 @@ class TestDLQDiscoveryIntegration:
                 pass
 
         domain.register(ExternalSub, stream="external_events")
-        domain.init()
+        domain.init(traverse=False)
 
         streams = collect_dlq_streams(domain)
         assert len(streams) >= 2
@@ -604,7 +604,7 @@ class TestDLQDiscoveryIntegration:
         class ItemHandler:
             pass
 
-        domain.init()
+        domain.init(traverse=False)
 
         streams = collect_dlq_streams(domain)
         backfill_streams = [s for s in streams if ":backfill:dlq" in s]

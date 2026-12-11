@@ -46,6 +46,7 @@ class TestProjectionWithoutProjectors:
     def register_orphan(self, test_domain):
         """Register a projection with no projector targeting it."""
         test_domain.register(UserDirectory)
+        test_domain.init(traverse=False)
 
     def test_rebuild_returns_error(self, test_domain):
         result = test_domain.rebuild_projection(UserDirectory)

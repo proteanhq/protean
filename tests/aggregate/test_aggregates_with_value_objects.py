@@ -1,4 +1,12 @@
+import pytest
+
 from .aggregate_elements_with_value_objects import File, Resource
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Resource)
+    test_domain.init(traverse=False)
 
 
 class TestAggregatesWithValueObjects:

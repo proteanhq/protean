@@ -21,6 +21,17 @@ from .elements import (
 )
 
 
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    # Only `Role`, `Person` and `ConcreteRole` get instantiated in this file.
+    # `Post`, `Comment`, `AccountWithId` and `ProfileWithAccountId` are used
+    # for field reflection only, which needs no registration.
+    test_domain.register(Role)
+    test_domain.register(ConcreteRole)
+    test_domain.register(Person)
+    test_domain.init(traverse=False)
+
+
 class TestAggregateStructure:
     def test_that_base_aggregate_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError) as exc:
@@ -33,6 +44,9 @@ class TestAggregateStructure:
 
     def test_successful_aggregate_registration(self, test_domain):
         test_domain.register(Role)
+        # `register_elements` already ran `init()`, so this second
+        # registration of `Role` needs its own follow-up `init()`.
+        test_domain.init(traverse=False)
         assert _fully_qualified_name(Role) in test_domain.registry.aggregates
 
     def test_field_definitions_declared_in_aggregate(self):

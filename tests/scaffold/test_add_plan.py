@@ -116,7 +116,7 @@ def test_names_follow_the_example_slice(tmp_path):
     assert "from .aggregate_base import OrderBase" in aggregate
 
     base = _content_for(plan, "aggregate_base.py")
-    assert "class OrderBase(BaseAggregate):" in base
+    assert "class OrderBase(BaseAggregate, abstract=True):" in base
     assert "name: Annotated[str, Field(max_length=100)]" in base
     assert "def create(cls, name: str)" in base
     assert "@myproj.aggregate" not in base
@@ -166,7 +166,7 @@ def test_generated_base_is_undecorated_and_the_subclass_is_decorated(tmp_path):
 
     assert "from protean.core.aggregate import BaseAggregate" in base.content
     assert "@myproj.aggregate" not in base.content
-    assert "class OrderBase(BaseAggregate):" in base.content
+    assert "class OrderBase(BaseAggregate, abstract=True):" in base.content
 
     # The subclass inherits the field from the base and does not declare it again.
     assert "@myproj.aggregate" in subclass.content
@@ -202,7 +202,7 @@ def test_multi_word_name_yields_pascal_case_class_and_snake_case_slug(tmp_path, 
         "src/myproj/order_item/projectors.py",
     ]
 
-    assert "class OrderItemBase(BaseAggregate):" in _content_for(
+    assert "class OrderItemBase(BaseAggregate, abstract=True):" in _content_for(
         plan, "aggregate_base.py"
     )
     assert "class OrderItem(OrderItemBase):" in _content_for(plan, "aggregate.py")
@@ -245,7 +245,7 @@ def test_acronym_survives_into_the_class_name(tmp_path):
 
     assert plan.operations[0].path == "src/myproj/http_server/__init__.py"
     assert "class HTTPServer(HTTPServerBase):" in _content_for(plan, "aggregate.py")
-    assert "class HTTPServerBase(BaseAggregate):" in _content_for(
+    assert "class HTTPServerBase(BaseAggregate, abstract=True):" in _content_for(
         plan, "aggregate_base.py"
     )
 

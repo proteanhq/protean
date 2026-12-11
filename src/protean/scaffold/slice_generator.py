@@ -1516,7 +1516,7 @@ subclass a re-run never overwrites (the generation-gap seam, ADR-0035).
 {imports}
 
 
-class {name}Base(BaseAggregate):
+class {name}Base(BaseAggregate, abstract=True):
     """Generated structure and wiring for {name}. Edit the subclass, not this."""
 
 {field_lines}

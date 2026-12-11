@@ -16,8 +16,8 @@ CLOSED_PORT_URI = "redis://127.0.0.1:1/0"
 
 
 @pytest.fixture
-def domain():
-    return Domain(name="testbed_domain")
+def domain(tmp_path):
+    return Domain(name="testbed_domain", root_path=str(tmp_path))
 
 
 class TestSetup:

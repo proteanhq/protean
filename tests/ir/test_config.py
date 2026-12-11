@@ -60,7 +60,10 @@ def _live_ir_for_test7() -> dict:
 
     domain = derive_domain(_TEST7_DOMAIN)
     domain.init(traverse=False)
-    return IRBuilder(domain).build()
+    try:
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
 
 
 @pytest.mark.no_test_domain

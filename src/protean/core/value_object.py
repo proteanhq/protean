@@ -46,7 +46,11 @@ from protean.utils import (
     _derive_element_class,
     _ensure_template_dict,
 )
-from protean.utils.class_form import FRAMEWORK_BUILT, ElementModelMetaclass
+from protean.utils.class_form import (
+    FRAMEWORK_BUILT,
+    ElementModelMetaclass,
+    check_held,
+)
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.reflection import _FIELDS
 from protean.utils.reflection import fields as get_fields
@@ -443,6 +447,7 @@ class BaseValueObject(
                 f"{self.__class__.__name__} class has been marked abstract"
                 f" and cannot be instantiated"
             )
+        check_held(self.__class__)
 
         # ``value_object_factory`` records the invariants at registration. A
         # value object class used without registration needs this scan.

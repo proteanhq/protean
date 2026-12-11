@@ -11,7 +11,25 @@ from protean.utils.reflection import (
     id_field,
 )
 
-from .elements import Adult, NotAPerson, Person, PersonAutoSSN, PersonExplicitID
+from .elements import (
+    Account,
+    Adult,
+    NotAPerson,
+    Person,
+    PersonAutoSSN,
+    PersonExplicitID,
+)
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Account)
+    test_domain.register(Person, part_of=Account)
+    test_domain.register(PersonAutoSSN, part_of=Account)
+    test_domain.register(PersonExplicitID, part_of=Account)
+    test_domain.register(Adult, part_of=Account)
+    test_domain.register(NotAPerson, part_of=Account)
+    test_domain.init(traverse=False)
 
 
 class TestProperties:
