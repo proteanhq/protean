@@ -97,8 +97,10 @@ guarantee but blocks where PostgreSQL skips.
 - **Nested Units of Work**: A Unit of Work started inside another joins the
   outer transaction. There are no savepoints, so a nested rollback rolls back
   the whole transaction. This holds on every adapter.
-- **Ordering**: SQLAlchemy appends `ORDER BY <pk> ASC` and Memory keeps
-  insertion order. Neither is part of the contract. Pass `order_by`.
+- **Ordering**: Without sort keys, SQLAlchemy appends `ORDER BY <pk> ASC` and
+  Memory keeps insertion order. Neither is part of the contract. Pass
+  `order_by`. A projection query with no `order_by()` call sorts by the
+  `order_by` option of the projection.
 
 ??? note "How this holds"
     On PostgreSQL, MSSQL, MySQL and MariaDB each Unit of Work is one database

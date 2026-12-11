@@ -6,6 +6,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from protean.core.index import validate_indexes
+from protean.core.projection import validate_order_by
 from protean.domain.helpers import get_env
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import HasMany, HasOne
@@ -203,6 +204,7 @@ class DomainValidator:
         self._validate_outbox_subscription_consistency()
         self._validate_priority_lanes_config()
         self._validate_indexes()
+        self._validate_projection_order_by()
         self._warn_low_pool_size()
         self._warn_unhandled_commands()
         self._warn_missing_apply_handlers()
@@ -233,6 +235,7 @@ class DomainValidator:
             self._validate_outbox_subscription_consistency,
             self._validate_priority_lanes_config,
             self._validate_indexes,
+            self._validate_projection_order_by,
             self._validate_upcaster_chains,
         ]
         self._collect(validators)
@@ -520,6 +523,13 @@ class DomainValidator:
         ):
             for record in registry._elements[element_type].values():
                 validate_indexes(record.cls)
+
+    def _validate_projection_order_by(self) -> None:
+        """Validate the ``order_by`` option on each projection."""
+        for record in self._domain.registry._elements[
+            DomainObjects.PROJECTION.value
+        ].values():
+            validate_order_by(record.cls)
 
     def _validate_unique_type_names(self) -> None:
         self._domain._type_manager.validate_unique_type_names()

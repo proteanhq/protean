@@ -132,8 +132,8 @@ def register_elements(test_domain):
     test_domain.register(SqlPerson, schema_name="people")
     test_domain.register(DifferentDbPerson, database="non-default")
     test_domain.register(SqlDifferentDbPerson, database="non-default-sql")
-    test_domain.register(OrderedPerson, order_by="first_name")
-    test_domain.register(OrderedPersonSubclass, order_by="last_name")
+    test_domain.register(OrderedPerson, order_by=("first_name",))
+    test_domain.register(OrderedPersonSubclass, order_by=("last_name",))
     test_domain.register(Building)
     test_domain.init(traverse=False)
 
@@ -254,12 +254,12 @@ class TestProjectionMeta:
 
     def test_default_and_overridden_order_by_in_meta(self):
         assert Person.meta_.order_by == ()
-        assert OrderedPerson.meta_.order_by == "first_name"
+        assert OrderedPerson.meta_.order_by == ("first_name",)
 
     def test_order_by_can_be_overridden_in_projection_subclass(self):
         """Test that `order_by` can be overridden"""
         assert hasattr(OrderedPersonSubclass.meta_, "order_by")
-        assert OrderedPersonSubclass.meta_.order_by == "last_name"
+        assert OrderedPersonSubclass.meta_.order_by == ("last_name",)
 
     def test_that_schema_is_not_inherited(self):
         assert Person.meta_.schema_name != Adult.meta_.schema_name

@@ -118,11 +118,14 @@ results = dao.fetch(
     self._criteria,                 # Q object tree
     offset=self._offset,            # int
     limit=self._limit,              # int or None
-    order_by=self._order_by,        # list of strings
+    order_by=self._sort_keys(),     # list of strings
     with_total=with_total,          # bool
     fields=self._only_fields,       # list of strings, or None
 )
 ```
+
+The sort keys are the keys from `order_by()` calls. A projection query with
+no `order_by()` call sorts by the `order_by` option of the projection.
 
 The concrete DAO implementation (e.g., `DictDAO` for memory, `SADAO` for
 SQLAlchemy) recursively walks the Q object tree, resolves each lookup using

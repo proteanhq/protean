@@ -3,6 +3,8 @@
 import inspect
 import logging
 import threading
+import types
+import typing
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 
@@ -44,7 +46,13 @@ from protean.utils import (
 )
 from protean.utils.class_form import ElementModelMetaclass
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
-from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, id_field
+from protean.utils.reflection import (
+    _FIELDS,
+    _ID_FIELD_NAME,
+    attributes,
+    fields,
+    id_field,
+)
 
 if TYPE_CHECKING:
     from protean.core.index import Index
@@ -90,7 +98,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     | ``cache`` | ``str`` | ``None`` | The cache that stores the projection, by its name in the cache config. When set, it replaces ``database``. |
     | ``externally_populated`` | ``bool`` | ``False`` | A subscriber or event handler fills the projection, instead of a ``@projector`` in this domain. Turns off the ``PROJECTION_WITHOUT_PROJECTOR`` check. |
     | ``indexes`` | ``tuple`` | ``()`` | ``Index`` declarations for the persistence layer. |
-    | ``order_by`` | ``tuple`` | ``()`` | Field names for ordering, recorded in the intermediate representation (IR). Queries do not apply them. |
+    | ``order_by`` | ``tuple`` | ``()`` | The default sort of the projection's queries: field names or attribute names, each with an optional leading ``-`` for descending order. A query with no ``order_by()`` call sorts by it, and an ``order_by()`` call with at least one field replaces it. ``Domain.init()`` raises ``IncorrectUsageError`` for a value that is not a tuple or list, for a name that is neither a field nor an attribute, and for a value object, list or dict field. |
     | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that persists the projection. |
     | ``schema_name`` | ``str`` | Class name in snake case | The storage table or collection name. |
     | ``limit`` | ``int`` | ``100`` | The most results a query returns when it sets no limit of its own. |
@@ -520,3 +528,96 @@ def _check_cache_identifier(projection_cls: type[BaseProjection]) -> None:
             "generated, or declare it as `Identifier(identifier=True)` and pass "
             "the identifier when you create the projection."
         )
+
+
+def validate_order_by(projection_cls: type[BaseProjection]) -> None:
+    """Validate the ``order_by`` option of a projection.
+
+    Call it after the projection's string references are resolved, as
+    ``Domain.init()`` does. Before then, the attributes of a value object field
+    are unknown.
+
+    Raises:
+        IncorrectUsageError: ``order_by`` is not a tuple or list, or an entry is
+            not a field name or attribute name with an optional leading ``-``,
+            or an entry names a value object field, a list field or a dict
+            field.
+    """
+    order_by = getattr(projection_cls.meta_, "order_by", ())
+    name = projection_cls.__name__
+
+    if not isinstance(order_by, (tuple, list)):
+        raise IncorrectUsageError(
+            f"`order_by` on projection '{name}' takes a tuple or list of field "
+            f"names, got {type(order_by).__name__}: {order_by!r}."
+        )
+
+    # Returning here keeps a projection without the option from resolving its
+    # fields.
+    if not order_by:
+        return
+
+    for entry in order_by:
+        if not isinstance(entry, str):
+            raise IncorrectUsageError(
+                f"`order_by` on projection '{name}' takes field names, got "
+                f"{type(entry).__name__}: {entry!r}."
+            )
+        _check_sort_field(projection_cls, entry)
+
+
+def _check_sort_field(projection_cls: type[BaseProjection], entry: str) -> None:
+    """Raise ``IncorrectUsageError`` unless ``entry`` names a sortable attribute."""
+    name = projection_cls.__name__
+    key = entry.removeprefix("-")
+    projection_fields = fields(projection_cls)
+    projection_attributes = attributes(projection_cls)
+
+    value_object_field = projection_fields.get(key)
+    if isinstance(value_object_field, ValueObject):
+        # A value object field stores one attribute per value object field, and
+        # no attribute under its own name.
+        shadow_names = sorted(
+            shadow.attribute_name
+            for _, shadow in value_object_field.get_shadow_fields()
+            if shadow.attribute_name is not None
+        )
+        raise IncorrectUsageError(
+            f"`order_by` on projection '{name}' names '{entry}', a value object "
+            f"field. Sort by one of its attributes: {', '.join(shadow_names)}."
+        )
+
+    if key in projection_fields:
+        target = projection_attributes.get(
+            projection_fields[key].get_attribute_name() or ""
+        )
+    else:
+        target = projection_attributes.get(key)
+
+    if target is None:
+        raise IncorrectUsageError(
+            f"`order_by` on projection '{name}' names '{entry}', which is "
+            f"neither a field nor an attribute of the projection."
+        )
+
+    # An attribute of a value object field holds the value object's own field.
+    if _is_container_field(getattr(target, "field_obj", target)):
+        raise IncorrectUsageError(
+            f"`order_by` on projection '{name}' names '{entry}', a list or dict "
+            f"field, which has no sort order."
+        )
+
+
+def _is_container_field(field_obj: Any) -> bool:
+    """Return ``True`` when ``field_obj`` holds a list or a dict."""
+    if not isinstance(field_obj, ResolvedField):
+        return False
+    python_type: Any = field_obj._python_type
+    members = (
+        typing.get_args(python_type)
+        if typing.get_origin(python_type) in (types.UnionType, typing.Union)
+        else (python_type,)
+    )
+    return any(
+        (typing.get_origin(member) or member) in (list, dict) for member in members
+    )
