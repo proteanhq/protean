@@ -206,18 +206,6 @@ class TestEntityDatabase:
 
         assert Dean.meta_.database == "primary"
 
-    def test_default_providers_pass(self, test_domain):
-        class Company(BaseAggregate):
-            name: String()
-            office = HasOne("Office")
-
-        class Office(BaseEntity):
-            location: String()
-
-        test_domain.register(Company)
-        test_domain.register(Office, part_of=Company)
-        test_domain.init(traverse=False)
-
 
 class TestValidateProjectorAssociations:
     def test_projector_for_registered_projection_passes(self, test_domain):

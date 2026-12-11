@@ -232,7 +232,8 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
                 # has no aggregate to take a database from.
                 if record.cls.meta_.abstract:
                     continue
-                provider = providers.get(record.cls.meta_.database)
+                database = element_database(record.cls)
+                provider = providers.get(database) if database else None
                 if isinstance(provider, SADatabase):
                     _refuse_unstorable_identity(record.cls, provider)
 
@@ -306,7 +307,8 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
 
         Raises:
             ConfigurationError: The provider that ``part_of`` names is not
-                configured.
+                configured, or ``element_database`` refuses its ``part_of``
+                chain.
         """
         if self._databases is None:
             self._initialize()

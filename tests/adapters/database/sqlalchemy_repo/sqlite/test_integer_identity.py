@@ -496,3 +496,25 @@ class TestElementsWithNoSqlTableAreNotChecked:
             domain.init(traverse=False)
 
         _assert_refused(exc, "Book", kind="Entity")
+
+    def test_an_entity_registered_after_init_is_refused(self):
+        domain = sqlite_domain(identity_type="integer")
+
+        @domain.aggregate
+        class Shelf(BaseAggregate):
+            shelf_id: Auto(
+                identifier=True,
+                identity_strategy="function",
+                identity_function=next_int,
+            )
+
+        domain.init(traverse=False)
+
+        @domain.entity(part_of=Shelf)
+        class Book(BaseEntity):
+            name: String(max_length=50)
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.databases.validate_identity_capacity()
+
+        _assert_refused(exc, "Book", kind="Entity")

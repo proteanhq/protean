@@ -44,6 +44,7 @@ from protean.ir.constants import (
     is_persistence_call,
 )
 from protean.ir.diagnostics import Diagnostic, DiagnosticCode, build_diagnostic
+from protean.port.database import element_database
 from protean.utils import (
     _DEPRECATED_PLUMBING,
     DomainObjects,
@@ -1184,7 +1185,7 @@ class IRBuilder:
                 {
                     "auto_add_id_field": cls.meta_.auto_add_id_field,
                     "limit": cls.meta_.limit,
-                    "provider": cls.meta_.database,
+                    "provider": element_database(cls),
                     "schema_name": cls.meta_.schema_name,
                 }.items()
             )

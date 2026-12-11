@@ -47,6 +47,26 @@ class TestEntityUsesTheAggregateDatabase:
         assert Order.meta_.database == "other"
         assert Item.meta_.database == "other"
 
+    def test_a_second_init_follows_the_aggregate_database(self, test_domain):
+        test_domain.config["databases"]["other"] = {"provider": "memory"}
+        test_domain.register(Department)
+        test_domain.register(Dean, part_of=Department)
+        test_domain.init(traverse=False)
+
+        Department.meta_.database = "other"
+        test_domain.init(traverse=False)
+
+        assert Dean.meta_.database == "other"
+
+    def test_init_overwrites_a_database_set_on_the_entity(self, test_domain):
+        test_domain.register(Department)
+        test_domain.register(Dean, part_of=Department)
+        Dean.meta_.database = "stale"
+
+        test_domain.init(traverse=False)
+
+        assert Dean.meta_.database == "default"
+
     def test_repository_before_init_uses_the_aggregate_database(self, test_domain):
         test_domain.config["databases"]["other"] = {"provider": "memory"}
 
@@ -117,6 +137,7 @@ class TestProviderOwnsAnEntityBeforeInit:
         class Item:
             name: String()
 
+        self.order_cls = Order
         self.item_cls = Item
 
     def test_the_aggregate_provider_owns_the_entity(self, test_domain):
@@ -125,12 +146,34 @@ class TestProviderOwnsAnEntityBeforeInit:
     def test_another_provider_does_not_own_the_entity(self, test_domain):
         assert test_domain.databases["default"].owns(self.item_cls) is False
 
-    def test_no_provider_owns_an_entity_with_an_unresolved_part_of(self, test_domain):
+    def test_an_unresolved_part_of_is_refused(self, test_domain):
         @test_domain.entity(part_of="Missing")
         class Orphan:
             name: String()
 
-        assert test_domain.databases["default"].owns(Orphan) is False
+        with pytest.raises(ConfigurationError) as exc:
+            test_domain.databases["default"].owns(Orphan)
+
+        assert exc.value.args[0] == (
+            "`Orphan` takes its database from `Missing`, which is not resolved "
+            "to a class yet; call `domain.init()` first"
+        )
+
+    def test_repository_before_init_refuses_an_unresolved_part_of(self, test_domain):
+        @test_domain.entity(part_of="Missing")
+        class Orphan:
+            name: String()
+
+        with pytest.raises(ConfigurationError, match="`Orphan` takes its database"):
+            test_domain.repository_for(Orphan)
+
+    def test_no_provider_owns_an_event(self, test_domain):
+        @test_domain.event(part_of=self.order_cls)
+        class Placed:
+            name: String()
+
+        assert test_domain.databases["other"].owns(Placed) is False
+        assert test_domain.databases["default"].owns(Placed) is False
 
 
 class TestEntityRefusesTheDatabaseOption:
@@ -155,13 +198,18 @@ class TestEntityRefusesTheDatabaseOption:
 
         assert exc.value.args[0] == f"Unknown option(s) {{'{option}'}}"
 
-    def test_class_statement_refuses_the_keyword(self, test_domain):
-        with pytest.raises(ConfigurationError, match="database"):
+    @pytest.mark.parametrize("option", ["database", "provider"])
+    def test_class_statement_refuses_the_keyword(self, test_domain, option):
+        with pytest.raises(ConfigurationError) as exc:
 
             class Item(
-                Entity, domain=test_domain, part_of=Department, database="other"
+                Entity, domain=test_domain, part_of=Department, **{option: "other"}
             ):
                 name: String()
+
+        assert exc.value.args[0].startswith(
+            f"Unknown class keyword(s) on `Item`: `{option}`."
+        )
 
     def test_database_is_not_a_public_entity_option(self):
         assert "database" not in public_options(BaseEntity)
@@ -189,3 +237,40 @@ class TestAbstractEntity:
         assert Book.meta_.database == "default"
         entities = ir["clusters"][fqn(Shelf)]["entities"]
         assert entities[fqn(Book)]["options"]["provider"] == "default"
+
+
+class TestIRProvider:
+    def test_entity_reports_the_aggregate_database(self, test_domain):
+        test_domain.config["databases"]["other"] = {"provider": "memory"}
+
+        @test_domain.aggregate(database="other")
+        class Order:
+            items = HasMany("Item")
+
+        @test_domain.entity(part_of=Order)
+        class Item:
+            name: String()
+
+        test_domain.init(traverse=False)
+        ir = IRBuilder(test_domain).build()
+
+        entities = ir["clusters"][fqn(Order)]["entities"]
+        assert entities[fqn(Item)]["options"]["provider"] == "other"
+
+    def test_entity_registered_after_init(self, test_domain):
+        test_domain.config["databases"]["other"] = {"provider": "memory"}
+
+        @test_domain.aggregate(database="other")
+        class Order:
+            name: String()
+
+        test_domain.init(traverse=False)
+
+        @test_domain.entity(part_of=Order)
+        class Item:
+            name: String()
+
+        ir = IRBuilder(test_domain).build()
+
+        entities = ir["clusters"][fqn(Order)]["entities"]
+        assert entities[fqn(Item)]["options"]["provider"] == "other"
