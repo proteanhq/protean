@@ -1,8 +1,6 @@
-"""Tests for the repository `query` property, `find_by`, `find`, and `exists` methods.
+"""Custom repository methods read through ``self.query``, ``self.find_by``, ``self.find`` and ``self.exists``.
 
-Validates that custom repository methods can use `self.query`,
-`self.find_by`, `self.find`, and `self.exists` instead of reaching
-through `self._dao`.
+They need no access to ``self._dao``.
 """
 
 from uuid import uuid4
@@ -17,9 +15,6 @@ from protean.exceptions import ObjectNotFoundError, TooManyObjectsError
 from protean.utils.query import Q
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class Person(BaseAggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
@@ -57,9 +52,6 @@ def seed_people(test_domain):
     repo.add(Person(first_name="Charlie", last_name="C", age=25, country="US"))
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestQueryProperty:
@@ -167,8 +159,6 @@ class TestFind:
         assert results.items == []
 
     def test_find_with_reusable_q_function(self, test_domain, seed_people):
-        """Verify the Q-function composition pattern works with find()."""
-
         def adults() -> Q:
             return Q(age__gte=18)
 
@@ -184,8 +174,7 @@ class TestFind:
     def test_find_in_custom_repository_method(self, test_domain, seed_people):
         """Verify find() is accessible from custom repository methods."""
         repo = test_domain.repository_for(Person)
-        # Use find() directly on the repo (not through a custom method,
-        # but validates the method is available on the instance)
+        # The test calls find() on the repository instance, outside a custom method.
         results = repo.find(Q(age__gte=18, country="US"))
         assert results.total == 2
 
@@ -208,7 +197,8 @@ class TestExists:
 
     def test_exists_with_negation(self, test_domain, seed_people):
         repo = test_domain.repository_for(Person)
-        assert repo.exists(~Q(country="US")) is True  # Bob is in CA
+        # Bob, in CA, is the one match.
+        assert repo.exists(~Q(country="US")) is True
 
     def test_exists_on_empty_store(self, test_domain):
         repo = test_domain.repository_for(Person)

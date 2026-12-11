@@ -48,7 +48,7 @@ class ProductStats(BaseProjection):
 
 
 class RatingProjector(BaseProjector):
-    """Deliberately non-idempotent (accumulating) — the issue's anti-pattern."""
+    """Count the approved reviews of a product by adding one per event, which is not idempotent."""
 
     @on(ReviewApproved)
     def on_review_approved(self, event: ReviewApproved) -> None:
@@ -62,9 +62,9 @@ class RatingProjector(BaseProjector):
 
 
 def _review_message(product_id: str, seq: int = 0) -> Message:
-    """A concrete event Message with a stable headers.id (survives redelivery).
+    """Build an event Message whose ``headers.id`` stays the same across redeliveries.
 
-    ``seq`` distinguishes genuinely different events for the same product.
+    ``seq`` gives different events for the same product different message ids.
     """
     event = ReviewApproved(product_id=product_id)
     headers = MessageHeaders(
@@ -86,11 +86,10 @@ def _review_message(product_id: str, seq: int = 0) -> Message:
 
 
 def _create_tables(test_domain):
-    """Create tables after in-test registration.
+    """Create the read-model and marker tables after the test registers its elements.
 
-    The ``db`` fixture creates artifacts at setup, before these tests register
-    their elements, so the read-model and marker tables must be (re)created here.
-    Goes through the real ``setup_database`` path, which includes the marker table.
+    The ``db`` fixture creates tables at setup, before the registration.
+    ``setup_database`` creates the marker table too.
     """
     test_domain.setup_database()
 
@@ -109,7 +108,6 @@ def _register(test_domain, *, idempotent: bool):
 
 
 def _assert_redelivery_skipped_after_cleanup_with_clock_ahead(test_domain):
-    """A projector writes the marker, cleanup runs, the event is redelivered."""
     _register(test_domain, idempotent=True)
     _create_tables(test_domain)
     test_domain.clock = FrozenClock(datetime.now(UTC) + timedelta(days=8))
@@ -118,7 +116,7 @@ def _assert_redelivery_skipped_after_cleanup_with_clock_ahead(test_domain):
 
     RatingProjector._handle(message)
     assert cleanup_processed_messages(test_domain) == 0
-    RatingProjector._handle(message)  # redelivery after cleanup
+    RatingProjector._handle(message)
 
     stats = current_domain.repository_for(ProductStats).get(product_id)
     assert stats.total_reviews == 1
@@ -126,43 +124,39 @@ def _assert_redelivery_skipped_after_cleanup_with_clock_ahead(test_domain):
 
 class TestConsumeIdempotency:
     def test_redelivery_double_applies_without_idempotency(self, test_domain):
-        """Baseline / reproduction: the same event delivered twice double-counts."""
         _register(test_domain, idempotent=False)
         product_id = str(uuid4())
         message = _review_message(product_id)
 
         RatingProjector._handle(message)
-        RatingProjector._handle(message)  # redelivery
+        RatingProjector._handle(message)
 
         stats = current_domain.repository_for(ProductStats).get(product_id)
-        assert stats.total_reviews == 2  # corrupted by the double-apply
+        assert stats.total_reviews == 2
 
     def test_idempotent_projector_applies_once_on_redelivery(self, test_domain):
-        """The fix: with idempotent=True the redelivery is skipped."""
         _register(test_domain, idempotent=True)
         product_id = str(uuid4())
         message = _review_message(product_id)
 
         RatingProjector._handle(message)
-        RatingProjector._handle(message)  # redelivery — must be a no-op
+        RatingProjector._handle(message)
 
         stats = current_domain.repository_for(ProductStats).get(product_id)
         assert stats.total_reviews == 1
 
     def test_distinct_messages_are_each_applied(self, test_domain):
-        """Idempotency dedupes only redeliveries — distinct events still apply."""
         _register(test_domain, idempotent=True)
         product_id = str(uuid4())
 
         RatingProjector._handle(_review_message(product_id, seq=0))
-        # A different message id for the same product → a genuine second review.
+        # A new message id for the same product is a second review.
         RatingProjector._handle(_review_message(product_id, seq=1))
 
         stats = current_domain.repository_for(ProductStats).get(product_id)
         assert stats.total_reviews == 2
 
     def test_marker_recorded_with_message_and_handler_key(self, test_domain):
-        """The marker is keyed by (message_id, fully-qualified handler method)."""
         _register(test_domain, idempotent=True)
         product_id = str(uuid4())
         RatingProjector._handle(_review_message(product_id))
@@ -170,16 +164,14 @@ class TestConsumeIdempotency:
         repo = current_domain._get_processed_message_repo("default")
         handler_id = fqn(RatingProjector.on_review_approved)
         assert repo.is_processed(f"test::product-{product_id}-0", handler_id)
-        # A different handler has NOT processed it — dedup is per-handler.
+        # Deduplication is per handler, so another handler has not processed the message.
         assert not repo.is_processed(f"test::product-{product_id}-0", "other.Handler")
 
     def test_idempotency_is_off_by_default(self, test_domain):
-        """Without idempotent=True no marker store is created for the domain."""
         _register(test_domain, idempotent=False)
         assert current_domain.has_idempotent_consumers is False
 
     def test_no_dedup_context_when_event_lacks_a_message_id(self, test_domain):
-        """A handler runs without dedup if the event carries no message id."""
         from protean.utils.consume_idempotency import resolve_dispatch_context
 
         _register(test_domain, idempotent=True)
@@ -193,11 +185,11 @@ class TestConsumeIdempotency:
     def test_degrades_gracefully_when_provider_has_no_marker_store(
         self, test_domain, monkeypatch
     ):
-        """Cache-backed / unmanaged-provider projections have no atomic marker,
-        so idempotency degrades to a no-op (documented boundary) rather than
-        crashing: the redelivery is applied again."""
         from protean.domain import Domain
 
+        # A cache-backed projection, or one on an unmanaged provider, has no
+        # atomic idempotency marker. Its projector then skips deduplication
+        # without an error. The skipped deduplication is a documented limit.
         _register(test_domain, idempotent=True)
         monkeypatch.setattr(
             Domain,
@@ -208,13 +200,12 @@ class TestConsumeIdempotency:
         message = _review_message(product_id)
 
         RatingProjector._handle(message)
-        RatingProjector._handle(message)  # redelivery — NOT deduped
+        RatingProjector._handle(message)
 
         stats = current_domain.repository_for(ProductStats).get(product_id)
         assert stats.total_reviews == 2
 
     def test_processed_message_repo_is_lazily_initialized(self, test_domain):
-        """Accessing the marker repo initializes it on first use."""
         _register(test_domain, idempotent=True)
         test_domain._infrastructure.processed_message_repos.clear()
         assert test_domain._get_processed_message_repo("default") is not None
@@ -222,10 +213,10 @@ class TestConsumeIdempotency:
     def test_initialization_failure_is_wrapped_in_configuration_error(
         self, test_domain, monkeypatch
     ):
-        """A failure synthesizing the per-provider marker surfaces clearly."""
         from protean.domain import infrastructure
 
-        _register(test_domain, idempotent=False)  # providers exist, no marker yet
+        # The providers exist. The marker model does not exist yet.
+        _register(test_domain, idempotent=False)
 
         def _boom(*_args, **_kwargs):
             raise RuntimeError("boom")
@@ -292,14 +283,12 @@ class TestConsumeIdempotencyRelational:
 
     @pytest.mark.sqlite
     def test_duplicate_marker_is_rejected_by_unique_index(self, test_domain):
-        """The composite (message_id, handler) unique index is the concurrency
-        guarantee: a second marker for the same pair is rejected. This holds
-        only on a provider that materializes the index (relational, not memory)."""
         from protean.core.unit_of_work import UnitOfWork
 
-        # ``--sqlite`` only signals the flag is available; the active provider is
-        # set by ``--db``. Skip when it is the in-memory provider, which does not
-        # enforce unique indexes (so the duplicate insert would not be rejected).
+        # The unique index on (message_id, handler) is the concurrency guarantee.
+        # The ``--sqlite`` option only enables this test. The ``--db`` option sets
+        # the active provider. The in-memory provider enforces no unique index,
+        # so it would accept the duplicate insert.
         if type(test_domain.databases["default"]).__name__ == "MemoryDatabase":
             pytest.skip("unique index is enforced only by relational providers")
 
@@ -311,7 +300,7 @@ class TestConsumeIdempotencyRelational:
             repo.mark("msg-1", "handler-A")
 
         with pytest.raises(Exception), UnitOfWork():
-            repo.mark("msg-1", "handler-A")  # duplicate pair → index rejects
+            repo.mark("msg-1", "handler-A")
 
         # A different pair still inserts.
         with UnitOfWork():
@@ -319,9 +308,6 @@ class TestConsumeIdempotencyRelational:
         assert repo.is_processed("msg-1", "handler-B")
 
     def test_failed_delivery_rolls_back_marker_and_read_model(self, test_domain):
-        """A crash after the read-model write rolls back BOTH the write and the
-        marker (same transaction), so the redelivery reprocesses cleanly and the
-        count is 1, not 0 (marker leaked) or 2 (write leaked)."""
         test_domain.register(Product)
         test_domain.register(ReviewApproved, part_of=Product)
         test_domain.register(ProductStats)
@@ -340,15 +326,17 @@ class TestConsumeIdempotencyRelational:
         handler_id = fqn(FlakyProjector.on_review_approved)
         repo = current_domain._get_processed_message_repo("default")
 
+        # The marker and the read-model write share one transaction. The crash
+        # rolls back both. Only a successful delivery commits the marker.
         with pytest.raises(Exception):
-            FlakyProjector._handle(message)  # crashes → rolls back
-        # The failed delivery left NO marker: it rolled back with the write.
+            FlakyProjector._handle(message)
         assert not repo.is_processed(message_id, handler_id)
 
-        FlakyProjector._handle(message)  # redelivery reprocesses cleanly
-        # Now the marker IS written (proves it is only committed on success).
+        FlakyProjector._handle(message)
         assert repo.is_processed(message_id, handler_id)
 
+        # A leaked marker would give a review count of 0. A leaked write would
+        # give a review count of 2.
         stats = current_domain.repository_for(ProductStats).get(product_id)
         assert stats.total_reviews == 1
 
@@ -365,19 +353,19 @@ def _old_marker(repo, message_id, handler="h", hours_ago=200):
 
 
 class TestMarkerCleanup:
-    """Retention/cleanup for the ProcessedMessage marker."""
-
     def test_cleanup_deletes_markers_older_than_retention(self, test_domain):
         _register(test_domain, idempotent=True)
         repo = current_domain._get_processed_message_repo("default")
-        _old_marker(repo, "old", hours_ago=200)  # > 7 days
-        repo.mark("recent", "h")  # processed_at = now
+        # 200 hours is past the 168-hour retention. ``mark()`` stamps the second
+        # marker with the current time.
+        _old_marker(repo, "old", hours_ago=200)
+        repo.mark("recent", "h")
 
         deleted = repo.cleanup_old_markers(retention_hours=168, batch_size=5000)
 
         assert deleted == 1
-        assert not repo.is_processed("old", "h")  # pruned
-        assert repo.is_processed("recent", "h")  # within window, kept
+        assert not repo.is_processed("old", "h")
+        assert repo.is_processed("recent", "h")
 
     def test_cleanup_deletes_in_bounded_batches(self, test_domain, monkeypatch):
         _register(test_domain, idempotent=True)
@@ -385,8 +373,8 @@ class TestMarkerCleanup:
         for i in range(5):
             _old_marker(repo, f"m{i}", hours_ago=200)
 
-        # Spy on the batched delete so we can prove batching, not just totals:
-        # an unbatched single DELETE would also delete all 5.
+        # The spy records each batched delete, because one unbatched DELETE
+        # would also delete all 5 rows.
         calls: list[int] = []
         original = repo._dao.delete_top
 
@@ -397,9 +385,9 @@ class TestMarkerCleanup:
         monkeypatch.setattr(repo._dao, "delete_top", _spy)
 
         assert repo.cleanup_old_markers(retention_hours=168, batch_size=2) == 5
-        # 5 rows drained in three passes deleting (2, 2, 1) rows — bounded, not
-        # one big DELETE. ``calls`` records the ``limit`` argument each pass
-        # (always 2), so three calls means three bounded batches.
+        # Three passes delete 2, 2 and 1 rows. ``calls`` records the ``limit``
+        # argument of each pass, which is always 2. Three calls mean three
+        # bounded batches.
         assert calls == [2, 2, 2]
 
     def test_cleanup_helper_prunes_across_the_domain(self, test_domain):
@@ -412,14 +400,15 @@ class TestMarkerCleanup:
         assert repo.is_processed("recent", "h")
 
     def test_cleanup_helper_uses_config_retention_default(self, test_domain):
-        """With no explicit retention, the helper reads
-        ``[consume_idempotency.cleanup].retention_hours`` (168h) and prunes."""
         _register(test_domain, idempotent=True)
         repo = current_domain._get_processed_message_repo("default")
-        _old_marker(repo, "old", hours_ago=200)  # older than the 168h default
+        # Older than the 168-hour default.
+        _old_marker(repo, "old", hours_ago=200)
         repo.mark("recent", "h")
 
-        assert cleanup_processed_messages(test_domain) == 1  # no retention_hours arg
+        # With no explicit retention, the helper reads
+        # ``[consume_idempotency.cleanup].retention_hours``.
+        assert cleanup_processed_messages(test_domain) == 1
         assert not repo.is_processed("old", "h")
         assert repo.is_processed("recent", "h")
 
@@ -436,7 +425,7 @@ class TestMarkerCleanup:
             repo.cleanup_old_markers(retention_hours=-1, batch_size=5000)
 
     def test_cleanup_helper_is_noop_without_idempotent_consumers(self, test_domain):
-        # No projector opted in → no marker table, nothing to clean.
+        # No projector opted in, so no marker table exists.
         assert current_domain.has_idempotent_consumers is False
         assert cleanup_processed_messages(test_domain) == 0
 

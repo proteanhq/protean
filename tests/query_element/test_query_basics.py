@@ -1,17 +1,3 @@
-"""Tests for BaseQuery basic behavior.
-
-Validates:
-- Query creation with fields
-- Default values applied correctly
-- Required field validation
-- Immutability after construction
-- Serialization (to_dict, payload)
-- Equality and hashing
-- Template dict pattern
-- Extra fields rejected
-- No metadata, no __type__, no aggregate_cluster
-"""
-
 import pytest
 
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -69,8 +55,6 @@ class TestQueryImmutability:
             q.customer_id = "C-456"
 
     def test_query_can_set_a_field_while_it_is_being_built(self, test_domain):
-        """A query's ``model_post_init`` may assign a field; the query is
-        immutable only once construction finishes."""
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersPage, part_of=OrderSummary)
         test_domain.init(traverse=False)
@@ -215,8 +199,6 @@ class TestQueryTemplateDictPattern:
 
 
 class TestQueryHasNoMessageInfrastructure:
-    """Confirm that queries have no message/event store infrastructure."""
-
     def test_query_has_no_metadata(self, test_domain):
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
@@ -226,14 +208,12 @@ class TestQueryHasNoMessageInfrastructure:
         assert not hasattr(q, "_metadata")
 
     def test_query_has_type_string_for_handler_routing(self, test_domain):
-        """Queries get a __type__ (for QueryHandler routing) but it has no
-        version component and is not stored in _events_and_commands."""
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
         test_domain.init(traverse=False)
 
         assert hasattr(GetOrdersByCustomer, "__type__")
-        # No version component (unlike events/commands which have .v1)
+        # Events and commands end their type string with a version such as ``.v1``.
         assert ".v" not in GetOrdersByCustomer.__type__
 
     def test_query_not_in_events_and_commands(self, test_domain):

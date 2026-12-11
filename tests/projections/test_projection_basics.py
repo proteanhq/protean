@@ -1,18 +1,3 @@
-"""Tests for BaseProjection basics.
-
-Validates:
-- Creation with annotated fields
-- Field mutation with validate_assignment
-- _EntityState tracking (new/persisted)
-- Identity-based equality and hashing
-- Template dict initialization
-- Serialization via to_dict() and model_dump()
-- Meta options (abstract, schema_name, provider, cache, order_by, limit)
-- Defaults hook
-- Extra fields rejected
-- Registration with domain
-"""
-
 from enum import StrEnum
 from typing import Annotated
 
@@ -29,9 +14,6 @@ from protean.utils import _fully_qualified_name
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class Person(BaseProjection):
     person_id: str = Field(json_schema_extra={"identifier": True})
     first_name: str
@@ -93,9 +75,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Structure
-# ---------------------------------------------------------------------------
 class TestProjectionStructure:
     def test_base_projection_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError) as exc:
@@ -116,9 +95,6 @@ class TestProjectionStructure:
         assert getattr(PersonExplicitID, _ID_FIELD_NAME) == "ssn"
 
 
-# ---------------------------------------------------------------------------
-# Tests: Registration
-# ---------------------------------------------------------------------------
 class TestProjectionRegistration:
     def test_manual_registration(self, test_domain):
         assert _fully_qualified_name(Person) in test_domain.registry.projections
@@ -137,14 +113,9 @@ class TestProjectionRegistration:
         assert "has been marked abstract" in str(exc.value)
 
     def test_concrete_projection_inheriting_abstract_base_tracks_id(self, test_domain):
-        """Concrete projection registered via domain.register() after inheriting
-        from an abstract base should correctly track its identifier field.
-
-        Regression test: __pydantic_init_subclass__ skipped __track_id_field()
-        because the inherited meta_.abstract was True at class-creation time.
-        _derive_element_class must re-trigger id tracking when clearing the flag.
-        """
-
+        # ``__pydantic_init_subclass__`` skips ``__track_id_field()`` while the
+        # inherited ``meta_.abstract`` is True at class creation.
+        # ``_derive_element_class`` triggers id tracking again when it clears the flag.
         @test_domain.projection(abstract=True)
         class AbstractBase:
             age: int = 0
@@ -160,16 +131,12 @@ class TestProjectionRegistration:
         assert hasattr(ConcreteView, _ID_FIELD_NAME)
         assert getattr(ConcreteView, _ID_FIELD_NAME) == "view_id"
 
-        # Verify the projection can be instantiated and used
         view = ConcreteView(view_id="V-001", name="Test", age=25)
         assert view.view_id == "V-001"
         assert view.name == "Test"
         assert view.age == 25
 
 
-# ---------------------------------------------------------------------------
-# Tests: Initialization
-# ---------------------------------------------------------------------------
 class TestProjectionInitialization:
     def test_successful_creation(self):
         person = Person(person_id="123", first_name="John", last_name="Doe")
@@ -206,9 +173,6 @@ class TestProjectionInitialization:
             Person(person_id="123", first_name="John", age="old")
 
 
-# ---------------------------------------------------------------------------
-# Tests: Defaults hook
-# ---------------------------------------------------------------------------
 class TestProjectionDefaults:
     def test_defaults_method_called(self):
         building = Building(building_id="B1", name="Tower", floors=4)
@@ -219,9 +183,6 @@ class TestProjectionDefaults:
         assert building.status == BuildingStatus.WIP.value
 
 
-# ---------------------------------------------------------------------------
-# Tests: Mutation
-# ---------------------------------------------------------------------------
 class TestProjectionMutation:
     def test_mutate_field(self):
         person = Person(person_id="123", first_name="John")
@@ -233,7 +194,7 @@ class TestProjectionMutation:
 
         person = PersonExplicitID(ssn="ABC", first_name="John")
         with pytest.raises(InvalidOperationError):
-            person.ssn = "XYZ"  # identifier cannot be changed once set
+            person.ssn = "XYZ"
 
     def test_mutation_type_check(self):
         person = Person(person_id="123", first_name="John")
@@ -241,9 +202,6 @@ class TestProjectionMutation:
             person.age = "not_a_number"
 
 
-# ---------------------------------------------------------------------------
-# Tests: State tracking
-# ---------------------------------------------------------------------------
 class TestProjectionState:
     def test_new_projection_has_state(self):
         person = Person(person_id="123", first_name="John")
@@ -262,16 +220,12 @@ class TestProjectionState:
         assert person.state_.is_destroyed is True
 
     def test_state_setter(self):
-        """state_ property setter sets _state."""
         proj = Person(person_id="p-1", first_name="Alice")
         original_state = proj.state_
         proj.state_ = original_state
         assert proj.state_ is original_state
 
 
-# ---------------------------------------------------------------------------
-# Tests: Identity-based equality
-# ---------------------------------------------------------------------------
 class TestProjectionEquality:
     def test_same_id_equal(self):
         p1 = Person(person_id="123", first_name="John")
@@ -323,9 +277,6 @@ class TestProjectionEquality:
                 setattr(Person, _ID_FIELD_NAME, saved)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Serialization
-# ---------------------------------------------------------------------------
 class TestProjectionSerialization:
     def test_to_dict(self):
         person = Person(person_id="123", first_name="John", last_name="Doe", age=30)
@@ -361,9 +312,6 @@ class TestProjectionSerialization:
         assert r.endswith(">")
 
 
-# ---------------------------------------------------------------------------
-# Tests: Meta options
-# ---------------------------------------------------------------------------
 class TestProjectionMeta:
     def test_default_schema_name(self):
         assert Person.meta_.schema_name == "person"

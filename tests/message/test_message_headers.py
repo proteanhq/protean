@@ -50,12 +50,10 @@ def register(test_domain):
 
 
 class TestTraceParent:
-    """Test suite for TraceParent value object functionality"""
-
     def test_traceparent_creation_with_valid_fields(self):
-        """Test creating TraceParent with valid trace_id and parent_id"""
-        trace_id = "1234567890abcdef1234567890abcdef"  # 32 chars
-        parent_id = "abcdef1234567890"  # 16 chars
+        # W3C trace context uses a 32-character trace ID and a 16-character parent ID.
+        trace_id = "1234567890abcdef1234567890abcdef"
+        parent_id = "abcdef1234567890"
 
         traceparent = TraceParent(trace_id=trace_id, parent_id=parent_id, sampled=True)
 
@@ -64,7 +62,6 @@ class TestTraceParent:
         assert traceparent.sampled is True
 
     def test_traceparent_build_from_valid_string(self):
-        """Test building TraceParent from valid traceparent string format"""
         traceparent_str = "00-1234567890abcdef1234567890abcdef-abcdef1234567890-01"
 
         traceparent = TraceParent.build(traceparent_str)
@@ -74,7 +71,6 @@ class TestTraceParent:
         assert traceparent.sampled is True
 
     def test_traceparent_build_from_unsampled_string(self):
-        """Test building TraceParent with sampled=False"""
         traceparent_str = "00-1234567890abcdef1234567890abcdef-abcdef1234567890-00"
 
         traceparent = TraceParent.build(traceparent_str)
@@ -84,14 +80,13 @@ class TestTraceParent:
         assert traceparent.sampled is False
 
     def test_traceparent_build_with_invalid_format(self):
-        """Test that invalid traceparent format returns None"""
         invalid_formats = [
             "invalid",
             "1234-5678",
-            "00-1234-5678",  # Too few parts
-            "00-1234-5678-9abc-def0-extra",  # Too many parts
-            "01-1234567890abcdef1234567890abcdef-abcdef1234567890-01",  # Wrong version
-            "1234567890abcdef1234567890abcdef-abcdef1234567890-01",  # Missing version
+            "00-1234-5678",  # Too few parts.
+            "00-1234-5678-9abc-def0-extra",  # Too many parts.
+            "01-1234567890abcdef1234567890abcdef-abcdef1234567890-01",  # Wrong version.
+            "1234567890abcdef1234567890abcdef-abcdef1234567890-01",  # Missing version.
             "",
             None,
         ]
@@ -119,7 +114,6 @@ class TestTraceParent:
             TraceParent.build("00-1234567890abcdef1234567890abcdef-abcdef1234567890-01")
 
     def test_traceparent_to_dict_sampled(self):
-        """Test to_dict returns dict with fields when sampled=True"""
         traceparent = TraceParent(
             trace_id="1234567890abcdef1234567890abcdef",
             parent_id="abcdef1234567890",
@@ -134,7 +128,6 @@ class TestTraceParent:
         }
 
     def test_traceparent_to_w3c_sampled(self):
-        """Test to_w3c returns proper W3C formatted string when sampled=True"""
         traceparent = TraceParent(
             trace_id="1234567890abcdef1234567890abcdef",
             parent_id="abcdef1234567890",
@@ -145,7 +138,6 @@ class TestTraceParent:
         assert result == "00-1234567890abcdef1234567890abcdef-abcdef1234567890-01"
 
     def test_traceparent_to_dict_unsampled(self):
-        """Test to_dict returns dict with fields when sampled=False"""
         traceparent = TraceParent(
             trace_id="1234567890abcdef1234567890abcdef",
             parent_id="abcdef1234567890",
@@ -160,7 +152,6 @@ class TestTraceParent:
         }
 
     def test_traceparent_correlation_id_property(self):
-        """Test that correlation_id property returns trace_id"""
         trace_id = "1234567890abcdef1234567890abcdef"
         traceparent = TraceParent(
             trace_id=trace_id, parent_id="abcdef1234567890", sampled=False
@@ -169,7 +160,6 @@ class TestTraceParent:
         assert traceparent.correlation_id == trace_id
 
     def test_traceparent_causation_id_property(self):
-        """Test that causation_id property returns parent_id"""
         parent_id = "abcdef1234567890"
         traceparent = TraceParent(
             trace_id="1234567890abcdef1234567890abcdef",
@@ -180,7 +170,6 @@ class TestTraceParent:
         assert traceparent.causation_id == parent_id
 
     def test_traceparent_default_sampled_false(self):
-        """Test that sampled defaults to False"""
         traceparent = TraceParent(
             trace_id="1234567890abcdef1234567890abcdef", parent_id="abcdef1234567890"
         )
@@ -188,7 +177,6 @@ class TestTraceParent:
         assert traceparent.sampled is False
 
     def test_traceparent_roundtrip_build_to_w3c(self):
-        """Test that build() and to_w3c() are inverse operations"""
         original_str = "00-1234567890abcdef1234567890abcdef-abcdef1234567890-01"
 
         traceparent = TraceParent.build(original_str)
@@ -198,10 +186,7 @@ class TestTraceParent:
 
 
 class TestMessageHeaders:
-    """Test suite for MessageHeaders value object functionality"""
-
     def test_message_headers_creation_with_traceparent(self):
-        """Test creating MessageHeaders with traceparent"""
         traceparent = TraceParent(
             trace_id="1234567890abcdef1234567890abcdef",
             parent_id="abcdef1234567890",
@@ -214,13 +199,11 @@ class TestMessageHeaders:
         assert headers.traceparent.correlation_id == "1234567890abcdef1234567890abcdef"
 
     def test_message_headers_creation_empty(self):
-        """Test creating empty MessageHeaders"""
         headers = MessageHeaders()
 
         assert headers.traceparent is None
 
     def test_message_headers_to_dict_with_traceparent(self):
-        """Test MessageHeaders serialization with traceparent"""
         traceparent = TraceParent(
             trace_id="1234567890abcdef1234567890abcdef",
             parent_id="abcdef1234567890",
@@ -239,7 +222,6 @@ class TestMessageHeaders:
         assert headers_dict["traceparent"]["sampled"] is True
 
     def test_message_headers_to_dict_empty(self):
-        """Test MessageHeaders serialization when empty"""
         headers = MessageHeaders()
         headers_dict = headers.to_dict()
 
@@ -247,7 +229,6 @@ class TestMessageHeaders:
         assert headers_dict["traceparent"] is None
 
     def test_message_headers_build_from_traceparent_string(self):
-        """Test MessageHeaders.build() method with traceparent string"""
         traceparent_str = "00-1234567890abcdef1234567890abcdef-abcdef1234567890-01"
 
         headers = MessageHeaders.build(traceparent=traceparent_str)
@@ -258,29 +239,22 @@ class TestMessageHeaders:
         assert headers.traceparent.sampled is True
 
     def test_message_headers_build_from_invalid_traceparent_string(self):
-        """Test MessageHeaders.build() method with invalid traceparent string"""
         invalid_traceparent = "invalid-traceparent"
 
         headers = MessageHeaders.build(traceparent=invalid_traceparent)
 
-        # build() should handle invalid traceparent gracefully
         assert headers.traceparent is None
 
     def test_message_headers_build_from_empty_traceparent(self):
-        """Test MessageHeaders.build() method with empty/None traceparent"""
         headers1 = MessageHeaders.build(traceparent=None)
         headers2 = MessageHeaders.build(traceparent="")
 
-        # Both should create MessageHeaders with no traceparent
         assert headers1.traceparent is None
         assert headers2.traceparent is None
 
 
 class TestMessageWithHeaders:
-    """Test suite for Message class with MessageHeaders functionality"""
-
     def test_message_creation_with_headers(self):
-        """Test creating Message with headers"""
         traceparent = TraceParent(
             trace_id="1234567890abcdef1234567890abcdef",
             parent_id="abcdef1234567890",
@@ -309,7 +283,7 @@ class TestMessageWithHeaders:
         )
 
     def test_message_creation_without_explicit_headers(self):
-        """Test creating Message without explicit headers creates headers from legacy params"""
+        """Test creating Message without explicit headers creates headers from legacy params."""
         message = Message(
             data={"test": "data"},
             metadata=Metadata(
@@ -323,27 +297,23 @@ class TestMessageWithHeaders:
             ),
         )
 
-        # Headers should be auto-created from legacy parameters
         assert message.metadata.headers is not None
         assert message.metadata.headers.type == "test.event"
 
     def test_message_creation_with_no_headers_or_legacy_params(self):
-        """Test creating Message with no headers and no legacy params leaves headers as None"""
+        """Test creating Message with no headers and no legacy params leaves headers as None."""
         message = Message(
             data={"test": "data"},
             metadata=Metadata(
                 domain=DomainMeta(fqn="test.Event", kind="EVENT"),
                 headers=MessageHeaders(stream="test-stream"),
-                # Headers now include stream
             ),
         )
 
-        # Headers should now contain stream
         assert message.metadata.headers is not None
         assert message.metadata.headers.stream == "test-stream"
 
     def test_message_to_dict_includes_headers(self):
-        """Test that to_dict() includes headers when present"""
         traceparent = TraceParent(
             trace_id="1234567890abcdef1234567890abcdef",
             parent_id="abcdef1234567890",
@@ -376,7 +346,7 @@ class TestMessageWithHeaders:
         assert message_dict["metadata"]["headers"]["traceparent"]["sampled"] is True
 
     def test_message_to_dict_includes_headers_when_legacy_params_provided(self):
-        """Test that to_dict() includes headers when legacy params are provided"""
+        """Test that to_dict() includes headers when legacy params are provided."""
         message = Message(
             data={"test": "data"},
             metadata=Metadata(
@@ -401,7 +371,6 @@ class TestMessageWithHeaders:
         assert message_dict["metadata"]["headers"]["type"] == "test.event"
 
     def test_message_from_dict_with_headers(self):
-        """Test creating Message from dict with headers"""
         message_dict = {
             "envelope": {"specversion": "1.0", "checksum": ""},
             "stream_name": "test-stream",
@@ -443,7 +412,7 @@ class TestMessageWithHeaders:
         assert message.metadata.headers.traceparent.sampled is True
 
     def test_message_from_dict_without_headers_creates_headers(self):
-        """Test creating Message from dict without headers creates headers from legacy fields"""
+        """Test creating Message from dict without headers creates headers from legacy fields."""
         message_dict = {
             "envelope": {"specversion": "1.0", "checksum": ""},
             "stream_name": "test-stream",
@@ -473,13 +442,12 @@ class TestMessageWithHeaders:
 
         message = Message.deserialize(message_dict)
 
-        # Headers should be in metadata
         assert message.metadata.headers is not None
         assert message.metadata.headers.id == "msg-123"
         assert message.metadata.headers.type == "test.event"
 
     def test_message_from_dict_with_empty_headers_populates_from_legacy_fields(self):
-        """Test creating Message from dict with empty headers uses legacy fields"""
+        """Test creating Message from dict with empty headers uses legacy fields."""
         message_dict = {
             "envelope": {"specversion": "1.0", "checksum": ""},
             "stream_name": "test-stream",
@@ -509,14 +477,12 @@ class TestMessageWithHeaders:
 
         message = Message.deserialize(message_dict)
 
-        # Headers should be populated with correct values
         assert message.metadata.headers is not None
         assert message.metadata.headers.id == "msg-123"
         assert message.metadata.headers.type == "test.event"
         assert message.metadata.headers.traceparent is None
 
     def test_message_from_dict_with_valid_traceparent(self):
-        """Test creating Message from dict with valid traceparent data"""
         message_dict = {
             "envelope": {"specversion": "1.0", "checksum": ""},
             "stream_name": "test-stream",
@@ -550,7 +516,6 @@ class TestMessageWithHeaders:
 
         message = Message.deserialize(message_dict)
 
-        # With valid traceparent data, headers should be properly created
         assert message.metadata.headers is not None
         assert message.metadata.headers.traceparent is not None
         assert (
@@ -560,7 +525,6 @@ class TestMessageWithHeaders:
         assert message.metadata.headers.traceparent.sampled is True
 
     def test_message_roundtrip_with_headers(self):
-        """Test that headers are preserved through serialization/deserialization cycle"""
         traceparent = TraceParent(
             trace_id="1234567890abcdef1234567890abcdef",
             parent_id="abcdef1234567890",
@@ -573,7 +537,6 @@ class TestMessageWithHeaders:
             traceparent=traceparent,
         )
 
-        # Create original message
         original_message = Message(
             data={"test": "data"},
             metadata=Metadata(
@@ -583,13 +546,10 @@ class TestMessageWithHeaders:
             ),
         )
 
-        # Serialize to dict
         message_dict = original_message.to_dict()
 
-        # Deserialize back to message
         reconstructed_message = Message.deserialize(message_dict, validate=False)
 
-        # Verify headers are preserved
         assert reconstructed_message.metadata.headers is not None
         assert (
             reconstructed_message.metadata.headers.traceparent.trace_id
@@ -610,7 +570,6 @@ class TestMessageWithHeaders:
         )
 
     def test_message_to_message_creates_headers_with_type(self):
-        """Test that to_message creates message with headers containing type"""
         identifier = str(uuid4())
         user = User(id=identifier, email="john.doe@example.com", name="John Doe")
         user.raise_(
@@ -619,12 +578,10 @@ class TestMessageWithHeaders:
 
         message = Message.from_domain_object(user._events[-1])
 
-        # Headers should be created with type from the event
         assert message.metadata.headers is not None
         assert message.metadata.headers.type is not None
 
     def test_message_error_context_includes_headers(self):
-        """Test that error context includes headers information"""
         traceparent = TraceParent(
             trace_id="1234567890abcdef1234567890abcdef",
             parent_id="abcdef1234567890",
@@ -651,6 +608,5 @@ class TestMessageWithHeaders:
         error = exc_info.value
         context = error.context
 
-        # Verify headers are included in error context
         assert "envelope" in context
         assert context["envelope"] is not None

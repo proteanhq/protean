@@ -6,8 +6,6 @@ from .elements import Person
 
 
 class TestConjunctions:
-    """Class that holds tests cases for Conjunctions (AND, OR, NeG)"""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
@@ -60,7 +58,6 @@ class TestConjunctions:
         assert q2.total == 2
 
     def test_straightforward_AND_of_two_criteria(self, test_domain, create_3_people):
-        # Filter by the Owner
         q1 = test_domain.repository_for(Person).query.filter(
             Q(last_name="John") & Q(age=3)
         )

@@ -1,5 +1,3 @@
-"""Tests for the @read decorator used in QueryHandler classes."""
-
 import pytest
 
 from protean.core.projection import BaseProjection
@@ -44,8 +42,6 @@ def register_elements(test_domain):
 
 class TestReadDecoratorMetadata:
     def test_read_sets_target_cls(self):
-        """The @read decorator should set _target_cls on the wrapper."""
-
         @read(GetOrdersByCustomer)
         def sample_handler(self, query):
             return []
@@ -54,8 +50,6 @@ class TestReadDecoratorMetadata:
         assert sample_handler._target_cls == GetOrdersByCustomer
 
     def test_read_preserves_function_name(self):
-        """The @read decorator should preserve the original function name."""
-
         @read(GetOrdersByCustomer)
         def my_handler(self, query):
             return []
@@ -65,7 +59,6 @@ class TestReadDecoratorMetadata:
 
 class TestReadDecoratorRouting:
     def test_handler_map_is_populated(self):
-        """After domain.init(), the _handlers map should have entries."""
         assert len(OrderSummaryQueryHandler._handlers) > 0
 
     def test_handler_map_keys_are_the_read_query_types(self):
@@ -75,7 +68,6 @@ class TestReadDecoratorRouting:
         }
 
     def test_handler_method_is_callable(self):
-        """Handler methods in the map should be callable."""
         query_type = GetOrdersByCustomer.__type__
         handler_methods = OrderSummaryQueryHandler._handlers[query_type]
         assert len(handler_methods) == 1
@@ -83,7 +75,6 @@ class TestReadDecoratorRouting:
         assert callable(handler_method)
 
     def test_handle_routes_to_correct_method(self):
-        """_handle() should route to the correct handler method."""
         query = GetOrdersByCustomer(customer_id="cust-123")
         result = OrderSummaryQueryHandler._handle(query)
 
@@ -91,7 +82,6 @@ class TestReadDecoratorRouting:
         assert result[0]["customer_id"] == "cust-123"
 
     def test_handle_routes_different_queries(self):
-        """Different queries should route to different handler methods."""
         result1 = OrderSummaryQueryHandler._handle(
             GetOrdersByCustomer(customer_id="cust-1")
         )

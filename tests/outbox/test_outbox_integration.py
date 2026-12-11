@@ -1,5 +1,3 @@
-"""Test integration of outbox with domain and unit of work"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate, apply
@@ -17,7 +15,6 @@ class DummyAggregate(BaseAggregate):
 
     def increment(self):
         self.count += 1
-        # Raise an event
         self.raise_(DummyEvent(aggregate_id=self.id, name=self.name, count=self.count))
 
 
@@ -25,9 +22,6 @@ class DummyEvent(BaseEvent):
     aggregate_id: String(required=True)
     name: String(required=True)
     count: Integer(required=True)
-
-
-# --- Event-sourced aggregate for outbox integration tests ---
 
 
 class ESOrderPlaced(BaseEvent):
@@ -77,7 +71,7 @@ class AnotherEvent(BaseEvent):
 
 @pytest.fixture
 def test_domain():
-    """`test_domain` fixture is recreated here to enable outbox for testing."""
+    """Replace the shared ``test_domain`` fixture with one that enables the outbox."""
     from protean.domain import Domain
 
     domain = Domain(name="Test")
@@ -100,55 +94,44 @@ def register_elements(test_domain):
 @pytest.mark.database
 class TestOutboxIntegration:
     def test_domain_initializes_outbox_repos(self, test_domain):
-        """Test that domain initializes outbox repositories storage"""
         assert hasattr(test_domain, "_outbox_repos")
         assert isinstance(test_domain._outbox_repos, dict)
         assert hasattr(test_domain, "_get_outbox_repo")
 
-        # Test lazy initialization by accessing a provider
-        # This triggers provider initialization
+        # _get_outbox_repo initializes the provider on first use.
         try:
-            # This will trigger provider initialization if needed
             provider_name = "default"
             outbox_repo = test_domain._get_outbox_repo(provider_name)
             assert outbox_repo is not None
             assert provider_name in test_domain._outbox_repos
         except Exception:
-            # If no default provider or outbox table doesn't exist, that's expected
+            # A missing default provider or outbox table is expected here.
             pass
 
     def test_outbox_repos_initialized(self, test_domain):
-        """Test that outbox repositories are initialized after domain initialization"""
         for provider_name, outbox_repo in test_domain._outbox_repos.items():
             assert outbox_repo is not None, (
                 f"Outbox repository not initialized for provider {provider_name}"
             )
 
     def test_events_stored_in_outbox_during_commit(self, test_domain):
-        """Test that events are stored in outbox during UnitOfWork commit"""
-        # Create a test aggregate and trigger an event
         aggregate = DummyAggregate(name="Test Aggregate", count=0)
 
-        # Check initial outbox count
         outbox_repo = test_domain._get_outbox_repo("default")
         assert outbox_repo is not None
 
         initial_count = len(outbox_repo.find_unprocessed())
 
         with UnitOfWork():
-            # Trigger event
             aggregate.increment()
 
-            # Save aggregate to database
             test_domain.repository_for(DummyAggregate).add(aggregate)
 
-        # Check that outbox records were created after commit
         outbox_records = outbox_repo.find_unprocessed()
         assert len(outbox_records) > initial_count, (
             f"Expected > {initial_count} outbox records, got {len(outbox_records)}"
         )
 
-        # Verify outbox record content
         outbox_record = next(
             (record for record in outbox_records if record.type == DummyEvent.__type__),
             None,
@@ -161,31 +144,24 @@ class TestOutboxIntegration:
         assert outbox_record.data["count"] == 1
 
     def test_outbox_records_per_provider(self, test_domain):
-        """Test that outbox records are stored in the correct provider"""
-        # Create aggregates
         aggregate1 = DummyAggregate(name="Aggregate 1", count=0)
         aggregate2 = DummyAggregate(name="Aggregate 2", count=0)
-        # Trigger events
         aggregate1.increment()
         aggregate2.increment()
 
         with UnitOfWork():
-            # Save aggregates to database
             repo = test_domain.repository_for(DummyAggregate)
             repo.add(aggregate1)
             repo.add(aggregate2)
 
-        # Check that outbox records exist for each provider
         outbox_repo = test_domain._get_outbox_repo("default")
         outbox_records = outbox_repo.find_unprocessed()
 
-        # Should have records for both events
         test_event_records = [
             record for record in outbox_records if record.type == DummyEvent.__type__
         ]
         assert len(test_event_records) >= 2
 
-        # Verify each record has proper provider-specific data
         for record in test_event_records:
             assert record.status == OutboxStatus.PENDING.value
             assert record.message_id is not None
@@ -193,7 +169,6 @@ class TestOutboxIntegration:
             assert record.data["aggregate_id"] in [aggregate1.id, aggregate2.id]
 
     def test_outbox_transaction_rollback_handling(self, test_domain):
-        """Test that outbox records are not created if transaction rolls back"""
         aggregate = DummyAggregate(name="Test Aggregate", count=0)
         aggregate.increment()
 
@@ -202,20 +177,16 @@ class TestOutboxIntegration:
 
         try:
             with UnitOfWork():
-                # Save aggregate to database
                 test_domain.repository_for(DummyAggregate).add(aggregate)
 
-                # Force a rollback by raising an exception
                 raise ValueError("Forced rollback")
         except ValueError:
-            pass  # Expected exception
+            pass
 
-        # Check that no new outbox records were created
         final_outbox_count = len(outbox_repo.find_unprocessed())
         assert final_outbox_count == initial_outbox_count
 
     def test_outbox_metadata_population(self, test_domain):
-        """Test that outbox records have proper metadata"""
         aggregate = DummyAggregate(name="Test Aggregate", count=0)
         outbox_repo = test_domain._get_outbox_repo("default")
 
@@ -223,7 +194,6 @@ class TestOutboxIntegration:
             test_domain.repository_for(DummyAggregate).add(aggregate)
             aggregate.increment()
 
-        # Check outbox record metadata
         outbox_records = outbox_repo.find_unprocessed()
         test_event_record = next(
             (record for record in outbox_records if record.type == DummyEvent.__type__),
@@ -241,19 +211,16 @@ class TestOutboxIntegration:
         assert test_event_record.priority == 0
 
     def test_multiple_events_from_same_aggregate(self, test_domain):
-        """Test handling multiple events from the same aggregate"""
         aggregate = DummyAggregate(name="Test Aggregate", count=0)
         outbox_repo = test_domain._get_outbox_repo("default")
 
         with UnitOfWork():
             test_domain.repository_for(DummyAggregate).add(aggregate)
 
-            # Trigger multiple events
-            aggregate.increment()  # count = 1
-            aggregate.increment()  # count = 2
-            aggregate.increment()  # count = 3
+            aggregate.increment()
+            aggregate.increment()
+            aggregate.increment()
 
-        # Check that all events were recorded in outbox
         outbox_records = outbox_repo.find_unprocessed()
         test_event_records = [
             record
@@ -264,30 +231,23 @@ class TestOutboxIntegration:
 
         assert len(test_event_records) == 3
 
-        # Verify events have different counts
         counts = sorted([record.data["count"] for record in test_event_records])
         assert counts == [1, 2, 3]
 
     def test_outbox_repo_provider_mapping(self, test_domain):
-        """Test that outbox repositories are correctly mapped to providers"""
-        # Test that each provider has its own outbox repository
         for provider_name, provider in test_domain.databases._databases.items():
             assert provider_name in test_domain._outbox_repos
             outbox_repo = test_domain._outbox_repos[provider_name]
 
-            # Verify the repository is configured for the correct provider
             assert outbox_repo._provider == provider
             assert (
                 outbox_repo.meta_.part_of.__name__ == f"{camelize(provider_name)}Outbox"
             )
 
     def test_outbox_with_different_aggregate_types(self, test_domain):
-        """Test outbox works with different aggregate types"""
-        # Create aggregates of different types
         test_agg = DummyAggregate(name="Test", count=0)
         another_agg = AnotherAggregate(description="Another test")
 
-        # Trigger events
         test_agg.increment()
         another_agg.raise_(
             AnotherEvent(
@@ -301,7 +261,6 @@ class TestOutboxIntegration:
 
         outbox_repo = test_domain._get_outbox_repo("default")
 
-        # Check that events from both aggregates are in outbox
         outbox_records = outbox_repo.find_unprocessed()
 
         test_event_records = [
@@ -314,7 +273,6 @@ class TestOutboxIntegration:
         assert len(test_event_records) >= 1
         assert len(another_event_records) >= 1
 
-        # Verify stream names are different
         test_stream = test_event_records[0].stream_name
         another_stream = another_event_records[0].stream_name
         assert test_stream != another_stream
@@ -325,17 +283,11 @@ class TestOutboxIntegration:
 @pytest.mark.database
 @pytest.mark.eventstore
 class TestEventSourcedAggregateOutbox:
-    """Verify event-sourced aggregates write events to the outbox.
+    """An event-sourced aggregate's ``add()`` records it in the UoW identity map and opens no session.
 
-    Event-sourced aggregates persist via the event store (e.g. Message DB),
-    not a regular database provider. Their repository's ``add()`` only
-    records the aggregate in the UoW identity map — it does NOT open a
-    database session.  The UoW must lazily create a session so that outbox
-    records can be written atomically.
-
-    Before the fix in ``UnitOfWork.commit()``, the outbox loop iterated
-    ``self._sessions`` (which was empty for ES aggregates), silently
-    skipping all their events.
+    The aggregate persists through the event store, such as Message DB. The UoW
+    opens a database session lazily so that it writes the outbox records
+    atomically.
     """
 
     @pytest.fixture(autouse=True)
@@ -346,7 +298,6 @@ class TestEventSourcedAggregateOutbox:
         test_domain.init(traverse=False)
 
     def test_es_aggregate_events_written_to_outbox(self, test_domain):
-        """Event-sourced aggregate events must appear in the outbox."""
         outbox_repo = test_domain._get_outbox_repo("default")
         initial_count = len(outbox_repo.find_unprocessed())
 
@@ -365,7 +316,6 @@ class TestEventSourcedAggregateOutbox:
         assert placed_records[0].stream_name == f"test::es_order-{order.id}"
 
     def test_es_aggregate_multiple_events_written_to_outbox(self, test_domain):
-        """Multiple events from one ES aggregate must all reach the outbox."""
         outbox_repo = test_domain._get_outbox_repo("default")
 
         order = ESOrder.place(customer_id="CUST-2", total=50.0)
@@ -393,19 +343,16 @@ class TestEventSourcedAggregateOutbox:
         assert len(confirmed) == 1
 
     def test_es_events_also_in_event_store(self, test_domain):
-        """Events should be in both the outbox AND the event store."""
         order = ESOrder.place(customer_id="CUST-3", total=75.0)
         with UnitOfWork():
             test_domain.repository_for(ESOrder).add(order)
 
-        # Verify event store has the event
         messages = test_domain.event_store._adapter.get_category_messages(
             "test::es_order"
         )
         assert len(messages) == 1
         assert messages[0]["type"] == ESOrderPlaced.__type__
 
-        # Verify outbox also has the event
         outbox_repo = test_domain._get_outbox_repo("default")
         outbox_records = outbox_repo.find_unprocessed()
         placed = [
@@ -417,31 +364,19 @@ class TestEventSourcedAggregateOutbox:
         assert len(placed) == 1
 
     def test_es_aggregate_session_lazily_initialized(self, test_domain):
-        """UoW should lazily create a session for ES aggregates during outbox writes.
-
-        ES aggregates persist via the event store, not a database provider.
-        Before the fix, the outbox loop iterated self._sessions which was
-        empty for ES aggregates. Now it iterates all_events and lazily
-        initializes sessions.
-        """
         order = ESOrder.place(customer_id="CUST-4", total=120.0)
 
         uow = UnitOfWork()
         uow.__enter__()
 
-        # After entering UoW, no sessions should exist yet
         assert len(uow._sessions) == 0
 
         test_domain.repository_for(ESOrder).add(order)
 
-        # After repo.add(), ES aggregate goes into identity map but
-        # no database session is opened (ES uses the event store)
         assert len(uow._sessions) == 0
 
         uow.__exit__(None, None, None)
 
-        # After commit, a session should have been lazily created for outbox
-        # (UoW has already exited, but outbox records should exist)
         outbox_repo = test_domain._get_outbox_repo("default")
         outbox_records = outbox_repo.find_unprocessed()
         placed = [
@@ -453,7 +388,6 @@ class TestEventSourcedAggregateOutbox:
         assert len(placed) == 1
 
     def test_es_aggregate_rollback_no_outbox_records(self, test_domain):
-        """ES aggregate outbox records should not be created on rollback."""
         outbox_repo = test_domain._get_outbox_repo("default")
         initial_count = len(outbox_repo.find_unprocessed())
 
@@ -466,7 +400,6 @@ class TestEventSourcedAggregateOutbox:
         except ValueError:
             pass
 
-        # No new outbox records should have been created
         final_count = len(outbox_repo.find_unprocessed())
         assert final_count == initial_count
 
@@ -474,12 +407,6 @@ class TestEventSourcedAggregateOutbox:
 @pytest.mark.database
 @pytest.mark.eventstore
 class TestMixedAggregateOutbox:
-    """ES and non-ES aggregate events reach the outbox with their own stream names.
-
-    The memory event store commits its append outside the Unit of Work, so the
-    two aggregates commit in separate Units of Work.
-    """
-
     @pytest.fixture(autouse=True)
     def register_mixed_elements(self, test_domain):
         test_domain.register(DummyAggregate)
@@ -490,7 +417,6 @@ class TestMixedAggregateOutbox:
         test_domain.init(traverse=False)
 
     def test_mixed_es_and_regular_aggregates_in_same_uow_are_refused(self, test_domain):
-        """The commit refuses an ES aggregate beside a non-ES write and stores neither."""
         outbox_repo = test_domain._get_outbox_repo("default")
 
         dummy = DummyAggregate(name="Mixed Test", count=0)
@@ -507,7 +433,6 @@ class TestMixedAggregateOutbox:
         assert test_domain.event_store.read(f"test::es_order-{order.id}") == []
 
     def test_mixed_aggregates_stream_names_correct(self, test_domain):
-        """Each aggregate type should produce outbox records with correct stream names."""
         outbox_repo = test_domain._get_outbox_repo("default")
 
         dummy = DummyAggregate(name="Stream Test", count=0)
@@ -515,6 +440,8 @@ class TestMixedAggregateOutbox:
 
         order = ESOrder.place(customer_id="CUST-STR", total=75.0)
 
+        # The memory event store commits its append outside the Unit of Work, so
+        # the two aggregates commit in separate Units of Work.
         with UnitOfWork():
             test_domain.repository_for(DummyAggregate).add(dummy)
         with UnitOfWork():
@@ -544,6 +471,5 @@ class TestMixedAggregateOutbox:
         assert dummy_record is not None
         assert es_record is not None
 
-        # Stream names should follow their respective aggregate patterns
         assert dummy_record.stream_name == f"test::dummy_aggregate-{dummy.id}"
         assert es_record.stream_name == f"test::es_order-{order.id}"

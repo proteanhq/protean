@@ -1,11 +1,3 @@
-"""Tests for aggregate persistence through the memory repository.
-
-Validates:
-- Basic CRUD operations (add, retrieve, update, delete, filter)
-- State tracking through the persistence lifecycle
-- Version tracking and optimistic concurrency
-"""
-
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -21,9 +13,6 @@ from protean.exceptions import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class Person(BaseAggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
@@ -45,9 +34,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Basic CRUD
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestAggregateCRUD:
@@ -140,24 +126,16 @@ class TestAggregateCRUD:
         assert result is None
 
     def test_get_or_none_propagates_non_not_found_errors(self, test_domain):
-        """`get_or_none` only softens `ObjectNotFoundError`. Any other error
-        raised while looking up the identifier -- here, `TooManyObjectsError`
-        from a corrupted store with two rows sharing an id -- must still
-        propagate, not be swallowed into a `None` return."""
         repo = test_domain.repository_for(Person)
         person = Person(first_name="John", last_name="Doe", age=30)
         repo.add(person)
 
-        # Force the DAO to report a duplicate id, since the public API
-        # enforces id uniqueness and won't let us create one for real.
+        # The public API refuses a duplicate id, so the test patches the DAO to report one.
         with patch.object(repo._dao, "get", side_effect=TooManyObjectsError("Person")):
             with pytest.raises(TooManyObjectsError):
                 repo.get_or_none(person.id)
 
 
-# ---------------------------------------------------------------------------
-# Tests: State Tracking
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestAggregateStateTracking:
@@ -205,9 +183,6 @@ class TestAggregateStateTracking:
         assert persisted.state_.is_persisted is True
 
 
-# ---------------------------------------------------------------------------
-# Tests: Version Tracking
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestAggregateVersionTracking:
@@ -223,7 +198,6 @@ class TestAggregateVersionTracking:
         assert person._version == 0
 
     def test_version_survives_round_trip(self, test_domain):
-        """Critical: version must persist and be restored on retrieval."""
         repo = test_domain.repository_for(Person)
         person = Person(first_name="John", last_name="Doe")
         repo.add(person)
@@ -232,7 +206,6 @@ class TestAggregateVersionTracking:
         assert persisted._version == 0
 
     def test_version_after_second_save(self, test_domain):
-        """Validates optimistic concurrency works across saves."""
         repo = test_domain.repository_for(Person)
         person = Person(first_name="John", last_name="Doe")
         repo.add(person)
@@ -244,7 +217,6 @@ class TestAggregateVersionTracking:
         assert persisted._version == 1
 
     def test_version_conflict_detected(self, test_domain):
-        """Two concurrent readers should detect version conflict."""
         repo = test_domain.repository_for(Person)
         person = Person(first_name="John", last_name="Doe")
         repo.add(person)
@@ -260,7 +232,6 @@ class TestAggregateVersionTracking:
             repo.add(reader2)
 
     def test_dao_update_advances_version(self, test_domain):
-        """The DAO ``update()`` path advances the aggregate version, like save."""
         repo = test_domain.repository_for(Person)
         person = Person(first_name="John", last_name="Doe")
         repo.add(person)
@@ -273,8 +244,6 @@ class TestAggregateVersionTracking:
         assert repo.get(person.id)._version == 1
 
     def test_dao_update_detects_version_conflict(self, test_domain):
-        """The DAO ``update()`` path enforces optimistic concurrency: a stale
-        update raises ``ExpectedVersionError`` instead of silently overwriting."""
         repo = test_domain.repository_for(Person)
         person = Person(first_name="John", last_name="Doe")
         repo.add(person)
@@ -282,14 +251,14 @@ class TestAggregateVersionTracking:
         reader1 = repo.get(person.id)
         reader2 = repo.get(person.id)
 
-        repo._dao.update(reader1, first_name="Jane")  # advances 0 -> 1
+        repo._dao.update(reader1, first_name="Jane")
 
+        # reader2 still holds version 0, so its update is stale.
         with pytest.raises(ExpectedVersionError):
-            repo._dao.update(reader2, first_name="Bob")  # stale (still version 0)
+            repo._dao.update(reader2, first_name="Bob")
 
     def test_queryset_bulk_update_advances_versions(self, test_domain):
-        """Bulk ``QuerySet.update()`` runs per item, so it advances each matched
-        aggregate's version — optimistic concurrency on the bulk path."""
+        """Bulk ``QuerySet.update()`` saves each matched aggregate on its own, so each version advances."""
         repo = test_domain.repository_for(Person)
         repo.add(Person(first_name="A", last_name="Shared"))
         repo.add(Person(first_name="B", last_name="Shared"))
@@ -306,8 +275,7 @@ class TestAggregateVersionTracking:
     def test_queryset_bulk_update_keeps_earlier_saves_when_a_later_one_fails(
         self, test_domain
     ):
-        """Outside a Unit of Work each aggregate is saved on its own, so an
-        error on a later aggregate leaves the earlier ones saved."""
+        """Outside a Unit of Work each aggregate saves on its own, so a later error leaves earlier saves."""
         repo = test_domain.repository_for(Person)
         repo.add(Person(first_name="A", last_name="Shared"))
         repo.add(Person(first_name="B", last_name="Shared"))
@@ -330,9 +298,7 @@ class TestAggregateVersionTracking:
         assert repo.get(calls[1].id).age == 21
 
     def test_apply_hooks_false_does_not_disable_occ(self, test_domain):
-        """The opt-out flag skips the cosmetic hooks but must NOT weaken
-        optimistic concurrency: a stale update with apply_hooks=False still
-        raises ExpectedVersionError, not just advances the version number."""
+        """``apply_hooks=False`` skips the cosmetic hooks and keeps the version check."""
         repo = test_domain.repository_for(Person)
         person = Person(first_name="John", last_name="Doe")
         repo.add(person)

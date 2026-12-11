@@ -1,6 +1,3 @@
-"""Tests for process manager instances: construction, starting state, equality,
-hashing and text forms."""
-
 import operator
 from uuid import uuid4
 
@@ -41,7 +38,7 @@ class TicketOpened(BaseEvent):
 
 
 class TicketPM(BaseProcessManager):
-    """Has an explicit identifier field and does not set it in its handler."""
+    """The workflow of a support ticket. Its handler leaves the explicit identifier field unset."""
 
     ticket_id: Identifier(identifier=True)
     tags: List(content_type=String, default=list)
@@ -81,7 +78,6 @@ def _first_transition_state(test_domain, pm_cls, correlation_value):
 
 class TestConstruction:
     def test_template_dict_and_keyword_arguments_are_merged(self):
-        """A dict passed positionally supplies values; keyword arguments add to it."""
         pm = OrderFulfillmentPM(
             {"order_id": "ORD-1", "status": "test"},
             payment_id="PAY-1",
@@ -118,7 +114,6 @@ class TestStartingState:
         assert state["priority"] == "normal"
 
     def test_identifier_field_is_set_to_the_correlation_value(self, test_domain):
-        """A started PM's identifier field holds the correlation value."""
         ticket = Ticket.open(title="Printer jam")
         with UnitOfWork():
             current_domain.repository_for(Ticket).add(ticket)
@@ -130,8 +125,6 @@ class TestStartingState:
     def test_transition_without_the_identifier_takes_the_correlation_value(
         self, test_domain
     ):
-        """A PM loaded from a transition with no identifier value takes the
-        correlation value as its identifier."""
         ticket = Ticket.open(title="Printer jam")
         with UnitOfWork():
             current_domain.repository_for(Ticket).add(ticket)
@@ -149,7 +142,6 @@ class TestStartingState:
 
 class TestToDict:
     def test_to_dict_returns_every_field_value(self):
-        """to_dict() returns each declared field, including unset ones as None."""
         pm = OrderFulfillmentPM(order_id="ORD-1", status="awaiting_payment")
 
         assert pm.to_dict() == {
@@ -183,7 +175,6 @@ class TestEquality:
         ) == OrderFulfillmentPM._load_or_create(order_id, is_start=True)
 
     def test_pms_of_different_classes_are_not_equal(self):
-        """Two classes started with one correlation value are not equal."""
         assert TicketPM._load_or_create(
             "X-1", is_start=True
         ) != OrderFulfillmentPM._load_or_create("X-1", is_start=True)
@@ -196,7 +187,6 @@ class TestEquality:
         assert pm != TicketPM(ticket_id="T-1")
 
     def test_pm_is_not_equal_to_an_object_of_another_type(self):
-        """A PM is not equal to a value of a different type."""
         assert TicketPM._load_or_create("T-1", is_start=True) != "T-1"
 
 
@@ -223,7 +213,6 @@ class TestHash:
         assert hash(pm) == id(pm)
 
     def test_pms_without_a_correlation_value_stay_distinct_in_a_set(self):
-        """Each PM without a correlation value is a separate set member."""
         pms = {
             TicketPM(ticket_id="T-1"),
             TicketPM(ticket_id="T-1"),
@@ -234,7 +223,6 @@ class TestHash:
 
 class TestTextForms:
     def test_str_names_the_class_and_lists_the_field_values(self):
-        """str() shows the class name and the to_dict() values."""
         pm = OrderFulfillmentPM(order_id="ORD-1")
 
         assert str(pm) == (
@@ -243,7 +231,6 @@ class TestTextForms:
         )
 
     def test_repr_wraps_str_in_angle_brackets(self):
-        """repr() is the class name and str() inside angle brackets."""
         pm = OrderFulfillmentPM(order_id="ORD-1")
 
         assert repr(pm) == (

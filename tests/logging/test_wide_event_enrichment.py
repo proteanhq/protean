@@ -1,17 +1,3 @@
-"""Tests for wide event enrichment via bind_event_context().
-
-Verifies that:
-- Application-provided fields appear in the wide event
-- Multiple bind calls merge correctly
-- Later bind calls overwrite conflicting keys
-- unbind removes specific fields
-- bind_event_context outside handler is a no-op
-- Context is cleared between handler invocations
-- App context cannot overwrite framework-reserved fields
-- Outer structlog context is preserved across handler invocations
-- LogRecord-reserved attribute names are stripped from app context
-"""
-
 import logging
 from uuid import uuid4
 
@@ -27,8 +13,6 @@ from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.logging import bind_event_context, unbind_event_context
 from protean.utils.mixins import handle
-
-# --- Domain elements ---
 
 
 class Account(BaseAggregate):
@@ -87,19 +71,20 @@ class FrameworkOverrideHandler(BaseCommandHandler):
 class LogRecordCollisionHandler(BaseCommandHandler):
     @handle(CreateAccount)
     def handle_create(self, command: CreateAccount) -> None:
-        # Bind keys that collide with stdlib LogRecord attributes
+        # ``name``, ``levelno`` and ``msg`` are stdlib LogRecord attributes.
         bind_event_context(name="bad", levelno=99, msg="bad", safe_key="safe_value")
 
 
 class BindContextEventHandler(BaseEventHandler):
     @handle(AccountActivated)
     def on_activated(self, event: AccountActivated) -> None:
-        # This handler does NOT call bind_event_context
+        # The handler binds nothing, so a ``user_id`` on its record leaked from
+        # the command handler.
         pass
 
 
 class BindInCommandHandler(BaseCommandHandler):
-    """Handler that binds context and raises an event."""
+    """Create an account, bind ``user_id`` to the event context and raise an event."""
 
     @handle(CreateAccount)
     def handle_create(self, command: CreateAccount) -> None:
@@ -205,7 +190,6 @@ class TestUnbindRemovesField:
 
 class TestBindOutsideHandlerIsNoop:
     def test_bind_outside_handler_is_noop(self):
-        """Calling bind_event_context outside any handler should not raise."""
         bind_event_context(foo="bar")
         # No error expected — it's a no-op in terms of side effects
 
@@ -218,8 +202,6 @@ class TestBindOutsideHandlerIsNoop:
 
 
 class TestContextClearedBetweenHandlers:
-    """Context from one handler does not leak into the next."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
@@ -236,7 +218,6 @@ class TestContextClearedBetweenHandlers:
             )
 
         records = _access_records(caplog)
-        # Find the event handler record (should NOT have user_id)
         event_records = [r for r in records if r.kind == "event"]
         if event_records:
             assert not hasattr(event_records[0], "user_id"), (
@@ -263,14 +244,11 @@ class TestAppContextDoesNotOverwriteFrameworkFields:
         assert len(records) >= 1
 
         record = records[0]
-        # Framework fields should take precedence
-        assert record.kind == "command"  # NOT "hacked"
-        assert record.duration_ms > 0  # NOT -1
+        assert record.kind == "command"
+        assert record.duration_ms > 0
 
 
 class TestOuterContextPreservedAcrossHandlers:
-    """Outer structlog context (bound via add_context) is restored after handler."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
@@ -282,7 +260,6 @@ class TestOuterContextPreservedAcrossHandlers:
     def test_outer_context_preserved(self, test_domain, caplog):
         import structlog
 
-        # Bind outer context before handler invocation
         structlog.contextvars.bind_contextvars(request_id="req-999")
 
         with caplog.at_level(logging.DEBUG, logger="protean.access"):
@@ -290,19 +267,15 @@ class TestOuterContextPreservedAcrossHandlers:
                 CreateAccount(account_id=str(uuid4()), name="Preserve Test")
             )
 
-        # Outer context should be restored after handler completes
         ctx = structlog.contextvars.get_contextvars()
         assert ctx.get("request_id") == "req-999", (
             "Outer structlog context should be preserved after handler invocation"
         )
 
-        # Clean up
         structlog.contextvars.clear_contextvars()
 
 
 class TestLogRecordReservedKeysStripped:
-    """App context keys that collide with LogRecord attrs are stripped."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
@@ -312,16 +285,13 @@ class TestLogRecordReservedKeysStripped:
         test_domain.init(traverse=False)
 
     def test_logrecord_reserved_keys_stripped(self, test_domain, caplog):
-        """Binding keys that collide with LogRecord attributes should not
-        cause errors — they are silently stripped."""
         with caplog.at_level(logging.DEBUG, logger="protean.access"):
             test_domain.process(
                 CreateAccount(account_id=str(uuid4()), name="Collision Test")
             )
 
-        # The handler should complete successfully (no KeyError)
+        # A reserved key passed through to the LogRecord would raise KeyError.
         records = _access_records(caplog)
         assert len(records) >= 1
         assert records[0].status == "ok"
-        # The safe key should still be present
         assert records[0].safe_key == "safe_value"

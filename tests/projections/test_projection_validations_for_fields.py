@@ -34,8 +34,6 @@ def test_that_projections_should_have_at_least_one_identifier_field(test_domain)
 
 
 def test_that_projections_can_have_value_object_fields():
-    """ValueObject fields are now supported in projections."""
-
     class UserView(BaseProjection):
         user_id: Identifier(identifier=True)
         email = ValueObject(Email)

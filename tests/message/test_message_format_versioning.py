@@ -47,10 +47,7 @@ def register(test_domain):
 
 
 class TestMessageFormatVersioning:
-    """Test suite for message format versioning functionality"""
-
     def test_new_message_has_default_format_version(self):
-        """Test that new messages are created with default specversion 1.0"""
         identifier = str(uuid4())
         user = User(id=identifier, email="john.doe@example.com", name="John Doe")
         user.raise_(
@@ -62,7 +59,6 @@ class TestMessageFormatVersioning:
         assert message.metadata.envelope.specversion == "1.0"
 
     def test_message_to_dict_includes_format_version(self):
-        """Test that to_dict() includes envelope with specversion"""
         identifier = str(uuid4())
         user = User(id=identifier, email="john.doe@example.com", name="John Doe")
         user.raise_(
@@ -77,7 +73,6 @@ class TestMessageFormatVersioning:
         assert message_dict["metadata"]["envelope"]["specversion"] == "1.0"
 
     def test_from_dict_with_format_version(self):
-        """Test creating message from dict with envelope containing specversion"""
         message_dict = {
             "envelope": {"specversion": "1.0", "checksum": ""},
             "headers": {"id": "no-data-msg-1", "type": "test.registered", "time": None},
@@ -111,8 +106,6 @@ class TestMessageFormatVersioning:
         assert message.metadata.headers.type == "test.registered"
 
     def test_from_dict_without_format_version_defaults_to_1_0(self):
-        """Test messages with envelope but no specversion default to 1.0"""
-        # Message dict with envelope but no specversion
         message_dict = {
             "envelope": {"checksum": ""},
             "headers": {"id": "test-id", "type": "test.registered", "time": None},
@@ -141,11 +134,9 @@ class TestMessageFormatVersioning:
 
         message = Message.deserialize(message_dict)
 
-        # Should default to "1.0" due to field default
         assert message.metadata.envelope.specversion == "1.0"
 
     def test_from_dict_with_different_format_version(self):
-        """Test creating message from dict with a different specversion"""
         message_dict = {
             "envelope": {"specversion": "2.0", "checksum": ""},
             "headers": {"id": "test-id", "type": "test.registered", "time": None},
@@ -177,7 +168,6 @@ class TestMessageFormatVersioning:
         assert message.metadata.envelope.specversion == "2.0"
 
     def test_command_message_has_format_version(self, test_domain):
-        """Test that command messages also include specversion in envelope"""
         identifier = str(uuid4())
         command = Register(id=identifier, email="john.doe@example.com", name="John Doe")
         command = test_domain._enrich_command(command, True)
@@ -190,37 +180,32 @@ class TestMessageFormatVersioning:
         assert message_dict["metadata"]["envelope"]["specversion"] == "1.0"
 
     def test_message_roundtrip_preserves_format_version(self):
-        """Test that specversion is preserved through serialization/deserialization cycle"""
         identifier = str(uuid4())
         user = User(id=identifier, email="john.doe@example.com", name="John Doe")
         user.raise_(
             Registered(id=identifier, email="john.doe@example.com", name="John Doe")
         )
 
-        # Create original message
         original_message = Message.from_domain_object(user._events[-1])
         assert original_message.metadata.envelope.specversion == "1.0"
 
-        # Serialize to dict
         message_dict = original_message.to_dict()
         assert message_dict["metadata"]["envelope"]["specversion"] == "1.0"
 
-        # Check if checksum validation will work (serialization may change data representation)
+        # Serialization can change the data representation, so the test recomputes the
+        # checksum before it deserializes with validation.
         temp_message = Message.deserialize(message_dict, validate=False)
         if (
             MessageEnvelope.compute_checksum(temp_message.data)
             != original_message.metadata.envelope.checksum
         ):
-            # Update checksum in dict to match the deserialized representation
             message_dict["metadata"]["envelope"]["checksum"] = (
                 MessageEnvelope.compute_checksum(temp_message.data)
             )
 
-        # Deserialize back to message with validation
         reconstructed_message = Message.deserialize(message_dict, validate=True)
         assert reconstructed_message.metadata.envelope.specversion == "1.0"
 
-        # Verify other fields are preserved
         assert (
             reconstructed_message.metadata.headers.stream
             == original_message.metadata.headers.stream
@@ -232,8 +217,6 @@ class TestMessageFormatVersioning:
         assert reconstructed_message.data == original_message.data
 
     def test_message_creation_with_explicit_format_version(self):
-        """Test creating message with explicit specversion in envelope"""
-
         message = Message(
             data={"test": "data"},
             metadata=Metadata(
@@ -253,9 +236,6 @@ class TestMessageFormatVersioning:
         assert message.metadata.envelope.specversion == "2.5"
 
     def test_message_format_version_field_properties(self):
-        """Test the properties of the envelope specversion field"""
-
-        # Test default value
         message = Message(
             data={},
             metadata=Metadata(
@@ -273,15 +253,12 @@ class TestMessageFormatVersioning:
         )
         assert message.metadata.envelope.specversion == "1.0"
 
-        # Test that it's a string field and accepts string values
-        # Update envelope through metadata
         metadata_dict = message.metadata.to_dict()
         metadata_dict["envelope"] = MessageEnvelope(specversion="3.14", checksum="")
         message.metadata = Metadata(**metadata_dict)
         assert message.metadata.envelope.specversion == "3.14"
 
     def test_multiple_messages_same_format_version(self):
-        """Test that multiple messages created in sequence have the same specversion"""
         identifier1 = str(uuid4())
         identifier2 = str(uuid4())
 
@@ -306,7 +283,6 @@ class TestMessageFormatVersioning:
         )
 
     def test_format_version_with_empty_string(self):
-        """Test behavior with empty string specversion - defaults to '1.0' due to field validation"""
         message_dict = {
             "envelope": {"specversion": "", "checksum": ""},
             "headers": {"id": "test-id", "type": "test.registered", "time": None},
@@ -334,11 +310,10 @@ class TestMessageFormatVersioning:
         }
 
         message = Message.deserialize(message_dict)
-        # Empty string is considered an "empty value" by the String field, so it uses default "1.0"
+        # The String field treats an empty string as empty and uses the default "1.0".
         assert message.metadata.envelope.specversion == "1.0"
 
     def test_format_version_with_none_value(self):
-        """Test behavior when specversion is explicitly None in dict - defaults to '1.0' due to field validation"""
         message_dict = {
             "envelope": {"specversion": None, "checksum": ""},
             "headers": {"id": "test-id", "type": "test.registered", "time": None},
@@ -366,5 +341,5 @@ class TestMessageFormatVersioning:
         }
 
         message = Message.deserialize(message_dict)
-        # None is considered an "empty value" by the String field, so it uses default "1.0"
+        # The String field treats None as empty and uses the default "1.0".
         assert message.metadata.envelope.specversion == "1.0"

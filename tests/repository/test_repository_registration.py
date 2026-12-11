@@ -140,7 +140,7 @@ class TestRepositoryRegistration:
 
         assert isinstance(test_domain.repository_for(User), UserMemoryRepository)
 
-        # Next, we test for a secondary database repository by relinking the User aggregate
+        # Declaring User again on the ``secondary`` database selects that database's repository.
         @test_domain.aggregate(database="secondary")
         class User:
             name: String()

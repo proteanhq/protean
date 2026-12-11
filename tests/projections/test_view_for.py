@@ -1,19 +1,3 @@
-"""Tests for domain.view_for() and ReadView.
-
-Validates:
-- domain.view_for() returns a ReadView for projections
-- domain.view_for() rejects non-projection types
-- ReadView.get() retrieves by identifier (database and cache)
-- ReadView.query returns ReadOnlyQuerySet (database only)
-- ReadView.find_by() finds by criteria (database only)
-- ReadView.count() returns total record count
-- ReadView.exists() checks existence by identifier
-- ReadView does not expose write methods (add, _dao, delete)
-- Cache-backed projections: query and find_by raise NotSupportedError
-- ReadView and repository_for see the same data
-- ReadView's repr names the projection and its backend
-"""
-
 import pytest
 from pydantic import Field
 
@@ -30,9 +14,6 @@ from protean.exceptions import (
 from protean.integrations.pytest import assert_no_subquery_wrap, assert_query_count
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class PersonProjection(BaseProjection):
     person_id: str = Field(json_schema_extra={"identifier": True})
     first_name: str
@@ -52,9 +33,6 @@ class CachedPersonProjection(BaseProjection):
     last_name: str | None = None
 
 
-# ---------------------------------------------------------------------------
-# Fixtures: database-backed
-# ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(PersonProjection)
@@ -77,9 +55,6 @@ def seeded_projections(test_domain):
     repo.add(PersonProjection(person_id="4", first_name="Baby", last_name="Doe", age=3))
 
 
-# ---------------------------------------------------------------------------
-# Tests: domain.view_for() — entry point
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestViewForEntryPoint:
@@ -100,9 +75,6 @@ class TestViewForEntryPoint:
             test_domain.view_for("PersonProjection")
 
 
-# ---------------------------------------------------------------------------
-# Tests: ReadView.get()
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestReadViewGet:
@@ -121,9 +93,6 @@ class TestReadViewGet:
             view.get("nonexistent")
 
 
-# ---------------------------------------------------------------------------
-# Tests: ReadView.query
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestReadViewQuery:
@@ -180,9 +149,6 @@ class TestReadViewQuery:
         assert isinstance(qs2, ReadOnlyQuerySet)
 
 
-# ---------------------------------------------------------------------------
-# Tests: ReadView.find_by()
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestReadViewFindBy:
@@ -208,9 +174,6 @@ class TestReadViewFindBy:
             view.find_by(last_name="Doe")
 
 
-# ---------------------------------------------------------------------------
-# Tests: ReadView.count()
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestReadViewCount:
@@ -224,13 +187,11 @@ class TestReadViewCount:
 
     @pytest.mark.sqlite
     def test_count_issues_a_flat_count_query(self, test_domain, seeded_projections):
-        """``count()`` must issue a single flat ``SELECT COUNT(*)`` — not
-        fetch rows via ``.all()`` and read ``.total`` off the result.
+        """``count()`` issues one flat ``SELECT COUNT(*)`` and reads no ``.total`` off an ``.all()`` result.
 
-        ``--sqlite`` only signals the flag is available; the active provider is
-        set by ``--db``. Skip when it is the in-memory provider, which gives the
-        query-shape primitives no engine to observe (so the assertions below
-        would be vacuous no-ops).
+        The ``--sqlite`` option only enables this test. The ``--db`` option sets
+        the active provider. The in-memory provider gives the query-shape checks
+        no engine to observe, so the test skips it.
         """
         if type(test_domain.databases["default"]).__name__ == "MemoryDatabase":
             pytest.skip("query-shape assertions need a real SQLAlchemy engine")
@@ -246,9 +207,6 @@ class TestReadViewCount:
         assert all("COUNT(" in s.upper() for s in selects)
 
 
-# ---------------------------------------------------------------------------
-# Tests: ReadView.exists()
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestReadViewExists:
@@ -261,9 +219,6 @@ class TestReadViewExists:
         assert view.exists("nonexistent") is False
 
 
-# ---------------------------------------------------------------------------
-# Tests: ReadView does not expose write methods
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestReadViewNoWriteAccess:
@@ -284,9 +239,6 @@ class TestReadViewNoWriteAccess:
         assert not hasattr(view, "update")
 
 
-# ---------------------------------------------------------------------------
-# Tests: Cache-backed ReadView
-# ---------------------------------------------------------------------------
 class TestCacheBackedReadView:
     @pytest.fixture(autouse=True)
     def register_cached_projection(self, test_domain):
@@ -361,20 +313,15 @@ class TestCacheBackedReadView:
         assert repr(view) == "<ReadView for CachedPersonProjection (cache)>"
 
 
-# ---------------------------------------------------------------------------
-# Tests: ReadView and repository_for coexistence
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestReadViewAndRepositoryCoexistence:
     def test_view_and_repo_see_same_data(self, test_domain, seeded_projections):
-        """Data written via repository_for() is visible through view_for()."""
         view = test_domain.view_for(PersonProjection)
         person = view.get("1")
         assert person.first_name == "John"
 
     def test_view_query_and_repo_see_same_data(self, test_domain, seeded_projections):
-        """view.query and repository query return the same results."""
         view = test_domain.view_for(PersonProjection)
         view_results = view.query.all()
         repo_results = test_domain.repository_for(PersonProjection).query.all()
@@ -382,7 +329,6 @@ class TestReadViewAndRepositoryCoexistence:
         assert view_results.total == repo_results.total
 
     def test_repo_writes_visible_through_view(self, test_domain):
-        """Adding data via repo, then reading through view."""
         repo = test_domain.repository_for(PersonProjection)
         repo.add(
             PersonProjection(

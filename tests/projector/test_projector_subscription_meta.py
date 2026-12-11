@@ -1,9 +1,5 @@
-"""Tests for subscription meta options on Projectors.
-
-Gap 4: Projectors now support subscription_type, subscription_profile,
-and subscription_config meta options, bringing parity with event handlers
-and process managers.
-"""
+# Event handlers and process managers accept the same ``subscription_type``,
+# ``subscription_profile`` and ``subscription_config`` options.
 
 import pytest
 

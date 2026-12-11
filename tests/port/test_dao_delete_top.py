@@ -1,18 +1,9 @@
-"""Contract tests for ``DAO.delete_top``, the bounded-batch delete
-primitive that backs batched outbox cleanup.
+"""``DAO.delete_top`` deletes a bounded batch of rows for outbox cleanup.
 
-These run against the in-memory adapter (core suite). The contract is:
-
-- at most ``limit`` matching rows are deleted, and the deleted count is
-  returned;
-- ``criteria`` restricts which rows are eligible;
-- ``order_by`` controls which rows go first;
-- ``limit <= 0`` deletes nothing.
-
-Cross-adapter behaviour is covered in
-``tests/adapters/database/generic/test_bulk_operations.py`` and the
-SQLAlchemy single-statement path in
-``tests/adapters/database/sqlalchemy_repo/``.
+These tests run on the in-memory adapter. The tests in
+``tests/adapters/database/generic/test_bulk_operations.py`` cover the other
+adapters. The tests under ``tests/adapters/database/sqlalchemy_repo/`` cover
+the SQLAlchemy single-statement path.
 """
 
 import pytest
@@ -42,8 +33,6 @@ def dao(test_domain):
 
 @pytest.fixture
 def seed(test_domain):
-    """Factory: insert ``count`` Widgets with the given status."""
-
     def _seed(count, status="active"):
         repo = test_domain.repository_for(Widget)
         for i in range(count):
@@ -80,7 +69,8 @@ class TestDeleteTopContract:
         assert all(w.status == "active" for w in dao.query.all().items)
 
     def test_order_by_controls_which_rows_go_first(self, dao, seed):
-        seed(5)  # ranks 0..4
+        # The seeded rows have ranks 0 to 4.
+        seed(5)
 
         dao.delete_top(Q(), limit=2, order_by="-rank")
 
@@ -101,22 +91,20 @@ class TestDeleteTopContract:
         assert dao.query.count() == 3
 
 
+# An adapter without ``BOUNDED_DELETE`` uses ``portable_delete_top``. The memory
+# adapter declares the flag, so these tests call the portable function directly.
 class TestPortableDefault:
-    """The portable ``portable_delete_top`` (select-ids then delete-by-id) is
-    what an adapter without ``BOUNDED_DELETE`` uses. Invoke it directly so it
-    is exercised even though the memory adapter declares the flag."""
-
     def test_portable_default_deletes_bounded_batch(self, dao, seed):
         seed(6)
 
-        # Call the unbound base implementation against the memory DAO.
         deleted = portable_delete_top(dao, Q(), limit=4)
 
         assert deleted == 4
         assert dao.query.count() == 2
 
     def test_portable_default_honours_order_by(self, dao, seed):
-        seed(5)  # ranks 0..4
+        # The seeded rows have ranks 0 to 4.
+        seed(5)
 
         portable_delete_top(dao, Q(), limit=2, order_by="-rank")
 
@@ -136,8 +124,8 @@ class TestPortableDefault:
         assert dao.query.count() == 3
 
     def test_portable_default_chunks_large_in_clause(self, dao, seed):
-        # More ids than fit in one IN clause: the portable path must split the
-        # delete into sub-batches (kept under SQLite's 999-variable ceiling).
+        # SQLite allows 999 variables in a statement, so the portable path
+        # splits a delete of 1000 ids into batches.
         seed(1000)
 
         delete_all_calls = []
@@ -153,5 +141,5 @@ class TestPortableDefault:
 
         assert deleted == 1000
         assert dao.query.count() == 0
-        # 1000 ids chunked at 900 → two delete_all calls.
+        # Batches of 900 ids make two ``delete_all`` calls for 1000 ids.
         assert len(delete_all_calls) == 2

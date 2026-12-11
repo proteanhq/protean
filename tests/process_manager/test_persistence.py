@@ -1,5 +1,3 @@
-"""Tests for process manager transition event persistence and reconstitution."""
-
 from uuid import uuid4
 
 import pytest
@@ -111,7 +109,6 @@ class TestReconstitution:
         order_id = str(uuid4())
         payment_id = str(uuid4())
 
-        # Create two transitions
         OrderFulfillmentPM._handle(
             OrderPlaced(order_id=order_id, customer_id="CUST-1", total=100.0)
         )
@@ -119,14 +116,14 @@ class TestReconstitution:
             PaymentConfirmed(payment_id=payment_id, order_id=order_id, amount=100.0)
         )
 
-        # Load from event store
         pm = OrderFulfillmentPM._load_or_create(order_id, is_start=False)
 
         assert pm is not None
         assert pm.order_id == order_id
         assert pm.payment_id == payment_id
         assert pm.status == "awaiting_shipment"
-        assert pm._version == 1  # 0-indexed, so 2 transitions = version 1
+        # The version counts from 0, so two transitions give version 1.
+        assert pm._version == 1
 
     def test_reconstituted_pm_tracks_completion(self, test_domain):
         order_id = str(uuid4())
@@ -137,9 +134,8 @@ class TestReconstitution:
         OrderFulfillmentPM._handle(ShipmentDelivered(order_id=order_id))
 
         pm = OrderFulfillmentPM._load_or_create(order_id, is_start=False)
-        # Note: ShipmentDelivered calls mark_as_complete() but is NOT an end=True handler
-        # The _is_complete is set inside the handler via mark_as_complete()
-        # which gets captured in the transition event
+        # The ShipmentDelivered handler has no ``end=True``. It calls
+        # ``mark_as_complete()``. The transition event records the completion.
         assert pm is not None
         assert pm._is_complete is True
 

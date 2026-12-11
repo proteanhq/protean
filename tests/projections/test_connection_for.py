@@ -1,13 +1,3 @@
-"""Tests for domain.connection_for().
-
-Validates:
-- domain.connection_for() returns a raw connection for database-backed projections
-- domain.connection_for() returns a raw connection for cache-backed projections
-- domain.connection_for() rejects non-projection types
-- domain.connection_for() rejects string arguments
-- The returned connection is usable for raw operations
-"""
-
 import pytest
 from pydantic import Field
 
@@ -16,9 +6,6 @@ from protean.core.projection import BaseProjection
 from protean.exceptions import IncorrectUsageError
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class PersonProjection(BaseProjection):
     person_id: str = Field(json_schema_extra={"identifier": True})
     first_name: str
@@ -38,9 +25,6 @@ class CachedPersonProjection(BaseProjection):
     last_name: str | None = None
 
 
-# ---------------------------------------------------------------------------
-# Fixtures: database-backed
-# ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(PersonProjection)
@@ -62,9 +46,6 @@ def seeded_projections(test_domain):
     )
 
 
-# ---------------------------------------------------------------------------
-# Tests: domain.connection_for() — entry point validation
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestConnectionForEntryPoint:
@@ -81,9 +62,6 @@ class TestConnectionForEntryPoint:
             test_domain.connection_for("PersonProjection")
 
 
-# ---------------------------------------------------------------------------
-# Tests: Database-backed projection — connection usability
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestDatabaseBackedConnection:
@@ -94,14 +72,10 @@ class TestDatabaseBackedConnection:
         assert type(conn) is type(provider_conn)
 
     def test_connection_usable_after_seeding(self, test_domain, seeded_projections):
-        """The returned connection is live and usable after data has been seeded."""
         conn = test_domain.connection_for(PersonProjection)
         assert conn is not None
 
 
-# ---------------------------------------------------------------------------
-# Tests: Cache-backed projection
-# ---------------------------------------------------------------------------
 class TestCacheBackedConnection:
     @pytest.fixture(autouse=True)
     def register_cached_projection(self, test_domain):
@@ -129,6 +103,5 @@ class TestCacheBackedConnection:
         assert type(conn) is type(cache_conn)
 
     def test_connection_usable_after_seeding(self, test_domain, seeded_cache):
-        """The returned cache connection is live and usable after data has been seeded."""
         conn = test_domain.connection_for(CachedPersonProjection)
         assert conn is not None

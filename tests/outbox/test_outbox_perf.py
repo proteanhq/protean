@@ -1,22 +1,8 @@
-"""Opt-in microbenchmark for the outbox poll-path query/round-trip counts.
+"""Statement counts and shapes of the outbox poll path.
 
-Gated behind ``@pytest.mark.database`` so it runs only against a real SQL
-provider (e.g. ``protean test --sqlite`` / ``--postgresql``), where emitted
-statements are observable and meaningful. The tests use the query-shape
-primitives from :mod:`protean.integrations.pytest` to assert the performance
-contract:
-
-- ``find_unprocessed`` issues a single ``SELECT`` and does not over-fetch (the
-  3x over-fetch loop is gone — lock/retry-window predicates are evaluated in the
-  database).
-- ``count_by_status`` issues one flat ``SELECT COUNT(*)`` per status with no
-  subquery wrapper (no ``FROM (SELECT ... ) AS anon_1``).
-- ``cleanup_old_published`` / ``cleanup_old_abandoned`` issue a single
-  ``DELETE`` with no preceding read pass.
-
-These are guards against silent regressions of the optimisation, not timing
-benchmarks — they assert statement *counts* and *shapes*, which are
-deterministic, rather than wall-clock duration.
+The ``database`` marker runs these tests only against a SQL provider, such as
+``protean test --sqlite`` or ``--postgresql``, where the emitted statements are
+visible. Counts and shapes are deterministic, so the tests measure no time.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -60,7 +46,6 @@ def sample_metadata():
 
 
 def _seed(test_domain, sample_metadata):
-    """Seed a mix of pending, failed-ready, published, and abandoned messages."""
     repo = test_domain.repository_for(Outbox)
 
     for i in range(5):
@@ -119,13 +104,7 @@ def _seed(test_domain, sample_metadata):
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestOutboxPollPathQueryCounts:
-    """The poll path must not regress to multi-query / over-fetch shapes.
-
-    Expressed with the query-shape primitives, which resolve the engine from the
-    active domain. The yielded statement list is reused for the finer-grained
-    predicate/shape assertions the primitives don't cover (WHERE-clause contents,
-    no-read-before-delete). No-op on the in-memory backend.
-    """
+    """The query-shape primitives take the engine from the active domain, so the tests pass none."""
 
     def _selects(self, statements: list[str]) -> list[str]:
         return [s for s in statements if s.lstrip().upper().startswith("SELECT")]
@@ -141,10 +120,9 @@ class TestOutboxPollPathQueryCounts:
                 ready = repo.find_unprocessed(limit=5)
 
         assert len(ready) == 5
-        # Statement-shape checks only run against a real SQL backend (the
-        # primitives capture nothing on the in-memory adapter).
+        # The primitives capture no statements on the in-memory adapter.
         if statements:
-            # Lock + retry-window predicates are in the WHERE clause, not Python.
+            # The database applies the lock and retry-window filters.
             where = self._selects(statements)[0].upper()
             assert "LOCKED_UNTIL" in where
             assert "NEXT_RETRY_AT" in where
@@ -163,7 +141,6 @@ class TestOutboxPollPathQueryCounts:
         assert counts[OutboxStatus.FAILED.value] == 3
         assert counts[OutboxStatus.PUBLISHED.value] == 4
         assert counts[OutboxStatus.ABANDONED.value] == 2
-        # One flat COUNT per status (the query count above pins the round trips).
         if statements:
             for stmt in self._selects(statements):
                 assert "COUNT(" in stmt.upper()
@@ -178,7 +155,6 @@ class TestOutboxPollPathQueryCounts:
             deleted = repo.cleanup_old_published(older_than_hours=1)
 
         assert deleted == 4
-        # The single query is the DELETE — no read pass precedes it.
         if statements:
             assert self._selects(statements) == []
 

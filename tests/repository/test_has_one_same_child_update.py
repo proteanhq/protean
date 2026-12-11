@@ -1,6 +1,3 @@
-"""A ``HasOne`` child that is changed, assigned again to the same field, and
-then loses its changed flag before the parent is saved is still written."""
-
 import pytest
 
 from protean.utils.globals import current_domain

@@ -96,8 +96,6 @@ def test_origin_stream_in_event_from_command_with_origin_stream(
 ):
     command_message = register_command_message
 
-    # Create a new Metadata with updated origin_stream in domain metadata
-
     command_message.metadata = Metadata(
         headers=command_message.metadata.headers,
         envelope=command_message.metadata.envelope,
@@ -150,8 +148,6 @@ def test_origin_stream_in_aggregate_event_from_command_with_origin_stream(
     user_id, register_command_message
 ):
     command_message = register_command_message
-
-    # Create a new Metadata with updated origin_stream in domain metadata
 
     command_message.metadata = Metadata(
         headers=command_message.metadata.headers,

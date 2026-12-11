@@ -1,15 +1,7 @@
-"""Contract tests for ``DAO.claim``, the atomic find-and-claim
-primitive that backs the outbox processing path.
+"""``DAO.claim`` finds and claims rows in one atomic step for the outbox processor.
 
-These run against the in-memory adapter (core suite). The contract is:
-
-- up to ``limit`` matching rows are selected, updated with ``claim_fields``,
-  and returned reflecting the post-claim state;
-- rows claimed by one caller are never handed to another (no double-claim);
-- ordering and limit are honoured.
-
-Adapter-specific fast paths (SQLAlchemy ``FOR UPDATE SKIP LOCKED``) are covered
-separately under ``tests/adapters/database/``.
+These tests run on the in-memory adapter. The SQLAlchemy ``FOR UPDATE SKIP
+LOCKED`` path has its own tests under ``tests/adapters/database/``.
 """
 
 import threading
@@ -100,7 +92,7 @@ class TestClaimContract:
         first = dao.claim(_ready(), CLAIM, limit=10)
         assert len(first) == 4
 
-        # All rows are now ``claimed``; the eligibility criteria no longer match.
+        # The first claim set every row to ``claimed``, so the criteria match none.
         second = dao.claim(_ready(), CLAIM, limit=10)
         assert second == []
 
@@ -115,12 +107,10 @@ class TestClaimContract:
     def test_skips_rows_lost_to_a_concurrent_claimer(
         self, test_domain, dao, monkeypatch
     ):
-        """When the guarded update claims zero rows (another worker won the row
-        between the read and the write), that row is skipped, not returned."""
         _seed(test_domain, 2)
 
-        # Force every guarded update to report "nothing claimed", simulating a
-        # competing worker that grabbed each candidate first.
+        # Every guarded update reports zero rows, as when another worker claims
+        # each row between the read and the write. Claim skips such a row.
         monkeypatch.setattr(dao, "_update_all_unlocked", lambda criteria, values: 0)
 
         claimed = dao.claim(_ready(), CLAIM, limit=10)
@@ -129,8 +119,6 @@ class TestClaimContract:
     def test_stale_candidates_already_claimed_are_not_claimed_again(
         self, test_domain, dao, monkeypatch
     ):
-        """A worker that read its candidates before another worker claimed
-        them gets none of them: each row's update re-checks ``criteria``."""
         _seed(test_domain, 3)
         stale = _read_claim_candidates(dao, _ready(), 10, 0, ())
         assert len(stale) == 3
@@ -145,6 +133,8 @@ class TestClaimContract:
             _ready(), {"status": "claimed", "locked_by": "worker-B"}, limit=10
         )
 
+        # Each row's update checks ``criteria`` again, so the stale candidates
+        # give the second worker no row.
         assert second == []
         repo = test_domain.repository_for(Job)
         assert {repo.get(job.id).locked_by for job in stale} == {"worker-A"}
@@ -152,8 +142,6 @@ class TestClaimContract:
 
 class TestClaimConcurrency:
     def test_no_double_claim_under_contention(self, test_domain):
-        """Eight workers drain a pool of ready rows; every row is claimed by
-        exactly one worker and none is claimed twice."""
         total = 40
         n_workers = 8
         _seed(test_domain, total)
@@ -187,6 +175,5 @@ class TestClaimConcurrency:
             assert not t.is_alive(), "worker thread did not finish in time"
 
         all_ids = [job_id for ids in results.values() for job_id in ids]
-        # Every ready row was claimed exactly once (no double-claim, no misses).
         assert len(all_ids) == total
         assert len(set(all_ids)) == total

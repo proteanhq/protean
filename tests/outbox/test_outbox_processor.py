@@ -1,5 +1,3 @@
-"""Test OutboxProcessor functionality"""
-
 import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock, patch
@@ -25,8 +23,6 @@ from protean.utils.outbox import Outbox, OutboxStatus
 
 
 class MockEngine:
-    """Simple mock engine that provides only the necessary interface for testing"""
-
     def __init__(self, domain):
         self.domain = domain
         self.loop = None
@@ -34,7 +30,7 @@ class MockEngine:
 
 
 class DummyAggregate(BaseAggregate):
-    """Test aggregate for outbox testing"""
+    """A named counter that raises an event on each increment."""
 
     name: String(max_length=50, required=True)
     count: Integer(default=0)
@@ -45,8 +41,10 @@ class DummyAggregate(BaseAggregate):
 
 
 def _register_an_aggregate(domain):
-    """Store one aggregate in ``default``; the engine runs outbox processors
-    only for providers an aggregate is stored in."""
+    """Give ``default`` an aggregate.
+
+    The engine runs outbox processors only for providers that store an aggregate.
+    """
 
     class Ledger(BaseAggregate):
         name: String(max_length=50)
@@ -55,7 +53,7 @@ def _register_an_aggregate(domain):
 
 
 class DummyEvent(BaseEvent):
-    """Test event for outbox testing"""
+    """A counter's name and count after an increment."""
 
     aggregate_id: String(required=True)
     name: String(required=True)
@@ -65,11 +63,9 @@ class DummyEvent(BaseEvent):
 @pytest.fixture
 def outbox_test_domain(test_domain):
     """`test_domain` fixture recreated to enable outbox for testing."""
-
     test_domain.config["enable_outbox"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
 
-    # Register test elements
     test_domain.register(DummyAggregate)
     test_domain.register(DummyEvent, part_of=DummyAggregate)
     test_domain.init(traverse=False)
@@ -78,17 +74,15 @@ def outbox_test_domain(test_domain):
 
 
 def persist_outbox_messages(outbox_test_domain, prefix="msg"):
-    """Create test outbox messages.
+    """Persist test outbox messages and return them.
 
-    ``prefix`` disambiguates message IDs across multiple calls in a single
-    test: ``(message_id, target_broker)`` is a unique index, so reusing the
-    default prefix for a second batch would collide on it.
+    Give each call in one test its own ``prefix``, because
+    ``(message_id, target_broker)`` is a unique index.
     """
     outbox_repo = outbox_test_domain._get_outbox_repo("default")
 
     messages = []
     for i in range(3):
-        # Create metadata with headers containing the message ID
         headers = MessageHeaders(
             id=f"{prefix}-{i}", type="DummyEvent", stream="test-stream"
         )
@@ -112,10 +106,7 @@ def persist_outbox_messages(outbox_test_domain, prefix="msg"):
 
 @pytest.mark.database
 class TestOutboxProcessor:
-    """Test the OutboxProcessor functionality"""
-
     def test_outbox_processor_initialization(self, outbox_test_domain):
-        """Test that OutboxProcessor can be initialized correctly"""
         engine = MockEngine(outbox_test_domain)
 
         processor = OutboxProcessor(
@@ -131,14 +122,12 @@ class TestOutboxProcessor:
         assert processor.messages_per_tick == 5
         assert processor.tick_interval == 2
         assert processor.worker_id is not None
-        assert processor.broker is None  # Not initialized yet
-        assert processor.outbox_repo is None  # Not initialized yet
+        assert processor.broker is None
+        assert processor.outbox_repo is None
 
     def test_outbox_processor_initialization_with_invalid_broker_provider(
         self, outbox_test_domain
     ):
-        """Test OutboxProcessor initialization with invalid broker provider raises error"""
-        # Create a domain with limited broker configuration
 
         domain = Domain(name="TestInvalidProvider")
         domain.config["brokers"]["default"] = {"provider": "inline"}
@@ -154,8 +143,6 @@ class TestOutboxProcessor:
                 asyncio.run(processor.initialize())
 
     def test_outbox_processor_initialization_with_invalid_database_provider(self):
-        """Test OutboxProcessor initialization with invalid database provider"""
-
         domain = Domain(name="TestInvalidDBProvider")
         domain.config["enable_outbox"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
@@ -173,11 +160,9 @@ class TestOutboxProcessor:
     def test_outbox_processor_initialization_with_missing_outbox_repository(
         self, outbox_test_domain
     ):
-        """Test OutboxProcessor initialization when outbox repository is not found raises error"""
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "nonexistent_db", "default")
 
-        # Mock _get_outbox_repo to return None to simulate missing repository
         with patch.object(outbox_test_domain, "_get_outbox_repo", return_value=None):
             with pytest.raises(
                 ValueError,
@@ -187,7 +172,6 @@ class TestOutboxProcessor:
 
     @pytest.mark.asyncio
     async def test_outbox_processor_async_initialization(self, outbox_test_domain):
-        """Test OutboxProcessor async initialization"""
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
@@ -198,7 +182,6 @@ class TestOutboxProcessor:
 
     @pytest.mark.asyncio
     async def test_get_next_batch_of_messages_empty(self, outbox_test_domain):
-        """Test getting messages when outbox is empty"""
         engine = MockEngine(outbox_test_domain)
 
         processor = OutboxProcessor(engine, "default", "default", messages_per_tick=5)
@@ -209,9 +192,6 @@ class TestOutboxProcessor:
 
     @pytest.mark.asyncio
     async def test_get_next_batch_of_messages_when_repo_not_initialized(self):
-        """Test getting messages when outbox_repo is None"""
-
-        # Create a minimal domain for the mock engine
         domain = Domain(name="TestMinimalDomain")
         domain.init(traverse=False)
 
@@ -221,26 +201,24 @@ class TestOutboxProcessor:
             processor = OutboxProcessor(
                 engine, "default", "default", messages_per_tick=5
             )
-            # Don't call initialize() so outbox_repo remains None
+            # Skipping initialize() leaves outbox_repo as None.
 
             messages = await processor.get_next_batch_of_messages()
             assert messages == []
 
     @pytest.mark.asyncio
     async def test_get_next_batch_of_messages_with_data(self, outbox_test_domain):
-        """Test getting messages when outbox has data"""
         engine = MockEngine(outbox_test_domain)
 
         processor = OutboxProcessor(engine, "default", "default", messages_per_tick=2)
         await processor.initialize()
 
         messages = await processor.get_next_batch_of_messages()
-        assert len(messages) <= 2  # Limited by messages_per_tick
+        assert len(messages) <= 2
         assert all(msg.status == OutboxStatus.PENDING.value for msg in messages)
 
     @pytest.mark.asyncio
     async def test_publish_message_success(self, outbox_test_domain):
-        """Test successful message publishing"""
         messages = persist_outbox_messages(outbox_test_domain)
 
         engine = MockEngine(outbox_test_domain)
@@ -248,7 +226,6 @@ class TestOutboxProcessor:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock broker publish to return success
         with patch.object(processor.broker, "publish", return_value="broker-msg-id"):
             success, error = await processor._publish_message(messages[0])
             assert success is True
@@ -256,7 +233,6 @@ class TestOutboxProcessor:
 
     @pytest.mark.asyncio
     async def test_publish_message_failure(self, outbox_test_domain):
-        """Test message publishing failure"""
         messages = persist_outbox_messages(outbox_test_domain)
 
         engine = MockEngine(outbox_test_domain)
@@ -264,7 +240,6 @@ class TestOutboxProcessor:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock broker publish to raise exception
         with patch.object(
             processor.broker, "publish", side_effect=Exception("Broker error")
         ):
@@ -275,7 +250,6 @@ class TestOutboxProcessor:
 
     @pytest.mark.asyncio
     async def test_process_batch_success(self, outbox_test_domain):
-        """Test successful batch processing"""
         messages = persist_outbox_messages(outbox_test_domain)
 
         engine = MockEngine(outbox_test_domain)
@@ -283,12 +257,10 @@ class TestOutboxProcessor:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock broker publish to always succeed
         with patch.object(processor.broker, "publish", return_value="broker-msg-id"):
             successful_count = await processor.process_batch(messages[:2])
             assert successful_count == 2
 
-            # Verify messages are marked as published
             outbox_repo = outbox_test_domain._get_outbox_repo("default")
             for i in range(2):
                 updated_msg = outbox_repo.get(messages[i].id)
@@ -297,10 +269,13 @@ class TestOutboxProcessor:
 
     @pytest.mark.asyncio
     async def test_publish_happens_outside_a_unit_of_work(self, outbox_test_domain):
-        """#1268: the broker publish must not run inside an open UnitOfWork. If it
-        did, the UoW would be held across the publish await, and another coroutine
-        on the event-loop thread could share and corrupt this thread-scoped
-        session. The status write still lands in its own short transaction."""
+        """The broker publish runs outside an open UnitOfWork.
+
+        Inside one, the UoW would stay open across the publish await. Another
+        coroutine on the event-loop thread could then share and corrupt its
+        thread-scoped session. The status write runs in its own short transaction
+        (#1268).
+        """
         messages = persist_outbox_messages(outbox_test_domain)
 
         engine = MockEngine(outbox_test_domain)
@@ -318,11 +293,9 @@ class TestOutboxProcessor:
             successful_count = await processor.process_batch(messages[:2])
 
         assert successful_count == 2
-        # Publish ran for each message, and never inside an active UnitOfWork.
         assert len(uow_active_at_publish) == 2
         assert uow_active_at_publish == [False, False]
 
-        # The status was still recorded (in the short transaction after publish).
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
         for i in range(2):
             assert (
@@ -331,7 +304,6 @@ class TestOutboxProcessor:
 
     @pytest.mark.asyncio
     async def test_process_batch_failure(self, outbox_test_domain):
-        """Test batch processing with failures"""
         messages = persist_outbox_messages(outbox_test_domain)
 
         engine = MockEngine(outbox_test_domain)
@@ -339,14 +311,12 @@ class TestOutboxProcessor:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock broker publish to always fail
         with patch.object(
             processor.broker, "publish", side_effect=Exception("Broker error")
         ):
             successful_count = await processor.process_batch(messages[:2])
             assert successful_count == 0
 
-            # Verify messages are marked as failed
             outbox_repo = outbox_test_domain._get_outbox_repo("default")
             for i in range(2):
                 updated_msg = outbox_repo.get(messages[i].id)
@@ -356,7 +326,6 @@ class TestOutboxProcessor:
 
     @pytest.mark.asyncio
     async def test_process_batch_mixed_results(self, outbox_test_domain):
-        """Test batch processing with mixed success/failure results"""
         outbox_messages = persist_outbox_messages(outbox_test_domain)
 
         engine = MockEngine(outbox_test_domain)
@@ -364,9 +333,7 @@ class TestOutboxProcessor:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock broker publish to succeed for first message, fail for second
         def mock_publish(stream_name, message_payload):
-            # Extract the message ID from the metadata structure
             msg_id = (
                 message_payload["metadata"]["headers"]["id"]
                 if "metadata" in message_payload
@@ -386,7 +353,6 @@ class TestOutboxProcessor:
             successful_count = await processor.process_batch(outbox_messages[:2])
             assert successful_count == 1
 
-            # Verify first message is published, second is failed
             outbox_repo = outbox_test_domain._get_outbox_repo("default")
 
             msg_0 = outbox_repo.get(outbox_messages[0].id)
@@ -397,8 +363,6 @@ class TestOutboxProcessor:
 
     @pytest.mark.asyncio
     async def test_locked_messages_are_not_claimed(self, outbox_test_domain):
-        """A message locked by another worker is not handed out by the claim
-        batch (concurrency protection now lives in ``claim_batch``)."""
         outbox_messages = persist_outbox_messages(outbox_test_domain)
 
         engine = MockEngine(outbox_test_domain)
@@ -406,7 +370,6 @@ class TestOutboxProcessor:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Manually mark first message as processing by another worker
         message = outbox_messages[0]
         message.start_processing("other-worker")
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
@@ -419,7 +382,6 @@ class TestOutboxProcessor:
     async def test_process_batch_save_failure_during_error_handling(
         self, outbox_test_domain
     ):
-        """Test exception handling when saving failed message status fails"""
         outbox_messages = persist_outbox_messages(outbox_test_domain)
 
         engine = MockEngine(outbox_test_domain)
@@ -429,11 +391,9 @@ class TestOutboxProcessor:
 
         message = outbox_messages[0]
 
-        # Mock broker to raise exception during publish
         with patch.object(
             processor.broker, "publish", side_effect=Exception("Broker error")
         ):
-            # Mock the outbox_repo.add to raise exception when saving failed status
             original_add = processor.outbox_repo.add
             call_count = 0
 
@@ -441,22 +401,20 @@ class TestOutboxProcessor:
                 nonlocal call_count
                 call_count += 1
                 if call_count == 1:
-                    # First call (saving processing status) succeeds
+                    # The first add saves the processing status.
                     return original_add(msg)
                 else:
-                    # Second call (saving failed status) fails
+                    # The second add saves the failed status and fails.
                     raise Exception("Database save error")
 
             with patch.object(processor.outbox_repo, "add", side_effect=failing_add):
-                # This should handle the exception gracefully
                 successful_count = await processor.process_batch([message])
-                assert successful_count == 0  # No messages processed successfully
+                assert successful_count == 0
 
     @pytest.mark.asyncio
     async def test_process_batch_exception_during_processing_and_nested_save_failure(
         self, outbox_test_domain
     ):
-        """Test exception handling when an exception during processing and nested save failure occur"""
         outbox_messages = persist_outbox_messages(outbox_test_domain)
 
         engine = MockEngine(outbox_test_domain)
@@ -466,26 +424,24 @@ class TestOutboxProcessor:
 
         message = outbox_messages[0]
 
-        # Create a scenario where _publish_message throws an exception (triggering the outer except)
-        # and then add() in the nested try/catch also throws an exception
+        # A failing _publish_message reaches the outer except. A failing add()
+        # then reaches the nested handler.
         with patch.object(
             processor, "_publish_message", side_effect=Exception("Publish error")
         ):
-            # Track calls to add() to make the second one fail
             original_add = processor.outbox_repo.add
             add_call_count = 0
 
             def track_and_fail_add(msg):
                 nonlocal add_call_count
                 add_call_count += 1
-                if add_call_count == 2:  # Second call (in nested try/catch) should fail
+                if add_call_count == 2:
                     raise Exception("Save error in nested handler")
                 return original_add(msg)
 
             with patch.object(
                 processor.outbox_repo, "add", side_effect=track_and_fail_add
             ):
-                # This should trigger the nested exception handler
                 successful_count = await processor.process_batch([message])
                 assert successful_count == 0
 
@@ -493,8 +449,6 @@ class TestOutboxProcessor:
     async def test_process_batch_nested_exception_handler_coverage(
         self, outbox_test_domain
     ):
-        """Test error handling when saving failed message status fails in separate transaction"""
-        # Create a real message that can be persisted
         messages = persist_outbox_messages(outbox_test_domain)
         message = messages[0]
 
@@ -502,22 +456,19 @@ class TestOutboxProcessor:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Make _publish_message fail to trigger the main exception handler
         with patch.object(
             processor, "_publish_message", side_effect=Exception("Publish error")
         ):
-            # Make outbox_repo.get fail in the nested error handling to simulate
-            # the case where we can't reload the message to mark it as failed
+            # With get() failing, the nested handler cannot reload the message
+            # and mark it failed.
             with patch.object(
                 processor.outbox_repo, "get", side_effect=Exception("Repository error")
             ):
-                # This should trigger the nested exception handler
                 successful_count = await processor.process_batch([message])
                 assert successful_count == 0
 
     @pytest.mark.asyncio
     async def test_publish_message_payload_format(self, outbox_test_domain):
-        """Test that message payload is formatted correctly for broker with Message structure"""
         outbox_messages = persist_outbox_messages(outbox_test_domain)
 
         engine = MockEngine(outbox_test_domain)
@@ -526,39 +477,30 @@ class TestOutboxProcessor:
 
         message = outbox_messages[0]
 
-        # Mock broker to capture the payload - this mock is necessary to intercept the payload
         mock_broker = Mock()
         mock_broker.publish = Mock(return_value="broker-msg-id")
         processor.broker = mock_broker
 
         await processor._publish_message(message)
 
-        # Verify the publish call was made with correct payload
         mock_broker.publish.assert_called_once()
         call_args = mock_broker.publish.call_args
         stream_name, payload = call_args[0]
 
         assert stream_name == "test-stream"
 
-        # Verify the standard Message structure with 'data' and 'metadata' top-level keys
         assert "data" in payload
         assert "metadata" in payload
 
-        # Data should contain the message payload
         assert payload["data"] == message.data
 
-        # Metadata should be properly structured
         assert payload["metadata"] == message.metadata_.to_dict()
 
 
 @pytest.mark.database
 class TestMessageReconstruction:
-    """Test Message reconstruction and publishing functionality"""
-
     @pytest.mark.asyncio
     async def test_message_reconstruction_with_full_metadata(self, outbox_test_domain):
-        """Test that Message is correctly reconstructed with complete metadata"""
-        # Create a comprehensive metadata object
         headers = MessageHeaders(
             id="test-msg-id",
             type="TestDomain.DummyEvent.v1",
@@ -583,7 +525,6 @@ class TestMessageReconstruction:
             headers=headers, domain=domain_meta, event_store=event_store_meta
         )
 
-        # Create outbox message with rich metadata
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
         message = Outbox.create_message(
             message_id="test-msg-id",
@@ -600,7 +541,6 @@ class TestMessageReconstruction:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock broker to capture published message
         published_messages = []
 
         def capture_message(stream_name, message_dict):
@@ -612,7 +552,6 @@ class TestMessageReconstruction:
             assert success is True
             assert error is None
 
-        # Verify the published message structure
         assert len(published_messages) == 1
         stream_name, published_dict = published_messages[0]
 
@@ -620,10 +559,8 @@ class TestMessageReconstruction:
         assert "data" in published_dict
         assert "metadata" in published_dict
 
-        # Verify data is preserved
         assert published_dict["data"] == {"name": "Test Event", "value": 42}
 
-        # Verify metadata is preserved
         metadata_dict = published_dict["metadata"]
         assert metadata_dict["headers"]["id"] == "test-msg-id"
         assert metadata_dict["headers"]["type"] == "TestDomain.DummyEvent.v1"
@@ -638,9 +575,6 @@ class TestMessageReconstruction:
     async def test_message_reconstruction_with_minimal_metadata(
         self, outbox_test_domain
     ):
-        """Test Message reconstruction with minimal metadata"""
-
-        # Create minimal metadata
         metadata = Metadata(
             headers=MessageHeaders(
                 id="minimal-msg",
@@ -664,7 +598,6 @@ class TestMessageReconstruction:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock broker to capture message
         published_messages = []
 
         def capture_message(stream_name, message_dict):
@@ -675,7 +608,6 @@ class TestMessageReconstruction:
             success, _error = await processor._publish_message(message)
             assert success is True
 
-        # Verify structure
         published_dict = published_messages[0]
         assert "data" in published_dict
         assert "metadata" in published_dict
@@ -685,8 +617,6 @@ class TestMessageReconstruction:
     async def test_message_reconstruction_preserves_traceparent(
         self, outbox_test_domain
     ):
-        """Test that TraceParent information is preserved in Message reconstruction"""
-        # Create metadata with traceparent
         traceparent = TraceParent(
             trace_id="0af7651916cd43dd8448eb211c80319c",
             parent_id="b7ad6b7169203331",
@@ -717,7 +647,6 @@ class TestMessageReconstruction:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Capture published message
         published_messages = []
 
         def capture_message(stream_name, message_dict):
@@ -727,7 +656,6 @@ class TestMessageReconstruction:
         with patch.object(processor.broker, "publish", side_effect=capture_message):
             await processor._publish_message(message)
 
-        # Verify traceparent is preserved
         published_dict = published_messages[0]
         headers_dict = published_dict["metadata"]["headers"]
         traceparent_dict = headers_dict["traceparent"]
@@ -740,8 +668,6 @@ class TestMessageReconstruction:
     async def test_message_reconstruction_handles_complex_data(
         self, outbox_test_domain
     ):
-        """Test Message reconstruction with complex nested data structures"""
-
         complex_data = {
             "nested": {
                 "level1": {
@@ -782,7 +708,6 @@ class TestMessageReconstruction:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Capture published message
         published_messages = []
 
         def capture_message(stream_name, message_dict):
@@ -793,11 +718,9 @@ class TestMessageReconstruction:
             success, _error = await processor._publish_message(message)
             assert success is True
 
-        # Verify complex data is preserved
         published_dict = published_messages[0]
         assert published_dict["data"] == complex_data
 
-        # Verify nested structures
         nested_data = published_dict["data"]["nested"]["level1"]["level2"]
         assert nested_data["value"] == 123
         assert nested_data["list"] == [1, 2, 3]
@@ -805,7 +728,6 @@ class TestMessageReconstruction:
 
     @pytest.mark.asyncio
     async def test_message_reconstruction_error_handling(self, outbox_test_domain):
-        """Test error handling during Message reconstruction"""
         metadata = Metadata(
             headers=MessageHeaders(
                 id="error-msg",
@@ -829,7 +751,6 @@ class TestMessageReconstruction:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock Message class to raise exception during reconstruction
         with patch(
             "protean.server.outbox_processor.Message",
             side_effect=Exception("Message reconstruction error"),
@@ -842,11 +763,8 @@ class TestMessageReconstruction:
 
     @pytest.mark.asyncio
     async def test_batch_processing_with_message_structure(self, outbox_test_domain):
-        """Test batch processing publishes all messages with correct Message structure"""
-
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
 
-        # Create multiple messages with different metadata
         messages = []
         for i in range(3):
             headers = MessageHeaders(
@@ -869,7 +787,6 @@ class TestMessageReconstruction:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Capture all published messages
         published_messages = []
 
         def capture_message(stream_name, message_dict):
@@ -880,7 +797,6 @@ class TestMessageReconstruction:
             successful_count = await processor.process_batch(messages)
             assert successful_count == 3
 
-        # Verify all messages were published with correct structure
         assert len(published_messages) == 3
 
         for i, (stream_name, published_dict) in enumerate(published_messages):
@@ -894,17 +810,14 @@ class TestMessageReconstruction:
 
     @pytest.mark.asyncio
     async def test_message_dict_structure_validation(self, outbox_test_domain):
-        """Test that published message dict has correct top-level structure"""
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
 
-        # Create a message with headers and envelope
         headers = MessageHeaders(
             id="struct-test-msg", type="TestEvent", stream="test-stream"
         )
 
         metadata = Metadata(headers=headers)
 
-        # Create message
         message = Outbox.create_message(
             message_id="struct-test-msg",
             stream_name="test-stream",
@@ -918,7 +831,6 @@ class TestMessageReconstruction:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Capture published message
         published_messages = []
 
         def capture_message(stream_name, message_dict):
@@ -931,16 +843,13 @@ class TestMessageReconstruction:
         assert success is True
         assert error is None
 
-        # Verify the published dict has exactly the expected top-level keys
         published_dict = published_messages[0]
         assert set(published_dict.keys()) == {"data", "metadata"}
 
-        # Verify data structure
         assert isinstance(published_dict["data"], dict)
         assert published_dict["data"]["field1"] == "value1"
         assert published_dict["data"]["field2"] == 123
 
-        # Verify metadata structure
         assert isinstance(published_dict["metadata"], dict)
         assert "headers" in published_dict["metadata"]
         assert published_dict["metadata"]["headers"]["id"] == "struct-test-msg"
@@ -948,22 +857,16 @@ class TestMessageReconstruction:
 
 @pytest.mark.database
 class TestOutboxConfiguration:
-    """Test outbox configuration and validation"""
-
     def test_default_outbox_configuration(self):
-        """Test that default outbox configuration is loaded correctly"""
         domain = Domain(name="TestDefaultConfig")
         domain.init(traverse=False)
 
-        # Default outbox config should be present
         assert "outbox" in domain.config
         assert domain.config["outbox"]["broker"] == "default"
         assert domain.config["outbox"]["messages_per_tick"] == 50
         assert domain.config["outbox"]["tick_interval"] == 0.01
 
     def test_custom_outbox_configuration(self):
-        """Test custom outbox configuration is applied correctly"""
-
         custom_config = {
             "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
@@ -981,14 +884,11 @@ class TestOutboxConfiguration:
         domain = Domain(name="TestCustomConfig", config=custom_config)
         domain.init(traverse=False)
 
-        # Custom config should be applied
         assert domain.config["outbox"]["broker"] == "custom_broker"
         assert domain.config["outbox"]["messages_per_tick"] == 25
         assert domain.config["outbox"]["tick_interval"] == 5
 
     def test_engine_uses_custom_outbox_configuration(self):
-        """Test that Engine uses custom outbox configuration for processors"""
-
         custom_config = {
             "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
@@ -1010,18 +910,14 @@ class TestOutboxConfiguration:
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
 
-            # Should create processors with custom configuration
             assert len(engine._outbox_processors) > 0
 
-            # Get a processor and verify its configuration
             processor = next(iter(engine._outbox_processors.values()))
             assert processor.broker_provider_name == "custom_broker"
             assert processor.messages_per_tick == 15
             assert processor.tick_interval == 3
 
     def test_engine_validates_broker_exists_in_config(self):
-        """Test that Engine validates broker exists when creating outbox processors"""
-
         invalid_config = {
             "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
@@ -1048,20 +944,15 @@ class TestOutboxConfiguration:
             Engine(domain, test_mode=True)
 
     def test_outbox_disabled_by_default(self):
-        """Test that outbox processors are not created when outbox is disabled"""
-
         domain = Domain(name="TestOutboxDisabled")
         domain.init(traverse=False)
 
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
 
-            # No outbox processors should be created when outbox is disabled
             assert len(engine._outbox_processors) == 0
 
     def test_outbox_configuration_with_multiple_brokers(self):
-        """Test outbox configuration with multiple brokers but specific broker selection"""
-
         multi_broker_config = {
             "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
@@ -1083,15 +974,12 @@ class TestOutboxConfiguration:
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
 
-            # Should create processors only for the configured broker
             processor_names = list(engine._outbox_processors.keys())
             for name in processor_names:
                 assert "redis_broker" in name
                 assert "rabbitmq_broker" not in name
 
     def test_outbox_processor_custom_worker_id(self):
-        """Test OutboxProcessor with custom worker ID"""
-
         domain = Domain(name="TestCustomWorkerID")
         domain.config["enable_outbox"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
@@ -1111,38 +999,32 @@ class TestOutboxConfiguration:
             assert processor.worker_id == custom_worker_id
 
     def test_outbox_configuration_partial_override(self):
-        """Test that partial outbox configuration overrides work correctly"""
-
         partial_config = {
             "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
-                "messages_per_tick": 100,  # Only override one parameter
+                "messages_per_tick": 100,
             },
         }
 
         domain = Domain(name="TestPartialOverride", config=partial_config)
         domain.init(traverse=False)
 
-        # Should use custom messages_per_tick but default values for others
         assert domain.config["outbox"]["messages_per_tick"] == 100
-        assert domain.config["outbox"]["tick_interval"] == 0.01  # Default
-        assert domain.config["outbox"]["broker"] == "default"  # Default
+        assert domain.config["outbox"]["tick_interval"] == 0.01
+        assert domain.config["outbox"]["broker"] == "default"
 
     def test_engine_error_handling_with_missing_outbox_config_key(self):
-        """Test Engine handles missing outbox configuration keys gracefully"""
-
         incomplete_config = {
             "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
-            "outbox": {},  # Empty outbox config - should use defaults
+            "outbox": {},
         }
 
         domain = Domain(name="TestIncompleteConfig", config=incomplete_config)
         domain.init(traverse=False)
 
         with domain.domain_context():
-            # Should work with default values
             engine = Engine(domain, test_mode=True)
 
             if engine._outbox_processors:
@@ -1154,34 +1036,28 @@ class TestOutboxConfiguration:
 
 @pytest.mark.database
 class TestEngineIntegration:
-    """Test OutboxProcessor integration with Engine"""
-
     def test_engine_initializes_outbox_processors(self, outbox_test_domain):
-        """Engine initializes one outbox processor per provider an aggregate uses"""
         engine = Engine(outbox_test_domain, test_mode=True)
 
         assert hasattr(engine, "_outbox_processors")
 
-        # One processor per provider an aggregate is stored in: DummyAggregate
-        # lives in `default`, and the built-in `memory` provider holds none
+        # The engine starts one processor per provider that stores an aggregate.
+        # DummyAggregate is stored in `default`. The built-in `memory` provider
+        # stores no aggregate.
         outbox_broker = outbox_test_domain.config.get("outbox", {}).get(
             "broker", "default"
         )
         expected_combinations = [f"outbox-processor-default-to-{outbox_broker}"]
 
-        # Assert the number of outbox processors matches the expected combinations
         assert len(engine._outbox_processors) == len(expected_combinations)
 
-        # Assert that all expected processor names are present
         processor_names = list(engine._outbox_processors.keys())
         for expected in expected_combinations:
             assert expected in processor_names
 
     def test_engine_starts_outbox_processors(self, outbox_test_domain):
-        """Test that Engine starts outbox processors during run"""
         engine = Engine(outbox_test_domain, test_mode=True)
 
-        # Track call counts instead of using mocks - this is necessary to verify start was called
         call_counts = {}
         original_starts = {}
 
@@ -1192,20 +1068,17 @@ class TestEngineIntegration:
             original_starts[name] = processor.start
             processor.start = lambda p=name: mock_start(p)
 
-        # Run engine (in test mode it exits immediately)
+        # In test mode the engine exits immediately.
         engine.run()
 
-        # Verify all processors were started
         assert len(call_counts) == len(engine._outbox_processors)
         for count in call_counts.values():
             assert count == 1
 
     @pytest.mark.asyncio
     async def test_engine_shuts_down_outbox_processors(self, outbox_test_domain):
-        """Test that Engine properly shuts down outbox processors"""
         engine = Engine(outbox_test_domain, test_mode=True)
 
-        # Track shutdown calls without using Mock objects
         shutdown_counts = {}
 
         async def track_shutdown(processor_name):
@@ -1214,69 +1087,56 @@ class TestEngineIntegration:
         for name, processor in engine._outbox_processors.items():
             processor.shutdown = lambda p=name: track_shutdown(p)
 
-        # Trigger shutdown
         await engine.shutdown()
 
-        # Verify all processors were shut down
         assert len(shutdown_counts) == len(engine._outbox_processors)
         for count in shutdown_counts.values():
             assert count == 1
 
     def test_engine_no_crash_when_no_brokers_configured(self):
-        """Test Engine doesn't crash when no brokers are configured"""
-
         domain = Domain(name="NoBrokerTest")
-        # Keep default inline broker but create empty brokers dict after init
+        # The test keeps the default inline broker through init(). It empties
+        # the brokers afterwards.
         domain.init(traverse=False)
 
         with domain.domain_context():
-            # Temporarily clear brokers after initialization
             original_brokers = domain.brokers._brokers.copy()
             domain.brokers._brokers.clear()
 
             engine = Engine(domain, test_mode=True)
             assert len(engine._outbox_processors) == 0
 
-            # Restore brokers
             domain.brokers._brokers.update(original_brokers)
 
 
 @pytest.mark.database
 class TestOutboxProcessorEndToEnd:
-    """End-to-end tests with real outbox processing"""
-
     def test_full_outbox_processing_cycle(self, outbox_test_domain):
-        """Test the full cycle of outbox message processing"""
-        # Create test aggregate and trigger event
         aggregate = DummyAggregate(name="Test Aggregate", count=0)
 
-        # Use UnitOfWork to trigger outbox storage
+        # The outbox stores the event when the UnitOfWork commits.
         with UnitOfWork():
             repo = outbox_test_domain.repository_for(DummyAggregate)
             repo.add(aggregate)
-            aggregate.increment()  # This raises an event
+            aggregate.increment()
 
-        # Verify event was stored in outbox
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
         unprocessed_messages = outbox_repo.find_unprocessed()
         assert len(unprocessed_messages) == 1
 
         message = unprocessed_messages[0]
         assert message.status == OutboxStatus.PENDING.value
-        assert "DummyEvent" in message.type  # Type includes domain name and version
+        # The type also carries the domain name and version.
+        assert "DummyEvent" in message.type
 
-        # Run engine to process outbox messages
         engine = Engine(outbox_test_domain, test_mode=True)
         engine.run()
 
-        # Verify message was processed and published
         updated_message = outbox_repo.get(message.id)
         assert updated_message.status == OutboxStatus.PUBLISHED.value
         assert updated_message.published_at is not None
 
     def test_outbox_processor_respects_message_per_tick_limit(self, outbox_test_domain):
-        """Test that processor respects the messages_per_tick limit"""
-        # Create multiple outbox messages
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
         for i in range(5):
             metadata = Metadata(
@@ -1296,22 +1156,19 @@ class TestOutboxProcessorEndToEnd:
             )
             outbox_repo.add(message)
 
-        # Create processor with low messages_per_tick
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "default", "default", messages_per_tick=2)
 
         asyncio.run(processor.initialize())
 
-        # Get batch should respect limit
         messages = asyncio.run(processor.get_next_batch_of_messages())
         assert len(messages) <= 2
 
     def test_outbox_processor_handles_message_priorities(self, outbox_test_domain):
-        """Test that processor handles message priorities correctly"""
-        # Create outbox messages with different priorities
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
 
-        # Create low priority message first
+        # The low-priority message goes in first, so insertion order cannot
+        # explain the result.
         metadata_low = Metadata(
             headers=MessageHeaders(
                 id="low-priority",
@@ -1330,7 +1187,6 @@ class TestOutboxProcessorEndToEnd:
         )
         outbox_repo.add(message_low)
 
-        # Create high priority message second
         metadata_high = Metadata(
             headers=MessageHeaders(
                 id="high-priority",
@@ -1349,23 +1205,19 @@ class TestOutboxProcessorEndToEnd:
         )
         outbox_repo.add(message_high)
 
-        # Get next batch - should return high priority first
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "default", "default", messages_per_tick=1)
         asyncio.run(processor.initialize())
 
         messages = asyncio.run(processor.get_next_batch_of_messages())
         assert len(messages) == 1
-        assert messages[0].message_id == "high-priority"  # Higher priority comes first
+        assert messages[0].message_id == "high-priority"
 
 
 @pytest.mark.database
 class TestAtomicTransactionProcessing:
-    """Test atomic transaction behavior in multi-processor environments"""
-
     @pytest.mark.asyncio
     async def test_atomic_message_processing_success(self, outbox_test_domain):
-        """Test that successful message processing is atomic"""
         messages = persist_outbox_messages(outbox_test_domain)
         message = messages[0]
 
@@ -1373,12 +1225,10 @@ class TestAtomicTransactionProcessing:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock broker to succeed
         with patch.object(processor.broker, "publish", return_value="broker-msg-id"):
             success = await processor._process_single_message(message)
             assert success is True
 
-        # Verify message was atomically updated to PUBLISHED
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
         updated_message = outbox_repo.get(message.id)
         assert updated_message.status == OutboxStatus.PUBLISHED.value
@@ -1386,7 +1236,6 @@ class TestAtomicTransactionProcessing:
 
     @pytest.mark.asyncio
     async def test_atomic_message_processing_broker_failure(self, outbox_test_domain):
-        """Test that broker failures are handled atomically"""
         messages = persist_outbox_messages(outbox_test_domain)
         message = messages[0]
 
@@ -1394,14 +1243,12 @@ class TestAtomicTransactionProcessing:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock broker to fail
         with patch.object(
             processor.broker, "publish", side_effect=Exception("Broker error")
         ):
             success = await processor._process_single_message(message)
             assert success is False
 
-        # Verify message was atomically updated to FAILED
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
         updated_message = outbox_repo.get(message.id)
         assert updated_message.status == OutboxStatus.FAILED.value
@@ -1409,7 +1256,6 @@ class TestAtomicTransactionProcessing:
 
     @pytest.mark.asyncio
     async def test_atomic_processing_rollback_on_exception(self, outbox_test_domain):
-        """Test that processing exceptions cause complete rollback"""
         messages = persist_outbox_messages(outbox_test_domain)
         message = messages[0]
 
@@ -1417,25 +1263,21 @@ class TestAtomicTransactionProcessing:
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock _publish_message to raise an exception after lock acquisition
         with patch.object(
             processor, "_publish_message", side_effect=Exception("Processing error")
         ):
             success = await processor._process_single_message(message)
             assert success is False
 
-        # Verify message status was properly handled (should be marked as failed in separate transaction)
+        # The processor marks the message FAILED in a separate transaction.
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
         updated_message = outbox_repo.get(message.id)
         assert updated_message.status == OutboxStatus.FAILED.value
 
     @pytest.mark.asyncio
     async def test_concurrent_processor_lock_contention(self, outbox_test_domain):
-        """Two processors claiming concurrently never claim the same message —
-        the atomic ``claim_batch`` partitions the work between them."""
         persist_outbox_messages(outbox_test_domain)
 
-        # Create two processors with different worker IDs
         engine1 = MockEngine(outbox_test_domain)
         engine2 = MockEngine(outbox_test_domain)
 
@@ -1453,24 +1295,21 @@ class TestAtomicTransactionProcessing:
         ids1 = {m.id for m in batch1}
         ids2 = {m.id for m in batch2}
 
-        # No message is claimed by both processors.
         assert ids1.isdisjoint(ids2)
-        # The first processor actually claimed something, locked to it.
+        # The first processor must claim a message, or the disjoint check passes
+        # trivially.
         assert len(ids1) > 0
         assert all(m.locked_by == "worker-1" for m in batch1)
 
     @pytest.mark.asyncio
     async def test_individual_message_transaction_isolation(self, outbox_test_domain):
-        """Test that each message is processed in its own isolated transaction"""
         messages = persist_outbox_messages(outbox_test_domain)[:3]
 
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock broker to succeed for first message, fail for second, succeed for third
         def mock_publish(stream_name, message_payload):
-            # Extract the message ID from the metadata structure
             msg_id = (
                 message_payload["metadata"]["headers"]["id"]
                 if "metadata" in message_payload
@@ -1482,17 +1321,16 @@ class TestAtomicTransactionProcessing:
                 msg_id = message_payload["data"].get("message_id")
 
             if msg_id == "msg-0":
-                return "broker-msg-0"  # Success
+                return "broker-msg-0"
             elif msg_id == "msg-1":
-                raise Exception("Broker error for msg-1")  # Failure
+                raise Exception("Broker error for msg-1")
             else:
-                return "broker-msg-2"  # Success
+                return "broker-msg-2"
 
         with patch.object(processor.broker, "publish", side_effect=mock_publish):
             successful_count = await processor.process_batch(messages)
-            assert successful_count == 2  # Two out of three should succeed
+            assert successful_count == 2
 
-        # Verify each message has correct individual status
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
 
         msg_0 = outbox_repo.get(messages[0].id)
@@ -1507,16 +1345,14 @@ class TestAtomicTransactionProcessing:
 
 @pytest.mark.database
 class TestRetryConfiguration:
-    """Test configurable retry strategy functionality.
+    """Check only that the processor loads ``retry_config`` from the domain config.
 
-    The retry_config dict on OutboxProcessor feeds ``message.mark_failed()``
-    which owns the actual retry/backoff logic.  These tests verify that the
-    configuration is loaded correctly from domain config.
+    The processor passes ``base_delay_seconds`` and ``max_attempts`` from
+    ``retry_config`` to ``message.mark_failed()``, which computes the retries
+    and backoff.
     """
 
     def test_default_retry_configuration_loading(self):
-        """Test that default retry configuration is loaded correctly"""
-
         domain = Domain(name="TestDefaultRetryConfig")
         domain.init(traverse=False)
 
@@ -1532,8 +1368,6 @@ class TestRetryConfiguration:
             assert processor.retry_config["jitter_factor"] == 0.25
 
     def test_custom_retry_configuration(self):
-        """Test that custom retry configuration is applied correctly"""
-
         custom_config = {
             "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
@@ -1565,15 +1399,13 @@ class TestRetryConfiguration:
             assert processor.retry_config["jitter_factor"] == 0.1
 
     def test_partial_retry_configuration_override(self):
-        """Test that partial retry configuration overrides work correctly"""
-
         partial_config = {
             "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
                 "retry": {
-                    "max_attempts": 7,  # Only override max_attempts
-                    "base_delay_seconds": 120,  # And base delay
+                    "max_attempts": 7,
+                    "base_delay_seconds": 120,
                 }
             },
         }
@@ -1585,62 +1417,49 @@ class TestRetryConfiguration:
             engine = MockEngine(domain)
             processor = OutboxProcessor(engine, "default", "default")
 
-            assert processor.retry_config["max_attempts"] == 7  # Custom
-            assert processor.retry_config["base_delay_seconds"] == 120  # Custom
-            assert processor.retry_config["max_backoff_seconds"] == 60  # Default
-            assert processor.retry_config["backoff_multiplier"] == 2  # Default
-            assert processor.retry_config["jitter"] is True  # Default
-            assert processor.retry_config["jitter_factor"] == 0.25  # Default
+            assert processor.retry_config["max_attempts"] == 7
+            assert processor.retry_config["base_delay_seconds"] == 120
+            assert processor.retry_config["max_backoff_seconds"] == 60
+            assert processor.retry_config["backoff_multiplier"] == 2
+            assert processor.retry_config["jitter"] is True
+            assert processor.retry_config["jitter_factor"] == 0.25
 
 
 @pytest.mark.database
 class TestOutboxCleanup:
-    """Test outbox cleanup functionality"""
-
     def test_cleanup_old_abandoned_messages(self, outbox_test_domain):
-        """Test cleanup of old abandoned messages"""
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
 
-        # Create an abandoned message from 31 days ago
         old_message = persist_outbox_messages(outbox_test_domain, prefix="old")[0]
         old_message.status = OutboxStatus.ABANDONED.value
         old_message.last_processed_at = datetime.now(UTC) - timedelta(days=31)
         outbox_repo.add(old_message)
 
-        # Create a recent abandoned message
         recent_message = persist_outbox_messages(outbox_test_domain, prefix="recent")[0]
         recent_message.message_id = "recent-msg"
         recent_message.status = OutboxStatus.ABANDONED.value
         recent_message.last_processed_at = datetime.now(UTC) - timedelta(days=1)
         outbox_repo.add(recent_message)
 
-        # Verify both messages exist
         abandoned_messages = outbox_repo.find_abandoned()
         assert len(abandoned_messages) == 2
 
-        # Clean up old abandoned messages (older than 30 days)
-        cleaned_count = outbox_repo.cleanup_old_abandoned(
-            older_than_hours=720
-        )  # 30 days
+        cleaned_count = outbox_repo.cleanup_old_abandoned(older_than_hours=720)
         assert cleaned_count == 1
 
-        # Verify only the recent message remains
         remaining_abandoned = outbox_repo.find_abandoned()
         assert len(remaining_abandoned) == 1
         assert remaining_abandoned[0].message_id == "recent-msg"
 
     def test_cleanup_old_messages_unified(self, outbox_test_domain):
-        """Test unified cleanup of both published and abandoned messages"""
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
 
-        # Create old published message (8 days ago)
         old_published = persist_outbox_messages(outbox_test_domain, prefix="oldpub")[0]
         old_published.message_id = "old-published"
         old_published.status = OutboxStatus.PUBLISHED.value
         old_published.published_at = datetime.now(UTC) - timedelta(days=8)
         outbox_repo.add(old_published)
 
-        # Create recent published message (1 day ago)
         recent_published = persist_outbox_messages(
             outbox_test_domain, prefix="recentpub"
         )[0]
@@ -1649,7 +1468,6 @@ class TestOutboxCleanup:
         recent_published.published_at = datetime.now(UTC) - timedelta(days=1)
         outbox_repo.add(recent_published)
 
-        # Create old abandoned message (31 days ago)
         old_abandoned = persist_outbox_messages(outbox_test_domain, prefix="oldaband")[
             0
         ]
@@ -1658,7 +1476,6 @@ class TestOutboxCleanup:
         old_abandoned.last_processed_at = datetime.now(UTC) - timedelta(days=31)
         outbox_repo.add(old_abandoned)
 
-        # Create recent abandoned message (1 day ago)
         recent_abandoned = persist_outbox_messages(
             outbox_test_domain, prefix="recentaband"
         )[0]
@@ -1667,18 +1484,15 @@ class TestOutboxCleanup:
         recent_abandoned.last_processed_at = datetime.now(UTC) - timedelta(days=1)
         outbox_repo.add(recent_abandoned)
 
-        # Clean up with 7 days for published, 30 days for abandoned
         cleanup_result = outbox_repo.cleanup_old_messages(
-            published_retention_hours=168,  # 7 days
-            abandoned_retention_hours=720,  # 30 days
+            published_retention_hours=168,
+            abandoned_retention_hours=720,
         )
 
-        # Verify results
-        assert cleanup_result["published"] == 1  # Old published message cleaned
-        assert cleanup_result["abandoned"] == 1  # Old abandoned message cleaned
+        assert cleanup_result["published"] == 1
+        assert cleanup_result["abandoned"] == 1
         assert cleanup_result["total"] == 2
 
-        # Verify only recent messages remain
         remaining_published = outbox_repo.find_published()
         assert len(remaining_published) == 1
         assert remaining_published[0].message_id == "recent-published"
@@ -1690,17 +1504,14 @@ class TestOutboxCleanup:
 
 @pytest.mark.database
 class TestOutboxPeriodicCleanup:
-    """Test periodic cleanup functionality in OutboxProcessor"""
-
     def test_cleanup_configuration_loading(self, outbox_test_domain):
-        """Test that cleanup configuration is loaded correctly from domain config"""
         custom_config = {
             "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
                 "cleanup": {
-                    "published_retention_hours": 72,  # 3 days
-                    "abandoned_retention_hours": 480,  # 20 days
+                    "published_retention_hours": 72,
+                    "abandoned_retention_hours": 480,
                 },
             },
         }
@@ -1716,25 +1527,19 @@ class TestOutboxPeriodicCleanup:
             assert processor.cleanup_config["abandoned_retention_hours"] == 480
 
     def test_cleanup_configuration_defaults(self, outbox_test_domain):
-        """Test that cleanup configuration uses defaults when not specified"""
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "default", "default")
 
-        # Should use default values
-        assert processor.cleanup_config["published_retention_hours"] == 168  # 7 days
-        assert processor.cleanup_config["abandoned_retention_hours"] == 720  # 30 days
+        assert processor.cleanup_config["published_retention_hours"] == 168
+        assert processor.cleanup_config["abandoned_retention_hours"] == 720
 
     @pytest.mark.asyncio
     async def test_periodic_cleanup_trigger(self, outbox_test_domain):
-        """Test that cleanup is triggered after the configured interval"""
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "default", "default")
-        processor.cleanup_config["cleanup_interval_ticks"] = (
-            3  # Set low interval for testing
-        )
+        processor.cleanup_config["cleanup_interval_ticks"] = 3
         await processor.initialize()
 
-        # Mock the cleanup method to track calls
         cleanup_called = {"count": 0}
 
         async def mock_perform_cleanup():
@@ -1742,38 +1547,32 @@ class TestOutboxPeriodicCleanup:
 
         processor._perform_cleanup = mock_perform_cleanup
 
-        # Simulate 3 ticks - should trigger cleanup once
         for _ in range(3):
             await processor.tick()
 
-        # Cleanup should have been called once (after 3 ticks) and reset the counter
+        # The third tick runs the cleanup and resets the tick counter.
         assert cleanup_called["count"] == 1
 
-        # Two more ticks should not trigger cleanup yet (tick_count = 2)
         await processor.tick()
         await processor.tick()
         assert cleanup_called["count"] == 1
 
-        # One more tick should trigger cleanup again (tick_count = 3)
         await processor.tick()
         assert cleanup_called["count"] == 2
 
     @pytest.mark.asyncio
     async def test_perform_cleanup_functionality(self, outbox_test_domain):
-        """Test that _perform_cleanup actually cleans up old messages"""
-
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "default", "default")
         processor.cleanup_config = {
-            "published_retention_hours": 24,  # 1 day
-            "abandoned_retention_hours": 48,  # 2 days
+            "published_retention_hours": 24,
+            "abandoned_retention_hours": 48,
             "batch_size": 5000,
         }
         await processor.initialize()
 
         outbox_repo = outbox_test_domain._get_outbox_repo("default")
 
-        # Create old messages
         old_published = persist_outbox_messages(outbox_test_domain, prefix="oldpub")[0]
         old_published.message_id = "old-pub"
         old_published.status = OutboxStatus.PUBLISHED.value
@@ -1788,7 +1587,6 @@ class TestOutboxPeriodicCleanup:
         old_abandoned.last_processed_at = datetime.now(UTC) - timedelta(days=3)
         outbox_repo.add(old_abandoned)
 
-        # Create recent messages
         recent_published = persist_outbox_messages(
             outbox_test_domain, prefix="recentpub"
         )[0]
@@ -1797,29 +1595,24 @@ class TestOutboxPeriodicCleanup:
         recent_published.published_at = datetime.now(UTC) - timedelta(hours=12)
         outbox_repo.add(recent_published)
 
-        # Verify messages exist before cleanup
         assert len(outbox_repo.find_published()) == 2
         assert len(outbox_repo.find_abandoned()) == 1
 
-        # Perform cleanup
         await processor._perform_cleanup()
 
-        # Verify old messages were cleaned up
         remaining_published = outbox_repo.find_published()
         remaining_abandoned = outbox_repo.find_abandoned()
 
         assert len(remaining_published) == 1
         assert remaining_published[0].message_id == "recent-pub"
-        assert len(remaining_abandoned) == 0  # Old abandoned should be gone
+        assert len(remaining_abandoned) == 0
 
     @pytest.mark.asyncio
     async def test_cleanup_error_handling(self, outbox_test_domain):
-        """Test that cleanup errors are handled gracefully"""
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "default", "default")
         await processor.initialize()
 
-        # Mock cleanup_old_messages to raise an exception
         original_cleanup = processor.outbox_repo.cleanup_old_messages
 
         def failing_cleanup(*args, **kwargs):
@@ -1827,45 +1620,35 @@ class TestOutboxPeriodicCleanup:
 
         processor.outbox_repo.cleanup_old_messages = failing_cleanup
 
-        # This should not raise an exception
+        # The test passes when _perform_cleanup raises nothing.
         await processor._perform_cleanup()
 
-        # Restore original method
         processor.outbox_repo.cleanup_old_messages = original_cleanup
 
     @pytest.mark.asyncio
     async def test_cleanup_with_no_outbox_repo(self):
-        """Test that cleanup handles missing outbox repository gracefully"""
-
         domain = Domain(name="TestNoRepo")
         domain.init(traverse=False)
 
         with domain.domain_context():
             engine = MockEngine(domain)
             processor = OutboxProcessor(engine, "default", "default")
-            # Don't call initialize() so outbox_repo remains None
-
-            # This should not raise an exception
+            # Skipping initialize() leaves outbox_repo as None. The test passes
+            # when _perform_cleanup raises nothing.
             await processor._perform_cleanup()
 
     def test_cleanup_interval_configuration(self, outbox_test_domain):
-        """Test that cleanup interval can be configured"""
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "default", "default")
 
-        # Default interval should be 86400 (1 day)
         assert processor.cleanup_config["cleanup_interval_ticks"] == 86400
 
-        # Test that tick count starts at 0
         assert processor.tick_count == 0
 
 
 @pytest.mark.database
 class TestOutboxProcessorAdaptiveBackoff:
-    """Verify adaptive polling backoff updates ``tick_interval`` correctly."""
-
     def test_max_tick_interval_defaults_to_disable_backoff(self, outbox_test_domain):
-        """Without an explicit cap, ``max_tick_interval`` equals the base interval."""
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "default", "default", tick_interval=1.0)
         assert processor.max_tick_interval == 1.0
@@ -1881,7 +1664,7 @@ class TestOutboxProcessorAdaptiveBackoff:
             tick_interval=1.0,
             max_tick_interval=0.5,
         )
-        assert processor.max_tick_interval == 1.0  # falls back to base
+        assert processor.max_tick_interval == 1.0
 
     def test_max_tick_interval_above_base_enables_backoff(self, outbox_test_domain):
         engine = MockEngine(outbox_test_domain)
@@ -1896,7 +1679,6 @@ class TestOutboxProcessorAdaptiveBackoff:
 
     @pytest.mark.asyncio
     async def test_empty_poll_doubles_tick_interval_up_to_cap(self, outbox_test_domain):
-        """Each empty tick doubles the wait until ``max_tick_interval``."""
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(
             engine,
@@ -1912,15 +1694,15 @@ class TestOutboxProcessorAdaptiveBackoff:
         await processor.tick()
         assert processor.tick_interval == 4.0
         await processor.tick()
-        assert processor.tick_interval == 5.0  # capped, not 8.0
+        # Doubling 4.0 would give 8.0, above the cap.
+        assert processor.tick_interval == 5.0
         await processor.tick()
-        assert processor.tick_interval == 5.0  # stays at cap
+        assert processor.tick_interval == 5.0
 
     @pytest.mark.asyncio
     async def test_non_empty_poll_resets_tick_interval_to_base(
         self, outbox_test_domain
     ):
-        """A non-empty batch returns the wait to the base interval."""
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(
             engine,
@@ -1931,19 +1713,16 @@ class TestOutboxProcessorAdaptiveBackoff:
         )
         await processor.initialize()
 
-        # Drift up.
         await processor.tick()
         await processor.tick()
         assert processor.tick_interval == 4.0
 
-        # Now seed a message and tick again.
         persist_outbox_messages(outbox_test_domain)
         await processor.tick()
         assert processor.tick_interval == 1.0
 
     @pytest.mark.asyncio
     async def test_disabled_backoff_keeps_constant_interval(self, outbox_test_domain):
-        """When backoff is disabled, ``tick_interval`` never changes."""
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "default", "default", tick_interval=2.0)
         await processor.initialize()
@@ -1955,8 +1734,6 @@ class TestOutboxProcessorAdaptiveBackoff:
 
 @pytest.mark.database
 class TestOutboxAdaptiveBackoffConfig:
-    """Verify the engine wires ``max_tick_interval`` into processors."""
-
     def test_engine_propagates_max_tick_interval(self):
         custom_config = {
             "enable_outbox": True,
@@ -1981,7 +1758,6 @@ class TestOutboxAdaptiveBackoffConfig:
                 assert processor.max_tick_interval == 5.0
 
     def test_engine_default_disables_backoff(self):
-        """When ``max_tick_interval`` is unset, processors keep constant rate."""
         custom_config = {
             "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
@@ -1999,5 +1775,5 @@ class TestOutboxAdaptiveBackoffConfig:
             engine = Engine(domain, test_mode=True)
             assert len(engine._outbox_processors) > 0
             for processor in engine._outbox_processors.values():
-                # max == base means doubling never kicks in.
+                # A max_tick_interval equal to the base disables the doubling.
                 assert processor.max_tick_interval == processor._base_tick_interval

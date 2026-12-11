@@ -1,5 +1,3 @@
-"""Tests for QueryHandler registration with the domain."""
-
 import pytest
 
 from protean.core.projection import BaseProjection
@@ -73,9 +71,7 @@ class TestQueryHandlerRegistration:
         assert len(test_domain.registry.query_handlers) == 1
 
     def test_handle_decorator_on_query_handler_method_is_rejected(self, test_domain):
-        """`@handle` wraps execution in a UnitOfWork, which violates the
-        stateless-read contract of Query Handlers. Only `@read` is allowed.
-        """
+        """``@handle`` runs the method in a Unit of Work, and a query handler only reads, so it needs ``@read``."""
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
 

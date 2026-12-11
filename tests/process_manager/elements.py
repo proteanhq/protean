@@ -1,13 +1,9 @@
-"""Shared domain elements for process manager tests."""
-
 from protean.core.aggregate import BaseAggregate
 from protean.core.command import BaseCommand
 from protean.core.event import BaseEvent
 from protean.core.process_manager import BaseProcessManager
 from protean.fields import Float, Identifier, String
 from protean.utils.mixins import handle
-
-# --- Aggregates ---
 
 
 class Order(BaseAggregate):
@@ -57,9 +53,6 @@ class Shipping(BaseAggregate):
         return shipping
 
 
-# --- Events ---
-
-
 class OrderPlaced(BaseEvent):
     order_id: Identifier()
     customer_id: Identifier()
@@ -82,9 +75,6 @@ class ShipmentDelivered(BaseEvent):
     order_id: Identifier()
 
 
-# --- Commands ---
-
-
 class RequestPayment(BaseCommand):
     order_id: Identifier()
     amount: Float()
@@ -92,9 +82,6 @@ class RequestPayment(BaseCommand):
 
 class CancelOrder(BaseCommand):
     order_id: Identifier()
-
-
-# --- Process Managers ---
 
 
 class OrderFulfillmentPM(BaseProcessManager):

@@ -1,11 +1,4 @@
-"""Tests for the FastAPI HTTP-layer wide event middleware.
-
-Verifies that ``DomainContextMiddleware`` emits one wide event per HTTP
-request on the ``protean.access.http`` logger with the full request
-envelope, correlation metadata, and commands dispatched during the
-request — the HTTP-layer counterpart to the ``protean.access`` wide
-events produced by ``access_log_handler``.
-"""
+# test_access_log.py covers the protean.access wide events of the handlers.
 
 from __future__ import annotations
 
@@ -29,10 +22,6 @@ from protean.utils.logging import (
     unbind_event_context,
 )
 from protean.utils.mixins import handle
-
-# ---------------------------------------------------------------------------
-# Domain elements
-# ---------------------------------------------------------------------------
 
 
 class Order(BaseAggregate):
@@ -58,14 +47,9 @@ class OrderCommandHandler(BaseCommandHandler):
 
     @handle(ShipOrder)
     def ship(self, command: ShipOrder) -> None:
-        # Intentionally minimal — we only care that two commands dispatched
-        # during a request get tracked.
+        # The tests need only a second command in the request, so the handler
+        # does nothing.
         pass
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(autouse=True)
@@ -83,7 +67,6 @@ def _make_app(
     exclude_paths: Iterable[str] | None = None,
     emit: bool | None = None,
 ) -> FastAPI:
-    """Build a FastAPI app wired with DomainContextMiddleware."""
     app = FastAPI()
     app.add_middleware(
         DomainContextMiddleware,
@@ -141,18 +124,13 @@ def app(test_domain) -> FastAPI:
 
 @pytest.fixture
 def client(app) -> TestClient:
-    # Default TestClient raises server errors; we want the 500 response so
-    # the wide event's status_code can be asserted end-to-end.
+    # The default TestClient raises server errors. The tests need the 500
+    # response to assert the wide event's status_code.
     return TestClient(app, raise_server_exceptions=False)
 
 
 def _http_records(caplog) -> list[logging.LogRecord]:
     return [r for r in caplog.records if r.name == "protean.access.http"]
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 class TestHttpWideEventEmission:
@@ -177,9 +155,8 @@ class TestHttpWideEventEmission:
         with caplog.at_level(logging.DEBUG, logger="protean.access.http"):
             response = client.get("/orders/boom")
         assert response.status_code == 500
-        # Contract: X-Request-ID is always echoed, even on unhandled
-        # exceptions — the middleware synthesises a 500 response so the
-        # request-scoped headers survive.
+        # On an unhandled exception the middleware builds the 500 response
+        # itself, so the request-scoped headers reach the client.
         assert response.headers["X-Request-ID"]
         assert response.headers["X-Correlation-ID"]
 
@@ -207,15 +184,13 @@ class TestHttpWideEventEmission:
 
 
 class TestIdHeaderSanitization:
-    """Client-supplied IDs are stripped and length-capped."""
-
     def test_oversized_request_id_truncated(self, client, caplog):
         huge = "r" * 500
         with caplog.at_level(logging.DEBUG, logger="protean.access.http"):
             response = client.post("/orders", headers={"X-Request-ID": huge})
         assert response.status_code == 200
 
-        # Cap kicks in — see _ID_HEADER_MAX_CHARS (200).
+        # ``_ID_HEADER_MAX_CHARS`` caps an ID at 200 characters.
         assert len(response.headers["X-Request-ID"]) == 200
         assert response.headers["X-Request-ID"] == "r" * 200
 
@@ -236,7 +211,6 @@ class TestIdHeaderSanitization:
         assert len(records[0].correlation_id) == 200
 
     def test_whitespace_only_id_auto_generates(self, client, caplog):
-        """An all-whitespace ID is treated as absent."""
         with caplog.at_level(logging.DEBUG, logger="protean.access.http"):
             response = client.post(
                 "/orders",
@@ -252,7 +226,7 @@ class TestIdHeaderSanitization:
 
 
 class TestUnhandledExceptionReturns500WithHeaders:
-    """Starlette's ServerErrorMiddleware would otherwise strip our headers."""
+    """The 500 response keeps headers that Starlette's ServerErrorMiddleware drops."""
 
     def test_unhandled_exception_synthesises_500_with_request_id(self, client, caplog):
         with caplog.at_level(logging.DEBUG, logger="protean.access.http"):
@@ -286,7 +260,8 @@ class TestRequestIdPropagation:
         assert response.status_code == 200
 
         auto_id = response.headers["X-Request-ID"]
-        # uuid4().hex is 32 characters
+        # The middleware generates the ID with ``uuid4().hex``, which has 32
+        # characters.
         assert len(auto_id) == 32
 
         records = _http_records(caplog)
@@ -294,7 +269,6 @@ class TestRequestIdPropagation:
         assert records[0].request_id == auto_id
 
     def test_request_id_echoed_on_unmapped_route(self, test_domain, caplog):
-        """Even unmapped routes get an X-Request-ID in the response."""
         app = FastAPI()
         app.add_middleware(
             DomainContextMiddleware,
@@ -320,7 +294,6 @@ class TestRequestIdPropagation:
 
 class TestCorrelationAcrossLayers:
     def test_correlation_links_http_and_domain(self, client, caplog):
-        """HTTP and domain wide events share the same correlation_id."""
         with caplog.at_level(logging.DEBUG, logger="protean.access"):
             response = client.post(
                 "/orders",
@@ -339,7 +312,6 @@ class TestCorrelationAcrossLayers:
 
 class TestBindEventContextInEndpoint:
     def test_bind_event_context_in_endpoint(self, client, caplog):
-        """Fields bound in the endpoint handler surface on the HTTP wide event."""
         with caplog.at_level(logging.DEBUG, logger="protean.access.http"):
             response = client.get("/orders/bind")
         assert response.status_code == 200
@@ -348,15 +320,12 @@ class TestBindEventContextInEndpoint:
         assert len(records) == 1
         record = records[0]
         assert record.http_path == "/orders/bind"
-        # bind_event_context fields ride through structlog contextvars
-        # and are attached to the stdlib LogRecord via ``extra=``.
         assert record.user_id == "u-123"
         assert record.tier == "gold"
 
     def test_bind_event_context_cannot_overwrite_framework_fields(
         self, test_domain, caplog
     ):
-        """Framework-reserved fields win over caller-supplied ones."""
         app = FastAPI()
         app.add_middleware(
             DomainContextMiddleware, route_domain_map={"/orders": test_domain}
@@ -375,7 +344,6 @@ class TestBindEventContextInEndpoint:
         records = _http_records(caplog)
         assert len(records) == 1
         record = records[0]
-        # Framework values preserved, app value passed through
         assert record.http_status == 200
         assert record.request_id != "attacker"
         assert record.tier == "gold"
@@ -404,7 +372,6 @@ class TestExcludedPaths:
         assert len(_http_records(caplog)) == 1
 
     def test_emission_disabled_globally(self, test_domain, caplog):
-        """emit_http_wide_event=False suppresses events for every request."""
         app = _make_app(test_domain, emit=False)
         client = TestClient(app)
 
@@ -476,9 +443,9 @@ class TestExcludedPaths:
         assert str(records[0].exc_info[1]) == "deliberate failure"
 
     def test_domain_config_exclude_paths_honoured(self, test_domain, caplog):
-        """[logging.http].exclude_paths from domain config is respected."""
         test_domain.config["logging"]["http"]["exclude_paths"] = ["/healthz"]
-        app = _make_app(test_domain)  # no middleware override
+        # The middleware gets no exclude_paths, so the domain config applies.
+        app = _make_app(test_domain)
         client = TestClient(app)
 
         with caplog.at_level(logging.DEBUG, logger="protean.access.http"):
@@ -488,7 +455,6 @@ class TestExcludedPaths:
         assert _http_records(caplog) == []
 
     def test_domain_config_enabled_flag_honoured(self, test_domain, caplog):
-        """[logging.http].enabled=False suppresses events without an override."""
         test_domain.config["logging"]["http"]["enabled"] = False
         app = _make_app(test_domain)
         client = TestClient(app)
@@ -550,17 +516,15 @@ class TestClientMetadata:
 
         records = _http_records(caplog)
         assert len(records) == 1
-        # The first hop wins — subsequent hops are trusted proxies.
+        # The first hop is the client. The later hops are trusted proxies.
         assert records[0].client_ip == "203.0.113.42"
 
     def test_client_ip_empty_when_no_forwarded_and_no_peer(self, test_domain, caplog):
-        """Covers the fallthrough when X-Forwarded-For is absent and scope has no client."""
         from starlette.datastructures import Headers
         from starlette.requests import Request
 
-        # Build a bare ASGI scope that mimics a request without a client peer
-        # (some deployment scenarios — e.g. lifespan-bound handlers — leave
-        # ``client`` as ``None`` in the scope).
+        # Some deployments, such as lifespan-bound handlers, leave ``client``
+        # as None in the ASGI scope.
         scope = {
             "type": "http",
             "method": "GET",
@@ -647,7 +611,6 @@ class TestHeaderLogging:
 
 class TestExplicit5xxResponseEmitsAtError:
     def test_5xx_without_exception_emits_error(self, test_domain, caplog):
-        """An endpoint returning an explicit 500 Response logs at ERROR."""
         from fastapi.responses import JSONResponse
 
         app = FastAPI()
@@ -669,13 +632,11 @@ class TestExplicit5xxResponseEmitsAtError:
         record = records[0]
         assert record.levelno == logging.ERROR
         assert record.getMessage() == "access.http_failed"
-        # No exception — error_type is absent
         assert not hasattr(record, "error_type")
 
 
 class TestEmissionFailureDoesNotCrash:
     def test_emission_failure_swallowed(self, test_domain, caplog):
-        """When the access logger itself raises, the response is still returned."""
         from unittest.mock import patch
 
         app = FastAPI()
@@ -688,8 +649,6 @@ class TestEmissionFailureDoesNotCrash:
             return {"ok": True}
 
         client = TestClient(app)
-        # Force the access logger's .info to raise on the first call — the
-        # emission try/except must swallow it.
         with patch(
             "protean.integrations.fastapi.middleware.http_access_logger.info",
             side_effect=RuntimeError("emission broke"),
@@ -751,8 +710,6 @@ class TestUnbindEventContext:
 
 
 class TestResolverPathWideEvent:
-    """When a resolver is provided, the wide event still emits."""
-
     def test_resolver_path_emits_wide_event(self, test_domain, caplog):
         app = FastAPI()
 
@@ -773,5 +730,6 @@ class TestResolverPathWideEvent:
         records = _http_records(caplog)
         assert len(records) == 1
         assert records[0].http_path == "/api/ping"
-        # Resolver resolved to test_domain, so correlation_id is auto-generated
+        # The resolver maps the path to test_domain, so the request gets a
+        # generated correlation_id.
         assert records[0].correlation_id != ""

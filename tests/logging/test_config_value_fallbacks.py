@@ -1,10 +1,3 @@
-"""Logging helpers fall back quietly on the two failures they expect.
-
-``get_logging_config_value`` returns the default when the ``[logging]`` value
-is not a table. ``_reset_access_log_counters`` does nothing when no domain
-context is active.
-"""
-
 import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager

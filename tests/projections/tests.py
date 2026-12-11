@@ -70,7 +70,6 @@ class NotAPerson(BaseProjection):
     age: Integer(default=21)
 
 
-# Entities to test Meta Info overriding # START #
 class DbPerson(BaseProjection):
     person_id: Identifier(identifier=True)
     first_name: String(max_length=50, required=True)
@@ -198,7 +197,7 @@ class TestProjectionMeta:
         assert hasattr(Person, "meta_")
         assert type(Person.meta_) is Options
 
-        # Persistence attributes (projections own these directly, no separate Model)
+        # A projection holds its persistence options itself and has no separate model.
         assert hasattr(Person.meta_, "abstract")
         assert hasattr(Person.meta_, "schema_name")
         assert hasattr(Person.meta_, "database")
@@ -229,8 +228,6 @@ class TestProjectionMeta:
         assert AbstractPerson.meta_.abstract is True
 
     def test_abstract_can_be_overridden_from_projection_abstract_class(self):
-        """Test that `abstract` flag can be overridden"""
-
         assert hasattr(ConcretePerson.meta_, "abstract")
         assert ConcretePerson.meta_.abstract is False
 
@@ -239,7 +236,6 @@ class TestProjectionMeta:
         assert DbPerson.meta_.schema_name == "peoples"
 
     def test_schema_name_can_be_overridden_in_projection_subclass(self):
-        """Test that `schema_name` can be overridden"""
         assert hasattr(SqlPerson.meta_, "schema_name")
         assert SqlPerson.meta_.schema_name == "people"
 
@@ -248,7 +244,6 @@ class TestProjectionMeta:
         assert DifferentDbPerson.meta_.database == "non-default"
 
     def test_provider_can_be_overridden_in_projection_subclass(self):
-        """Test that `provider` can be overridden"""
         assert hasattr(SqlDifferentDbPerson.meta_, "database")
         assert SqlDifferentDbPerson.meta_.database == "non-default-sql"
 
@@ -257,7 +252,6 @@ class TestProjectionMeta:
         assert OrderedPerson.meta_.order_by == ("first_name",)
 
     def test_order_by_can_be_overridden_in_projection_subclass(self):
-        """Test that `order_by` can be overridden"""
         assert hasattr(OrderedPersonSubclass.meta_, "order_by")
         assert OrderedPersonSubclass.meta_.order_by == ("last_name",)
 
@@ -292,8 +286,6 @@ class TestProjectionMeta:
 
 
 class TestIdentity:
-    """Grouping of Identity related test cases"""
-
     def test_id_field_in_meta(self):
         assert hasattr(Person, _ID_FIELD_NAME)
         assert id_field(Person) is not None
@@ -336,10 +328,7 @@ class TestIdentity:
 
 
 class TestIdentityValues:
-    """Grouping of Identity value related test cases"""
-
     def test_auto_generation_of_id_field_value(self):
-        """Identifier fields auto-generate a UUID when not explicitly provided."""
         person = Person(first_name="John", last_name="Doe")
         assert person.person_id is not None
 
@@ -348,7 +337,6 @@ class TestIdentityValues:
         assert person.person_id is not None
 
     def test_that_ids_are_immutable(self):
-        """Test that `id` cannot be changed once assigned"""
         person = Person(person_id=uuid4(), first_name="John", last_name="Doe")
 
         with pytest.raises(InvalidOperationError):
@@ -384,8 +372,8 @@ class TestEquivalence:
         person1 = Person(person_id=12345, first_name="John", last_name="Doe")
         person2 = Person(person_id=12346, first_name="John", last_name="Doe")
 
-        assert person1 != person2  # Because their identities are different
-        assert person2 != person1  # Because their identities are different
+        assert person1 != person2
+        assert person2 != person1
 
         person3 = Person(person_id=12345, first_name="John", last_name="Doe")
         assert (
@@ -394,27 +382,20 @@ class TestEquivalence:
         assert person3 == person1
 
     def test_that_two_entities_of_different_types_are_different_even_with_same_id(self):
-        """Test that two entities are not considered equal even if they have the same ID
-        and one belongs to a different Entity class
-        """
         not_a_person = NotAPerson(identifier=12345, first_name="John", last_name="Doe")
         person = Person(person_id=12345, first_name="John", last_name="Doe")
 
-        assert not_a_person != person  # Even though their identities are the same
-        assert person != not_a_person  # Even though their identities are the same
+        assert not_a_person != person
+        assert person != not_a_person
 
     def test_that_two_entities_of_inherited_types_are_different_even_with_same_id(self):
-        """Test that two entities are not considered equal even if they have the same ID
-        and one is subclassed from the other
-        """
         adult = Adult(person_id=12345, first_name="John", last_name="Doe")
         person = Person(person_id=12345, first_name="John", last_name="Doe")
 
-        assert adult != person  # Even though their identities are the same
-        assert person != adult  # Even though their identities are the same
+        assert adult != person
+        assert person != adult
 
     def test_generated_aggregate_hash(self):
-        """Test that the entity's hash is based on its identity"""
         hashed_id = hash("12345")
 
         person = Person(person_id=12345, first_name="John", last_name="Doe")

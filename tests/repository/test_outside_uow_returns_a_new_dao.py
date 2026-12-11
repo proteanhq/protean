@@ -1,6 +1,3 @@
-"""``DAO.outside_uow()`` returns a new DAO that works outside the active Unit
-of Work, and leaves the DAO it is called on inside it."""
-
 from protean import UnitOfWork
 from protean.core.aggregate import BaseAggregate
 from protean.fields import String

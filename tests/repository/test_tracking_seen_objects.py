@@ -92,12 +92,10 @@ class TestTrackingSeenObjects:
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestIdentityMapEventTracking:
-    """Tests that aggregates with pending events but no own-field changes
-    are still tracked in the identity map so _gather_events picks them up."""
+    """An aggregate with pending events and no field changes stays in the identity map."""
 
     @pytest.fixture
     def persisted_client(self, test_domain):
-        """Create and persist a client, then retrieve to get persisted state."""
         client = Client(name="Acme Corp")
         test_domain.repository_for(Client).add(client)
         return test_domain.repository_for(Client).get(client.id)
@@ -105,8 +103,6 @@ class TestIdentityMapEventTracking:
     def test_aggregate_with_events_added_to_identity_map(
         self, test_domain, persisted_client
     ):
-        """An aggregate that only raised events (no field changes) should
-        still appear in the UoW identity map after repository.add()."""
         uow = UnitOfWork()
         uow.start()
 
@@ -129,8 +125,6 @@ class TestIdentityMapEventTracking:
     def test_aggregate_without_events_not_added_to_identity_map(
         self, test_domain, persisted_client
     ):
-        """An aggregate with no events and no field changes should NOT be
-        added to the identity map (existing behavior preserved)."""
         uow = UnitOfWork()
         uow.start()
 
@@ -145,7 +139,6 @@ class TestIdentityMapEventTracking:
         uow.rollback()
 
     def test_new_aggregate_still_persisted_normally(self, test_domain):
-        """New aggregates should still go through _dao.save() path."""
         uow = UnitOfWork()
         uow.start()
 
@@ -161,7 +154,6 @@ class TestIdentityMapEventTracking:
     def test_changed_aggregate_still_persisted_normally(
         self, test_domain, persisted_client
     ):
-        """Changed aggregates should still go through _dao.save() path."""
         uow = UnitOfWork()
         uow.start()
 
@@ -177,8 +169,6 @@ class TestIdentityMapEventTracking:
     def test_events_gathered_after_child_add_and_raise(
         self, test_domain, persisted_client
     ):
-        """Simulate the real scenario: add child via HasMany, raise event,
-        then ensure events are gathered in UoW."""
         uow = UnitOfWork()
         uow.start()
 
@@ -198,7 +188,6 @@ class TestIdentityMapEventTracking:
         uow.rollback()
 
     def test_multiple_events_all_gathered(self, test_domain, persisted_client):
-        """Multiple events raised should all be gathered."""
         uow = UnitOfWork()
         uow.start()
 

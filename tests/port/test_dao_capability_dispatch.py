@@ -1,16 +1,3 @@
-"""How the ``DAO`` service picks between an adapter's own operation and the
-portable one.
-
-A provider flag (``RAW_QUERIES``, ``NATIVE_CLAIM``,
-``FILTERED_CLAIM_CANDIDATES``, ``BOUNDED_DELETE``, ``INSERT_IF_ABSENT``)
-selects the adapter's operation. Building the service for an adapter class that
-does not subclass the matching port raises ``ConfigurationError``. The portable
-claim, the portable bounded delete and ``update_all`` run inside
-``claim_lock()``. The portable
-``save_if_absent`` checks the key and saves with no lock; only the adapter's
-``INSERT_IF_ABSENT`` write runs inside ``claim_lock()``.
-"""
-
 import threading
 from contextlib import nullcontext, suppress
 from types import SimpleNamespace
@@ -48,8 +35,10 @@ def setup(test_domain):
 
 
 class BareDAO(DAOPort):
-    """An adapter DAO that subclasses none of the optional ports. Its storage
-    methods are never reached."""
+    """An adapter DAO that subclasses none of the optional ports.
+
+    The tests never call its storage methods.
+    """
 
     def __init__(self, provider, entity_cls, database_model_cls):
         self.provider = provider
@@ -63,8 +52,7 @@ BareDAO.__abstractmethods__ = frozenset()
 
 
 class NativeOnlyDAO(BareDAO, NativeClaimPort):
-    """An adapter DAO that subclasses only :class:`NativeClaimPort` and records
-    each ``claim`` call."""
+    """An adapter DAO that subclasses only :class:`NativeClaimPort` and records each ``claim`` call."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -234,11 +222,10 @@ class TestClaimLock:
         assert adapter.claim_lock() is provider.new_session()._db["lock"]
 
     def test_memory_claims_do_not_overlap(self, test_domain, monkeypatch):
-        """Two threads claim the same row. Each waits briefly for the other
-        between its guarded update's read and its write; ``claim_lock`` keeps
-        the second thread out until the first has committed, so only one
-        thread claims the row."""
         test_domain.repository_for(Task).add(Task(status="ready"))
+        # Each thread waits briefly for the other between the read and the write
+        # of its guarded update. ``claim_lock`` blocks the second thread until the
+        # first commits. Only one thread therefore claims the row.
         meet = threading.Barrier(2, timeout=0.5)
         write = MemorySession.write
 
@@ -268,8 +255,6 @@ class TestClaimLock:
         assert sorted(len(ids) for ids in claimed.values()) == [0, 1]
 
     def test_a_claim_waits_for_a_memory_update_all(self, test_domain, monkeypatch):
-        """``update_all`` holds ``claim_lock`` from its match to its commit, so
-        a claim that starts while ``update_all`` writes sees the written row."""
         test_domain.repository_for(Task).add(Task(status="ready"))
         meet = threading.Barrier(2, timeout=0.5)
         updating = threading.Event()
@@ -310,6 +295,8 @@ class TestClaimLock:
         assert not any(thread.is_alive() for thread in threads)
 
         assert results["updated"] == 1
+        # ``update_all`` holds ``claim_lock`` from its match to its commit. A
+        # claim that starts during the write therefore sees the written row.
         assert results["claimed"] == []
         [stored] = test_domain.repository_for(Task)._dao.query.all().items
         assert stored.status == "done"
@@ -317,9 +304,6 @@ class TestClaimLock:
     def test_a_claim_takes_a_non_reentrant_claim_lock_once(
         self, test_domain, monkeypatch
     ):
-        """The portable claim's guarded writes do not take ``claim_lock``
-        again, so a custom adapter's plain ``threading.Lock`` does not
-        deadlock."""
         repo = test_domain.repository_for(Task)
         repo.add(Task(status="ready", seq=1))
         repo.add(Task(status="ready", seq=2))
@@ -331,6 +315,8 @@ class TestClaimLock:
             calls.append(None)
             return lock
 
+        # The portable claim's guarded writes do not take ``claim_lock`` again,
+        # so a custom adapter's plain ``threading.Lock`` does not deadlock.
         monkeypatch.setattr(DictDAO, "claim_lock", claim_lock)
         results: dict[str, object] = {}
 

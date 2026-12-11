@@ -1,5 +1,4 @@
-"""Removing a child entity deletes the stored entities linked under it, at every
-depth, before the child itself (#2371)."""
+"""Removing a child entity first deletes the stored entities under it, at every depth (#2371)."""
 
 import re
 
@@ -56,7 +55,6 @@ class Tag(BaseEntity):
     name: String(default="t")
 
 
-# --- Delete order: each descendant row goes before its parent's ----------
 class Shelf(BaseAggregate):
     name: String(default="s")
     racks = HasMany(f"{_MODULE}.Rack")

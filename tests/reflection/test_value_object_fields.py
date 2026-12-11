@@ -37,7 +37,6 @@ class PersonWithoutValueObjects(BaseAggregate):
 
 
 def test_value_object_fields():
-    """Test that value_object_fields returns only ValueObject fields"""
     vo_fields = value_object_fields(User)
 
     assert len(vo_fields) == 1
@@ -46,7 +45,6 @@ def test_value_object_fields():
 
 
 def test_value_object_fields_multiple_value_objects():
-    """Test element with multiple ValueObject fields"""
     vo_fields = value_object_fields(Account)
 
     assert len(vo_fields) == 2
@@ -56,7 +54,6 @@ def test_value_object_fields_multiple_value_objects():
 
 
 def test_value_object_fields_on_element_without_value_objects():
-    """Test element with no ValueObject fields returns empty dict"""
     vo_fields = value_object_fields(PersonWithoutValueObjects)
 
     assert len(vo_fields) == 0
@@ -64,7 +61,6 @@ def test_value_object_fields_on_element_without_value_objects():
 
 
 def test_value_object_fields_on_instance():
-    """Test value_object_fields works with instances"""
     user = User(name="John Doe", age=30)
     vo_fields = value_object_fields(user)
 
@@ -74,10 +70,8 @@ def test_value_object_fields_on_instance():
 
 
 def test_value_object_fields_excludes_non_value_object_fields():
-    """Test that value_object_fields excludes regular fields and other types"""
     vo_fields = value_object_fields(User)
 
-    # Should only include the ValueObject field, not String/Integer fields
     assert len(vo_fields) == 1
     assert "address" in vo_fields
     assert "name" not in vo_fields
@@ -86,8 +80,6 @@ def test_value_object_fields_excludes_non_value_object_fields():
 
 
 def test_value_object_fields_on_non_element():
-    """Test value_object_fields raises error on non-element class"""
-
     class Dummy:
         pass
 
@@ -101,8 +93,6 @@ def test_value_object_fields_on_non_element():
 
 
 def test_value_object_fields_with_string_reference():
-    """Test ValueObject field defined with string class name"""
-
     class ProductWithStringRef(BaseAggregate):
         name: String(max_length=100)
         shipping_address = ValueObject("Address")
@@ -115,8 +105,6 @@ def test_value_object_fields_with_string_reference():
 
 
 def test_value_object_fields_on_entity():
-    """Test value_object_fields works on entities"""
-
     class OrderItem(BaseEntity):
         name: String(max_length=100)
         price = ValueObject(Balance)
@@ -129,8 +117,6 @@ def test_value_object_fields_on_entity():
 
 
 def test_value_object_fields_mixed_with_other_fields():
-    """Test element with mix of ValueObject and other field types"""
-
     class ComplexEntity(BaseAggregate):
         name: String(max_length=100)
         age: Integer()
@@ -139,7 +125,6 @@ def test_value_object_fields_mixed_with_other_fields():
 
     vo_fields = value_object_fields(ComplexEntity)
 
-    # Should only return ValueObject fields
     assert len(vo_fields) == 2
     assert "address" in vo_fields
     assert "balance" in vo_fields

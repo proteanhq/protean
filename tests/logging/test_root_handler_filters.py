@@ -35,8 +35,6 @@ CHILD_LOGGER = "ordering.x"
 
 
 class _Recorder(logging.Handler):
-    """Keeps every record it emits."""
-
     def __init__(self, records: list[logging.LogRecord]) -> None:
         super().__init__(level=logging.DEBUG)
         self.records = records
@@ -277,8 +275,6 @@ class TestRepeatedConfigure:
 
 
 class TestMultiWorkerQueuePath:
-    """Worker records keep their ids and masking through the supervisor's queue."""
-
     def test_worker_queue_handler_gets_the_protean_filters(self, test_domain):
         test_domain.config["logging"] = {"redact": ["password"]}
         test_domain.configure_logging(level="DEBUG", format="json")

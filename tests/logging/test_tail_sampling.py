@@ -1,18 +1,3 @@
-"""Tests for tail sampling of wide events.
-
-Verifies that:
-- Sampling is opt-in (disabled by default — all wide events emit)
-- Errors are always kept (regardless of default_rate)
-- Slow handlers are always kept
-- ``critical_streams`` glob patterns are always kept
-- Random sampling respects ``default_rate`` deterministically at 0.0 and 1.0
-- Sampling metadata (``sampling_decision``, ``sampling_rule``, ``sampling_rate``)
-  is present on kept events
-- Non-access loggers are never affected, even at ``default_rate=0.0``
-- ``critical_streams`` uses fnmatch glob semantics
-- ``Domain.configure_logging()`` installs the filter when sampling is enabled
-"""
-
 import logging
 import time
 from collections.abc import Iterator
@@ -30,8 +15,6 @@ from protean.core.command_handler import BaseCommandHandler
 from protean.fields import Identifier, String
 from protean.utils.logging import TailSamplingFilter, TailSamplingProcessor
 from protean.utils.mixins import handle
-
-# --- Domain elements ---
 
 
 class Widget(BaseAggregate):
@@ -68,7 +51,8 @@ class UpdateHandler(BaseCommandHandler):
 class SlowHandler(BaseCommandHandler):
     @handle(PlaceOrder)
     def handle_slow(self, command: PlaceOrder) -> None:
-        time.sleep(0.06)  # 60ms — slow at a 10ms threshold
+        # 60 ms exceeds the 10 ms threshold that TestSamplingKeepsSlow sets.
+        time.sleep(0.06)
 
 
 class FailingHandler(BaseCommandHandler):
@@ -87,7 +71,6 @@ def _fake_access_record(
     message_type: str = "SomeCommand",
     name: str = "protean.access",
 ) -> logging.LogRecord:
-    """Build a LogRecord as if emitted by the access logger for filter tests."""
     record = logging.LogRecord(
         name=name,
         level=level,
@@ -104,11 +87,10 @@ def _fake_access_record(
 
 @pytest.fixture
 def install_sampling_filter() -> Iterator:
-    """Install a ``TailSamplingFilter`` on ``protean.access`` with cleanup.
+    """Yield a callable that installs a ``TailSamplingFilter`` on ``protean.access``.
 
-    The fixture returns a callable that takes the filter's keyword arguments
-    and installs the filter. Teardown removes any filter installed during
-    the test so later tests see a clean ``protean.access`` logger.
+    The callable takes the filter's keyword arguments. Teardown removes every
+    filter the test installed.
     """
     access_logger = logging.getLogger("protean.access")
     original_filters = list(access_logger.filters)
@@ -128,13 +110,9 @@ def install_sampling_filter() -> Iterator:
         access_logger.filters = original_filters
 
 
-# ---------------------------------------------------------------------------
-# Filter unit tests — rule ordering and metadata
-# ---------------------------------------------------------------------------
-
-
 class TestTailSamplingFilterRules:
-    """Rules evaluated in order — first match wins."""
+    # The filter applies its rules in order and stops at the first rule that
+    # matches.
 
     def test_errors_always_kept_at_zero_rate(self):
         f = TailSamplingFilter(default_rate=0.0)
@@ -145,7 +123,6 @@ class TestTailSamplingFilterRules:
         assert record.sampling_rate == 1.0  # type: ignore[attr-defined]
 
     def test_error_level_kept_even_without_failed_status(self):
-        """A record with status='ok' but level=ERROR still counts as error."""
         f = TailSamplingFilter(default_rate=0.0)
         record = _fake_access_record(level=logging.ERROR, status="ok")
         assert f.filter(record) is True
@@ -183,7 +160,6 @@ class TestTailSamplingFilterRules:
         assert f.filter(record) is False
 
     def test_random_sample_applied_rate_shows_configured_rate(self):
-        """When the random rule keeps a record, sampling_rate == default_rate."""
         f = TailSamplingFilter(default_rate=0.05)
         with patch("protean.utils.logging.random.random", return_value=0.0):
             record = _fake_access_record(status="ok", message_type="UpdateProfile")
@@ -191,7 +167,6 @@ class TestTailSamplingFilterRules:
         assert record.sampling_rate == 0.05  # type: ignore[attr-defined]
 
     def test_always_keep_errors_disabled_allows_drop(self):
-        """With ``always_keep_errors=False``, errors fall through to random."""
         f = TailSamplingFilter(default_rate=0.0, always_keep_errors=False)
         record = _fake_access_record(level=logging.ERROR, status="failed")
         assert f.filter(record) is False
@@ -202,7 +177,6 @@ class TestTailSamplingFilterRules:
         assert f.filter(record) is False
 
     def test_non_access_logger_is_passthrough(self):
-        """Records outside the protean.access namespace are never dropped."""
         f = TailSamplingFilter(default_rate=0.0)
         record = logging.LogRecord(
             name="protean.server.engine",
@@ -214,12 +188,10 @@ class TestTailSamplingFilterRules:
             exc_info=None,
         )
         assert f.filter(record) is True
-        # No sampling metadata is added to non-access records.
         assert not hasattr(record, "sampling_decision")
         assert not hasattr(record, "sampling_rule")
 
     def test_nested_access_logger_namespace_is_sampled(self):
-        """Sub-loggers like ``protean.access.http`` also flow through sampling."""
         f = TailSamplingFilter(default_rate=1.0)
         record = _fake_access_record(
             status="ok",
@@ -231,7 +203,8 @@ class TestTailSamplingFilterRules:
 
 
 class TestTailSamplingProcessor:
-    """Structlog processor mirrors the filter behavior on event dicts."""
+    # TailSamplingProcessor applies the rules of TailSamplingFilter to structlog
+    # event dicts.
 
     def test_non_access_logger_passthrough(self):
         proc = TailSamplingProcessor(default_rate=0.0)
@@ -271,8 +244,6 @@ class TestTailSamplingProcessor:
         assert out["sampling_rule"] == "critical_stream"
 
     def test_critical_stream_configured_but_no_match_falls_through(self):
-        """With patterns configured but no match, the rule falls through to
-        random sampling — covers the `critical_streams present but miss` branch."""
         proc = TailSamplingProcessor(default_rate=0.0, critical_streams=["Payment*"])
         event = {
             "logger": "protean.access",
@@ -284,8 +255,7 @@ class TestTailSamplingProcessor:
             proc(None, "info", event)
 
     def test_level_fatal_kept_as_error(self):
-        """``level="fatal"`` maps to the stdlib ``FATAL`` alias of ``CRITICAL``
-        and must be treated as ``>= ERROR``."""
+        # ``fatal`` is the stdlib alias of ``CRITICAL``, which ranks above ERROR.
         proc = TailSamplingProcessor(default_rate=0.0)
         event = {
             "logger": "protean.access",
@@ -296,17 +266,17 @@ class TestTailSamplingProcessor:
         assert out["sampling_rule"] == "error"
 
     def test_already_sampled_event_passes_through(self):
-        """When the stdlib filter has already annotated a record and it later
-        traverses ``ProcessorFormatter``'s foreign_pre_chain, the processor
-        must not re-sample — doing so would draw random() twice and could
-        override the filter's keep decision."""
+        # The stdlib filter marks a record first. The record then passes through
+        # the ``foreign_pre_chain`` of ``ProcessorFormatter`` to the processor. A
+        # second sample there would draw random() again and could override the
+        # filter's keep decision.
         proc = TailSamplingProcessor(default_rate=0.0)
         event = {
             "logger": "protean.access",
             "level": "info",
             "status": "ok",
             "message_type": "UpdateProfile",
-            # Metadata already applied by TailSamplingFilter
+            # TailSamplingFilter has already set these three keys.
             "sampling_decision": "kept",
             "sampling_rule": "random",
             "sampling_rate": 0.05,
@@ -353,11 +323,10 @@ class TestTailSamplingProcessor:
 
 
 class TestCriticalStreamGlobMatching:
-    """``critical_streams`` uses fnmatch globs — verify through the filter."""
+    # ``critical_streams`` patterns are fnmatch globs.
 
     def _keeps(self, patterns: list[str], message_type: str) -> bool:
-        """Return True when the filter keeps a happy-path record (rate=0.0)
-        exclusively because of a critical_streams match."""
+        """Return whether the critical_streams rule keeps an ``ok`` record at rate 0.0."""
         f = TailSamplingFilter(default_rate=0.0, critical_streams=patterns)
         record = _fake_access_record(status="ok", message_type=message_type)
         kept = f.filter(record)
@@ -374,26 +343,15 @@ class TestCriticalStreamGlobMatching:
         assert not self._keeps(["Pay*"], "")
 
     def test_empty_patterns_skip_the_rule(self):
-        """No patterns → the filter falls through to random sampling, which
-        drops at rate=0.0. Verifies no accidental match on empty pattern list."""
         assert not self._keeps([], "PaymentProcessed")
 
     def test_fnmatch_semantics_case_sensitive(self):
-        """Critical stream matching is case-sensitive so accidental lookalikes
-        (``pay`` vs ``PAY``) don't opt into retention."""
+        # Case-sensitive matching keeps a lookalike such as ``pay`` out of retention.
         assert self._keeps(["PAY"], "PAY")
         assert not self._keeps(["PAY"], "pay")
 
 
-# ---------------------------------------------------------------------------
-# End-to-end tests — the filter installed on protean.access samples real
-# wide events emitted by command/event/query handlers.
-# ---------------------------------------------------------------------------
-
-
 class TestSamplingDisabledByDefault:
-    """With no filter installed, every wide event emits."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Widget)
@@ -416,8 +374,6 @@ class TestSamplingDisabledByDefault:
 
 
 class TestSamplingKeepsErrors:
-    """Errors are kept at default_rate=0.0."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain, install_sampling_filter):
         install_sampling_filter(default_rate=0.0)
@@ -443,8 +399,6 @@ class TestSamplingKeepsErrors:
 
 
 class TestSamplingKeepsSlow:
-    """Slow handlers are kept at default_rate=0.0."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain, install_sampling_filter):
         install_sampling_filter(default_rate=0.0)
@@ -468,12 +422,10 @@ class TestSamplingKeepsSlow:
 
 
 class TestSamplingKeepsCriticalStream:
-    """Critical streams bypass the random sampler; non-match drops."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain, install_sampling_filter):
-        # message_type values carry the domain + version ("Test.PlaceOrder.v1").
-        # The glob pattern spans that shape without locking to a specific version.
+        # A message_type carries the domain and the version, as in
+        # "Test.PlaceOrder.v1". The glob matches that shape for any version.
         install_sampling_filter(default_rate=0.0, critical_streams=["*.PlaceOrder.*"])
         test_domain.register(Widget)
         test_domain.register(PlaceOrder, part_of=Widget)
@@ -498,14 +450,12 @@ class TestSamplingKeepsCriticalStream:
         kept = kept_types[place_order_types[0]]
         assert kept.sampling_rule == "critical_stream"  # type: ignore[attr-defined]
         assert kept.sampling_rate == 1.0  # type: ignore[attr-defined]
-        # UpdateProfile is not in critical_streams; at default_rate=0 it drops.
+        # UpdateProfile matches no critical stream, so it drops at default_rate 0.
         update_types = [t for t in kept_types if "UpdateProfile" in t]
         assert update_types == []
 
 
 class TestRandomSamplingRateExtremes:
-    """default_rate=1.0 keeps everything; default_rate=0.0 drops happy path."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Widget)
@@ -547,8 +497,6 @@ class TestRandomSamplingRateExtremes:
 
 
 class TestRandomSamplingMetadata:
-    """Kept random-sampled events carry the configured rate."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain, install_sampling_filter):
         install_sampling_filter(default_rate=0.05)
@@ -558,8 +506,6 @@ class TestRandomSamplingMetadata:
         test_domain.init(traverse=False)
 
     def test_random_kept_metadata(self, test_domain, caplog):
-        """Force random.random() to always return 0.0 → always kept at the
-        configured ``default_rate``."""
         with patch("protean.utils.logging.random.random", return_value=0.0):
             with caplog.at_level(logging.DEBUG, logger="protean.access"):
                 test_domain.process(PlaceOrder(widget_id=str(uuid4()), name="widget"))
@@ -575,8 +521,6 @@ class TestRandomSamplingMetadata:
 
 
 class TestNonAccessLoggersUnaffected:
-    """Non-access logger records bypass the sampler entirely."""
-
     def test_non_access_logger_not_dropped(
         self, test_domain, caplog, install_sampling_filter
     ):
@@ -592,13 +536,7 @@ class TestNonAccessLoggersUnaffected:
         assert not hasattr(engine_records[0], "sampling_decision")
 
 
-# ---------------------------------------------------------------------------
-# Wiring test: Domain.configure_logging() installs the filter via config
-# ---------------------------------------------------------------------------
-
-
 def _clear_root_logger() -> None:
-    """Reset root logger state so configure_logging runs from a clean slate."""
     root = logging.getLogger()
     root.handlers.clear()
     root.filters.clear()
@@ -606,7 +544,6 @@ def _clear_root_logger() -> None:
 
 
 def _clear_access_logger() -> None:
-    """Remove any lingering TailSamplingFilter from protean.access."""
     access = logging.getLogger("protean.access")
     for f in list(access.filters):
         if isinstance(f, TailSamplingFilter):
@@ -615,8 +552,6 @@ def _clear_access_logger() -> None:
 
 @pytest.mark.no_test_domain
 class TestDomainConfigureLoggingWiresSampling:
-    """[logging.sampling] in domain.toml installs the filter on the access logger."""
-
     def setup_method(self) -> None:
         structlog.reset_defaults()
         _clear_root_logger()

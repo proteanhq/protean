@@ -1,11 +1,3 @@
-"""Tests for structured logging in UnitOfWork.
-
-Verifies that:
-- ValueError during commit produces ERROR with exc_info and event name "uow.commit_failed"
-- General exception during commit produces ERROR with exc_info and "uow.commit_failed"
-- Rollback failure produces ERROR with exc_info and event name "uow.rollback_failed"
-"""
-
 import logging
 from unittest.mock import MagicMock
 
@@ -23,15 +15,12 @@ class Account(BaseAggregate):
 
 
 class TestUoWCommitFailedLogs:
-    """Commit failures produce structured log records with exc_info."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
         test_domain.init(traverse=False)
 
     def test_commit_value_error_logs_with_exc_info(self, test_domain, caplog):
-        """A ValueError during commit logs 'uow.commit_failed' at ERROR with exc_info."""
         with caplog.at_level(logging.DEBUG, logger="protean.core.unit_of_work"):
             uow = UnitOfWork()
             uow.start()
@@ -55,7 +44,6 @@ class TestUoWCommitFailedLogs:
         assert record.exc_info is not None, "exc_info must be populated for stack trace"
 
     def test_commit_general_exception_logs_with_exc_info(self, test_domain, caplog):
-        """A general exception during commit logs 'uow.commit_failed' at ERROR."""
         with caplog.at_level(logging.DEBUG, logger="protean.core.unit_of_work"):
             uow = UnitOfWork()
             uow.start()
@@ -80,20 +68,16 @@ class TestUoWCommitFailedLogs:
 
 
 class TestUoWRollbackFailedLogs:
-    """Rollback failures produce structured log records with exc_info."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
         test_domain.init(traverse=False)
 
     def test_rollback_failure_logs_with_exc_info(self, test_domain, caplog):
-        """A rollback failure logs 'uow.rollback_failed' at ERROR with exc_info."""
         with caplog.at_level(logging.DEBUG, logger="protean.core.unit_of_work"):
             uow = UnitOfWork()
             uow.start()
 
-            # Mock a session that fails on rollback
             mock_session = MagicMock()
             mock_session.rollback.side_effect = RuntimeError("rollback connection lost")
             uow._sessions["default"] = mock_session

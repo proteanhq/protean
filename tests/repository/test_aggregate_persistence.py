@@ -37,20 +37,16 @@ class TestAggregatePersistenceWithRepository:
         assert persisted_person is not None
 
     def test_object_update_with_no_uow(self, test_domain):
-        # Add a Person to the repository
         repo = test_domain.repository_for(Person)
         person = Person(first_name="John", last_name="Doe")
         repo.add(person)
 
-        # Fetch person record back
         persisted_person = repo.get(person.id)
         assert persisted_person.last_name == "Doe"
 
-        # Edit and update the person record
         persisted_person.last_name = "Dane"
         repo.add(persisted_person)
 
-        # Re-fetch and check that the details have changed
         updated_person = repo.get(person.id)
         assert updated_person.last_name == "Dane"
 

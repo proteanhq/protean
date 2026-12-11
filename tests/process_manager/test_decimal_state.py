@@ -1,8 +1,7 @@
-"""Tests for process manager state persistence with Decimal fields.
+"""A process manager stores a Decimal field as a string and restores a Decimal on load.
 
-The transition event stores the PM's state as JSON. A Decimal is not
-JSON-serializable, so it is stored as a string and converted back to a Decimal
-when the PM is reconstituted.
+The transition event stores the PM's state as JSON, and a Decimal is not
+JSON-serializable.
 """
 
 from decimal import Decimal as D

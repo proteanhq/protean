@@ -1,5 +1,3 @@
-"""An aggregate saved with its field defaults loads back with the same values."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate

@@ -31,18 +31,13 @@ def test_registering_a_projector_via_annotation(test_domain):
 
 
 def test_projection_has_to_be_registered_with_the_domain(test_domain):
-    """
-    Test that a projector has to be associated with a projection that is
-    registered with and known to the domain.
-    """
-
     class DummyProjection(BaseProjection):
         pass
 
     class DummyProjector(BaseProjector):
         pass
 
-    # We don't register the projection with the domain, so it should fail
+    # The test never registers DummyProjection with the domain.
     test_domain.register(
         DummyProjector, projector_for=DummyProjection, aggregates=[User]
     )

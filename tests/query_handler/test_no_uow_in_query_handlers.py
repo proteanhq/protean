@@ -1,7 +1,7 @@
-"""Tests verifying that query handlers do NOT wrap execution in UnitOfWork.
+"""Query handlers run without a Unit of Work.
 
-This is the inverse of tests/command_handler/test_uow_around_command_handlers.py
-which verifies that command handlers DO wrap in UoW.
+``tests/command_handler/test_uow_around_command_handlers.py`` holds the inverse
+tests for command handlers.
 """
 
 from unittest import mock
@@ -47,27 +47,23 @@ def register_elements(test_domain):
 @mock.patch("protean.core.unit_of_work.UnitOfWork.__enter__")
 @mock.patch("protean.core.unit_of_work.UnitOfWork.__exit__")
 def test_uow_is_not_invoked_in_query_handler(mock_exit, mock_enter):
-    """Verify that UnitOfWork is NOT created when a query handler executes."""
     query = GetOrdersByCustomer(customer_id="cust-123")
     result = OrderSummaryQueryHandler._handle(query)
 
-    # UoW should NOT have been entered or exited
     mock_enter.assert_not_called()
     mock_exit.assert_not_called()
 
-    # Handler should still return results
     assert result == [{"customer_id": "cust-123"}]
 
 
 @mock.patch("tests.query_handler.test_no_uow_in_query_handlers.dummy")
 def test_handler_method_is_called_directly(mock_dummy):
-    """Verify the handler method is called without UoW wrapping."""
     query = GetOrdersByCustomer(customer_id="cust-456")
 
     handler_obj = OrderSummaryQueryHandler()
     handler_obj.get_by_customer(query)
 
     mock_dummy.assert_called_once()
-    # Verify it was called with the handler instance and query
+    # Position 0 holds the handler instance and position 1 the query.
     call_args = mock_dummy.call_args
     assert call_args[0][1] == query

@@ -1,10 +1,11 @@
-"""Regression test: calling domain.init() twice on a domain with a process manager.
+"""A second ``domain.init()`` on a domain with a process manager raises no error.
 
-The first init() generates a transition event (e.g. _OrderFulfillmentPMTransition)
-whose part_of points to the PM class.  On the second init(),
-_assign_aggregate_clusters tried to walk up part_of until it found a
-BaseAggregate — but BaseProcessManager is not a BaseAggregate, so the loop
-crashed with ``AttributeError: 'Options' object has no attribute 'part_of'``.
+The first ``init()`` generates a transition event, such as
+``_OrderFulfillmentPMTransition``, whose ``part_of`` is the PM class. On the
+second ``init()``, ``_assign_aggregate_clusters`` followed the ``part_of`` links
+until it reached a ``BaseAggregate``. A ``BaseProcessManager`` is not a
+``BaseAggregate``, so the loop raised
+``AttributeError: 'Options' object has no attribute 'part_of'``.
 """
 
 import pytest
@@ -37,7 +38,5 @@ def register_elements(test_domain):
 
 
 def test_double_init_with_process_manager(test_domain):
-    """Calling init() twice must not crash on PM transition events."""
     test_domain.init(traverse=False)
-    # Second init should not raise AttributeError
     test_domain.init(traverse=False)

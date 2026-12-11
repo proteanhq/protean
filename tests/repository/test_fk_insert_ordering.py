@@ -42,7 +42,6 @@ from protean.utils.globals import current_domain
 from tests.shared import provider_adapter
 
 
-# --- HasMany: Vault (root) -> Coin (child) --------------------------------
 class Vault(BaseAggregate):
     name: String(required=True)
     coins = HasMany("tests.repository.test_fk_insert_ordering.Coin")
@@ -53,7 +52,6 @@ class Coin(BaseEntity):
     vault = Reference("tests.repository.test_fk_insert_ordering.Vault")
 
 
-# --- HasOne: Locker (root) -> Badge (child) -------------------------------
 class Locker(BaseAggregate):
     name: String(required=True)
     badge = HasOne("tests.repository.test_fk_insert_ordering.Badge")
@@ -64,7 +62,6 @@ class Badge(BaseEntity):
     locker = Reference("tests.repository.test_fk_insert_ordering.Locker")
 
 
-# --- Grandchild: Zone (root) -> Area (child) -> Spot (grandchild) ----------
 class Zone(BaseAggregate):
     name: String(required=True)
     areas = HasMany("tests.repository.test_fk_insert_ordering.Area")
@@ -101,9 +98,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# INSERT-order helpers
-# ---------------------------------------------------------------------------
 _INSERT_INTO = re.compile(r"INSERT\s+INTO\s+([^\s(]+)", re.IGNORECASE)
 
 
@@ -147,9 +141,6 @@ def _assert_top_down(captured, *expected):
     )
 
 
-# ---------------------------------------------------------------------------
-# Provider-agnostic core tests: spy on the no-op flush hook
-# ---------------------------------------------------------------------------
 @pytest.fixture
 def flush_spy(monkeypatch):
     """Count ``flush`` calls on every DAO routed through a repository.
@@ -205,9 +196,6 @@ class TestFlushCascadeOrdering:
         assert flush_spy["count"] == 0
 
 
-# ---------------------------------------------------------------------------
-# End-to-end tests: assert the real SQL INSERT order is top-down
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.basic_storage
 @pytest.mark.usefixtures("db")

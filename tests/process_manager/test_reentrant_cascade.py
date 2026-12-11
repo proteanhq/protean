@@ -1,15 +1,15 @@
-"""Re-entrant cascade under synchronous processing (ADR-0016).
+"""A process manager advances through a re-entrant cascade under synchronous processing (ADR-0016).
 
-A multi-step process manager whose handler dispatches the next command with
-``current_domain.process(..., asynchronous=False)`` must advance past step 1
-under ``event_processing = "sync"``. Before breadth-first dispatch, the next
-event was processed re-entrantly — before the current step's transition was
-persisted — so ``_load_or_create`` read an empty PM stream and silently skipped
-the step.
+Under ``event_processing = "sync"``, a handler can dispatch the next command
+with ``current_domain.process(..., asynchronous=False)``. The process manager
+then advances past step 1. Dispatch runs breadth-first. With re-entrant
+dispatch, the domain processed the next event before it persisted the current
+step's transition. ``_load_or_create`` then read an empty process manager
+stream and skipped the step without an error.
 
-Unlike ``test_sync_dispatch_integration.py`` (which drives each step from a
-separate top-level aggregate save), these tests drive the cascade from *within*
-a single handler, which is where the re-entrancy bug lives.
+``test_sync_dispatch_integration.py`` starts each step from a separate
+top-level aggregate save. These tests start the cascade from inside one
+handler, where the re-entrant dispatch happens.
 """
 
 from uuid import uuid4
@@ -27,8 +27,6 @@ from protean.exceptions import ValidationError
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
-
-# --- Aggregates / commands / events ---
 
 
 class Order(BaseAggregate):
@@ -81,8 +79,8 @@ class FulfillmentSaga(BaseProcessManager):
     def on_placed(self, event: OrderPlaced) -> None:
         self.order_id = event.order_id
         self.status = "reserving"
-        # Dispatch the next command from *inside* the handler — this raises
-        # StockReserved synchronously and is the re-entrant shape under test.
+        # The command raises StockReserved synchronously from inside this
+        # handler. This is the re-entrant shape under test.
         current_domain.process(
             ReserveStock(order_id=event.order_id), asynchronous=False
         )
@@ -93,7 +91,7 @@ class FulfillmentSaga(BaseProcessManager):
 
 
 class ExplodingSaga(BaseProcessManager):
-    """A saga whose second step raises, to prove errors still surface."""
+    """An order saga whose second step raises an error. A test checks that the error reaches the caller."""
 
     order_id = Identifier()
 
@@ -115,9 +113,11 @@ class OrderView(BaseProjection):
 
 
 class OrderViewProjector(BaseProjector):
-    """Create-on-OrderPlaced, update-on-StockReserved. The update's get() fails
-    with ObjectNotFoundError if the nested event's projector runs before the
-    originating event's projector."""
+    """Create the order view on OrderPlaced and update it on StockReserved.
+
+    The update's ``get()`` raises ObjectNotFoundError if the nested event's
+    projector runs before the originating event's projector.
+    """
 
     @on(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
@@ -146,11 +146,10 @@ def register_elements(test_domain):
 
 
 def _register_saga(test_domain, saga_cls):
-    """Register a saga on the order/reservation streams and re-initialize.
+    """Register one saga on the order and reservation streams and run ``init()`` again.
 
-    Each test opts into exactly the saga it needs (rather than a shared autouse
-    registration) so the drained cascade has a single, unambiguous trace — the
-    error test in particular must not also run the happy-path saga.
+    Each test registers only the saga it needs, so only that saga's handlers
+    run. The error test must not also run the happy-path saga.
     """
     test_domain.register(
         saga_cls, stream_categories=["test::order", "test::reservation"]
@@ -165,8 +164,6 @@ def _pm_transitions(test_domain, pm_cls, order_id):
 
 class TestReentrantCascade:
     def test_multi_step_saga_advances_past_step_one(self, test_domain):
-        """The saga's second step (on_reserved) runs, so the PM reaches
-        'reserved' — not stuck at 'reserving' after only the start handler."""
         _register_saga(test_domain, FulfillmentSaga)
         order_id = str(uuid4())
 
@@ -183,8 +180,6 @@ class TestReentrantCascade:
         assert final.state["status"] == "reserved"
 
     def test_cascade_error_propagates_to_caller(self, test_domain):
-        """A failure in a drained (deferred) handler still surfaces to the
-        top-level process() caller — 'sync raises' is preserved."""
         _register_saga(test_domain, ExplodingSaga)
 
         order_id = str(uuid4())
@@ -196,9 +191,6 @@ class TestReentrantCascade:
         assert "boom" in str(exc_info.value)
 
     def test_projector_create_before_update_ordering(self, test_domain):
-        """The originating event's projector (create) runs before the nested
-        event's projector (update), so the update's get() resolves instead of
-        raising ObjectNotFoundError."""
         test_domain.register(OrderView)
         test_domain.register(
             OrderViewProjector, projector_for=OrderView, aggregates=[Order, Reservation]

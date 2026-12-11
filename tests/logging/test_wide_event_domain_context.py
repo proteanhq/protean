@@ -1,14 +1,3 @@
-"""Tests for wide event domain context enrichment.
-
-Verifies that:
-- Aggregate type and ID are populated
-- Events raised are tracked
-- Repository operations are counted
-- UoW outcome is committed on success
-- UoW outcome is rolled_back on failure
-- Query handlers report no_uow
-"""
-
 import logging
 from uuid import uuid4
 
@@ -25,8 +14,6 @@ from protean.core.query_handler import BaseQueryHandler
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle, read
-
-# --- Domain elements ---
 
 
 class Product(BaseAggregate):
@@ -58,7 +45,7 @@ class PublishProduct(BaseCommand):
 
 
 class PublishAndArchive(BaseCommand):
-    """Command that raises two events."""
+    """Publish a product and then archive it, which raises two events."""
 
     product_id = Identifier(identifier=True)
     name = String()
@@ -94,15 +81,13 @@ class FailingPublishHandler(BaseCommandHandler):
 
 
 class LoadAndSaveHandler(BaseCommandHandler):
-    """Handler that performs both get() and add() operations."""
+    """Add a product through the repository, then get it twice."""
 
     @handle(PublishProduct)
     def handle_publish(self, command: PublishProduct) -> None:
         repo = current_domain.repository_for(Product)
-        # First save
         product = Product(product_id=command.product_id, name=command.name)
         repo.add(product)
-        # Then load twice
         repo.get(command.product_id)
         repo.get(command.product_id)
 

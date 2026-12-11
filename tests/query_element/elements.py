@@ -1,5 +1,3 @@
-"""Shared test elements for Query domain element tests."""
-
 from typing import Any
 
 from protean.core.projection import BaseProjection
@@ -38,7 +36,10 @@ class GetOrderById(BaseQuery):
 
 
 class GetOrdersPage(BaseQuery):
-    """Fills ``page_size`` from ``page`` while the query is being built."""
+    """A page of a customer's orders.
+
+    The query sets a missing page size from the page number during construction.
+    """
 
     customer_id = Identifier(required=True)
     page = Integer(default=1)

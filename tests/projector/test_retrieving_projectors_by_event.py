@@ -48,7 +48,6 @@ def test_retrieving_handler_by_event(test_domain):
 
 
 def test_dispatching_an_unhandled_event_to_a_projector_returns_none(test_domain):
-    """A projector with no method for an event runs nothing and returns ``None``."""
     logged_in = LoggedIn()
     assert NewUserProjector not in test_domain.handlers_for(logged_in)
 

@@ -1,11 +1,3 @@
-"""Tests for projection persistence through the memory repository.
-
-Validates:
-- Basic CRUD operations (add, retrieve, update, delete, filter)
-- State tracking through the persistence lifecycle
-- Optional/None field persistence
-"""
-
 import pytest
 from pydantic import Field
 
@@ -13,9 +5,6 @@ from protean.core.projection import BaseProjection
 from protean.exceptions import ObjectNotFoundError
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class PersonProjection(BaseProjection):
     person_id: str = Field(json_schema_extra={"identifier": True})
     first_name: str
@@ -29,9 +18,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Basic CRUD
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestProjectionCRUD:
@@ -98,9 +84,6 @@ class TestProjectionCRUD:
         assert refreshed.last_name is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: State Tracking
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestProjectionStateTracking:

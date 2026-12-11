@@ -1,8 +1,6 @@
-"""Tests for ``max_length`` bounds on Outbox string fields.
+"""With a ``max_length`` bound, a SQL provider emits ``VARCHAR(N)`` in place of ``TEXT`` or ``VARCHAR(MAX)``.
 
-These bounds make SQL providers emit ``VARCHAR(N)`` instead of unbounded
-``TEXT`` / ``VARCHAR(MAX)``, which unblocks index creation on the outbox
-table. See the v0.16 migration guide.
+The database can then index the outbox table. The v0.16 migration guide covers these bounds.
 """
 
 from datetime import UTC, datetime
@@ -14,7 +12,6 @@ from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import Outbox
 from protean.utils.reflection import fields
 
-# Field -> expected max_length, per the design.
 EXPECTED_BOUNDS = {
     "message_id": 255,
     "stream_name": 255,
@@ -57,8 +54,6 @@ def sample_metadata():
 
 
 class TestOutboxFieldBoundsDeclared:
-    """Each string field declares the expected max_length; blobs stay unbounded."""
-
     def test_all_bounded_fields_declare_expected_max_length(self):
         resolved = fields(Outbox)
         assert len(EXPECTED_BOUNDS) > 0
@@ -75,8 +70,6 @@ class TestOutboxFieldBoundsDeclared:
 
 
 class TestOutboxFieldBoundsValidation:
-    """Boundary behavior: max-length values are accepted, max+1 is rejected."""
-
     def test_value_at_bound_is_accepted(self, sample_metadata):
         outbox = Outbox(
             message_id="m" * 255,

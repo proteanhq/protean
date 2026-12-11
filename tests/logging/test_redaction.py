@@ -1,18 +1,3 @@
-"""Tests for sensitive-field redaction in log output.
-
-Verifies:
-- ``ProteanRedactionFilter`` masks top-level and nested values on stdlib
-  ``LogRecord`` objects.
-- ``make_redaction_processor`` / ``protean_redaction_processor`` mask the
-  same fields in structlog event dicts.
-- The default redact list (password, token, secret, api_key, authorization,
-  cookie, session, csrf) is applied when no custom list is provided.
-- Matching is case-insensitive.
-- Recursion is bounded so pathological payloads do not stall logging.
-- ``log_method_call`` inherits redaction via the structlog chain when
-  ``configure_logging(redact=[...])`` is called.
-"""
-
 import logging
 import time
 from io import StringIO
@@ -32,7 +17,6 @@ from protean.utils.logging import configure_logging, get_logger, log_method_call
 
 @pytest.fixture(autouse=True)
 def _reset_logging():
-    """Reset structlog and root logger state around each test."""
     structlog.reset_defaults()
     root = logging.getLogger()
     saved_filters = list(root.filters)
@@ -48,8 +32,6 @@ def _reset_logging():
 
 
 class TestRedactionProcessor:
-    """Structlog processor masks matching keys in the event dict."""
-
     def test_top_level_password_redacted(self):
         proc = protean_redaction_processor
         event = {"event": "login", "password": "s3cret", "username": "alice"}
@@ -92,12 +74,7 @@ class TestRedactionProcessor:
         assert out["x_custom_field"] == "[REDACTED]"
 
     def test_custom_redact_list_unions_with_defaults(self):
-        """An explicit list extends (does not replace) the defaults.
-
-        Operators cannot accidentally turn off masking of core fields like
-        ``password`` by supplying their own list — the configured list is
-        unioned with :data:`DEFAULT_REDACT_KEYS`.
-        """
+        # A custom list cannot turn off masking of a core field such as ``password``.
         proc = make_redaction_processor(["only_this"])
         event = {"event": "evt", "password": "still_masked", "only_this": "gone"}
         out = proc(None, "info", event)
@@ -112,7 +89,6 @@ class TestRedactionProcessor:
         assert out["TOKEN"] == "[REDACTED]"
 
     def test_recursion_depth_bounded(self):
-        """Pathological nested payloads should not stall the processor."""
         deep: dict = {"token": "leaked"}
         for _ in range(100):
             deep = {"next": deep}
@@ -123,8 +99,8 @@ class TestRedactionProcessor:
         elapsed = time.perf_counter() - start
 
         assert elapsed < 1.0
-        # The processor returned something sensible — we don't care about the
-        # contents beyond "no exception, no hang".
+        # The test checks for no exception and no hang. The contents of ``out``
+        # do not matter.
         assert "payload" in out
 
     def test_non_string_keys_ignored(self):
@@ -134,15 +110,13 @@ class TestRedactionProcessor:
         assert out[42] == "not_a_string_key"
 
     def test_default_keys_include_cookie_session_csrf(self):
-        """Default redact list covers the three session-hijack vectors."""
+        # An attacker can hijack a session with a cookie, session or CSRF value.
         assert "cookie" in DEFAULT_REDACT_KEYS
         assert "session" in DEFAULT_REDACT_KEYS
         assert "csrf" in DEFAULT_REDACT_KEYS
 
 
 class TestRedactionFilter:
-    """Stdlib filter masks matching attributes on the LogRecord."""
-
     def _build_record(self, **extra):
         record = logging.LogRecord(
             name="test",
@@ -183,7 +157,6 @@ class TestRedactionFilter:
         filt = ProteanRedactionFilter()
         record = self._build_record(password="leaked")
         filt.filter(record)
-        # LogRecord's own attributes must be preserved verbatim.
         assert record.name == "test"
         assert record.levelname == "INFO"
 
@@ -194,8 +167,6 @@ class TestRedactionFilter:
 
 
 class TestConfigureLoggingWiresRedaction:
-    """``configure_logging(redact=[...])`` wires both filter and processor."""
-
     def test_root_logger_has_redaction_filter(self):
         with patch.dict("os.environ", {}, clear=True):
             configure_logging(level="DEBUG", format="json", redact=["password"])
@@ -204,7 +175,6 @@ class TestConfigureLoggingWiresRedaction:
         assert any(isinstance(f, ProteanRedactionFilter) for f in root.filters)
 
     def test_redaction_filter_not_installed_when_redact_is_none(self):
-        """Opt-in only — no filter installed when ``redact`` is not provided."""
         with patch.dict("os.environ", {}, clear=True):
             configure_logging(level="DEBUG", format="json")
 
@@ -212,7 +182,6 @@ class TestConfigureLoggingWiresRedaction:
         assert not any(isinstance(f, ProteanRedactionFilter) for f in root.filters)
 
     def test_dict_config_path_installs_redaction_filter(self):
-        """The dictConfig code path also installs the filter when ``redact`` is set."""
         minimal_dict_config = {
             "version": 1,
             "disable_existing_loggers": False,
@@ -231,15 +200,13 @@ class TestConfigureLoggingWiresRedaction:
         assert any(isinstance(f, ProteanRedactionFilter) for f in root.filters)
 
     def test_structlog_event_dict_is_redacted(self):
-        """Structlog pipeline masks sensitive kwargs end-to-end."""
         buf = StringIO()
 
         with patch.dict("os.environ", {}, clear=True):
             configure_logging(level="DEBUG", format="json", redact=["password"])
 
-        # Redirect the ProcessorFormatter's output to a buffer we can inspect
-        # by replacing the stream on the existing handler — that keeps the
-        # formatter wiring configure_logging() installed.
+        # Replacing the stream on the existing handler keeps the formatter that
+        # configure_logging() installed.
         root = logging.getLogger()
         assert len(root.handlers) == 1, "configure_logging installed a single handler"
         root.handlers[0].stream = buf
@@ -254,7 +221,6 @@ class TestConfigureLoggingWiresRedaction:
         assert "alice" in output
 
     def test_log_method_call_redacts_kwargs(self):
-        """@log_method_call inherits redaction transparently via structlog."""
         buf = StringIO()
 
         with patch.dict("os.environ", {}, clear=True):
@@ -276,56 +242,31 @@ class TestConfigureLoggingWiresRedaction:
         assert "[REDACTED]" in output
 
 
-# ---------------------------------------------------------------------------
-# Contract tests — lock invariants that have been broken in past PRs.
-# These guard against regressions of two specific failure modes:
-#   (1) The redaction stage being inserted ahead of caller-supplied stages,
-#       letting later processors smuggle sensitive fields past the masker.
-#   (2) The configured ``redact`` list silently dropping the framework
-#       defaults (so an operator adding one custom key turns OFF masking
-#       of ``password``/``token``/etc.).
-# ---------------------------------------------------------------------------
-
-
 class TestRedactionContractInvariants:
-    """Locked invariants for the redaction subsystem — do not relax."""
+    # If a change relaxes one of these invariants, sensitive values reach the logs.
 
     def test_default_redact_keys_always_present(self):
-        """``_build_key_set`` must be a superset of :data:`DEFAULT_REDACT_KEYS`.
-
-        Operators cannot disable framework-default protection by supplying
-        their own ``[logging].redact`` list. Any change that turns this
-        from a union into a replacement is a security regression.
-        """
+        # An operator's own ``[logging].redact`` list never removes a default key.
+        # If ``_build_key_set`` replaced the defaults with that list, one custom
+        # key would turn off masking of ``password`` and ``token``.
         from protean.integrations.logging import _build_key_set
 
         defaults = {k.lower() for k in DEFAULT_REDACT_KEYS}
 
-        # No input → defaults only.
         assert defaults <= _build_key_set(None)
-        # Empty input → still defaults only.
         assert defaults <= _build_key_set([])
-        # Custom input → defaults are still present.
         assert defaults <= _build_key_set(["x_custom"])
-        # The custom key is also there.
         assert "x_custom" in _build_key_set(["x_custom"])
-        # Multiple custom keys, mixed-case input still matched.
         assert defaults <= _build_key_set(["UPPER_KEY", "x"])
         assert "upper_key" in _build_key_set(["UPPER_KEY", "x"])
 
     def test_redaction_runs_after_caller_processors(self):
-        """Sensitive fields injected by a later processor are still masked.
+        # The redaction processor runs after the caller-supplied processors, so
+        # it masks the fields they add. If it ran first, a custom processor could
+        # pass ``password=...`` to the renderer unmasked.
 
-        This is the canonical pipeline-ordering contract: the redaction
-        processor MUST be appended (not prepended) so anything a
-        caller-supplied processor adds to the event dict gets scrubbed
-        before the renderer sees it. A regression here would let a custom
-        processor smuggle ``password=...`` past the masker.
-        """
-
-        # A "caller-supplied" processor that injects a sensitive field
-        # AFTER the user's call site — modelling correlation/OTel/business
-        # processors that enrich events in the chain.
+        # The processor stands in for the correlation, OTel and business
+        # processors that add fields to an event in the chain.
         def smuggler_processor(logger, method, event_dict):
             event_dict["password"] = "leaked_via_late_processor"
             return event_dict
@@ -347,7 +288,8 @@ class TestRedactionContractInvariants:
         root.setLevel(logging.DEBUG)
 
         sl = get_logger("protean.test.redaction.contract")
-        sl.info("event_without_password")  # caller didn't pass `password`
+        # The call site passes no ``password``.
+        sl.info("event_without_password")
 
         output = buf.getvalue()
         assert "leaked_via_late_processor" not in output, (

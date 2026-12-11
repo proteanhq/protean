@@ -48,7 +48,6 @@ TARGET_KIND_TEXT = {
 
 
 def register_target(domain, kind):
-    """Register a target of ``kind`` with ``domain`` and return its class."""
     if kind == AGGREGATE:
         target = elements.order_aggregate()
         domain.register(target)

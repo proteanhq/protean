@@ -1,8 +1,4 @@
-"""Unit tests for ``QuerySet.only()`` projection and the ``Record`` value type.
-
-These run against the in-memory adapter (no marker). Cross-adapter behaviour
-is covered in ``tests/adapters/database/generic/test_queryset.py``.
-"""
+# The cross-adapter tests are in ``tests/adapters/database/generic/test_queryset.py``.
 
 import pytest
 
@@ -26,9 +22,11 @@ class Money(BaseValueObject):
 class Document(BaseAggregate):
     title: String(max_length=50, required=True)
     status: String(max_length=20, default="draft")
-    body: String(max_length=5000)  # the "expensive" column we want to skip
+    # The tests exclude this large column with ``only()``.
+    body: String(max_length=5000)
     revision: Integer(default=1)
-    price = ValueObject(Money)  # flattens to price_currency / price_amount
+    # Stored as the ``price_currency`` and ``price_amount`` attributes.
+    price = ValueObject(Money)
     tasks: HasMany(Task)
 
 
@@ -41,13 +39,11 @@ def register_elements(test_domain):
 
 @pytest.fixture
 def repo(test_domain):
-    """An empty Document repository."""
     return test_domain.repository_for(Document)
 
 
 @pytest.fixture
 def seeded_repo(repo):
-    """A Document repository pre-loaded with two aggregates."""
     repo.add(Document(title="Alpha", status="published", body="x" * 100, revision=3))
     repo.add(Document(title="Beta", status="draft", body="y" * 100, revision=1))
     return repo
@@ -74,7 +70,6 @@ class TestOnlyProjection:
     def test_identifier_always_included(self, seeded_repo):
         record = seeded_repo.query.only("status").all().first
 
-        # `id` was not requested but must still be present and addressable.
         assert "id" in record
         assert record.id is not None
 
@@ -93,7 +88,6 @@ class TestOnlyProjection:
     def test_only_twice_replaces_selection(self, seeded_repo):
         record = seeded_repo.query.only("status").only("revision").all().first
 
-        # Last call wins: `status` is gone, `revision` is present.
         assert record.revision is not None
         with pytest.raises(AttributeError):
             _ = record.status
@@ -101,7 +95,6 @@ class TestOnlyProjection:
     def test_only_with_no_args_clears_selection(self, seeded_repo):
         entities = seeded_repo.query.only("status").only().all().items
 
-        # Cleared selection restores full entity materialization.
         assert all(isinstance(e, Document) for e in entities)
         assert entities[0].body is not None
 
@@ -116,8 +109,8 @@ class TestOnlyProjection:
     def test_only_selects_value_object_shadow_attribute(self, repo):
         repo.add(Document(title="Priced", price=Money(currency="USD", amount=9.99)))
 
-        # `price_amount` is a flattened VO attribute: present in attributes()
-        # but not fields(), so it resolves through the attribute-name branch.
+        # ``price_amount`` is a flattened attribute. ``attributes()`` lists it and
+        # ``fields()`` does not. ``only()`` resolves it by attribute name.
         record = repo.query.filter(title="Priced").only("price_amount").all().first
 
         assert record.price_amount == 9.99
@@ -131,7 +124,8 @@ class TestOnlyProjection:
     def test_iteration_and_slicing_over_selection(self, seeded_repo):
         qs = seeded_repo.query.order_by("title").only("title")
 
-        # Iteration and slicing go through the deepcopy cache path.
+        # Iteration and slicing return deep copies of the cached results. Each
+        # record must survive ``copy.deepcopy``.
         titles = [record.title for record in qs]
         assert titles == ["Alpha", "Beta"]
         assert qs[0].title == "Alpha"
@@ -139,7 +133,6 @@ class TestOnlyProjection:
     def test_records_are_not_entities(self, seeded_repo):
         record = seeded_repo.query.only("status").all().first
 
-        # A record carries no domain-entity machinery.
         assert not isinstance(record, BaseAggregate)
         assert not hasattr(record, "state_")
 
@@ -168,8 +161,7 @@ class TestOnlyProjection:
         assert sorted(plain) == [1, 3]
 
     def test_count_with_only(self, seeded_repo):
-        # count() ignores field selection (it never materializes records), so
-        # `.only(...).count()` is a valid, cheap pattern.
+        # ``count()`` builds no records, so it ignores the field selection.
         assert seeded_repo.query.only("status").count() == 2
         assert seeded_repo.query.filter(status="draft").only("status").count() == 1
 
@@ -192,7 +184,6 @@ class TestRecordValueType:
         record = Record("Document", data)
 
         record.to_dict()["status"] = "mutated"
-        # Mutating the returned dict does not affect the Record.
         assert record.status == "draft"
 
     def test_equality(self):
@@ -224,6 +215,6 @@ class TestRecordValueType:
     def test_is_unhashable(self):
         record = Record("Document", {"id": "1", "status": "draft"})
 
-        # Records are value carriers, not identities, so they are unhashable.
+        # A record carries values and has no identity, so it is unhashable.
         with pytest.raises(TypeError):
             hash(record)

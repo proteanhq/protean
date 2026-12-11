@@ -1,5 +1,3 @@
-"""The Outbox aggregate declares the recommended indexes."""
-
 from datetime import UTC
 
 import pytest
@@ -23,12 +21,10 @@ class TestOutboxIndexDeclarations:
         assert len(OUTBOX_INDEXES) == 4
         by_name = {(ix.name or "_".join(ix.fields)): ix for ix in OUTBOX_INDEXES}
         assert "ix_outbox_active" in by_name
-        # (message_id, target_broker) composite unique, correlation_id plain.
-        # Uniqueness is composite because a single event is dual-written once per
-        # target broker (internal + every external broker), so message_id is not
-        # unique on its own across those per-broker rows. The framework always
-        # writes a non-NULL target_broker, so the composite still enforces one row
-        # per (message_id, broker). Dual-write regression guard.
+        # The framework writes one event once per target broker, the internal one
+        # and every external one, so message_id repeats across those rows. It
+        # always writes a non-NULL target_broker, so the index still rejects a
+        # second row for the same message and broker.
         assert any(
             ix.unique and ix.fields == ("message_id", "target_broker")
             for ix in OUTBOX_INDEXES
@@ -75,7 +71,8 @@ class TestOutboxIndexCreation:
 
         with domain.domain_context():
             repo = domain._get_outbox_repo("default")
-            repo._dao  # ensure table registered
+            # The _dao property registers the outbox table for create_all.
+            repo._dao
             provider = provider_adapter(domain, "default")
             provider._metadata.create_all(provider._engine)
 
@@ -98,10 +95,6 @@ class TestOutboxIndexCreation:
 @pytest.mark.sqlite
 @pytest.mark.no_test_domain
 class TestOutboxDualWriteUniqueness:
-    """The composite unique index must permit the framework's own dual-write:
-    one outbox row per target broker for a single event, all sharing one
-    ``message_id`` and distinguished only by ``target_broker``."""
-
     def _sample_metadata(self):
         from datetime import datetime
 
@@ -126,8 +119,8 @@ class TestOutboxDualWriteUniqueness:
     def test_same_message_id_persists_once_per_target_broker(self, tmp_path):
         from protean.utils.outbox import Outbox
 
-        # A file-backed SQLite DB so the table survives across sessions/connections
-        # (an in-memory ``:memory:`` DB is per-connection and would vanish).
+        # An in-memory SQLite database belongs to one connection. A file keeps
+        # the table across sessions and connections.
         db_path = tmp_path / "dual_write.db"
         domain = Domain(name="OutboxDualWrite")
         domain.config["databases"]["default"] = {
@@ -140,14 +133,14 @@ class TestOutboxDualWriteUniqueness:
 
         with domain.domain_context():
             repo = domain._get_outbox_repo("default")
-            repo._dao  # ensure the outbox table is registered before create_all
+            # The _dao property registers the outbox table for create_all.
+            repo._dao
             provider = provider_adapter(domain, "default")
             provider._metadata.create_all(provider._engine)
 
             metadata = self._sample_metadata()
             shared_message_id = metadata.headers.id
 
-            # Same event, dual-written to the internal broker and one external bus.
             for broker in ("default", "global"):
                 repo.add(
                     Outbox.create_message(
@@ -160,17 +153,12 @@ class TestOutboxDualWriteUniqueness:
                     )
                 )
 
-            # Both rows must persist — no UniqueViolation on the shared message_id.
             rows = repo._dao.query.filter(message_id=shared_message_id).all().items
             assert len(rows) == 2
             assert {r.target_broker for r in rows} == {"default", "global"}
 
     def test_same_message_id_same_broker_is_rejected(self, tmp_path):
-        """Idempotency holds within a broker: two rows sharing both
-        ``message_id`` and ``target_broker`` violate the composite unique index.
-        This is the guarantee a non-NULL ``target_broker`` restores for
-        single-broker mode, where rows would otherwise carry NULL and escape
-        uniqueness."""
+        """The composite unique index holds in single-broker mode because ``target_broker`` is never NULL."""
         from sqlalchemy.exc import IntegrityError
 
         from protean.core.unit_of_work import UnitOfWork
@@ -189,7 +177,8 @@ class TestOutboxDualWriteUniqueness:
 
         with domain.domain_context():
             repo = domain._get_outbox_repo("default")
-            repo._dao  # ensure the outbox table is registered before create_all
+            # The _dao property registers the outbox table for create_all.
+            repo._dao
             provider = provider_adapter(domain, "default")
             provider._metadata.create_all(provider._engine)
 
@@ -205,24 +194,19 @@ class TestOutboxDualWriteUniqueness:
                     target_broker="default",
                 )
 
-            # repo.add enrolls the row in a UnitOfWork that persists on commit,
-            # so wrap each add in its own UoW to control when the INSERT (and the
-            # unique-constraint check) happens.
+            # repo.add enrolls the row in a UnitOfWork that persists on commit.
+            # Each add gets its own UnitOfWork, so the INSERT and its unique
+            # check run at a known point.
             with UnitOfWork():
                 repo.add(_row())
 
-            # Same (message_id, target_broker) a second time must be rejected.
-            # The UnitOfWork wraps the DB UNIQUE violation as a TransactionError.
+            # The UnitOfWork wraps the UNIQUE violation in a TransactionError.
             with pytest.raises((TransactionError, IntegrityError, ValidationError)):
                 with UnitOfWork():
                     repo.add(_row())
 
 
 class TestTargetBrokerNotNull:
-    """target_broker is NOT NULL so it can never bypass the composite unique
-    index. It defaults to the internal broker name, and legacy
-    NULL rows are coerced to it on read."""
-
     def _metadata(self):
         from datetime import datetime
 
@@ -239,8 +223,7 @@ class TestTargetBrokerNotNull:
         )
 
     def test_legacy_null_target_broker_coerced_to_default(self):
-        """A row loaded with a NULL target_broker (written before the field was
-        populated) coerces to the default broker rather than failing validation."""
+        """Legacy rows come from before the framework populated ``target_broker``."""
         row = Outbox(
             message_id="m2",
             stream_name="s",

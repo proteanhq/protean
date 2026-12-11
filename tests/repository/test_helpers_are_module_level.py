@@ -1,7 +1,8 @@
-"""The helpers ``BaseRepository`` calls to save an aggregate and its child
-entities are module-level functions and never methods, because a user
-repository that defines a method of the same name would replace the helper
-with no error."""
+"""``BaseRepository`` saves an aggregate and its child entities through module-level helper functions.
+
+A user repository method with a helper's name would replace a helper method.
+Python raises no error for that.
+"""
 
 import inspect
 

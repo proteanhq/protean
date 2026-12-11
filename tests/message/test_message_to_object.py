@@ -99,11 +99,9 @@ def test_invalid_message_throws_exception():
     with pytest.raises(DeserializationError) as exc:
         message.to_domain_object()
 
-    # Check that it's the right exception with enhanced context
     error = exc.value
     assert "Message type is not supported for deserialization" in error.error
 
-    # Check that the original InvalidDataError is preserved in the exception chain
     assert isinstance(error.__cause__, InvalidDataError)
     assert error.__cause__.messages == {
         "kind": ["Message type is not supported for deserialization"]

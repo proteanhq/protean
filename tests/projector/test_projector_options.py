@@ -92,11 +92,9 @@ class TestAggregatesOption:
         assert DummyProjector.meta_.aggregates == [DummyAggregate1, DummyAggregate2]
 
 
+# Projectors take the transient-retry options of event and command handlers.
+# The shared wrapper in ``protean.utils.mixins`` reads them.
 class TestTransientRetryOptions:
-    """Projectors accept the same transient-retry options as event and command
-    handlers; the shared handler wrapper (``protean.utils.mixins``) consumes
-    them."""
-
     def test_retry_options_default_to_none(self, test_domain):
         test_domain.register(
             DummyProjector,

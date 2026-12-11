@@ -1,5 +1,3 @@
-"""Tests for rebuilding all projections."""
-
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -22,13 +20,11 @@ from .elements import (
 class TestRebuildAllWithNoProjections:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        # Register only aggregates, no projections
         test_domain.register(User)
         test_domain.register(Registered, part_of=User)
         test_domain.init(traverse=False)
 
     def test_rebuild_all_returns_empty_dict(self, test_domain):
-        """rebuild_all_projections returns empty dict when no projections exist."""
         results = test_domain.rebuild_all_projections()
         assert results == {}
 
@@ -55,7 +51,6 @@ class TestRebuildAllWithMultipleProjections:
         test_domain.init(traverse=False)
 
     def test_rebuild_all_rebuilds_every_projection(self, test_domain):
-        """rebuild_all_projections rebuilds all registered projections."""
         user = User.register(email="all@example.com", name="All")
         current_domain.repository_for(User).add(user)
 
@@ -69,7 +64,6 @@ class TestRebuildAllWithMultipleProjections:
         assert results["Balances"].success
         assert results["UserDirectory"].success
 
-        # Verify data was rebuilt correctly
         balance = current_domain.repository_for(Balances).get(user.id)
         assert balance is not None
         assert balance.balance == 50.0
@@ -79,7 +73,6 @@ class TestRebuildAllWithMultipleProjections:
         assert directory.email == "all@example.com"
 
     def test_rebuild_all_returns_results_dict(self, test_domain):
-        """rebuild_all_projections returns a dict keyed by projection name."""
         results = test_domain.rebuild_all_projections()
 
         assert isinstance(results, dict)
@@ -105,8 +98,6 @@ class TestRebuildAllSkipsInternalProjections:
         test_domain.init(traverse=False)
 
     def test_internal_projections_skipped(self, test_domain):
-        """rebuild_all_projections skips projections marked as internal."""
-        # Inject a fake internal record into the registry
         internal_record = MagicMock()
         internal_record.internal = True
         internal_record.cls.__name__ = "InternalProjection"
@@ -122,6 +113,5 @@ class TestRebuildAllSkipsInternalProjections:
         ):
             results = rebuild_all_projections(test_domain)
 
-        # Only Balances should be rebuilt, InternalProjection should be skipped
         assert "Balances" in results
         assert "InternalProjection" not in results

@@ -64,25 +64,21 @@ def test_construct_message_from_event():
     user = User(id=identifier, email="john.doe@example.com", name="John Doe")
     user.raise_(Registered(id=identifier, email="john.doe@gmail.com", name="John Doe"))
 
-    # This simulates the call by UnitOfWork
+    # UnitOfWork makes the same call.
     message = Message.from_domain_object(user._events[-1])
 
     assert message is not None
     assert type(message) is Message
 
-    # Verify Message Content
     assert message.metadata.headers.type == Registered.__type__
     assert (
         message.metadata.headers.stream == f"{User.meta_.stream_category}-{identifier}"
     )
     assert message.metadata.domain.kind == "EVENT"
     assert message.data == user._events[-1].payload
-    assert (
-        message.metadata.headers.time is not None
-    )  # Events now have time set automatically
+    assert message.metadata.headers.time is not None
     assert message.metadata.domain.expected_version == user._version - 1
 
-    # Verify Message Dict
     message_dict = message.to_dict()
 
     assert message_dict["metadata"]["headers"]["type"] == Registered.__type__
@@ -92,12 +88,8 @@ def test_construct_message_from_event():
         == f"{User.meta_.stream_category}-{identifier}"
     )
     assert message_dict["data"] == user._events[-1].payload
-    assert (
-        message_dict["metadata"]["headers"]["time"] is not None
-    )  # Events now have time set automatically
-    assert (
-        message_dict["metadata"]["domain"]["expected_version"] == user._version - 1
-    )  # Expected version is always one less than current
+    assert message_dict["metadata"]["headers"]["time"] is not None
+    assert message_dict["metadata"]["domain"]["expected_version"] == user._version - 1
 
 
 def test_construct_message_from_command(test_domain):
@@ -112,7 +104,6 @@ def test_construct_message_from_command(test_domain):
     message = messages[0]
     assert type(message) is Message
 
-    # Verify Message Content
     assert message.metadata.headers.type == Register.__type__
     assert (
         message.metadata.headers.stream
@@ -122,7 +113,6 @@ def test_construct_message_from_command(test_domain):
     assert message.data == command_with_metadata.payload
     assert message.metadata.headers.time is not None
 
-    # Verify Message Dict
     message_dict = message.to_dict()
     assert message_dict["metadata"]["headers"]["type"] == Register.__type__
     assert message_dict["metadata"]["domain"]["kind"] == "COMMAND"
@@ -135,7 +125,6 @@ def test_construct_message_from_command(test_domain):
 
 
 def test_construct_message_from_command_without_identifier(test_domain):
-    """Test that a new UUID is used as identifier when there is no explicit identifier specified"""
     identifier = str(uuid4())
     command = SendEmailCommand(to="john.doe@gmail.com", subject="Foo", content="Bar")
     test_domain.process(command)
@@ -167,7 +156,6 @@ def test_construct_message_from_either_event_or_command(test_domain):
     assert message is not None
     assert type(message) is Message
 
-    # Verify Message Content
     assert message.metadata.headers.type == Register.__type__
     assert (
         message.metadata.headers.stream
@@ -180,22 +168,19 @@ def test_construct_message_from_either_event_or_command(test_domain):
     user.raise_(Registered(id=identifier, email="john.doe@gmail.com", name="John Doe"))
     event = user._events[-1]
 
-    # This simulates the call by UnitOfWork
+    # UnitOfWork makes the same call.
     message = Message.from_domain_object(event)
 
     assert message is not None
     assert type(message) is Message
 
-    # Verify Message Content
     assert message.metadata.headers.type == Registered.__type__
     assert (
         message.metadata.headers.stream == f"{User.meta_.stream_category}-{identifier}"
     )
     assert message.metadata.domain.kind == "EVENT"
     assert message.data == event.payload
-    assert (
-        message.metadata.headers.time is not None
-    )  # Events now have time set automatically
+    assert message.metadata.headers.time is not None
 
 
 def test_object_is_registered_with_domain():

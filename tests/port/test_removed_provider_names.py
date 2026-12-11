@@ -1,5 +1,3 @@
-"""The provider names of the database port are gone, with no aliases."""
-
 import importlib
 
 import pytest

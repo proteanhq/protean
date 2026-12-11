@@ -1,5 +1,3 @@
-"""Tests that a projection enforces its required ValueObject fields at construction."""
-
 import pytest
 
 from protean.core.projection import BaseProjection, _projection_init_context

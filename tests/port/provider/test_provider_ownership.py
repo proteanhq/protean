@@ -1,10 +1,6 @@
-"""Tests for ``BaseDatabase.owns()`` — the single gate that decides whether a
-provider materializes a table/index for a registered element.
+"""``BaseDatabase.owns()`` decides whether a provider creates a table or index for an element.
 
-Exercised here through the in-memory provider (a concrete ``BaseDatabase``),
-so these are core tests needing no external service. The gate replaces the
-per-loop ``continue`` special-cases previously duplicated across the
-SQLAlchemy and Elasticsearch providers.
+The in-memory provider runs these tests, so they need no external service.
 """
 
 import pytest
@@ -18,7 +14,7 @@ from protean.fields import HasMany, Identifier, Integer, String
 
 
 class Account(BaseAggregate):
-    """A simple aggregate with no child associations."""
+    """An account with no child entities."""
 
     balance: Integer()
 
@@ -34,7 +30,7 @@ class LineItem(BaseEntity):
 
 
 class SubLineItem(BaseEntity):
-    """A 2nd-level entity — its immediate ``part_of`` is another entity."""
+    """A part of a line item, two levels below the order."""
 
     detail: String()
 
@@ -45,7 +41,6 @@ class Leaderboard(BaseProjection):
 
 
 def _register_order_cluster(domain, *, event_sourced: bool) -> None:
-    """Register the Order → LineItem → SubLineItem cluster on ``domain``."""
     domain.register(Order, event_sourced=event_sourced)
     domain.register(LineItem, part_of=Order)
     domain.register(SubLineItem, part_of=LineItem)
@@ -54,10 +49,7 @@ def _register_order_cluster(domain, *, event_sourced: bool) -> None:
 
 @pytest.mark.no_test_domain
 class TestProviderOwns:
-    """Positive and negative cases for the ownership gate."""
-
     def test_owns_regular_aggregate(self):
-        """A regular aggregate is materialized by its (default) provider."""
         domain = Domain(name="Owns-Regular")
         domain.register(Account)
         domain.init(traverse=False)
@@ -67,18 +59,16 @@ class TestProviderOwns:
             assert provider.owns(Account) is True
 
     def test_owns_entity_of_regular_aggregate(self):
-        """A child entity of a regular (non-event-sourced) aggregate is still
-        materialized — the event-sourced skip must only apply to event-sourced
-        clusters."""
         domain = Domain(name="Owns-Regular-Entity")
         _register_order_cluster(domain, event_sourced=False)
 
         with domain.domain_context():
             provider = domain.databases["default"]
+            # The event-sourced skip applies only to event-sourced clusters.
             assert provider.owns(LineItem) is True
 
     def test_does_not_own_event_sourced_aggregate(self):
-        """Event-sourced aggregates persist to the event store, not a table."""
+        """An event-sourced aggregate persists to the event store and has no table."""
         domain = Domain(name="Owns-ES-Aggregate")
         _register_order_cluster(domain, event_sourced=True)
 
@@ -87,7 +77,6 @@ class TestProviderOwns:
             assert provider.owns(Order) is False
 
     def test_does_not_own_entity_of_event_sourced_aggregate(self):
-        """Direct entities of event-sourced aggregates follow the aggregate."""
         domain = Domain(name="Owns-ES-Entity")
         _register_order_cluster(domain, event_sourced=True)
 
@@ -96,39 +85,33 @@ class TestProviderOwns:
             assert provider.owns(LineItem) is False
 
     def test_does_not_own_nested_entity_of_event_sourced_aggregate(self):
-        """A 2nd-level entity resolves its root aggregate via
-        ``meta_.aggregate_cluster``. Its immediate ``part_of`` is a non-event-
-        sourced entity, so a single-hop check would wrongly materialize it; the
-        gate must follow the cluster to the event-sourced root and skip it."""
+        """A nested entity's immediate ``part_of`` is an entity that is not event-sourced.
+
+        A single-hop check would create its table. The gate follows
+        ``meta_.aggregate_cluster`` to the event-sourced root and skips it.
+        """
         domain = Domain(name="Owns-ES-Nested-Entity")
         _register_order_cluster(domain, event_sourced=True)
 
         with domain.domain_context():
             provider = domain.databases["default"]
-            # Sanity: the nested entity's cluster is the event-sourced root.
             assert SubLineItem.meta_.aggregate_cluster is Order
             assert provider.owns(SubLineItem) is False
 
     def test_does_not_own_cache_backed_projection_without_raising(self):
-        """A cache-backed projection carries ``meta_.database is None``. The gate
-        must return ``False`` without indexing ``providers[None]`` (which would
-        raise, the latent Elasticsearch bug this consolidation fixes)."""
+        """A cache-backed projection has no ``meta_.database``, and indexing ``providers[None]`` would raise."""
         domain = Domain(name="Owns-Cache-Projection")
         domain.register(Leaderboard, cache="default")
         domain.init(traverse=False)
 
         with domain.domain_context():
             provider = domain.databases["default"]
-            # meta_.database is None for a cache-backed projection.
             assert Leaderboard.meta_.database is None
-            # Must not raise, and must report the provider does not own it.
             assert provider.owns(Leaderboard) is False
 
     def test_owns_database_backed_projection(self):
-        """A projection persisted to a database provider (no ``cache``) defaults
-        to ``provider='default'`` and is materialized by that provider."""
         domain = Domain(name="Owns-DB-Projection")
-        domain.register(Leaderboard)  # database-backed (no cache)
+        domain.register(Leaderboard)
         domain.init(traverse=False)
 
         with domain.domain_context():
@@ -137,9 +120,7 @@ class TestProviderOwns:
             assert provider.owns(Leaderboard) is True
 
     def test_raises_for_unknown_provider_name(self):
-        """An element referencing a provider name that is not configured is a
-        misconfiguration — the gate must fail fast with ``ConfigurationError``
-        instead of silently skipping the element during database setup."""
+        """An unknown provider name raises, so database setup never skips the element without an error."""
         domain = Domain(name="Owns-Unknown-Provider")
         domain.register(Account, database="ghost")
         domain.init(traverse=False)
@@ -150,14 +131,11 @@ class TestProviderOwns:
                 provider.owns(Account)
 
     def test_ownership_gate_is_provider_specific(self):
-        """In a multi-provider domain, only the owning provider materializes an
-        element; every other provider returns ``False``.
+        """The configured name and the element's database name are equal strings and distinct objects.
 
-        The configured name and the element's ``provider`` are built as two
-        distinct string objects with equal value (as they are in real usage:
-        one parsed from ``domain.toml``, the other written in user code), so the
-        gate's name *equality* is genuinely exercised — an object-identity
-        (``is``) implementation would fail this test."""
+        In real use one comes from ``domain.toml`` and the other from user code.
+        A gate that compared the names with ``is`` would fail this test.
+        """
         # ``"".join`` yields a fresh, non-interned object on each call.
         configured_name = "".join(["secondary", "-", "db"])  # noqa: FLY002  # a literal would be interned
         element_name = "".join(["secondary", "-", "db"])  # noqa: FLY002  # a literal would be interned
@@ -172,9 +150,7 @@ class TestProviderOwns:
             default_provider = domain.databases["default"]
             secondary_provider = domain.databases["secondary-db"]
 
-            # Owned by the secondary provider only.
             assert Account.meta_.database == "secondary-db"
-            # The provider's own name is a different object than the element's.
             assert secondary_provider.name is not Account.meta_.database
             assert secondary_provider.owns(Account) is True
             assert default_provider.owns(Account) is False

@@ -1,11 +1,3 @@
-"""Tests for structured logging in OutboxProcessor.
-
-Verifies that:
-- outbox.batch_completed is logged at INFO with total, successful, failed, released counts
-- outbox.publish_failed is logged at WARNING with message_id, error_type, error
-- outbox.processing_error is logged at ERROR with exc_info
-"""
-
 import asyncio
 import logging
 from unittest.mock import Mock
@@ -32,8 +24,6 @@ class DummyEvent(BaseEvent):
 
 
 class MockEngine:
-    """Minimal mock engine for outbox processor testing."""
-
     def __init__(self, domain):
         self.domain = domain
         self.loop = None
@@ -42,7 +32,6 @@ class MockEngine:
 
 
 def _make_outbox_message(msg_id: str) -> Outbox:
-    """Create a test outbox message."""
     headers = MessageHeaders(id=msg_id, type="DummyEvent", stream="test-stream")
     domain_meta = DomainMeta(stream_category="test-stream")
     metadata = Metadata(headers=headers, domain=domain_meta)
@@ -59,7 +48,6 @@ def _make_outbox_message(msg_id: str) -> Outbox:
 
 @pytest.fixture
 def outbox_domain(test_domain):
-    """Domain with outbox enabled."""
     test_domain.config["enable_outbox"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.register(DummyAggregate)
@@ -69,8 +57,6 @@ def outbox_domain(test_domain):
 
 
 class TestOutboxBatchCompletedLog:
-    """outbox.batch_completed is logged at INFO."""
-
     @pytest.fixture
     def processor(self, outbox_domain):
         engine = MockEngine(outbox_domain)
@@ -81,10 +67,8 @@ class TestOutboxBatchCompletedLog:
         )
 
     def test_batch_completed_log(self, outbox_domain, processor, caplog):
-        """Processing a batch logs 'outbox.batch_completed' at INFO with counts."""
         messages = [_make_outbox_message("msg-1"), _make_outbox_message("msg-2")]
 
-        # Mock the _process_single_message to simulate one success and one failure
         results = iter([True, False])
 
         async def mock_process(msg):
@@ -111,8 +95,6 @@ class TestOutboxBatchCompletedLog:
 
 
 class TestOutboxPublishFailedLog:
-    """outbox.publish_failed is logged at WARNING."""
-
     @pytest.fixture
     def processor(self, outbox_domain):
         engine = MockEngine(outbox_domain)
@@ -126,10 +108,8 @@ class TestOutboxPublishFailedLog:
         return proc
 
     def test_publish_failed_log(self, outbox_domain, processor, caplog):
-        """A publish failure logs 'outbox.publish_failed' at WARNING."""
         message = _make_outbox_message("msg-fail")
 
-        # Mock the publish to fail
         async def mock_publish(msg):
             return False, RuntimeError("connection refused")
 
@@ -153,8 +133,6 @@ class TestOutboxPublishFailedLog:
 
 
 class TestOutboxProcessingErrorLog:
-    """outbox.processing_error is logged at ERROR with exc_info."""
-
     @pytest.fixture
     def processor(self, outbox_domain):
         engine = MockEngine(outbox_domain)
@@ -168,11 +146,10 @@ class TestOutboxProcessingErrorLog:
         return proc
 
     def test_processing_error_log(self, outbox_domain, processor, caplog):
-        """An unhandled processing error logs 'outbox.processing_error' at ERROR
-        with exc_info populated."""
         message = _make_outbox_message("msg-crash")
 
-        # Mock the re-fetch to raise an unexpected error during processing
+        # Processing re-fetches the message, so this error comes from inside
+        # processing.
         processor.outbox_repo.get = Mock(
             side_effect=RuntimeError("database connection lost")
         )

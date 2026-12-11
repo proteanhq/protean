@@ -1,17 +1,3 @@
-"""Test external dispatch of published events via outbox.
-
-Covers the full lifecycle:
-- Config defaults for ``external_brokers``
-- Outbox row creation (internal + external) during UoW commit
-- ``target_broker`` filtering in ``find_unprocessed()``
-- ``Message.to_external_dict()`` envelope stripping
-- ``OutboxProcessor`` in external mode (trace events, envelope, lane skipping)
-- Engine creation of external OutboxProcessors
-- Validation warning for published events without external brokers
-- Backward compatibility when no external brokers are configured
-- Multiple external brokers
-"""
-
 import asyncio
 import logging
 
@@ -31,10 +17,6 @@ from protean.utils.eventing import (
 )
 from protean.utils.outbox import Outbox, OutboxStatus
 
-# ---------------------------------------------------------------------------
-# Domain elements
-# ---------------------------------------------------------------------------
-
 
 class Order(BaseAggregate):
     customer_id: Identifier()
@@ -53,7 +35,7 @@ class Order(BaseAggregate):
 
 
 class OrderPlaced(BaseEvent):
-    """Published event — part of the bounded context's public API."""
+    """A customer placed an order. The event is published as part of the bounded context's public API."""
 
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
@@ -61,7 +43,7 @@ class OrderPlaced(BaseEvent):
 
 
 class OrderCancelled(BaseEvent):
-    """Internal event — not published externally."""
+    """An order was cancelled. The event stays inside the bounded context."""
 
     order_id: Identifier(required=True)
 
@@ -80,14 +62,8 @@ class StockAdjusted(BaseEvent):
     qty: Integer(required=True)
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def test_domain():
-    """Domain with outbox enabled and one external broker configured."""
     domain = Domain(name="Test")
     domain.config["enable_outbox"] = True
     domain.config["server"]["default_subscription_type"] = "stream"
@@ -108,11 +84,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ===================================================================
-# Config defaults
-# ===================================================================
-
-
 class TestConfigDefaults:
     def test_external_brokers_defaults_to_empty_list(self):
         from protean.domain.config import _default_config
@@ -120,16 +91,8 @@ class TestConfigDefaults:
         assert _default_config()["outbox"]["external_brokers"] == []
 
 
-# ===================================================================
-# UoW outbox row creation
-# ===================================================================
-
-
 @pytest.mark.database
 class TestExternalOutboxRows:
-    """UoW creates one internal row per event, plus one external row
-    per external broker for each ``published=True`` event."""
-
     def test_published_event_creates_internal_and_external_rows(self, test_domain):
         order = Order.place(customer_id="C1", total=99.0)
         outbox_repo = test_domain._get_outbox_repo("default")
@@ -145,7 +108,6 @@ class TestExternalOutboxRows:
         brokers = sorted(r.target_broker for r in placed)
         assert brokers == ["default", "external"]
 
-        # Same message_id and payload on both rows
         assert placed[0].message_id == placed[1].message_id
         assert placed[0].data == placed[1].data
 
@@ -166,8 +128,6 @@ class TestExternalOutboxRows:
         assert cancelled[0].target_broker == "default"
 
     def test_mixed_published_and_internal_events_in_one_uow(self, test_domain):
-        """An aggregate raising both published and internal events creates
-        the right number of rows for each."""
         order = Order.place(customer_id="C3", total=75.0)
         order.cancel()
         outbox_repo = test_domain._get_outbox_repo("default")
@@ -179,8 +139,8 @@ class TestExternalOutboxRows:
         placed = [r for r in all_rows if r.type == OrderPlaced.__type__]
         cancelled = [r for r in all_rows if r.type == OrderCancelled.__type__]
 
-        assert len(placed) == 2  # internal + external
-        assert len(cancelled) == 1  # internal only
+        assert len(placed) == 2
+        assert len(cancelled) == 1
 
     def test_external_rows_share_their_events_sequence_number(self, test_domain):
         order = Order.place(customer_id="C5", total=10.0)
@@ -230,7 +190,6 @@ class TestExternalOutboxRows:
         assert stock[0].target_broker == "default"
 
     def test_external_row_metadata_matches_internal(self, test_domain):
-        """External outbox row carries the same metadata as the internal row."""
         order = Order.place(customer_id="C4", total=120.0)
         outbox_repo = test_domain._get_outbox_repo("default")
 
@@ -243,16 +202,9 @@ class TestExternalOutboxRows:
         internal = next(r for r in placed if r.target_broker == "default")
         external = next(r for r in placed if r.target_broker == "external")
 
-        # Same correlation chain
         assert internal.correlation_id == external.correlation_id
         assert internal.causation_id == external.causation_id
-        # Same priority
         assert internal.priority == external.priority
-
-
-# ===================================================================
-# target_broker filtering
-# ===================================================================
 
 
 @pytest.mark.database
@@ -280,11 +232,6 @@ class TestTargetBrokerFilter:
         assert outbox_repo.find_unprocessed(target_broker="nonexistent") == []
 
 
-# ===================================================================
-# Backward compatibility (no external brokers)
-# ===================================================================
-
-
 @pytest.mark.database
 class TestBackwardCompatibility:
     @pytest.fixture(autouse=True)
@@ -302,9 +249,9 @@ class TestBackwardCompatibility:
             r for r in outbox_repo.find_unprocessed() if r.type == OrderPlaced.__type__
         ]
         assert len(placed) == 1
-        # Even with no external brokers, the internal row carries the configured
-        # internal broker name ("default"), so the composite unique index stays
-        # effective and message_id idempotency holds.
+        # With no external brokers, the internal row still carries the configured
+        # internal broker name, so the composite unique index applies and
+        # message_id idempotency holds.
         assert placed[0].target_broker == "default"
 
     def test_find_unprocessed_no_filter_returns_all(self, test_domain):
@@ -315,11 +262,6 @@ class TestBackwardCompatibility:
             test_domain.repository_for(Order).add(order)
 
         assert len(outbox_repo.find_unprocessed()) >= 1
-
-
-# ===================================================================
-# Multiple external brokers
-# ===================================================================
 
 
 @pytest.mark.database
@@ -340,7 +282,7 @@ class TestMultipleExternalBrokers:
         placed = [
             r for r in outbox_repo.find_unprocessed() if r.type == OrderPlaced.__type__
         ]
-        assert len(placed) == 3  # internal + ext1 + ext2
+        assert len(placed) == 3
         assert sorted(r.target_broker for r in placed) == [
             "default",
             "ext1",
@@ -348,14 +290,7 @@ class TestMultipleExternalBrokers:
         ]
 
 
-# ===================================================================
-# Message.to_external_dict()
-# ===================================================================
-
-
 class TestMessageExternalDict:
-    """Verify envelope stripping for external dispatch."""
-
     def _make_message(self) -> Message:
         return Message(
             data={"order_id": "123", "total": 99.0},
@@ -428,7 +363,7 @@ class TestMessageExternalDict:
         assert ext["metadata"] is None
 
     def test_metadata_without_headers(self):
-        """When headers is falsy (empty MessageHeaders), it should be omitted."""
+        """An empty MessageHeaders is falsy, so to_external_dict() leaves out the headers key."""
         msg = Message(
             data={"x": 1},
             metadata=Metadata(
@@ -461,19 +396,9 @@ class TestMessageExternalDict:
         assert "extensions" not in ext["metadata"]
 
 
-# ===================================================================
-# OutboxProcessor external mode
-# ===================================================================
-
-
 @pytest.mark.database
 class TestOutboxProcessorExternalMode:
-    """Test the OutboxProcessor ``is_external`` flag controls envelope,
-    trace events, and target-broker filtering."""
-
     def test_external_processor_publishes_to_external_broker(self, test_domain):
-        """End-to-end: an external OutboxProcessor picks up external rows
-        and publishes to the external broker."""
         order = Order.place(customer_id="EP1", total=55.0)
 
         with UnitOfWork():
@@ -483,7 +408,6 @@ class TestOutboxProcessorExternalMode:
         external_rows = outbox_repo.find_unprocessed(target_broker="external")
         assert len(external_rows) >= 1
 
-        # Build the engine and run the external processor
         engine = Engine(test_domain)
         loop = asyncio.new_event_loop()
         try:
@@ -500,10 +424,8 @@ class TestOutboxProcessorExternalMode:
             ext_proc = next(iter(ext_procs.values()))
             assert ext_proc.is_external is True
 
-            # Process the batch
             loop.run_until_complete(ext_proc.tick())
 
-            # External row should now be PUBLISHED
             all_rows = outbox_repo._dao.query.all().items
             external_placed = [
                 r
@@ -516,7 +438,6 @@ class TestOutboxProcessorExternalMode:
             loop.close()
 
     def test_internal_processor_ignores_external_rows(self, test_domain):
-        """Internal OutboxProcessor should not pick up external-targeted rows."""
         order = Order.place(customer_id="IP1", total=30.0)
 
         with UnitOfWork():
@@ -528,7 +449,6 @@ class TestOutboxProcessorExternalMode:
             for proc in engine._outbox_processors.values():
                 loop.run_until_complete(proc.initialize())
 
-            # Find internal processor
             int_procs = {
                 name: proc
                 for name, proc in engine._outbox_processors.items()
@@ -537,10 +457,8 @@ class TestOutboxProcessorExternalMode:
             int_proc = next(iter(int_procs.values()))
             assert int_proc.is_external is False
 
-            # Process
             loop.run_until_complete(int_proc.tick())
 
-            # Internal row should be PUBLISHED, external row still PENDING
             outbox_repo = test_domain._get_outbox_repo("default")
             all_rows = outbox_repo._dao.query.all().items
             placed = [r for r in all_rows if r.type == OrderPlaced.__type__]
@@ -554,8 +472,6 @@ class TestOutboxProcessorExternalMode:
             loop.close()
 
     def test_external_processor_skips_priority_lanes(self, test_domain):
-        """External processors should not apply backfill lane suffixes."""
-        # Enable priority lanes
         test_domain.config["server"]["priority_lanes"] = {
             "enabled": True,
             "threshold": 5,
@@ -568,14 +484,8 @@ class TestOutboxProcessorExternalMode:
             proc for proc in engine._outbox_processors.values() if proc.is_external
         ]
         assert len(ext_procs) >= 1
-        # External processors should not use lanes
         for proc in ext_procs:
             assert proc.is_external is True
-
-
-# ===================================================================
-# Engine creates external processors
-# ===================================================================
 
 
 @pytest.mark.database
@@ -591,7 +501,6 @@ class TestEngineExternalProcessors:
         assert len(internal) >= 1
         assert len(external) >= 1
 
-        # External processor names end with "-external"
         for name in external:
             assert name.endswith("-external")
 
@@ -606,11 +515,6 @@ class TestEngineExternalProcessors:
 
         external = [p for p in engine._outbox_processors.values() if p.is_external]
         assert len(external) == 0
-
-
-# ===================================================================
-# Validation warning
-# ===================================================================
 
 
 @pytest.mark.no_test_domain
@@ -666,11 +570,6 @@ class TestValidationWarning:
         )
 
 
-# ===================================================================
-# Outbox model — target_broker field
-# ===================================================================
-
-
 class TestOutboxTargetBrokerField:
     def test_create_message_with_target_broker(self):
         msg = Outbox.create_message(
@@ -684,8 +583,8 @@ class TestOutboxTargetBrokerField:
         assert msg.target_broker == "kafka"
 
     def test_create_message_default_target_broker(self):
-        # target_broker is NOT NULL and defaults to the internal broker name,
-        # never None, so it can't bypass the composite unique index.
+        # target_broker is NOT NULL and defaults to the internal broker name, so
+        # a row cannot bypass the composite unique index.
         from protean.utils.outbox import DEFAULT_TARGET_BROKER
 
         msg = Outbox.create_message(

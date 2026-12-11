@@ -33,7 +33,7 @@ def _top_level(tree: ast.Module, kind: type, name: str) -> ast.AST | None:
 
 
 def _uow_names(tree: ast.Module) -> set[str]:
-    """``current_uow`` and every name the module imports it under."""
+    """Return ``current_uow`` and every alias the module imports it under."""
     return {"current_uow"} | {
         alias.asname
         for node in ast.walk(tree)
@@ -44,16 +44,16 @@ def _uow_names(tree: ast.Module) -> set[str]:
 
 
 def _names_the_unit_of_work(node: ast.AST, names: set[str]) -> bool:
-    """Whether ``node`` is ``current_uow`` under one of ``names`` or as a
-    module attribute."""
     if isinstance(node, ast.Attribute):
         return node.attr == "current_uow"
     return isinstance(node, ast.Name) and node.id in names
 
 
 def _class_reads_the_unit_of_work(tree: ast.Module, class_name: str) -> bool:
-    """Whether the class, or a module-level function it calls, names
-    ``current_uow`` under one of its names or as a module attribute."""
+    """Return whether the class, or a module-level function it calls, names ``current_uow``.
+
+    The name counts under one of its aliases or as a module attribute.
+    """
     names = _uow_names(tree)
     class_node = _top_level(tree, ast.ClassDef, class_name)
     assert class_node is not None, class_name
@@ -72,9 +72,11 @@ def _class_reads_the_unit_of_work(tree: ast.Module, class_name: str) -> bool:
 
 
 def _reads_the_unit_of_work(cls: type) -> bool:
-    """Whether ``cls``, a Protean base class in its MRO, or a module-level
-    function one of them calls names ``current_uow``, under its own name, an
-    import alias, or as an attribute of a module."""
+    """Return whether ``cls``, a Protean base class in its MRO, or a function they call names ``current_uow``.
+
+    The name counts under its own name, an import alias, or as an attribute of
+    a module. Only module-level functions count as called functions.
+    """
     return any(
         _class_reads_the_unit_of_work(
             ast.parse(inspect.getsource(sys.modules[klass.__module__])),
@@ -181,8 +183,7 @@ class Note(BaseAggregate):
 
 
 class EndForbiddenSession(MemorySession):
-    """A memory session that fails the test if anything ends it or publishes
-    its writes."""
+    """A memory session that fails the test when anything ends it or publishes its writes."""
 
     def commit(self):
         raise AssertionError("an adapter DAO committed its session")

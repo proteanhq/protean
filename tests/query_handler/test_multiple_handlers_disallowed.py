@@ -1,5 +1,3 @@
-"""Tests verifying that a query cannot be handled by multiple handlers."""
-
 import re
 
 import pytest
@@ -24,7 +22,6 @@ class GetOrdersByCustomer(BaseQuery):
 
 class TestMultipleHandlersDisallowed:
     def test_two_methods_for_same_query_in_one_handler(self, test_domain):
-        """Two methods in the same handler targeting the same query should raise."""
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
 
@@ -46,7 +43,6 @@ class TestMultipleHandlersDisallowed:
             test_domain.init(traverse=False)
 
     def test_two_handler_classes_for_same_query(self, test_domain):
-        """Two handler classes reading the same query should fail init."""
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
 
@@ -72,7 +68,6 @@ class TestMultipleHandlersDisallowed:
         )
 
     def test_check_reports_two_handler_classes_for_same_query(self, test_domain):
-        """`domain.check()` reports the cross-class collision as one error."""
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
 
@@ -105,8 +100,6 @@ class TestMultipleHandlersDisallowed:
         ]
 
     def test_message_lists_every_duplicated_query_sorted(self, test_domain):
-        """The message names each duplicated query once, in sorted order."""
-
         class ZListOrders(BaseQuery):
             customer_id = Identifier(required=True)
 
@@ -154,8 +147,6 @@ class TestMultipleHandlersDisallowed:
         )
 
     def test_handler_classes_for_different_queries_pass_init(self, test_domain):
-        """Two handler classes on one projection reading different queries are valid."""
-
         class GetOrderById(BaseQuery):
             order_id = Identifier(required=True)
 

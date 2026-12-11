@@ -1,23 +1,23 @@
-"""Hot-path regression guards for the 0.16 structured-logging chain.
+"""Regression tests for the cost that the logging processor chain adds to each record.
 
-The logging overhaul runs a processor chain on every record. A micro-benchmark
-of the configured JSON path (output redirected to memory) shows:
+A micro-benchmark of the configured JSON path, with output redirected to
+memory, measured these costs:
 
-- an emitted INFO record costs ~18 us/call (the inherent price of the
-  structlog -> stdlib ``ProcessorFormatter`` bridge);
-- a *below-threshold* record (``debug()`` at level INFO) costs ~1 us/call,
-  because ``filter_by_level`` sits at the **head** of the chain and drops the
-  record before the expensive ``CallsiteParameterAdder`` and renderer run
-  (``structlog.stdlib.BoundLogger`` itself does not short-circuit, so the order
-  is what matters);
-- redaction / tail sampling / OTel injection are appended only when enabled,
-  so a default domain pays for none of them.
+- An emitted INFO record costs about 18 us per call. The bridge from structlog
+  to the stdlib ``ProcessorFormatter`` takes that time.
+- A record below the level threshold (``debug()`` at level INFO) costs about
+  1 us per call. ``filter_by_level`` is the first processor and drops the
+  record before ``CallsiteParameterAdder`` and the renderer run.
+  ``structlog.stdlib.BoundLogger`` does not stop early on its own, so the
+  processor order sets the cost.
+- Redaction, tail sampling and OTel injection join the chain only when
+  enabled, so a default domain pays for none of them.
 
-The cheap-suppression property keeps debug-heavy code affordable in production.
-These tests guard it *structurally* (the level filter precedes the costly
-processors) and via a *self-contained* check of the filter itself, rather than
-by emitting through a shared logger whose effective level other tests can
-mutate (an isolation hazard that flaked only under the full suite on 3.14).
+A dropped debug record costs about 1 us, so production code can make many debug
+calls at low cost. The tests check the processor order. They also check the
+filter on a logger of their own. A test that logged through a shared logger
+failed at random. It failed only in the full suite on Python 3.14, where other
+tests change the level of that logger.
 """
 
 import logging
@@ -52,10 +52,8 @@ def _processor_names() -> list[str]:
 
 class TestHotPathSuppression:
     def test_level_filter_precedes_the_expensive_processors(self):
-        # The mechanism that makes below-threshold records cheap: the level
-        # filter drops them at the head of the chain, before the costly
-        # callsite/render processors run. If a regression reorders or removes
-        # it, suppressed logs would pay the full chain cost.
+        # If a change moves or removes the level filter, a suppressed record also
+        # runs the callsite and render processors.
         configure_logging(level="INFO", format="json")
         names = _processor_names()
 
@@ -70,10 +68,8 @@ class TestHotPathSuppression:
         assert level_idx < names.index("JSONRenderer")
 
     def test_head_filter_drops_below_threshold_records(self):
-        # Verify the head-of-chain filter actually drops a below-threshold
-        # record (and passes an at-threshold one). Uses a logger whose level we
-        # set explicitly, so the result never depends on global logging state
-        # another test may have mutated.
+        # The test sets the level of this logger itself. A change that another
+        # test made to global logging state then cannot alter the result.
         logger = logging.getLogger("protean.tests.hotpath.isolated")
         logger.setLevel(logging.INFO)
 
@@ -84,8 +80,7 @@ class TestHotPathSuppression:
         assert kept == {"event": "kept"}
 
     def test_default_path_installs_no_redaction_filter(self):
-        # With no redact list configured, the redaction filter must not be
-        # installed at all, so the default path pays no per-record masking cost.
+        # Without a redact list, the default path spends no time masking records.
         configure_logging(level="INFO", format="json")
         root = logging.getLogger()
         assert not any(isinstance(f, ProteanRedactionFilter) for f in root.filters)

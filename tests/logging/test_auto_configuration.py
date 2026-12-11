@@ -1,12 +1,3 @@
-"""Tests for auto-configuration of logging during Domain.init().
-
-Verifies that:
-- Domain.init() auto-configures logging when no handlers exist
-- PROTEAN_NO_AUTO_LOGGING=1 disables auto-configuration
-- Pre-existing handlers prevent auto-configuration (idempotency)
-- Failure in configure_logging does not break Domain.init()
-"""
-
 import logging
 import os
 import sys
@@ -20,7 +11,6 @@ from protean import Domain
 
 
 def _clear_root_logger() -> None:
-    """Reset root logger state, removing pytest's LogCaptureHandler too."""
     root = logging.getLogger()
     root.handlers.clear()
     root.filters.clear()
@@ -29,8 +19,6 @@ def _clear_root_logger() -> None:
 
 @pytest.mark.no_test_domain
 class TestAutoConfigureLogging:
-    """Auto-configuration of logging during Domain.init()."""
-
     def setup_method(self):
         structlog.reset_defaults()
         _clear_root_logger()
@@ -39,13 +27,12 @@ class TestAutoConfigureLogging:
         _clear_root_logger()
 
     def test_domain_init_auto_configures_logging(self):
-        """Fresh Domain with no handlers on root logger gets logging configured."""
         domain = Domain(
             root_path=str(Path(__file__).parent),
             name="TestAutoConfig",
         )
 
-        # Clear right before init — pytest may have re-added LogCaptureHandler
+        # pytest may have added its LogCaptureHandler back since setup_method ran.
         _clear_root_logger()
         root = logging.getLogger()
 
@@ -53,7 +40,8 @@ class TestAutoConfigureLogging:
             domain.init(traverse=False)
 
         assert len(root.handlers) > 0, "Auto-config should add handlers"
-        assert root.level == logging.INFO  # unset environment default
+        # INFO is the default level when no environment variable is set.
+        assert root.level == logging.INFO
         assert logging.getLogger("protean").getEffectiveLevel() == logging.INFO
 
     def test_domain_init_with_development_env_logs_at_debug(self):
@@ -73,7 +61,6 @@ class TestAutoConfigureLogging:
 
     @pytest.mark.parametrize("env_value", ["1", "true", "True", "TRUE"])
     def test_protean_no_auto_logging_env_var(self, env_value: str):
-        """PROTEAN_NO_AUTO_LOGGING=1 or true prevents auto-configuration."""
         domain = Domain(
             root_path=str(Path(__file__).parent),
             name="TestNoAutoLogging",
@@ -85,11 +72,9 @@ class TestAutoConfigureLogging:
         with patch.dict(os.environ, {"PROTEAN_NO_AUTO_LOGGING": env_value}, clear=True):
             domain.init(traverse=False)
 
-        # No handlers should have been added by auto-config
         assert len(root.handlers) == 0
 
     def test_pre_existing_handlers_skip_auto_config(self):
-        """If root logger already has handlers, auto-config is skipped."""
         domain = Domain(
             root_path=str(Path(__file__).parent),
             name="TestPreExisting",
@@ -98,7 +83,6 @@ class TestAutoConfigureLogging:
         _clear_root_logger()
         root = logging.getLogger()
 
-        # Add a pre-existing handler
         existing_handler = logging.StreamHandler(sys.stderr)
         root.addHandler(existing_handler)
         handler_count_before = len(root.handlers)
@@ -106,12 +90,10 @@ class TestAutoConfigureLogging:
         with patch.dict(os.environ, {}, clear=True):
             domain.init(traverse=False)
 
-        # The pre-existing handler should still be there, no new ones added
         assert existing_handler in root.handlers
         assert len(root.handlers) == handler_count_before
 
     def test_auto_config_failure_is_nonfatal(self):
-        """If configure_logging raises, Domain.init() still succeeds."""
         domain = Domain(
             root_path=str(Path(__file__).parent),
             name="TestNonfatalFailure",
@@ -126,11 +108,9 @@ class TestAutoConfigureLogging:
             ),
             patch.dict(os.environ, {}, clear=True),
         ):
-            # Should not raise
             domain.init(traverse=False)
 
     def test_auto_config_uses_domain_toml_logging_section(self):
-        """Auto-configuration picks up [logging] from domain config."""
         domain = Domain(
             root_path=str(Path(__file__).parent),
             name="TestAutoConfigToml",

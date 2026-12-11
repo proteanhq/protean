@@ -1,12 +1,3 @@
-"""Tests for CloudEvents v1.0 serialization on Message.
-
-Tests cover:
-- ``to_cloudevent()`` — producing CloudEvents from Protean messages
-- ``from_cloudevent()`` — consuming CloudEvents into Protean messages
-- Round-trip preservation of data and metadata
-- Edge cases for source derivation, subject extraction, and metadata branches
-"""
-
 import warnings
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -29,8 +20,6 @@ from protean.utils.eventing import (
     TraceParent,
 )
 from protean.utils.globals import _domain_context_stack
-
-# ── Domain elements ──────────────────────────────────────────────────
 
 
 class Register(BaseCommand):
@@ -63,11 +52,7 @@ def register(test_domain):
     test_domain.init(traverse=False)
 
 
-# ── Helpers ──────────────────────────────────────────────────────────
-
-
 def _make_event_message() -> tuple[Message, str]:
-    """Create a Message from a raised event and return (message, identifier)."""
     identifier = str(uuid4())
     user = User(id=identifier, email="john@example.com", name="John Doe")
     user.raise_(Registered(id=identifier, email="john@example.com", name="John Doe"))
@@ -76,7 +61,6 @@ def _make_event_message() -> tuple[Message, str]:
 
 
 def _make_command_message(test_domain) -> tuple[Message, str]:
-    """Create a Message from an enriched command and return (message, identifier)."""
     identifier = str(uuid4())
     command = Register(id=identifier, email="john@example.com", name="John Doe")
     enriched = test_domain._enrich_command(command, asynchronous=True)
@@ -84,14 +68,7 @@ def _make_command_message(test_domain) -> tuple[Message, str]:
     return message, identifier
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# to_cloudevent()
-# ═══════════════════════════════════════════════════════════════════════
-
-
 class TestToCloudeventRequired:
-    """to_cloudevent() produces all CloudEvents required attributes."""
-
     def test_required_attributes_present(self):
         message, _ = _make_event_message()
         ce = message.to_cloudevent()
@@ -134,13 +111,11 @@ class TestToCloudeventRequired:
 
 
 class TestToCloudeventSource:
-    """to_cloudevent() derives source via the fallback chain."""
-
     def test_source_derived_from_domain_name(self):
         message, _ = _make_event_message()
         ce = message.to_cloudevent()
 
-        # Default test domain name → urn:protean:<normalized_name>
+        # The source takes the form `urn:protean:<normalized domain name>`.
         assert ce["source"].startswith("urn:protean:")
 
     def test_source_from_configured_uri(self, test_domain):
@@ -155,8 +130,6 @@ class TestToCloudeventSource:
 
 
 class TestToCloudeventSubject:
-    """to_cloudevent() extracts aggregate ID as subject from stream name."""
-
     def test_subject_from_event_stream(self):
         message, identifier = _make_event_message()
         ce = message.to_cloudevent()
@@ -171,16 +144,13 @@ class TestToCloudeventSubject:
 
 
 class TestToCloudeventOptional:
-    """to_cloudevent() includes optional attributes when available."""
-
     def test_time_present_as_iso_string(self):
         message, _ = _make_event_message()
         ce = message.to_cloudevent()
 
         assert "time" in ce
-        # Should be parseable as ISO 8601
         parsed = datetime.fromisoformat(ce["time"])
-        assert parsed.tzinfo is not None  # Must be timezone-aware
+        assert parsed.tzinfo is not None
 
     def test_null_values_omitted(self):
         message, _ = _make_event_message()
@@ -191,8 +161,6 @@ class TestToCloudeventOptional:
 
 
 class TestToCloudeventExtensions:
-    """to_cloudevent() includes Protean-namespaced extensions."""
-
     def test_proteankind_present(self):
         message, _ = _make_event_message()
         ce = message.to_cloudevent()
@@ -210,7 +178,7 @@ class TestToCloudeventExtensions:
         message, _ = _make_event_message()
         ce = message.to_cloudevent()
 
-        # ES aggregate → integer sequence (no dot)
+        # User is event-sourced, so its sequence ID is an integer with no dot.
         assert ce["proteansequencetype"] == "Integer"
 
     def test_proteanchecksum_present(self):
@@ -221,7 +189,6 @@ class TestToCloudeventExtensions:
         assert ce["proteanchecksum"] == message.metadata.envelope.checksum
 
     def test_correlation_id_present_when_set(self, test_domain):
-        """Commands processed via domain.process() get correlation_id."""
         identifier = str(uuid4())
         command = Register(id=identifier, email="j@ex.com", name="J")
         test_domain.process(command, correlation_id="ext-corr-123")
@@ -233,21 +200,16 @@ class TestToCloudeventExtensions:
         assert ce["proteancorrelationid"] == "ext-corr-123"
 
     def test_traceparent_present_when_set(self):
-        """When traceparent is set, it appears as W3C string."""
         message, _ = _make_event_message()
-        # Traceparent is not set by default in test events
+        # Test events carry no traceparent by default.
         ce = message.to_cloudevent()
 
-        # If traceparent was set, it would be a W3C string
-        # By default it's not set, so should be absent
         if message.metadata.headers.traceparent:
             assert "traceparent" in ce
         else:
             assert "traceparent" not in ce
 
     def test_user_extensions_merged(self, test_domain):
-        """Extensions from enrichers appear in CloudEvent output."""
-
         def add_tenant(event, aggregate):
             return {"tenant_id": "tenant-abc"}
 
@@ -259,9 +221,7 @@ class TestToCloudeventExtensions:
         assert ce["tenant_id"] == "tenant-abc"
 
     def test_underscore_prefixed_extensions_are_not_emitted(self, test_domain):
-        """Protean's reserved `_`-prefix extension keys (framework-internal,
-        read-time-only records such as `_dropped_fields`) are filtered out of
-        CloudEvents output; regular enricher extensions still pass through."""
+        """Reserved `_`-prefix keys such as `_dropped_fields` are read-time records, so CloudEvents output leaves them out."""
 
         def enrich(event, aggregate):
             return {"_dropped_fields": ["gone"], "tenant_id": "t"}
@@ -275,8 +235,7 @@ class TestToCloudeventExtensions:
         assert ce["tenant_id"] == "t"
 
     def test_metadata_without_extensions_emits_no_user_extensions(self):
-        """A metadata object built without validation can carry None for
-        ``extensions``; the CloudEvent is still produced."""
+        """A metadata copy made without validation can carry None for `extensions`."""
         message, _ = _make_event_message()
         message.metadata = message.metadata.model_copy(update={"extensions": None})
 
@@ -286,14 +245,7 @@ class TestToCloudeventExtensions:
         assert "tenant_id" not in ce
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# from_cloudevent()
-# ═══════════════════════════════════════════════════════════════════════
-
-
 class TestFromCloudeventValid:
-    """from_cloudevent() parses valid CloudEvents."""
-
     def test_minimal_cloudevent(self):
         ce = {
             "specversion": "1.0",
@@ -339,8 +291,6 @@ class TestFromCloudeventValid:
 
 
 class TestFromCloudeventPreservation:
-    """from_cloudevent() preserves CE-specific attributes in extensions."""
-
     def test_source_preserved_in_extensions(self):
         ce = {
             "specversion": "1.0",
@@ -425,8 +375,6 @@ class TestFromCloudeventPreservation:
 
 
 class TestFromCloudeventProteanExtensions:
-    """from_cloudevent() maps Protean-namespaced extensions back."""
-
     def test_traceparent_mapped(self):
         ce = {
             "specversion": "1.0",
@@ -512,8 +460,6 @@ class TestFromCloudeventProteanExtensions:
 
 
 class TestFromCloudeventChecksum:
-    """from_cloudevent() handles checksum correctly."""
-
     def test_checksum_computed_when_not_provided(self):
         ce = {
             "specversion": "1.0",
@@ -542,8 +488,6 @@ class TestFromCloudeventChecksum:
 
 
 class TestFromCloudeventValidation:
-    """from_cloudevent() validates required attributes."""
-
     def test_raises_on_missing_specversion(self):
         ce = {
             "id": "evt-001",
@@ -596,14 +540,7 @@ class TestFromCloudeventValidation:
             Message.from_cloudevent(ce)
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# Round-trip tests
-# ═══════════════════════════════════════════════════════════════════════
-
-
 class TestRoundTrip:
-    """from_cloudevent(msg.to_cloudevent()) preserves key data."""
-
     def test_data_preserved(self):
         message, _ = _make_event_message()
         ce = message.to_cloudevent()
@@ -630,7 +567,7 @@ class TestRoundTrip:
         ce = message.to_cloudevent()
         restored = Message.from_cloudevent(ce)
 
-        # Time round-trips through ISO format string
+        # The CloudEvent carries time as an ISO 8601 string, so the test compares ISO forms.
         assert restored.metadata.headers.time is not None
         assert (
             restored.metadata.headers.time.isoformat()
@@ -677,22 +614,15 @@ class TestRoundTrip:
         assert restored.metadata.domain.kind == message.metadata.domain.kind
 
     def test_domain_object_round_trip(self):
-        """Full round-trip: event → message → CE → message → domain object."""
         message, identifier = _make_event_message()
         ce = message.to_cloudevent()
         restored = Message.from_cloudevent(ce)
 
-        # The restored message should have the same type string,
-        # making to_domain_object() work for registered types
+        # to_domain_object() finds the registered class by the restored type string.
         domain_obj = restored.to_domain_object()
         assert domain_obj.id == identifier
         assert domain_obj.email == "john@example.com"
         assert domain_obj.name == "John Doe"
-
-
-# ═══════════════════════════════════════════════════════════════════════
-# Edge-case tests for full coverage
-# ═══════════════════════════════════════════════════════════════════════
 
 
 @contextmanager
@@ -709,10 +639,7 @@ def _no_domain_context():
 
 
 class TestDeriveSourceFallback:
-    """_derive_source() fallback chain when no domain context is active."""
-
     def test_source_from_stream_category(self):
-        """With no domain context, derive from stream_category."""
         metadata = Metadata(
             headers=MessageHeaders(id="test", type="Test.Event.v1"),
             domain=DomainMeta(stream_category="myapp::User"),
@@ -725,7 +652,6 @@ class TestDeriveSourceFallback:
         assert result == "urn:protean:myapp"
 
     def test_source_unknown_when_all_fallbacks_fail(self):
-        """Last resort: urn:protean:unknown."""
         metadata = Metadata(
             headers=MessageHeaders(id="test", type="Test.Event.v1"),
         )
@@ -737,7 +663,6 @@ class TestDeriveSourceFallback:
         assert result == "urn:protean:unknown"
 
     def test_source_unknown_when_stream_category_has_empty_domain(self):
-        """When stream_category splits but first part is empty, fall to unknown."""
         metadata = Metadata(
             headers=MessageHeaders(id="test", type="Test.Event.v1"),
             domain=DomainMeta(stream_category="::User"),
@@ -750,7 +675,6 @@ class TestDeriveSourceFallback:
         assert result == "urn:protean:unknown"
 
     def test_no_domain_context_emits_no_warning(self):
-        """Serializing outside a domain context stays quiet under -W error."""
         metadata = Metadata(
             headers=MessageHeaders(id="test", type="Test.Event.v1"),
             domain=DomainMeta(stream_category="myapp::User"),
@@ -764,7 +688,6 @@ class TestDeriveSourceFallback:
         assert result == "urn:protean:myapp"
 
     def test_unexpected_config_error_propagates(self, test_domain):
-        """A failure reading the active domain's config is not swallowed."""
         metadata = Metadata(
             headers=MessageHeaders(id="test", type="Test.Event.v1"),
             domain=DomainMeta(stream_category="myapp::User"),
@@ -781,8 +704,6 @@ class TestDeriveSourceFallback:
 
 
 class TestExtractSubjectEdgeCases:
-    """_extract_subject() edge cases."""
-
     def test_returns_none_when_no_metadata(self):
         message = Message(data={})
         assert message._extract_subject() is None
@@ -819,7 +740,6 @@ class TestExtractSubjectEdgeCases:
         assert message._extract_subject() == "abc123"
 
     def test_subject_from_event_without_category(self):
-        """Fallback parsing: regular event stream without stream_category."""
         metadata = Metadata(
             headers=MessageHeaders(
                 id="test",
@@ -831,7 +751,6 @@ class TestExtractSubjectEdgeCases:
         assert message._extract_subject() == "abc123"
 
     def test_subject_from_fact_event_without_category(self):
-        """Fallback parsing: fact event stream without stream_category."""
         metadata = Metadata(
             headers=MessageHeaders(
                 id="test",
@@ -843,7 +762,6 @@ class TestExtractSubjectEdgeCases:
         assert message._extract_subject() == "abc123"
 
     def test_returns_none_when_stream_has_no_separator(self):
-        """Stream with no '-' or ':command-' returns None."""
         metadata = Metadata(
             headers=MessageHeaders(
                 id="test",
@@ -855,7 +773,6 @@ class TestExtractSubjectEdgeCases:
         assert message._extract_subject() is None
 
     def test_event_prefix_mismatch_falls_to_fallback(self):
-        """When stream doesn't match category prefix, fall to fallback parsing."""
         metadata = Metadata(
             headers=MessageHeaders(
                 id="test",
@@ -865,15 +782,11 @@ class TestExtractSubjectEdgeCases:
             domain=DomainMeta(stream_category="test::user"),
         )
         message = Message(data={}, metadata=metadata)
-        # Falls through all category-based checks to fallback
         assert message._extract_subject() == "abc123"
 
 
 class TestToCloudeventBranches:
-    """to_cloudevent() branch coverage for optional/missing metadata."""
-
     def test_traceparent_included_when_set(self):
-        """When traceparent is set on headers, it appears as W3C string."""
         tp = TraceParent(
             trace_id="4bf92f3577b34da6a3ce929d0e0e4736",
             parent_id="00f067aa0ba902b7",
@@ -906,7 +819,6 @@ class TestToCloudeventBranches:
         )
 
     def test_causation_id_included_when_set(self):
-        """When causation_id is set, it appears as proteancausationid."""
         metadata = Metadata(
             headers=MessageHeaders(
                 id="test",
@@ -931,7 +843,6 @@ class TestToCloudeventBranches:
         assert ce["proteancausationid"] == "cause-xyz"
 
     def test_no_time_when_headers_time_is_none(self):
-        """When headers.time is None, 'time' key is omitted."""
         metadata = Metadata(
             headers=MessageHeaders(id="test", type="Test.Event.v1"),
             domain=DomainMeta(kind="EVENT"),
@@ -942,7 +853,6 @@ class TestToCloudeventBranches:
         assert "time" not in ce
 
     def test_no_subject_when_stream_unavailable(self):
-        """When stream is not set, 'subject' key is omitted."""
         metadata = Metadata(
             headers=MessageHeaders(id="test", type="Test.Event.v1"),
             domain=DomainMeta(kind="EVENT"),
@@ -953,7 +863,6 @@ class TestToCloudeventBranches:
         assert "subject" not in ce
 
     def test_no_domain_extensions_when_domain_is_none(self):
-        """When domain meta is None, protean extensions are omitted."""
         metadata = Metadata(
             headers=MessageHeaders(id="test", type="Test.Event.v1"),
         )
@@ -966,7 +875,6 @@ class TestToCloudeventBranches:
         assert "proteancausationid" not in ce
 
     def test_no_checksum_when_envelope_has_none(self):
-        """When envelope.checksum is empty, proteanchecksum is omitted."""
         metadata = Metadata(
             headers=MessageHeaders(id="test", type="Test.Event.v1"),
             envelope=MessageEnvelope(specversion="1.0", checksum=None),
@@ -977,7 +885,6 @@ class TestToCloudeventBranches:
         assert "proteanchecksum" not in ce
 
     def test_kind_omitted_when_none(self):
-        """When domain.kind is None, proteankind is omitted."""
         metadata = Metadata(
             headers=MessageHeaders(id="test", type="Test.Event.v1"),
             domain=DomainMeta(sequence_id="1"),
@@ -989,10 +896,7 @@ class TestToCloudeventBranches:
 
 
 class TestFromCloudeventTimeParsing:
-    """from_cloudevent() time parsing edge cases."""
-
     def test_time_as_datetime_object(self):
-        """When time is already a datetime, use it directly."""
         now = datetime(2026, 3, 2, 10, 30, tzinfo=UTC)
         ce = {
             "specversion": "1.0",
@@ -1007,7 +911,6 @@ class TestFromCloudeventTimeParsing:
         assert message.metadata.headers.time == now
 
     def test_time_as_iso_string(self):
-        """When time is a string, parse it via fromisoformat."""
         ce = {
             "specversion": "1.0",
             "id": "evt-001",
@@ -1021,7 +924,6 @@ class TestFromCloudeventTimeParsing:
         assert message.metadata.headers.time == datetime(2026, 3, 2, 10, 30, tzinfo=UTC)
 
     def test_time_as_non_standard_type_ignored(self):
-        """When time is neither datetime nor string, it stays None."""
         ce = {
             "specversion": "1.0",
             "id": "evt-001",

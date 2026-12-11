@@ -1,9 +1,6 @@
-"""Runtime behavior of typed queries (``BaseQuery[Result]``).
+"""A ``BaseQuery[Result]`` subclass behaves at runtime like a bare ``BaseQuery`` subclass.
 
-Declaring a query's result type is a typing-only addition: a
-``BaseQuery[Result]`` subclass registers, instantiates, and dispatches
-identically to a bare ``BaseQuery`` subclass. These tests pin that down at
-runtime so the generic base can never quietly change behavior.
+The result type exists only for type checkers.
 """
 
 from protean.core.projection import BaseProjection
@@ -29,9 +26,8 @@ class GetUntypedOrder(BaseQuery):
 class OrderSummaryQueryHandler(BaseQueryHandler):
     @read(GetTypedOrder)
     def get_typed(self, query):
-        # GetTypedOrder declares OrderSummary as its result, so the handler
-        # returns one. The declaration is phantom at runtime; keeping the two
-        # sides in step is the domain author's job.
+        # Python ignores the declared result type at runtime. The domain author
+        # makes the handler return that type.
         return OrderSummary(order_id=query.order_id, status="shipped")
 
     @read(GetUntypedOrder)
@@ -49,20 +45,17 @@ def _register(test_domain):
 
 class TestTypedQueryRuntime:
     def test_typed_query_has_declared_fields(self):
-        """A BaseQuery[Result] subclass builds the same fields as a bare one."""
         assert list(GetTypedOrder.model_fields) == ["order_id"]
         assert list(GetUntypedOrder.model_fields) == ["order_id"]
         assert list(GetTypedOrder.__container_fields__) == ["order_id"]
         assert list(GetUntypedOrder.__container_fields__) == ["order_id"]
 
     def test_typed_query_instantiates(self):
-        """A parametrized subclass instantiates and exposes its payload."""
         query = GetTypedOrder(order_id="order-1")
         assert query.order_id == "order-1"
         assert query.payload == {"order_id": "order-1"}
 
     def test_typed_query_dispatches(self, test_domain):
-        """A typed query dispatches exactly like a bare query."""
         _register(test_domain)
 
         typed_result = test_domain.dispatch(GetTypedOrder(order_id="order-1"))

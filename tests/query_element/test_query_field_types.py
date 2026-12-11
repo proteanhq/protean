@@ -1,12 +1,3 @@
-"""Tests for Query field type support.
-
-Validates:
-- Various field types work in queries (String, Integer, Float, Identifier, Boolean)
-- List fields
-- Optional and required ValueObject fields
-- ValueObject serialization in to_dict()
-"""
-
 import pytest
 
 from protean.core.query import BaseQuery
@@ -135,8 +126,6 @@ class TestValueObjectFields:
         assert q.min_price.amount == 50.0
 
     def test_annotation_style_optional_vo(self, test_domain):
-        """Cover annotation-style ValueObject descriptor: ``budget: ValueObject(Money)``."""
-
         class SearchAnnotated(BaseQuery):
             keyword: String(required=True)
             budget: ValueObject(Money)
@@ -156,8 +145,6 @@ class TestValueObjectFields:
         assert q2.budget.currency == "GBP"
 
     def test_annotation_style_required_vo(self, test_domain):
-        """Cover annotation-style required ValueObject descriptor."""
-
         class SearchAnnotatedRequired(BaseQuery):
             budget: ValueObject(Money, required=True)
 

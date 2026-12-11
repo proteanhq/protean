@@ -1,20 +1,3 @@
-"""Tests for ValueObject support in BaseProjection.
-
-Validates:
-- Projection with VO field can be defined and registered
-- VO field appears in __container_fields__ correctly
-- Projection can be instantiated with VO object directly
-- Projection can be instantiated with shadow kwargs
-- VO reconstruction from shadow kwargs works
-- to_dict() serializes VO correctly
-- attributes() returns flattened shadow fields
-- Persistence round-trip with Memory provider
-- Querying/filtering on shadow field values works
-- VO mutation tracking
-- None VO handling
-- Annotation-style VO declaration
-"""
-
 import pytest
 from pydantic import Field
 
@@ -28,9 +11,6 @@ from protean.utils.reflection import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class Address(BaseValueObject):
     street: str = ""
     city: str = ""
@@ -56,9 +36,6 @@ class CustomerViewMultiVO(BaseProjection):
     shipping_address = ValueObject(Address)
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Address)
@@ -68,9 +45,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Structure & Reflection
-# ---------------------------------------------------------------------------
 class TestVOFieldsStructure:
     def test_vo_descriptor_in_container_fields(self):
         cf = getattr(CustomerView, _FIELDS, {})
@@ -120,9 +94,6 @@ class TestVOFieldsStructure:
         assert "shipping_address_city" in attr
 
 
-# ---------------------------------------------------------------------------
-# Tests: Initialization
-# ---------------------------------------------------------------------------
 class TestVOInitialization:
     def test_init_with_vo_instance(self):
         addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
@@ -222,9 +193,6 @@ class TestVOInitialization:
         assert view.shipping_address.street == "456 Elm Ave"
 
 
-# ---------------------------------------------------------------------------
-# Tests: Mutation
-# ---------------------------------------------------------------------------
 class TestVOMutation:
     def test_replace_vo(self):
         addr1 = Address(street="123 Main St", city="Springfield", zip_code="62704")
@@ -251,9 +219,6 @@ class TestVOMutation:
         assert view._state.is_changed
 
 
-# ---------------------------------------------------------------------------
-# Tests: Serialization
-# ---------------------------------------------------------------------------
 class TestVOSerialization:
     def test_to_dict_includes_vo(self):
         addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
@@ -267,7 +232,6 @@ class TestVOSerialization:
     def test_to_dict_none_vo(self):
         view = CustomerView(customer_id="C1", name="Bob")
         d = view.to_dict()
-        # None VOs serialize as None
         assert d["billing_address"] is None
 
     def test_to_dict_regular_fields_unaffected(self):
@@ -291,13 +255,9 @@ class TestVOSerialization:
         assert d["shipping_address"]["street"] == "456 Elm Ave"
 
 
-# ---------------------------------------------------------------------------
-# Tests: Building without __init__ and re-setting the identifier
-# ---------------------------------------------------------------------------
 class TestProjectionBuiltWithModelConstruct:
     def test_model_construct_leaves_the_vo_and_its_shadow_fields_unset(self):
-        """A projection built with model_construct, which skips __init__, has
-        no VO and every VO shadow field set to None."""
+        """``model_construct`` skips ``__init__``."""
         view = CustomerView.model_construct(customer_id="C1", name="Alice")
         assert view.billing_address is None
         assert view.billing_address_street is None
@@ -307,15 +267,11 @@ class TestProjectionBuiltWithModelConstruct:
 
 class TestIdentifierReassignment:
     def test_setting_identifier_to_same_value_is_allowed(self):
-        """Setting the identifier field to its current value does not raise."""
         view = CustomerView(customer_id="C1", name="Alice")
         view.customer_id = "C1"
         assert view.customer_id == "C1"
 
 
-# ---------------------------------------------------------------------------
-# Tests: Persistence round-trip
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestVOPersistence:
@@ -338,10 +294,7 @@ class TestVOPersistence:
         assert refreshed.billing_address is None
 
     def test_persist_and_retrieve_all_default_vo(self, test_domain):
-        """An all-default (all empty-string, hence falsy) VO on a projection
-        round-trips rather than collapsing to None. Projection hydration already
-        handled this, but the all-default case was previously untested; pinned
-        alongside the aggregate fix and the aligned identity guard."""
+        # This VO is falsy, because each field holds the empty-string default.
         addr = Address(street="", city="", zip_code="")
         view = CustomerView(customer_id="C3", name="Carol", billing_address=addr)
         test_domain.repository_for(CustomerView).add(view)

@@ -1,5 +1,3 @@
-"""Tests for domain.dispatch() error handling."""
-
 import pytest
 
 from protean.core.projection import BaseProjection
@@ -41,18 +39,14 @@ def register_elements(test_domain):
 
 class TestDispatchErrors:
     def test_dispatch_non_query_raises_error(self, test_domain):
-        """Dispatching a non-Query object should raise IncorrectUsageError."""
         with pytest.raises(IncorrectUsageError, match="is not a Query"):
             test_domain.dispatch("not a query")
 
     def test_dispatch_non_query_dict_raises_error(self, test_domain):
-        """Dispatching a dict should raise IncorrectUsageError."""
         with pytest.raises(IncorrectUsageError, match="is not a Query"):
             test_domain.dispatch({"customer_id": "123"})
 
     def test_dispatch_unregistered_query_raises_error(self, test_domain):
-        """Dispatching an unregistered query should raise IncorrectUsageError."""
-
         class UnregisteredQuery(BaseQuery):
             value = String()
 
@@ -63,8 +57,7 @@ class TestDispatchErrors:
             test_domain.dispatch(UnregisteredQuery(value="test"))
 
     def test_dispatch_query_with_no_handler_raises_error(self, test_domain):
-        """Dispatching a query with no registered handler should raise error."""
-        # GetOrderById is registered but has no handler method
+        # The fixture registers GetOrderById, and no handler method reads it.
         with pytest.raises(
             IncorrectUsageError,
             match="No Query Handler registered",

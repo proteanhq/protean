@@ -1,11 +1,3 @@
-"""Tests for batched outbox cleanup.
-
-``cleanup_old_published`` / ``cleanup_old_abandoned`` delete in bounded batches
-via ``DAO.delete_top`` instead of one unbounded ``DELETE``. The batch size
-comes from the ``batch_size`` argument, falling back to ``[outbox.cleanup]``
-config (default 5000).
-"""
-
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -48,7 +40,7 @@ def outbox_repo(test_domain):
 
 @pytest.fixture
 def make_messages(outbox_repo, sample_metadata):
-    """Factory: add ``count`` messages of ``status`` aged ``hours_old``."""
+    """Return a factory that adds ``count`` messages of ``status``, aged ``hours_old`` hours."""
 
     def _make(count, status=OutboxStatus.PUBLISHED.value, hours_old=200):
         aged = datetime.now(UTC) - timedelta(hours=hours_old)
@@ -63,7 +55,7 @@ def make_messages(outbox_repo, sample_metadata):
             msg.status = status
             if status == OutboxStatus.PUBLISHED.value:
                 msg.published_at = aged
-            else:  # ABANDONED or DISCARDED
+            else:
                 msg.last_processed_at = aged
             outbox_repo.add(msg)
 
@@ -114,15 +106,14 @@ class TestBatchedCleanup:
         test_domain.config["outbox"]["cleanup"]["batch_size"] = 2
         make_messages(5)
 
-        # No explicit batch_size: the [outbox.cleanup] config value is used.
         deleted = outbox_repo.cleanup_old_published(older_than_hours=168)
 
         assert deleted == 5
         assert batch_spy == [2, 2, 1]
 
     def test_only_eligible_rows_are_deleted(self, outbox_repo, make_messages):
-        make_messages(3, hours_old=200)  # old → eligible
-        make_messages(2, hours_old=24)  # recent → retained
+        make_messages(3, hours_old=200)
+        make_messages(2, hours_old=24)
 
         deleted = outbox_repo.cleanup_old_published(older_than_hours=168, batch_size=2)
 

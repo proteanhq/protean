@@ -1,10 +1,3 @@
-"""Tests for the MCP server wiring in :mod:`protean.mcp.server`.
-
-These check that the server registers the five tools with the right schemas and
-that a call round-trips through the SDK to the underlying tool function, both for
-a success and for a caller-facing error.
-"""
-
 import asyncio
 
 import pytest
@@ -47,7 +40,8 @@ def test_each_tool_declares_its_input_schema(tool_name, expected_params):
     tool = _tools_by_name()[tool_name]
     properties = set((tool.input_schema or {}).get("properties", {}))
     assert properties == expected_params
-    assert tool.description  # the docstring reaches the client as the description
+    # The tool function's docstring reaches the client as the description.
+    assert tool.description
 
 
 def test_a_tool_call_round_trips_to_the_function():
@@ -59,15 +53,15 @@ def test_a_tool_call_round_trips_to_the_function():
 
 def test_a_caller_facing_error_becomes_a_tool_error():
     server = build_server()
-    # The SDK re-raises a deliberately-raised ToolError from call_tool; over the
-    # wire the kernel renders it as an error result the model sees.
+    # call_tool re-raises the ToolError. Over the wire, the kernel renders it as
+    # an error result that the model sees.
     with pytest.raises(ToolError, match="Unknown diagnostic code"):
         asyncio.run(server.call_tool("explain", {"code": "NOPE"}))
 
 
 def test_the_authored_tools_declare_an_output_schema():
-    # validate and explain build a fixed shape here, typed as TypedDicts, so the
-    # SDK hands the client a structured output contract for them.
+    # validate and explain return a fixed shape typed as TypedDicts, so the SDK
+    # gives the client a structured output contract for them.
     by_name = _tools_by_name()
     for name in ("validate", "explain"):
         schema = by_name[name].output_schema
@@ -75,8 +69,8 @@ def test_the_authored_tools_declare_an_output_schema():
 
 
 def test_the_wrapper_only_translates_mcp_tool_error():
-    # A deliberately-raised McpToolError becomes a ToolError shown to the model;
-    # any other exception passes through unchanged so the SDK logs it as a crash.
+    # An McpToolError becomes a ToolError that the model sees. Any other
+    # exception passes through unchanged, so the SDK logs it as a crash.
     def raises_mcp():
         raise tools.McpToolError("caller-facing")
 

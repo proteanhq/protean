@@ -1,5 +1,8 @@
-"""Reconciliation of the ADR-0015 crash window: events durable in the event
-store whose relational outbox row did not land."""
+"""Reconcile rebuilds an outbox row lost in the crash window (ADR-0015).
+
+In that window the event store holds the event and the outbox table holds no
+row for it.
+"""
 
 import logging
 import threading
@@ -133,8 +136,7 @@ def _newest_message_id(domain):
 
 
 def _lose_rows(outbox_repo, message_id):
-    """Delete every outbox row of *message_id*, as a crash before the outbox
-    commit leaves it, while the other messages keep their rows."""
+    """Delete the outbox rows of *message_id* only, as a crash before the outbox commit does."""
     rows = outbox_repo.find_all_by_message_id(message_id)
     assert rows
     for row in rows:
@@ -143,12 +145,12 @@ def _lose_rows(outbox_repo, message_id):
 
 @pytest.fixture
 def domain_and_repo(tmp_path):
-    """A domain with the outbox + aggregate tables created, inside its context."""
     domain = _make_domain(tmp_path)
     with domain.domain_context():
         provider = provider_adapter(domain, "default")
-        domain.repository_for(Account)._dao  # register aggregate table
-        domain._get_outbox_repo("default")._dao  # register outbox table
+        # ``_dao`` registers the aggregate and outbox tables, so ``create_all`` creates them.
+        domain.repository_for(Account)._dao
+        domain._get_outbox_repo("default")._dao
         provider._metadata.create_all(provider._engine)
         yield domain, domain._get_outbox_repo("default")
 
@@ -161,12 +163,11 @@ class TestOutboxReconciliation:
         message_id = _newest_message_id(domain)
         assert len(outbox_repo.find_all_by_message_id(message_id)) == 1
 
-        # Simulate the crash window: the event landed in the store but its
-        # outbox row did not (here we delete it after the fact).
+        # The test deletes the row to reproduce the crash window. The event
+        # stays in the store.
         outbox_repo._dao.delete_all()
         assert outbox_repo.find_all_by_message_id(message_id) == []
 
-        # Reconcile re-derives the missing row from the event store.
         assert reconcile_outbox(domain) == 1
         rows = outbox_repo.find_all_by_message_id(message_id)
         assert len(rows) == 1
@@ -194,20 +195,14 @@ class TestOutboxReconciliation:
     def test_reconcile_scans_from_tail_minus_limit_plus_one(
         self, domain_and_repo, monkeypatch
     ):
-        """The tail scan starts at ``max(0, tail - limit + 1)``.
-
-        With more events than ``limit``, reconcile must scan only the newest
-        ``limit`` events — the window ending at the tail. This pins the
-        off-by-one arithmetic: any drift in ``tail - limit + 1`` reads the wrong
-        slice and silently fails to repair the crash-window event.
-        """
         domain, outbox_repo = domain_and_repo
         for _ in range(4):
             _fund(domain)
         store = domain.event_store
         tail = store.read_last_message("$all").metadata.event_store.global_position
 
-        outbox_repo._dao.delete_all()  # crash window: newest row missing → scan
+        # With the newest row missing, reconcile scans the window.
+        outbox_repo._dao.delete_all()
 
         positions = []
         real_read = store._read_with_snapshot_positions
@@ -224,14 +219,16 @@ class TestOutboxReconciliation:
         limit = 2
         reconcile_outbox(domain, limit=limit)
 
+        # Reconcile reads the newest ``limit`` events. With a wrong start it
+        # reads the wrong slice and misses the lost row with no error.
         assert positions == [max(0, tail - limit + 1)]
-        assert tail - limit + 1 > 0  # guard: we're testing the un-clamped path
+        # The start is above 0, so this test covers the unclamped path.
+        assert tail - limit + 1 > 0
 
     def test_reconcile_clamps_scan_start_to_zero(self, domain_and_repo, monkeypatch):
-        """When there are fewer events than ``limit``, the scan starts at 0.
+        """With fewer events than ``limit``, ``tail - limit + 1`` is negative.
 
-        ``max(0, tail - limit + 1)`` must clamp a negative start to 0 rather than
-        reading from a positive offset that would skip the earliest events.
+        A start above 0 would skip the earliest events.
         """
         domain, outbox_repo = domain_and_repo
         _fund(domain)
@@ -250,7 +247,7 @@ class TestOutboxReconciliation:
 
         monkeypatch.setattr(store, "_read_with_snapshot_positions", spy)
 
-        reconcile_outbox(domain, limit=1000)  # limit >> number of events
+        reconcile_outbox(domain, limit=1000)
 
         assert positions == [0]
 
@@ -280,20 +277,17 @@ class TestOutboxReconciliation:
         assert reconcile_outbox(domain) == 0
 
     def test_reconcile_noop_when_outbox_disabled(self):
-        """Without the outbox enabled there is nothing to reconcile — and the
-        guard returns before entering a domain context, so no domain is needed.
-        """
+        """Reconcile returns before it enters a domain context, so the test enters none."""
         domain = Domain(name="NoOutbox")
         domain.init(traverse=False)
         assert reconcile_outbox(domain) == 0
 
     def test_engine_startup_sweep_repairs_the_crash_window(self, domain_and_repo):
-        """The engine's startup sweep recreates a missing outbox row on boot."""
         domain, outbox_repo = domain_and_repo
         _fund(domain)
         message_id = _newest_message_id(domain)
 
-        # Simulate the crash gap: the event is durable, its outbox row is not.
+        # The event is durable and its outbox row is not, as after a crash.
         outbox_repo._dao.delete_all()
         assert outbox_repo.find_all_by_message_id(message_id) == []
 
@@ -304,7 +298,6 @@ class TestOutboxReconciliation:
     def test_engine_startup_sweep_failure_does_not_block_startup(
         self, domain_and_repo, monkeypatch, caplog
     ):
-        """A failing sweep is logged and repairs nothing, so the engine still starts."""
         domain, _ = domain_and_repo
 
         def failing_reconcile(domain):
@@ -324,9 +317,11 @@ class TestOutboxReconciliation:
 
 @pytest.mark.no_test_domain
 class TestReconcileRepairsALostRowBehindALaterCommit:
-    """Several processes can write to one domain. A crash in one process loses
-    an event's outbox row, and another process then commits a later event with
-    its row. The lost row must still be rebuilt."""
+    """Several processes write to one domain.
+
+    One process crashes and loses an event's outbox row. Another process then
+    commits a later event with its row.
+    """
 
     def test_lost_row_behind_a_later_commit_is_repaired(self, domain_and_repo):
         domain, outbox_repo = domain_and_repo
@@ -375,8 +370,7 @@ class TestReconcileRepairsALostRowBehindALaterCommit:
             assert len(outbox_repo.find_all_by_message_id(message_id)) == 1
 
     def test_lookup_finds_every_row_past_the_default_query_limit(self, domain_and_repo):
-        """The outbox query returns 100 rows unless told otherwise. A window
-        with more events must still see every existing row."""
+        """The default outbox query limit is 100 rows."""
         domain, outbox_repo = domain_and_repo
         for _ in range(105):
             _fund(domain)
@@ -409,9 +403,11 @@ class TestReconcileRepairsALostRowBehindALaterCommit:
             assert len(outbox_repo.find_all_by_message_id(message_id)) == 1
 
     def test_lookup_reads_a_legacy_null_broker_as_the_default(self):
-        """A legacy row holding NULL in ``target_broker`` counts as the
-        default broker's row, so reconcile does not rebuild it and publish the
-        event again. The column is NOT NULL, so a stub query returns the row."""
+        """A legacy row with NULL ``target_broker`` counts as the default broker's row.
+
+        Reconcile therefore does not rebuild it and publish the event again. The
+        column is NOT NULL, so a stub query returns the row.
+        """
         outbox_repo = MagicMock()
         query = outbox_repo._dao.query.filter.return_value.only.return_value
         query.limit.return_value.all.return_value.items = [
@@ -425,9 +421,7 @@ class TestReconcileRepairsALostRowBehindALaterCommit:
 @pytest.mark.message_db
 @pytest.mark.no_test_domain
 class TestOutboxReconciliationOnMessageDB:
-    """reconcile_outbox was a permanent no-op on Message-DB because
-    ``read_last_message("$all")`` returned None. It must now recover the crash
-    window end-to-end against a real Message-DB event store."""
+    """Reconcile finds the ``$all`` tail of a real Message-DB event store and rebuilds a lost row."""
 
     @pytest.fixture
     def domain_and_repo(self, tmp_path):
@@ -451,14 +445,14 @@ class TestOutboxReconciliationOnMessageDB:
     def test_reconcile_recreates_missing_row_from_message_db(self, domain_and_repo):
         domain, outbox_repo = domain_and_repo
         _fund(domain)
-        # _newest_message_id reads read_last_message("$all") — the fixed path.
+        # ``_newest_message_id`` reads ``read_last_message("$all")``, the call this test covers.
         message_id = _newest_message_id(domain)
         assert len(outbox_repo.find_all_by_message_id(message_id)) == 1
 
-        outbox_repo._dao.delete_all()  # simulate the crash window
+        # Deleting the rows stands in for the crash window.
+        outbox_repo._dao.delete_all()
         assert outbox_repo.find_all_by_message_id(message_id) == []
 
-        # Before the fix this returned 0 (read_last_message("$all") was None).
         assert reconcile_outbox(domain) == 1
         assert len(outbox_repo.find_all_by_message_id(message_id)) == 1
 
@@ -479,13 +473,11 @@ class TestReconcileBesideALiveWriter:
     def test_sweep_skips_a_row_a_live_commit_wrote_after_its_check(
         self, domain_and_repo, monkeypatch
     ):
-        """A live unit of work commits the row after the sweep found it
-        missing. The sweep keeps that row, skips its own copy, and counts
-        nothing."""
         domain, outbox_repo = domain_and_repo
         _fund(domain)
         message_id = _newest_message_id(domain)
-        outbox_repo._dao.delete_all()  # simulate the crash window
+        # Deleting the rows stands in for the crash window.
+        outbox_repo._dao.delete_all()
 
         provider = provider_adapter(domain, "default")
         live_dao = DAO(
@@ -525,8 +517,7 @@ class TestReconcileBesideALiveWriter:
 @pytest.mark.message_db
 @pytest.mark.no_test_domain
 class TestReconcileBesideALiveUnitOfWorkOnPostgres:
-    """The startup sweep runs while a unit of work has appended its event to
-    Message DB and not yet saved the event's outbox row."""
+    """The startup sweep runs while a unit of work is between its event store append and its outbox save."""
 
     SCHEMA = "reconcile_beside_live_uow"
 
@@ -549,7 +540,7 @@ class TestReconcileBesideALiveUnitOfWorkOnPostgres:
 
         with domain.domain_context():
             provider = provider_adapter(domain, "default")
-            # Tables of their own, so this domain's outbox table does not meet
+            # A schema of its own keeps this domain's outbox table apart from
             # one another test left in the shared database.
             with provider._engine.begin() as conn:
                 conn.execute(text(f"DROP SCHEMA IF EXISTS {self.SCHEMA} CASCADE"))
@@ -575,7 +566,8 @@ class TestReconcileBesideALiveUnitOfWorkOnPostgres:
         def sweep():
             try:
                 sweep_results.append(reconcile_outbox(domain))
-            except Exception as exc:  # reported by the assertion below
+            except Exception as exc:
+                # The thread keeps the error so that an assertion in the test reports it.
                 sweep_errors.append(exc)
 
         def append_then_sweep(*args, **kwargs):
@@ -599,11 +591,9 @@ class TestReconcileBesideALiveUnitOfWorkOnPostgres:
         assert [row.target_broker for row in rows] == ["default"]
 
 
-# --- Ownership filter ---------------------------------------------------------
-#
-# Only events raised by this domain's aggregates get outbox rows from the unit
-# of work, so only those may be repaired. Foreign events in a shared store,
-# commands, and process manager transitions must be skipped.
+# The unit of work writes outbox rows only for events of this domain's
+# aggregates, so reconcile repairs only those events. It skips foreign events in
+# a shared store, commands, and process manager transitions.
 
 
 class Fund(BaseCommand):
@@ -664,8 +654,7 @@ class Report(BaseAggregate):
 
 
 def _make_foreign_domain(**config):
-    """A second domain, named differently, whose events stand in for another
-    bounded context writing to a shared event store."""
+    """Return a domain whose events stand in for another bounded context in a shared event store."""
     domain = Domain(name="Other", config=config or None)
     domain.register(Shipment)
     domain.register(Shipped, part_of=Shipment)
@@ -674,9 +663,11 @@ def _make_foreign_domain(**config):
 
 
 def _append_foreign_event(domain, foreign_domain):
-    """Append another domain's event to *domain*'s event store and return its
-    message id. The message carries the foreign type string
-    (``Other.Shipped.v1``), exactly as a shared store would hold it."""
+    """Append another domain's event to *domain*'s event store and return its message id.
+
+    The message carries the foreign type string ``Other.Shipped.v1``, as a
+    shared store holds it.
+    """
     with foreign_domain.domain_context():
         shipment = Shipment()
         shipment.raise_(Shipped(shipment_id=shipment.id))
@@ -699,8 +690,6 @@ def _funded_message_ids(domain):
 
 
 def _make_domain_with(tmp_path, *elements, before_init=None):
-    """Like ``_make_domain`` but registers extra ``(cls, kwargs)`` elements
-    and runs *before_init* on the domain before ``init``."""
     db_path = tmp_path / "reconcile.db"
     domain = Domain(name="Reconcile")
     domain.config["databases"]["default"] = {
@@ -739,7 +728,7 @@ class TestReconcileSkipsForeignEvents:
         domain, outbox_repo = domain_and_repo
         _fund(domain)
         foreign_id = _append_foreign_event(domain, foreign_domain)
-        assert _newest_message_id(domain) == foreign_id  # precondition
+        assert _newest_message_id(domain) == foreign_id
 
         assert reconcile_outbox(domain) == 0
         assert outbox_repo.find_all_by_message_id(foreign_id) == []
@@ -787,9 +776,6 @@ class TestReconcileSkipsForeignEvents:
     def test_limit_counts_foreign_messages_in_the_window(
         self, domain_and_repo, foreign_domain
     ):
-        """``limit`` is the number of ``$all`` messages scanned, foreign ones
-        included, so a lost row pushed out by newer foreign messages is not
-        reached until the window widens."""
         domain, outbox_repo = domain_and_repo
         _fund(domain)
         [own_id] = _funded_message_ids(domain)
@@ -797,6 +783,8 @@ class TestReconcileSkipsForeignEvents:
         for _ in range(3):
             _append_foreign_event(domain, foreign_domain)
 
+        # ``limit`` counts foreign messages too, so the lost row is outside a
+        # window of 3 and inside a window of 4.
         assert reconcile_outbox(domain, limit=3) == 0
         assert outbox_repo.find_all_by_message_id(own_id) == []
 
@@ -820,9 +808,11 @@ class TestReconcileSkipsForeignEvents:
     def test_externally_registered_foreign_event_is_skipped(
         self, tmp_path, foreign_domain
     ):
-        """A consumer domain maps the foreign type string to the foreign class,
-        which still carries ``part_of`` the foreign aggregate. The event is not
-        in the consumer's own registry, so it gets no row."""
+        """The consumer maps the foreign type string to the foreign class.
+
+        That class keeps ``part_of`` the foreign aggregate. The event is not in
+        the consumer's own registry, so it gets no row.
+        """
         domain = _make_domain_with(
             tmp_path,
             before_init=lambda d: d.register_external_event(Shipped, Shipped.__type__),
@@ -835,8 +825,6 @@ class TestReconcileSkipsForeignEvents:
             assert outbox_repo.find_all_by_message_id(foreign_id) == []
 
     def test_foreign_alias_of_a_local_event_is_skipped(self, tmp_path):
-        """A foreign type string mapped onto a class this domain also registers
-        resolves to the local class, but the unit of work never writes it."""
         domain = _make_domain_with(
             tmp_path,
             before_init=lambda d: d.register_external_event(Funded, "Other.Funded.v1"),
@@ -849,6 +837,7 @@ class TestReconcileSkipsForeignEvents:
                 ),
             )
             assert domain._events_and_commands["Other.Funded.v1"] is Funded
+            # The unit of work never writes a row for a foreign alias.
             assert _resolve_outboxed_event_class(domain, alias, "default") is None
 
 
@@ -872,7 +861,7 @@ class TestReconcileSkipsCommands:
             for m in domain.event_store.read("$all")
             if m.metadata.headers.type == Fund.__type__
         ]
-        assert _newest_message_id(domain) == command_id  # precondition
+        assert _newest_message_id(domain) == command_id
         return command_id
 
     def test_command_as_last_write_is_a_noop(self, domain_and_repo):
@@ -909,15 +898,17 @@ class TestReconcileSkipsProcessManagerTransitions:
             yield domain, _create_tables(domain)
 
     def _transition_id(self, domain):
-        """Return the id of the transition event the process manager appended
-        when it handled the funding event (the test domain processes synchronously)."""
+        """Return the id of the transition event the process manager appended for the funding event.
+
+        The test domain processes the funding event synchronously.
+        """
         transition_type = FundTrackerPM._transition_event_cls.__type__
         [transition_id] = [
             m.metadata.headers.id
             for m in domain.event_store.read("$all")
             if m.metadata.headers.type == transition_type
         ]
-        assert _newest_message_id(domain) == transition_id  # precondition
+        assert _newest_message_id(domain) == transition_id
         return transition_id
 
     def test_transition_as_last_write_is_a_noop(self, domain_and_repo):
@@ -959,12 +950,14 @@ class TestReconcilePartitionKey:
             yield domain, _create_tables(domain)
 
     def _fund_keyed(self, domain, key):
-        """Raise a funding event whose ``sequential_by`` field differs from the
-        aggregate id, so a key read from the wrong field would not match."""
+        """Raise a funding event whose ``sequential_by`` field differs from the aggregate id.
+
+        A key read from the wrong field then fails to match.
+        """
         wallet = Wallet()
         wallet.raise_(Funded(wallet_id=key, amount=100))
         domain.repository_for(Wallet).add(wallet)
-        assert key != wallet.id  # precondition
+        assert key != wallet.id
         return domain.event_store.read_last_message("$all").metadata.headers.id
 
     def _post(self, domain):
@@ -979,7 +972,7 @@ class TestReconcilePartitionKey:
         domain, outbox_repo = partitioned
         event_id = self._fund_keyed(domain, "key-7")
         [original] = outbox_repo.find_all_by_message_id(event_id)
-        assert original.partition_key == "key-7"  # precondition
+        assert original.partition_key == "key-7"
 
         outbox_repo._dao.delete_all()
         with caplog.at_level(logging.ERROR, logger="protean.utils.outbox"):
@@ -1018,9 +1011,11 @@ class TestReconcilePartitionKey:
     def test_a_key_that_no_longer_validates_does_not_block_the_repair(
         self, partitioned, caplog
     ):
-        """The backfill suffix changed after the events were written, so one
-        stored key is now reserved. That row is saved as abandoned, so it is
-        never published without its key, and the other lost row keeps its key."""
+        """One stored key is reserved after the backfill suffix changes.
+
+        Reconcile saves that row as abandoned, so it is never published without
+        its key.
+        """
         domain, outbox_repo = partitioned
         stale_id = self._fund_keyed(domain, "key-7")
         good_id = self._fund_keyed(domain, "key-8")
@@ -1079,8 +1074,6 @@ class TestOutboxedEventPredicate:
     def test_only_an_event_sourced_aggregates_event_is_repairable(
         self, domain_and_repo
     ):
-        """The unit of work writes a row for both events, but reconcile
-        rebuilds only the event-sourced aggregate's."""
         domain, _ = domain_and_repo
         _fund(domain)
         funded = domain.event_store.read_last_message("$all")
@@ -1096,9 +1089,6 @@ class TestOutboxedEventPredicate:
 
 @pytest.mark.no_test_domain
 class TestReconcileHonorsTheProvider:
-    """Each event's row lives in the outbox of its aggregate's provider, so
-    reconciling one provider must skip events of aggregates on another."""
-
     @pytest.fixture
     def domain(self, tmp_path):
         def add_analytics_database(domain):
@@ -1156,10 +1146,6 @@ class TestReconcileHonorsTheProvider:
 
 @pytest.mark.no_test_domain
 class TestReconcileRejectsAnUnknownProvider:
-    """An unknown provider is a configuration error, never "nothing to
-    reconcile", while a known provider with no event-sourced aggregate still
-    returns 0."""
-
     def test_unknown_provider_raises_configuration_error(self, tmp_path):
         domain = _make_domain(tmp_path)
 
@@ -1217,11 +1203,15 @@ class UpcastWithdrawn(BaseUpcaster):
 
 @pytest.mark.no_test_domain
 class TestReconcileRepairsOlderEventVersions:
-    """A crash leaves a v1 event without its row, and the next deploy bumps the
-    event to v2 with an upcaster. The v1 event is still this domain's."""
+    """A crash leaves a v1 event without its row.
+
+    The next deploy upcasts the event to v2. The v1 event still belongs to this
+    domain.
+    """
 
     def _v1_message(self):
-        class Withdrawn(BaseEvent):  # the same event before the version bump
+        # This is the event as it was before the version bump.
+        class Withdrawn(BaseEvent):
             wallet_id = Identifier(required=True)
             amount = Integer(required=True)
 
@@ -1266,9 +1256,6 @@ class TestReconcileRepairsOlderEventVersions:
 @pytest.mark.message_db
 @pytest.mark.no_test_domain
 class TestReconcileTwoDomainsOnSharedMessageDB:
-    """Two domains write to one Message-DB. Reconciling domain A must neither
-    stop at nor repair domain B's events."""
-
     @pytest.fixture
     def domains(self, tmp_path):
         event_store = {"provider": "message_db", "database_uri": MESSAGE_DB_URI}
@@ -1290,7 +1277,7 @@ class TestReconcileTwoDomainsOnSharedMessageDB:
             domain_b.repository_for(Shipment).add(shipment)
             foreign_id = _newest_message_id(domain_b)
         with domain_a.domain_context():
-            assert _newest_message_id(domain_a) == foreign_id  # precondition
+            assert _newest_message_id(domain_a) == foreign_id
         return own_id, foreign_id
 
     def test_foreign_tail_with_nothing_missing_is_a_noop(self, domains):
@@ -1342,9 +1329,6 @@ def _with_external_brokers(*brokers):
 
 @pytest.mark.no_test_domain
 class TestReconcileExternalBrokers:
-    """A ``published`` event gets one outbox row per external broker in the
-    same commit as its internal row. Reconcile rebuilds all of them."""
-
     def _domain(self, tmp_path, *brokers, published=True, elements=()):
         domain = _make_domain_with(
             tmp_path,
@@ -1415,9 +1399,11 @@ class TestReconcileExternalBrokers:
     def test_rebuilt_rows_match_what_the_unit_of_work_wrote_at_default_priority(
         self, tmp_path
     ):
-        """Raised through a command, so the correlation and causation ids carry
-        real values. Priority matches only at the default, since the original
-        request's priority is not stored with the event."""
+        """Raising through a command gives the correlation and causation ids real values.
+
+        Priority matches only at the default, because the event does not store
+        the original request's priority.
+        """
         domain = self._domain(
             tmp_path,
             "ext-a",
@@ -1565,8 +1551,6 @@ class TestReconcileExternalBrokers:
             assert self._brokers(outbox_repo, message_id) == ["default"]
 
     def test_lost_external_rows_alone_are_not_repaired(self, tmp_path):
-        """A message counts as missing only when its internal row is missing,
-        since the unit of work saves all of its rows in one commit."""
         domain = self._domain(tmp_path, "ext-a")
         with domain.domain_context():
             outbox_repo = _create_tables(domain)
@@ -1575,6 +1559,9 @@ class TestReconcileExternalBrokers:
                 if row.target_broker == "ext-a":
                     outbox_repo._dao.delete(row)
 
+            # The unit of work saves all rows of a message in one commit.
+            # Reconcile therefore treats a message as missing only when its
+            # internal row is missing.
             assert reconcile_outbox(domain) == 0
             assert self._brokers(outbox_repo, message_id) == ["default"]
 
@@ -1618,13 +1605,11 @@ class TestReconcileExternalBrokers:
             assert self._brokers(outbox_repo, newer_id) == ["default", "ext-a"]
 
 
+# Outbox cleanup deletes delivered and abandoned rows after their retention
+# periods. A deleted row looks the same as one lost in a crash, so reconcile
+# skips an event older than the shorter retention.
 @pytest.mark.no_test_domain
 class TestReconcileSkipsRowsCleanupMayHaveDeleted:
-    """Cleanup deletes delivered rows after ``published_retention_hours`` and
-    abandoned rows after ``abandoned_retention_hours``. A deleted row looks the
-    same as one lost in a crash, so reconcile must not rebuild it and send the
-    event again."""
-
     def _domain(self, tmp_path, **cleanup):
         def configure(domain):
             _with_external_brokers("ext-a")(domain)
@@ -1689,8 +1674,6 @@ class TestReconcileSkipsRowsCleanupMayHaveDeleted:
             assert len(outbox_repo.find_all_by_message_id(new_id)) == 2
 
     def test_old_rowless_event_behind_a_recent_commit_is_not_rebuilt(self, tmp_path):
-        """With every event in the window checked, the cutoff alone keeps a row
-        that cleanup deleted from being rebuilt and sent again."""
         domain = self._domain(tmp_path)
         with domain.domain_context():
             outbox_repo, old_id = self._credit_and_lose_rows(domain)
@@ -1700,6 +1683,8 @@ class TestReconcileSkipsRowsCleanupMayHaveDeleted:
             domain.repository_for(Wallet).add(wallet)
             new_id = _newest_message_id(domain)
 
+            # Reconcile checks every event in the window, so only the retention
+            # cutoff stops it from rebuilding the old row.
             assert reconcile_outbox(domain) == 0
             assert outbox_repo.find_all_by_message_id(old_id) == []
             assert len(outbox_repo.find_all_by_message_id(new_id)) == 2
@@ -1719,18 +1704,16 @@ class TestReconcileSkipsRowsCleanupMayHaveDeleted:
         assert _written_after(old, cutoff) is False
 
 
+# A state-based aggregate's row commits or rolls back with its outbox rows.
+# When an event of such an aggregate has no outbox row, the aggregate row did
+# not commit either. Reconcile rebuilds rows only for event-sourced aggregates,
+# whose event store holds their state.
 @pytest.mark.no_test_domain
 class TestReconcileSkipsStateBasedAggregates:
-    """A state-based aggregate's row commits or rolls back with its outbox rows,
-    so its event with no outbox row has no saved change behind it. Reconcile
-    rebuilds rows only for event-sourced aggregates, whose event store is their
-    state."""
-
     def test_event_of_an_aggregate_that_was_never_saved_is_not_repaired(
         self, domain_and_repo
     ):
-        """The state a failed relational commit leaves: the event is in the
-        store, and neither the account row nor its outbox row is."""
+        """A failed relational commit leaves the event in the store with no account row and no outbox row."""
         domain, outbox_repo = domain_and_repo
         account = Account(balance=100)
         account.raise_(Deposited(account_id=account.id, amount=100))
@@ -1780,8 +1763,6 @@ class TestReconcileSkipsStateBasedAggregates:
     def test_event_sourced_event_is_rebuilt_as_pending_without_its_aggregate(
         self, domain_and_repo, monkeypatch
     ):
-        """Reconcile rebuilds the row from the stored event alone and never
-        loads the wallet, through its repository or from the event store."""
         domain, outbox_repo = domain_and_repo
         wallet = Wallet()
         wallet.raise_(Funded(wallet_id=wallet.id, amount=100))
@@ -1872,11 +1853,10 @@ class TestReconcileSkipsStateBasedAggregates:
     def test_provider_with_only_state_based_aggregates_reads_nothing(
         self, tmp_path, monkeypatch
     ):
-        """The event-sourced ``Wallet`` is on ``default``, so reconciling
-        ``analytics``, where only a state-based aggregate lives, reads nothing."""
+        """The event-sourced ``Wallet`` is on ``default``, and only a state-based aggregate is on ``analytics``."""
 
-        # Local classes, so registering them state-based leaves the module's
-        # event-sourced ``Report`` untouched.
+        # The test defines these classes locally, so registering them
+        # state-based leaves the module's event-sourced ``Report`` untouched.
         class Note(BaseAggregate):
             title = String(default="")
 
@@ -1924,9 +1904,11 @@ class TestReconcileSkipsStateBasedAggregates:
 
 
 def _make_memory_domain(*brokers):
-    """A domain on the in-memory provider and event store, where an outbox
-    row saved by ``save_if_absent`` is only staged until its commit. Each
-    broker in *brokers* is added to ``external_brokers``."""
+    """Return a domain on the in-memory provider and event store, with *brokers* as external brokers.
+
+    On that provider ``save_if_absent`` holds an outbox row in the session until
+    the commit.
+    """
     domain = Domain(name="ReconcileMemory")
     domain.config["enable_outbox"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
@@ -1939,12 +1921,12 @@ def _make_memory_domain(*brokers):
 
 @pytest.mark.no_test_domain
 class TestOverlappingSweepsInMemory:
-    """Two sweeps stage the same missing row. The one that commits second
-    has its row dropped by the commit, and counts nothing."""
-
     def _sweep_a_with_sweep_b_inside(self, domain, monkeypatch):
-        """Run sweep A. Once A has staged its rows, run sweep B to completion
-        in another thread. Return A's count, B's count and the rows A staged."""
+        """Run sweep A with sweep B nested inside it.
+
+        Sweep B runs to completion in another thread after A has saved its rows
+        to the session. Return A's count, B's count and the rows A saved.
+        """
         real_save_rebuilt_rows = outbox_module._save_rebuilt_rows
         staged_by_a = []
         sweep_b_results = []
@@ -1953,7 +1935,8 @@ class TestOverlappingSweepsInMemory:
         def sweep_b():
             try:
                 sweep_b_results.append(reconcile_outbox(domain))
-            except Exception as exc:  # reported by the assertion below
+            except Exception as exc:
+                # The thread keeps the error so that an assertion in the test reports it.
                 sweep_b_errors.append(exc)
 
         def save_then_let_b_commit(*args):
@@ -1979,7 +1962,8 @@ class TestOverlappingSweepsInMemory:
             outbox_repo = domain._get_outbox_repo("default")
             _fund(domain)
             message_id = _newest_message_id(domain)
-            outbox_repo._dao.delete_all()  # simulate the crash window
+            # Deleting the rows stands in for the crash window.
+            outbox_repo._dao.delete_all()
 
             sweep_a, sweep_b, staged_by_a = self._sweep_a_with_sweep_b_inside(
                 domain, monkeypatch
@@ -1999,7 +1983,8 @@ class TestOverlappingSweepsInMemory:
             wallet.raise_(Credited(wallet_id=wallet.id, amount=100))
             domain.repository_for(Wallet).add(wallet)
             message_id = _newest_message_id(domain)
-            outbox_repo._dao.delete_all()  # simulate the crash window
+            # Deleting the rows stands in for the crash window.
+            outbox_repo._dao.delete_all()
 
             sweep_a, sweep_b, staged_by_a = self._sweep_a_with_sweep_b_inside(
                 domain, monkeypatch
@@ -2020,7 +2005,8 @@ class TestOverlappingSweepsInMemory:
             outbox_repo = domain._get_outbox_repo("default")
             for _ in range(3):
                 _fund(domain)
-            outbox_repo._dao.delete_all()  # simulate the crash window
+            # Deleting the rows stands in for the crash window.
+            outbox_repo._dao.delete_all()
 
             assert reconcile_outbox(domain) == 3
             assert len(outbox_repo._dao.query.all().items) == 3
@@ -2028,12 +2014,11 @@ class TestOverlappingSweepsInMemory:
     def test_a_live_commit_that_loses_its_row_to_a_sweep_raises_nothing(
         self, monkeypatch
     ):
-        """A sweep commits the row after the live unit of work staged its
-        copy. The live commit drops its copy, keeps the sweep's row and raises
-        nothing.
+        """A sweep commits the row after the live unit of work staged its copy.
 
-        The test runs no sweep. At the moment the live commit runs, it commits
-        the row a sweep would save for the live event."""
+        The test runs no sweep. The patched commit saves the row a
+        sweep would save for the live event, then runs the live commit.
+        """
         domain = _make_memory_domain()
         with domain.domain_context():
             outbox_repo = domain._get_outbox_repo("default")
@@ -2084,13 +2069,13 @@ class TestOverlappingSweepsInMemory:
 
 
 def _seed_at_positions(domain, event_positions, snapshot_positions=()):
-    """Raise one ``Funded`` event per entry of *event_positions* and move the
-    ``$all`` rows to those global positions, as a store with gaps leaves them.
-    Add a snapshot row at each of *snapshot_positions*. Return the message id
-    at each event position.
+    """Raise one ``Funded`` event per entry of *event_positions* at that ``$all`` global position.
 
-    The helper reorders the stored rows without rebuilding the per-stream
-    index, so a test that seeds with it reads ``$all`` only."""
+    A store with gaps leaves its rows at such positions. The helper adds a
+    snapshot row at each of *snapshot_positions*. It returns the message id at
+    each event position. The helper does not rebuild the per-stream index after
+    it reorders the rows, so tests that use it read only ``$all``.
+    """
     for _ in event_positions:
         _fund(domain)
     rows = domain.event_store.get_connection()
@@ -2120,11 +2105,10 @@ def _has_internal_row(outbox_repo, message_id):
     return [row.target_broker for row in rows] == ["default"]
 
 
+# ``limit`` counts rows of ``$all``, so a gap in ``global_position`` does not
+# shrink the window.
 @pytest.mark.no_test_domain
 class TestReconcileCountsRowsAcrossPositionGaps:
-    """``limit`` counts rows of ``$all``, so a gap in ``global_position`` does
-    not shrink the window reconcile checks."""
-
     def test_lost_row_inside_the_newest_limit_rows_is_repaired(self, domain_and_repo):
         domain, outbox_repo = domain_and_repo
         ids = _seed_at_positions(domain, [1, 10, 20, 30, 40])
@@ -2214,8 +2198,8 @@ class TestReconcileCountsRowsAcrossPositionGaps:
         monkeypatch.setattr(store, "_read_with_snapshot_positions", spy)
 
         assert reconcile_outbox(domain, limit=10) == 2
-        # ``read`` goes through the spied method too, so the first 41 is the
-        # single read of the window ending at the tail; the walk follows it.
+        # ``read`` goes through the spied method too, so the first start comes
+        # from the read of the window ending at the tail. The walk reads the rest.
         assert window_starts == [41, 41, 31, 21, 11, 1, 0]
         assert _has_internal_row(outbox_repo, ids[5])
         assert _has_internal_row(outbox_repo, ids[50])

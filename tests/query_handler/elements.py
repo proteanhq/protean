@@ -1,5 +1,3 @@
-"""Shared test elements for Query Handler tests."""
-
 from protean.core.projection import BaseProjection
 from protean.core.query import BaseQuery
 from protean.core.query_handler import BaseQueryHandler

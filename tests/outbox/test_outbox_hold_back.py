@@ -592,8 +592,7 @@ class TestAnOperatorReleasesAHaltedKey:
 
 
 class TestAnOperatorChangeDoesNotOverlapAClaim:
-    """Runs on the memory provider only: the patched ``MemorySession.write``
-    never fires on a SQL provider."""
+    """Runs on the memory provider only, because a SQL provider never calls the patched ``MemorySession.write``."""
 
     @pytest.mark.parametrize("action", ["retry", "discard"])
     def test_a_claim_waits_for_the_operator_write(

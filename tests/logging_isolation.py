@@ -37,10 +37,10 @@ def _logger_state(logger: logging.Logger) -> _LoggerState:
 
 
 def _new_logger_state(logger: logging.Logger) -> _LoggerState:
-    """The state to give a logger that did not exist before the test.
+    """Return the state for a logger that did not exist before the test.
 
-    It gets the stdlib defaults, except that it keeps its ``NullHandler``. A
-    library adds one to its logger when it is imported, and the first import
+    The logger gets the stdlib defaults, except that it keeps its
+    ``NullHandler``. A library adds one to its logger on import. The first import
     can happen inside any test.
     """
     null_handlers = [h for h in logger.handlers if isinstance(h, logging.NullHandler)]

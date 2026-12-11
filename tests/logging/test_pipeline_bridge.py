@@ -1,11 +1,3 @@
-"""Tests for the stdlib → structlog ProcessorFormatter bridge.
-
-Verifies that:
-- stdlib loggers produce JSON-shaped output when format="json"
-- stdlib and structlog loggers produce structurally identical JSON
-- logger.exception preserves exc_info with structured kwargs
-"""
-
 import json
 import logging
 import os
@@ -18,8 +10,6 @@ from protean.utils.logging import configure_logging, get_logger
 
 
 class TestStdlibJsonBridge:
-    """Stdlib loggers emit JSON through ProcessorFormatter."""
-
     def setup_method(self):
         structlog.reset_defaults()
         root = logging.getLogger()
@@ -27,18 +17,17 @@ class TestStdlibJsonBridge:
         root.setLevel(logging.WARNING)
 
     def test_stdlib_logger_emits_json(self):
-        """A stdlib logger produces valid JSON when format='json'."""
         buf = StringIO()
 
         with patch.dict(os.environ, {}, clear=True):
             configure_logging(level="DEBUG", format="json")
 
         root = logging.getLogger()
-        # Replace the stdout handler with our buffer
         root.handlers = []
         handler = logging.StreamHandler(buf)
         handler.setLevel(logging.DEBUG)
-        # Reuse the formatter from a fresh configure call
+        # The second configure_logging() call supplies the formatter for the
+        # buffer handler.
         with patch.dict(os.environ, {}, clear=True):
             configure_logging(level="DEBUG", format="json")
         handler.setFormatter(root.handlers[0].formatter)
@@ -57,8 +46,6 @@ class TestStdlibJsonBridge:
         assert "timestamp" in record
 
     def test_stdlib_and_structlog_produce_equivalent_json(self):
-        """A stdlib logger and a structlog BoundLogger produce structurally
-        identical JSON for the same event name and kwargs."""
         stdlib_buf = StringIO()
         structlog_buf = StringIO()
 
@@ -68,7 +55,6 @@ class TestStdlibJsonBridge:
         root = logging.getLogger()
         formatter = root.handlers[0].formatter
 
-        # Stdlib logger → stdlib_buf
         stdlib_handler = logging.StreamHandler(stdlib_buf)
         stdlib_handler.setLevel(logging.DEBUG)
         stdlib_handler.setFormatter(formatter)
@@ -79,7 +65,6 @@ class TestStdlibJsonBridge:
         stdlib_logger.propagate = False
         stdlib_logger.info("engine.started", extra={"foo": "bar"})
 
-        # Structlog logger → structlog_buf
         structlog_handler = logging.StreamHandler(structlog_buf)
         structlog_handler.setLevel(logging.DEBUG)
         structlog_handler.setFormatter(formatter)
@@ -119,8 +104,6 @@ class TestStdlibJsonBridge:
         assert stdlib_record["level"] == structlog_record["level"]
 
     def test_exception_preserves_exc_info_with_kwargs(self):
-        """logger.exception in a raised-exception context produces a record
-        with exc_info populated and structured kwargs intact."""
         buf = StringIO()
 
         with patch.dict(os.environ, {}, clear=True):
@@ -148,7 +131,6 @@ class TestStdlibJsonBridge:
         record = json.loads(output)
 
         assert "event" in record
-        # The exception info should be present in the output
-        # structlog's format_exc_info processor converts it to a string
+        # structlog's format_exc_info processor turns the exception into a string.
         output_text = json.dumps(record)
         assert "ValueError" in output_text or "test error" in output_text

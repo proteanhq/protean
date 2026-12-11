@@ -1,5 +1,3 @@
-"""Edge case tests for projection rebuilding."""
-
 from unittest.mock import patch
 
 import pytest
@@ -48,10 +46,8 @@ class TestProjectionWithoutProjectors:
     def register_orphan(self, test_domain):
         """Register a projection with no projector targeting it."""
         test_domain.register(UserDirectory)
-        # Note: no projector registered for UserDirectory
 
     def test_rebuild_returns_error(self, test_domain):
-        """Rebuilding a projection with no projectors returns an error."""
         result = test_domain.rebuild_projection(UserDirectory)
 
         assert not result.success
@@ -59,7 +55,6 @@ class TestProjectionWithoutProjectors:
         assert "No projectors found" in result.errors[0]
 
     def test_rebuild_leaves_existing_data_in_place(self, test_domain):
-        """A projection with no projectors is not truncated."""
         repo = current_domain.repository_for(UserDirectory)
         repo.add(UserDirectory(user_id="u-1", email="kept@example.com", name="Kept"))
 
@@ -70,8 +65,7 @@ class TestProjectionWithoutProjectors:
 
 class TestReplayOrder:
     def test_events_dispatch_in_store_order_across_categories(self, test_domain):
-        """Events dispatch in store order even when the categories are listed
-        in the opposite order.
+        """Events dispatch in store order when the categories are listed in the opposite order.
 
         ``Registered`` is stored first and creates the row with the user's
         name. Replayed after ``Transacted``, it would fail on the row
@@ -106,7 +100,6 @@ class TestReplayOrder:
 
 class TestLargeEventCount:
     def test_many_events_processed_correctly(self, test_domain):
-        """All events are replayed correctly regardless of event count."""
         user = User.register(email="batch@example.com", name="Batch")
         current_domain.repository_for(User).add(user)
 
@@ -117,7 +110,7 @@ class TestLargeEventCount:
         result = test_domain.rebuild_projection(Balances)
 
         assert result.success
-        # 1 Registered + 25 Transacted = 26 events dispatched
+        # One Registered event plus 25 Transacted events.
         assert result.events_dispatched == 26
 
         balance = current_domain.repository_for(Balances).get(user.id)
@@ -125,14 +118,6 @@ class TestLargeEventCount:
         assert balance.balance == 25.0
 
     def test_paged_rebuild_matches_single_page_rebuild(self, test_domain):
-        """A rebuild that pages (small batch_size) yields the same projection
-        state as one that reads every event in a single page.
-
-        The rebuilder reads each category through ``read_all``; a small page
-        size forces many page boundaries. If paging dropped or double-counted an
-        event across a boundary, the balance would drift from the single-page
-        result.
-        """
         user = User.register(email="pager@example.com", name="Pager")
         current_domain.repository_for(User).add(user)
 
@@ -145,16 +130,17 @@ class TestLargeEventCount:
         test_domain.rebuild_projection(Balances, batch_size=1_000)
         single_page = current_domain.repository_for(Balances).get(user.id).balance
 
-        # A small page forces read_all across many page boundaries. Pin the
-        # premise so a future change to `count` cannot quietly collapse this to
-        # a single page and prove nothing.
+        # A small page forces read_all across many page boundaries. The assert
+        # keeps `count` above the page size, so the rebuild never fits in one page.
         paged_batch = 4
         assert count > paged_batch
         result = test_domain.rebuild_projection(Balances, batch_size=paged_batch)
         paged = current_domain.repository_for(Balances).get(user.id).balance
 
         assert result.success
-        # 1 Registered + `count` Transacted, dispatched exactly once each.
+        # One Registered event plus `count` Transacted events, each dispatched once.
+        # If paging dropped or double-counted an event at a page boundary, the
+        # balance would differ from the single-page result.
         assert result.events_dispatched == count + 1
         assert paged == single_page == float(count)
 
@@ -168,7 +154,6 @@ class TestCacheBackedProjectionTruncation:
     def test_truncate_removes_every_entry_of_a_cache_backed_projection(
         self, test_domain
     ):
-        """_truncate_projection removes the projection's entries from its cache."""
         test_domain.register(CachedSummary, cache="default")
         test_domain.register(OtherCachedSummary, cache="default")
         test_domain.init(traverse=False)
@@ -187,7 +172,6 @@ class TestCacheBackedProjectionTruncation:
         assert cache.get(cache.key_for(OtherCachedSummary, "3")) == other
 
     def test_truncate_deletes_rows_when_database_backed(self, test_domain):
-        """_truncate_projection deletes every row of a database-backed projection."""
         user = User.register(email="truncate@example.com", name="Truncate")
         current_domain.repository_for(User).add(user)
         repo = current_domain.repository_for(Balances)
@@ -200,7 +184,6 @@ class TestCacheBackedProjectionTruncation:
 
 class TestHandlerExceptionSkipsEvent:
     def test_generic_exception_is_caught_and_skipped(self, test_domain):
-        """An exception during _handle() is caught and the event is skipped."""
         user = User.register(email="fail@example.com", name="Fail")
         current_domain.repository_for(User).add(user)
 
@@ -233,24 +216,22 @@ class TestConfigurationErrorSkipsEvent:
         ):
             result = test_domain.rebuild_projection(Balances)
 
-        assert result.success  # no errors list entries — just skipped
+        # A skipped event adds no entry to the errors list.
+        assert result.success
         assert result.events_skipped >= 1
         assert result.events_dispatched == 0
 
 
 class TestRebuildResultDataclass:
     def test_success_when_no_errors(self):
-        """RebuildResult.success is True when errors list is empty."""
         result = RebuildResult(projection_name="Test")
         assert result.success is True
 
     def test_failure_when_errors_present(self):
-        """RebuildResult.success is False when errors list is non-empty."""
         result = RebuildResult(projection_name="Test", errors=["Something went wrong"])
         assert result.success is False
 
     def test_default_values(self):
-        """RebuildResult has sensible defaults."""
         result = RebuildResult(projection_name="Test")
         assert result.projectors_processed == 0
         assert result.categories_processed == 0

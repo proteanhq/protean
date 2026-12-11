@@ -1,5 +1,3 @@
-"""Tests for the extended @handle decorator with start, correlate, and end parameters."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -39,7 +37,6 @@ def test_handle_decorator_preserves_start_attribute(test_domain):
     )
     test_domain.init(traverse=False)
 
-    # Find the start handler
     for handlers in OrderFulfillmentPM._handlers.values():
         for handler_method in handlers:
             if handler_method.__name__ == "on_order_placed":
@@ -76,8 +73,6 @@ def test_handle_decorator_preserves_end_attribute(test_domain):
 
 
 def test_handle_decorator_backward_compat_with_event_handlers(test_domain):
-    """Existing event handlers that use @handle without PM params should work unchanged."""
-
     class UserRegistered(BaseEvent):
         user_id: Identifier()
 
@@ -94,10 +89,8 @@ def test_handle_decorator_backward_compat_with_event_handlers(test_domain):
     test_domain.register(UserEventHandlers, part_of=User)
     test_domain.init(traverse=False)
 
-    # Ensure the handler was registered correctly
     assert UserRegistered.__type__ in UserEventHandlers._handlers
 
-    # Ensure the PM-specific attributes default correctly
     handler_method = next(iter(UserEventHandlers._handlers[UserRegistered.__type__]))
     assert getattr(handler_method, "_start", False) is False
     assert getattr(handler_method, "_correlate", None) is None
@@ -111,13 +104,11 @@ def test_handlers_recorded_in_process_manager(test_domain):
     )
     test_domain.init(traverse=False)
 
-    # Should have 4 handlers (OrderPlaced, PaymentConfirmed, PaymentFailed, ShipmentDelivered)
+    # One handler each for OrderPlaced, PaymentConfirmed, PaymentFailed and ShipmentDelivered.
     assert len(OrderFulfillmentPM._handlers) == 4
 
 
 def test_handle_with_dict_correlate():
-    """Verify that dict-style correlate is accepted and stored."""
-
     class SomeEvent(BaseEvent):
         ext_order_id: Identifier()
 
@@ -128,7 +119,6 @@ def test_handle_with_dict_correlate():
         def on_something(self, event: SomeEvent) -> None:
             pass
 
-    # Verify the correlate attribute is stored as a dict
     handler_method = DictCorrelatePM.on_something
     assert getattr(handler_method, "_correlate", None) == {
         "my_order_id": "ext_order_id"

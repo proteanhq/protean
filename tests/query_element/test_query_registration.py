@@ -1,14 +1,3 @@
-"""Tests for Query registration with the domain.
-
-Validates:
-- Query can be registered with a domain
-- Query appears in registry.queries
-- Query element type is QUERY
-- Query can be registered via decorator
-- String-based part_of resolves to a Projection at init time
-- Multiple queries can target the same projection
-"""
-
 from protean.core.query import BaseQuery
 from protean.fields import String
 from protean.utils import DomainObjects
@@ -60,8 +49,7 @@ class TestQueryDecoratorRegistration:
         assert FindActiveOrders.element_type == DomainObjects.QUERY
 
     def test_abstract_query_via_decorator_without_parens(self, test_domain):
-        """@domain.query without parens is valid for abstract queries
-        when registered with abstract=True."""
+        """@domain.query without parens is valid for abstract queries when registered with abstract=True."""
 
         class AbstractSearchQuery(BaseQuery):
             keyword = String()
@@ -74,7 +62,6 @@ class TestQueryDecoratorRegistration:
 
 class TestQueryStringPartOfResolution:
     def test_query_with_string_part_of(self, test_domain):
-        """part_of can be a string that resolves to a Projection at init time."""
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of="OrderSummary")
         test_domain.init(traverse=False)
@@ -82,7 +69,6 @@ class TestQueryStringPartOfResolution:
         assert GetOrdersByCustomer.meta_.part_of == OrderSummary
 
     def test_multiple_queries_for_one_projection(self, test_domain):
-        """Multiple queries can target the same projection."""
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
         test_domain.register(GetOrderById, part_of=OrderSummary)

@@ -1,9 +1,3 @@
-"""Tests for association persistence.
-
-Full CRUD lifecycle through memory repository for aggregates with
-HasMany, HasOne, and ValueObject associations.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -15,9 +9,6 @@ from protean.core.value_object import BaseValueObject
 from protean.fields import HasMany, HasOne, Reference, ValueObject
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class Address(BaseValueObject):
     street: str = ""
     city: str = ""
@@ -53,9 +44,6 @@ class BillingInfo(BaseEntity):
     invoice = Reference("tests.repository.test_association_crud.Invoice")
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Address)
@@ -65,9 +53,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Create and retrieve
-# ---------------------------------------------------------------------------
 class TestCreateAndRetrieve:
     def test_persist_aggregate_with_has_many(self, test_domain):
         item1 = LineItem(description="Widget", amount=10.0)
@@ -122,9 +107,6 @@ class TestCreateAndRetrieve:
         assert retrieved.shipping_address.street == "456 Elm Ave"
 
 
-# ---------------------------------------------------------------------------
-# Tests: Update associations
-# ---------------------------------------------------------------------------
 class TestUpdateAssociations:
     def test_add_has_many_item_after_persist(self, test_domain):
         invoice = Invoice(number="INV-010")
@@ -146,7 +128,6 @@ class TestUpdateAssociations:
         test_domain.repository_for(Invoice).add(invoice)
 
         retrieved = test_domain.repository_for(Invoice).get(invoice.id)
-        # Remove the first item
         first_item = retrieved.line_items[0]
         retrieved.remove_line_items(first_item)
         test_domain.repository_for(Invoice).add(retrieved)

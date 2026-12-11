@@ -1,5 +1,3 @@
-"""Tests for Q objects and the Node tree graph in utils/query.py."""
-
 import copy
 
 import pytest
@@ -8,12 +6,7 @@ from protean import Q
 from protean.utils.query import Node, RegisterLookupMixin
 
 
-# ---------------------------------------------------------------------------
-# Tests: Q deconstruct / reconstruct
-# ---------------------------------------------------------------------------
 class TestQ:
-    """Class that holds tests for Q Objects"""
-
     def test_deconstruct(self):
         q = Q(price__gt=10.0)
         path, args, kwargs = q.deconstruct()
@@ -86,7 +79,6 @@ class TestQ:
         assert Q(*args, **kwargs) == q
 
     def test_deconstruct_single_child(self):
-        """deconstruct with single non-Q child."""
         q = Q(name="Alice")
         path, args, kwargs = q.deconstruct()
         assert args == ()
@@ -94,14 +86,12 @@ class TestQ:
         assert "Q" in path
 
     def test_deconstruct_multiple_children(self):
-        """deconstruct with multiple children."""
         q = Q(name="Alice", age=30)
         _path, args, kwargs = q.deconstruct()
-        assert len(args) == 2  # Two sorted children
+        assert len(args) == 2
         assert kwargs == {}
 
     def test_deconstruct_non_default_connector(self):
-        """deconstruct includes connector if non-default."""
         q1 = Q(name="Alice")
         q2 = Q(age=30)
         q = q1 | q2
@@ -109,7 +99,6 @@ class TestQ:
         assert kwargs.get("_connector") == Q.OR
 
     def test_deconstruct_negated_flag(self):
-        """deconstruct includes _negated=True when negated."""
         q = ~Q(name="Alice")
         _path, _args, kwargs = q.deconstruct()
         assert kwargs.get("_negated") is True
@@ -127,13 +116,8 @@ class TestQInvert:
         assert not ~~~Q()
 
 
-# ---------------------------------------------------------------------------
-# Tests: RegisterLookupMixin._delist_lookup
-# ---------------------------------------------------------------------------
 class TestDelistLookup:
     def test_delist_lookup_by_name(self):
-        """_delist_lookup removes a lookup from class_lookups."""
-
         class FakeLookup:
             lookup_name = "test_lookup"
 
@@ -148,8 +132,6 @@ class TestDelistLookup:
         assert "test_lookup" not in MyMixin.get_lookups()
 
     def test_delist_lookup_with_explicit_name(self):
-        """_delist_lookup with explicit lookup_name."""
-
         class FakeLookup:
             lookup_name = "original_name"
 
@@ -164,12 +146,8 @@ class TestDelistLookup:
         assert "custom_name" not in MyMixin.get_lookups()
 
 
-# ---------------------------------------------------------------------------
-# Tests: Node._new_instance
-# ---------------------------------------------------------------------------
 class TestNodeNewInstance:
     def test_new_instance_creates_node(self):
-        """_new_instance creates a Node with given children, connector, negated."""
         node = Node._new_instance(children=[("a", 1)], connector="AND", negated=False)
         assert isinstance(node, Node)
         assert node.children == [("a", 1)]
@@ -177,37 +155,27 @@ class TestNodeNewInstance:
         assert node.negated is False
 
     def test_new_instance_preserves_subclass(self):
-        """_new_instance sets __class__ to cls."""
         node = Q._new_instance(children=[("b", 2)], connector="OR", negated=True)
         assert type(node) is Q
         assert node.children == [("b", 2)]
         assert node.negated is True
 
 
-# ---------------------------------------------------------------------------
-# Tests: Node.__contains__
-# ---------------------------------------------------------------------------
 class TestNodeContains:
     def test_contains_direct_child(self):
-        """__contains__ returns True for direct children."""
         child = ("name", "Alice")
         node = Node(children=[child, ("age", 30)])
         assert child in node
         assert ("missing", "value") not in node
 
     def test_contains_node_child(self):
-        """__contains__ works with Node children."""
         child_node = Node(children=[("x", 1)])
         parent = Node(children=[child_node])
         assert child_node in parent
 
 
-# ---------------------------------------------------------------------------
-# Tests: Node.add
-# ---------------------------------------------------------------------------
 class TestNodeAdd:
     def test_add_duplicate_data_returns_data(self):
-        """Adding data already in children returns data without duplicating."""
         child = ("name", "Alice")
         node = Node(children=[child], connector="AND")
         result = node.add(child, "AND")
@@ -215,7 +183,6 @@ class TestNodeAdd:
         assert len(node.children) == 1
 
     def test_add_with_squash_false(self):
-        """squash=False appends without squashing."""
         node = Node(children=[("a", 1)], connector="AND")
         new_data = ("b", 2)
         result = node.add(new_data, "AND", squash=False)
@@ -224,7 +191,6 @@ class TestNodeAdd:
         assert len(node.children) == 2
 
     def test_add_with_different_connector(self):
-        """Different connector restructures the tree."""
         node = Node(children=[("a", 1), ("b", 2)], connector="AND")
         new_data = ("c", 3)
         result = node.add(new_data, "OR")
@@ -236,7 +202,6 @@ class TestNodeAdd:
         assert node.children[0].connector == "AND"
 
     def test_add_same_connector_non_squashable_node(self):
-        """Same connector but negated node appends as child."""
         node = Node(children=[("a", 1)], connector="AND")
         negated_node = Node(children=[("b", 2)], connector="AND", negated=True)
         result = node.add(negated_node, "AND")
@@ -244,7 +209,6 @@ class TestNodeAdd:
         assert len(node.children) == 2
 
     def test_add_same_connector_squashable_node(self):
-        """Same connector, non-negated node gets squashed."""
         node = Node(children=[("a", 1), ("b", 2)], connector="AND")
         squashable = Node(children=[("c", 3), ("d", 4)], connector="AND")
         result = node.add(squashable, "AND")
@@ -252,7 +216,6 @@ class TestNodeAdd:
         assert len(node.children) == 4
 
     def test_add_single_child_node_squashed(self):
-        """Single-child node gets squashed regardless of connector."""
         node = Node(children=[("a", 1)], connector="AND")
         single = Node(children=[("b", 2)], connector="OR")
         result = node.add(single, "AND")
@@ -260,22 +223,16 @@ class TestNodeAdd:
         assert ("b", 2) in node.children
 
 
-# ---------------------------------------------------------------------------
-# Tests: Node dunder methods
-# ---------------------------------------------------------------------------
 class TestNodeDunderMethods:
     def test_str_negated(self):
-        """__str__ with negated produces NOT format."""
         node = Node(children=[("a", 1)], connector="AND", negated=True)
         assert "NOT" in str(node)
 
     def test_repr(self):
-        """__repr__ includes class name."""
         node = Node(children=[("a", 1)], connector="AND")
         assert "Node" in repr(node)
 
     def test_deepcopy(self):
-        """__deepcopy__ creates a proper copy."""
         original = Node(children=[("a", 1), ("b", 2)], connector="AND")
         copied = copy.deepcopy(original)
         assert copied == original
@@ -283,7 +240,6 @@ class TestNodeDunderMethods:
         assert copied.children is not original.children
 
     def test_len(self):
-        """__len__ returns number of children."""
         node = Node(children=[("a", 1), ("b", 2)])
         assert len(node) == 2
 
@@ -296,31 +252,24 @@ class TestNodeDunderMethods:
         assert bool(node) is False
 
     def test_eq(self):
-        """__eq__ compares class, connector, negated, children."""
         n1 = Node(children=[("a", 1)], connector="AND")
         n2 = Node(children=[("a", 1)], connector="AND")
         assert n1 == n2
 
     def test_negate(self):
-        """negate flips negated."""
         node = Node(children=[("a", 1)])
         assert node.negated is False
         node.negate()
         assert node.negated is True
 
 
-# ---------------------------------------------------------------------------
-# Tests: Q._combine and operators
-# ---------------------------------------------------------------------------
 class TestQCombine:
     def test_combine_with_non_q_raises_typeerror(self):
-        """_combine raises TypeError for non-Q."""
         q = Q(name="Alice")
         with pytest.raises(TypeError):
             q._combine("not a Q", "AND")
 
     def test_combine_with_empty_other(self):
-        """When other is empty, returns deepcopy of self."""
         q = Q(name="Alice")
         empty = Q()
         result = q._combine(empty, "AND")
@@ -328,7 +277,6 @@ class TestQCombine:
         assert result is not q
 
     def test_combine_with_empty_self(self):
-        """When self is empty, returns deepcopy of other."""
         empty = Q()
         q = Q(name="Alice")
         result = empty._combine(q, "AND")
@@ -336,21 +284,18 @@ class TestQCombine:
         assert result is not q
 
     def test_or_operator(self):
-        """__or__ uses OR connector."""
         q1 = Q(name="Alice")
         q2 = Q(age=30)
         result = q1 | q2
         assert result.connector == Q.OR
 
     def test_and_operator(self):
-        """__and__ uses AND connector."""
         q1 = Q(name="Alice")
         q2 = Q(age=30)
         result = q1 & q2
         assert result.connector == Q.AND
 
     def test_invert(self):
-        """__invert__ negates the Q."""
         q = Q(name="Alice")
         result = ~q
         assert result.negated is True

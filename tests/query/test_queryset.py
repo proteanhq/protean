@@ -1,5 +1,3 @@
-"""Tests for QuerySet and ResultSet in core/queryset.py."""
-
 import pytest
 
 from protean import QuerySet
@@ -10,8 +8,6 @@ from .elements import Person
 
 
 class TestCriteriaConstruction:
-    """Test Conjunction operations on QuerySet"""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
@@ -21,7 +17,6 @@ class TestCriteriaConstruction:
         assert isinstance(test_domain.repository_for(Person).query._criteria, Q)
 
     def test_query_construction_with_simple_filter_kwargs(self, test_domain):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.filter(last_name="John")
         assert q1._criteria is not None
 
@@ -34,7 +29,6 @@ class TestCriteriaConstruction:
         assert Q(*decon_args, **decon_kwargs) == q1._criteria
 
     def test_query_construction_with_simple_exclude_kwargs(self, test_domain):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.exclude(last_name="John")
 
         _, decon_args, decon_kwargs = q1._criteria.deconstruct()
@@ -46,7 +40,6 @@ class TestCriteriaConstruction:
         assert Q(*decon_args, **decon_kwargs) == q1._criteria
 
     def test_query_construction_with_multiple_filter_criteria(self, test_domain):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.filter(last_name="John")
         q2 = q1.filter(age=3)
 
@@ -59,7 +52,6 @@ class TestCriteriaConstruction:
         assert Q(*decon_args, **decon_kwargs) == q2._criteria
 
     def test_query_construction_with_multiple_exclude_criteria(self, test_domain):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.exclude(last_name="John")
         q2 = q1.exclude(age=3)
 
@@ -75,7 +67,6 @@ class TestCriteriaConstruction:
 
     def test_query_construction_with_multiple_criteria_in_filter(self, test_domain):
         person_repo = test_domain.repository_for(Person)
-        # Filter by the last_name
         q1 = person_repo.query.filter(last_name="John", age=3)
         _, decon_args, decon_kwargs = q1._criteria.deconstruct()
 
@@ -86,7 +77,6 @@ class TestCriteriaConstruction:
         assert Q(*decon_args, **decon_kwargs) == q1._criteria
 
     def test_query_construction_with_multiple_criteria_in_exclude(self, test_domain):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.exclude(last_name="John", age=3)
 
         _, decon_args, decon_kwargs = q1._criteria.deconstruct()
@@ -100,7 +90,6 @@ class TestCriteriaConstruction:
     def test_query_construction_with_combined_filter_and_exclude_with_filter_coming_first(
         self, test_domain
     ):
-        # Filter by the last_name
         q1 = (
             test_domain.repository_for(Person)
             .query.filter(last_name="John")
@@ -120,7 +109,6 @@ class TestCriteriaConstruction:
     def test_query_construction_with_combined_filter_and_exclude_with_exclude_coming_first(
         self, test_domain
     ):
-        # Filter by the last_name
         q1 = (
             test_domain.repository_for(Person)
             .query.exclude(age=3)
@@ -140,7 +128,6 @@ class TestCriteriaConstruction:
     def test_query_construction_with_single_Q_object_input_to_filter_method(
         self, test_domain
     ):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.filter(Q(last_name="John"))
 
         _, decon_args, decon_kwargs = q1._criteria.deconstruct()
@@ -154,7 +141,6 @@ class TestCriteriaConstruction:
     def test_query_construction_with_single_Q_object_to_exclude_method(
         self, test_domain
     ):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.exclude(Q(last_name="John"))
 
         _, decon_args, decon_kwargs = q1._criteria.deconstruct()
@@ -168,7 +154,6 @@ class TestCriteriaConstruction:
     def test_query_construnction_with_multiple_Q_objects_input_to_filter_method(
         self, test_domain
     ):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.filter(
             Q(last_name="John"), Q(age=3)
         )
@@ -203,7 +188,6 @@ class TestCriteriaConstruction:
         assert Q(*decon_args, **decon_kwargs) == q1._criteria
 
     def test_query_construction_with_AND_filter(self, test_domain):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.filter(
             Q(last_name="John") & Q(age=3)
         )
@@ -217,7 +201,6 @@ class TestCriteriaConstruction:
         assert Q(*decon_args, **decon_kwargs) == q1._criteria
 
     def test_query_construction_with_OR_filter(self, test_domain):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.filter(
             Q(last_name="John") | Q(age=3)
         )
@@ -231,7 +214,6 @@ class TestCriteriaConstruction:
         assert Q(*decon_args, **decon_kwargs) == q1._criteria
 
     def test_query_construction_with_multiple_AND_criteria(self, test_domain):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.filter(
             Q(last_name="John") & Q(age=3) & Q(name="Jean")
         )
@@ -247,7 +229,6 @@ class TestCriteriaConstruction:
         assert Q(*decon_args, **decon_kwargs) == q1._criteria
 
     def test_query_construction_with_multiple_OR_criteria(self, test_domain):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.filter(
             Q(last_name="John") | Q(age=3) | Q(name="Jean")
         )
@@ -263,7 +244,6 @@ class TestCriteriaConstruction:
         assert Q(*decon_args, **decon_kwargs) == q1._criteria
 
     def test_query_construction_with_AND_OR_combinations(self, test_domain):
-        # Filter by the last_name
         q1 = test_domain.repository_for(Person).query.filter(
             Q(last_name="John") | Q(age=3), first_name="Jean"
         )
@@ -298,7 +278,6 @@ class TestCriteriaConstruction:
         assert q3._criteria.children[0].connector == Q.AND
 
     def test_clone(self, test_domain):
-        """Test that clone works as expected... it clones!"""
         query1 = test_domain.repository_for(Person).query.filter(last_name="John")
         query2 = query1.filter(age=3)
         query3 = query2.order_by("first_name")
@@ -307,14 +286,11 @@ class TestCriteriaConstruction:
         assert query2 != query3
 
     def test_list(self, test_domain):
-        """Test that filter is evaluted on calling `list()`"""
-        # Add multiple entries to the DB
         person_repo = test_domain.repository_for(Person)
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         query = person_repo.query.filter(last_name="John").order_by("age")
         dogs = list(query)
 
@@ -322,7 +298,7 @@ class TestCriteriaConstruction:
         assert len(dogs) == 2
 
     def test_repr(self, test_domain):
-        """Test that filter is evaluted on calling `list()`"""
+        """Test that filter is evaluted on calling `list()`."""
         query = (
             test_domain.repository_for(Person)
             .query.filter(last_name="John")
@@ -336,7 +312,6 @@ class TestCriteriaConstruction:
         )
 
     def test_bool_false(self, test_domain):
-        """Test that `bool` returns `False` on no records"""
         query = (
             test_domain.repository_for(Person)
             .query.filter(last_name="John")
@@ -345,81 +320,65 @@ class TestCriteriaConstruction:
         assert bool(query) is False
 
     def test_bool_true(self, test_domain):
-        """Test that filter is evaluted on calling `list()`"""
-        # Add multiple entries to the DB
+        """Test that filter is evaluted on calling `list()`."""
         person_repo = test_domain.repository_for(Person)
 
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
 
-        # Filter by Dog attributes
         query = person_repo.query.filter(last_name="John").order_by("age")
 
         assert bool(query) is True
 
     def test_len(self, test_domain):
-        """Test that filter is evaluted on calling `list()`"""
+        """Test that filter is evaluted on calling `list()`."""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         query = person_repo.query.filter(last_name="John").order_by("age")
         assert len(query) == 2
 
     def test_slice(self, test_domain):
-        """Test slicing on filter"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
         person_repo.add(Person(id=5, first_name="Fred", age=4, last_name="Constantine"))
         person_repo.add(Person(id=6, first_name="Flint", age=2, last_name="Steve"))
 
-        # Filter by Dog attributes
         query = person_repo.query.order_by("age")
         sliced = query[1:]
         assert len(sliced) == 4
 
     def test_caching(self, test_domain):
-        """Test that results are cached after query is evaluated"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         query = person_repo.query.filter(last_name="John").order_by("age")
 
-        # Result cache is empty to begin with
         assert query._result_cache is None
 
-        # Total invokes an evaluation and a query
+        # ``total`` runs the query and fills the cache.
         assert query.total == 2
 
-        # Result cache is now populated
         assert query._result_cache is not None
         assert query._result_cache.total == 2
 
     def test_cache_reset(self, test_domain):
-        """Test that results are cached after query is evaluated"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         query = person_repo.query.filter(last_name="John").order_by("age")
 
-        # Total invokes an evaluation and a query
         assert query.total == 2
         assert query._result_cache.total == 2
 
@@ -427,28 +386,22 @@ class TestCriteriaConstruction:
         assert query_dup._result_cache is None
 
     def test_total(self, test_domain):
-        """Test value of `total` results"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         query = person_repo.query.filter(last_name="John").order_by("age")
         assert query.total == 2
 
     def test_total_with_cache(self, test_domain):
-        """Test value of `total` results without refresh"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         query = person_repo.query.filter(last_name="John").order_by("age")
         assert query.total == 2
 
@@ -456,35 +409,28 @@ class TestCriteriaConstruction:
         assert query.total == 2
         assert query._result_cache.total == 2
 
-        # Force a refresh
+        # ``all()`` runs the query again and refreshes the cache.
         assert query.all().total == 3
 
-        # Result cache is now populated
         assert query._result_cache.total == 3
 
     def test_items(self, test_domain):
-        """Test that items is retrieved from ResultSet"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         query = person_repo.query.filter(last_name="John").order_by("age")
         assert query.items[0].id == query.all().items[0].id
 
     def test_items_with_cache(self, test_domain):
-        """Test that items is retrieved from ResultSet"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         query = person_repo.query.filter(last_name="John").order_by("age")
         assert query.items[0].id == 3
 
@@ -494,30 +440,24 @@ class TestCriteriaConstruction:
         assert query.all().items[0].id == 5
 
     def test_has_next(self, test_domain):
-        """Test if there are results after the current set"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         query = person_repo.query.limit(2)
         assert query.has_next is True
 
     def test_has_next_with_cache(self, test_domain):
-        """Test if there are results after the current set"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         dog = person_repo.add(
             Person(id=4, first_name="Bart", age=6, last_name="Carrie")
         )
 
-        # Filter by Dog attributes
         query = person_repo.query.limit(2)
         assert query.has_next is True
 
@@ -527,30 +467,24 @@ class TestCriteriaConstruction:
         assert query.all().has_next is False
 
     def test_has_prev(self, test_domain):
-        """Test if there are results before the current set"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         query = person_repo.query.offset(2).limit(2)
         assert query.has_prev is True
 
     def test_has_prev_with_cache(self, test_domain):
-        """Test if there are results before the current set"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         dog = person_repo.add(
             Person(id=4, first_name="Bart", age=6, last_name="Carrie")
         )
 
-        # Filter by Dog attributes
         query = person_repo.query.offset(2).limit(2)
         assert query.has_prev is True
 
@@ -560,28 +494,22 @@ class TestCriteriaConstruction:
         assert query.all().has_prev is False
 
     def test_first(self, test_domain):
-        """Test that the first item is retrieved correctly from the resultset"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         query = person_repo.query.order_by("-age")
         assert query.first.id == 2
 
     def test_first_with_cache(self, test_domain):
-        """Test that the first item is retrieved correctly from the resultset"""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         query = person_repo.query.order_by("-age")
         assert query.first.id == 2
 
@@ -590,10 +518,9 @@ class TestCriteriaConstruction:
         assert query.all().first.id == 5
 
     def test_last(self, test_domain):
-        """Test that the first item is retrieved correctly from the resultset"""
+        """Test that the first item is retrieved correctly from the resultset."""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
@@ -602,10 +529,9 @@ class TestCriteriaConstruction:
         assert query.last.id == 2
 
     def test_last_with_cache(self, test_domain):
-        """Test that the first item is retrieved correctly from the resultset"""
+        """Test that the first item is retrieved correctly from the resultset."""
         person_repo = test_domain.repository_for(Person)
 
-        # Add multiple entries to the DB
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
@@ -618,14 +544,12 @@ class TestCriteriaConstruction:
         assert query.all().last.id == 5
 
     def test_raw(self, test_domain):
-        """Test raw queries"""
         person_repo = test_domain.repository_for(Person)
 
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
         person_repo.add(Person(id=3, first_name="Jean", age=3, last_name="John"))
         person_repo.add(Person(id=4, first_name="Bart", age=6, last_name="Carrie"))
 
-        # Filter by Dog attributes
         results = person_repo.query.raw('{"last_name":"John"}')
         assert results.total == 2
 
@@ -642,7 +566,6 @@ class TestCriteriaConstruction:
         assert results.total == 2
 
     def test_page(self, test_domain):
-        """Test page property on QuerySet proxy"""
         person_repo = test_domain.repository_for(Person)
 
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
@@ -653,7 +576,6 @@ class TestCriteriaConstruction:
         assert query.page == 2
 
     def test_page_size(self, test_domain):
-        """Test page_size property on QuerySet proxy"""
         person_repo = test_domain.repository_for(Person)
 
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
@@ -662,7 +584,6 @@ class TestCriteriaConstruction:
         assert query.page_size == 5
 
     def test_total_pages(self, test_domain):
-        """Test total_pages property on QuerySet proxy"""
         person_repo = test_domain.repository_for(Person)
 
         person_repo.add(Person(id=2, first_name="Murdock", age=7, last_name="John"))
@@ -673,9 +594,6 @@ class TestCriteriaConstruction:
         assert query.total_pages == 2
 
 
-# ---------------------------------------------------------------------------
-# Tests: ResultSet
-# ---------------------------------------------------------------------------
 class TestResultSet:
     def test_first_returns_none_when_empty(self):
         rs = ResultSet(offset=0, limit=10, total=0, items=[])
@@ -781,30 +699,22 @@ class TestResultSet:
         assert rs.total_pages == 1
 
 
-# ---------------------------------------------------------------------------
-# Tests: QuerySet filter/order_by with unknown fields
-# ---------------------------------------------------------------------------
 class TestQuerySetBadKeys:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
 
     def test_filter_with_unknown_field_raises_key_error(self, test_domain):
-        """filter with unknown field name raises KeyError."""
         query = test_domain.repository_for(Person).query
         with pytest.raises(KeyError, match="not found in either fields or attributes"):
             query.filter(nonexistent_field="value")
 
     def test_order_by_with_unknown_field_raises_key_error(self, test_domain):
-        """order_by with unknown field name raises KeyError."""
         query = test_domain.repository_for(Person).query
         with pytest.raises(KeyError, match="not found in either fields or attributes"):
             query.order_by("nonexistent_field")
 
 
-# ---------------------------------------------------------------------------
-# Tests: QuerySet.__contains__
-# ---------------------------------------------------------------------------
 class TestQuerySetContains:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
@@ -828,24 +738,17 @@ class TestQuerySetContains:
         assert other not in query
 
 
-# ---------------------------------------------------------------------------
-# Tests: QuerySet offset with non-int
-# ---------------------------------------------------------------------------
 class TestQuerySetOffsetEdge:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
 
     def test_offset_with_non_int_is_ignored(self, test_domain):
-        """Non-int offset value is ignored."""
         query = test_domain.repository_for(Person).query
         clone = query.offset("not_an_int")
-        assert clone._offset == 0  # Original offset preserved
+        assert clone._offset == 0
 
 
-# ---------------------------------------------------------------------------
-# Tests: QuerySet.count()
-# ---------------------------------------------------------------------------
 class TestQuerySetCount:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
@@ -873,8 +776,8 @@ class TestQuerySetCount:
     def test_count_ignores_limit_and_offset(self, test_domain):
         self._seed(test_domain)
         repo = test_domain.repository_for(Person)
-        # ``limit``/``offset`` only affect materialization; ``count()`` returns
-        # the total matching the criteria so callers can paginate safely.
+        # ``limit`` and ``offset`` shape only the returned records. ``count()``
+        # returns every match, so callers can paginate with it.
         assert repo.query.limit(1).count() == 3
         assert repo.query.offset(1).count() == 3
 
@@ -884,12 +787,7 @@ class TestQuerySetCount:
         assert isinstance(result, int)
 
 
-# ---------------------------------------------------------------------------
-# Tests: __isnull lookup
-# ---------------------------------------------------------------------------
 class TestIsNullLookupOnMemoryAdapter:
-    """Verify the ``__isnull`` lookup works on the in-memory adapter."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
@@ -912,13 +810,12 @@ class TestIsNullLookupOnMemoryAdapter:
         assert IsNull("value", False).evaluate() is True
 
     def test_isnull_lookup_is_null_safe(self):
-        """``IsNull`` opts into evaluation when source is None via ``null_safe``."""
+        """``null_safe`` makes the adapter evaluate ``IsNull`` when the source value is None."""
         from protean.adapters.database.memory import IsNull
 
         assert getattr(IsNull, "null_safe", False) is True
 
     def test_filter_isnull_false_returns_rows_with_non_null_field(self, test_domain):
-        """End-to-end: ``__isnull=False`` returns rows where the field is set."""
         self._seed(test_domain)
         repo = test_domain.repository_for(Person)
         assert repo.query.filter(last_name__isnull=False).count() == 2
@@ -926,15 +823,11 @@ class TestIsNullLookupOnMemoryAdapter:
     def test_filter_isnull_true_returns_no_rows_when_field_always_set(
         self, test_domain
     ):
-        """End-to-end: ``__isnull=True`` returns nothing when no row is null."""
         self._seed(test_domain)
         repo = test_domain.repository_for(Person)
         assert repo.query.filter(last_name__isnull=True).count() == 0
 
 
-# ---------------------------------------------------------------------------
-# Tests: QuerySet.all(with_total=...) and offset/limit pagination
-# ---------------------------------------------------------------------------
 class TestQuerySetAllWithTotal:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
@@ -946,7 +839,6 @@ class TestQuerySetAllWithTotal:
             repo.add(Person(id=i + 1, first_name=f"P{i}", last_name="Same", age=20 + i))
 
     def test_all_with_total_false_skips_count_but_returns_items(self, test_domain):
-        """``with_total=False`` returns the same items; ``total`` reflects the page."""
         self._seed(test_domain, count=5)
         repo = test_domain.repository_for(Person)
 
@@ -954,7 +846,8 @@ class TestQuerySetAllWithTotal:
         lite = repo.query.all(with_total=False)
 
         assert len(lite.items) == len(full.items) == 5
-        # Memory derives the page-sized total when the full count is skipped.
+        # When the memory adapter skips the full count, it sets ``total`` to the
+        # number of records it returns.
         assert lite.total == len(lite.items)
 
     def test_all_with_total_true_is_default(self, test_domain):
@@ -963,7 +856,6 @@ class TestQuerySetAllWithTotal:
         assert repo.query.all().total == 3
 
     def test_offset_without_limit_still_applies_offset(self, test_domain):
-        """A bare offset (no limit) must skip the leading rows, not return all."""
         self._seed(test_domain, count=5)
         repo = test_domain.repository_for(Person)
 

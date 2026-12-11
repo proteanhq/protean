@@ -1,10 +1,3 @@
-"""Tests for structured logging in adapter error paths.
-
-Covers the credential redaction in sqlalchemy connection_failed logging
-and other adapter error path log behavior that can be tested without
-external services.
-"""
-
 import logging
 from unittest.mock import MagicMock
 
@@ -12,11 +5,8 @@ import pytest
 
 
 class TestSqlAlchemyCredentialRedaction:
-    """The sqlalchemy connection_failed log redacts database credentials."""
-
     @pytest.mark.no_test_domain
     def test_connection_failed_redacts_password(self, caplog):
-        """ping() failure logs a redacted URI with password replaced by ***."""
         try:
             from sqlalchemy.exc import DatabaseError
 
@@ -35,7 +25,6 @@ class TestSqlAlchemyCredentialRedaction:
         mock_conn.execute.side_effect = DatabaseError("", {}, Exception("conn refused"))
         provider.get_connection = MagicMock(return_value=mock_conn)
 
-        # Call the real ping method with our mock as self
         with caplog.at_level(logging.ERROR):
             result = SADatabase.ping(provider)
 
@@ -54,7 +43,6 @@ class TestSqlAlchemyCredentialRedaction:
         record = error_records[0]
         assert record.exc_info is not None, "exc_info should be populated"
 
-        # Verify password is redacted in the extra field
         assert hasattr(record, "database_uri"), "database_uri should be in extra"
         assert "s3cret" not in record.database_uri, "Password must be redacted"
         assert "***" in record.database_uri, "Password should be replaced with ***"
@@ -63,7 +51,6 @@ class TestSqlAlchemyCredentialRedaction:
 
     @pytest.mark.no_test_domain
     def test_connection_failed_handles_unparseable_uri(self, caplog):
-        """ping() failure with an unparseable URI logs '<unparseable>'."""
         try:
             from sqlalchemy.exc import DatabaseError
 

@@ -43,7 +43,8 @@ class AccountViewProjector(BaseProjector):
 
 
 def _v1_opened_message() -> Message:
-    class Opened(BaseEvent):  # the same event before the version bump
+    # The same event as stored before its version bump.
+    class Opened(BaseEvent):
         account_id: Identifier(required=True)
         name: String()
 

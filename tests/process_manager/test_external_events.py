@@ -1,10 +1,3 @@
-"""Tests for process managers handling external events registered via register_external_event().
-
-Regression: register_external_event() did not set __type__ on the event class,
-causing _setup_process_managers to fail with AttributeError when resolving
-handler event types.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -14,8 +7,6 @@ from protean.core.event import BaseEvent
 from protean.core.process_manager import BaseProcessManager
 from protean.fields import Float, Identifier, String
 from protean.utils.mixins import handle
-
-# --- Local aggregate (belongs to this domain) ---
 
 
 class Enrollment(BaseAggregate):
@@ -30,17 +21,11 @@ class EnrollmentRequested(BaseEvent):
     course_id: Identifier()
 
 
-# --- External event (comes from another domain, no part_of) ---
-
-
 class PaymentReceived(BaseEvent):
-    """External event from a billing domain."""
+    """A payment for an enrollment that the external billing domain received."""
 
     enrollment_id: Identifier()
     amount: Float()
-
-
-# --- Process Manager that handles both local and external events ---
 
 
 class EnrollmentPM(BaseProcessManager):
@@ -57,9 +42,10 @@ class EnrollmentPM(BaseProcessManager):
         self.status = "confirmed"
 
 
+# ``register_external_event()`` sets ``__type__`` on the event class. Without it,
+# ``_setup_process_managers`` raised AttributeError when it resolved handler
+# event types.
 class TestExternalEventTypeAssignment:
-    """Verify that register_external_event sets __type__ on the event class."""
-
     def test_external_event_has_type_after_registration(self, test_domain):
         test_domain.register_external_event(
             PaymentReceived, "Billing.PaymentReceived.v1"
@@ -81,8 +67,6 @@ class TestExternalEventTypeAssignment:
 
 
 class TestPMWithExternalEvents:
-    """Verify that a PM can handle external events registered via register_external_event."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Enrollment)
@@ -97,20 +81,16 @@ class TestPMWithExternalEvents:
         test_domain.init(traverse=False)
 
     def test_setup_succeeds_with_external_event(self):
-        """_setup_process_managers should not raise AttributeError for external events."""
-        # If we get here, setup succeeded (the fixture ran without error)
+        """The autouse fixture runs ``_setup_process_managers``, which raises no AttributeError."""
         assert EnrollmentPM._handlers is not None
         assert len(EnrollmentPM._handlers) == 2
 
     def test_external_event_type_in_handlers_map(self):
-        """The external event's type string should be a key in the PM's _handlers map."""
         assert "Billing.PaymentReceived.v1" in EnrollmentPM._handlers
 
     def test_full_lifecycle_with_external_event(self, test_domain):
-        """A PM should handle both local and external events end-to-end."""
         enrollment_id = str(uuid4())
 
-        # Start the PM with a local event
         EnrollmentPM._handle(
             EnrollmentRequested(
                 enrollment_id=enrollment_id,
@@ -126,7 +106,6 @@ class TestPMWithExternalEvents:
         transition = messages[0].to_domain_object()
         assert transition.state["status"] == "awaiting_payment"
 
-        # Complete the PM with an external event
         EnrollmentPM._handle(
             PaymentReceived(enrollment_id=enrollment_id, amount=299.99)
         )
@@ -139,7 +118,6 @@ class TestPMWithExternalEvents:
         assert final.is_complete is True
 
     def test_completed_pm_skips_external_events(self, test_domain):
-        """Once completed via an external event, further events should be skipped."""
         enrollment_id = str(uuid4())
 
         EnrollmentPM._handle(
@@ -153,9 +131,9 @@ class TestPMWithExternalEvents:
             PaymentReceived(enrollment_id=enrollment_id, amount=199.99)
         )
 
-        # PM is now complete; send another event — should be skipped
+        # The PM is complete, so it skips this event.
         EnrollmentPM._handle(PaymentReceived(enrollment_id=enrollment_id, amount=50.0))
 
         stream_name = f"{EnrollmentPM.meta_.stream_category}-{enrollment_id}"
         messages = test_domain.event_store.read(stream_name)
-        assert len(messages) == 2  # Only the original 2 transitions
+        assert len(messages) == 2

@@ -1,14 +1,3 @@
-"""Tests for the wide event access log.
-
-Verifies that:
-- Command processing emits a wide event on success
-- Command processing emits a wide event on failure
-- Event handlers emit one wide event per handler method
-- Query dispatch emits a wide event
-- Projector handlers emit a wide event
-- Correlation and causation IDs are present in wide events
-"""
-
 import logging
 from types import SimpleNamespace
 from uuid import uuid4
@@ -28,8 +17,6 @@ from protean.domain.context import has_domain_context
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle, read
-
-# --- Domain elements for testing ---
 
 
 class Order(BaseAggregate):
@@ -112,17 +99,11 @@ class OrderQueryHandler(BaseQueryHandler):
         return {"order_id": query.order_id, "status": "pending"}
 
 
-# --- Helper to extract access log records ---
-
-
 def _access_records(caplog) -> list[logging.LogRecord]:
-    """Return all records emitted on the 'protean.access' logger."""
     return [r for r in caplog.records if r.name == "protean.access"]
 
 
 class TestCommandEmitsWideEvent:
-    """Command processing emits a wide event access log entry."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
@@ -130,7 +111,7 @@ class TestCommandEmitsWideEvent:
         test_domain.register(OrderConfirmed, part_of=Order)
         test_domain.register(PlaceOrder, part_of=Order)
         test_domain.register(PlaceOrderHandler, part_of=Order)
-        # Register event handler to avoid config errors
+        # Without an event handler, test_domain.init() reports a configuration error.
         test_domain.register(OrderEventHandler, part_of=Order)
         test_domain.init(traverse=False)
 
@@ -145,7 +126,6 @@ class TestCommandEmitsWideEvent:
             f"{[r.getMessage() for r in caplog.records]}"
         )
 
-        # Filter for the command handler's wide event specifically
         cmd_records = [r for r in records if r.kind == "command"]
         assert len(cmd_records) >= 1
         record = cmd_records[0]
@@ -162,8 +142,6 @@ class TestCommandEmitsWideEvent:
 
 
 class TestCommandEmitsWideEventOnFailure:
-    """Command handler failure emits a wide event with error details."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
@@ -191,8 +169,6 @@ class TestCommandEmitsWideEventOnFailure:
 
 
 class TestEventHandlerEmitsWideEventPerMethod:
-    """Event handler with multiple @handle methods emits one wide event per method."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
@@ -204,14 +180,11 @@ class TestEventHandlerEmitsWideEventPerMethod:
         test_domain.init(traverse=False)
 
     def test_event_handler_emits_wide_event_per_method(self, test_domain, caplog):
-        """Processing a command that raises events should emit access log entries
-        for each event handler method invocation."""
         order_id = str(uuid4())
         with caplog.at_level(logging.DEBUG, logger="protean.access"):
             test_domain.process(PlaceOrder(order_id=order_id, customer_name="Jane Doe"))
 
         records = _access_records(caplog)
-        # At minimum: 1 for command handler + 1 for event handler
         event_handler_records = [r for r in records if r.kind == "event"]
         assert len(event_handler_records) >= 1
 
@@ -222,8 +195,6 @@ class TestEventHandlerEmitsWideEventPerMethod:
 
 
 class TestQueryEmitsWideEvent:
-    """Query dispatch emits a wide event."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(OrderSummary)
@@ -249,8 +220,6 @@ class TestQueryEmitsWideEvent:
 
 
 class TestProjectorEmitsWideEvent:
-    """Projector handler invocation emits a wide event."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
@@ -284,8 +253,6 @@ class TestProjectorEmitsWideEvent:
 
 
 class TestCorrelationAndCausationPresent:
-    """Wide events carry correlation_id and causation_id."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
@@ -306,21 +273,16 @@ class TestCorrelationAndCausationPresent:
         records = _access_records(caplog)
         assert len(records) >= 1
 
-        # The command handler's wide event should have a correlation_id
         cmd_records = [r for r in records if r.kind == "command"]
         assert len(cmd_records) >= 1
         assert cmd_records[0].correlation_id != ""
 
-        # Event handler wide events should have correlation_id inherited
-        # from the command and a causation_id pointing at the command
         event_records = [r for r in records if r.kind == "event"]
         if event_records:
             assert event_records[0].correlation_id != ""
 
 
 class TestAccessLogEmissionFailureSafety:
-    """Emission failures in the access log must not crash the handler."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
@@ -332,7 +294,6 @@ class TestAccessLogEmissionFailureSafety:
         test_domain.init(traverse=False)
 
     def test_emission_failure_does_not_crash_handler(self, test_domain, caplog):
-        """Even if _emit_wide_event raises, the handler result is returned."""
         from unittest.mock import patch
 
         order_id = str(uuid4())
@@ -340,18 +301,14 @@ class TestAccessLogEmissionFailureSafety:
             "protean.utils.logging._emit_wide_event",
             side_effect=RuntimeError("broken emission"),
         ):
-            # Should not raise — the emission error is swallowed
             test_domain.process(
                 PlaceOrder(order_id=order_id, customer_name="Safe Test")
             )
 
-        # No access records since emission was broken, but handler succeeded
-        # (verified by absence of exception)
+        # process() returned without raising, so it swallowed the emission error.
 
 
 class TestAccessLogHelperFallbacks:
-    """Helper functions return safe defaults when no domain context exists."""
-
     @pytest.mark.no_test_domain
     def test_get_correlation_context_without_domain(self):
         from protean.utils.logging import _get_correlation_context
@@ -393,15 +350,13 @@ class TestAccessLogHelperFallbacks:
     def test_extract_aggregate_info_with_bare_object(self):
         from protean.utils.logging import _extract_aggregate_info
 
-        # Object with no meta_ or _metadata
+        # A bare object has neither ``meta_`` nor ``_metadata``.
         agg, agg_id = _extract_aggregate_info(object(), type)
         assert agg == ""
         assert agg_id == ""
 
 
 class TestReadAccessLogCounters:
-    """The counters come from ``g``, and a broken counter is not hidden."""
-
     def test_counters_are_read_from_g(self, test_domain):
         from protean.utils.globals import g
         from protean.utils.logging import _read_access_log_counters

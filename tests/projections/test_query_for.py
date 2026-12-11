@@ -1,14 +1,3 @@
-"""Tests for domain.view_for().query and ReadOnlyQuerySet.
-
-Validates:
-- ReadOnlyQuerySet blocks all mutation operations with NotSupportedError
-- ReadOnlyQuerySet preserves all read operations (filter, exclude, order_by, etc.)
-- Chained operations on ReadOnlyQuerySet preserve the type
-- domain.view_for().query returns ReadOnlyQuerySet for projections
-- Filtering, ordering, pagination work through the API
-- Backward compatibility: domain.repository_for(Projection) still works
-"""
-
 import pytest
 from pydantic import Field
 
@@ -18,9 +7,6 @@ from protean.core.queryset import ReadOnlyQuerySet
 from protean.exceptions import NotSupportedError
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class PersonProjection(BaseProjection):
     person_id: str = Field(json_schema_extra={"identifier": True})
     first_name: str
@@ -41,9 +27,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Helper: seed projection data
-# ---------------------------------------------------------------------------
 @pytest.fixture
 def seeded_projections(test_domain):
     repo = test_domain.repository_for(PersonProjection)
@@ -59,9 +42,6 @@ def seeded_projections(test_domain):
     repo.add(PersonProjection(person_id="4", first_name="Baby", last_name="Doe", age=3))
 
 
-# ---------------------------------------------------------------------------
-# Tests: ReadOnlyQuerySet — mutation blocking
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestReadOnlyQuerySetMutationBlocking:
@@ -78,7 +58,6 @@ class TestReadOnlyQuerySetMutationBlocking:
             qs.delete()
 
     def test_bulk_operations_not_available(self, test_domain):
-        """update_all/delete_all were removed from QuerySet entirely."""
         qs = test_domain.view_for(PersonProjection).query
 
         assert not hasattr(qs, "update_all")
@@ -94,9 +73,6 @@ class TestReadOnlyQuerySetMutationBlocking:
             qs.delete()
 
 
-# ---------------------------------------------------------------------------
-# Tests: ReadOnlyQuerySet — type preservation through chaining
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestReadOnlyQuerySetChaining:
@@ -141,9 +117,6 @@ class TestReadOnlyQuerySetChaining:
             qs.delete()
 
 
-# ---------------------------------------------------------------------------
-# Tests: domain.view_for().query — entry point
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestViewForQuery:
@@ -229,14 +202,10 @@ class TestViewForQuery:
         assert results.last is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: Backward compatibility
-# ---------------------------------------------------------------------------
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestBackwardCompatibility:
     def test_repository_for_still_works(self, test_domain):
-        """domain.repository_for(Projection) continues to work unchanged."""
         repo = test_domain.repository_for(PersonProjection)
         person = PersonProjection(person_id="1", first_name="John", last_name="Doe")
         repo.add(person)
@@ -245,19 +214,16 @@ class TestBackwardCompatibility:
         assert refreshed.first_name == "John"
 
     def test_repository_for_allows_mutations(self, test_domain):
-        """Mutations through repository_for() are not affected."""
         repo = test_domain.repository_for(PersonProjection)
         repo.add(PersonProjection(person_id="1", first_name="John", last_name="Doe"))
         repo.add(PersonProjection(person_id="2", first_name="Jane", last_name="Doe"))
 
-        # Mutation through repository query still works
         count = repo.query.filter(last_name="Doe").delete()
         assert count == 2
 
     def test_view_for_and_repository_for_see_same_data(
         self, test_domain, seeded_projections
     ):
-        """view_for().query and repository_for() query the same backing store."""
         view_results = test_domain.view_for(PersonProjection).query.all()
         repo_results = test_domain.repository_for(PersonProjection).query.all()
 

@@ -1,11 +1,3 @@
-"""Tests for the dedicated ``protean.security`` logger.
-
-Verifies that invariant violations, boundary-crossing validation failures,
-and ``InvalidOperationError`` / ``InvalidStateError`` raises emit WARNING
-events on the ``protean.security`` channel — while internal validation
-failures caught by handler code do not.
-"""
-
 import logging
 
 import pytest
@@ -88,9 +80,9 @@ class DebitWithInternalRetryHandler(BaseCommandHandler):
 
         repo = current_domain.repository_for(Balance)
         balance = Balance(account_id=command.account_id, amount=100)
-        # Deliberately try a failing update first, catch it, and retry with a
-        # valid value. The caught ValidationError must NOT reach the boundary
-        # and must NOT emit protean.security.validation_failed.
+        # The handler catches this ValidationError and retries with a valid
+        # value, so the error never reaches the boundary or emits
+        # protean.security.validation_failed.
         try:
             balance.amount = -999
         except ValidationError:
@@ -119,10 +111,7 @@ class RaiseInvalidStateHandler(BaseCommandHandler):
 
 
 class TestInvariantFailureLogged:
-    """Aggregate invariant violations emit ``invariant_failed`` on ``protean.security``."""
-
     def test_invariant_failure_emits_warning_during_handler(self, test_domain, caplog):
-        """Invariant violation that surfaces during command handling emits the event."""
         test_domain.register(Balance)
         test_domain.register(Debit, part_of=Balance)
         test_domain.register(DebitHandler, part_of=Balance)
@@ -145,7 +134,6 @@ class TestInvariantFailureLogged:
         assert getattr(rec, "invariant", None)
 
     def test_invariant_failure_outside_handler_is_not_logged(self, test_domain, caplog):
-        """Direct aggregate manipulation outside any handler stays off the channel."""
         test_domain.register(Balance)
         test_domain.init(traverse=False)
 
@@ -196,15 +184,14 @@ class TestInvariantFailureLogged:
             if r.name == "protean.security" and r.getMessage() == "invariant_failed"
         ]
         assert len(invariant_records) > 0
-        # correlation_id is populated by log_security_event — may be empty when
-        # no domain message is yet in scope, but the attribute must exist.
+        # log_security_event sets correlation_id. The value may be empty when no
+        # domain message is in scope. The test therefore checks only that the
+        # attribute exists.
         for rec in invariant_records:
             assert hasattr(rec, "correlation_id")
 
 
 class TestValidationFailureAtBoundary:
-    """Command handler failures that cross the boundary emit ``validation_failed``."""
-
     def test_validation_failure_at_domain_boundary(self, test_domain, caplog):
         test_domain.register(Balance)
         test_domain.register(Debit, part_of=Balance)
@@ -229,7 +216,6 @@ class TestValidationFailureAtBoundary:
     def test_internal_validation_retries_not_logged_at_boundary(
         self, test_domain, caplog
     ):
-        """Handlers that catch+retry ValidationError do not emit ``validation_failed``."""
         test_domain.register(Balance)
         test_domain.register(DebitWithInternalRetry, part_of=Balance)
         test_domain.register(DebitWithInternalRetryHandler, part_of=Balance)
@@ -249,10 +235,8 @@ class TestValidationFailureAtBoundary:
 
 
 class TestInvalidOperationAndStateLogged:
-    """``InvalidOperationError`` / ``InvalidStateError`` emit to ``protean.security``
-    only when raised inside an active handler context — matching the gating
-    applied to ``invariant_failed``.
-    """
+    # Protean logs these errors to ``protean.security`` only inside a handler,
+    # as it does ``invariant_failed``.
 
     def test_invalid_operation_inside_handler_logs_security_event(
         self, test_domain, caplog
@@ -298,10 +282,9 @@ class TestInvalidOperationAndStateLogged:
 
     @pytest.mark.no_test_domain
     def test_invalid_operation_outside_handler_is_not_logged(self, caplog):
-        """Raising outside any handler stays off the channel — fixtures, unit
-        tests, REPL work, and framework internals that catch and recover
-        (e.g., ``UnitOfWork`` state checks) do not pollute ``protean.security``.
-        """
+        # Fixtures, tests, the REPL and framework code raise these errors outside
+        # a handler. Framework code, such as the ``UnitOfWork`` state checks,
+        # catches them and recovers. None of them logs to ``protean.security``.
         with caplog.at_level(logging.WARNING, logger="protean.security"):
             with pytest.raises(InvalidOperationError):
                 raise InvalidOperationError("operation not allowed")
@@ -328,8 +311,6 @@ class TestInvalidOperationAndStateLogged:
 
 
 class TestSecurityLoggerRegistered:
-    """The ``protean.security`` logger is registered at WARNING level."""
-
     def test_framework_logger_level(self):
         from protean.utils.logging import _FRAMEWORK_LOGGERS_NORMAL
 
@@ -337,8 +318,6 @@ class TestSecurityLoggerRegistered:
 
 
 class TestBoundaryEmitterHappyPath:
-    """``_emit_validation_failed`` populates the expected fields."""
-
     @pytest.mark.no_test_domain
     def test_validation_error_at_boundary_is_logged(self, caplog):
         from protean.domain.command_processor import CommandProcessor

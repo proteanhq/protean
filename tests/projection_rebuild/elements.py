@@ -1,8 +1,6 @@
-"""Domain elements for projection rebuild tests.
+"""Domain elements that the tests in this package share.
 
-Provides aggregates, events, projections, and projectors used across all
-projection rebuild test modules.  Includes both database-backed and
-cache-backed projections to cover both truncation paths.
+The database-backed and cache-backed projections cover both truncation paths.
 """
 
 from protean import current_domain
@@ -11,8 +9,6 @@ from protean.core.event import BaseEvent
 from protean.core.projection import BaseProjection
 from protean.core.projector import BaseProjector, on
 from protean.fields import Float, Identifier, String
-
-# ---- User aggregate ----
 
 
 class User(BaseAggregate):
@@ -33,13 +29,10 @@ class Registered(BaseEvent):
 
 
 class ProfileUpdated(BaseEvent):
-    """Event that no projector handles — used to test silent skip."""
+    """A user changed their profile name. No projector handles this event, so a rebuild skips it."""
 
     user_id: Identifier()
     new_name: String()
-
-
-# ---- Transaction aggregate ----
 
 
 class Transaction(BaseAggregate):
@@ -56,9 +49,6 @@ class Transaction(BaseAggregate):
 class Transacted(BaseEvent):
     user_id: Identifier()
     amount: Float()
-
-
-# ---- Balances projection (cross-aggregate, database-backed) ----
 
 
 class Balances(BaseProjection):
@@ -83,9 +73,6 @@ class TransactionProjector(BaseProjector):
         current_domain.repository_for(Balances).add(balance)
 
 
-# ---- UserDirectory projection (single-aggregate, database-backed) ----
-
-
 class UserDirectory(BaseProjection):
     user_id: Identifier(identifier=True)
     email: String()
@@ -99,11 +86,8 @@ class UserDirectoryProjector(BaseProjector):
         current_domain.repository_for(UserDirectory).add(entry)
 
 
-# ---- CachedSummary projection (cache-backed) ----
-
-
 class CachedSummary(BaseProjection):
-    """A cache-backed projection used to test cache truncation path."""
+    """A user summary held in a cache. A rebuild removes its entries from the cache."""
 
     user_id: Identifier(identifier=True)
     name: String()
@@ -116,11 +100,8 @@ class CachedSummaryProjector(BaseProjector):
         current_domain.cache_for(CachedSummary).add(entry)
 
 
-# ---- FailingProjector (for error handling tests) ----
-
-
 class FailingProjector(BaseProjector):
-    """A projector that raises an exception on every event."""
+    """A projector that raises an exception on every event it handles."""
 
     @on(Registered)
     def on_registered(self, event: Registered):

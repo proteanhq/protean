@@ -49,9 +49,9 @@ def transitions(request):
 def order_id(small_read_page, transitions):
     """Write ``transitions`` transitions to one PM's stream and return its id.
 
-    The first transition comes from a real start event; the rest are written
-    straight to the stream, each with a new ``payment_id``, so the last one
-    sets ``payment_id`` to ``pay-<transitions - 2>``.
+    The first transition comes from a real start event. The rest go straight to
+    the stream, each with a new ``payment_id``, so the last one sets
+    ``payment_id`` to ``pay-<transitions - 2>``.
     """
     order_id = str(uuid4())
     OrderFulfillmentPM._handle(

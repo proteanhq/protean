@@ -1,12 +1,3 @@
-"""Tests for structured logging in the Engine lifecycle.
-
-Verifies that:
-- engine.starting is logged at DEBUG
-- engine.started is logged at INFO with subscription/broker/outbox counts
-- engine.stopped is logged at INFO
-- engine.no_subscriptions is logged at WARNING when no handlers are registered
-"""
-
 import logging
 
 import pytest
@@ -36,8 +27,6 @@ class WidgetEventHandler(BaseEventHandler):
 
 
 class TestEngineLifecycleLogs:
-    """Engine lifecycle produces structured log events."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Widget)
@@ -46,15 +35,12 @@ class TestEngineLifecycleLogs:
         test_domain.init(traverse=False)
 
     def test_engine_start_and_stop_logs(self, test_domain, caplog):
-        """Start/stop in test mode produces engine.starting, engine.started (or
-        equivalent test-mode logs), and engine.stopped."""
         with caplog.at_level(logging.DEBUG, logger="protean.server.engine"):
             engine = Engine(test_domain, test_mode=True)
             engine.run()
 
         messages = [r.getMessage() for r in caplog.records]
 
-        # engine.starting at DEBUG
         starting_records = [
             r for r in caplog.records if "engine.starting" in r.getMessage()
         ]
@@ -63,7 +49,6 @@ class TestEngineLifecycleLogs:
         )
         assert starting_records[0].levelno == logging.DEBUG
 
-        # engine.stopped at INFO
         stopped_records = [
             r for r in caplog.records if "engine.stopped" in r.getMessage()
         ]
@@ -74,10 +59,7 @@ class TestEngineLifecycleLogs:
 
 
 class TestEngineNoSubscriptionsLog:
-    """Engine with no handlers logs a warning."""
-
     def test_no_subscriptions_warning(self, test_domain, caplog):
-        """Engine with no registered handlers logs 'engine.no_subscriptions' at WARNING."""
         test_domain.init(traverse=False)
 
         with caplog.at_level(logging.DEBUG, logger="protean.server.engine"):
@@ -95,8 +77,6 @@ class TestEngineNoSubscriptionsLog:
 
 
 class TestEngineExceptionHandlerLogs:
-    """Engine exception handler produces structured log events."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Widget)

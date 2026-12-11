@@ -165,14 +165,8 @@ class TestHasManyPersistence:
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestHasManyFetchObjectsState:
-    """Tests that HasMany._fetch_objects() does not mark loaded children as
-    changed.  Without the fix, setattr(item, key, value) in _fetch_objects
-    triggered __setattr__'s shadow field path which called mark_changed(),
-    making freshly-loaded children appear dirty."""
-
     @pytest.fixture
     def team_with_members(self, test_domain):
-        """Create a team with two members, persist, and return the team id."""
         team = Team(name="Alpha")
         m1 = Member(name="Alice", score=10)
         m2 = Member(name="Bob", score=20)
@@ -182,8 +176,6 @@ class TestHasManyFetchObjectsState:
         return team.id
 
     def test_fetched_children_not_marked_changed(self, test_domain, team_with_members):
-        """Children loaded via HasMany lazy fetch should NOT have
-        is_changed=True."""
         team = test_domain.repository_for(Team).get(team_with_members)
         members = team.members
         assert len(members) == 2
@@ -194,7 +186,6 @@ class TestHasManyFetchObjectsState:
             )
 
     def test_fetched_children_are_persisted(self, test_domain, team_with_members):
-        """Loaded children should have is_persisted=True (not new)."""
         team = test_domain.repository_for(Team).get(team_with_members)
         members = team.members
 
@@ -202,7 +193,6 @@ class TestHasManyFetchObjectsState:
             assert member.state_.is_persisted
 
     def test_fetched_children_fk_is_set(self, test_domain, team_with_members):
-        """FK value should be correctly set on loaded children."""
         team = test_domain.repository_for(Team).get(team_with_members)
         members = team.members
 
@@ -212,8 +202,6 @@ class TestHasManyFetchObjectsState:
     def test_direct_child_update_not_overwritten_by_sync(
         self, test_domain, team_with_members
     ):
-        """A direct update to a child via its own repository should NOT be
-        overwritten when the parent is re-persisted."""
         member_repo = current_domain.repository_for(Member)
         team_repo = current_domain.repository_for(Team)
 
@@ -239,8 +227,6 @@ class TestHasManyFetchObjectsState:
     def test_modifying_loaded_child_marks_it_changed(
         self, test_domain, team_with_members
     ):
-        """After loading, if we explicitly modify a child, it SHOULD be
-        marked as changed."""
         team = test_domain.repository_for(Team).get(team_with_members)
         member = team.members[0]
         assert not member.state_.is_changed
@@ -251,8 +237,6 @@ class TestHasManyFetchObjectsState:
     def test_adding_new_child_after_load_does_not_affect_existing(
         self, test_domain, team_with_members
     ):
-        """Adding a new child to a loaded parent should not affect the
-        state of already-loaded children."""
         team = test_domain.repository_for(Team).get(team_with_members)
         existing = team.members
 
@@ -269,11 +253,7 @@ class TestHasManyFetchObjectsState:
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestPersistChildAndRemoveChild:
-    """Tests for the _persist_child / _remove_child helper methods
-    introduced to encapsulate child DAO access in _sync_children."""
-
     def test_persist_child_saves_entity(self, test_domain):
-        """_persist_child should persist a child entity via its DAO."""
         post = test_domain.repository_for(Post).add(
             Post(title="PC Test", slug="pc-test", content="body")
         )
@@ -289,7 +269,6 @@ class TestPersistChildAndRemoveChild:
         assert saved.content == "persisted via helper"
 
     def test_remove_child_deletes_entity(self, test_domain):
-        """_remove_child should delete a child entity via its DAO."""
         post = test_domain.repository_for(Post).add(
             Post(title="RC Test", slug="rc-test", content="body")
         )
@@ -300,11 +279,9 @@ class TestPersistChildAndRemoveChild:
         repo = test_domain.repository_for(Post)
         repo._persist_child(Comment, comment)
 
-        # Verify it exists
         saved = test_domain.repository_for(Comment)._dao.get(comment.id)
         assert saved is not None
 
-        # Now remove
         repo._remove_child(Comment, comment)
 
         from protean.exceptions import ObjectNotFoundError

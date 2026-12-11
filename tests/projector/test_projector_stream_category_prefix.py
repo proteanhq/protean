@@ -1,5 +1,3 @@
-"""A projector's ``stream_categories`` name categories inside its own domain."""
-
 from protean.core.aggregate import BaseAggregate
 from protean.core.event import BaseEvent
 from protean.core.projection import BaseProjection

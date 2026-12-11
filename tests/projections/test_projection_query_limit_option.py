@@ -1,5 +1,3 @@
-# Test that limit provided in Projection options is respected
-
 import pytest
 
 from protean.core.projection import BaseProjection

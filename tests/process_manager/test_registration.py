@@ -1,5 +1,3 @@
-"""Tests for process manager registration via decorator and manual registration."""
-
 import pytest
 
 from protean.core.process_manager import BaseProcessManager
@@ -151,8 +149,6 @@ def test_process_manager_options(test_domain):
 
 
 def test_process_manager_stream_categories_inferred_from_events(test_domain):
-    """When no stream_categories is specified, they are inferred from handled events' aggregates."""
-
     class InferredPM(BaseProcessManager):
         order_id: Identifier()
 
@@ -167,7 +163,6 @@ def test_process_manager_stream_categories_inferred_from_events(test_domain):
     test_domain.register(InferredPM)
     test_domain.init(traverse=False)
 
-    # Stream categories should be inferred from the Order and Payment aggregates
     assert len(InferredPM.meta_.stream_categories) > 0
 
 
@@ -182,8 +177,6 @@ def test_process_manager_appears_in_registry(test_domain):
 
 
 def test_abstract_process_manager_cannot_be_instantiated(test_domain):
-    """A PM registered with abstract=True raises NotSupportedError when built."""
-
     class AbstractPM(BaseProcessManager):
         some_field: String()
 
@@ -202,8 +195,6 @@ def test_abstract_process_manager_cannot_be_instantiated(test_domain):
 
 
 def test_unprefixed_stream_categories_get_the_domain_name_prefix(test_domain):
-    """A stream category without '::' is prefixed with the domain's name."""
-
     class UnprefixedPM(BaseProcessManager):
         order_id: Identifier()
 
@@ -218,8 +209,6 @@ def test_unprefixed_stream_categories_get_the_domain_name_prefix(test_domain):
 
 
 def test_aggregates_option_sets_stream_categories(test_domain):
-    """Without stream_categories, the listed aggregates' stream categories are used."""
-
     class AggregatesPM(BaseProcessManager):
         order_id: Identifier()
 

@@ -55,7 +55,6 @@ def test_balance_projection_for_transacted_user(test_domain):
     assert balance.name == "Test User"
     assert balance.balance == 0
 
-    # Create and set a new loop
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
 

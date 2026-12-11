@@ -1,7 +1,3 @@
-"""The outbox rows of one published event, the internal row and one per
-external broker, carry the same message, trace and partition values. Each row
-has its own ``id``, ``created_at`` and ``target_broker``."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate

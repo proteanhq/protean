@@ -35,8 +35,8 @@ def test_log_snapshot_event_emits_warning_with_fields(caplog):
 
 @pytest.mark.no_test_domain
 def test_log_snapshot_event_drops_reserved_logrecord_keys(caplog):
-    """A field colliding with a stdlib ``LogRecord`` attribute is dropped rather
-    than raising when the record is constructed."""
+    # A field named like a stdlib ``LogRecord`` attribute would raise when the
+    # record is built.
     with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
         log_snapshot_event(SNAPSHOT_EVENT_DISCARDED, aggregate="User", name="collision")
 

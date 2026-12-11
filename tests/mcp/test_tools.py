@@ -1,8 +1,8 @@
-"""Unit tests for the MCP tool functions in :mod:`protean.mcp.tools`.
+"""Unit tests for the tool functions that :mod:`protean.mcp.server` wraps.
 
-These are the plain functions the server wraps; they answer from the installed
-framework and import no MCP SDK. The tests point them at a real fixture domain
-and a scaffolded temp project, so they exercise the same paths the server does.
+The functions answer from the installed framework and import no MCP SDK. The
+tests run them on a real fixture domain and on a scaffolded temporary project,
+which are the same paths the server takes.
 """
 
 import sys
@@ -20,7 +20,6 @@ CLEAN_DOMAIN = "tests/support/domains/test19/domain19.py:domain"
 
 
 def _stub_domain() -> MagicMock:
-    """A stand-in domain whose ``check()`` returns a minimal clean report."""
     domain = MagicMock()
     domain.check.return_value = {
         "domain": "STUB",
@@ -33,8 +32,6 @@ def _stub_domain() -> MagicMock:
 
 
 def _write_project(root: Path, package: str = "myproj") -> Path:
-    """Lay down the minimum of a canonical project: ``src/<package>/domain.py``
-    plus an empty ``shared/`` sibling. Returns the project root."""
     package_dir = root / "src" / package
     package_dir.mkdir(parents=True)
     (package_dir / "__init__.py").write_text("", encoding="utf-8")
@@ -65,7 +62,7 @@ class TestReadTools:
 
     def test_introspect_returns_the_ir(self):
         ir = tools.introspect(CLEAN_DOMAIN)
-        # The IR carries the domain topology; these keys are its stable shape.
+        # The IR describes the domain topology under these keys, which stay fixed.
         for key in ("domain", "elements", "ir_version"):
             assert key in ir
 
@@ -74,9 +71,9 @@ class TestReadTools:
             tools.check("tests/support/domains/does_not_exist.py:domain")
 
     def test_a_broken_domain_module_surfaces_as_a_clean_error(self, tmp_path):
-        # A domain module with a syntax error raises SyntaxError (not
-        # NoDomainException) while importing; it must still reach the caller as a
-        # clean McpToolError, not a hidden server crash.
+        # Importing a domain module with a syntax error raises SyntaxError
+        # instead of NoDomainException. The caller still gets an McpToolError.
+        # The server does not crash.
         bad = tmp_path / "bad_domain.py"
         bad.write_text("this is ! not valid python\n", encoding="utf-8")
 
@@ -86,10 +83,10 @@ class TestReadTools:
     def test_read_tools_default_the_domain_path_to_the_working_directory(
         self, monkeypatch
     ):
-        # With no `domain`, the read tools hand derive_domain the "." default
-        # `protean check` uses, so discovery runs against the working directory.
-        # Asserted by capturing the path rather than relying on real discovery,
-        # which is sensitive to sys.modules caching across the full suite.
+        # With no `domain`, the read tools pass derive_domain the "." default of
+        # `protean check`. Discovery then runs in the working directory. The test
+        # captures the path, because real discovery depends on sys.modules
+        # caching across the full suite.
         captured: list[str | None] = []
 
         def fake_derive(path):
@@ -104,14 +101,14 @@ class TestReadTools:
 
     @pytest.mark.parametrize("blank", ["", "   "])
     def test_an_empty_domain_path_is_rejected(self, blank):
-        # An explicit empty/blank path is a caller error, not "use the working
-        # directory"; only an absent (None) domain falls back to discovery.
+        # An explicit empty or blank path is a caller error. Only an absent
+        # (None) domain falls back to discovery.
         with pytest.raises(tools.McpToolError, match="domain path must not be empty"):
             tools.check(blank)
 
     def test_check_translates_a_prepare_failure(self, monkeypatch):
-        # `check` prepares the domain (importing the rest of its package); a
-        # failure there must surface as a clean McpToolError.
+        # `check` prepares the domain, which imports the rest of its package. A
+        # failure there reaches the caller as a clean McpToolError.
         def boom(self, *args, **kwargs):
             raise RuntimeError("prepare blew up")
 
@@ -181,10 +178,10 @@ class TestExplain:
         assert "field" not in result["meaning"].lower()
 
     def test_mutating_the_returned_list_does_not_poison_the_shared_cache(self):
-        # pack.diagnostic_code_skills() is lru_cache-d, so explain() must copy
-        # the list before returning it. Otherwise a caller mutating the result
-        # corrupts the cache for every later explain() and build_diagnostic()
-        # call.
+        # pack.diagnostic_code_skills() caches its result with lru_cache, so
+        # explain() copies the list before returning it. Otherwise a caller that
+        # edits the result corrupts the cache. Every later explain() and
+        # build_diagnostic() call then reads the edited list.
         result = tools.explain("AGGREGATE_TOO_LARGE")
         result["teaching_skills"].append("POISON")
 
@@ -192,10 +189,10 @@ class TestExplain:
         assert "POISON" not in again["teaching_skills"]
 
     def test_teaching_skills_is_an_empty_list_for_a_code_no_skill_teaches(self):
-        # DEPRECATED_FIELD sits on the DX pack's coverage-guard exclusion list
-        # (tests/dx/test_diagnostic_codes.py): no skill teaches it. The key must
-        # still be present and empty, not absent (unlike build_diagnostic, which
-        # omits the key for the same code).
+        # No skill teaches DEPRECATED_FIELD. The code is on the DX pack's
+        # coverage-guard exclusion list in tests/dx/test_diagnostic_codes.py.
+        # explain() still returns the key with an empty list. build_diagnostic
+        # omits the key for the same code.
         result = tools.explain("DEPRECATED_FIELD")
         assert result["teaching_skills"] == []
 
@@ -226,19 +223,19 @@ class TestExplain:
             tools.explain("UNHANDLED_EVEN")
         message = str(exc.value)
         assert "Unknown diagnostic code" in message
-        assert "UNHANDLED_EVENT" in message  # the close-match suggestion
+        assert "UNHANDLED_EVENT" in message
 
     def test_explains_a_code_that_carries_a_resolution(self):
-        # A code whose failure a deterministic command clears returns that command
-        # on the wire (command/args/display), not None.
+        # A deterministic command clears IR_STALE. explain() returns the command,
+        # its args and its display text on the wire.
         result = tools.explain("IR_STALE")
         assert result["resolution"] is not None
         assert result["resolution"]["command"]
         assert result["resolution"]["display"]
 
     def test_explain_needs_no_mcp_sdk(self):
-        # The tool logic answers from the framework alone; the SDK is only the
-        # transport. Prove it by explaining a code with `mcp` uninstalled.
+        # The tool logic needs only the framework. The SDK only moves the request
+        # and the result.
         with module_unavailable("mcp"):
             result = tools.explain("UNHANDLED_EVENT")
         assert result["code"] == "UNHANDLED_EVENT"
@@ -255,7 +252,6 @@ class TestScaffold:
         assert len(result["files"]) > 0
         assert result["preview"]
         assert result["plan"]["operations"]
-        # The slice directory must not exist: preview touches nothing.
         assert not (project / "src" / "myproj" / "order").exists()
 
     def test_preview_defaults_the_project_to_the_working_directory(
@@ -264,7 +260,7 @@ class TestScaffold:
         project = _write_project(tmp_path / "proj")
         monkeypatch.chdir(project)
 
-        result = tools.scaffold("aggregate", "Order")  # no `project` argument
+        result = tools.scaffold("aggregate", "Order")
 
         assert result["applied"] is False
         assert len(result["files"]) > 0
@@ -290,8 +286,9 @@ class TestScaffold:
             tools.scaffold("widget", "Order", project=str(project))
 
     def test_apply_over_an_existing_slice_raises(self, tmp_path):
-        # apply_plan is create-only, so re-applying the same slice hits files that
-        # already exist. The ApplyError must surface as a clean McpToolError.
+        # apply_plan only creates files. A second apply of the same slice targets
+        # files that already exist. The ApplyError reaches the caller as a clean
+        # McpToolError.
         project = _write_project(tmp_path / "proj")
         tools.scaffold("aggregate", "Order", project=str(project), apply=True)
 
@@ -345,10 +342,10 @@ def _forget_module(module_name):
 
 @pytest.mark.no_test_domain
 class TestDomainOutputStaysOffStdout:
-    """A domain module's prints go to stderr, not the stdio transport's stdout.
+    """Each test uses its own module name and directory.
 
-    Each test uses its own module name and directory: a module imports once per
-    process, so a reused name would print nothing and pass vacuously.
+    A module imports once per process, so a reused name would print nothing,
+    and the test would pass without checking the output.
     """
 
     @pytest.mark.parametrize(

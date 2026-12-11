@@ -1,5 +1,3 @@
-"""Tests for DomainMeta value object in message metadata."""
-
 from datetime import UTC, datetime
 
 import pytest
@@ -45,10 +43,7 @@ def register(test_domain):
 
 
 class TestDomainMetaFields:
-    """Test suite for DomainMeta field validation and behavior"""
-
     def test_domain_meta_creation_with_all_fields(self):
-        """Test creating DomainMeta with all fields populated"""
         domain_meta = DomainMeta(
             fqn="test.domain.Event",
             kind="EVENT",
@@ -70,7 +65,6 @@ class TestDomainMetaFields:
         assert domain_meta.expected_version == 5
 
     def test_domain_meta_creation_with_minimal_fields(self):
-        """Test creating DomainMeta with only required fields"""
         domain_meta = DomainMeta(
             fqn="test.domain.Command",
             kind="COMMAND",
@@ -80,13 +74,12 @@ class TestDomainMetaFields:
         assert domain_meta.kind == "COMMAND"
         assert domain_meta.origin_stream is None
         assert domain_meta.stream_category is None
-        assert domain_meta.version == 1  # Default value
+        assert domain_meta.version == 1
         assert domain_meta.sequence_id is None
-        assert domain_meta.asynchronous is True  # Default value
+        assert domain_meta.asynchronous is True
         assert domain_meta.expected_version is None
 
     def test_domain_meta_with_event_kind(self):
-        """Test DomainMeta for EVENT kind"""
         domain_meta = DomainMeta(
             fqn="test.UserRegistered",
             kind=MessageType.EVENT.value,
@@ -101,7 +94,6 @@ class TestDomainMetaFields:
         assert domain_meta.sequence_id == "2"
 
     def test_domain_meta_with_command_kind(self):
-        """Test DomainMeta for COMMAND kind"""
         domain_meta = DomainMeta(
             fqn="test.RegisterUser",
             kind=MessageType.COMMAND.value,
@@ -110,11 +102,10 @@ class TestDomainMetaFields:
 
         assert domain_meta.kind == "COMMAND"
         assert domain_meta.stream_category == "user:command"
-        # Commands typically don't have sequence_id
+        # A command normally carries no sequence ID.
         assert domain_meta.sequence_id is None
 
     def test_domain_meta_stream_category_for_events(self):
-        """Test that stream_category is properly set for events"""
         domain_meta = DomainMeta(
             fqn="order.OrderPlaced",
             kind="EVENT",
@@ -127,7 +118,6 @@ class TestDomainMetaFields:
         assert domain_meta.origin_stream == "order-xyz789"
 
     def test_domain_meta_stream_category_for_commands(self):
-        """Test that stream_category includes :command suffix for commands"""
         domain_meta = DomainMeta(
             fqn="order.PlaceOrder",
             kind="COMMAND",
@@ -137,59 +127,48 @@ class TestDomainMetaFields:
         assert domain_meta.stream_category == "order:command"
 
     def test_domain_meta_version_field(self):
-        """Test version field behavior"""
-        # Default version
         meta_default = DomainMeta(fqn="test.Event", kind="EVENT")
         assert meta_default.version == 1
 
-        # Custom version
         meta_custom = DomainMeta(fqn="test.Event", kind="EVENT", version=3)
         assert meta_custom.version == 3
 
     def test_domain_meta_asynchronous_field(self):
-        """Test asynchronous field behavior"""
-        # Default is True
         meta_async = DomainMeta(fqn="test.Event", kind="EVENT")
         assert meta_async.asynchronous is True
 
-        # Explicit False
         meta_sync = DomainMeta(fqn="test.Event", kind="EVENT", asynchronous=False)
         assert meta_sync.asynchronous is False
 
     def test_domain_meta_expected_version_field(self):
-        """Test expected_version field for optimistic concurrency"""
-        # Without expected version
+        # Optimistic concurrency compares the stored version with expected_version.
         meta_no_version = DomainMeta(fqn="test.Event", kind="EVENT")
         assert meta_no_version.expected_version is None
 
-        # With expected version
         meta_with_version = DomainMeta(
             fqn="test.Event", kind="EVENT", expected_version=10
         )
         assert meta_with_version.expected_version == 10
 
     def test_domain_meta_sequence_id_for_event_sourced(self):
-        """Test sequence_id for event sourced aggregates"""
-        # Event sourced: sequence_id is just the version number
+        # An event-sourced aggregate's sequence ID is its version number.
         meta = DomainMeta(
             fqn="test.Event",
             kind="EVENT",
-            sequence_id="5",  # Just version for event sourced
+            sequence_id="5",
         )
         assert meta.sequence_id == "5"
 
     def test_domain_meta_sequence_id_for_regular_aggregate(self):
-        """Test sequence_id for regular aggregates with multiple events"""
-        # Regular aggregate: sequence_id is version.eventnumber
+        # A regular aggregate's sequence ID is `<version>.<event number>`.
         meta = DomainMeta(
             fqn="test.Event",
             kind="EVENT",
-            sequence_id="0.3",  # version.eventnumber for regular aggregates
+            sequence_id="0.3",
         )
         assert meta.sequence_id == "0.3"
 
     def test_domain_meta_to_dict(self):
-        """Test converting DomainMeta to dictionary"""
         domain_meta = DomainMeta(
             fqn="test.Event",
             kind="EVENT",
@@ -218,7 +197,6 @@ class TestDomainMetaFields:
         }
 
     def test_domain_meta_from_dict(self):
-        """Test creating DomainMeta from dictionary"""
         meta_dict = {
             "fqn": "test.Command",
             "kind": "COMMAND",
@@ -237,10 +215,7 @@ class TestDomainMetaFields:
 
 
 class TestDomainMetaInMessage:
-    """Test DomainMeta when used within Message objects"""
-
     def test_message_with_domain_meta(self):
-        """Test creating a Message with DomainMeta"""
         domain_meta = DomainMeta(
             fqn="test.Registered",
             kind="EVENT",
@@ -270,7 +245,6 @@ class TestDomainMetaInMessage:
         assert message.metadata.domain.sequence_id == "1"
 
     def test_message_deserialization_with_domain_meta(self):
-        """Test deserializing a message preserves DomainMeta"""
         message_dict = {
             "data": {"email": "test@example.com"},
             "metadata": {
@@ -300,7 +274,6 @@ class TestDomainMetaInMessage:
         assert message.metadata.domain.asynchronous is True
 
     def test_message_with_partial_domain_meta(self):
-        """Test message with partially populated DomainMeta"""
         message_dict = {
             "data": {"test": "data"},
             "metadata": {
@@ -312,7 +285,6 @@ class TestDomainMetaInMessage:
                 "domain": {
                     "fqn": "test.Event",
                     "kind": "EVENT",
-                    # Only required fields, others should use defaults or be None
                 },
             },
         }
@@ -323,12 +295,10 @@ class TestDomainMetaInMessage:
         assert message.metadata.domain.kind == "EVENT"
         assert message.metadata.domain.origin_stream is None
         assert message.metadata.domain.stream_category is None
-        assert message.metadata.domain.version == 1  # Default
-        assert message.metadata.domain.asynchronous is True  # Default
+        assert message.metadata.domain.version == 1
+        assert message.metadata.domain.asynchronous is True
 
     def test_event_message_with_stream_category(self):
-        """Test that stream_category can be stored in event metadata"""
-        # Create a message directly with stream_category in domain metadata
         message = Message(
             data={"id": "user-123", "email": "test@example.com", "name": "Test"},
             metadata=Metadata(
@@ -342,7 +312,8 @@ class TestDomainMetaInMessage:
                     fqn="test.Registered",
                     kind="EVENT",
                     origin_stream="user-user-123",
-                    stream_category="redis_streams::user",  # For broker routing
+                    # The broker routes on stream_category.
+                    stream_category="redis_streams::user",
                     sequence_id="1",
                 ),
                 envelope=MessageEnvelope(specversion="1.0", checksum="test"),
@@ -353,8 +324,6 @@ class TestDomainMetaInMessage:
         assert message.metadata.domain.origin_stream == "user-user-123"
 
     def test_command_message_with_stream_category(self):
-        """Test that stream_category with :command suffix can be stored"""
-        # Create a message directly with stream_category for commands
         message = Message(
             data={"id": "cmd-123", "email": "test@example.com", "name": "Test"},
             metadata=Metadata(
@@ -367,7 +336,7 @@ class TestDomainMetaInMessage:
                 domain=DomainMeta(
                     fqn="test.Register",
                     kind="COMMAND",
-                    stream_category="redis_streams::user:command",  # Command suffix
+                    stream_category="redis_streams::user:command",
                 ),
                 envelope=MessageEnvelope(specversion="1.0", checksum="test"),
             ),
@@ -377,11 +346,8 @@ class TestDomainMetaInMessage:
 
 
 class TestDomainMetaCompatibility:
-    """Test backward compatibility and edge cases"""
-
     def test_domain_meta_without_stream_category(self):
-        """Test that DomainMeta works without stream_category (backward compat)"""
-        # Old messages without stream_category should still work
+        # Messages written before stream_category existed carry no such key.
         message_dict = {
             "data": {"test": "data"},
             "metadata": {
@@ -390,7 +356,6 @@ class TestDomainMetaCompatibility:
                     "fqn": "test.Event",
                     "kind": "EVENT",
                     "origin_stream": "test-123",
-                    # No stream_category field
                 },
             },
         }
@@ -402,17 +367,15 @@ class TestDomainMetaCompatibility:
         assert message.metadata.domain.stream_category is None
 
     def test_domain_meta_with_empty_stream_category(self):
-        """Test DomainMeta with empty stream_category"""
         domain_meta = DomainMeta(
             fqn="test.Event",
             kind="EVENT",
-            stream_category="",  # Empty string
+            stream_category="",
         )
 
         assert domain_meta.stream_category == ""
 
     def test_domain_meta_immutability(self):
-        """Test that DomainMeta is immutable (as a ValueObject)"""
         domain_meta = DomainMeta(
             fqn="test.Event",
             kind="EVENT",
@@ -425,7 +388,6 @@ class TestDomainMetaCompatibility:
         assert "immutable" in str(exc.value).lower()
 
     def test_domain_meta_equality(self):
-        """Test DomainMeta equality comparison"""
         meta1 = DomainMeta(
             fqn="test.Event",
             kind="EVENT",
@@ -451,32 +413,25 @@ class TestDomainMetaCompatibility:
         assert meta1 != meta3
 
     def test_domain_meta_hash(self):
-        """Test DomainMeta can be used in sets/dicts"""
         meta1 = DomainMeta(fqn="test.Event", kind="EVENT", stream_category="test")
 
         meta2 = DomainMeta(fqn="test.Event", kind="EVENT", stream_category="test")
 
-        # Should be hashable
         meta_set = {meta1, meta2}
-        assert len(meta_set) == 1  # Same values, should be deduplicated
+        assert len(meta_set) == 1
 
 
 class TestDomainMetaValidation:
-    """Test validation and error handling for DomainMeta"""
-
     def test_invalid_kind_value(self):
-        """Test that invalid kind values are stored (no validation at this level)"""
-        # DomainMeta itself doesn't validate kind values
-        # Validation happens at Message.to_domain_object() level
+        # DomainMeta stores any kind. Message.to_domain_object() validates it.
         domain_meta = DomainMeta(
             fqn="test.Invalid",
-            kind="INVALID_KIND",  # Not EVENT or COMMAND
+            kind="INVALID_KIND",
         )
 
         assert domain_meta.kind == "INVALID_KIND"
 
     def test_none_values_in_optional_fields(self):
-        """Test that None values are properly handled in optional fields"""
         domain_meta = DomainMeta(
             fqn="test.Event",
             kind="EVENT",
@@ -492,8 +447,6 @@ class TestDomainMetaValidation:
         assert domain_meta.expected_version is None
 
     def test_special_characters_in_stream_category(self):
-        """Test that special characters in stream_category are preserved"""
-        # Stream categories might include special chars like :: or :
         domain_meta = DomainMeta(
             fqn="test.Event",
             kind="EVENT",

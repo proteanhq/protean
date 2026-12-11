@@ -1,9 +1,3 @@
-"""A query with an ``@invariant`` method raises ``IncorrectUsageError``.
-
-Invariants run only on aggregates, entities, value objects and domain
-services.
-"""
-
 import pytest
 
 from protean.core.entity import invariant

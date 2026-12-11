@@ -1,6 +1,3 @@
-"""A process manager has no added ``id`` field in either declaration form, and a
-started instance compares equal by its correlation value."""
-
 import operator
 
 import pytest
@@ -43,8 +40,10 @@ class ChildOfWithBase(WithBase):
 
 
 class OldShape(BaseProcessManager):
-    """The shape a decorator-form process manager had before: an ``id`` field
-    that receives the correlation value."""
+    """A process manager whose ``id`` field receives the correlation value.
+
+    Its transitions match those that an earlier decorator-form process manager wrote.
+    """
 
     id = Identifier(identifier=True)
     order_id = Identifier()

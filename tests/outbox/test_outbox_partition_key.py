@@ -1,4 +1,4 @@
-"""Round-trip tests for the ``Outbox.partition_key`` field (#830, ADR-0028)."""
+"""Outbox partition keys follow the rules of ADR-0028."""
 
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import (
@@ -52,15 +52,15 @@ class TestInvalidPartitionKeyReason:
         assert invalid_partition_key_reason("dlq", "backfill") is not None
 
     def test_configured_backfill_suffix_rejected(self):
-        # The reserved suffix is config-dependent, not hardcoded.
+        # The caller passes the configured backfill suffix, so a custom suffix
+        # frees the default one for use as a key.
         assert invalid_partition_key_reason("mylane", "mylane") is not None
-        # ...and a key equal to the default suffix is fine under a custom one.
         assert invalid_partition_key_reason("backfill", "mylane") is None
 
     def test_over_length_key_rejected(self):
-        # A key longer than the 255-char column ceiling is rejected up front with
-        # a clear reason, not left to trip the generic MaxLengthValidator deep
-        # inside create_message. 255 is the boundary: exactly 255 is allowed.
+        # The column holds 255 characters. The helper names that limit in its
+        # reason, before the generic MaxLengthValidator inside create_message
+        # would reject the key.
         assert invalid_partition_key_reason("x" * 255, "backfill") is None
         reason = invalid_partition_key_reason("x" * 256, "backfill")
         assert reason is not None
@@ -71,7 +71,6 @@ class TestInvalidPartitionKeyReason:
         assert invalid_partition_key_reason("__x__", "backfill") is not None
 
     def test_ordinary_double_underscore_prefix_allowed(self):
-        # Only the fully __name__-delimited form is reserved; a leading-only or
-        # trailing-only underscore run is a legitimate key.
+        # Only the __name__ form is reserved.
         assert invalid_partition_key_reason("__leadingonly", "backfill") is None
         assert invalid_partition_key_reason("trailingonly__", "backfill") is None

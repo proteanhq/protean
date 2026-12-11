@@ -1,8 +1,4 @@
-"""Unit tests for ``F`` column references inside ``Q`` lookups.
-
-The behavioural filtering tests run against the in-memory adapter (no marker);
-SQLAlchemy and Elasticsearch behaviour live beside those adapters' suites.
-"""
+# The SQLAlchemy and Elasticsearch tests of ``F`` are in those adapters' test suites.
 
 import pytest
 
@@ -16,7 +12,8 @@ class Job(BaseAggregate):
     name: String(max_length=50)
     retry_count: Integer(default=0)
     max_retries: Integer(default=3)
-    ceiling: Integer()  # optional / nullable, for null-target coverage
+    # Optional, so test_null_target_never_matches can leave it null.
+    ceiling: Integer()
 
 
 @pytest.fixture(autouse=True)
@@ -31,8 +28,6 @@ def repo(test_domain):
 
 
 class TestFClass:
-    """The ``F`` value type itself."""
-
     def test_exported_from_package_root(self):
         assert F is QueryF
 
@@ -51,17 +46,16 @@ class TestFClass:
     def test_slots_reject_unknown_attributes(self):
         f = F("max_retries")
         with pytest.raises(AttributeError):
-            f.other = "x"  # __slots__ forbids attributes other than `name`
+            # ``__slots__`` allows only ``name``.
+            f.other = "x"
 
 
 class TestFInMemoryFilter:
-    """Column-to-column comparisons evaluated by the in-memory adapter."""
-
     @pytest.fixture(autouse=True)
     def seed(self, repo):
-        repo.add(Job(name="under", retry_count=1, max_retries=3))  # 1 < 3
-        repo.add(Job(name="equal", retry_count=3, max_retries=3))  # 3 < 3 false
-        repo.add(Job(name="over", retry_count=5, max_retries=2))  # 5 < 2 false
+        repo.add(Job(name="under", retry_count=1, max_retries=3))
+        repo.add(Job(name="equal", retry_count=3, max_retries=3))
+        repo.add(Job(name="over", retry_count=5, max_retries=2))
         return repo
 
     def _names(self, result):
@@ -80,8 +74,8 @@ class TestFInMemoryFilter:
         assert self._names(result) == ["equal"]
 
     def test_null_target_never_matches(self, repo):
-        # A row whose F-referenced column is NULL is UNKNOWN in SQL and must
-        # not match the comparison (``ceiling`` is left null here).
+        # In SQL a comparison with a NULL column is UNKNOWN, so the row never
+        # matches. ``ceiling`` stays null here.
         repo.add(Job(name="null_ceiling", retry_count=0))
         result = repo._dao.query.filter(retry_count__lt=F("ceiling")).all()
         assert self._names(result) == []

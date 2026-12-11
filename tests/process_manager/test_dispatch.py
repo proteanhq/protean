@@ -1,5 +1,3 @@
-"""Tests for event dispatch and correlation in process managers."""
-
 from uuid import uuid4
 
 import pytest
@@ -29,7 +27,7 @@ from .elements import (
 
 
 class OrderNoteAdded(BaseEvent):
-    """An event on the order stream that OrderFulfillmentPM has no handler for."""
+    """A note on an order. The order fulfillment process manager has no handler for this event."""
 
     order_id: Identifier()
     note: String()
@@ -112,7 +110,6 @@ class TestStartEvent:
 
         OrderFulfillmentPM._handle(event)
 
-        # Verify the PM was persisted by reading the transition from the event store
         stream_name = f"{OrderFulfillmentPM.meta_.stream_category}-{order_id}"
         messages = test_domain.event_store.read(stream_name)
         assert len(messages) == 1
@@ -135,17 +132,14 @@ class TestSubsequentEvents:
     def test_subsequent_event_loads_existing_pm(self, test_domain):
         order_id = str(uuid4())
 
-        # Start the PM
         OrderFulfillmentPM._handle(
             OrderPlaced(order_id=order_id, customer_id="CUST-1", total=100.0)
         )
 
-        # Process a subsequent event
         OrderFulfillmentPM._handle(
             PaymentConfirmed(payment_id=str(uuid4()), order_id=order_id, amount=100.0)
         )
 
-        # Should have 2 transitions now
         stream_name = f"{OrderFulfillmentPM.meta_.stream_category}-{order_id}"
         messages = test_domain.event_store.read(stream_name)
         assert len(messages) == 2
@@ -170,15 +164,12 @@ class TestSubsequentEvents:
 
 class TestNonStartEventWithNoPM:
     def test_non_start_event_with_no_existing_pm_is_skipped(self, test_domain):
-        """A non-start event for a correlation value with no existing PM should be skipped."""
         order_id = str(uuid4())
 
-        # This is not a start event, and no PM exists for this order_id
         OrderFulfillmentPM._handle(
             PaymentConfirmed(payment_id=str(uuid4()), order_id=order_id, amount=100.0)
         )
 
-        # No transition should be persisted
         stream_name = f"{OrderFulfillmentPM.meta_.stream_category}-{order_id}"
         messages = test_domain.event_store.read(stream_name)
         assert len(messages) == 0
@@ -186,7 +177,6 @@ class TestNonStartEventWithNoPM:
 
 class TestUnhandledEvent:
     async def test_event_without_a_handler_records_no_transition(self, test_domain):
-        """An event from a subscribed stream with no PM handler leaves no PM state."""
         order = Order(customer_id="CUST-1", total=100.0)
         order.raise_(OrderNoteAdded(order_id=str(order.id), note="Gift wrap"))
         with UnitOfWork():
@@ -206,8 +196,7 @@ class TestUnhandledEvent:
 class TestDispatchBeforeInit:
     @pytest.mark.no_test_domain
     def test_dispatch_after_check_without_init_raises_configuration_error(self):
-        """``domain.check()`` wires a PM's handlers but sets up no event store,
-        so dispatching to the PM raises ConfigurationError."""
+        """``domain.check()`` wires a process manager's handlers and sets up no event store."""
         domain = Domain(name="Unstarted")
         domain.register(Parcel)
         domain.register(ParcelSent, part_of=Parcel)
@@ -222,9 +211,7 @@ class TestDispatchBeforeInit:
 
     @pytest.mark.no_test_domain
     def test_transition_without_init_raises_configuration_error(self):
-        """A process manager whose domain never ran ``init()`` has no
-        transition event class, so persisting a transition raises
-        ConfigurationError."""
+        """A PM has no transition event class until its domain runs ``init()``."""
         domain = Domain(name="Uninitialized")
         domain.register(Crate)
         domain.register(CrateSent, part_of=Crate)
@@ -246,17 +233,15 @@ class TestFullLifecycle:
         order_id = str(uuid4())
         payment_id = str(uuid4())
 
-        # Step 1: Place order (start)
         OrderFulfillmentPM._handle(
             OrderPlaced(order_id=order_id, customer_id="CUST-1", total=100.0)
         )
 
-        # Step 2: Confirm payment
         OrderFulfillmentPM._handle(
             PaymentConfirmed(payment_id=payment_id, order_id=order_id, amount=100.0)
         )
 
-        # Step 3: Ship delivered (mark_as_complete)
+        # The ShipmentDelivered handler calls mark_as_complete().
         OrderFulfillmentPM._handle(ShipmentDelivered(order_id=order_id))
 
         stream_name = f"{OrderFulfillmentPM.meta_.stream_category}-{order_id}"
@@ -264,7 +249,6 @@ class TestFullLifecycle:
 
         assert len(messages) == 3
 
-        # Check final state
         final = messages[-1].to_domain_object()
         assert final.state["status"] == "completed"
         assert final.is_complete is True

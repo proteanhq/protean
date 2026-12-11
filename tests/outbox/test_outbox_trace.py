@@ -1,17 +1,14 @@
-"""Trace-validation harness for the transactional outbox (:issue:`#1383`).
+"""Trace validation for the transactional outbox, in the layout of the OCC trace tests.
 
-Three layers, matching the OCC harness (#1382):
+The tests cover the recorder in ``protean.utils.outbox_trace``, the
+instrumentation on ``OutboxProcessor``, and the converter in
+``specs/outbox_trace.py``. A process-wide ``capture()`` turns the recorder on.
 
-- the recorder in ``protean.utils.outbox_trace`` — a diagnostic seam, inactive by
-  default, activated by a process-wide :func:`~protean.utils.outbox_trace.capture`;
-- the instrumentation on the real ``OutboxProcessor`` claim/publish/mark path, which
-  must emit the spec's transitions when a capture is active and nothing otherwise;
-- the ``specs/outbox_trace.py`` log-to-TLA+ converter and its reject branches, which
-  ``check.sh`` only exercises on the happy path so its guards would rot here.
-
-The three ``check.sh`` outcomes (a real trace accepted, the divergence fixture
-rejected on conformance, the no-redelivery fixture rejected on coverage) are the
-machine oracle; these tests pin the Python contracts underneath it.
+``check.sh`` is the machine oracle. It accepts a real trace, rejects the
+divergence fixture on conformance and rejects the no-redelivery fixture on
+coverage. These tests check the Python functions that ``check.sh`` calls.
+``check.sh`` runs the converter on the happy path only, so its reject branches
+are tested here.
 """
 
 import importlib.util
@@ -29,10 +26,6 @@ from protean.utils import outbox_trace
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import Outbox, OutboxStatus
 from tests.shared import FrozenClock
-
-# ──────────────────────────────────────────────────────────────────────
-# Recorder unit tests (pure — no domain, mirroring the occ_trace tests)
-# ──────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.no_test_domain
@@ -87,8 +80,10 @@ def test_nested_captures_do_not_leak():
 
 
 class _CaptureEndsOnAcquire:
-    """Stands in for the recorder's lock and ends the capture as ``record()``
-    takes it: the order a ``capture()`` exit racing ``record()`` produces."""
+    """Stand in for the recorder's lock and end the capture on acquire.
+
+    This reproduces a ``capture()`` exit that races ``record()``.
+    """
 
     def __enter__(self) -> None:
         outbox_trace._events = None
@@ -109,17 +104,12 @@ def test_record_drops_the_event_when_the_capture_ends_before_the_lock(monkeypatc
     assert outbox_trace.is_active() is False
 
 
-# ──────────────────────────────────────────────────────────────────────
-# Instrumentation tests (drive the real OutboxProcessor)
-# ──────────────────────────────────────────────────────────────────────
-
 _FROZEN = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 @pytest.fixture
 def outbox_domain(test_domain):
-    """`test_domain` with the outbox enabled and a frozen clock, so lock expiry is
-    deterministic rather than wall-clock dependent."""
+    """Enable the outbox and freeze the clock so that lock expiry is deterministic."""
     test_domain.config["enable_outbox"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.init(traverse=False)
@@ -159,8 +149,7 @@ def _make_processor(domain, worker_id: str) -> OutboxProcessor:
 
 @pytest.mark.asyncio
 async def test_success_emits_claim_publish_mark_in_order(outbox_domain):
-    """A successful pass emits, in order, the claim, the broker publish (ok), and the
-    mark (published) for that row — the spec's Claim, Publish, MarkPublished."""
+    """The events match the spec's Claim, Publish and MarkPublished actions."""
     row_id = _persist_row(outbox_domain)
     processor = _make_processor(outbox_domain, "w1")
     await processor.initialize()
@@ -178,8 +167,7 @@ async def test_success_emits_claim_publish_mark_in_order(outbox_domain):
 
 @pytest.mark.asyncio
 async def test_publish_failure_emits_fail_and_mark_failed(outbox_domain):
-    """A broker publish that raises emits a publish with outcome fail and a mark with
-    the resulting FAILED status — the spec's Publish (fail branch) then MarkFailed."""
+    """The events match the spec's Publish fail branch and its MarkFailed action."""
     _persist_row(outbox_domain)
     processor = _make_processor(outbox_domain, "w1")
     await processor.initialize()
@@ -196,14 +184,15 @@ async def test_publish_failure_emits_fail_and_mark_failed(outbox_domain):
 
 @pytest.mark.asyncio
 async def test_publish_failure_at_last_retry_emits_mark_abandoned(outbox_domain):
-    """When retries are exhausted, a failed publish marks the row ABANDONED, and the
-    mark emit carries that terminal status. This ties the status the real processor
-    emits for abandonment to the ``abandoned`` value the converter accepts — the third
-    mark outcome the crash-redelivery and failed-once paths never reach."""
+    """The processor's abandoned status matches the ``abandoned`` mark the converter accepts.
+
+    Of the processor tests here, only this one emits the abandoned mark.
+    """
     _persist_row(outbox_domain)
     processor = _make_processor(outbox_domain, "w1")
     await processor.initialize()
-    # Abandon on the first failure: retry_count 0 -> 1, and 1 is not < 1.
+    # The first failure sets retry_count to 1. The processor abandons a row once
+    # retry_count is not below max_attempts.
     processor.retry_config["max_attempts"] = 1
 
     with patch.object(processor.broker, "publish", side_effect=Exception("boom")):
@@ -218,9 +207,6 @@ async def test_publish_failure_at_last_retry_emits_mark_abandoned(outbox_domain)
 
 @pytest.mark.asyncio
 async def test_claim_alone_emits_only_claim(outbox_domain):
-    """Claiming a batch without processing it emits only the claim — never a publish
-    or a mark. The boundary-only contract, negative side: no phantom publish/mark
-    appears just because a row was claimed."""
     _persist_row(outbox_domain)
     processor = _make_processor(outbox_domain, "w1")
     await processor.initialize()
@@ -234,8 +220,6 @@ async def test_claim_alone_emits_only_claim(outbox_domain):
 
 @pytest.mark.asyncio
 async def test_processing_outside_a_capture_records_nothing(outbox_domain):
-    """The recorder is inactive by default: a full publish outside a capture emits
-    nothing and leaves the recorder inactive."""
     _persist_row(outbox_domain)
     processor = _make_processor(outbox_domain, "w1")
     await processor.initialize()
@@ -243,16 +227,13 @@ async def test_processing_outside_a_capture_records_nothing(outbox_domain):
     batch = await processor.get_next_batch_of_messages()
     successful = await processor.process_batch(batch)
 
-    assert successful == 1  # the work still happened
+    assert successful == 1
     assert outbox_trace.is_active() is False
 
 
 @pytest.mark.asyncio
 async def test_crash_redelivery_republishes_the_reclaimed_row(outbox_domain):
-    """A worker claims and publishes a row, then crashes before the mark. The lock
-    lapses, a second worker reclaims the still-PROCESSING row and publishes it again
-    (the at-least-once duplicate) before marking it — the redelivery the coverage
-    check witnesses."""
+    """The second worker's publish is the at-least-once duplicate the coverage check witnesses."""
     row_id = _persist_row(outbox_domain)
     worker1 = _make_processor(outbox_domain, "w1")
     worker2 = _make_processor(outbox_domain, "w2")
@@ -260,20 +241,21 @@ async def test_crash_redelivery_republishes_the_reclaimed_row(outbox_domain):
     await worker2.initialize()
 
     with outbox_trace.capture() as events:
-        batch = await worker1.get_next_batch_of_messages()  # claim
-        success, _ = await worker1._publish_message(batch[0])  # publish (ok)
+        batch = await worker1.get_next_batch_of_messages()
+        success, _ = await worker1._publish_message(batch[0])
         assert success is True
 
-        # Crash before the mark; the row stays PROCESSING under a live lock.
+        # The worker crashes before the mark, so the row stays PROCESSING under a
+        # live lock.
         outbox_trace.record(action="crash", worker="w1", message=row_id)
 
         # The lock lapses once the clock passes locked_until.
         outbox_domain.clock.advance(timedelta(minutes=10))
         outbox_trace.record(action="lock_expire", worker="w1", message=row_id)
 
-        batch2 = await worker2.get_next_batch_of_messages()  # reclaim
+        batch2 = await worker2.get_next_batch_of_messages()
         assert len(batch2) == 1
-        await worker2.process_batch(batch2)  # publish (duplicate) + mark
+        await worker2.process_batch(batch2)
 
     assert [e["action"] for e in events] == [
         "claim",
@@ -284,11 +266,9 @@ async def test_crash_redelivery_republishes_the_reclaimed_row(outbox_domain):
         "publish",
         "mark",
     ]
-    # Both publishes are for the same row: the second is the duplicate.
     publishes = [e for e in events if e["action"] == "publish"]
     assert len(publishes) == 2
     assert all(e["message"] == row_id and e["outcome"] == "ok" for e in publishes)
-    # The reclaim is by a different worker, and the row ends PUBLISHED.
     claims = [e for e in events if e["action"] == "claim"]
     assert [e["worker"] for e in claims] == ["w1", "w2"]
     assert events[-1] == {
@@ -298,10 +278,6 @@ async def test_crash_redelivery_republishes_the_reclaimed_row(outbox_domain):
         "outcome": OutboxStatus.PUBLISHED.value,
     }
 
-
-# ──────────────────────────────────────────────────────────────────────
-# Converter tests (specs/outbox_trace.py to-tla and its reject branches)
-# ──────────────────────────────────────────────────────────────────────
 
 _SPEC = Path(__file__).resolve().parents[2] / "specs" / "outbox_trace.py"
 _module_spec = importlib.util.spec_from_file_location("specs_outbox_trace", _SPEC)
@@ -328,8 +304,9 @@ def _redelivery_log() -> list[dict]:
 
 @pytest.mark.no_test_domain
 def test_valid_log_converts_to_a_runnable_module(tmp_path):
-    # Two distinct workers and one message pin WorkersDef == 1..2 and MessagesDef ==
-    # 1..1; one crash pins MaxCrashesDef as a real count, not a constant-folded value.
+    # Two workers and one message give WorkersDef == 1..2 and MessagesDef == 1..1.
+    # The log holds one crash. MaxCrashesDef == 1 shows that the converter counts
+    # crashes from the log.
     log = _write(tmp_path / "log.jsonl", _redelivery_log())
     out = tmp_path / "OutboxTrace_run.tla"
 
@@ -341,16 +318,17 @@ def test_valid_log_converts_to_a_runnable_module(tmp_path):
     assert 'action |-> "publish", worker |-> 1, msg |-> 1, outcome |-> "ok"' in text
     assert 'action |-> "claim", worker |-> 2, msg |-> 1, outcome |-> "none"' in text
     assert "MessagesDef == 1..1" in text
-    assert "WorkersDef == 1..2" in text  # two distinct workers
-    assert "MaxCrashesDef == 1" in text  # the crash counted
-    assert "MaxRetriesDef == 1" in text  # no failing marks → floored at 1
+    assert "WorkersDef == 1..2" in text
+    assert "MaxCrashesDef == 1" in text
+    # The log has no failing marks, so MaxRetriesDef takes its floor of 1.
+    assert "MaxRetriesDef == 1" in text
 
 
 @pytest.mark.no_test_domain
 def test_failing_marks_raise_the_retry_bound(tmp_path):
-    # A message that fails then is abandoned walks a retry ladder of depth 2, so the
-    # retry bound must cover it (a message reaches ABANDONED when its failing-mark
-    # count hits MaxRetries).
+    # A message reaches ABANDONED when its failing-mark count hits MaxRetries.
+    # This message fails once and is then abandoned. Its two failing marks set the
+    # bound to 2.
     log = _write(
         tmp_path / "fail.jsonl",
         [
@@ -385,15 +363,16 @@ def test_unknown_action_is_rejected(tmp_path):
 
 @pytest.mark.no_test_domain
 def test_missing_required_field_is_rejected(tmp_path):
-    # A missing "message" must reject cleanly, not raise a KeyError.
+    # The converter returns the reject status for a missing "message" and raises
+    # no KeyError.
     log = _write(tmp_path / "missing.jsonl", [{"action": "claim", "worker": "w"}])
     assert outbox_trace_script._to_tla(log, tmp_path / "o.tla") == 2
 
 
 @pytest.mark.no_test_domain
 def test_non_string_id_is_rejected(tmp_path):
-    # Ids are mapped by identity and must be strings; an int (5), bool, float, null,
-    # list, or dict is malformed. Rejecting int too keeps 5 and "5" from colliding.
+    # The converter maps ids by identity, so each id must be a string. Rejecting
+    # an int keeps 5 and "5" from colliding.
     for bad in (5, [1], {"a": 1}, True, 1.5, None):
         log = _write(
             tmp_path / "id.jsonl",
@@ -428,8 +407,8 @@ def test_mark_without_valid_outcome_is_rejected(tmp_path):
 
 @pytest.mark.no_test_domain
 def test_too_many_ids_is_rejected(tmp_path):
-    # A runaway id count is malformed input, rejected rather than expanded into a
-    # giant generated module.
+    # The converter rejects more than MAX_IDS ids so that it never generates an
+    # oversized module.
     events = [
         {"action": "claim", "worker": f"w{i}", "message": "m"}
         for i in range(outbox_trace_script.MAX_IDS + 1)
@@ -456,12 +435,14 @@ def test_non_object_line_is_rejected(tmp_path):
 
 @pytest.mark.no_test_domain
 def test_witnesses_redelivery_needs_a_post_crash_republish():
-    """The recorder's anti-vacuity guard: it only reports a witness when a message is
-    published again *after* a crash while already published. check.sh drives this on
-    the happy path only, so its branches would rot untested without these."""
+    """The guard keeps ``check.sh`` from passing a trace that never exercises a redelivery.
+
+    ``check.sh`` runs the guard on the happy path only, so these cases test its
+    other branches.
+    """
     witnesses = outbox_trace_script._witnesses_redelivery
 
-    # publish → crash → publish (same message): the redelivery window.
+    # The redelivery log publishes a message, crashes, then publishes it again.
     assert witnesses(_redelivery_log())
     # No crash: a second publish of the same message is not a crash redelivery.
     assert not witnesses(
@@ -490,8 +471,8 @@ def test_witnesses_redelivery_needs_a_post_crash_republish():
 
 @pytest.mark.no_test_domain
 def test_converter_reads_the_recorder_schema_fields():
-    # Guard against drift: the converter reads these keys by name off each event, so a
-    # rename in OutboxEvent must be matched here or the script breaks at runtime.
+    # The converter reads these keys by name from each event, so a rename in
+    # OutboxEvent breaks the script at run time.
     from protean.utils.outbox_trace import OutboxEvent
 
     assert set(OutboxEvent.__annotations__) == {

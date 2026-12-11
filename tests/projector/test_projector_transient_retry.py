@@ -1,12 +1,6 @@
-"""Behavioral tests proving the shared handler wrapper honors per-projector
-transient-retry options.
-
-The wrapper (``protean.utils.mixins.handle``) already reads ``retries`` /
-``backoff`` / ``retry_exceptions`` off ``meta_`` for any handler. Projectors
-use that exact wrapper, so once the projector factory accepts the options, a
-projector retries transient failures in place — mirroring event and command
-handlers.
-"""
+# Projectors, event handlers and command handlers all run through
+# ``protean.utils.mixins.handle``. It reads ``retries``, ``backoff`` and
+# ``retry_exceptions`` from each handler's ``meta_``.
 
 from unittest.mock import patch
 
@@ -42,8 +36,6 @@ class TestProjectorTransientRetry:
     def test_projector_retries_on_transient_then_succeeds(
         self, mock_sleep, test_domain
     ):
-        """The wrapper fires for a projector: a transient error is retried in
-        place. Previously impossible — the factory rejected ``retries``."""
         attempts = 0
 
         class ReportProjector(BaseProjector):
@@ -69,8 +61,6 @@ class TestProjectorTransientRetry:
 
     @patch("protean.utils.mixins.time.sleep")
     def test_projector_retries_via_domain_toggle(self, mock_sleep, test_domain):
-        """Parity path: a projector with no explicit ``retries`` still retries
-        when the domain-wide ``server.transient_retry`` toggle is enabled."""
         test_domain.config["server"]["transient_retry"]["enabled"] = True
         attempts = 0
 
@@ -96,9 +86,10 @@ class TestProjectorTransientRetry:
     def test_projector_retry_exceptions_cover_transaction_error(
         self, mock_sleep, test_domain
     ):
-        """The issue's motivating case: a primary-key conflict surfaces as a
-        ``TransactionError``, which the version/OCC retry does not cover.
-        Listing it in ``retry_exceptions`` lets the losing run retry."""
+        # The database raises ``TransactionError`` on a primary-key conflict.
+        # ``protean.utils.mixins.handle`` has a separate retry for
+        # ``ExpectedVersionError``. It retries ``TransactionError`` only when
+        # ``retry_exceptions`` lists it.
         attempts = 0
 
         class ReportProjector(BaseProjector):
@@ -127,9 +118,7 @@ class TestProjectorTransientRetry:
     def test_transaction_error_not_retried_without_override(
         self, mock_sleep, test_domain
     ):
-        """Negative path: ``TransactionError`` is outside the default transient
-        set, so without adding it to ``retry_exceptions`` it propagates even
-        when ``retries`` is set."""
+        """``TransactionError`` is outside the default transient set, so it propagates."""
         attempts = 0
 
         class ReportProjector(BaseProjector):
@@ -155,12 +144,7 @@ class TestProjectorTransientRetry:
 
     @patch("protean.utils.mixins.time.sleep")
     def test_failed_attempt_rolls_back_partial_write(self, mock_sleep, test_domain):
-        """End-to-end against a real projection: because each attempt runs in a
-        fresh Unit of Work, a read-model write from a failed attempt is rolled
-        back before the retry. The first attempt writes a *leftover* record and
-        then fails; if the UoW were not rolled back that record would survive
-        alongside the real one, so asserting exactly one record (the real key)
-        is what makes this non-vacuous."""
+        """Each attempt runs in a fresh Unit of Work, so a failed attempt's write rolls back."""
         attempts = 0
 
         class ReportProjector(BaseProjector):
@@ -170,7 +154,6 @@ class TestProjectorTransientRetry:
                 attempts += 1
                 repo = current_domain.repository_for(UserReport)
                 if attempts == 1:
-                    # Partial write that must NOT survive the failed attempt.
                     repo.add(UserReport(user_id="leftover", name="partial"))
                     raise TransactionError("failure after a partial write")
                 repo.add(UserReport(user_id=event.user_id, name=event.name))
@@ -190,6 +173,6 @@ class TestProjectorTransientRetry:
         mock_sleep.assert_called_once()
 
         reports = current_domain.repository_for(UserReport).query.all().items
-        assert len(reports) == 1  # the "leftover" write was rolled back
+        assert len(reports) == 1
         assert reports[0].user_id == "1"
         assert reports[0].name == "John"
