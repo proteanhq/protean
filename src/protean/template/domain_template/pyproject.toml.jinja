@@ -4,11 +4,10 @@ version = "0.1.0"
 description = "{{ short_description }}"
 authors = [{name = "{{ author_name }}", email = "{{ author_email }}"}]
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 classifiers = [
     # complete classifier list: http://pypi.python.org/pypi?%3Aaction=list_classifiers
     "Programming Language :: Python",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3 :: Only",
@@ -100,7 +99,7 @@ docs = [
 
 # Ruff configuration
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 line-length = 120
 fix = true
 
@@ -138,7 +137,7 @@ known-first-party = ["{{ package_name }}"]
 
 # MyPy configuration
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 strict = true
 warn_return_any = true
 warn_unused_configs = true

@@ -8,7 +8,7 @@ description: >
   "code review my domain", "find design issues", or when onboarding to an unfamiliar Protean codebase
   and wanting a quick quality assessment.
 license: Apache-2.0
-compatibility: "Requires Python 3.11+, protean framework"
+compatibility: "Requires Python 3.12+, protean framework"
 metadata:
   author: proteanhq
   version: "0.1"

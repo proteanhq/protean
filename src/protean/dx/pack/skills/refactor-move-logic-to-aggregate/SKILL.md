@@ -8,7 +8,7 @@ description: >
   "enrich my aggregate", "make aggregate rich", "handler has too much logic", "anemic domain model",
   or when an audit identifies logic leaks or anemic aggregates.
 license: Apache-2.0
-compatibility: "Requires Python 3.11+, protean framework"
+compatibility: "Requires Python 3.12+, protean framework"
 metadata:
   author: proteanhq
   version: "0.1"

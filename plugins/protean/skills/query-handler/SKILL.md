@@ -2,7 +2,7 @@
 name: query-handler
 description: 'Define a Protean query handler, a class that answers queries by reading from projections and returning results. Query handlers are the read-side counterpart to command handlers: they use the @read decorator (not @handle), are dispatched via domain.dispatch(), and RETURN values. They run with no Unit of Work and no side effects. A handler is associated with a projection via part_of and reads through current_domain.view_for(Projection). Use when you need to answer a query, implement the read side of CQRS, return data from a projection, wire a query to a result, or when the user asks to "create a query handler", "handle a query", "answer a read request", or "return data for a query". Each handler method is decorated with @read(QueryClass).'
 license: Apache-2.0
-compatibility: Requires Python 3.11+, protean framework
+compatibility: Requires Python 3.12+, protean framework
 metadata:
   author: proteanhq
   version: "0.1"

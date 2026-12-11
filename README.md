@@ -19,7 +19,7 @@ Protean is available on PyPI:
 $ pip install protean
 ```
 
-Protean officially supports Python 3.11+.
+Protean officially supports Python 3.12+.
 
 ## Quick Start
 
@@ -148,7 +148,7 @@ Every commit runs the in-memory core suite across 5 Python versions and all 7 ba
 | Linting | Zero violations (Ruff) |
 | Complexity | Avg 3.38 cyclomatic (A grade) |
 | Maintainability | A rank (95% of files) |
-| CI Matrix | Python 3.11-3.14 + 3.15 prerelease; PostgreSQL, Redis, Elasticsearch, MessageDB, MSSQL on the newest stable per PR, full matrix nightly |
+| CI Matrix | Python 3.12-3.14 + 3.15 prerelease; PostgreSQL, Redis, Elasticsearch, MessageDB, MSSQL on the newest stable per PR, full matrix nightly |
 
 See the full [Quality Report](https://docs.proteanhq.com/community/quality/) for details.
 

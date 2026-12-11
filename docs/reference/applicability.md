@@ -67,7 +67,7 @@ loosely coupled.
 and their state can be rebuilt from that history. You opt in where it is worth
 the cost.
 
-**Python backends on 3.11 or newer.** Protean is a Python framework, and your
+**Python backends on 3.12 or newer.** Protean is a Python framework, and your
 model is ordinary, typed Python.
 
 **A system you deploy and run yourself** that may later split into services.

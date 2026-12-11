@@ -8,7 +8,7 @@ description: >
   "two aggregates in one handler", "make it event-driven", "break the coupling",
   or when an audit identifies transaction boundary violations or missing events.
 license: Apache-2.0
-compatibility: "Requires Python 3.11+, protean framework"
+compatibility: "Requires Python 3.12+, protean framework"
 metadata:
   author: proteanhq
   version: "0.1"
