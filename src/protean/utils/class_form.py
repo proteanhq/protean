@@ -350,7 +350,10 @@ _SHARED_KINDS = ("VALUE_OBJECT", "EVENT")
 def _refuse_held_links(
     cls: type, keywords: dict[str, Any], folder_domain: "Domain"
 ) -> None:
-    """Raise when a base or linked class of *cls* is held by another live domain."""
+    """Raise when another live domain holds a base or linked class of *cls*.
+
+    A value object or an event that another domain holds raises nothing.
+    """
     holders = [(f"its base class `{base.__name__}`", base) for base in cls.__bases__]
     holders.extend(
         (f"its `{keyword}` class `{linked.__name__}`", linked)

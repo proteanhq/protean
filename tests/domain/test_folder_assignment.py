@@ -483,6 +483,21 @@ class TestEndOfInitCheck:
         assert trees.module("fa_shop.venv.mod").Stray not in _records(shop)
         assert trees.module("fa_shop.orders").Order in _records(shop)
 
+    def test_a_class_the_traversal_imports_through_a_symlinked_folder_is_left_alone(
+        self, trees
+    ):
+        trees.copy("skipped_import")
+        target = trees.root / "fa_target"
+        target.mkdir()
+        shutil.copy(TREES / "skips" / "plain_aggregate.py", target / "mod.py")
+        (trees.root / "fa_shop" / "venv").symlink_to(target)
+        shop = trees.domain("fa_shop", "Shop")
+
+        shop.init()
+
+        assert trees.module("fa_shop.venv.mod").Stray not in _records(shop)
+        assert trees.module("fa_shop.orders").Order in _records(shop)
+
 
 class TestSkippedFolders:
     def _plant(self, folder: Path, source: str) -> None:

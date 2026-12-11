@@ -770,5 +770,9 @@ def _under_root(cls: type, root: Path) -> bool:
     file = folders.module_file(cls.__module__)
     if file is None:
         return False
-    directory = Path(file).resolve().parent
-    return directory == root or root in directory.parents
+    # A module imported through a symlinked folder below the root resolves
+    # outside it, so the path as imported counts too.
+    return any(
+        directory == root or root in directory.parents
+        for directory in (Path(file).absolute().parent, Path(file).resolve().parent)
+    )
