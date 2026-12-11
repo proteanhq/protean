@@ -89,7 +89,7 @@ def register_elements(test_domain):
     test_domain.register(PersonExplicitID)
     test_domain.register(AbstractPerson, abstract=True)
     test_domain.register(Building)
-    test_domain.register(OrderedPerson, order_by="first_name")
+    test_domain.register(OrderedPerson, order_by=("first_name",))
     test_domain.init(traverse=False)
 
 
@@ -375,7 +375,7 @@ class TestProjectionMeta:
         assert Person.meta_.order_by == ()
 
     def test_overridden_order_by(self):
-        assert OrderedPerson.meta_.order_by == "first_name"
+        assert OrderedPerson.meta_.order_by == ("first_name",)
 
     def test_default_limit(self):
         assert Person.meta_.limit == 100

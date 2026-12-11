@@ -44,7 +44,13 @@ from protean.utils import (
 )
 from protean.utils.class_form import ElementModelMetaclass
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
-from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, id_field
+from protean.utils.reflection import (
+    _FIELDS,
+    _ID_FIELD_NAME,
+    attributes,
+    fields,
+    id_field,
+)
 
 if TYPE_CHECKING:
     from protean.core.index import Index
@@ -90,7 +96,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     | ``cache`` | ``str`` | ``None`` | The cache that stores the projection, by its name in the cache config. When set, it replaces ``database``. |
     | ``externally_populated`` | ``bool`` | ``False`` | A subscriber or event handler fills the projection, instead of a ``@projector`` in this domain. Turns off the ``PROJECTION_WITHOUT_PROJECTOR`` check. |
     | ``indexes`` | ``tuple`` | ``()`` | ``Index`` declarations for the persistence layer. |
-    | ``order_by`` | ``tuple`` | ``()`` | Field names for ordering, recorded in the intermediate representation (IR). Queries do not apply them. |
+    | ``order_by`` | ``tuple`` | ``()`` | The default sort of the projection's queries: field names or attribute names, each with an optional leading ``-`` for descending order. A query with no ``order_by()`` call sorts by it, and an ``order_by()`` call replaces it. ``Domain.init()`` raises ``IncorrectUsageError`` for a value that is not a tuple or list, or for a name that is neither a field nor an attribute. |
     | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that persists the projection. |
     | ``schema_name`` | ``str`` | Class name in snake case | The storage table or collection name. |
     | ``limit`` | ``int`` | ``100`` | The most results a query returns when it sets no limit of its own. |
@@ -520,3 +526,42 @@ def _check_cache_identifier(projection_cls: type[BaseProjection]) -> None:
             "generated, or declare it as `Identifier(identifier=True)` and pass "
             "the identifier when you create the projection."
         )
+
+
+def validate_order_by(projection_cls: type[BaseProjection]) -> None:
+    """Validate the ``order_by`` option of a projection.
+
+    Call it after the projection's string references are resolved, as
+    ``Domain.init()`` does. Before then, the attributes of a value object field
+    are unknown.
+
+    Raises:
+        IncorrectUsageError: ``order_by`` is not a tuple or list, or an entry is
+            not a field name or attribute name with an optional leading ``-``.
+    """
+    order_by = getattr(projection_cls.meta_, "order_by", ())
+    name = projection_cls.__name__
+
+    if not isinstance(order_by, (tuple, list)):
+        raise IncorrectUsageError(
+            f"`order_by` on projection '{name}' takes a tuple or list of field "
+            f"names, got {type(order_by).__name__}: {order_by!r}."
+        )
+
+    # Returning here keeps a projection without the option from resolving its
+    # fields.
+    if not order_by:
+        return
+
+    known = set(fields(projection_cls)) | set(attributes(projection_cls))
+    for entry in order_by:
+        if not isinstance(entry, str):
+            raise IncorrectUsageError(
+                f"`order_by` on projection '{name}' takes field names, got "
+                f"{type(entry).__name__}: {entry!r}."
+            )
+        if entry.removeprefix("-") not in known:
+            raise IncorrectUsageError(
+                f"`order_by` on projection '{name}' names '{entry}', which is "
+                f"neither a field nor an attribute of the projection."
+            )

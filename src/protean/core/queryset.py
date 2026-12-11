@@ -67,7 +67,8 @@ class QuerySet:
         limit: The most records to fetch. Defaults to the ``limit`` option of
             ``entity_cls``.
         order_by: The attribute names to sort by. A leading ``-`` sorts in
-            descending order.
+            descending order. When empty, a projection's query sorts by the
+            ``order_by`` option of the projection.
         only_fields: The attribute names to fetch. ``None`` fetches full
             entities.
     """
@@ -103,7 +104,8 @@ class QuerySet:
 
         self._order_by: list[str]
         if order_by:
-            self._order_by = [order_by] if isinstance(order_by, str) else order_by
+            # A copy, so a clone that extends its list leaves this one alone.
+            self._order_by = [order_by] if isinstance(order_by, str) else list(order_by)
         else:
             self._order_by = []
 
@@ -198,29 +200,15 @@ class QuerySet:
         """Return a new QuerySet sorted by the given fields after any existing sort fields.
 
         A leading ``-`` sorts a field in descending order. Field names and
-        attribute names both work.
+        attribute names both work. On a projection, the sort replaces the
+        ``order_by`` option of the projection.
         """
         clone = self._clone()
 
         if isinstance(order_by, str):
             order_by = [order_by]
 
-        new_order_by = []
-
-        for key in order_by:
-            reverse = False
-            if key.startswith("-"):
-                reverse = True
-                cleaned_key = key[1:]
-            else:
-                cleaned_key = key
-
-            attr_name = self._resolve_attribute_name(cleaned_key)
-
-            if reverse:
-                new_order_by.append(f"-{attr_name}")
-            else:
-                new_order_by.append(attr_name)
+        new_order_by = [self._resolve_sort_key(key) for key in order_by]
 
         clone._order_by.extend(
             item for item in new_order_by if item not in clone._order_by
@@ -342,6 +330,26 @@ class QuerySet:
         assert attr_name is not None
         return attr_name
 
+    def _resolve_sort_key(self, key: str) -> str:
+        """Return ``key`` with its name resolved to the attribute name, keeping a leading ``-``."""
+        if key.startswith("-"):
+            return f"-{self._resolve_attribute_name(key[1:])}"
+        return self._resolve_attribute_name(key)
+
+    def _sort_keys(self) -> list[str]:
+        """Return the sort that a query runs with.
+
+        The keys from ``order_by()`` calls win. Without them, a projection
+        sorts by its ``order_by`` option.
+        """
+        if self._order_by:
+            return self._order_by
+        # Aggregates and entities have no ``order_by`` option. The names
+        # resolve at query time, because a value object field named by a
+        # string has no attributes until ``Domain.init()``.
+        default = getattr(self._entity_cls.meta_, "order_by", ()) or ()
+        return [self._resolve_sort_key(key) for key in default]
+
     def _reject_if_projected(self, action: str) -> None:
         """Raise ``NotSupportedError`` when the QuerySet has an ``only()`` selection.
 
@@ -371,7 +379,7 @@ class QuerySet:
             self._criteria,
             offset=self._offset,
             limit=self._limit,
-            order_by=self._order_by,
+            order_by=self._sort_keys(),
             with_total=with_total,
             fields=self._only_fields,
         )
