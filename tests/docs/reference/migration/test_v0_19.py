@@ -318,6 +318,28 @@ class TestCacheProjectionRejectsDatabaseModel:
         assert printed == f"IncorrectUsageError: {exc.value}"
 
 
+class TestEventSourcedAggregateRejectsUniqueField:
+    def test_the_page_prints_the_message_registration_raises(self):
+        domain = Domain(name="MigrationDocs")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @domain.aggregate(event_sourced=True)
+            class Customer:
+                email = String(unique=True)
+
+        comment = re.search(
+            r"^# (IncorrectUsageError: `Customer.email`.*?)\n```",
+            PAGE.read_text(),
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        assert comment is not None
+        printed = " ".join(
+            line.removeprefix("# ") for line in comment.group(1).splitlines()
+        )
+        assert printed == f"IncorrectUsageError: {exc.value}"
+
+
 class TestNumericBoundsMustBeFinite:
     def test_the_page_prints_the_message_the_field_raises(self):
         with pytest.raises(ValidationError) as exc:

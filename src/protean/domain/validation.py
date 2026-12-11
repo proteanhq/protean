@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from protean.core.aggregate import refuse_unique_fields_under_event_sourcing
 from protean.core.index import validate_indexes
 from protean.core.projection import validate_order_by
 from protean.domain.helpers import get_env
@@ -194,6 +195,7 @@ class DomainValidator:
         self._validate_identity_config()
         self._validate_association_fields()
         self._validate_event_sourced_aggregates()
+        self._validate_event_sourced_entity_unique_fields()
         self._validate_unique_command_handlers()
         self._validate_unique_query_handlers()
         self._validate_entity_providers()
@@ -225,6 +227,7 @@ class DomainValidator:
             self._validate_identity_config,
             self._validate_association_fields,
             self._validate_event_sourced_aggregates,
+            self._validate_event_sourced_entity_unique_fields,
             self._validate_unique_command_handlers,
             self._validate_unique_query_handlers,
             self._validate_entity_providers,
@@ -340,6 +343,21 @@ class DomainValidator:
                 f"Events are associated with multiple event sourced aggregates: "
                 f"{', '.join(duplicate_event_class_names)}"
             )
+
+    def _validate_event_sourced_entity_unique_fields(self) -> None:
+        """Reject a ``unique=True`` field on an entity of an event-sourced aggregate.
+
+        The identifier is exempt. An abstract entity with ``part_of`` is checked
+        too, the same as an abstract event-sourced aggregate. ``aggregate_factory``
+        checks the aggregate's own fields at registration.
+        """
+        for record in self._domain.registry._elements[
+            DomainObjects.ENTITY.value
+        ].values():
+            # The cluster root also covers an entity nested under another entity.
+            aggregate_cls = record.cls.meta_.aggregate_cluster
+            if aggregate_cls is not None and aggregate_cls.meta_.is_event_sourced:
+                refuse_unique_fields_under_event_sourcing(record.cls, aggregate_cls)
 
     def _validate_unique_command_handlers(self) -> None:
         """Reject a command that two command handler classes handle.
