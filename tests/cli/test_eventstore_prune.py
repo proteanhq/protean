@@ -54,6 +54,25 @@ BACKENDS = [
 # Past every global position the tests write.
 READ_ALL = 1_000_000
 
+_built_domains: list[Domain] = []
+
+
+def _new_domain(*args, **kwargs) -> Domain:
+    """Return a new domain that ``_close_built_domains`` closes after the test."""
+    domain = Domain(*args, **kwargs)
+    _built_domains.append(domain)
+    return domain
+
+
+@pytest.fixture(autouse=True)
+def _close_built_domains():
+    """Close each domain a test left open, so the next test can register its classes."""
+    yield
+    while _built_domains:
+        domain = _built_domains.pop()
+        if not domain._closed:
+            domain.close()
+
 
 class Registered(BaseEvent):
     user_id = Identifier(required=True)
@@ -168,7 +187,7 @@ def make_domain(backend: str, tmp_path: Path) -> Iterator[Callable[..., Domain]]
                 "provider": "sql",
                 "database_uri": f"sqlite:///{tmp_path / 'e.db'}",
             }
-        domain = Domain(root_path=str(tmp_path), name="PruneCli")
+        domain = _new_domain(root_path=str(tmp_path), name="PruneCli")
         domain.config["event_store"] = store
         # The subscriptions in the tests handle the events, not the commit.
         domain.config["event_processing"] = "async"
@@ -326,7 +345,7 @@ def output(result) -> str:
 
 @pytest.mark.no_test_domain
 def test_a_memory_event_store_exits_2_and_names_the_sql_provider(tmp_path):
-    domain = Domain(root_path=str(tmp_path), name="PruneCli")
+    domain = _new_domain(root_path=str(tmp_path), name="PruneCli")
     domain.config["event_store"] = {"provider": "memory"}
     domain.init(traverse=False)
 

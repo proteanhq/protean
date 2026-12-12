@@ -20,6 +20,25 @@ from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.eventing import Message
 from tests.shared import REDIS_URI
 
+_built_domains: list[Domain] = []
+
+
+def _new_domain(*args, **kwargs) -> Domain:
+    """Return a new domain that ``_close_built_domains`` closes after the test."""
+    domain = Domain(*args, **kwargs)
+    _built_domains.append(domain)
+    return domain
+
+
+@pytest.fixture(autouse=True)
+def _close_built_domains():
+    """Close each domain a test left open, so the next test can register its classes."""
+    yield
+    while _built_domains:
+        domain = _built_domains.pop()
+        if not domain._closed:
+            domain.close()
+
 
 class Account(BaseAggregate):
     account_id = Identifier(identifier=True)
@@ -38,7 +57,7 @@ class AccountEventHandler(BaseEventHandler):
 
 
 def _domain(broker: dict, **server: object) -> Domain:
-    domain = Domain(name="RetentionTest")
+    domain = _new_domain(name="RetentionTest")
     domain.config["brokers"]["default"] = broker
     domain.config["command_processing"] = "sync"
     domain.config["event_processing"] = "sync"

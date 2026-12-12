@@ -144,6 +144,7 @@ class TestCreateArtifactsEventSourcedFilter:
                 assert not conn.indices.exists(index=es_line_item_schema)
             finally:
                 provider.drop_schema()
+                domain.close()
 
 
 @pytest.mark.elasticsearch
@@ -184,6 +185,7 @@ class TestCreateArtifactsCacheBackedProjectionFilter:
                 assert conn.indices.exists(index=person_model._index._name)
             finally:
                 provider.drop_schema()
+                domain.close()
 
 
 def _base_urls(hosts, **options):

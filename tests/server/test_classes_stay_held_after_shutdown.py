@@ -1,5 +1,6 @@
 """The Engine shutdown and the supervisor's guard close adapters and keep the classes held."""
 
+import shutil
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -64,19 +65,7 @@ class TestEngineShutdown:
         assert Ticket.__dict__[HELD_BY] is helpdesk
 
 
-_GUARDED_SOURCE = """\
-from protean import Aggregate, Domain
-from protean.fields import String
-
-domain = Domain(name="Guarded")
-
-
-class Lamp(Aggregate):
-    colour = String()
-
-
-domain.register(Lamp)
-"""
+GUARDED_DOMAIN = Path(__file__).parent / "guarded_checks" / "guarded_domain.py"
 
 
 @pytest.fixture
@@ -84,7 +73,7 @@ def guarded_module(tmp_path: Path) -> Iterator[tuple[str, str]]:
     """Write a domain module and return its path and module name."""
     name = f"guarded_domain_{uuid4().hex}"
     path = tmp_path / f"{name}.py"
-    path.write_text(_GUARDED_SOURCE)
+    shutil.copyfile(GUARDED_DOMAIN, path)
     yield str(path), name
     module = sys.modules.pop(name, None)
     domain = getattr(module, "domain", None)

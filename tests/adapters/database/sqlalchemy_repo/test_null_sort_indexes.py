@@ -869,7 +869,8 @@ class TestSchemaMigrations:
         if server[0] == "sqlite":
             # The two domains must share one database.
             server = ("sqlite", f"sqlite:///{tmp_path / 'migrate.db'}")
-        domain_for(server, null_sort_indexes=False)
+        # The second domain registers the same classes, so the first closes.
+        domain_for(server, null_sort_indexes=False).close()
         domain = domain_for(server, create_tables=False)
         assert "add_index item.ix_item_seq_nl" in _differences(domain)
 
@@ -901,7 +902,7 @@ class TestSchemaMigrations:
     def test_switching_off_drops_the_sort_index(self, domain_for, server, tmp_path):
         if server[0] == "sqlite":
             server = ("sqlite", f"sqlite:///{tmp_path / 'switch.db'}")
-        domain_for(server)
+        domain_for(server).close()
         domain = domain_for(server, create_tables=False, null_sort_indexes=False)
         assert "remove_index item.ix_item_seq_nl" in _differences(domain)
 
@@ -995,7 +996,7 @@ class TestStaleSortIndexesOnSqlite:
             "CREATE INDEX ix_manual_nl ON stock "
             "(CASE WHEN seq IS NULL THEN 1 ELSE 0 END, seq)",
         )
-        stock_domain(Stock, [raw], create_tables=True)
+        stock_domain(Stock, [raw], create_tables=True).close()
         domain = stock_domain(Stock, [raw, Index("label")])
 
         _upgrade(domain)

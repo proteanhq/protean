@@ -201,6 +201,9 @@ class TestMSSQLSchemaHandling:
     def test_raw_sql_respects_schema_context(self, test_domain):
         from .elements import MssqlTestEntity
 
+        test_domain.register(MssqlTestEntity)
+        test_domain.init(traverse=False)
+
         provider = provider_adapter(test_domain, "default")
 
         entity = MssqlTestEntity(
@@ -253,6 +256,9 @@ class TestMSSQLSchemaHandling:
     def test_concurrent_schema_operations(self, test_domain):
         from .elements import MssqlTestEntity
 
+        test_domain.register(MssqlTestEntity)
+        test_domain.init(traverse=False)
+
         dao = test_domain.repository_for(MssqlTestEntity)._dao
         assert dao.has_table()
 
@@ -276,6 +282,9 @@ class TestMSSQLSchemaHandling:
         assert initial_schema == "dbo"
 
         from .elements import MssqlTestEntity
+
+        test_domain.register(MssqlTestEntity)
+        test_domain.init(traverse=False)
 
         entity = MssqlTestEntity(
             name="Meta Test", description="Testing metadata", age=35
@@ -302,6 +311,9 @@ class TestMSSQLSchemaHandling:
 
     def test_mssql_collation_support_in_schema(self, test_domain):
         from .elements import MssqlTestEntity
+
+        test_domain.register(MssqlTestEntity)
+        test_domain.init(traverse=False)
 
         entity1 = MssqlTestEntity(name="TestCase", description="Upper")
         entity2 = MssqlTestEntity(name="testcase", description="Lower")

@@ -58,9 +58,7 @@ class TestConnectionLifecyclePostgresql:
         with domain.domain_context():
             yield domain
 
-        for name in domain.databases:
-            provider = provider_adapter(domain, name)
-            provider.close()
+        domain.close()
 
     def _register_and_setup(self, domain):
         domain.register(DummyEntity)

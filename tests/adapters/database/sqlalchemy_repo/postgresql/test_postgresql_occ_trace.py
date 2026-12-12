@@ -72,7 +72,7 @@ def trace_domain():
             yield domain
         finally:
             provider._metadata.drop_all(provider._engine)
-            provider.close()
+            domain.close()
 
 
 def test_update_emits_committed_then_conflicted(trace_domain):

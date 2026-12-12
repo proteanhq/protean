@@ -131,7 +131,7 @@ def test_two_processes_commit_every_unit_on_their_own_aggregates(tmp_path):
             identifier: domain.repository_for(Tally).get(identifier).count
             for identifier in WRITERS
         }
-        provider_adapter(domain).close()
+        domain.close()
     assert counts == dict.fromkeys(WRITERS, UNITS_PER_PROCESS)
 
 
@@ -149,7 +149,7 @@ def test_two_processes_on_one_aggregate_fail_only_on_version(tmp_path):
     assert sum(conflicts for _, conflicts in results) > 0
     with domain.domain_context():
         count = domain.repository_for(Tally).get("shared").count
-        provider_adapter(domain).close()
+        domain.close()
     assert count == sum(successes for successes, _ in results)
 
 
@@ -171,6 +171,6 @@ def test_provider_accepts_autocommit_false_in_one_process(tmp_path):
         connection = provider_adapter(domain)._engine.raw_connection()
         autocommit = connection.driver_connection.autocommit
         connection.close()
-        provider_adapter(domain).close()
+        domain.close()
     assert autocommit is False
     assert count == 1

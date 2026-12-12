@@ -67,6 +67,8 @@ def domain(tmp_path):
     with domain.domain_context():
         yield domain
 
+    domain.close()
+
 
 @pytest.fixture
 def provider(domain):
@@ -421,7 +423,7 @@ class TestTableInASecondSchema:
                     sqlalchemy.text("CREATE INDEX ix_archive_title ON archive (title)")
                 )
             yield provider
-            provider._engine.dispose()
+            domain.close()
 
     @pytest.fixture
     def migrator(self, provider, tmp_path):
@@ -593,7 +595,7 @@ class TestTableCopyInTheDefaultSchema:
                     sqlalchemy.text("CREATE INDEX reporting.ix_note ON other (body)")
                 )
             yield provider
-            provider._engine.dispose()
+            domain.close()
 
     def test_the_copy_drops_only_the_index_of_its_table(self, provider, tmp_path):
         migrator = provider.schema_migrator(tmp_path / "migrations")
