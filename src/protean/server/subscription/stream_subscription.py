@@ -238,8 +238,9 @@ class StreamSubscription(BaseSubscription):
     async def initialize(self) -> None:
         """Bind the default broker and make sure the consumer group exists.
 
-        With priority lanes on, also create the consumer group of the backfill
-        stream.
+        Then claim the group's idle pending entries into this consumer and
+        remove the consumers an earlier run of this process left in the group.
+        With priority lanes on, do the same for the backfill stream.
 
         Raises:
             RuntimeError: No default broker is configured.
