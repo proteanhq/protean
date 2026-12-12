@@ -1,5 +1,4 @@
-# --8<-- [start:full]
-# --8<-- [start:broker]
+# --8<-- [start:class]
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
@@ -11,6 +10,7 @@ from protean.port.broker import (
     BrokerCapabilities,
     BrokerHealth,
     BrokerMessage,
+    BrokerPort,
     ConsumerGroupInfo,
     DeadLetterQueuePort,
     DLQEntry,
@@ -26,8 +26,9 @@ class DelegatingBroker(DeadLetterQueuePort):
     def __init__(self, name: str, domain: "Domain", config: Mapping[str, Any]) -> None:
         self.name = name
         self.domain = domain
+        # A copy: init() builds a new broker only when its configuration
+        # differs from this one
         self.config = dict(config)
-        # Initialize your broker connection here
         self._delegate = InlineBroker(name, domain, config)
 
     @property
@@ -73,6 +74,7 @@ class DelegatingBroker(DeadLetterQueuePort):
         return self._delegate.health()
 
     def get_connection(self) -> object:
+        # The inline delegate holds no client and returns None
         return self._delegate.get_connection()
 
     def reconnect(self) -> bool:
@@ -129,20 +131,23 @@ class DelegatingBroker(DeadLetterQueuePort):
         return self._delegate.dlq_depth(dlq_stream)
 
 
-# Make the broker available as `provider = "delegating_inline"`
-brokers.register("delegating_inline", f"{__name__}.DelegatingBroker")
-# --8<-- [end:broker]
+# --8<-- [end:class]
 
-# --8<-- [start:usage]
-domain = Domain(name="CustomBroker")
-domain.config["brokers"]["default"] = {"provider": "delegating_inline"}
-domain.init(traverse=False)
 
-with domain.domain_context():
-    broker = domain.brokers["default"]
-    broker.publish("orders", {"order_id": "1"})
+# --8<-- [start:port-check]
+_PORT_CHECK: type[BrokerPort] = DelegatingBroker
+_DLQ_PORT_CHECK: type[DeadLetterQueuePort] = DelegatingBroker
+# --8<-- [end:port-check]
 
-    identifier, message = broker.get_next("orders", "order-processor")
-    acknowledged = broker.ack("orders", identifier, "order-processor")
-# --8<-- [end:usage]
-# --8<-- [end:full]
+
+# --8<-- [start:register]
+def register() -> None:
+    """Register the broker as `provider = "delegating_inline"`."""
+    brokers.register("delegating_inline", f"{__name__}.DelegatingBroker")
+
+
+# --8<-- [end:register]
+
+
+# Lets a test run load the example with `-p delegating_broker`
+register()

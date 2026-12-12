@@ -39,6 +39,8 @@ database suite is still in `tests/adapters/database/generic/`, and
 
 [Write a Cache Adapter](../../guides/write-an-adapter/cache.md) shows the
 cache suite run against a worked example adapter.
+[Write a Broker Adapter](../../guides/write-an-adapter/broker.md) shows the
+broker suite run against a worked example adapter.
 
 Each test runs against one adapter. With no options, a test runs against the
 default adapter of its folder's port: `inline` for `broker`, `memory` for the

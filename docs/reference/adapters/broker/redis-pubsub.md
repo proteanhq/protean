@@ -222,4 +222,4 @@ Not suitable for:
 
 - Learn about [Redis Streams broker](./redis.md) for reliable messaging
 - Understand [broker capabilities](./index.md#broker-capabilities) in detail
-- Explore [custom broker development](./custom-brokers.md)
+- [Write a broker adapter](../../../guides/write-an-adapter/broker.md) for another messaging system

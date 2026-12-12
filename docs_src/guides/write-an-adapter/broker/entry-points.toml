@@ -1,0 +1,2 @@
+[project.entry-points."protean.brokers"]
+delegating_inline = "delegating_broker:register"

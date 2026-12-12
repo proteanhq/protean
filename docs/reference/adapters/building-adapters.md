@@ -41,13 +41,12 @@ Broker adapters subclass `BrokerPort`, set their name, domain and
 configuration in their own `__init__`, and declare their capabilities through
 the `BrokerCapabilities` tier system.
 
-See [Building Custom Brokers](./broker/custom-brokers.md)
-for a complete guide with a worked Kafka example, including:
-
-- Required abstract methods
-- Capability tier selection
-- Entry point registration
-- Testing patterns
+A broker that declares `BLOCKING_READ`, `DEAD_LETTER_QUEUE`,
+`STREAM_PARTITIONING` or `STREAM_RETENTION` also subclasses the sub-protocol
+[Capability Ports](./broker/index.md#capability-ports) lists for the flag.
+[Write a Broker Adapter](../../guides/write-an-adapter/broker.md) shows a
+complete broker adapter added to Protean itself, from the class to the
+conformance run.
 
 ## Event Store and Cache Adapters
 

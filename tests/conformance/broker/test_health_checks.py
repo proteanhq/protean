@@ -187,10 +187,7 @@ def test_health_with_failed_messages(broker):
 
 
 @pytest.mark.requires(BrokerCapabilities.DEAD_LETTER_QUEUE)
-def test_health_with_dlq_messages(broker):
-    broker._adapter._max_retries = 1
-    broker._adapter._enable_dlq = True
-
+def test_health_reports_the_dlq_key_after_a_nack(broker):
     broker.publish("test_stream", {"data": "test"})
     identifier, _ = broker.get_next("test_stream", "test_group")
 
@@ -205,12 +202,8 @@ def test_health_with_dlq_messages(broker):
 @pytest.mark.requires(BrokerCapabilities.ACK_NACK)
 def test_health_configuration_values(broker):
     stats = broker.health()
-    config = stats["details"]["configuration"]
-
-    assert config["max_retries"] == broker._adapter._max_retries
-    assert config["retry_delay"] == broker._adapter._retry_delay
-    assert config["message_timeout"] == broker._adapter._message_timeout
-    assert config["enable_dlq"] == broker._adapter._enable_dlq
+    # Each adapter's own tests compare the values with its settings.
+    assert "configuration" in stats["details"]
 
 
 @pytest.mark.requires(BrokerCapabilities.ACK_NACK)

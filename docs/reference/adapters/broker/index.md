@@ -70,7 +70,22 @@ Brokers are organized into capability tiers, each building upon the previous:
 2. **SIMPLE_QUEUING**: Basic pub/sub + consumer groups
 3. **RELIABLE_MESSAGING**: Simple queuing + acknowledgment/rejection
 4. **ORDERED_MESSAGING**: Reliable messaging + message ordering
-5. **ENTERPRISE_STREAMING**: Full features including DLQ, partitioning, stream retention and blocking reads. A custom broker that declares it subclasses `BlockingReadPort`, `DeadLetterQueuePort`, `PartitioningPort` and `StreamRetentionPort` (see [Custom Brokers](custom-brokers.md#architecture))
+5. **ENTERPRISE_STREAMING**: Full features including DLQ, partitioning, stream retention and blocking reads. A broker that declares it subclasses each sub-protocol in [Capability Ports](#capability-ports)
+
+### Capability Ports
+
+A broker adapter implements `BrokerPort`. Some flags need a sub-protocol of
+`BrokerPort`, and a broker that declares one of them subclasses that
+sub-protocol. `Domain.init()` raises `ConfigurationError` when a broker
+declares one of these flags and does not subclass its sub-protocol. The
+sub-protocols are in `protean.port.broker`.
+
+| Flag | Sub-protocol |
+|------|--------------|
+| `BLOCKING_READ` | `BlockingReadPort` |
+| `DEAD_LETTER_QUEUE` | `DeadLetterQueuePort` |
+| `STREAM_PARTITIONING` | `PartitioningPort` |
+| `STREAM_RETENTION` | `StreamRetentionPort` |
 
 ### Checking Capabilities
 
@@ -199,12 +214,12 @@ is called on first access and registers the broker class path with
 the `redis` package is not installed, the Redis broker modules fail to import,
 and Protean skips those brokers without an error.
 
-External packages can register their own brokers the same way. See
-[Custom Brokers](./custom-brokers.md) for a complete guide including a Kafka
-example.
+A broker added to Protean registers the same way.
+[Write a Broker Adapter](../../../guides/write-an-adapter/broker.md) shows the
+steps.
 
 ## Related pages
 
 - [Configure specific brokers](./inline.md) for your use case
-- [Create custom broker adapters](./custom-brokers.md) for other technologies
+- [Write a broker adapter](../../../guides/write-an-adapter/broker.md) for another messaging system
 - Learn about [subscribers and message processing](../../../guides/consume-state/subscribers.md)

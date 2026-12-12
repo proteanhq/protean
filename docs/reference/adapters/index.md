@@ -53,7 +53,7 @@ Current Implementations:
 Learn more:
 
 - [Broker Capabilities](./broker/index.md#broker-capabilities): Understanding what each broker can do
-- [Custom Brokers](./broker/custom-brokers.md): Create your own broker adapters
+- [Write a Broker Adapter](../../guides/write-an-adapter/broker.md): Create your own broker adapter
 
 ## Cache
 
@@ -87,5 +87,6 @@ Current Implementations:
 !!!tip "Build your own"
     All adapter types support third-party extensions via Python entry points.
     See [Building Adapters](./building-adapters.md) for an overview, or read
-    [Custom Database Adapters](./database/custom-databases.md) or
-    [Custom Brokers](./broker/custom-brokers.md) for detailed guides.
+    [Custom Database Adapters](./database/custom-databases.md) for a detailed
+    guide. [Write a Broker Adapter](../../guides/write-an-adapter/broker.md)
+    shows how to add a broker adapter to Protean.

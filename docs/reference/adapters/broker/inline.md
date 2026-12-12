@@ -119,4 +119,4 @@ Your application code remains unchanged when switching brokers, as long as you:
 
 - Learn about [Redis broker](./redis.md) for production use
 - Understand [broker capabilities](./index.md#broker-capabilities) in detail
-- Explore [custom broker development](./custom-brokers.md)
+- [Write a broker adapter](../../../guides/write-an-adapter/broker.md) for another messaging system
