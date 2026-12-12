@@ -3,8 +3,10 @@ import contextlib
 import importlib
 import logging
 import os
+import shutil
 import sys
 import textwrap
+from pathlib import Path
 
 import pytest
 import sqlalchemy
@@ -35,6 +37,8 @@ alembic_command = pytest.importorskip("alembic.command")
 from alembic.config import Config
 
 pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
+
+FILES = Path(__file__).parent / "schema_migrator_files"
 
 
 @contextlib.contextmanager
@@ -99,14 +103,7 @@ def block_alembic(monkeypatch):
 def write_domain_module(directory, databases_source: str) -> None:
     """Write ``shop.py``, a domain whose databases are set by ``databases_source``."""
     (directory / "shop.py").write_text(
-        textwrap.dedent(
-            """
-            from protean import Domain
-
-            domain = Domain(name="Shop")
-            """
-        )
-        + databases_source,
+        (FILES / "shop_domain.py").read_text(encoding="utf-8") + databases_source,
         encoding="utf-8",
     )
 
@@ -293,16 +290,9 @@ class TestMigratingThroughTheProvider:
         migrator = provider.schema_migrator(tmp_path / "migrations")
         migrator.init("domain.py")
         config = migrator.alembic_config()
-        script = alembic_command.revision(config, message="seed")
-        path = tmp_path / "migrations" / "versions" / f"{script.revision}_seed.py"
-        path.write_text(
-            path.read_text(encoding="utf-8").replace(
-                'def upgrade() -> None:\n    """Upgrade schema."""\n    pass',
-                "def upgrade() -> None:\n"
-                "    table = sa.table('product', sa.column('name', sa.String))\n"
-                "    op.execute(table.insert().values(name='lamp'))",
-            ),
-            encoding="utf-8",
+        shutil.copyfile(
+            FILES / "seed_revision.py",
+            tmp_path / "migrations" / "versions" / "0001_seed.py",
         )
         capsys.readouterr()
 

@@ -1,4 +1,6 @@
 import importlib.util
+import shutil
+from pathlib import Path
 
 import pytest
 
@@ -148,15 +150,8 @@ class TestInfraImportInDomain:
         """
         module_name = "infra_unparseable_module"
         source = tmp_path / f"{module_name}.py"
-        source.write_text(
-            "from protean.adapters.broker.inline import InlineBroker\n"
-            "from protean.core.aggregate import BaseAggregate\n"
-            "from protean.fields import String\n"
-            "\n"
-            "\n"
-            "class UnparseableOrder(BaseAggregate):\n"
-            "    name = String(max_length=50)\n"
-        )
+        template = Path(__file__).parents[1] / "support" / "infra_unparseable_source.py"
+        shutil.copyfile(template, source)
         monkeypatch.syspath_prepend(str(tmp_path))
         # The module loads from its file and stays out of sys.modules, so no
         # other test sees it.

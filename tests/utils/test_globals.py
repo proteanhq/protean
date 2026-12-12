@@ -2,10 +2,12 @@ import asyncio
 import copy
 import os
 import pickle
+import shutil
 import subprocess
 import sys
 import warnings
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -19,6 +21,8 @@ from protean.utils.globals import (
     current_uow,
     g,
 )
+
+_CHILD_CHECKS = Path(__file__).parent / "project_checks"
 
 
 @pytest.fixture
@@ -526,9 +530,7 @@ class TestHasDomainContext:
 @pytest.mark.no_test_domain
 def test_collecting_a_module_that_imports_current_domain_is_silent(tmp_path):
     module = tmp_path / "test_imports_proxy.py"
-    module.write_text(
-        "from protean import current_domain, g\n\n\ndef test_x():\n    pass\n"
-    )
+    shutil.copyfile(_CHILD_CHECKS / "imports_proxy_check.py", module)
     # An inherited PYTHONWARNINGS=ignore or PYTEST_ADDOPTS="-p no:warnings"
     # would hide the warning and let this test pass on a regression.
     env = {

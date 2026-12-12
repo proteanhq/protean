@@ -38,7 +38,7 @@ def _scaffold_project(root: Path) -> Path:
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / "domain.py").write_text(
-        "from protean.domain import Domain\n\nmyproj = Domain(name='myproj')\n",
+        (_CHECKS / "myproj_domain.py").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
     return root

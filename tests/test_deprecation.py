@@ -239,18 +239,23 @@ class TestDeprecatedDecorator:
                 return None
 
 
-def _module_function(module_name: str, source: str, name: str):
+_FRAMES = pathlib.Path(__file__).parent / "deprecation_frames"
+
+
+def _exec_frame_module(file_name: str, namespace: dict) -> None:
+    """Run ``deprecation_frames/<file_name>`` in ``namespace``."""
+    path = _FRAMES / file_name
+    exec(compile(path.read_text(), str(path), "exec"), namespace)
+
+
+def _module_function(module_name: str, file_name: str, name: str):
     """Build a function whose frame reports ``module_name`` as its module.
 
     ``external_stacklevel`` decides by the frame's ``__name__`` global, so this
     stands in for a function defined in that module.
     """
-    namespace = {
-        "__name__": module_name,
-        "external_stacklevel": external_stacklevel,
-        "warn_from_registry": warn_from_registry,
-    }
-    exec(compile(source, f"<{module_name}>", "exec"), namespace)
+    namespace = {"__name__": module_name}
+    _exec_frame_module(file_name, namespace)
     return namespace[name]
 
 
@@ -261,29 +266,20 @@ class TestExternalStacklevel:
 
     @pytest.mark.parametrize("module_name", ["protean", "protean.core.fake"])
     def test_protean_frames_are_skipped(self, module_name):
-        inner = _module_function(
-            module_name, "def inner():\n    return external_stacklevel()\n", "inner"
-        )
-        outer = _module_function(
-            module_name, "def outer(f):\n    return f()\n", "outer"
-        )
+        inner = _module_function(module_name, "frame_inner.py", "inner")
+        outer = _module_function(module_name, "frame_outer.py", "outer")
         assert inner() == 2
         assert outer(inner) == 3
 
     @pytest.mark.parametrize("module_name", ["proteanx", "protean_app"])
     def test_lookalike_module_counts_as_user_code(self, module_name):
-        inner = _module_function(
-            module_name, "def inner():\n    return external_stacklevel()\n", "inner"
-        )
+        inner = _module_function(module_name, "frame_inner.py", "inner")
         assert inner() == 1
 
     @pytest.mark.parametrize("namespace", [{}, {"__name__": 42}])
     def test_frame_without_a_str_module_name_counts_as_user_code(self, namespace):
-        namespace = {**namespace, "external_stacklevel": external_stacklevel}
-        exec(
-            compile("def inner():\n    return external_stacklevel()\n", "<x>", "exec"),
-            namespace,
-        )
+        namespace = {**namespace}
+        _exec_frame_module("frame_inner.py", namespace)
         assert namespace["inner"]() == 1
 
     def test_all_protean_stack_points_past_the_top(self, monkeypatch):
@@ -300,16 +296,9 @@ class TestExternalStacklevel:
 
     def test_warning_lands_on_the_first_line_outside_protean(self):
         warn_site = _module_function(
-            "protean.core.fake",
-            "def warn_site():\n"
-            "    warn_from_registry(\n"
-            "        'is_event_sourced_alias', 'x', stacklevel=external_stacklevel()\n"
-            "    )\n",
-            "warn_site",
+            "protean.core.fake", "frame_warn_site.py", "warn_site"
         )
-        entry = _module_function(
-            "protean.domain.fake", "def entry(f):\n    f()\n", "entry"
-        )
+        entry = _module_function("protean.domain.fake", "frame_entry.py", "entry")
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             expected_line = inspect.currentframe().f_lineno + 1

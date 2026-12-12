@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import ast
 import importlib
+import shutil
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -26,6 +28,8 @@ from protean.upgrade_opportunities import (
     parse_version,
     run_opportunity_checks,
 )
+
+SOURCE_DOMAINS = Path(__file__).parent / "source_domains"
 
 # Pinned at the installed version by default: every in-scope detector owns its
 # capability, so a pin this high never suppresses one.
@@ -987,11 +991,11 @@ class TestVersionGate:
 class TestAgainstRealSource:
     """Drive `run_opportunity_checks` over a real domain package on disk."""
 
-    def _domain_at(self, tmp_path, body: str):
+    def _domain_at(self, tmp_path, source: Path):
         pkg = tmp_path / "oppapp"
         pkg.mkdir()
         (pkg / "__init__.py").write_text("")
-        (pkg / "domain.py").write_text(body)
+        shutil.copyfile(source, pkg / "domain.py")
         sys.path.insert(0, str(tmp_path))
         try:
             module = importlib.import_module("oppapp.domain")
@@ -1004,23 +1008,10 @@ class TestAgainstRealSource:
         for name in [m for m in sys.modules if m.startswith("oppapp")]:
             del sys.modules[name]
 
-    _BODY = (
-        "from sqlalchemy import text\n"
-        "from protean import Domain\n"
-        "from protean.fields import String\n"
-        "\n"
-        "domain = Domain(name='Opp')\n"
-        "\n"
-        "@domain.aggregate\n"
-        "class Job:\n"
-        "    status = String(choices=['pending', 'processing', 'done', 'failed'])\n"
-        "\n"
-        "def legacy(session):\n"
-        "    return session.execute(text('SELECT 1'))\n"
-    )
+    _SOURCE = SOURCE_DOMAINS / "opportunities.py"
 
     def test_walk_finds_opportunities_in_real_source(self, tmp_path):
-        domain = self._domain_at(tmp_path, self._BODY)
+        domain = self._domain_at(tmp_path, self._SOURCE)
         with domain.domain_context():
             findings = run_opportunity_checks(domain, "0.17.0")
         codes = {f.code for f in findings}
@@ -1028,23 +1019,13 @@ class TestAgainstRealSource:
         assert "OPPORTUNITY_OUTBOX" in codes
 
     def test_clean_domain_yields_no_opportunities(self, tmp_path):
-        body = (
-            "from protean import Domain\n"
-            "from protean.fields import String\n"
-            "\n"
-            "domain = Domain(name='Opp')\n"
-            "\n"
-            "@domain.aggregate\n"
-            "class User:\n"
-            "    name = String()\n"
-        )
-        domain = self._domain_at(tmp_path, body)
+        domain = self._domain_at(tmp_path, SOURCE_DOMAINS / "no_opportunities.py")
         with domain.domain_context():
             findings = run_opportunity_checks(domain, "0.17.0")
         assert findings == []
 
     def test_same_input_gives_identical_findings(self, tmp_path):
-        domain = self._domain_at(tmp_path, self._BODY)
+        domain = self._domain_at(tmp_path, self._SOURCE)
         with domain.domain_context():
             first = [f.as_dict() for f in run_opportunity_checks(domain, "0.17.0")]
             second = [f.as_dict() for f in run_opportunity_checks(domain, "0.17.0")]
@@ -1060,7 +1041,7 @@ class TestAgainstRealSource:
             "_DETECTORS",
             (boom, upgrade_opportunities._detect_raw_sql),
         )
-        domain = self._domain_at(tmp_path, self._BODY)
+        domain = self._domain_at(tmp_path, self._SOURCE)
         with domain.domain_context():
             findings = run_opportunity_checks(domain, "0.17.0")
         codes = {f.code for f in findings}

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import ast
 import importlib
+import shutil
 import sys
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -22,6 +24,8 @@ from protean.upgrade_uow import (
 # `repository_for(Order).get(id)` inside a Unit of Work. A check that flags that
 # call fires on correct code, and users learn to ignore it. The false-positive
 # tests matter at least as much as the positive ones.
+
+SOURCE_DOMAINS = Path(__file__).parent / "source_domains"
 
 
 def parse(src: str) -> ast.Module:
@@ -287,11 +291,11 @@ class TestScanAgainstRealSource:
     run the walk over a domain's modules.
     """
 
-    def _domain_at(self, tmp_path, body: str):
+    def _domain_at(self, tmp_path, source: Path):
         pkg = tmp_path / "scanapp"
         pkg.mkdir()
         (pkg / "__init__.py").write_text("")
-        (pkg / "domain.py").write_text(body)
+        shutil.copyfile(source, pkg / "domain.py")
         sys.path.insert(0, str(tmp_path))
         try:
             module = importlib.import_module("scanapp.domain")
@@ -305,25 +309,7 @@ class TestScanAgainstRealSource:
             del sys.modules[name]
 
     def test_scan_finds_both_hazards_in_real_source(self, tmp_path):
-        domain = self._domain_at(
-            tmp_path,
-            "import httpx\n"
-            "from protean import Domain, UnitOfWork\n"
-            "from protean.fields import String\n"
-            "\n"
-            "domain = Domain(name='Scan')\n"
-            "\n"
-            "@domain.aggregate\n"
-            "class Order:\n"
-            "    status = String()\n"
-            "\n"
-            "def handle(order_id):\n"
-            "    with UnitOfWork():\n"
-            "        order = domain.repository_for(Order).get(order_id)\n"
-            "        httpx.post('https://hook', json={'id': order_id})\n"
-            "        with UnitOfWork():\n"
-            "            domain.repository_for(Order).add(order)\n",
-        )
+        domain = self._domain_at(tmp_path, SOURCE_DOMAINS / "uow_hazards.py")
 
         with domain.domain_context():
             nested, io_sites_found, total = scan_domain_source(domain)
@@ -336,21 +322,7 @@ class TestScanAgainstRealSource:
         assert not any("get()" in s for s in io_sites_found)
 
     def test_scan_of_a_clean_domain_reports_nothing(self, tmp_path):
-        domain = self._domain_at(
-            tmp_path,
-            "from protean import Domain, UnitOfWork\n"
-            "from protean.fields import String\n"
-            "\n"
-            "domain = Domain(name='Scan')\n"
-            "\n"
-            "@domain.aggregate\n"
-            "class Order:\n"
-            "    status = String()\n"
-            "\n"
-            "def handle(order_id):\n"
-            "    with UnitOfWork():\n"
-            "        domain.repository_for(Order).get(order_id)\n",
-        )
+        domain = self._domain_at(tmp_path, SOURCE_DOMAINS / "uow_clean.py")
 
         with domain.domain_context():
             nested, io_sites_found, total = scan_domain_source(domain)
