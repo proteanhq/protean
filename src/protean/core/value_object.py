@@ -44,7 +44,7 @@ from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
     _derive_element_class,
-    _ensure_template_dict,
+    _refuse_positional,
 )
 from protean.utils.class_form import FRAMEWORK_BUILT, ElementModelMetaclass
 from protean.utils.container import Element, OptionsMixin
@@ -255,8 +255,11 @@ class BaseValueObject(
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this value object. |
 
     Args:
-        *args: Dicts of field values. Keyword arguments override their values.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values.
+
+    Raises:
+        TypeError: A positional argument is passed.
     """
 
     element_type: ClassVar[str] = DomainObjects.VALUE_OBJECT
@@ -425,12 +428,7 @@ class BaseValueObject(
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
-            merged: dict[str, Any] = {}
-            for template in args:
-                _ensure_template_dict(template)
-                merged.update(template)
-            merged.update(kwargs)
-            kwargs = merged
+            _refuse_positional(type(self))
         try:
             super().__init__(**kwargs)
         except PydanticValidationError as e:

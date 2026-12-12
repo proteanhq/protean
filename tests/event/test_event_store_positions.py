@@ -124,7 +124,7 @@ def test_a_new_event_built_from_a_rebuilt_ones_metadata_has_no_positions(
     rebuilt = _stored_message(test_domain, user_id).to_domain_object()
     assert rebuilt._metadata.event_store is not None
 
-    copy = Registered(rebuilt.payload, _metadata=rebuilt._metadata)
+    copy = Registered(**rebuilt.payload, _metadata=rebuilt._metadata)
 
     assert copy._metadata.event_store is None
 
@@ -137,7 +137,7 @@ def test_writing_a_rebuilt_event_again_stores_the_new_positions(test_domain):
     assert rebuilt._metadata.event_store is not None
     # The stream already holds the original at version 0.
     second_write = Registered(
-        rebuilt.payload,
+        **rebuilt.payload,
         _metadata=rebuilt._metadata,
         _expected_version=0,
         _rebuild=True,

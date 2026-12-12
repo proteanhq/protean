@@ -111,18 +111,20 @@ class TestEntityInitialization:
         assert p2.name == "Gadget"
         assert p1.id != p2.id
 
-    def test_template_dict_initialization(self):
-        product = Product({"name": "Widget", "price": 10.0, "quantity": 3})
-        assert product.name == "Widget"
-        assert product.price == 10.0
-        assert product.quantity == 3
+    def test_positional_dict_raises(self):
+        with pytest.raises(TypeError) as exc:
+            Product({"name": "Widget", "price": 10.0, "quantity": 3})
+        assert str(exc.value) == (
+            "Product takes keyword arguments only. "
+            "Build it from a dict of values as Product(**(template | {...}))."
+        )
 
-    def test_template_must_be_dict(self):
+    def test_positional_list_raises(self):
         with pytest.raises(TypeError) as exc:
             Product(["Widget", 10.0, 3])
         assert str(exc.value) == (
-            "Positional argument ['Widget', 10.0, 3] passed must be a dict. "
-            "This argument serves as a template for loading common values."
+            "Product takes keyword arguments only. "
+            "Build it from a dict of values as Product(**(template | {...}))."
         )
 
     def test_extra_fields_rejected(self):

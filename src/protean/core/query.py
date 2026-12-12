@@ -22,7 +22,7 @@ from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
     _derive_element_class,
-    _ensure_template_dict,
+    _refuse_positional,
     _reject_invariants,
 )
 from protean.utils.class_form import ElementModelMetaclass
@@ -67,17 +67,17 @@ class BaseQuery(
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this query. |
 
     Args:
-        *args: Template dicts of field values. Keyword arguments take
-            precedence over template values.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values for the query.
 
     Raises:
+        TypeError: A positional argument is passed.
         ValidationError: When a field value fails validation.
 
     Example::
 
         GetOrdersByCustomer(customer_id="abc", status="pending")
-        GetOrdersByCustomer({"customer_id": "abc"}, page=2)
+        GetOrdersByCustomer(**(template | {"page": 2}))
     """
 
     element_type: ClassVar[str] = DomainObjects.QUERY
@@ -213,12 +213,7 @@ class BaseQuery(
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
-            merged: dict[str, Any] = {}
-            for template in args:
-                _ensure_template_dict(template)
-                merged.update(template)
-            merged.update(kwargs)
-            kwargs = merged
+            _refuse_positional(type(self))
 
         try:
             super().__init__(**kwargs)

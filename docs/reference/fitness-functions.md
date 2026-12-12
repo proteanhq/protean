@@ -319,8 +319,8 @@ renders in the read model and carries a type, but nothing ever fills it. The
 check reads what a projection's projector methods write, either constructing the
 projection with the field as a keyword or writing it as an attribute. The check
 stays conservative in three ways. A construction whose field set it cannot read
-(a `**kwargs` splat, or a template mapping passed positionally as in
-`Projection(data, key=...)`) disables the check for the whole projection. The
+(a `**kwargs` splat, or a positional argument as in `Projection(data, key=...)`,
+which raises `TypeError` at runtime) disables the check for the whole projection. The
 check skips a projection with no observed write at all. The `identity_field` is
 exempt, because the framework fills it on write. These attribute writes are not
 counted as filling a field: a `del record.field`, which unbinds rather than

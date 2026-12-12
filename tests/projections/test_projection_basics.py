@@ -150,18 +150,20 @@ class TestProjectionInitialization:
         assert person.last_name is None
         assert person.age == 21
 
-    def test_template_dict_initialization(self):
-        person = Person({"person_id": "123", "first_name": "John", "age": 30})
-        assert person.person_id == "123"
-        assert person.first_name == "John"
-        assert person.age == 30
+    def test_positional_dict_raises(self):
+        with pytest.raises(TypeError) as exc:
+            Person({"person_id": "123", "first_name": "John", "age": 30})
+        assert str(exc.value) == (
+            "Person takes keyword arguments only. "
+            "Build it from a dict of values as Person(**(template | {...}))."
+        )
 
-    def test_template_must_be_dict(self):
+    def test_positional_list_raises(self):
         with pytest.raises(TypeError) as exc:
             Person(["123", "John", "Doe"])
         assert str(exc.value) == (
-            "Positional argument ['123', 'John', 'Doe'] passed must be a dict. "
-            "This argument serves as a template for loading common values."
+            "Person takes keyword arguments only. "
+            "Build it from a dict of values as Person(**(template | {...}))."
         )
 
     def test_extra_fields_rejected(self):

@@ -18,7 +18,7 @@ class UnregisteredEvent(BaseEvent):
     data: str | None = None
 
 
-class TestEventTemplateDictPattern:
+class TestEventKeywordOnlyConstruction:
     def test_non_dict_positional_arg_raises_type_error(self, test_domain):
         test_domain.register(Order)
         test_domain.register(OrderPlaced, part_of=Order)
@@ -27,48 +27,37 @@ class TestEventTemplateDictPattern:
         with pytest.raises(TypeError) as exc_info:
             OrderPlaced("not a dict")
         assert str(exc_info.value) == (
-            "Positional argument not a dict passed must be a dict. "
-            "This argument serves as a template for loading common values."
+            "OrderPlaced takes keyword arguments only. "
+            "Build it from a dict of values as OrderPlaced(**(template | {...}))."
         )
 
-    def test_dict_positional_arg_merged_with_kwargs(self, test_domain):
+    def test_dict_positional_arg_with_kwargs_raises(self, test_domain):
         test_domain.register(Order)
         test_domain.register(OrderPlaced, part_of=Order)
         test_domain.init(traverse=False)
 
-        event = OrderPlaced({"order_id": "123"}, name="Test")
-        assert event.order_id == "123"
-        assert event.name == "Test"
+        with pytest.raises(TypeError) as exc_info:
+            OrderPlaced({"order_id": "123"}, name="Test")
+        assert str(exc_info.value) == (
+            "OrderPlaced takes keyword arguments only. "
+            "Build it from a dict of values as OrderPlaced(**(template | {...}))."
+        )
 
-    def test_expected_version_is_taken_from_the_template_dict(self, test_domain):
+    def test_expected_version_keyword_is_kept(self, test_domain):
         test_domain.register(Order)
         test_domain.register(OrderPlaced, part_of=Order)
         test_domain.init(traverse=False)
 
-        event = OrderPlaced({"order_id": "123", "_expected_version": 4})
+        event = OrderPlaced(order_id="123", _expected_version=4)
         assert event._expected_version == 4
 
-    def test_keyword_expected_version_wins_over_the_template_dict(self, test_domain):
-        test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.init(traverse=False)
-
-        event = OrderPlaced(
-            {"order_id": "123", "_expected_version": 4}, _expected_version=7
-        )
-        assert event._expected_version == 7
-
-    def test_keyword_expected_version_of_minus_one_wins_over_the_template_dict(
-        self, test_domain
-    ):
+    def test_expected_version_keyword_of_minus_one_is_kept(self, test_domain):
         """`-1` means the stream must be empty."""
         test_domain.register(Order)
         test_domain.register(OrderPlaced, part_of=Order)
         test_domain.init(traverse=False)
 
-        event = OrderPlaced(
-            {"order_id": "123", "_expected_version": 4}, _expected_version=-1
-        )
+        event = OrderPlaced(order_id="123", _expected_version=-1)
         assert event._expected_version == -1
 
 

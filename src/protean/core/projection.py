@@ -41,6 +41,7 @@ from protean.fields.spec import FieldSpec, resolve_fieldspecs
 from protean.utils import (
     DomainObjects,
     _derive_element_class,
+    _refuse_positional,
     _reject_invariants,
     inflection,
 )
@@ -105,11 +106,11 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this projection. |
 
     Args:
-        *args: Template dicts of field values. A keyword argument overrides a
-            template value.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values for the projection.
 
     Raises:
+        TypeError: A positional argument is passed.
         ValidationError: A field value fails validation, or a required field
             has no value.
 
@@ -284,6 +285,8 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         return False
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if args:
+            _refuse_positional(type(self))
         # Check ``abstract`` before Pydantic validates. An abstract class can
         # lack fields, and Pydantic would then raise a misleading error.
         if self.meta_.abstract is True:
@@ -297,7 +300,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         # because ``extra="forbid"`` rejects them.
         projection_cls = type(self)
         values = _split_init_values(
-            args,
             kwargs,
             _vo_shadow_field_names(projection_cls),
             lambda name: self._is_vo_descriptor(projection_cls, name),

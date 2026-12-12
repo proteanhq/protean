@@ -77,11 +77,21 @@ def _first_transition_state(test_domain, pm_cls, correlation_value):
 
 
 class TestConstruction:
-    def test_template_dict_and_keyword_arguments_are_merged(self):
-        pm = OrderFulfillmentPM(
-            {"order_id": "ORD-1", "status": "test"},
-            payment_id="PAY-1",
+    def test_positional_dict_with_keyword_arguments_is_rejected(self):
+        with pytest.raises(TypeError) as exc:
+            OrderFulfillmentPM(
+                {"order_id": "ORD-1", "status": "test"},
+                payment_id="PAY-1",
+            )
+
+        assert str(exc.value) == (
+            "OrderFulfillmentPM takes keyword arguments only. "
+            "Build it from a dict of values as OrderFulfillmentPM(**(template | {...}))."
         )
+
+    def test_merged_dict_unpacked_as_keywords(self):
+        template = {"order_id": "ORD-1", "status": "test"}
+        pm = OrderFulfillmentPM(**(template | {"payment_id": "PAY-1"}))
 
         assert pm.to_dict() == {
             "order_id": "ORD-1",
@@ -90,13 +100,12 @@ class TestConstruction:
         }
 
     def test_non_dict_positional_argument_is_rejected(self):
-        """A positional argument that is not a dict raises TypeError."""
         with pytest.raises(TypeError) as exc:
             OrderFulfillmentPM("not-a-dict")
 
         assert str(exc.value) == (
-            "Positional argument not-a-dict passed must be a dict. "
-            "This argument serves as a template for loading common values."
+            "OrderFulfillmentPM takes keyword arguments only. "
+            "Build it from a dict of values as OrderFulfillmentPM(**(template | {...}))."
         )
 
 

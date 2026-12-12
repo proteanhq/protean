@@ -3005,7 +3005,7 @@ class IRBuilder:
         ``@on`` handlers. A delete does not count. A write on a handler's
         parameter or a helper's receiver does not count either. The rule emits
         nothing for a projection that is ``externally_populated``, or that is
-        constructed with a ``**kwargs`` splat or a positional template. It also
+        constructed with a ``**kwargs`` splat or a positional argument. It also
         emits nothing when the projectors show no write to any of the fields.
         The ``identity_field`` is never reported.
         """
@@ -3041,7 +3041,7 @@ class IRBuilder:
         """Return the projection fields its projectors write, and a dynamic flag.
 
         The flag is ``True`` when any projector method builds the projection
-        from a ``**kwargs`` splat or a positional template.
+        from a ``**kwargs`` splat or a positional argument.
         """
         written: set[str] = set()
         dynamic = False

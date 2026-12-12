@@ -48,6 +48,7 @@ from protean.utils import (
     Processing,
     _derive_element_class,
     _generate_identity,
+    _refuse_positional,
     fqn,
     inflection,
 )
@@ -183,8 +184,11 @@ class BaseAggregate(BaseEntity):
     | ``reserved`` | ``tuple`` of ``str`` | ``()`` | Names of removed fields that no field may use again. Registration raises ``IncorrectUsageError`` when a declared field uses one. On an event-sourced aggregate, ``protean ir diff`` rates the removal of a reserved field as safe. Replay drops an assignment to a reserved name and a call to its ``add_<name>`` or ``remove_<name>`` helper, with the child entities that call would add. |
 
     Args:
-        *args: Dicts of field values. Keyword arguments override their values.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values.
+
+    Raises:
+        TypeError: A positional argument is passed.
     """
 
     element_type: ClassVar[str] = DomainObjects.AGGREGATE
@@ -289,19 +293,16 @@ class BaseAggregate(BaseEntity):
         setattr(cls, _FIELDS, fields_dict)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if args:
+            _refuse_positional(type(self))
         # ``_version`` is a private attribute, and ``extra="forbid"`` would
-        # reject it. This method removes it from the kwargs and template dicts
-        # before Pydantic init.
+        # reject it. This method removes it from the kwargs before Pydantic
+        # init.
         version = kwargs.pop("_version", None)
-        if version is None:
-            for arg in args:
-                if isinstance(arg, dict) and "_version" in arg:
-                    version = arg.pop("_version")
-                    break
         if version is None:
             version = -1
 
-        super().__init__(*args, **kwargs)
+        super().__init__(**kwargs)
 
         self._version = version
 
@@ -427,7 +428,7 @@ class BaseAggregate(BaseEntity):
         metadata = _run_event_enrichers(event, self, metadata)
 
         event_with_metadata = event.__class__(
-            event.payload,
+            **event.payload,
             _expected_version=self._event_position,
             _metadata=metadata,
         )
