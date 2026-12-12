@@ -416,7 +416,7 @@ class Supervisor:
             finally:
                 # Only the workers hold live connections for long, so close the
                 # parent's.
-                domain.close()
+                domain._close_adapters()
         except Exception:
             logger.debug(
                 "Event-store single-writer guard skipped: domain '%s' could not "

@@ -7,10 +7,12 @@ the keywords, builds ``meta_`` and resolves the domain. The class then registers
 in that domain through the same factory as the decorator form.
 """
 
+import copy
 import difflib
 import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from pydantic import ConfigDict
@@ -56,6 +58,20 @@ PENDING_INIT = "__protean_pending_init__"
 
 # The domains that mapped an event class with ``register_external_event()``.
 EXTERNAL_EVENT = "__protean_external_event__"
+
+# The field objects of a class, which reference resolution changes in place.
+_FIELDS = "__container_fields__"
+
+# The type string and the mappers follow the rule for mapped classes, so a
+# snapshot neither records nor restores them.
+_NOT_SNAPSHOT = frozenset(
+    {"__dict__", "__weakref__", "__type__", EXTERNAL_EVENT, HELD_BY, PENDING_INIT}
+)
+# The attributes a domain adds to a class it holds. A restore removes these and
+# any added field, and leaves other added attributes, such as a test's patch.
+_ADDED_BY_DOMAIN = frozenset(
+    {HELD_BY, PENDING_INIT, "_fact_event_cls", "_transition_event_cls"}
+)
 
 # Every concrete class a class statement created with no domain, or with a
 # domain outside every claimed folder, in creation order. Folder assignment at
@@ -409,6 +425,88 @@ def collect_created() -> Iterator[list[type]]:
             if item is collected:
                 del _collectors[index]
                 break
+
+
+@dataclass(frozen=True)
+class ClassSnapshot:
+    """The values of a class before a domain first registered it.
+
+    Registration and ``init()`` replace attributes of the class, add new ones,
+    change ``meta_`` and the field objects in place, and fill containers such
+    as ``_handlers``. :func:`restore_class` puts every one of them back.
+    """
+
+    attributes: dict[str, Any]
+    fields: dict[str, Any]
+    field_states: list[tuple[Any, dict[str, Any]]]
+
+
+def _copy_containers(value: Any, memo: dict[int, Any] | None = None) -> Any:
+    """Copy each dict, list and set inside *value*, and keep every other object."""
+    if memo is None:
+        memo = {}
+    if id(value) in memo:
+        # A namespace dict can hold itself.
+        return memo[id(value)]
+    if isinstance(value, dict):
+        copied = copy.copy(value)
+        memo[id(value)] = copied
+        for key, item in value.items():
+            copied[key] = _copy_containers(item, memo)
+        return copied
+    if type(value) is list:
+        copied_list: list[Any] = []
+        memo[id(value)] = copied_list
+        copied_list.extend(_copy_containers(item, memo) for item in value)
+        return copied_list
+    if type(value) is set:
+        return set(value)
+    return value
+
+
+def snapshot_class(cls: type) -> ClassSnapshot:
+    """Record the values of *cls* that :func:`restore_class` puts back."""
+    attributes = {
+        name: _copy_containers(value)
+        for name, value in cls.__dict__.items()
+        if name not in _NOT_SNAPSHOT
+    }
+    fields = getattr(cls, _FIELDS, None)
+    fields = fields if isinstance(fields, dict) else {}
+    field_states = [
+        (field, dict(vars(field)))
+        for field in fields.values()
+        if hasattr(field, "__dict__")
+    ]
+    return ClassSnapshot(attributes, dict(fields), field_states)
+
+
+def restore_class(cls: type, snapshot: ClassSnapshot) -> None:
+    """Give *cls* back the values in *snapshot*.
+
+    Removes each field and domain attribute the class gained since, which
+    includes ``HELD_BY`` and ``PENDING_INIT``. ``__type__`` and the mappers of
+    the class stay as they are.
+    """
+    from protean.fields.base import FieldBase  # noqa: PLC0415
+
+    for name, value in list(cls.__dict__.items()):
+        if name in snapshot.attributes:
+            continue
+        if name in _ADDED_BY_DOMAIN or isinstance(value, FieldBase):
+            delattr(cls, name)
+    for name, value in snapshot.attributes.items():
+        current = cls.__dict__.get(name)
+        if current is not value or isinstance(value, (dict, list, set)):
+            setattr(cls, name, _copy_containers(value))
+    # Entity registration adds a field to the dict a base class may share.
+    fields = getattr(cls, _FIELDS, None)
+    if isinstance(fields, dict):
+        fields.clear()
+        fields.update(snapshot.fields)
+    for field, state in snapshot.field_states:
+        vars(field).clear()
+        vars(field).update(state)
 
 
 def is_shared_value_object(cls: type) -> bool:
