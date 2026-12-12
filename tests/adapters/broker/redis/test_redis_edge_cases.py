@@ -13,6 +13,35 @@ from protean.adapters.broker.redis import (
 from tests.shared import REDIS_URI
 
 
+def _reply(*entries):
+    """Build an XREADGROUP reply for ``test-stream`` from ``(id, label)`` pairs.
+
+    A ``None`` label gives an entry whose payload was deleted.
+    """
+    return [
+        (
+            b"test-stream",
+            [
+                (
+                    entry_id.encode(),
+                    None
+                    if label is None
+                    else {b"data": json.dumps({"test": label}).encode()},
+                )
+                for entry_id, label in entries
+            ],
+        )
+    ]
+
+
+def _read_positions(mock_redis):
+    """Return the ``(start ID, count)`` of each XREADGROUP call on ``test-stream``."""
+    return [
+        (call.args[2]["test-stream"], call.kwargs["count"])
+        for call in mock_redis.xreadgroup.call_args_list
+    ]
+
+
 @pytest.mark.redis
 class TestRedisEdgeCases:
     def test_read_new_messages_handle_redis_error_other_than_nogroup(self, test_domain):
@@ -49,17 +78,8 @@ class TestRedisEdgeCases:
 
         mock_redis = MagicMock()
         mock_redis.xreadgroup.side_effect = [
-            [
-                (
-                    b"test-stream",
-                    [
-                        (b"1-0", {b"data": json.dumps({"test": "data1"}).encode()}),
-                        (b"1-1", None),
-                        (b"1-2", {b"data": json.dumps({"test": "data2"}).encode()}),
-                    ],
-                )
-            ],
             [],
+            _reply(("1-0", "data1"), ("1-1", None), ("1-2", "data2")),
         ]
         broker.redis_instance = mock_redis
 
@@ -76,107 +96,8 @@ class TestRedisEdgeCases:
 
         mock_redis = MagicMock()
         mock_redis.xreadgroup.side_effect = [
-            [
-                (
-                    b"test-stream",
-                    [(b"1-0", {b"data": json.dumps({"test": "data1"}).encode()})],
-                )
-            ],
-            [
-                (
-                    b"test-stream",
-                    [
-                        (b"0-1", None),
-                        (b"0-2", {b"data": json.dumps({"test": "data2"}).encode()}),
-                        (b"0-3", None),
-                    ],
-                )
-            ],
-        ]
-        # The older pending entries the read takes after the new ones.
-        mock_redis.xpending_range.return_value = [
-            {"message_id": b"0-1"},
-            {"message_id": b"0-2"},
-        ]
-        broker.redis_instance = mock_redis
-
-        broker._created_groups_set.add("test-stream:test-group")
-
-        messages = broker.read("test-stream", "test-group", 3)
-
-        assert len(messages) == 2
-        assert messages[0][1]["test"] == "data1"
-        assert messages[1][1]["test"] == "data2"
-
-    def test_read_respects_message_limit(self, test_domain):
-        broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})
-
-        mock_redis = MagicMock()
-        mock_redis.xreadgroup.side_effect = [
-            [
-                (
-                    b"test-stream",
-                    [
-                        (b"1-0", {b"data": json.dumps({"test": "data1"}).encode()}),
-                        (b"1-1", {b"data": json.dumps({"test": "data2"}).encode()}),
-                    ],
-                )
-            ],
-            [
-                (
-                    b"test-stream",
-                    [
-                        (b"0-1", {b"data": json.dumps({"test": "data3"}).encode()}),
-                        (b"0-2", {b"data": json.dumps({"test": "data4"}).encode()}),
-                        (b"0-3", {b"data": json.dumps({"test": "data5"}).encode()}),
-                    ],
-                )
-            ],
-        ]
-        # The older pending entries the read takes after the new ones.
-        mock_redis.xpending_range.return_value = [{"message_id": b"0-1"}]
-        broker.redis_instance = mock_redis
-
-        broker._created_groups_set.add("test-stream:test-group")
-
-        messages = broker.read("test-stream", "test-group", 3)
-
-        assert len(messages) == 3
-        assert messages[0][1]["test"] == "data1"
-        assert messages[1][1]["test"] == "data2"
-        assert messages[2][1]["test"] == "data3"
-
-    def test_read_avoids_duplicates(self, test_domain):
-        broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})
-
-        mock_redis = MagicMock()
-        mock_redis.xreadgroup.side_effect = [
-            [
-                (
-                    b"test-stream",
-                    [
-                        (b"1-0", {b"data": json.dumps({"test": "data1"}).encode()}),
-                        (b"1-1", {b"data": json.dumps({"test": "data2"}).encode()}),
-                    ],
-                )
-            ],
-            [
-                (
-                    b"test-stream",
-                    [
-                        (
-                            b"1-1",
-                            {b"data": json.dumps({"test": "duplicate"}).encode()},
-                        ),
-                        (b"1-2", {b"data": json.dumps({"test": "data3"}).encode()}),
-                    ],
-                )
-            ],
-        ]
-        # The older pending entries the read takes after the new ones.
-        mock_redis.xpending_range.return_value = [
-            {"message_id": b"0-1"},
-            {"message_id": b"0-2"},
+            _reply(("0-1", None), ("0-2", "data2"), ("0-3", None)),
+            _reply(("1-0", "data1")),
         ]
         broker.redis_instance = mock_redis
 
@@ -184,10 +105,82 @@ class TestRedisEdgeCases:
 
         messages = broker.read("test-stream", "test-group", 4)
 
-        assert len(messages) == 3
-        message_ids = [msg[0] for msg in messages]
-        assert message_ids == ["1-0", "1-1", "1-2"]
-        assert messages[1][1]["test"] == "data2"
+        assert [msg[0] for msg in messages] == ["0-2", "1-0"]
+        assert messages[0][1]["test"] == "data2"
+        assert messages[1][1]["test"] == "data1"
+        # The two entries with no payload do not count toward the limit.
+        assert _read_positions(mock_redis) == [("0", 4), (">", 3)]
+
+    def test_read_pages_past_pending_entries_with_no_payload(self, test_domain):
+        broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})
+
+        mock_redis = MagicMock()
+        mock_redis.xreadgroup.side_effect = [
+            _reply(("0-1", None), ("0-2", None)),
+            _reply(("0-3", "data3"), ("0-4", "data4")),
+        ]
+        broker.redis_instance = mock_redis
+
+        broker._created_groups_set.add("test-stream:test-group")
+
+        messages = broker.read("test-stream", "test-group", 2)
+
+        assert [msg[0] for msg in messages] == ["0-3", "0-4"]
+        assert _read_positions(mock_redis) == [("0", 2), ("0-2", 2)]
+
+    def test_read_respects_message_limit(self, test_domain):
+        broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})
+
+        mock_redis = MagicMock()
+        mock_redis.xreadgroup.side_effect = [
+            _reply(("0-1", "data1"), ("0-2", "data2"), ("0-3", "data3")),
+        ]
+        broker.redis_instance = mock_redis
+
+        broker._created_groups_set.add("test-stream:test-group")
+
+        messages = broker.read("test-stream", "test-group", 3)
+
+        assert [msg[1]["test"] for msg in messages] == ["data1", "data2", "data3"]
+        # Pending entries filled the batch, so no new entry is read.
+        assert _read_positions(mock_redis) == [("0", 3)]
+
+    def test_read_asks_for_only_the_remaining_count_of_new_entries(self, test_domain):
+        broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})
+
+        mock_redis = MagicMock()
+        mock_redis.xreadgroup.side_effect = [
+            _reply(("0-1", "data1"), ("0-2", "data2")),
+            _reply(("1-0", "data3"), ("1-1", "data4")),
+        ]
+        broker.redis_instance = mock_redis
+
+        broker._created_groups_set.add("test-stream:test-group")
+
+        messages = broker.read("test-stream", "test-group", 4)
+
+        assert [msg[0] for msg in messages] == ["0-1", "0-2", "1-0", "1-1"]
+        assert _read_positions(mock_redis) == [("0", 4), (">", 2)]
+
+    def test_read_returns_pending_entries_when_the_new_read_fails(
+        self, test_domain, caplog
+    ):
+        broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})
+
+        mock_redis = MagicMock()
+        mock_redis.xreadgroup.side_effect = [
+            _reply(("0-1", "data1")),
+            redis.ResponseError("WRONGTYPE Operation against a key"),
+        ]
+        broker.redis_instance = mock_redis
+
+        broker._created_groups_set.add("test-stream:test-group")
+
+        with caplog.at_level(logging.ERROR, logger="protean.adapters.broker.redis"):
+            messages = broker.read("test-stream", "test-group", 3)
+
+        assert [msg[0] for msg in messages] == ["0-1"]
+        assert "broker.redis.read_failed" in caplog.text
 
     def test_read_blocking_with_pending_messages(self, test_domain):
         broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})
