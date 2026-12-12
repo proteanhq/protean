@@ -1,7 +1,8 @@
 """A field declared by its annotation, bare or with ``field()``.
 
-``name: str = field()`` and ``count: int`` build the same ``FieldSpec`` as the
-matching factory, so they validate, default and reach the IR the same way.
+``name: str = field()`` and ``count: int`` build a ``FieldSpec`` with the checks
+of the matching factory. A bare ``str`` sets no ``max_length``, and ``String()``
+sets it to 255.
 """
 
 import datetime
