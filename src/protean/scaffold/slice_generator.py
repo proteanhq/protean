@@ -1396,10 +1396,9 @@ def _declare(ir_field: IRField) -> str:
         if ir_field.max_length is not None:
             return f"Text(required=True, max_length={ir_field.max_length})"
         return "Text(required=True)"
-    # Neither annotation form carries the ``min_length=1`` floor that the
-    # ``String(...)`` field factory puts on a required ``String``, so generated
-    # ``String`` fields accept ``""``. ``protean add`` has always written them this
-    # way. A change has to change the bounded and unbounded forms together.
+    # The bare ``str`` annotation builds a required ``String`` with the
+    # ``min_length=1`` floor, so it refuses ``""``. The ``Annotated[str,
+    # Field(max_length=N)]`` form carries no such floor and accepts ``""``.
     if ir_field.type == "String" and ir_field.max_length is not None:
         return f"Annotated[str, Field(max_length={ir_field.max_length})]"
     return _BASE_ANNOTATION[ir_field.type]

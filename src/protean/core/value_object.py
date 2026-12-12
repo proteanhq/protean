@@ -38,7 +38,12 @@ from protean.fields.resolved import (
     custom_field_declaration,
     validation_error_from_pydantic,
 )
-from protean.fields.spec import FieldSpec, resolve_fieldspecs
+from protean.fields.spec import (
+    FieldSpec,
+    _FieldDeclaration,
+    refuse_field_call_on_descriptor,
+    resolve_fieldspecs,
+)
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
     DomainObjects,
@@ -313,6 +318,7 @@ class BaseValueObject(
         validate_default=True,
         ignored_types=(
             FieldSpec,
+            _FieldDeclaration,
             ValueObjectField,
             HasOne,
             HasMany,
@@ -359,6 +365,7 @@ class BaseValueObject(
 
         for name, value in list(own_annots.items()):
             if isinstance(value, ValueObjectDescriptor):
+                refuse_field_call_on_descriptor(name, value, vars(cls).get(name))
                 processed.setdefault(name, value)
 
         # A subclass inherits its parent's names unless it redeclares the field.

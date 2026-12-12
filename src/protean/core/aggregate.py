@@ -51,7 +51,7 @@ from protean.utils import (
     fqn,
     inflection,
 )
-from protean.utils.class_form import check_held
+from protean.utils.class_form import FRAMEWORK_BUILT, check_held
 from protean.utils.container import DerivedDefault
 from protean.utils.eventing import DomainMeta, MessageEnvelope, MessageHeaders, Metadata
 from protean.utils.globals import current_domain
@@ -752,7 +752,7 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
             if finfo:
                 _project_resolved_field(key, value, finfo, annotations, namespace)
 
-    ns = {"__annotations__": annotations, **namespace}
+    ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}
     event_cls = type(
         f"{element_cls.__name__}FactEvent",
         (BaseEvent,),

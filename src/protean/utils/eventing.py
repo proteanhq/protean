@@ -37,7 +37,12 @@ from protean.fields.base import FieldBase
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.resolved import ResolvedField
-from protean.fields.spec import FieldSpec, resolve_fieldspecs
+from protean.fields.spec import (
+    FieldSpec,
+    _FieldDeclaration,
+    refuse_field_call_on_descriptor,
+    resolve_fieldspecs,
+)
 from protean.utils import OptionalStdlibDatetime, _reject_invariants
 from protean.utils.class_form import ElementModelMetaclass, check_held
 from protean.utils.container import Element, OptionsMixin
@@ -349,12 +354,15 @@ def _validate_version(value: Any, descriptor: str) -> None:
 
 
 def _annotate_value_object_fields(
-    own_annots: dict[str, Any], candidates: dict[str, Any]
+    own_annots: dict[str, Any],
+    candidates: dict[str, Any],
+    namespace: Mapping[str, Any],
 ) -> dict[str, None]:
     defaults_to_set: dict[str, None] = {}
     for name, value in candidates.items():
         if not isinstance(value, ValueObjectField):
             continue
+        refuse_field_call_on_descriptor(name, value, namespace.get(name))
         vo_cls = cast(Any, value.value_object_cls)
         build = _ValueObjectFromDict()
         if value.required:
@@ -394,6 +402,7 @@ class BaseMessageType(
         validate_default=True,
         ignored_types=(
             FieldSpec,
+            _FieldDeclaration,
             FieldBase,
             str,
             int,
@@ -511,11 +520,11 @@ class BaseMessageType(
             for name, value in vars(cls).items()
             if isinstance(value, ValueObjectField)
         }
-        defaults_to_set = _annotate_value_object_fields(own_annots, assigned)
+        defaults_to_set = _annotate_value_object_fields(own_annots, assigned, vars(cls))
 
         # Annotation form: ``email: ValueObject(Email)``.
         defaults_to_set.update(
-            _annotate_value_object_fields(own_annots, dict(own_annots))
+            _annotate_value_object_fields(own_annots, dict(own_annots), vars(cls))
         )
 
         for name in assigned:

@@ -103,7 +103,7 @@ in detail.
 **Field & Identity Reference**
 
 - [Fields Overview](./reference/fields/index.md): Field types, attributes, options, and functionalities.
-- [Defining Fields](./reference/fields/defining-fields.md): Three styles for declaring fields: annotation, assignment, and raw Pydantic.
+- [Defining Fields](./reference/fields/defining-fields.md): Four styles for declaring fields: annotation, assignment, plain type and raw Pydantic.
 - [Simple Fields](./reference/fields/simple-fields.md): String, Text, Integer, Float, Boolean, and other primitives.
 - [Container Fields](./reference/fields/container-fields.md): Fields that hold and embed value objects.
 - [Association Fields](./reference/fields/association-fields.md): HasOne, HasMany, and Reference fields for relationships.
@@ -409,7 +409,7 @@ Protean supports but does not enforce.
 Design reasoning and internal architecture for contributors and advanced users.
 
 - [Internals Overview](./concepts/internals/index.md): The design reasoning behind Protean's internal architecture.
-- [Field System](./concepts/internals/field-system.md): How FieldSpec translates domain vocabulary to Pydantic, and why three definition styles are supported.
+- [Field System](./concepts/internals/field-system.md): How FieldSpec translates domain vocabulary to Pydantic, and why four definition styles are supported.
 - [Shadow Fields](./concepts/internals/shadow-fields.md): How ValueObject and Reference fields are flattened into database columns via shadow fields.
 - [Query System](./concepts/internals/query-system.md): How the Repository → DAO → QuerySet → Provider chain works, Q object expression trees, lookup resolution, and lazy evaluation.
 - [Event Sourcing](./concepts/internals/event-sourcing.md): How `raise_()` invokes `@apply` handlers, aggregate reconstitution, version tracking, causation chain traversal algorithms, and projection rebuilding.

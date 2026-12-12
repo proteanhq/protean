@@ -17,7 +17,7 @@ from protean.fields.association import Association, Reference
 from protean.fields.base import FieldBase
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.resolved import ResolvedField, validation_error_from_pydantic
-from protean.fields.spec import FieldSpec, resolve_fieldspecs
+from protean.fields.spec import FieldSpec, _FieldDeclaration, resolve_fieldspecs
 from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
@@ -126,6 +126,7 @@ class BaseQuery(
         validate_default=True,
         ignored_types=(
             FieldSpec,
+            _FieldDeclaration,
             FieldBase,
             str,
             int,
@@ -172,10 +173,10 @@ class BaseQuery(
             for name, value in vars(cls).items()
             if isinstance(value, ValueObjectField)
         }
-        defaults_to_set = _annotate_value_object_fields(own_annots, assigned)
+        defaults_to_set = _annotate_value_object_fields(own_annots, assigned, vars(cls))
 
         defaults_to_set.update(
-            _annotate_value_object_fields(own_annots, dict(own_annots))
+            _annotate_value_object_fields(own_annots, dict(own_annots), vars(cls))
         )
 
         for name in assigned:

@@ -26,9 +26,18 @@ You can also assign fields as class attributes (`name = String(...)`). The two
 styles are interchangeable and can be mixed freely. A third escape hatch lets
 you use raw Pydantic annotations when you need more control.
 
+A field with no option beyond a required flag and a default can state its type
+as a plain Python annotation. `field()` sets its default:
+
+```python
+--8<-- "guides/domain-definition/fields/defining-fields/006.py:full"
+```
+
+`name` and `born_on` are required. `nickname` and `loyalty_points` take their
+defaults, and `default_factory=list` gives each `Customer` its own list.
+
 See [Defining Fields](../../reference/fields/defining-fields.md) for the
-differences between styles and a caveat about
-`from __future__ import annotations`.
+differences between styles and the types a plain annotation covers.
 
 ---
 
@@ -249,7 +258,7 @@ key columns that `HasMany` and `Reference` create behind the scenes.
 | `ValidationError` | A custom `validators` callable raises it. The message from the validator is preserved. |
 | `ValidationError` | A `unique` field collides with an existing record at persistence time. |
 | `IncorrectUsageError` | A value object field is marked `unique=True` or `identifier=True`, value objects have no concept of identity. |
-| Silent mis-declaration | `from __future__ import annotations` is active and the annotation style is used, the `FieldSpec` is treated as a string. Use assignment style instead. See [Defining Fields](../../reference/fields/defining-fields.md#known-limitation-from-__future__-import-annotations). |
+| `IncorrectUsageError` | A `field()` call has no type annotation, an annotation that does not resolve, or an annotation that takes no `field()`, such as a value object class. The message names the field. See [Defining Fields](../../reference/fields/defining-fields.md#plain-type-style). |
 
 ---
 

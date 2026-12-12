@@ -534,7 +534,11 @@ def _declared_identity_settings(
     """
     spec = getattr(element_cls, "__protean_field_meta__", {}).get(id_fld.field_name)
     if spec is not None:
-        if spec.field_kind not in ("identifier", "auto") or spec.default is not _UNSET:
+        if (
+            spec.field_kind not in ("identifier", "auto")
+            or spec.default is not _UNSET
+            or spec.default_factory is not None
+        ):
             return None
         return (
             getattr(spec, "_identity_type", None),
