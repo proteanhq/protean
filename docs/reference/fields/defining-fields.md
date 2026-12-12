@@ -122,8 +122,9 @@ according to its form:
 --8<-- "guides/domain-definition/fields/defining-fields/004.py:full"
 ```
 
-There is no performance or behavioral difference between styles. The choice
-is purely about readability and preference.
+A field function behaves the same in the annotation style and the assignment
+style. A plain type and a raw Pydantic annotation carry only the checks listed
+for their style.
 
 ---
 
@@ -169,22 +170,23 @@ as in `address = ValueObject(Address)`, in such a module.
 
 ## How it works
 
-Regardless of which style you use, Protean normalizes every field into the
-same internal representation before the class is finalized. Protean's field
-functions (`String`, `Integer`, `Float`, etc.) each return a `FieldSpec`
-object that carries the base Python type, constraints, and metadata. During
-class creation, the metaclass resolves every `FieldSpec` into standard
-Pydantic type annotations. A plain type annotation gets a `FieldSpec` with the
-checks of the matching field function. By the time validation runs, all four
-styles are identical.
+Protean's field functions (`String`, `Integer`, `Float`, etc.) each return a
+`FieldSpec` object that carries the base Python type, constraints, and
+metadata. A plain type annotation from the list in
+[Plain type style](#plain-type-style) also gets a `FieldSpec`, with the checks
+of the matching field function. That spec sets no `max_length` on a `str`.
+During class creation, the metaclass resolves every `FieldSpec` into standard
+Pydantic type annotations. A raw Pydantic annotation gets no `FieldSpec`, and
+Pydantic reads it as written.
 
-This means:
+A field function gives the same field in the annotation style and the
+assignment style:
 
-- **Validation** works the same way regardless of style. `String(max_length=50)`
-  enforces the same length limit whether written as an annotation or assignment.
+- **Validation** applies the same checks. `String(max_length=50)` enforces the
+  same length limit whether written as an annotation or an assignment.
 - **Serialization** (`to_dict()`, JSON export) produces the same output.
 - **Persistence** stores and retrieves the same data.
-- **JSON Schema** generation includes all constraints from all styles.
+- **JSON Schema** generation includes the same constraints.
 
 For a deeper look at the resolution process and the design reasoning behind
 supporting multiple styles, see the
