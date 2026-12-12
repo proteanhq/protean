@@ -33,6 +33,7 @@ from protean.fields import (
     Identifier,
     Integer,
     String,
+    ValueObject,
     field,
 )
 from protean.fields import Decimal as DecimalField
@@ -752,6 +753,17 @@ class TestFieldCallRefusals:
 
             class Customer(BaseAggregate):
                 email: String(max_length=50) = field()
+
+    @pytest.mark.parametrize(
+        "base",
+        [BaseCommand, BaseEvent, BaseQuery, BaseValueObject, BaseProjection],
+        ids=["command", "event", "query", "value_object", "projection"],
+    )
+    def test_value_object_field_annotation_on_each_kind(self, base):
+        with pytest.raises(IncorrectUsageError, match="`address`"):
+
+            class Element(base):
+                address: ValueObject(Address) = field()
 
 
 class TestStrEnum:

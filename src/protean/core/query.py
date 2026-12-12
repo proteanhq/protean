@@ -172,10 +172,10 @@ class BaseQuery(
             for name, value in vars(cls).items()
             if isinstance(value, ValueObjectField)
         }
-        defaults_to_set = _annotate_value_object_fields(own_annots, assigned)
+        defaults_to_set = _annotate_value_object_fields(own_annots, assigned, vars(cls))
 
         defaults_to_set.update(
-            _annotate_value_object_fields(own_annots, dict(own_annots))
+            _annotate_value_object_fields(own_annots, dict(own_annots), vars(cls))
         )
 
         for name in assigned:
