@@ -2,7 +2,7 @@
 
 A long claim of idle pending entries or a slow consumer-group call must not
 hold the event loop while the other subscriptions and the health server start.
-Each test records the thread of every broker call that ``initialize`` makes.
+The tests swap the broker's calls for recorders or failing stubs.
 """
 
 import logging
