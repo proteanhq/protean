@@ -390,8 +390,8 @@ class TestTableInASecondSchema:
             "provider": "sqlite",
             "database_uri": f"sqlite:///{tmp_path / 'shop.db'}",
         }
-        domain.register(Archive, indexes=[index])
-        domain.register_database_model(ArchiveModel, part_of=Archive)
+        domain.register(Archive)
+        domain.register_database_model(ArchiveModel, part_of=Archive, indexes=[index])
         domain.init(traverse=False)
         with domain.domain_context():
             provider = provider_adapter(domain, "default")
@@ -549,6 +549,10 @@ class Note(BaseAggregate):
     body = String(max_length=50)
 
 
+class NoteModel(BaseDatabaseModel):
+    pass
+
+
 class TestTableCopyInTheDefaultSchema:
     """An index in an attached ``reporting`` database has the name of a raw index.
 
@@ -565,7 +569,8 @@ class TestTableCopyInTheDefaultSchema:
         index = Index.from_sql(
             "sqlite", "CREATE INDEX ix_note ON note (lower(body))", name="ix_note"
         )
-        domain.register(Note, indexes=[index])
+        domain.register(Note)
+        domain.register_database_model(NoteModel, part_of=Note, indexes=[index])
         domain.init(traverse=False)
         with domain.domain_context():
             provider = provider_adapter(domain, "default")

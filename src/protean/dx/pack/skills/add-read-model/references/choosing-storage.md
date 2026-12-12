@@ -63,8 +63,10 @@ class ActiveSession:
 |--------|---------|---------|
 | `database` | `"default"` | Database provider name |
 | `cache` | `None` | Cache provider name |
-| `schema_name` | auto-derived | Custom table/collection name |
 | `order_by` | `()` | Default query ordering |
 | `limit` | `100` | Default query result limit |
 
 When both `database` and `cache` are specified, `cache` takes precedence.
+
+The table or collection name is auto-derived and read-only on the projection
+(`meta_.schema_name`). Set it with `@domain.database_model(part_of=<Projection>, schema_name=...)`.

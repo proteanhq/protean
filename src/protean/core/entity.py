@@ -6,7 +6,7 @@ import inspect
 import logging
 import threading
 from collections import defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from enum import Enum
 from functools import partial
@@ -29,6 +29,7 @@ from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
 
+from protean.core.index import reject_raw_indexes
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -83,7 +84,12 @@ from protean.utils.class_form import (
     ElementModelMetaclass,
     check_held,
 )
-from protean.utils.container import DerivedDefault, Element, OptionsMixin
+from protean.utils.container import (
+    SCHEMA_NAME_MOVED,
+    DerivedDefault,
+    Element,
+    OptionsMixin,
+)
 from protean.utils.globals import g
 from protean.utils.reflection import (
     _FIELDS,
@@ -337,8 +343,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other entities. It needs no ``part_of``, and creating an instance raises ``NotSupportedError``. A class statement adds no ``id`` field to it. |
     | ``part_of`` | ``type`` or ``str`` | Required | The aggregate this entity belongs to, or the parent entity for a nested entity, as the class or its name. |
     | ``auto_add_id_field`` | ``bool`` | ``True`` | Whether Protean adds an ``id`` identity field when no field sets ``identifier=True``. |
-    | ``indexes`` | ``tuple`` of ``Index`` | ``()`` | Indexes the persistence layer creates for the entity's table. |
-    | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name in the database. |
+    | ``indexes`` | ``tuple`` of ``Index`` | ``()`` | Indexes the persistence layer creates for the entity's table. A raw SQL index from ``Index.from_sql`` raises ``IncorrectUsageError``, because it belongs in a database model's ``indexes``. |
+    | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name Protean derives. Only the read-only ``meta_`` holds it. A database model's ``schema_name`` sets the table name, and passing ``schema_name`` here raises ``ConfigurationError``. |
     | ``limit`` | ``int`` | ``100`` | The number of records a query returns when it sets no limit. ``None`` or a negative value removes the limit. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this entity. |
 
@@ -366,7 +372,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             auto_add_id_field: bool = True,
             indexes: "tuple[Index, ...]" = (),
             part_of: type | str | None = None,
-            schema_name: str | None = None,
             limit: int | None = 100,
             suppress_checks: tuple[str, ...] = (),
             deprecated: "str | dict[str, str] | None" = None,
@@ -462,6 +467,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ("limit", 100),
         ("suppress_checks", ()),
     ]
+
+    _moved_options: ClassVar[Mapping[str, str]] = SCHEMA_NAME_MOVED
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
@@ -1776,6 +1783,7 @@ def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]
     base_cls = BaseEntity
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
+    reject_raw_indexes(element_cls)
 
     # ``_derive_element_class`` returns a ``BaseEntity`` subclass. The cast
     # makes the entity-only surface (``meta_``, ``_invariants``,

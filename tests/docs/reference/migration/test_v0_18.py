@@ -351,23 +351,28 @@ class TestRawIndexDialect:
         module.domain.init(traverse=False)
 
         assert module.gin_index.dialect == "postgresql"
-        assert module.Outbox.meta_.indexes == [module.gin_index]
+        assert module.OutboxModel.meta_.indexes == [module.gin_index]
 
-    def test_an_unknown_dialect_raises_at_init(self):
+    def test_an_unknown_dialect_raises_at_registration(self):
         domain = Domain(name="Messaging")
 
-        @domain.aggregate(
-            indexes=[
-                Index.from_sql(
-                    "postgres", "CREATE INDEX ix_data_gin ON outbox USING gin (data)"
-                )
-            ]
-        )
+        @domain.aggregate
         class Outbox:
             data = String()
 
         with pytest.raises(IncorrectUsageError, match="postgres"):
-            domain.init(traverse=False)
+
+            @domain.database_model(
+                part_of=Outbox,
+                indexes=[
+                    Index.from_sql(
+                        "postgres",
+                        "CREATE INDEX ix_data_gin ON outbox USING gin (data)",
+                    )
+                ],
+            )
+            class OutboxModel:
+                pass
 
 
 def accepts_anything(**kwargs):

@@ -2,7 +2,7 @@ import logging
 from uuid import UUID
 
 import pytest
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
 from protean import Index, Q
 from protean.adapters.database.sqlalchemy import (
@@ -102,8 +102,13 @@ class TestRenderIndexDDL:
         assert any("does not support" in r.message for r in caplog.records)
 
     def test_raw_index_only_for_matching_dialect(self, test_domain):
+        class IndexedJobModel(BaseDatabaseModel):
+            pass
+
+        test_domain.register(IndexedJob)
         test_domain.register(
-            IndexedJob,
+            IndexedJobModel,
+            part_of=IndexedJob,
             indexes=[
                 Index.from_sql("postgresql", "CREATE INDEX gx ON indexed_job (status)")
             ],
@@ -339,4 +344,77 @@ class TestRenderUsesTheDatabaseModelTable:
         ]
         assert render_index_ddl(Customer, "postgresql") == [
             "CREATE INDEX ix_crm_customers_email ON crm_customers (email)"
+        ]
+
+
+@pytest.mark.sqlite
+class TestCreateSchemaAppliesModelRawIndexes:
+    """``create_schema()`` applies the raw SQL indexes of a user-declared model."""
+
+    def _live_index_names(self, test_domain, table):
+        dao = test_domain.repository_for(Customer)._dao
+        provider = provider_adapter(test_domain, "default")
+        provider.create_schema()
+        try:
+            assert dao.has_table() is True
+            # ``inspect().get_indexes()`` skips expression indexes on SQLite.
+            with provider._engine.connect() as conn:
+                rows = conn.execute(
+                    text(
+                        "SELECT name FROM sqlite_master WHERE type = 'index' "
+                        "AND tbl_name = :table AND sql IS NOT NULL"
+                    ),
+                    {"table": table},
+                )
+                return sorted(row[0] for row in rows)
+        finally:
+            provider.drop_schema()
+
+    def test_a_sqlite_model_s_raw_index_is_created(self, test_domain):
+        test_domain.register(Customer, indexes=[Index("email")])
+        register_customer_model(
+            test_domain,
+            schema_name="customers",
+            database_type="sqlite",
+            indexes=[
+                Index.from_sql(
+                    "sqlite",
+                    "CREATE INDEX ix_customers_email_lower ON customers (lower(email))",
+                )
+            ],
+        )
+        test_domain.init(traverse=False)
+
+        assert self._live_index_names(test_domain, "customers") == [
+            "ix_customers_email",
+            "ix_customers_email_lower",
+            "ix_customers_email_nl",
+        ]
+
+    def test_a_raw_index_for_another_dialect_is_not_created(self, test_domain):
+        test_domain.register(Customer, indexes=[Index("email")])
+        register_customer_model(
+            test_domain,
+            schema_name="customers",
+            indexes=[
+                Index.from_sql(
+                    "postgresql",
+                    "CREATE INDEX ix_customers_gin ON customers USING gin (email)",
+                )
+            ],
+        )
+        test_domain.init(traverse=False)
+
+        assert self._live_index_names(test_domain, "customers") == [
+            "ix_customers_email",
+            "ix_customers_email_nl",
+        ]
+
+    def test_a_generated_model_creates_only_portable_indexes(self, test_domain):
+        test_domain.register(Customer, indexes=[Index("email")])
+        test_domain.init(traverse=False)
+
+        assert self._live_index_names(test_domain, "customer") == [
+            "ix_customer_email",
+            "ix_customer_email_nl",
         ]

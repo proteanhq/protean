@@ -53,6 +53,7 @@ def block_alembic(monkeypatch: Any) -> None:
 
 DOMAIN_HEADER = """
 from protean import Domain, Index
+from protean.core.database_model import BaseDatabaseModel
 from protean.fields import Auto, DateTime, Dict, Integer, List, String
 from protean.utils.query import Q
 
@@ -117,7 +118,7 @@ OTHER_DIALECT_INDEX = "CREATE INDEX ix_product_other ON product (name)"
 
 
 def raw_index_model(dialect: str, with_price_index: bool = False) -> str:
-    """Return a ``Product`` with raw indexes for ``dialect`` and for another dialect."""
+    """Return a ``Product`` whose database model holds raw indexes for ``dialect`` and for another dialect."""
     other = "sqlite" if dialect != "sqlite" else "postgresql"
     indexes = [
         f'Index.from_sql("{dialect}", "{RAW_NAME_INDEX[dialect]}", name="ix_product_raw")',
@@ -128,10 +129,15 @@ def raw_index_model(dialect: str, with_price_index: bool = False) -> str:
             f'Index.from_sql("{dialect}", "{RAW_PRICE_INDEX}", name="ix_product_raw_price")'
         )
     return f"""
-@domain.aggregate(indexes=[{", ".join(indexes)}])
+@domain.aggregate
 class Product:
     name = String(max_length=50)
     price = Integer()
+
+
+@domain.database_model(part_of=Product, indexes=[{", ".join(indexes)}])
+class ProductModel(BaseDatabaseModel):
+    pass
 """
 
 

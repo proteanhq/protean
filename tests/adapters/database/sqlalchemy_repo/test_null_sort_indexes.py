@@ -26,6 +26,8 @@ from protean.adapters.database.schema_migrator.autogenerate import (
 )
 from protean.adapters.database.sqlalchemy import _null_sort_dialect
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
+from protean.core.index import RawIndex
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import Integer, String
 from protean.port.dao import HoldBack
@@ -781,10 +783,15 @@ class TestSortIndexNameClash:
                 }
             },
         )
+        domain.register(Item, indexes=[Index("seq")])
+
+        class ItemModel(BaseDatabaseModel):
+            pass
+
         domain.register(
-            Item,
+            ItemModel,
+            part_of=Item,
             indexes=[
-                Index("seq"),
                 Index.from_sql(
                     "sqlite",
                     "CREATE INDEX ix_item_seq_nl ON item (label)",
@@ -933,11 +940,23 @@ class StockWithNote(BaseAggregate):
 
 
 def _stock_domain(uri, element, indexes):
+    """A memory-backed domain over ``element``, stored in the ``stock`` table.
+
+    A portable entry of ``indexes`` goes on ``element``. A raw entry goes on
+    the database model that names the ``stock`` table.
+    """
     domain = Domain(
         name="Stock",
         config={"databases": {"default": {"provider": "sqlite", "database_uri": uri}}},
     )
-    domain.register(element, schema_name="stock", indexes=indexes)
+    portable = [index for index in indexes if not isinstance(index, RawIndex)]
+    raw = [index for index in indexes if isinstance(index, RawIndex)]
+    domain.register(element, indexes=portable)
+
+    class StockModel(BaseDatabaseModel):
+        pass
+
+    domain.register(StockModel, part_of=element, schema_name="stock", indexes=raw)
     domain.init(traverse=False)
     return domain
 

@@ -1159,19 +1159,13 @@ class IRBuilder:
         }
 
     def _extract_indexes(self, cls: type[_ElementCls]) -> list[dict[str, Any]]:
-        """Return a JSON-safe summary of the element's index declarations.
+        """Return a JSON-safe summary of the element's portable index declarations.
 
         A ``where`` partial predicate appears as ``partial: true``. The rendered
         DDL (``protean schema render --indexes``) carries the exact predicate.
         """
         declared = getattr(getattr(cls, "meta_", None), "indexes", ()) or ()
-        result: list[dict[str, Any]] = []
-        for idx in declared:
-            if isinstance(idx, RawIndex):
-                result.append(self._raw_index_entry(idx))
-            elif isinstance(idx, Index):
-                result.append(self._index_entry(idx))
-        return result
+        return [self._index_entry(idx) for idx in declared if isinstance(idx, Index)]
 
     @staticmethod
     def _raw_index_entry(idx: RawIndex) -> dict[str, Any]:
@@ -1599,6 +1593,15 @@ class IRBuilder:
 
         entry["element_type"] = "DATABASE_MODEL"
         entry["fqn"] = fqn(cls)
+
+        raw_indexes = [
+            self._raw_index_entry(idx)
+            for idx in getattr(cls.meta_, "indexes", ()) or ()
+            if isinstance(idx, RawIndex)
+        ]
+        if raw_indexes:
+            entry["indexes"] = raw_indexes
+
         entry["module"] = cls.__module__
         entry["name"] = cls.__name__
 
@@ -3342,12 +3345,6 @@ class IRBuilder:
             if aggregate["fqn"] in abstract_fqns:
                 continue
             for index in aggregate.get("indexes", []):
-                # Only ``Index`` entries carry a ``fields`` key. A ``RawIndex``
-                # entry carries verbatim, opaque DDL and no ``fields``, so the
-                # missing key marks a RawIndex and keeps the lookup below from
-                # raising.
-                if "fields" not in index:
-                    continue
                 self._diagnose_unbounded_index(aggregate, index)
 
     def _diagnose_unbounded_index(
@@ -3522,8 +3519,7 @@ class IRBuilder:
 
         The identity field is covered (every aggregate IR carries a non-empty
         ``identity_field``). So is any field with a single-column ``unique``
-        constraint, and the leading column of each ``Index``. ``RawIndex``
-        entries carry no ``fields`` key and are skipped. A non-leading composite
+        constraint, and the leading column of each ``Index``. A non-leading composite
         column is not covered, because a filter on it alone cannot use the
         composite index.
         """

@@ -29,13 +29,21 @@ class TestSchemaNameDerivation:
 
         assert ProviderCustomModel.derive_schema_name() == "provider"
 
-    def test_that_overridden_schema_name_in_entity_is_used_if_provided(
+    def test_that_schema_name_on_the_database_model_sets_the_table_name(
         self, test_domain
     ):
-        test_domain.register(Provider, schema_name="adults")
-        test_domain.register(ProviderCustomModel, part_of=Provider)
+        class Order(BaseAggregate):
+            name = String(max_length=100)
 
-        assert ProviderCustomModel.derive_schema_name() == "adults"
+        test_domain.register(Order)
+
+        @test_domain.database_model(part_of=Order, schema_name="orders")
+        class OrderModel(BaseDatabaseModel):
+            name = Text()
+
+        test_domain.init(traverse=False)
+
+        assert OrderModel.derive_schema_name() == "orders"
 
     def test_same_model_is_returned_once_generated(self, test_domain):
         test_domain.register(Provider)

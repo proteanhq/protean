@@ -3,6 +3,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from protean.core.database_model import BaseDatabaseModel
 from protean.core.projection import BaseProjection
 from protean.exceptions import (
     IncorrectUsageError,
@@ -81,6 +82,14 @@ class SqlPerson(Person):
     pass
 
 
+class DbPersonModel(BaseDatabaseModel):
+    pass
+
+
+class SqlPersonModel(BaseDatabaseModel):
+    pass
+
+
 class DifferentDbPerson(Person):
     pass
 
@@ -120,8 +129,10 @@ def register_elements(test_domain):
     test_domain.register(PersonExplicitID)
     test_domain.register(Adult)
     test_domain.register(NotAPerson)
-    test_domain.register(DbPerson, schema_name="peoples")
-    test_domain.register(SqlPerson, schema_name="people")
+    test_domain.register(DbPerson)
+    test_domain.register(DbPersonModel, part_of=DbPerson, schema_name="peoples")
+    test_domain.register(SqlPerson)
+    test_domain.register(SqlPersonModel, part_of=SqlPerson, schema_name="people")
     test_domain.register(DifferentDbPerson, database="non-default")
     test_domain.register(SqlDifferentDbPerson, database="non-default-sql")
     test_domain.register(OrderedPerson, order_by=("first_name",))
@@ -226,11 +237,11 @@ class TestProjectionMeta:
 
     def test_default_and_overridden_schema_name_in_meta(self):
         assert Person.meta_.schema_name == "person"
-        assert DbPerson.meta_.schema_name == "peoples"
+        assert DbPersonModel.meta_.schema_name == "peoples"
 
     def test_schema_name_can_be_overridden_in_projection_subclass(self):
-        assert hasattr(SqlPerson.meta_, "schema_name")
-        assert SqlPerson.meta_.schema_name == "people"
+        assert hasattr(SqlPersonModel.meta_, "schema_name")
+        assert SqlPersonModel.meta_.schema_name == "people"
 
     def test_default_and_overridden_provider_in_meta(self):
         assert Person.meta_.database == "default"

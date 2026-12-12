@@ -80,14 +80,17 @@ class InfrastructureManager:
                 new_cls = clone_class(
                     base_cls, f"{camelize(provider_name)}{base_cls.__name__}"
                 )
-                domain._register_framework_element(
+                new_cls = domain._register_framework_element(
                     new_cls,
                     internal=True,
                     auto_generated=True,
-                    schema_name=schema_name,
                     database=provider_name,
                     indexes=indexes,
                 )
+                # Registration rejects ``schema_name``, and the derived name
+                # follows the clone's per-provider class name. Every provider's
+                # clone shares one table name.
+                new_cls.meta_.schema_name = schema_name
 
                 new_repo_cls = clone_class(
                     repo_cls, f"{camelize(provider_name)}{repo_cls.__name__}"

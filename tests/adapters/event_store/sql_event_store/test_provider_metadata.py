@@ -11,6 +11,7 @@ from protean import Domain
 from protean.adapters.database.sqlalchemy import SADatabase
 from protean.adapters.event_store.sql.store import SqlEventStore
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.exceptions import ConfigurationError
 from protean.fields import String
 from tests.shared import POSTGRES_URI, provider_adapter
@@ -332,10 +333,14 @@ def test_an_element_table_named_like_a_store_table_raises(backend, tmp_path):
     class Message(BaseAggregate):
         body: String()
 
+    class MessageModel(BaseDatabaseModel):
+        pass
+
     domain = Domain(name="ProviderMetadataClash")
     domain.config["databases"]["default"] = shared_database(backend, tmp_path)
     domain.config["event_store"] = {"provider": "sql"}
-    domain.register(Message, schema_name="messages")
+    domain.register(Message)
+    domain.register(MessageModel, part_of=Message, schema_name="messages")
     domain.init(traverse=False)
 
     with domain.domain_context():

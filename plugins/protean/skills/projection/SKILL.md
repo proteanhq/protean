@@ -66,7 +66,6 @@ class ProductInventory:
 |--------|---------|---------|
 | `database` | `"default"` | Database provider for storing projection data |
 | `cache` | `None` | Cache provider (e.g., `"redis"`); overrides `database` when set |
-| `schema_name` | underscore class name | Custom table/schema name in the database |
 | `order_by` | `()` | Default ordering for query results |
 | `limit` | `100` | Default query result limit; `None` for unlimited |
 | `abstract` | `False` | If `True`, projection is an abstract base class |
@@ -98,11 +97,17 @@ Projections also accept `ValueObject` fields (`from protean.fields import ValueO
 
 ```python
 # fragment
-@domain.projection(database="postgres", schema_name="product_inventory")
+from protean.core.database_model import BaseDatabaseModel
+
+@domain.projection(database="postgres")
 class ProductInventory:
     product_id: Identifier(identifier=True, required=True)
     name: String(max_length=100, required=True)
     stock_quantity: Integer(default=0)
+
+@domain.database_model(part_of=ProductInventory, schema_name="product_inventory")
+class ProductInventoryModel(BaseDatabaseModel):
+    pass
 ```
 
 ## Quick example: Cache-backed projection
@@ -228,7 +233,7 @@ A projection field no projector handler ever writes renders as a dead column. `c
 
 ### Core Concepts
 - [Basic Projection](references/basic-projection.md): Defining a simple projection with field types
-- [Configuration Options](references/configuration-options.md): Provider, cache, schema_name, limit, and order_by
+- [Configuration Options](references/configuration-options.md): Provider, cache, database model, limit, and order_by
 - [Persistence & Querying](references/persistence-querying.md): Persisting and querying projection data
 - [Field Type Restrictions](references/field-type-restrictions.md): Which field types are allowed, and why References and Associations are not
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them

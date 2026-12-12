@@ -7,6 +7,7 @@ from typer.testing import CliRunner
 from protean import Index, Q
 from protean.cli.schema import app, write_index_ddl
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Integer, String
 
@@ -194,29 +195,42 @@ class TestWriteIndexDDL:
     def test_skips_element_with_no_statements_for_dialect(self, test_domain, tmp_path):
         # Only a postgres RawIndex: rendering for sqlite yields no statements,
         # so nothing is written for that dialect.
-        @test_domain.aggregate(
-            indexes=[Index.from_sql("postgresql", "CREATE INDEX x ON only_a (a)")]
-        )
+        @test_domain.aggregate
         class OnlyA(BaseAggregate):
             a = String(max_length=10)
+
+        @test_domain.database_model(
+            part_of=OnlyA,
+            indexes=[Index.from_sql("postgresql", "CREATE INDEX x ON only_a (a)")],
+        )
+        class OnlyAModel(BaseDatabaseModel):
+            pass
 
         test_domain.init(traverse=False)
         assert write_index_ddl(test_domain, str(tmp_path), ["sqlite"]) == []
 
-    def test_dedups_by_schema_name_and_dialect(self, test_domain, tmp_path):
-        # Two elements sharing a schema_name (as per-provider outbox clones do)
-        # produce one file per (schema_name, dialect), not duplicates.
-        @test_domain.aggregate(schema_name="shared", indexes=[Index("a")])
+    def test_dedups_by_table_name_and_dialect(self, test_domain, tmp_path):
+        # Two elements sharing a table (as per-provider outbox clones do)
+        # produce one file per (table name, dialect), not duplicates.
+        @test_domain.aggregate(indexes=[Index("a")])
         class One(BaseAggregate):
             a = String(max_length=10)
 
-        @test_domain.aggregate(schema_name="shared", indexes=[Index("b")])
+        @test_domain.aggregate(indexes=[Index("a")])
         class Two(BaseAggregate):
-            b = String(max_length=10)
+            a = String(max_length=10)
+
+        @test_domain.database_model(part_of=One, schema_name="shared")
+        class OneModel(BaseDatabaseModel):
+            pass
+
+        @test_domain.database_model(part_of=Two, schema_name="shared")
+        class TwoModel(BaseDatabaseModel):
+            pass
 
         test_domain.init(traverse=False)
         written = write_index_ddl(test_domain, str(tmp_path), ["sqlite"])
-        assert len(written) == 1
+        assert [p.name for p in written] == ["shared.indexes.sqlite.sql"]
 
     def test_a_model_table_keeps_an_element_with_the_same_schema_name(
         self, test_domain, tmp_path
@@ -225,9 +239,13 @@ class TestWriteIndexDDL:
         class Customer(BaseAggregate):
             email = String(max_length=100)
 
-        @test_domain.aggregate(schema_name="customer", indexes=[Index("name")])
+        @test_domain.aggregate(indexes=[Index("name")])
         class Client(BaseAggregate):
             name = String(max_length=100)
+
+        @test_domain.database_model(part_of=Client, schema_name="customer")
+        class ClientModel(BaseDatabaseModel):
+            pass
 
         @test_domain.database_model(part_of=Customer, schema_name="crm_customers")
         class CustomerModel:
@@ -240,6 +258,141 @@ class TestWriteIndexDDL:
             "CREATE INDEX ix_crm_customers_email ON crm_customers (email);",
             "CREATE INDEX ix_customer_name ON customer (name);",
         ]
+
+
+class TestRawIndexesFromTheDatabaseModel:
+    """Raw SQL indexes come from the database model the dialect selects."""
+
+    GIN = "CREATE INDEX ix_orders_tags ON orders USING gin (tags)"
+
+    def _order(self, test_domain):
+        @test_domain.aggregate(indexes=[Index("status")])
+        class Order(BaseAggregate):
+            status = String(max_length=32)
+            tags = String(max_length=64)
+
+        return Order
+
+    def test_portable_and_raw_indexes_share_one_file(self, test_domain, tmp_path):
+        order_cls = self._order(test_domain)
+
+        @test_domain.database_model(
+            part_of=order_cls,
+            schema_name="orders",
+            indexes=[Index.from_sql("postgresql", self.GIN)],
+        )
+        class OrderModel(BaseDatabaseModel):
+            pass
+
+        test_domain.init(traverse=False)
+        written = write_index_ddl(test_domain, str(tmp_path), ["postgresql"])
+
+        assert [p.name for p in written] == ["orders.indexes.postgresql.sql"]
+        lines = written[0].read_text(encoding="utf-8").splitlines()
+        assert "CREATE INDEX ix_orders_status ON orders (status);" in lines
+        assert f"{self.GIN};" in lines
+
+    def test_an_element_with_only_raw_indexes_gets_a_file(self, test_domain, tmp_path):
+        @test_domain.aggregate
+        class Order(BaseAggregate):
+            tags = String(max_length=64)
+
+        @test_domain.database_model(
+            part_of=Order,
+            schema_name="orders",
+            indexes=[Index.from_sql("postgresql", self.GIN)],
+        )
+        class OrderModel(BaseDatabaseModel):
+            pass
+
+        test_domain.init(traverse=False)
+        written = write_index_ddl(test_domain, str(tmp_path), ["postgresql"])
+
+        assert [p.name for p in written] == ["orders.indexes.postgresql.sql"]
+        assert self.GIN in written[0].read_text(encoding="utf-8")
+
+    def test_a_model_for_the_database_type_wins_over_the_generic_model(
+        self, test_domain, tmp_path
+    ):
+        order_cls = self._order(test_domain)
+
+        @test_domain.database_model(
+            part_of=order_cls,
+            schema_name="orders",
+            indexes=[
+                Index.from_sql("sqlite", "CREATE INDEX ix_generic ON orders (tags)")
+            ],
+        )
+        class OrderModel(BaseDatabaseModel):
+            pass
+
+        @test_domain.database_model(
+            part_of=order_cls,
+            database_type="sqlite",
+            schema_name="orders",
+            indexes=[
+                Index.from_sql("sqlite", "CREATE INDEX ix_sqlite ON orders (tags)")
+            ],
+        )
+        class OrderSqliteModel(BaseDatabaseModel):
+            pass
+
+        test_domain.init(traverse=False)
+        written = write_index_ddl(test_domain, str(tmp_path), ["sqlite"])
+
+        content = written[0].read_text(encoding="utf-8")
+        assert "ix_sqlite" in content
+        assert "ix_generic" not in content
+
+    def test_render_index_ddl_reads_the_model_in_a_domain_context(self, test_domain):
+        from protean.adapters.database.sqlalchemy import render_index_ddl
+
+        order_cls = self._order(test_domain)
+
+        @test_domain.database_model(
+            part_of=order_cls,
+            schema_name="orders",
+            indexes=[
+                Index.from_sql(
+                    "mariadb", "CREATE FULLTEXT INDEX ft_tags ON orders (tags)"
+                )
+            ],
+        )
+        class OrderModel(BaseDatabaseModel):
+            pass
+
+        test_domain.init(traverse=False)
+
+        statements = render_index_ddl(order_cls, "mariadb")
+
+        assert len(statements) == 2
+        assert "ix_orders_status" in statements[0]
+        assert statements[1] == "CREATE FULLTEXT INDEX ft_tags ON orders (tags)"
+
+    @pytest.mark.no_test_domain
+    def test_render_index_ddl_without_a_domain_context_renders_portable_only(self):
+        from protean.adapters.database.sqlalchemy import render_index_ddl
+        from protean.domain import Domain
+
+        domain = Domain(name="NoContext")
+
+        @domain.aggregate(indexes=[Index("status")])
+        class Order(BaseAggregate):
+            status = String(max_length=32)
+
+        @domain.database_model(
+            part_of=Order,
+            indexes=[Index.from_sql("postgresql", "CREATE INDEX gx ON order (status)")],
+        )
+        class OrderModel(BaseDatabaseModel):
+            pass
+
+        domain.init(traverse=False)
+
+        statements = render_index_ddl(Order, "postgresql")
+
+        assert len(statements) == 1
+        assert "gx" not in statements[0]
 
 
 @pytest.mark.no_test_domain

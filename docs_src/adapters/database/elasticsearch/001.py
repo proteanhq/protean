@@ -15,14 +15,14 @@ domain.config["databases"]["default"] = {
 }
 
 
-@domain.aggregate(schema_name="articles")
+@domain.aggregate
 class Article:
     title: String()
     body: String()
     category: String()
 
 
-@domain.database_model(part_of=Article)
+@domain.database_model(part_of=Article, schema_name="articles")
 class ArticleModel:
     # Full-text search with .keyword subfield for exact match
     title = dsl.Text(analyzer="standard", fields={"keyword": dsl.Keyword()})

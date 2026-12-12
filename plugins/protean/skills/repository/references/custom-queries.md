@@ -127,7 +127,7 @@ with domain.domain_context():
 
 ## Raw Queries
 
-For a database-specific filter that still returns whole aggregates, use `self.query.raw()`. It hydrates every row it gets back into a full aggregate, so the query has to select whole rows. The table you name is the aggregate's `schema_name`, which defaults to the underscored class name (`report` for `Report`):
+For a database-specific filter that still returns whole aggregates, use `self.query.raw()`. It hydrates every row it gets back into a full aggregate, so the query has to select whole rows. Name the table that the aggregate's database model sets with `schema_name`. With no model, the table is the underscored class name (`report` for `Report`):
 
 ```python
 @domain.repository(part_of=Report)

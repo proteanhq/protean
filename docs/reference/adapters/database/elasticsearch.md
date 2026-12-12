@@ -157,7 +157,7 @@ This example needs a running Elasticsearch server:
 --8<-- "adapters/database/elasticsearch/001.py:full"
 ```
 
-The index is named `articles`, from the aggregate's `schema_name` option.
+The index is named `articles`, from the database model's `schema_name` option.
 `title` and `body` are mapped as `text`, and `category` as `keyword`.
 
 !!! note

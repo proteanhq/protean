@@ -132,7 +132,7 @@ during `protean db setup`:
 - Partial indexes (`where=Q(...)`) via `CREATE INDEX … WHERE …`.
 - Covering columns (`include=`) via `INCLUDE (...)`.
 - Storage-specific indexes (GIN, GiST, BRIN, expression) via
-  `Index.from_sql("postgresql", ddl)`.
+  `Index.from_sql("postgresql", ddl)` in the `indexes` of a database model.
 
 ## SQLAlchemy Model
 
@@ -158,8 +158,8 @@ Use the `raw()` method to execute SQL directly:
 --8<-- "adapters/database/postgresql/002.py:raw"
 ```
 
-`users_older_than(21)` returns the matching rows. The aggregate sets
-`schema_name="users"`, so its table is `users`.
+`users_older_than(21)` returns the matching rows. The database model sets
+`schema_name="users"`, so the aggregate's table is `users`.
 
 Raw queries execute immediately in their own transaction context. Results are
 returned as-is from the database without entity conversion.

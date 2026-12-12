@@ -137,7 +137,14 @@ def public_options(cls: "type[OptionsMixin]") -> list[str]:
 
 
 def _check_class_keywords(cls: "type[OptionsMixin]", keywords: dict[str, Any]) -> None:
-    """Raise ``ConfigurationError`` for a renamed, framework-set or unknown keyword."""
+    """Raise ``ConfigurationError`` for a moved, renamed, framework-set or unknown keyword."""
+    moved = sorted(set(keywords) & cls._moved_options.keys())
+    if moved:
+        moves = ", ".join(
+            f"`{name}` is now set on {cls._moved_options[name]}" for name in moved
+        )
+        raise ConfigurationError(f"Moved option(s) on `{cls.__name__}`: {moves}")
+
     renamed = sorted(set(keywords) & cls._renamed_options.keys())
     if renamed:
         renames = ", ".join(

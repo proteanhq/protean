@@ -13,10 +13,15 @@ domain.config["databases"]["default"] = {
 }
 
 
-@domain.aggregate(schema_name="users")
+@domain.aggregate
 class User:
     name: String(max_length=50)
     age: Integer()
+
+
+@domain.database_model(part_of=User, schema_name="users")
+class UserModel:
+    pass
 
 
 domain.init(traverse=False)

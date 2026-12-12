@@ -65,8 +65,9 @@ SQL adapter. When a dialect cannot support an opt-in feature, such as a partial
 `where=` or a covering `include=`, Protean falls back to a full index and logs
 a warning. The same declaration is therefore correct on PostgreSQL, SQLite, and
 SQL Server. For storage-specific indexes (GIN, BRIN, expression indexes), use
-`Index.from_sql(dialect, ddl)`. It expresses the tuning without adding
-dialect-only options to the aggregate's portable declarations.
+`Index.from_sql(dialect, ddl)` in the `indexes` of the aggregate's database
+model. It expresses the tuning without adding dialect-only options to the
+aggregate's portable declarations.
 
 Protean's own `Outbox` is indexed almost the same way, with three differences.
 Its partial polling index is named `ix_outbox_active` and covers `status`,
@@ -133,9 +134,9 @@ the wrong order is an index the query cannot use.
 
 A GIN index on a JSON blob is storage-specific and only meaningful on
 PostgreSQL. Inline dialect-only DDL adds options that only one database
-understands to the portable declaration. Use `Index.from_sql` (and prefer the
-model decorator) for tuning that only one
-backend understands.
+understands to the portable declaration. Declare tuning that only one backend
+understands with `Index.from_sql` on the database model. The aggregate refuses
+an `Index.from_sql` entry with `IncorrectUsageError`.
 
 ## When Not to Use / Trade-offs
 
@@ -160,7 +161,7 @@ backend understands.
 | Where do I declare it? | On the aggregate, via `@domain.aggregate(indexes=[...])`. |
 | How do I back a filter + sort? | A composite `Index` with `desc=` matching the sort. |
 | How do I keep a hot-set index small? | A partial index with `where=Q(...)`. |
-| What about GIN/BRIN/expression indexes? | `Index.from_sql(dialect, ddl)`. |
+| What about GIN/BRIN/expression indexes? | `Index.from_sql(dialect, ddl)` on the database model, via `@domain.database_model(indexes=[...])`. |
 | How do I apply them? | `protean db setup` for new tables, a [schema migration](../guides/compose-a-domain/schema-migrations.md) for existing ones, or render with `protean schema render --indexes`. |
 
 ---

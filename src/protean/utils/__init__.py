@@ -712,7 +712,15 @@ def _normalize_deprecated(value: str | dict[str, Any] | None) -> dict[str, str] 
 
 
 def _check_element_options(base_cls: type[OptionsMixin], opts: dict[str, Any]) -> None:
-    """Raise ``ConfigurationError`` for a renamed, unknown or framework-set option."""
+    """Raise ``ConfigurationError`` for a moved, renamed, unknown or framework-set option."""
+    moved_supplied = sorted(set(opts) & base_cls._moved_options.keys())
+    if moved_supplied:
+        moves = ", ".join(
+            f"`{name}` is now set on {base_cls._moved_options[name]}"
+            for name in moved_supplied
+        )
+        raise ConfigurationError(f"Moved option(s): {moves}")
+
     renamed_supplied = sorted(set(opts) & base_cls._renamed_options.keys())
     if renamed_supplied:
         renames = ", ".join(

@@ -3,6 +3,7 @@ from elasticsearch.dsl import Keyword, Text
 
 from protean.adapters.database.elasticsearch import ElasticsearchModel
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.fields import String
 from protean.fields import Text as ProteanText
 
@@ -131,7 +132,13 @@ class TestModelOptions:
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
-            test_domain.register(Person, schema_name="people")
+            class PersonModel(BaseDatabaseModel):
+                pass
+
+            test_domain.register(Person)
+            test_domain.register_database_model(
+                PersonModel, part_of=Person, schema_name="people"
+            )
             database_model_cls = test_domain.repository_for(Person)._database_model
 
             assert database_model_cls._index._name == "people"
@@ -210,7 +217,13 @@ class TestModelOptions:
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
-            test_domain.register(Person, schema_name="people")
+            class PersonModel(BaseDatabaseModel):
+                pass
+
+            test_domain.register(Person)
+            test_domain.register_database_model(
+                PersonModel, part_of=Person, schema_name="people"
+            )
             database_model_cls = test_domain.repository_for(Person)._database_model
 
             assert database_model_cls._index._name == "foo_people"

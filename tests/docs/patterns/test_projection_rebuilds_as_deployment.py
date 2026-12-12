@@ -126,8 +126,10 @@ def test_v2_is_built_beside_the_live_projection(blue_green):
         ("Grace", "placed", 43.2),
     ]
     assert v2[0]["tax"] == 8.0
-    assert blue_green.OrderSummaryV2.meta_.schema_name == "order_summary_v2"
-    assert blue_green.OrderSummary.meta_.schema_name == "order_summary"
+    v2_dao = blue_green.domain.repository_for(blue_green.OrderSummaryV2)._dao
+    live_dao = blue_green.domain.repository_for(blue_green.OrderSummary)._dao
+    assert v2_dao.schema_name == "order_summary_v2"
+    assert live_dao.schema_name == "order_summary"
 
 
 def test_engine_after_a_rebuild_replays_into_v2_without_failing(blue_green):

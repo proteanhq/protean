@@ -9,6 +9,7 @@ import threading
 import pytest
 
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.fields import DateTime, Integer, String
 from protean.integrations.pytest import assert_query_count
 from protean.port.dao import HoldBack
@@ -23,12 +24,17 @@ class ClaimJob(BaseAggregate):
     locked_until = DateTime()
 
 
+class ClaimJobModel(BaseDatabaseModel):
+    pass
+
+
 @pytest.fixture
 def claim_domain(test_domain):
     # This module leaves its table in place. Under the default name, the generic
     # claim tests would reuse the table and its uuid identity for their string
     # identity.
-    test_domain.register(ClaimJob, schema_name="pg_claim_job")
+    test_domain.register(ClaimJob)
+    test_domain.register(ClaimJobModel, part_of=ClaimJob, schema_name="pg_claim_job")
     test_domain.init(traverse=False)
     # Reading the DAO registers ClaimJob's table in the provider metadata, which
     # has to happen before create_all(). create_all() is idempotent. The autouse
@@ -49,9 +55,16 @@ class KeyedClaimJob(BaseAggregate):
     seq = Integer(required=True)
 
 
+class KeyedClaimJobModel(BaseDatabaseModel):
+    pass
+
+
 @pytest.fixture
 def keyed_claim_domain(test_domain):
-    test_domain.register(KeyedClaimJob, schema_name="pg_keyed_claim_job")
+    test_domain.register(KeyedClaimJob)
+    test_domain.register(
+        KeyedClaimJobModel, part_of=KeyedClaimJob, schema_name="pg_keyed_claim_job"
+    )
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(KeyedClaimJob)._dao
     provider = provider_adapter(test_domain, "default")

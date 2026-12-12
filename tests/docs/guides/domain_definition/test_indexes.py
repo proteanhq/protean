@@ -101,7 +101,7 @@ def test_document_declares_a_postgresql_only_raw_index():
     example = load_example("guides/domain-definition/indexes/008.py")
     example.domain.init(traverse=False)
 
-    (index,) = example.Document.meta_.indexes
+    (index,) = example.DocumentModel.meta_.indexes
     assert isinstance(index, RawIndex)
     assert index.dialect == "postgresql"
     assert "USING gin (data jsonb_path_ops)" in index.ddl

@@ -2,6 +2,7 @@ import pytest
 
 from protean import Index, Q
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.core.entity import BaseEntity
 from protean.domain import Domain
 from protean.fields import Integer, String
@@ -22,13 +23,21 @@ def _indexed_domain():
                 name="ix_active",
             ),
             Index("sku", unique=True),
-            Index.from_sql("postgresql", "CREATE INDEX gx ON product (status)"),
         ]
     )
     class Product(BaseAggregate):
         status = String(max_length=32)
         priority = Integer()
         sku = String(max_length=64)
+
+    @domain.database_model(
+        part_of=Product,
+        indexes=[
+            Index.from_sql("postgresql", "CREATE INDEX gx ON product (status)"),
+        ],
+    )
+    class ProductModel(BaseDatabaseModel):
+        pass
 
     domain.init(traverse=False)
     return domain, Product
@@ -41,7 +50,7 @@ class TestIndexExtraction:
         builder = IRBuilder(domain)
         indexes = builder._extract_indexes(product_cls)
 
-        assert len(indexes) == 3
+        assert len(indexes) == 2
         partial = next(i for i in indexes if i.get("name") == "ix_active")
         assert partial["fields"] == ["status", "priority"]
         assert partial["desc"] == ["priority"]
@@ -49,10 +58,7 @@ class TestIndexExtraction:
 
         unique = next(i for i in indexes if i.get("unique"))
         assert unique["fields"] == ["sku"]
-
-        raw = next(i for i in indexes if i.get("raw"))
-        assert raw["dialect"] == "postgresql"
-        assert "gx" in raw["ddl"]
+        assert all("raw" not in i for i in indexes)
 
     def test_no_indexes_returns_empty(self):
         domain = Domain(name="NoIdx")
@@ -78,7 +84,7 @@ class TestIndexExtraction:
 
         schema = generate_element_schema(agg_ir)
         assert "x-protean-indexes" in schema
-        assert len(schema["x-protean-indexes"]) == 3
+        assert len(schema["x-protean-indexes"]) == 2
 
     def test_an_entity_carries_its_indexes_in_its_cluster_entry(self):
         domain = Domain(name="IREntityIndexes")
@@ -100,3 +106,42 @@ class TestIndexExtraction:
         assert line_item["indexes"] == [
             {"fields": ["sku"], "unique": False, "name": "ix_line_sku"}
         ]
+
+
+def _database_model_entries(ir):
+    (cluster,) = ir["clusters"].values()
+    return list(cluster["database_models"].values())
+
+
+@pytest.mark.no_test_domain
+class TestRawIndexesOnTheDatabaseModelEntry:
+    def test_raw_index_appears_on_the_database_model_entry(self):
+        domain, _product_cls = _indexed_domain()
+
+        (model_entry,) = _database_model_entries(domain.to_ir())
+
+        assert model_entry["indexes"] == [
+            {
+                "ddl": "CREATE INDEX gx ON product (status)",
+                "dialect": "postgresql",
+                "raw": True,
+            }
+        ]
+
+    def test_model_without_raw_indexes_has_no_indexes_key(self):
+        domain = Domain(name="IRModelNoIdx")
+
+        @domain.aggregate
+        class Plain(BaseAggregate):
+            name = String(max_length=32)
+
+        @domain.database_model(part_of=Plain)
+        class PlainModel(BaseDatabaseModel):
+            pass
+
+        domain.init(traverse=False)
+
+        (model_entry,) = _database_model_entries(domain.to_ir())
+
+        assert model_entry["name"] == "PlainModel"
+        assert "indexes" not in model_entry

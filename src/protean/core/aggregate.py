@@ -25,6 +25,7 @@ from protean.core.entity import (
     _snapshot_entity_trees,
 )
 from protean.core.event import BaseEvent
+from protean.core.index import reject_raw_indexes
 from protean.core.value_object import _project_resolved_field, value_object_from_entity
 from protean.exceptions import (
     ConfigurationError,
@@ -48,7 +49,7 @@ from protean.utils import (
     inflection,
 )
 from protean.utils.class_form import FRAMEWORK_BUILT, check_held
-from protean.utils.container import DerivedDefault
+from protean.utils.container import SCHEMA_NAME_MOVED, DerivedDefault
 from protean.utils.eventing import DomainMeta, MessageEnvelope, MessageHeaders, Metadata
 from protean.utils.globals import current_domain
 from protean.utils.reflection import (
@@ -169,10 +170,10 @@ class BaseAggregate(BaseEntity):
     | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other aggregates, and creating an instance raises ``NotSupportedError``. |
     | ``auto_add_id_field`` | ``bool`` | ``True`` | Whether Protean adds an ``id`` identity field when no field sets ``identifier=True``. |
     | ``fact_events`` | ``bool`` | ``False`` | When ``True``, saving a new aggregate, or one whose fields or child entities changed, raises a fact event that carries its full state. A save with only pending events raises none. |
-    | ``indexes`` | ``tuple`` of ``Index`` | ``()`` | Indexes the persistence layer creates for the aggregate's table. |
+    | ``indexes`` | ``tuple`` of ``Index`` | ``()`` | Indexes the persistence layer creates for the aggregate's table. A raw SQL index from ``Index.from_sql`` raises ``IncorrectUsageError``, because it belongs in a database model's ``indexes``. |
     | ``event_sourced`` | ``bool`` | ``False`` | When ``True``, Protean stores the aggregate as its events and rebuilds its state by replaying them. |
     | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that persists the aggregate. |
-    | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name in the database. |
+    | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name Protean derives. Only the read-only ``meta_`` holds it. A database model's ``schema_name`` sets the table name, and passing ``schema_name`` here raises ``ConfigurationError``. |
     | ``stream_category`` | ``str`` | Class name in snake case | The stream category of the aggregate's events and commands. Registration adds the ``<domain name>::`` prefix. |
     | ``limit`` | ``int`` | ``100`` | The number of records a query returns when it sets no limit. ``None`` or a negative value removes the limit. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this aggregate. |
@@ -200,7 +201,6 @@ class BaseAggregate(BaseEntity):
             fact_events: bool = False,
             indexes: "tuple[Index, ...]" = (),
             database: str = "default",
-            schema_name: str | None = None,
             stream_category: str | None = None,
             limit: int | None = 100,
             suppress_checks: tuple[str, ...] = (),
@@ -268,6 +268,7 @@ class BaseAggregate(BaseEntity):
     ]
 
     _renamed_options: ClassVar[Mapping[str, str]] = {"provider": "database"}
+    _moved_options: ClassVar[Mapping[str, str]] = SCHEMA_NAME_MOVED
 
     @classmethod
     @override
@@ -809,6 +810,7 @@ def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type
     base_cls = BaseAggregate
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
+    reject_raw_indexes(element_cls)
 
     # The derived class is always a ``BaseAggregate`` subclass at run time.
     # The cast makes the injected class attributes (``_invariants``,

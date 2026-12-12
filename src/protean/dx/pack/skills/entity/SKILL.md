@@ -164,17 +164,6 @@ class LineItem:
     product_id: Identifier(required=True)
 ```
 
-### `schema_name`
-
-Customize the persistence name:
-
-```python
-@domain.entity(part_of="Order", schema_name="order_items")
-class LineItem:
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-```
-
 ## Working with entities
 
 Creating instances needs an initialized domain and an active domain context, so the examples call `domain.init(traverse=False)` once and wrap their code in `with domain.domain_context():`. They use the auto-generated `add_line_items()` and `remove_line_items()` helpers, on this model:

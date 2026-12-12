@@ -69,6 +69,13 @@ schema generator and the SQLAlchemy adapter emit the verbatim `ddl` **only**
 when the configured dialect matches `dialect`. For a table in another schema,
 the `ddl` names that schema.
 
+A raw index belongs to the storage, so you declare it in the `indexes=` option
+of a [database model](../../guides/change-state/database-models.md). An
+aggregate, entity or projection takes only portable `Index` entries. An
+`Index.from_sql` entry there raises `IncorrectUsageError` when you register the
+element. A database model takes only `Index.from_sql` entries, and a portable
+`Index` there raises `IncorrectUsageError`.
+
 ```python
 --8<-- "reference/domain-elements/indexes/002.py:from_sql"
 ```
@@ -82,8 +89,8 @@ the `ddl` names that schema.
 `dialect` must be one the framework renders index DDL for: `"postgresql"`,
 `"sqlite"`, `"mssql"`, `"mysql"`, or `"mariadb"`. The name is matched by exact
 string, so a typo (`"postgres"`) or an unsupported dialect (`"oracle"`) raises
-`IncorrectUsageError` at `Domain.init()`. Such a declaration would otherwise
-render no index on any dialect, so the error names it at the point you declare
+`IncorrectUsageError` when you register the database model. Such a declaration
+would otherwise render no index on any dialect, so the error names it at the point you declare
 it rather than dropping it silently.
 
 `RawIndex` is the return type of `from_sql`. You never construct it directly, always go
@@ -146,13 +153,19 @@ See the per-adapter pages under
 
 ## Validation
 
-Index declarations are validated during `Domain.init()` (after reference
-resolution), raising `IncorrectUsageError` on:
+Registering an aggregate, entity or projection raises `IncorrectUsageError`
+on a `RawIndex` in its `indexes`. `Domain.init()` checks the portable
+declarations after reference resolution, and raises `IncorrectUsageError` on:
 
 - a field that is not declared on the element (in `fields`, `desc`, or
   `include`);
 - a `desc` entry not present in `fields`;
-- a list entry that is neither an `Index` nor a `RawIndex`;
+- a list entry that is not an `Index`.
+
+Registering a database model raises `IncorrectUsageError` on:
+
+- an `indexes` value that is not a list or tuple;
+- an entry that is not a `RawIndex`;
 - a `RawIndex` whose `dialect` is not one the framework renders DDL for
   (`mariadb`, `mssql`, `mysql`, `postgresql`, `sqlite`);
 - an `Index` with `unique=True` on an event-sourced aggregate or on an entity
@@ -160,8 +173,8 @@ resolution), raising `IncorrectUsageError` on:
 
 A `RawIndex`'s DDL string stays opaque: only its `dialect` is checked.
 Validation rejects a name outside the rendered set (a typo like `postgres`, or
-a dialect with no renderer) here, because every call site would otherwise drop
-it silently.
+a dialect with no renderer) at registration, because every call site would
+otherwise drop it silently.
 
 ---
 

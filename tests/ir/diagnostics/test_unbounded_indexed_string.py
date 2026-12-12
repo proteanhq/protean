@@ -1,6 +1,7 @@
 import pytest
 
 from protean import Domain
+from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import Index
 from protean.core.value_object import BaseValueObject
 from protean.fields import ValueObject
@@ -182,15 +183,20 @@ class TestUnboundedIndexedString:
 
         assert _unbounded_findings(ir) == []
 
-    def test_raw_index_skipped(self):
-        """A ``RawIndex`` carries no ``fields`` key."""
+    def test_raw_index_on_a_database_model_skipped(self):
+        """The rule reads an aggregate's own indexes, never a database model's raw indexes."""
         domain = Domain(name="RawIndex", root_path=".")
 
-        @domain.aggregate(
-            indexes=[Index.from_sql("postgresql", "CREATE INDEX gx ON note (body)")]
-        )
+        @domain.aggregate
         class Note:
             body = Text()
+
+        @domain.database_model(
+            part_of=Note,
+            indexes=[Index.from_sql("postgresql", "CREATE INDEX gx ON note (body)")],
+        )
+        class NoteModel(BaseDatabaseModel):
+            pass
 
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()

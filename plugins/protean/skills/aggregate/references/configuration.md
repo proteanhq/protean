@@ -6,8 +6,7 @@ Pass every option as a keyword argument to the decorator:
 
 ```python
 @domain.aggregate(
-    database="default",
-    schema_name="order_records"
+    database="default"
 )
 class Order:
     ...
@@ -124,42 +123,16 @@ At least one provider named `"default"` must be configured.
 
 ---
 
-### `schema_name`
-
-**Type:** `str`
-**Default:** Snake-case version of class name
-
-Customizes the table/collection name in the database.
-
-```python
-# Default: uses "user_account" as table name
-@domain.aggregate
-class UserAccount:
-    ...
-
-# Custom: uses "users" as table name
-@domain.aggregate(schema_name="users")
-class UserAccount:
-    ...
-
-# Custom: uses "active_orders" as table name
-@domain.aggregate(schema_name="active_orders")
-class Order:
-    ...
-```
-
----
-
 ### Custom database models
 
 **Default:** Auto-generated
 
-Protean builds a database model for every aggregate. To control the mapping
-yourself, register your own model against the aggregate with
-`@domain.database_model`.
+`Order.meta_.schema_name` is read-only and holds the snake-case version of
+the class name (`order`). To set the table or collection name yourself,
+register a database model against the aggregate with `@domain.database_model`.
 
 Declare only the columns you want to control. Protean fills in the rest of the
-aggregate's fields, and `schema_name` sets the table name.
+aggregate's fields, and `schema_name` on the database model sets the table name.
 
 ```python
 from sqlalchemy import Column, Text

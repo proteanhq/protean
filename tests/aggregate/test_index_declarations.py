@@ -7,6 +7,7 @@ import pytest
 
 from protean import Index, Q
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.core.entity import BaseEntity
 from protean.core.index import RENDERED_INDEX_DIALECTS, RawIndex
 from protean.core.projection import BaseProjection
@@ -158,42 +159,170 @@ class TestIndexValidation:
         with pytest.raises(IncorrectUsageError, match="must be a list"):
             test_domain.init(traverse=False)
 
-    def test_raw_index_is_accepted_without_field_validation(self, test_domain):
-        @test_domain.aggregate(
-            indexes=[Index.from_sql("postgresql", "CREATE INDEX x ON job (status)")]
+
+class TestRawIndexOnDomainElementRefused:
+    """A raw SQL index on an aggregate, entity or projection raises at registration."""
+
+    RAW = Index.from_sql("postgresql", "CREATE INDEX ix ON order (name)")
+
+    def _assert_names_the_database_model(self, exc, element_name):
+        message = str(exc.value)
+        assert f"`indexes` on '{element_name}'" in message
+        assert f"`indexes` on `@domain.database_model(part_of={element_name})`" in (
+            message
         )
-        class Job(BaseAggregate):
+
+    def test_aggregate(self, test_domain):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @test_domain.aggregate(indexes=[self.RAW])
+            class Order(BaseAggregate):
+                name = String(max_length=32)
+
+        self._assert_names_the_database_model(exc, "Order")
+
+    def test_entity(self, test_domain):
+        @test_domain.aggregate
+        class Order(BaseAggregate):
+            name = String(max_length=32)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @test_domain.entity(part_of=Order, indexes=[Index("sku"), self.RAW])
+            class Item(BaseEntity):
+                sku = String(max_length=64)
+
+        self._assert_names_the_database_model(exc, "Item")
+
+    def test_projection(self, test_domain):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @test_domain.projection(indexes=[self.RAW])
+            class OrderView(BaseProjection):
+                id = Identifier(identifier=True)
+                name = String(max_length=32)
+
+        self._assert_names_the_database_model(exc, "OrderView")
+
+    def test_register(self, test_domain):
+        class Order(BaseAggregate):
+            name = String(max_length=32)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(Order, indexes=[self.RAW])
+
+        self._assert_names_the_database_model(exc, "Order")
+
+    def test_portable_indexes_pass_init_on_every_element(self, test_domain):
+        @test_domain.aggregate(indexes=[Index("status")])
+        class Order(BaseAggregate):
+            status = String(max_length=32)
+
+        @test_domain.entity(part_of=Order, indexes=[Index("sku")])
+        class Item(BaseEntity):
+            sku = String(max_length=64)
+
+        @test_domain.projection(indexes=[Index("status")])
+        class OrderView(BaseProjection):
+            id = Identifier(identifier=True)
             status = String(max_length=32)
 
         test_domain.init(traverse=False)
-        assert isinstance(Job.meta_.indexes[0], RawIndex)
+
+        assert [index.fields for index in Order.meta_.indexes] == [("status",)]
+        assert [index.fields for index in Item.meta_.indexes] == [("sku",)]
+        assert [index.fields for index in OrderView.meta_.indexes] == [("status",)]
+
+
+class TestDatabaseModelIndexes:
+    """A database model's ``indexes`` holds only raw SQL indexes."""
+
+    def test_raw_index_stored_on_model_meta(self, test_domain):
+        @test_domain.aggregate
+        class Order(BaseAggregate):
+            tags = String(max_length=32)
+
+        raw = Index.from_sql(
+            "postgresql", "CREATE INDEX ix_tags ON orders USING gin (tags)"
+        )
+
+        @test_domain.database_model(part_of=Order, indexes=[raw])
+        class OrderModel(BaseDatabaseModel):
+            pass
+
+        assert list(OrderModel.meta_.indexes) == [raw]
+
+    def test_default_is_empty(self, test_domain):
+        @test_domain.aggregate
+        class Order(BaseAggregate):
+            status = String(max_length=32)
+
+        @test_domain.database_model(part_of=Order)
+        class OrderModel(BaseDatabaseModel):
+            pass
+
+        assert OrderModel.meta_.indexes == ()
+
+    def test_portable_index_refused(self, test_domain):
+        @test_domain.aggregate
+        class Order(BaseAggregate):
+            status = String(max_length=32)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @test_domain.database_model(part_of=Order, indexes=[Index("status")])
+            class OrderModel(BaseDatabaseModel):
+                pass
+
+        message = str(exc.value)
+        assert "OrderModel" in message
+        assert "Declare a portable `Index` in `indexes` on 'Order'." in message
+
+    def test_indexes_must_be_a_list(self, test_domain):
+        @test_domain.aggregate
+        class Order(BaseAggregate):
+            status = String(max_length=32)
+
+        with pytest.raises(IncorrectUsageError, match="must be a list"):
+
+            @test_domain.database_model(
+                part_of=Order,
+                indexes=Index.from_sql("sqlite", "CREATE INDEX x ON order (status)"),
+            )
+            class OrderModel(BaseDatabaseModel):
+                pass
 
 
 class TestRawIndexDialectValidation:
-    """``Domain.init()`` rejects a ``RawIndex`` dialect the framework cannot render.
+    """Registering a database model rejects a ``RawIndex`` dialect the framework cannot render.
 
     Such a name (a typo, or a dialect with no provider) would be dropped silently
     at every call site.
     """
 
-    def test_misspelt_dialect_rejected(self, test_domain):
-        @test_domain.aggregate(
-            indexes=[
-                Index.from_sql(
-                    "postgres",  # typo for "postgresql"
-                    "CREATE INDEX ix_job_gin ON job USING gin (data)",
-                    name="ix_job_gin",
-                )
-            ]
-        )
+    def _register(self, test_domain, raw):
+        @test_domain.aggregate
         class Job(BaseAggregate):
             status = String(max_length=32)
 
+        @test_domain.database_model(part_of=Job, indexes=[raw])
+        class JobModel(BaseDatabaseModel):
+            pass
+
+        return JobModel
+
+    def test_misspelt_dialect_rejected(self, test_domain):
+        raw = Index.from_sql(
+            "postgres",  # typo for "postgresql"
+            "CREATE INDEX ix_job_gin ON job USING gin (data)",
+            name="ix_job_gin",
+        )
+
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
+            self._register(test_domain, raw)
 
         message = str(exc.value)
-        assert "Job" in message
+        assert "JobModel" in message
         assert "ix_job_gin" in message
         # The whole clause, not a bare "postgres": that substring is already in
         # the allowed "postgresql" the message lists, so a looser assertion
@@ -201,19 +330,13 @@ class TestRawIndexDialectValidation:
         assert "targets unknown dialect 'postgres'." in message
 
     def test_unknown_dialect_without_a_provider_rejected(self, test_domain):
-        @test_domain.aggregate(
-            indexes=[
-                Index.from_sql("oracle", "CREATE INDEX ix_job_status ON job (status)")
-            ]
-        )
-        class Job(BaseAggregate):
-            status = String(max_length=32)
+        raw = Index.from_sql("oracle", "CREATE INDEX ix_job_status ON job (status)")
 
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
+            self._register(test_domain, raw)
 
         message = str(exc.value)
-        assert "Job" in message
+        assert "JobModel" in message
         assert "targets unknown dialect 'oracle'." in message
         # With no explicit name, the DDL identifies the index.
         assert "CREATE INDEX ix_job_status ON job (status)" in message
@@ -227,15 +350,12 @@ class TestRawIndexDialectValidation:
         ids=[f"known_{d}" for d in sorted(RENDERED_INDEX_DIALECTS)],
     )
     def test_known_dialect_survives_on_meta(self, test_domain, dialect):
-        @test_domain.aggregate(
-            indexes=[Index.from_sql(dialect, "CREATE INDEX x ON job (status)")]
+        model_cls = self._register(
+            test_domain, Index.from_sql(dialect, "CREATE INDEX x ON job (status)")
         )
-        class Job(BaseAggregate):
-            status = String(max_length=32)
-
         test_domain.init(traverse=False)
 
-        raw = Job.meta_.indexes[0]
+        raw = model_cls.meta_.indexes[0]
         assert isinstance(raw, RawIndex)
         assert raw.dialect == dialect
 
@@ -244,13 +364,9 @@ class TestRawIndexDialectValidation:
         # Every consumer matches the dialect by exact string, so a name that
         # differs only in case or whitespace renders nothing. Validation rejects
         # it for the same reason it rejects a typo.
-        @test_domain.aggregate(
-            indexes=[Index.from_sql(dialect, "CREATE INDEX x ON job (status)")]
-        )
-        class Job(BaseAggregate):
-            status = String(max_length=32)
-
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
+            self._register(
+                test_domain, Index.from_sql(dialect, "CREATE INDEX x ON job (status)")
+            )
 
         assert f"targets unknown dialect '{dialect}'." in str(exc.value)

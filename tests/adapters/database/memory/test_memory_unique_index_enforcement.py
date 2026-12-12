@@ -8,6 +8,7 @@ import pytest
 
 from protean import Index
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import ValidationError
 from protean.fields import Integer, String, ValueObject
@@ -212,14 +213,16 @@ def test_composite_unique_index_over_value_object_attributes(test_domain):
 
 
 def test_raw_index_is_skipped(test_domain):
-    @test_domain.aggregate(
-        indexes=[
-            Index("email", unique=True),
-            Index.from_sql("postgresql", "CREATE INDEX ix_x ON account (email)"),
-        ]
-    )
+    @test_domain.aggregate(indexes=[Index("email", unique=True)])
     class Account(BaseAggregate):
         email = String(max_length=100)
+
+    @test_domain.database_model(
+        part_of=Account,
+        indexes=[Index.from_sql("postgresql", "CREATE INDEX ix_x ON account (email)")],
+    )
+    class AccountModel(BaseDatabaseModel):
+        pass
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Account)._dao

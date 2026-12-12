@@ -88,13 +88,13 @@ def test_register_with_options_keeps_the_class_keywords():
     class Order(Aggregate, stream_category="orders"):
         name = String()
 
-    shop.register(Order, schema_name="ord")
+    shop.register(Order, limit=10)
     shop.init(traverse=False)
 
     records = list(shop.registry.aggregates.values())
     assert len(records) == 1
     assert records[0].cls.meta_.stream_category == "shop::orders"
-    assert records[0].cls.meta_.schema_name == "ord"
+    assert records[0].cls.meta_.limit == 10
 
 
 def test_a_decorator_keeps_the_class_keywords():
@@ -141,7 +141,7 @@ def test_another_domain_cannot_register_a_class_with_a_domain():
         name = String()
 
     with pytest.raises(IncorrectUsageError, match="cannot register it"):
-        billing.register(Order, schema_name="ord")
+        billing.register(Order, limit=10)
     with pytest.raises(IncorrectUsageError, match="cannot register it"):
         billing.aggregate(Order)
 

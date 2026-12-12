@@ -205,11 +205,18 @@ INDEXED_JOB_INDEXES = [
     ),
     Index("message_id", unique=True),
     Index("correlation_id", include=("note",)),
+]
+
+INDEXED_JOB_RAW_INDEXES = [
     Index.from_sql("postgresql", "CREATE INDEX ix_job_pg ON indexed_job (note)"),
     Index.from_sql("sqlite", "CREATE INDEX ix_job_lite ON indexed_job (note)"),
     Index.from_sql("mssql", "CREATE INDEX ix_job_ms ON indexed_job (note)"),
     Index.from_sql("mysql", "CREATE INDEX ix_job_my ON indexed_job (note)"),
 ]
+
+
+class IndexedJobModel(BaseDatabaseModel):
+    pass
 
 
 class SizedKeys(BaseAggregate):
@@ -353,7 +360,12 @@ CASES = [
         ],
         {},
     ),
-    ("indexes", UUID_DOMAIN, [(IndexedJob, {"indexes": INDEXED_JOB_INDEXES})], {}),
+    (
+        "indexes",
+        UUID_DOMAIN,
+        [(IndexedJob, {"indexes": INDEXED_JOB_INDEXES})],
+        {IndexedJob: (IndexedJobModel, {"indexes": INDEXED_JOB_RAW_INDEXES})},
+    ),
     (
         "index_widths",
         UUID_DOMAIN,
@@ -476,6 +488,11 @@ CASES = [
 ]
 
 
+def _model_cls(model):
+    """Return the model class of a ``models`` entry, which may pair it with register kwargs."""
+    return model[0] if isinstance(model, tuple) else model
+
+
 def build_domain(name, config, registrations, models):
     identity_function = (
         next_int if config.get("identity_strategy") == "function" else None
@@ -488,7 +505,8 @@ def build_domain(name, config, registrations, models):
     for element, kwargs in registrations:
         domain.register(element, **kwargs)
     for element, model in models.items():
-        domain.register(model, part_of=element)
+        model_cls, model_kwargs = model if isinstance(model, tuple) else (model, {})
+        domain.register(model_cls, part_of=element, **model_kwargs)
     domain.init(traverse=False)
     return domain
 
@@ -564,7 +582,9 @@ def generate_ddl(dialects):
                     )
                     for element, kwargs in registrations:
                         entry = {
-                            "model": model_entry(provider, element, models.get(element))
+                            "model": model_entry(
+                                provider, element, _model_cls(models.get(element))
+                            )
                         }
                         if kwargs.get("indexes"):
                             entry["rendered"] = rendered_entry(element, dialect_name)

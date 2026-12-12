@@ -19,15 +19,15 @@ def test_inner_meta_on_a_decorated_aggregate_raises(test_domain):
             name = String()
 
             class Meta:
-                schema_name = "custom_ledgers"
+                stream_category = "custom_ledgers"
 
 
 def test_decorator_options_configure_an_aggregate(test_domain):
-    @test_domain.aggregate(schema_name="custom_ledgers", database="secondary")
+    @test_domain.aggregate(stream_category="custom_ledgers", database="secondary")
     class Ledger:
         name = String()
 
-    assert Ledger.meta_.schema_name == "custom_ledgers"
+    assert Ledger.meta_.stream_category == "test::custom_ledgers"
     assert Ledger.meta_.database == "secondary"
 
 
@@ -43,7 +43,7 @@ def test_inner_meta_on_a_decorated_entity_raises(test_domain):
             memo = String()
 
             class Meta:
-                schema_name = "custom_entries"
+                limit = 50
 
 
 def test_decorator_options_configure_an_entity(test_domain):
@@ -51,10 +51,10 @@ def test_decorator_options_configure_an_entity(test_domain):
     class Ledger:
         entries = HasMany("Entry")
 
-    @test_domain.entity(part_of=Ledger, schema_name="custom_entries")
+    @test_domain.entity(part_of=Ledger, limit=10)
     class Entry:
         memo = String()
 
     test_domain.init(traverse=False)
 
-    assert Entry.meta_.schema_name == "custom_entries"
+    assert Entry.meta_.limit == 10

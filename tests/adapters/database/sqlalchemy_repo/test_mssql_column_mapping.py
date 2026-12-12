@@ -206,8 +206,9 @@ class TestDateTimeOnOtherDatabases:
 def index_domain(aggregate_cls, indexes, *, models=()):
     """Return a memory-backed domain that owns ``aggregate_cls`` with ``indexes``.
 
-    Each entry of ``models`` is a ``(model_cls, database_type)`` pair
-    registered as a custom database model of ``aggregate_cls``.
+    Each entry of ``models`` is a ``(model_cls, database_type)`` pair, or a
+    ``(model_cls, database_type, raw_indexes)`` triple, registered as a custom
+    database model of ``aggregate_cls``.
     """
     domain = Domain(
         name="MSSQL indexes",
@@ -217,8 +218,14 @@ def index_domain(aggregate_cls, indexes, *, models=()):
         },
     )
     domain.register(aggregate_cls, indexes=indexes)
-    for model_cls, database_type in models:
-        domain.register(model_cls, part_of=aggregate_cls, database_type=database_type)
+    for model in models:
+        model_cls, database_type, *raw_indexes = model
+        domain.register(
+            model_cls,
+            part_of=aggregate_cls,
+            database_type=database_type,
+            **({"indexes": raw_indexes[0]} if raw_indexes else {}),
+        )
     domain.init(traverse=False)
     return domain
 
@@ -341,9 +348,15 @@ class TestIndexKeyColumnsOnSqlServer:
         assert "INCLUDE (city, bio)" in statements[0]
 
     def test_a_raw_index_is_not_checked(self):
+        """A raw index lives on the database model, outside the key-column check."""
         raw = Index.from_sql("mssql", "CREATE INDEX ix_raw ON [user] (city)")
 
-        assert rendered(User, [raw]) == ["CREATE INDEX ix_raw ON [user] (city)"]
+        class UserModel(BaseDatabaseModel):
+            pass
+
+        assert rendered(User, [], models=[(UserModel, "mssql", [raw])]) == [
+            "CREATE INDEX ix_raw ON [user] (city)"
+        ]
 
     def test_other_dialects_render_the_same_index(self):
         assert rendered(User, [Index("city", name="ix_city")], "postgresql") == [

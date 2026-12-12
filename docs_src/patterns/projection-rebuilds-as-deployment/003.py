@@ -55,8 +55,8 @@ class OrderSummary:
     status: String(max_length=20)
 
 
-# The new projection -- different schema_name, same data
-@domain.projection(schema_name="order_summary_v2")
+# The new projection -- its database model names a new table, same data
+@domain.projection
 class OrderSummaryV2:
     order_id: Identifier(identifier=True)
     customer_name: String(max_length=100)
@@ -65,6 +65,11 @@ class OrderSummaryV2:
     shipping: Float()
     total: Float()
     status: String(max_length=20)
+
+
+@domain.database_model(part_of=OrderSummaryV2, schema_name="order_summary_v2")
+class OrderSummaryV2Model:
+    pass
 
 
 # --8<-- [end:blue_green]

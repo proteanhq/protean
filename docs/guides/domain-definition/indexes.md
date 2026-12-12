@@ -124,14 +124,17 @@ for a shared convention or to keep a long decorator readable:
 
 For an index the portable API cannot express (a GIN index on a JSON column, an
 expression index, a dialect-only option), drop down to raw DDL with
-`Index.from_sql`. It is emitted only when the configured dialect matches:
+`Index.from_sql`. A raw index belongs to the storage, so you declare it on the
+aggregate's [database model](../change-state/database-models.md). Protean emits
+it only when the configured dialect matches:
 
 ```python
 --8<-- "guides/domain-definition/indexes/008.py:aggregate"
 ```
 
 Keep portable indexes (uniqueness, composite ordering) as `Index(...)` on the
-aggregate; reach for `Index.from_sql` only for storage-specific tuning.
+aggregate. Use `Index.from_sql` on the database model only for storage-specific
+tuning. An `Index.from_sql` entry on the aggregate raises `IncorrectUsageError`.
 
 ---
 
@@ -155,7 +158,7 @@ render per-dialect `.sql` files instead of executing anything:
 protean schema render --indexes --domain=my_app.domain
 ```
 
-This writes `<schema_name>.indexes.<dialect>.sql` files under
+This writes `<table_name>.indexes.<dialect>.sql` files under
 `.protean/schemas/`. See
 [`protean schema render`](../../reference/cli/schema.md#protean-schema-render).
 

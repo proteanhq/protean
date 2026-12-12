@@ -10,6 +10,11 @@ gin_index = Index.from_sql(
 # --8<-- [end:from_sql]
 
 
-@domain.aggregate(indexes=[gin_index])
+@domain.aggregate
 class Outbox:
     data: Dict()
+
+
+@domain.database_model(part_of=Outbox, indexes=[gin_index])
+class OutboxModel:
+    pass
