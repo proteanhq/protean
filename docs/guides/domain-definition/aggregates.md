@@ -231,7 +231,8 @@ when the argument is `None`, and returns `cls(...)`:
 --8<-- "guides/domain-definition/aggregates/006.py:aggregate"
 ```
 
-`Invoice.issue(subtotal=100.0)` sets `total` to `110.0`.
+`Invoice.issue(subtotal=100.0)` rounds the computed total to two decimals
+and sets `total` to `110.0`.
 `Invoice.issue(subtotal=100.0, total=50.0)` keeps `50.0`. The `is None`
 check keeps a given `0.0` as well, where a truthiness check would replace
 it. The computed value reaches the constructor as an ordinary argument, so
