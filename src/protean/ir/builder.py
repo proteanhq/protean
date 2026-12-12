@@ -29,7 +29,7 @@ from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject
 from protean.fields.resolved import ResolvedField
-from protean.fields.spec import _UNSET
+from protean.fields.spec import _UNSET, _choice_values
 from protean.ir import SCHEMA_URL, SCHEMA_VERSION
 from protean.ir.analysis import (
     RAISE_METHOD,
@@ -899,7 +899,9 @@ class IRBuilder:
     ) -> None:
         """Add choices, transitions and deprecation markers."""
         if spec is not None and getattr(spec, "choices", None) is not None:
-            entry["choices"] = IRBuilder._choices_list(field, spec.choices)
+            entry["choices"] = IRBuilder._choices_list(
+                field, _choice_values(spec.choices, spec.python_type)
+            )
 
         if getattr(field, "transitions", None) is not None:
             entry["transitions"] = field.transitions
@@ -915,7 +917,7 @@ class IRBuilder:
             entry["deprecated_pickled"] = True
 
     @staticmethod
-    def _choices_list(field: Any, choices: Any) -> list[Any]:
+    def _choices_list(field: Any, choices: tuple[Any, ...]) -> list[Any]:
         """Return a field's choices as a list of JSON values sorted by value.
 
         Values that compare with each other sort by value, and equal values of
@@ -926,11 +928,7 @@ class IRBuilder:
         does: a ``decimal.Decimal`` becomes a decimal string and a date or
         datetime an ISO 8601 string.
         """
-        if isinstance(choices, type) and issubclass(choices, Enum):
-            values = [item.value for item in choices]
-        else:
-            values = list(choices)
-        values = [IRBuilder._orderable_choice(value) for value in values]
+        values = [IRBuilder._orderable_choice(value) for value in choices]
 
         def type_name(value: Any) -> str:
             return type(value).__name__

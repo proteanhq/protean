@@ -9,7 +9,7 @@ Usage:
     domain.repository_for(Order).add(order)
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal as D
 
 from protean import Domain, invariant
@@ -45,7 +45,7 @@ class Order:
         if not self.line_items:
             raise ValueError("Cannot place order without line items")
         self.status = "placed"
-        self.placed_at = datetime.now()
+        self.placed_at = datetime.now(UTC)
 
 
 @domain.entity(part_of="Order")

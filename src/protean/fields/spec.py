@@ -26,8 +26,9 @@ from typing import (
 )
 from uuid import uuid4
 
-from pydantic import AfterValidator, BeforeValidator
+from pydantic import AfterValidator, BeforeValidator, TypeAdapter
 from pydantic import Field as PydanticField
+from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticCustomError
 from typing_extensions import override
@@ -48,8 +49,8 @@ from protean.utils import (
     DomainObjects,
     _generate_identity,
     _normalize_deprecated,
-    _stdlib_timezone,
-    _stdlib_timezone_each,
+    _utc_datetime,
+    _utc_datetime_each,
 )
 from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.globals import current_domain
@@ -196,7 +197,7 @@ class FieldSpec:
         self.default_factory = default_factory
         self.identifier = identifier
         self.unique = unique
-        self.choices = choices
+        self.choices = _utc_datetime_choices(python_type, choices)
         self.description = description
         self.referenced_as = referenced_as
         self.max_length = max_length
@@ -281,7 +282,7 @@ class FieldSpec:
         resolved: Any = self.python_type
 
         if self.choices is not None:
-            resolved = Literal[_choice_values(self.choices)]
+            resolved = Literal[_choice_values(self.choices, self.python_type)]
 
         # Pydantic needs a custom type's validators and serializers to parse it.
         custom_metadata = getattr(self, "_custom_metadata", ())
@@ -404,7 +405,7 @@ def _check_bounds(spec: FieldSpec) -> None:
         return
     python_type: Any = spec.python_type
     if spec.choices is not None:
-        python_type = Literal[_choice_values(spec.choices)]
+        python_type = Literal[_choice_values(spec.choices, spec.python_type)]
     ir_type = ir_mapping.resolve_type_name(
         ir_mapping.unwrap_type(python_type), spec.field_kind
     )
@@ -416,10 +417,59 @@ def _check_bounds(spec: FieldSpec) -> None:
                 raise ProteanValidationError({name: [problem]})
 
 
-def _choice_values(choices: type[Enum] | Iterable[Any]) -> tuple[Any, ...]:
+def _choice_values(
+    choices: type[Enum] | Iterable[Any], python_type: Any
+) -> tuple[Any, ...]:
     if isinstance(choices, type) and issubclass(choices, Enum):
-        return tuple(item.value for item in choices)
+        values = tuple(item.value for item in choices)
+        # An Enum class cannot be rewritten at declaration, so its datetime
+        # values become UTC-aware here.
+        if python_type is _dt.datetime:
+            return tuple(_utc_datetime(value) for value in values)
+        return values
     return tuple(choices)
+
+
+def _utc_datetime_choices(python_type: Any, choices: Any) -> Any:
+    """Return a datetime field's list or tuple of choices with each choice UTC-aware.
+
+    A naive choice is read as UTC. Other choices are returned unchanged.
+    """
+    if python_type is not _dt.datetime or not isinstance(choices, (list, tuple)):
+        return choices
+    converted = [_utc_datetime(choice) for choice in choices]
+    return tuple(converted) if isinstance(choices, tuple) else converted
+
+
+_DATETIME_ADAPTER: TypeAdapter[_dt.datetime] = TypeAdapter(_dt.datetime)
+
+
+def _parse_utc_datetime(v: Any) -> Any:
+    """Return a string or datetime as a UTC-aware datetime, before the type check.
+
+    A ``choices`` field checks the value against a ``Literal`` of UTC-aware
+    datetimes, so a string and a naive or offset datetime must become UTC-aware
+    first. A string that does not parse is returned unchanged, and the type
+    check reports it.
+    """
+    if isinstance(v, str):
+        try:
+            v = _DATETIME_ADAPTER.validate_python(v)
+        except PydanticValidationError:
+            return v
+    return _utc_datetime(v)
+
+
+def _parse_utc_datetime_each(v: Any) -> Any:
+    """Apply :func:`_parse_utc_datetime` to each item in a list, nested or not."""
+    if not isinstance(v, list):
+        return v
+    return [
+        _parse_utc_datetime_each(item)
+        if isinstance(item, list)
+        else _parse_utc_datetime(item)
+        for item in v
+    ]
 
 
 def _is_plain_str(python_type: Any) -> bool:
@@ -563,12 +613,18 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     ):
         validators.append(BeforeValidator(_coerce_to_str))
 
+    # A datetime value is held UTC-aware, a naive one read as UTC. The
+    # before-validator runs ahead of a ``choices`` field's ``Literal`` check. The
+    # after-validator converts a value Pydantic parses itself, such as a
+    # timestamp.
     if spec.python_type is _dt.datetime:
-        validators.append(AfterValidator(_stdlib_timezone))
+        validators.append(BeforeValidator(_parse_utc_datetime))
+        validators.append(AfterValidator(_utc_datetime))
     elif _is_datetime_list(spec.python_type):
-        # The validator goes on the list, because adapters and the IR read the
+        # The validators go on the list, because adapters and the IR read the
         # element type and expect a plain ``datetime``.
-        validators.append(AfterValidator(_stdlib_timezone_each))
+        validators.append(BeforeValidator(_parse_utc_datetime_each))
+        validators.append(AfterValidator(_utc_datetime_each))
 
     # Before, not after: Pydantic's lax mode has already turned a bool into
     # ``1`` or ``1.0`` by the time an after-validator sees it.
@@ -1105,7 +1161,22 @@ def _is_datetime_list(tp: Any) -> bool:
     args = get_args(tp)
     if get_origin(tp) is not list or len(args) != 1:
         return False
-    return args[0] is _dt.datetime or _is_datetime_list(args[0])
+    element = args[0]
+    return (
+        element is _dt.datetime
+        or _is_datetime_literal(element)
+        or _is_datetime_list(element)
+    )
+
+
+def _is_datetime_literal(tp: Any) -> bool:
+    """Return whether ``tp`` is a ``Literal`` of datetimes, a ``DateTime`` element with ``choices``."""
+    args = get_args(tp)
+    return (
+        get_origin(tp) is Literal
+        and bool(args)
+        and all(isinstance(arg, _dt.datetime) for arg in args)
+    )
 
 
 def _numeric_list_depth(tp: Any) -> int:

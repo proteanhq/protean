@@ -90,11 +90,7 @@ class Order:
             )
 
         if self.delivered_at:
-            delivered_at = self.delivered_at
-            # A database without time zones, such as SQLite, returns a naive value
-            if delivered_at.tzinfo is None:
-                delivered_at = delivered_at.replace(tzinfo=UTC)
-            days_since = (datetime.now(UTC) - delivered_at).days
+            days_since = (datetime.now(UTC) - self.delivered_at).days
             if days_since > self.REFUND_WINDOW_DAYS:
                 raise ValidationError(
                     {

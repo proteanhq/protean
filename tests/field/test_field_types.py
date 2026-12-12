@@ -5,7 +5,7 @@ created.
 """
 
 import enum
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -318,7 +318,7 @@ class TestDateTimeField:
         class VO(BaseValueObject):
             created_at = DateTime()
 
-        value = datetime.now()
+        value = datetime.now(UTC)
         vo = VO(created_at=value)
         assert vo.created_at == value
 
@@ -327,10 +327,10 @@ class TestDateTimeField:
             created_at = DateTime()
 
         vo = VO(created_at="2018-03-16")
-        assert vo.created_at == datetime(2018, 3, 16)
+        assert vo.created_at == datetime(2018, 3, 16, tzinfo=UTC)
 
         vo = VO(created_at="2018-03-16T10:23:32")
-        assert vo.created_at == datetime(2018, 3, 16, 10, 23, 32)
+        assert vo.created_at == datetime(2018, 3, 16, 10, 23, 32, tzinfo=UTC)
 
     def test_null_values(self):
         class VO(BaseValueObject):

@@ -105,17 +105,28 @@ OptionalStdlibDatetime = Annotated[datetime | None, AfterValidator(_stdlib_timez
 """A nullable ``datetime`` field type whose parsed values carry a stdlib ``timezone``."""
 
 
-def _stdlib_timezone_each(v: list[Any] | None) -> list[Any] | None:
-    """Apply :func:`_stdlib_timezone` to each datetime in a list, nested or not.
+def _utc_datetime(v: Any) -> Any:
+    """Return a datetime as UTC-aware, reading a naive one as UTC.
 
-    ``None`` is returned unchanged.
+    An aware datetime is converted to UTC, which also replaces pydantic-core's
+    ``TzInfo`` with ``datetime.UTC``. Any other value is returned unchanged.
     """
-    if v is None:
-        return None
+    if not isinstance(v, datetime):
+        return v
+    if v.tzinfo is None:
+        return v.replace(tzinfo=UTC)
+    return v.astimezone(UTC)
+
+
+def _utc_datetime_each(v: Any) -> Any:
+    """Apply :func:`_utc_datetime` to each datetime in a list, nested or not.
+
+    A value that is not a list is returned unchanged.
+    """
+    if not isinstance(v, list):
+        return v
     return [
-        _stdlib_timezone_each(item)
-        if isinstance(item, list)
-        else _stdlib_timezone(item)
+        _utc_datetime_each(item) if isinstance(item, list) else _utc_datetime(item)
         for item in v
     ]
 
