@@ -178,8 +178,9 @@ ValidationError: {'published_on': ['Input should be a valid date or datetime, da
 A date and time, represented in Python by a `datetime.datetime` instance.
 
 The field holds every value as a UTC-aware `datetime`. It reads a naive value,
-or a naive string, as UTC and converts an aware value to UTC. It converts its
-`choices` the same way when it is declared. Each element of a
+or a naive string, as UTC and converts an aware value to UTC. It converts a
+list, tuple or set of `choices` the same way when it is declared. It reads the values
+of an `Enum` class of choices the same way when it validates. Each element of a
 `List(content_type=DateTime())` field follows the same rule. Compare the field
 with an aware value, such as `datetime.now(UTC)`: Python raises `TypeError` when
 `<` compares a naive `datetime` with an aware one.

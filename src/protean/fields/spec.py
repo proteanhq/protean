@@ -431,14 +431,16 @@ def _choice_values(
 
 
 def _utc_datetime_choices(python_type: Any, choices: Any) -> Any:
-    """Return a datetime field's list or tuple of choices with each choice UTC-aware.
+    """Return a datetime field's list, tuple or set of choices with each choice UTC-aware.
 
-    A naive choice is read as UTC. Other choices are returned unchanged.
+    A naive choice is read as UTC. The collection keeps its type. Other choices,
+    such as an ``Enum`` class, are returned unchanged.
     """
-    if python_type is not _dt.datetime or not isinstance(choices, (list, tuple)):
+    if python_type is not _dt.datetime or not isinstance(
+        choices, (list, tuple, set, frozenset)
+    ):
         return choices
-    converted = [_utc_datetime(choice) for choice in choices]
-    return tuple(converted) if isinstance(choices, tuple) else converted
+    return type(choices)(_utc_datetime(choice) for choice in choices)
 
 
 _DATETIME_ADAPTER: TypeAdapter[_dt.datetime] = TypeAdapter(_dt.datetime)

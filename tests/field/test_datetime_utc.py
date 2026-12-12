@@ -25,6 +25,7 @@ class Meeting(BaseAggregate):
     moment = DateTime(choices=[datetime(2026, 1, 1, 9)])
     slot = DateTime(choices=(datetime(2026, 1, 1, 9),), required=True)
     named = DateTime(choices=_Moments)
+    booked = DateTime(choices={datetime(2026, 1, 1, 9)})
     default_at = DateTime(default=datetime(2026, 1, 1, 9))
     slots = List(content_type=DateTime())
     weeks = List(content_type=List(content_type=DateTime()))
@@ -102,6 +103,10 @@ class TestChoices:
 
         assert meeting.slot == NINE_UTC
         assert meeting.slot.tzinfo is UTC
+
+    def test_set_choice_reads_a_naive_choice_as_utc(self):
+        assert _meeting(booked=ELEVEN_PLUS_TWO).booked == NINE_UTC
+        assert _meeting(booked=NAIVE_NINE).booked == NINE_UTC
 
     def test_optional_choice_field_accepts_none(self):
         assert _meeting(moment=None).moment is None
