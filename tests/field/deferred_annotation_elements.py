@@ -19,6 +19,11 @@ class Customer(BaseAggregate):
     address: Address | None = None
 
 
+class Tally(BaseAggregate):
+    count: "int"  # noqa: UP037 - the quotes are the case under test
+    total: "int" = field()  # noqa: UP037 - the quotes are the case under test
+
+
 class Address(BaseValueObject):
     street: str
 

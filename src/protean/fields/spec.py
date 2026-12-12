@@ -796,12 +796,18 @@ class _AnnotationReader:
 
     def evaluate(self, annotation: Any) -> Any:
         """Return the annotation's value, or ``_UNRESOLVED`` when it does not evaluate."""
-        if not isinstance(annotation, str):
-            return annotation
-        try:
-            return eval(annotation, self._globals, self._locals)
-        except Exception:  # noqa: BLE001 - a string can raise any error, such as NameError for a class declared later
-            return _UNRESOLVED
+        # Under ``from __future__ import annotations``, ``count: "int"`` is stored
+        # as ``"'int'"``, so a value can evaluate to another string.
+        seen: set[str] = set()
+        while isinstance(annotation, str):
+            if annotation in seen:
+                return _UNRESOLVED
+            seen.add(annotation)
+            try:
+                annotation = eval(annotation, self._globals, self._locals)
+            except Exception:  # noqa: BLE001 - a string can raise any error, such as NameError for a class declared later
+                return _UNRESOLVED
+        return annotation
 
 
 def _split_optional(annotation: Any) -> tuple[Any, bool]:
@@ -873,7 +879,7 @@ def _spec_from_annotation(
         default=default,
         default_factory=default_factory,
         # ``List(int)`` records the element type the same way.
-        content_type=get_args(python_type)[0]
+        content_type=next(iter(get_args(python_type)), None)
         if get_origin(python_type) is list
         else None,
     )

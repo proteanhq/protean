@@ -8,6 +8,7 @@ sets it to 255.
 import datetime
 import decimal
 import enum
+import typing
 import warnings
 from typing import Annotated, ClassVar
 
@@ -921,6 +922,15 @@ class TestDeferredAnnotations:
         with pytest.raises(IncorrectUsageError, match="`owner`"):
             deferred.declare_a_field_of_an_unknown_type()
 
+    def test_quoted_annotation_resolves_to_its_type(self):
+        meta = _meta(deferred.Tally)
+
+        assert meta["count"].python_type is int
+        assert meta["total"].python_type is int
+        with pytest.raises(ValidationError) as exc_info:
+            deferred.Tally(count=True, total=True)
+        assert set(_errors(exc_info)) == {"count", "total"}
+
     def test_name_in_the_class_body_resolves(self):
         ticket = deferred.Ticket(level="LOW")
 
@@ -951,6 +961,13 @@ class TestOtherTypes:
             tags: list[int]
 
         assert _meta(Holder)["tags"].content_type is int
+
+    def test_list_without_an_element_type(self):
+        class Holder(BaseAggregate):
+            values: typing.List = field(default_factory=list)  # noqa: UP006 - the bare typing.List is the case under test
+
+        assert _meta(Holder)["values"].content_type is None
+        assert Holder().values == []
 
     def test_list_plain_default_is_copied_for_each_instance(self):
         class Holder(BaseAggregate):
