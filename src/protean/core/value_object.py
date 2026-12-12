@@ -305,9 +305,9 @@ class BaseValueObject(
 
     # ``validate_default`` passes defaults through the field schema like
     # assigned values. The schema then bounds the type of each value that
-    # passes validation, and ``__hash__`` relies on that. A value that a
-    # ``defaults()`` hook assigns skips the schema. A kept subclass instance
-    # can still be unhashable, and ``__hash__`` raises a ``TypeError`` for it.
+    # passes validation, and ``__hash__`` relies on that. A subclass instance
+    # that the schema keeps can still be unhashable, and ``__hash__`` raises a
+    # ``TypeError`` for it.
     model_config = ConfigDict(
         extra="forbid",
         validate_default=True,
@@ -453,8 +453,6 @@ class BaseValueObject(
         # value object class used without registration needs this scan.
         self._discover_invariants()
 
-        self.defaults()
-
         fired_codes: list[str] = []
         errors = self._run_invariants("post", fired_codes=fired_codes)
         if errors:
@@ -480,12 +478,6 @@ class BaseValueObject(
             raise IncorrectUsageError(
                 "Value Objects are immutable and cannot be modified once created"
             )
-
-    def defaults(self) -> None:
-        """Set defaults that depend on other attribute values.
-
-        A subclass overrides this method. The base method does nothing.
-        """
 
     def _run_invariants(
         self, stage: str, fired_codes: list[str] | None = None

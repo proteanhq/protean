@@ -130,18 +130,21 @@ alongside aggregate-level invariants. Both must pass for the aggregate cluster
 to be in a valid state. See the [Invariants](../domain-behavior/invariants.md)
 guide for details.
 
-## The `defaults()` Hook
+## Defaults from other fields
 
-Override the `defaults()` method to set computed defaults that depend on
-other field values:
+When a field's default depends on other field values, compute it in a
+factory classmethod named after the domain action. The factory computes
+the value only when the caller passes `None`, and returns `cls(...)`:
 
 ```python
---8<-- "guides/domain-definition/entities/005.py:defaults"
+--8<-- "guides/domain-definition/entities/005.py:factory"
 ```
 
-`defaults()` runs during initialization, after all field values have been
-set but before invariants are checked. Aggregates, entities, and value
-objects all support this hook.
+`OrderItem.for_product(product_name="Widget", quantity=3, unit_price=Decimal("2.5"))`
+sets `line_total` to `Decimal("7.5")`. A `line_total` that the caller passes
+stays. Field validation and invariants check the computed value like any
+other argument. See [Defaults from other fields](./aggregates.md#defaults-from-other-fields)
+in the aggregates guide.
 
 ## Persistence
 

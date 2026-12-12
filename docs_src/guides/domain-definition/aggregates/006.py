@@ -11,9 +11,13 @@ class Invoice:
     tax_rate: Float(default=0.1)
     total: Float()
 
-    def defaults(self):
-        if self.total is None:
-            self.total = self.subtotal * (1 + self.tax_rate)
+    @classmethod
+    def issue(
+        cls, subtotal: float, tax_rate: float = 0.1, total: float | None = None
+    ) -> "Invoice":
+        if total is None:
+            total = subtotal * (1 + tax_rate)
+        return cls(subtotal=subtotal, tax_rate=tax_rate, total=total)
 
 
 # --8<-- [end:aggregate]

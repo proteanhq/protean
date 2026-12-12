@@ -988,18 +988,18 @@ def test_event_field_reserved_on_the_derived_projection_raises():
     """A fragment with no read side derives its projection from the event.
 
     The event's field names then have to avoid the projection's reserved names too.
-    ``defaults`` is free on an event and a member of ``BaseProjection``.
+    ``state_`` is free on an event and a member of ``BaseProjection``.
     """
     fragment = _fragment_with(
         event=SliceElement(
-            "OrderCreated", {"order_id": _STR_PLAIN, "defaults": _STR_100}
+            "OrderCreated", {"order_id": _STR_PLAIN, "state_": _STR_100}
         ),
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
         generate_slice_plan(fragment, "myproj", "myproj")
 
-    assert "defaults" in str(exc_info.value)
+    assert "state_" in str(exc_info.value)
 
 
 @pytest.mark.parametrize("event_name", ["cls", "name"])

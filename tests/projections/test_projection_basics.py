@@ -45,12 +45,16 @@ class Building(BaseProjection):
     floors: int | None = None
     status: str | None = None
 
-    def defaults(self):
-        if not self.status:
-            if self.floors == 4:
-                self.status = BuildingStatus.DONE.value
+    @classmethod
+    def build(
+        cls, building_id: str, name: str, floors: int, status: str | None = None
+    ) -> "Building":
+        if status is None:
+            if floors == 4:
+                status = BuildingStatus.DONE.value
             else:
-                self.status = BuildingStatus.WIP.value
+                status = BuildingStatus.WIP.value
+        return cls(building_id=building_id, name=name, floors=floors, status=status)
 
 
 class OrderedPerson(BaseProjection):
@@ -173,14 +177,27 @@ class TestProjectionInitialization:
             Person(person_id="123", first_name="John", age="old")
 
 
-class TestProjectionDefaults:
-    def test_defaults_method_called(self):
-        building = Building(building_id="B1", name="Tower", floors=4)
+class TestProjectionFactory:
+    def test_base_projection_has_no_defaults_hook(self):
+        assert hasattr(BaseProjection, "defaults") is False
+
+    def test_build_sets_done_for_four_floors(self):
+        building = Building.build(building_id="B1", name="Tower", floors=4)
         assert building.status == BuildingStatus.DONE.value
 
-    def test_defaults_with_different_value(self):
-        building = Building(building_id="B2", name="House", floors=2)
+    def test_build_sets_wip_for_other_floor_counts(self):
+        building = Building.build(building_id="B2", name="House", floors=1)
         assert building.status == BuildingStatus.WIP.value
+
+    def test_build_keeps_a_given_status(self):
+        building = Building.build(
+            building_id="B3", name="Tower", floors=4, status=BuildingStatus.WIP.value
+        )
+        assert building.status == BuildingStatus.WIP.value
+
+    def test_constructor_leaves_status_unset(self):
+        building = Building(building_id="B4", name="Tower", floors=4)
+        assert building.status is None
 
 
 class TestProjectionMutation:

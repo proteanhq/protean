@@ -107,9 +107,9 @@ construction time:
     ```
 
 When a default needs to reference other field values (e.g. `total =
-subtotal * (1 + tax_rate)`), override the aggregate's
-[`defaults()` hook](./aggregates.md#the-defaults-hook) rather than
-computing the value in `default=`.
+subtotal * (1 + tax_rate)`), compute it in a
+[named factory classmethod](./aggregates.md#defaults-from-other-fields)
+rather than in `default=`.
 
 ---
 

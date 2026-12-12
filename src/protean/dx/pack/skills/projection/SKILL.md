@@ -127,7 +127,7 @@ class UserDirectory:
     email: String(required=True)
 ```
 
-## Quick example: Projection with defaults method
+## Quick example: Projection with a factory classmethod
 
 ```python
 from enum import Enum
@@ -143,15 +143,17 @@ class Building:
     floors: Integer()
     status: String(choices=BuildingStatus)
 
-    def defaults(self):
-        if not self.status:
-            if self.floors == 4:
-                self.status = BuildingStatus.DONE.value
+    @classmethod
+    def build(cls, building_id, name, floors, status=None):
+        if status is None:
+            if floors == 4:
+                status = BuildingStatus.DONE.value
             else:
-                self.status = BuildingStatus.WIP.value
+                status = BuildingStatus.WIP.value
+        return cls(building_id=building_id, name=name, floors=floors, status=status)
 ```
 
-Protean calls `defaults()` after it validates and sets the values passed in. When validation fails, `defaults()` does not run. Set a field in `defaults()` only when it is empty, so that a value the caller passed stays.
+A field whose default depends on other fields gets its value in a factory classmethod named after the domain action. The factory computes the value only when the argument is `None`, so a value the caller passed stays, `0` and `""` included. It returns `cls(...)`, and field validation checks the computed value like any other argument. Protean calls no method after initialization to fill in values.
 
 ## Querying read models
 
@@ -232,7 +234,7 @@ A projection field no projector handler ever writes renders as a dead column. `c
 ### Complete Examples
 - [Simple Projection](assets/projection_simple.py): Basic projection with identifier and fields
 - [Projection with Options](assets/projection_with_options.py): Custom provider, schema, limit, ordering
-- [Projection with Defaults](assets/projection_with_defaults.py): Projection using defaults() method
+- [Projection with Defaults](assets/projection_with_defaults.py): Projection with derived defaults set in factory classmethods
 - [Projection Persistence](assets/projection_persistence.py): Persisting and querying projections
 - [Field Validation](assets/projection_field_validation.py): Demonstrating field type restrictions
 

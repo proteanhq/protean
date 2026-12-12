@@ -1,4 +1,4 @@
-# --8<-- [start:defaults_and_place]
+# --8<-- [start:create_and_place]
 from datetime import UTC, datetime
 
 from protean import Domain
@@ -33,10 +33,12 @@ class Order:
     total: Float()
     placed_at: DateTime()
 
-    def defaults(self):
-        """Set conditional defaults at initialization."""
-        if self.total is None:
-            self.total = sum(item.line_total for item in self.items)
+    @classmethod
+    def create(cls, items: list[OrderItem], total: float | None = None) -> "Order":
+        """Factory: create a draft order, with the total summed from the items."""
+        if total is None:
+            total = sum(item.line_total for item in items)
+        return cls(items=items, total=total)
 
     def place(self):
         """Business operation: place the order."""
@@ -51,4 +53,4 @@ class Order:
         )
 
 
-# --8<-- [end:defaults_and_place]
+# --8<-- [end:create_and_place]

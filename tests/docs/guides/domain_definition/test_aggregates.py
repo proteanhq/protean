@@ -125,16 +125,20 @@ def test_order_declares_a_unique_and_a_partial_index():
     assert partial.where.children == [("status__in", ["pending", "failed"])]
 
 
-def test_invoice_total_defaults_from_subtotal_and_tax_rate():
+def test_invoice_issue_derives_the_total_from_subtotal_and_tax_rate():
     example = load_example("guides/domain-definition/aggregates/006.py")
     example.domain.init(traverse=False)
 
     with example.domain.domain_context():
-        derived = example.Invoice(subtotal=100.0)
-        given = example.Invoice(subtotal=100.0, total=50.0)
+        derived = example.Invoice.issue(subtotal=100.0)
+        given = example.Invoice.issue(subtotal=100.0, total=50.0)
+        zero = example.Invoice.issue(subtotal=100.0, total=0.0)
+        constructed = example.Invoice(subtotal=100.0)
 
     assert derived.total == pytest.approx(110.0)
     assert given.total == 50.0
+    assert zero.total == 0.0
+    assert constructed.total is None
 
 
 def test_post_with_stats_and_comments_links_both_children():
