@@ -1484,8 +1484,8 @@ class Domain:
         A class belongs to one live domain at a time. A domain is live from
         its first registration until ``close()``. A value object outside every
         folder with no ``part_of`` is the exception: every domain can register
-        it. Registering a class again in the domain that holds it raises
-        nothing.
+        it. Registering a class again in the domain that holds it passes the
+        one-live-domain check.
 
         Raises:
             NotSupportedError: When ``element_cls`` is no element class.
