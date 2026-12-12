@@ -58,6 +58,7 @@ from protean.fields.resolved import (
 )
 from protean.fields.spec import (
     FieldSpec,
+    _FieldDeclaration,
     field,
     refuse_field_call_on_descriptor,
     resolve_fieldspecs,
@@ -406,6 +407,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             ValueObject,
             ValueObjectList,
             FieldSpec,
+            _FieldDeclaration,
             # A plain class constant such as ``REGEXP = r"..."`` needs no
             # ``ClassVar`` annotation.
             str,

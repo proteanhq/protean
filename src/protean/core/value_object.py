@@ -40,6 +40,7 @@ from protean.fields.resolved import (
 )
 from protean.fields.spec import (
     FieldSpec,
+    _FieldDeclaration,
     refuse_field_call_on_descriptor,
     resolve_fieldspecs,
 )
@@ -317,6 +318,7 @@ class BaseValueObject(
         validate_default=True,
         ignored_types=(
             FieldSpec,
+            _FieldDeclaration,
             ValueObjectField,
             HasOne,
             HasMany,

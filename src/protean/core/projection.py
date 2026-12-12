@@ -39,6 +39,7 @@ from protean.fields.resolved import (
 )
 from protean.fields.spec import (
     FieldSpec,
+    _FieldDeclaration,
     refuse_field_call_on_descriptor,
     resolve_fieldspecs,
 )
@@ -174,6 +175,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             Reference,
             ValueObject,
             FieldSpec,
+            _FieldDeclaration,
             str,
             int,
             float,

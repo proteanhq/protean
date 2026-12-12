@@ -39,6 +39,7 @@ from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
     FieldSpec,
+    _FieldDeclaration,
     refuse_field_call_on_descriptor,
     resolve_fieldspecs,
 )
@@ -401,6 +402,7 @@ class BaseMessageType(
         validate_default=True,
         ignored_types=(
             FieldSpec,
+            _FieldDeclaration,
             FieldBase,
             str,
             int,

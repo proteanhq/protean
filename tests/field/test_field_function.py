@@ -766,6 +766,29 @@ class TestFieldCallRefusals:
             class Element(base):
                 address: ValueObject(Address) = field()
 
+    @pytest.mark.parametrize(
+        "base",
+        [
+            BaseCommand,
+            BaseEvent,
+            BaseQuery,
+            BaseValueObject,
+            BaseProjection,
+            BaseProcessManager,
+        ],
+        ids=["command", "event", "query", "value_object", "projection", "pm"],
+    )
+    def test_no_annotation_and_underscore_name_on_each_kind(self, base):
+        with pytest.raises(IncorrectUsageError, match="`name`"):
+
+            class Unannotated(base):
+                name = field()
+
+        with pytest.raises(IncorrectUsageError, match="`_cache`"):
+
+            class Underscored(base):
+                _cache: int = field()
+
 
 class TestStrEnum:
     def test_field_call_on_a_str_enum(self):
