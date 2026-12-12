@@ -34,7 +34,9 @@ class TestReadBlockingTimeoutAgainstRedis:
             elapsed = time.monotonic() - started
 
         assert result == []
-        assert elapsed < 0.5
+        # A BLOCK 0 hang lasts until the 5-second socket timeout. The bound
+        # leaves room for slow CI runners.
+        assert elapsed < 2
         assert "broker.redis.read_blocking_failed" not in caplog.text
 
     def test_zero_timeout_returns_published_message(self, test_domain):
