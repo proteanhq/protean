@@ -1839,10 +1839,10 @@ def test_event_docstring_is_unchanged_for_the_default_event():
 def test_required_strings_keep_the_plain_annotation_form():
     """A required ``String`` renders as a bare annotation or as ``Annotated[..., Field(max_length=N)]``.
 
-    Pydantic reads either form as a required field. Protean requires a non-empty
-    value (``min_length=1``) for a required ``String`` through the ``String(...)``
-    field factory. Neither annotation form carries that minimum, so both accept
-    ``""``. ``protean add`` has always written this output.
+    Pydantic reads either form as a required field. The bare ``str`` form builds
+    a required ``String`` with the ``min_length=1`` floor, so it refuses ``""``.
+    The ``Annotated[str, Field(max_length=N)]`` form carries no such floor and
+    accepts ``""``.
     """
     fragment = _aligned_fragment(
         {

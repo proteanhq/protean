@@ -63,8 +63,8 @@ disappears.
 - **The element decorators and their options**: `@domain.aggregate`,
   `@domain.entity`, `@domain.event`, `@domain.command`, and the rest, together
   with the documented options each accepts.
-- **`protean.fields`**: The field factories, the association fields, and the
-  `validators` module. Not every name in `protean.fields.__all__` is Stable:
+- **`protean.fields`**: The field factories, `field()`, the association fields,
+  and the `validators` module. Not every name in `protean.fields.__all__` is Stable:
   see the index.
 - **`Custom`**, the factory for a field over a custom Python type. It is the
   supported extension point for a type Protean has no built-in factory for; see
@@ -145,18 +145,16 @@ element. A decorator such as `@domain.aggregate` declares the same element. The
 no is named as the predicate itself (`abstract`, `auto_add_id_field`), not
 `is_*` or `has_*`.
 
-**All three field declaration styles are supported.** The annotation style is
+**All four field declaration styles are supported.** The annotation style is
 the documented default:
 
 ```python
 --8<-- "reference/stable-surface/001.py:annotation_style"
 ```
 
-The annotation style is **not compatible with PEP 563** (`from __future__ import
-annotations`). Under PEP 563 every annotation becomes a string and the field
-object is never constructed. A module that needs postponed annotations must use
-the assignment style instead. This is a property of the language feature, not a
-gap Protean intends to close.
+Every style works under PEP 563 (`from __future__ import annotations`).
+Protean evaluates each string annotation against the class's module and the
+class body.
 
 ---
 
@@ -246,6 +244,7 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `ValueObject` | `protean.fields` | Stable |
 | `ValueObjectFromEntity` | `protean.fields` | Stable |
 | `ValueObjectList` | `protean.fields` | Internal |
+| `field` | `protean.fields` | Stable |
 | `validators` | `protean.fields` | Stable |
 | `CommandExpiredError` | `protean.exceptions` | Stable |
 | `ConfigurationError` | `protean.exceptions` | Stable |

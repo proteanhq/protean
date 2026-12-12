@@ -40,6 +40,7 @@ _FIELD_FIXTURE_FILES = [
     "association_fields.py",
     "custom_field.py",
     "field_annotations.py",
+    "field_function.py",
 ]
 
 _DECORATOR_FIXTURE_FILES = [
@@ -260,6 +261,16 @@ class TestFieldAnnotations:
             "datetime.datetime",  # DateTime
             "str",  # Identifier
         ]
+        assert not errors
+
+
+class TestFieldFunction:
+    """A field declared as ``name: T = field()`` types as ``T`` in the constructor and on access."""
+
+    def test_field_function_resolves_to_the_annotation(self) -> None:
+        notes, errors = _get_field_results("field_function.py")
+        types = _extract_revealed_types(notes)
+        assert types == ["str", "list[str]"]
         assert not errors
 
 

@@ -4,8 +4,8 @@ An ``Assign`` class uses assignment, such as ``name = String(...)``, which puts
 the FieldSpec in ``vars(cls)``. Protean recommends this style. An ``Annot``
 class uses annotation, such as ``name: String(...)``, which puts the FieldSpec
 in ``__annotations__``. A ``Plain`` class uses a bare type, such as
-``name: str``. Pydantic takes that type with no Protean constraint such as
-max_length, min_value or choices.
+``name: str``. The bare type builds the spec of the matching factory with no
+option such as max_length, min_value or choices.
 
 This file declares the command and event classes that hold a value object in
 two styles only, ``Assign`` and ``Plain``.
@@ -702,7 +702,7 @@ class TestDeferredAnnotations:
             del sys.modules["_test_deferred_assign"]
 
     def test_plain_style_works_with_deferred_annotations(self):
-        """Pydantic evaluates a deferred plain type annotation itself."""
+        """The class evaluates a deferred plain type annotation to its spec."""
         import sys
         import types
 
@@ -717,17 +717,20 @@ class TestDeferredAnnotations:
         finally:
             del sys.modules["_test_deferred_plain"]
 
-    def test_annotation_style_fails_with_deferred_annotations(self):
+    def test_annotation_style_works_with_deferred_annotations(self):
+        """The class evaluates a deferred ``String(...)`` annotation to its spec."""
         import sys
         import types
 
         mod = types.ModuleType("_test_deferred_annot")
         sys.modules["_test_deferred_annot"] = mod
         try:
-            with pytest.raises(Exception):
-                exec(
-                    _deferred_module_code("deferred_annotation_style.py"), mod.__dict__
-                )
+            exec(_deferred_module_code("deferred_annotation_style.py"), mod.__dict__)
+            spec = mod.DeferredVO.__protean_field_meta__["name"]
+            assert spec.max_length == 50
+            assert mod.DeferredVO(name="Hello").name == "Hello"
+            with pytest.raises(ValidationError):
+                mod.DeferredVO(name="x" * 51)
         finally:
             sys.modules.pop("_test_deferred_annot", None)
 

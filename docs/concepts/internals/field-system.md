@@ -129,18 +129,21 @@ metaclass runs. This is additional machinery, but it produces the same result.
 
 ### Raw Pydantic style
 
-Standard Python type annotations and Pydantic `Field()` are passed through
-untouched:
+`Annotated[...]` annotations and Pydantic `Field()` defaults are passed
+through untouched:
 
 ```python
 # fragment
 metadata: Annotated[dict, Field(default_factory=dict)]
-score: float = 0.0
+code: str = Field(max_length=10)
 ```
 
 This is the escape hatch. If Protean's field functions don't cover a
-specific Pydantic feature, you can use Pydantic's API directly. Any
-annotation that is not a FieldSpec is left untouched by the metaclass.
+specific Pydantic feature, you can use Pydantic's API directly. A plain
+annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or `datetime`
+is the exception. The metaclass builds the FieldSpec of the matching field
+function from it, so `score: float = 0.0` declares the same field as
+`score = Float(default=0.0)`.
 
 ### Why not pick one
 
@@ -257,29 +260,22 @@ information they need.
 
 ### Conflict between annotation and assignment
 
-If a field name appears in both positions, the annotation takes precedence.
-This aligns with Pydantic's behavior, where `__annotations__` is the source
-of truth for field discovery.
+If a field name appears in both positions, the assignment takes precedence,
+and Protean emits a warning that names the field.
 
 ### `from __future__ import annotations` (PEP 563)
 
-Annotation-style field definitions are incompatible with PEP 563 deferred
-evaluation. When `from __future__ import annotations` is active, Python
-stringifies all annotations at definition time, so `String(max_length=50)`
-becomes the string `"String(max_length=50)"`. The metaclass never sees the
-FieldSpec instance, so resolution cannot happen.
+When `from __future__ import annotations` is active, Python stores each
+annotation as a string, so `String(max_length=50)` becomes the string
+`"String(max_length=50)"`. Protean evaluates each string annotation on its own,
+against the class's module and the class body, before it resolves the fields.
+The string evaluates back to the FieldSpec, so annotation style works under
+deferred evaluation.
 
-This is a fundamental limitation of placing callable objects in annotation
-positions under deferred evaluation. PEP 649 (deferred evaluation of
-annotations) resolves this in Python 3.14+ by lazily evaluating annotations
-rather than stringifying them. On Python 3.14, a module that keeps
-`from __future__ import annotations` still gets strings, so the limitation
-stays for that module.
-
-**Workaround:** Use assignment style (`name = String(max_length=50)`) or raw
-Pydantic style in modules that require `from __future__ import annotations`.
-Assignment style stores the FieldSpec in the class namespace, which is
-unaffected by annotation stringification.
+A string that names a class declared later in the module does not evaluate
+when the class is built. Protean leaves that bare annotation to Pydantic, which
+resolves the name later. A `field()` call with such an annotation raises
+`IncorrectUsageError`, because Protean needs the type to build the field.
 
 ### IDE type checkers and `FieldSpec`
 

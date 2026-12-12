@@ -3,7 +3,7 @@
 !!! abstract "Applies to: DDD · CQRS · Event Sourcing"
 
 
-Protean supports three ways to define fields on domain elements. All three
+Protean supports four ways to define fields on domain elements. All four
 are fully supported and can be mixed freely within a single class. Choose the
 style that reads best for each situation.
 
@@ -37,6 +37,48 @@ Protean. It reads as "name equals a String with max_length 100." The semantics
 are identical to annotation style. Both produce the same runtime behavior,
 validation, and persistence.
 
+## Plain type style
+
+A field can state its type as a plain Python annotation:
+
+```python hl_lines="11-15"
+--8<-- "guides/domain-definition/fields/defining-fields/006.py:full"
+```
+
+A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
+`datetime` builds the same field as the matching field function. So does a
+`list` of one of these types, or a `dict` with `str` keys and values of one of
+these types. `born_on: date` declares the same field as
+`born_on: Date(required=True)`. A bare `str` field refuses `""`. A bare `int`
+or `float` field refuses `True` and `False`.
+
+A plain type carries no option such as `max_length`, `min_value` or
+`choices`. Use a field function for a field that needs one.
+
+A field is required unless it has a default:
+
+- `name: str = field()` and `born_on: date` are required.
+- `nickname: str | None = None` is optional, and its value is `None` when the
+  caller passes none.
+- `loyalty_points: int = 0` takes `0` when the caller passes none.
+- `notes: str | None = field()` is required, and it accepts `None` as its value.
+
+`field()` takes two keyword arguments:
+
+| Argument | Meaning |
+|---|---|
+| `default` | The field's value when the caller passes none. Protean stores a callable as the value and never calls it. |
+| `default_factory` | A function of no arguments. Each instance that gets no value gets the function's return value. |
+
+A field takes one of the two arguments. Passing both raises
+`IncorrectUsageError`. `tags: list[str] = field(default_factory=list)` gives
+each `Customer` its own list.
+
+Protean raises `IncorrectUsageError` when `field()` sits on a name with no
+annotation, a `ClassVar`, an `Annotated[...]` annotation, a value object or
+entity class, or a name that starts with `_`. Declare a value object field with
+`ValueObject(...)`, and an entity with `HasOne(...)` or `HasMany(...)`.
+
 ## Raw Pydantic style
 
 Protean domain elements are Pydantic models internally, so you can use
@@ -47,15 +89,17 @@ standard Python type annotations and Pydantic's `Field()` directly:
 ```
 
 This is useful as an escape hatch when you need full control over Pydantic's
-configuration, for example, custom `default_factory` callables, complex `Annotated` metadata, or
-plain Python types with no constraints.
+configuration, for example, complex `Annotated` metadata or a type that no
+field function covers.
 
-Any annotation that is not a Protean `FieldSpec` is passed through to
-Pydantic untouched.
+Pydantic reads these annotations as written: an `Annotated[...]` annotation, a
+field whose class attribute is a Pydantic `Field(...)`, and a plain type
+outside the list in [Plain type style](#plain-type-style). Pydantic also reads
+a name that starts with `_` and a `ClassVar` as written.
 
 ## Mixing styles
 
-All three styles can coexist in a single class. Each field is processed
+All four styles can coexist in a single class. Each field is processed
 according to its form:
 
 ```python hl_lines="14-22"
@@ -73,6 +117,7 @@ is purely about readability and preference.
 |---|---|---|
 | **Annotation** | Most fields, clean, declarative, and modern | `name: String(max_length=100)` |
 | **Assignment** | Teams familiar with Django-style models | `name = String(max_length=100)` |
+| **Plain type** | Fields with no option beyond a required flag and a default | `name: str = field()` |
 | **Raw Pydantic** | Advanced cases needing direct Pydantic control | `metadata: Annotated[dict, Field(...)]` |
 
 **Recommendation:** Use annotation style as your default. It reads as a
@@ -83,28 +128,19 @@ capabilities that Protean's field functions don't expose directly.
 
 ---
 
-## Known limitation: `from __future__ import annotations`
+## Deferred annotations
 
-Annotation-style field definitions are **incompatible** with PEP 563 deferred
-evaluation (`from __future__ import annotations`). When this import is active,
-Python converts all annotations to strings at definition time. This means
-`String(max_length=50)` becomes the string `"String(max_length=50)"` before
-Protean's metaclass can process it, and the FieldSpec is never resolved.
-
-**If your project uses `from __future__ import annotations`**, use the
-assignment style instead:
+Every style works in a module that uses `from __future__ import annotations`:
 
 ```python
 --8<-- "guides/domain-definition/fields/defining-fields/005.py:full"
 ```
 
-Assignment style places the FieldSpec in the class namespace (not in
-`__annotations__`), so deferred evaluation does not convert it to a string. Raw
-Pydantic style also works because Pydantic handles string annotations natively.
-
-!!! warning
-    This limitation only affects annotation style. Assignment and raw Pydantic
-    styles are fully compatible with `from __future__ import annotations`.
+Under this import, Python stores each annotation as a string. Protean evaluates
+each string against the class's module and the class body. A string that names
+a class declared later in the module does not evaluate yet. Pydantic resolves
+that name for a bare annotation later. For a `field()` call, Protean raises
+`IncorrectUsageError` and names the field.
 
 ---
 
@@ -115,8 +151,9 @@ same internal representation before the class is finalized. Protean's field
 functions (`String`, `Integer`, `Float`, etc.) each return a `FieldSpec`
 object that carries the base Python type, constraints, and metadata. During
 class creation, the metaclass resolves every `FieldSpec` into standard
-Pydantic type annotations. By the time validation runs, all three styles
-are identical.
+Pydantic type annotations. A plain type annotation gets the `FieldSpec` that
+the matching field function returns. By the time validation runs, all four
+styles are identical.
 
 This means:
 
