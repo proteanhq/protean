@@ -54,9 +54,9 @@ embedders can call directly.
    Tasks that finish within the window complete normally; tasks still
    running after the window are cancelled. The bound is hard-coded,
    not configurable.
-4. **Close the domain**: `domain.close()` runs. Each adapter registry
-   (`event_store`, `brokers`, `caches`, `providers`) is closed in
-   reverse initialisation order. Every `close()` is wrapped in
+4. **Close the domain's adapters**: The domain stays live and keeps its
+   classes. Each adapter registry (`event_store`, `brokers`, `caches`,
+   `providers`) is closed in reverse initialisation order. Every `close()` is wrapped in
    `try/except`: one adapter's failure to close cannot prevent the
    rest from closing.
 

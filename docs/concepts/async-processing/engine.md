@@ -252,7 +252,7 @@ sequenceDiagram
     Note over Sub: positions persisted,<br/>consumer-group state flushed
     Eng->>Eng: gather in-flight tasks (10s bound)
     Eng->>Eng: cancel stragglers
-    Eng->>Dom: domain.close()
+    Eng->>Dom: close the adapters, keep the classes held
     Dom->>Adp: event store → brokers → caches → providers
     Note over Adp: each close() wrapped in try/except<br/>so one failure cannot block the rest
     Eng->>OS: loop.stop()

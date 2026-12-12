@@ -565,8 +565,8 @@ missing count as `0`.
    A partitioned stream subscription (`sequential_by`) is the exception: it
    cancels its partition workers in step 2, and the partition's next owner
    claims their pending messages through the lease handover.
-4. Call `Domain.close()`, which closes the event store, brokers, caches, and
-   providers in reverse initialisation order.
+4. Close the domain's event store, brokers, caches, and providers in reverse
+   initialisation order. The domain stays live and keeps its classes.
 5. Remove signal handlers and stop the event loop.
 
 `Domain.close()` is callable from application code for tests and
