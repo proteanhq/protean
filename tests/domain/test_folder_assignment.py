@@ -1036,6 +1036,35 @@ class TestSharedClasses:
         assert money_cls in _records(shop)
         assert money_cls not in _records(billing)
 
+    def test_a_value_object_in_a_folder_claimed_later_moves_to_its_domain(self, trees):
+        trees.copy("shared_owned")
+        shop = trees.domain("fa_shop", "Shop")
+        billing = trees.domain("fa_billing", "Billing")
+        billing.init()
+
+        shop.init()
+
+        money_cls = trees.module("fa_shop.money").Money
+        assert money_cls in _records(shop)
+
+    def test_a_late_shared_value_object_builds_in_another_domain(self, trees):
+        trees.copy("shared")
+        shop = trees.domain("fa_shop", "Shop")
+        billing = trees.domain("fa_billing", "Billing")
+        shop.init()
+        billing.init()
+        # A class that ``exec()`` builds names a module with no file, as here.
+        tag_cls = type(
+            "Tag",
+            (BaseValueObject,),
+            {"__module__": "fa_no_file", "__annotations__": {}, "label": String()},
+        )
+
+        shop.register(tag_cls)
+
+        with billing.domain_context():
+            assert tag_cls(label="Gift").label == "Gift"
+
 
 class TestGenerics:
     def test_a_generic_query_at_module_level_registers_once(self, trees):

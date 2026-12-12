@@ -126,6 +126,7 @@ from protean.utils.class_form import (
     FRAMEWORK_BUILT,
     HELD_BY,
     PENDING_INIT,
+    is_shared_value_object,
 )
 from protean.utils.container import Element
 from protean.utils.idempotency import IdempotencyStore
@@ -1185,7 +1186,13 @@ class Domain:
         pending = element_cls.__dict__.get(PENDING_INIT)
         if pending is not None and pending is not self:
             delattr(element_cls, PENDING_INIT)
-        if wait and self._validated and not self._preparing:
+        # Every domain builds a shared value object, so none makes it wait.
+        if (
+            wait
+            and self._validated
+            and not self._preparing
+            and not is_shared_value_object(element_cls)
+        ):
             setattr(element_cls, PENDING_INIT, self)
             self._pending_init.append(element_cls)
 

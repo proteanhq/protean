@@ -411,6 +411,16 @@ def collect_created() -> Iterator[list[type]]:
                 break
 
 
+def is_shared_value_object(cls: type) -> bool:
+    """Return whether *cls* is a value object outside every folder with no ``part_of``."""
+    element_type = getattr(cls, "element_type", None)
+    return (
+        getattr(element_type, "name", None) == "VALUE_OBJECT"
+        and not getattr(cls.meta_, "part_of", None)  # type: ignore[attr-defined]
+        and folders.domain_of_class(cls) is None
+    )
+
+
 def is_exempt_from_holding(cls: type) -> bool:
     """Return whether *cls* may build with no domain.
 
@@ -423,12 +433,7 @@ def is_exempt_from_holding(cls: type) -> bool:
         return True
     if any(not domain._closed for domain in own.get(EXTERNAL_EVENT, ())):
         return True
-    element_type = getattr(cls, "element_type", None)
-    return (
-        getattr(element_type, "name", None) == "VALUE_OBJECT"
-        and not getattr(cls.meta_, "part_of", None)  # type: ignore[attr-defined]
-        and folders.domain_of_class(cls) is None
-    )
+    return is_shared_value_object(cls)
 
 
 def check_held(cls: type) -> None:

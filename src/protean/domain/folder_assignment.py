@@ -81,7 +81,7 @@ def _assign(domain: Domain) -> None:
         holder = cls.__dict__.get(HELD_BY)
         if holder is domain:
             continue
-        if holder is not None and not holder._closed:
+        if holder is not None and not holder._closed and not _shared_kind(cls):
             raise IncorrectUsageError(
                 f"`{cls.__name__}` lies in the folder of domain `{domain.name}` "
                 f"and is registered in domain `{holder.name}`. An element "
@@ -95,3 +95,17 @@ def _assign(domain: Domain) -> None:
         if id(cls) in mapped and not cls.meta_.part_of:  # type: ignore[attr-defined]
             continue
         domain._register_element(element_type, cls)
+
+
+def _shared_kind(cls: type) -> bool:
+    """Return whether *cls* is a value object with no ``part_of``.
+
+    Another domain registers such a class as shared when it names the class
+    before this domain claims the folder that holds it.
+    """
+    element_type = getattr(cls, "element_type", None)
+    return element_type == DomainObjects.VALUE_OBJECT and not getattr(
+        cls.meta_,  # type: ignore[attr-defined]
+        "part_of",
+        None,
+    )
