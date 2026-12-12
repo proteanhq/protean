@@ -97,10 +97,11 @@ entity with `HasOne(...)` or `HasMany(...)`.
 
 ## Raw Pydantic style
 
-Protean domain elements are Pydantic models internally, so you can use
-standard Python type annotations and Pydantic's `Field()` directly:
+Protean domain elements are Pydantic models internally, so you can declare a
+field with an `Annotated` annotation that holds Pydantic's `Field()`. Protean
+builds no `FieldSpec` for that field, and Pydantic reads it as written:
 
-```python hl_lines="14-15"
+```python hl_lines="15"
 --8<-- "guides/domain-definition/fields/defining-fields/003.py:full"
 ```
 
@@ -110,7 +111,8 @@ field function covers.
 
 Pydantic reads these annotations as written: an `Annotated[...]` annotation, a
 field whose class attribute is a Pydantic `Field(...)`, and a plain type
-outside the list in [Plain type style](#plain-type-style). Pydantic also reads
+outside the list in [Plain type style](#plain-type-style) with no `field()`
+call. Pydantic also reads
 a name that starts with `_` and a `ClassVar` as written.
 
 ## Mixing styles
@@ -157,9 +159,11 @@ module that uses `from __future__ import annotations`:
 Under this import, Python stores each annotation as a string. Protean evaluates
 each string against the class's module and the class body. A string that names
 a class declared later in the module does not evaluate yet. A name local to
-the function that declares the class does not evaluate either. Pydantic resolves
-that name for a bare annotation later. For a `field()` call, Protean raises
-`IncorrectUsageError` and names the field.
+the function that declares the class does not evaluate either. For a bare
+annotation on a class that subclasses a base class, Pydantic resolves the name
+later. On a decorated class, Pydantic raises `PydanticUserError` for a
+function-local name. For a `field()` call, Protean raises `IncorrectUsageError`
+and names the field.
 
 An association field such as `ValueObject(...)`, `HasOne(...)` or
 `HasMany(...)` stays a string in the annotation position under this import, and

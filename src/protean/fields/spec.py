@@ -832,7 +832,7 @@ def _names_embeddable_element(annotation: Any) -> bool:
     """Return whether the annotation names a value object, entity or aggregate class.
 
     The class may stand alone, in a ``list``, ``tuple`` or ``set``, as a ``dict``
-    value or in a union.
+    key or value or in a union.
     """
     if isinstance(annotation, type):
         return getattr(annotation, "element_type", None) in _EMBEDDABLE_ELEMENTS
