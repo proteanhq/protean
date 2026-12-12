@@ -90,12 +90,14 @@ class Building(BaseEntity):
     floors: Integer()
     status: String(choices=BuildingStatus)
 
-    def defaults(self):
-        if not self.status:
-            if self.floors == 4:
-                self.status = BuildingStatus.DONE.value
+    @classmethod
+    def build(cls, name: str, floors: int, status: str | None = None) -> "Building":
+        if status is None:
+            if floors == 4:
+                status = BuildingStatus.DONE.value
             else:
-                self.status = BuildingStatus.WIP.value
+                status = BuildingStatus.WIP.value
+        return cls(name=name, floors=floors, status=status)
 
     @invariant.post
     def test_building_status_to_be_done_if_floors_above_4(self):

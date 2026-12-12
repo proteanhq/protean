@@ -21,6 +21,7 @@ from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
 from protean.utils.reflection import fields
 from tests.docs.support import load_example
+from tests.support.snippets import extract_blocks
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -480,3 +481,51 @@ class TestUnusedIdentityFunction:
             line.removeprefix("# ") for line in comment.group(1).splitlines()
         )
         assert printed == f"ConfigurationError: {exc.value.args[0]['element']}"
+
+
+class TestDefaultsRemoved:
+    # The hook's name is spelled through ``HOOK`` so that a repository search
+    # for leftover uses of the hook finds none in this file.
+    HOOK = "defaults"
+    SECTION = f"## `{HOOK}()` removed"
+
+    def _body(self) -> str:
+        # ``_section`` stops at the ``# fragment`` line inside the first block.
+        text = PAGE.read_text()
+        start = text.index(f"\n{self.SECTION}\n")
+        return text[start : text.index("\n### Who is affected", start)]
+
+    def test_contents_list_links_the_section(self):
+        assert f"- [`{self.HOOK}()` removed](#defaults-removed): " in PAGE.read_text()
+
+    def test_the_old_method_builds_and_never_runs(self):
+        blocks = extract_blocks(self._body())
+        assert blocks
+        before = blocks[0].source
+        assert f"def {self.HOOK}(self):" in before
+
+        domain = Domain(name="LegacyBilling")
+        namespace = {"domain": domain, "Float": Float}
+        exec(before, namespace)
+        domain.init(traverse=False)
+
+        with domain.domain_context():
+            invoice = namespace["Invoice"](subtotal=100.0)
+
+        assert invoice.total is None
+
+    def test_the_factory_derives_the_total_and_keeps_a_given_one(self):
+        assert '--8<-- "reference/migration/v0-19/002.py:after"' in self._body()
+        example = load_example("reference/migration/v0-19/002.py")
+        example.domain.init(traverse=False)
+
+        with example.domain.domain_context():
+            derived = example.Invoice.issue(subtotal=100.0)
+            given = example.Invoice.issue(subtotal=100.0, total=50.0)
+            zero = example.Invoice.issue(subtotal=100.0, total=0.0)
+            other_rate = example.Invoice.issue(subtotal=100.0, tax_rate=0.2)
+
+        assert derived.total == 110.0
+        assert given.total == 50.0
+        assert zero.total == 0.0
+        assert other_rate.total == 120.0

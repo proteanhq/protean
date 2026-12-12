@@ -90,7 +90,7 @@ class OrderView:
         self.total *= (1 - percentage / 100)
 ```
 
-**Fix**: Keep the logic in the aggregate. A projection holds data fields and an optional `defaults()`:
+**Fix**: Keep the logic in the aggregate. A projection holds data fields, plus an optional factory classmethod for derived defaults:
 
 ```python
 @domain.projection

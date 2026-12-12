@@ -691,7 +691,7 @@ def _field_checks(
     The label is what the error message calls the element. When the fragment omits
     its read side, the derived projection mirrors the event's fields. The event's
     field names then have to avoid the projection's reserved names as well.
-    ``defaults`` is free on an event and a member of ``BaseProjection``.
+    ``state_`` is free on an event and a member of ``BaseProjection``.
     """
     checks = [(role, element, f"generated {role}") for role, element in elements]
     if fragment.projection is None:

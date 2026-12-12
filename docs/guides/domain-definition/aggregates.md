@@ -220,18 +220,25 @@ stream rather than loaded from a database. Business methods must use
 [Event Sourcing pathway](../pathways/event-sourcing.md) for a complete
 walkthrough. (The old `is_event_sourced` spelling is a deprecated alias.)
 
-## The `defaults()` Hook
+## Defaults from other fields
 
-Override the `defaults()` method when an attribute's default depends on
-other attribute values:
+When an attribute's default depends on other attribute values, compute it
+in a factory classmethod named after the domain action. The factory takes
+the derived attribute as an optional argument. It computes the value only
+when the argument is `None`, and returns `cls(...)`:
 
 ```python
 --8<-- "guides/domain-definition/aggregates/006.py:aggregate"
 ```
 
-`defaults()` runs during initialization, after all field values have been
-set but before invariants are checked. Aggregates, entities, and value
-objects all support this hook.
+`Invoice.issue(subtotal=100.0)` rounds the computed total to two decimals
+and sets `total` to `110.0`.
+`Invoice.issue(subtotal=100.0, total=50.0)` keeps `50.0`. The `is None`
+check keeps a given `0.0` as well, where a truthiness check would replace
+it. The computed value reaches the constructor as an ordinary argument, so
+field validation and invariants check it. The constructor computes nothing:
+`Invoice(subtotal=100.0)` leaves `total` empty. Entities, value objects and
+projections use the same factory form.
 
 ## Associations
 

@@ -667,8 +667,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         self._discover_invariants()
 
-        self.defaults()
-
         _init_value_object_shadows(self)
         _init_reference_shadows(self)
         _attach_association_methods(self)
@@ -681,12 +679,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             for name, attr in vars(klass).items():
                 if callable(attr) and hasattr(attr, "_invariant"):
                     self._invariants[attr._invariant][name] = attr
-
-    def defaults(self) -> None:
-        """Set defaults that depend on other attribute values.
-
-        A subclass overrides this method. The base method does nothing.
-        """
 
     def _update_data(self, *data_dict: dict[str, Any], **kwargs: Any) -> None:
         """Assign the values in ``data_dict`` and ``kwargs``, and raise one ``ValidationError`` for all failures."""

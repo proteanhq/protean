@@ -278,17 +278,21 @@ Refer to the [Invariants](../domain-behavior/invariants.md) guide for a
 deeper explanation, and [Validation Layering](../../patterns/validation-layering.md)
 for the overall strategy.
 
-## The `defaults()` Hook
+## Defaults from other fields
 
-Override the `defaults()` method when a value object attribute's default
-depends on other attribute values:
+When an attribute's default depends on other attribute values, compute it
+in a factory classmethod named after the domain action. The factory
+computes the value only when the caller passes `None`, and returns
+`cls(...)`:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/004.py:value_object"
 ```
 
-`defaults()` runs during initialization, after all field values have been
-set but before invariants are checked.
+`Duration.between` sets `total_seconds` to `3600.0` for a start and end one
+hour apart. A `total_seconds` that the caller passes stays. Field
+validation and the `post` invariants check the computed value like any
+other argument.
 
 ## Equality
 

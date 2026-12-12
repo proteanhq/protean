@@ -139,25 +139,34 @@ def test_the_entity_invariant_rejects_a_non_positive_quantity():
     assert item.quantity == 1
 
 
-def test_defaults_computes_the_line_total():
+def test_for_product_computes_the_line_total():
     example = load_example("guides/domain-definition/entities/005.py")
 
     with activated(example.domain):
-        computed = example.OrderItem(
+        computed = example.OrderItem.for_product(
             product_name="Widget", quantity=3, unit_price=Decimal("2.5")
         )
-        defaulted = example.OrderItem(product_name="Widget", unit_price=Decimal("2.5"))
-        given = example.OrderItem(
+        defaulted = example.OrderItem.for_product(
+            product_name="Widget", unit_price=Decimal("2.5")
+        )
+        given = example.OrderItem.for_product(
             product_name="Widget",
             quantity=4,
             unit_price=Decimal("2.5"),
             line_total=Decimal(1),
+        )
+        zero = example.OrderItem.for_product(
+            product_name="Widget",
+            quantity=4,
+            unit_price=Decimal("2.5"),
+            line_total=Decimal(0),
         )
 
     assert computed.line_total == Decimal("7.5")
     assert defaulted.quantity == 1
     assert defaulted.line_total == Decimal("2.5")
     assert given.line_total == Decimal(1)
+    assert zero.line_total == Decimal(0)
 
 
 def test_adding_the_aggregate_persists_its_entities():

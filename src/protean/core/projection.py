@@ -357,15 +357,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
         _init_value_object_shadows(self)
 
-        self.defaults()
         self._initialized = True
-
-    def defaults(self) -> None:
-        """Set defaults that depend on other attribute values.
-
-        Protean calls it at the end of initialization. The base method does
-        nothing. Override it in a subclass.
-        """
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
