@@ -1,3 +1,6 @@
+import logging
+import socket
+import time
 import warnings
 from unittest import mock
 
@@ -429,6 +432,77 @@ class TestSetupBrokerReachability:
         }
 
         assert _setup_and_record(domain) == []
+
+
+@pytest.fixture
+def silent_redis_uri():
+    """Yield a Redis URI for a listener that accepts connections and never replies."""
+    # The kernel completes the TCP handshake from the listen backlog, so a
+    # client connects and then waits for a reply that never comes.
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(8)
+        port = listener.getsockname()[1]
+        yield f"redis://127.0.0.1:{port}/0"
+    finally:
+        listener.close()
+
+
+class TestRedisTimeoutBounds:
+    @pytest.mark.parametrize("provider", ["redis", "redis_pubsub"])
+    def test_connections_have_finite_default_timeouts(self, domain, provider):
+        pytest.importorskip("redis")
+        domain.config["brokers"]["external"] = {
+            "provider": provider,
+            "URI": CLOSED_PORT_URI,
+        }
+        domain.init()
+        try:
+            client = domain.brokers["external"].get_connection()
+            # make_connection() builds the connection object without opening a socket.
+            connection = client.connection_pool.make_connection()
+
+            assert connection.socket_timeout == 5
+            assert connection.socket_connect_timeout == 5
+        finally:
+            domain.close()
+
+    def test_silent_endpoint_does_not_block_setup_or_reset(
+        self, domain, silent_redis_uri, caplog
+    ):
+        pytest.importorskip("redis")
+        domain.config["brokers"]["external"] = {
+            "provider": "redis",
+            "URI": silent_redis_uri,
+            "socket_timeout": 0.2,
+            "socket_connect_timeout": 0.2,
+        }
+        bed = DomainFixture(domain)
+        try:
+            start = time.monotonic()
+            with warnings.catch_warnings(record=True) as record:
+                warnings.simplefilter("always")
+                bed.setup()
+            setup_elapsed = time.monotonic() - start
+
+            messages = [
+                str(w.message) for w in record if issubclass(w.category, UserWarning)
+            ]
+            assert len(messages) == 1
+            assert "did not answer a ping" in messages[0]
+            assert setup_elapsed < 2
+
+            caplog.set_level(logging.ERROR, logger="protean.adapters.broker.redis")
+            start = time.monotonic()
+            with bed.domain_context():
+                pass
+            reset_elapsed = time.monotonic() - start
+
+            assert reset_elapsed < 2
+            assert "broker.redis.data_reset_failed" in caplog.messages
+        finally:
+            bed.teardown()
 
 
 class TestDescribeBroker:
