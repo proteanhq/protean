@@ -21,11 +21,11 @@ def placed_order():
 
 
 # --8<-- [start:catch]
-def build_order(payload):
+def apply_changes(order, changes):
     try:
-        order = Order(**payload)
+        order._update_data(changes)
     except TypeError:
-        order = None
+        return None
     return order
 
 

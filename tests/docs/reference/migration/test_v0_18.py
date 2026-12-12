@@ -502,12 +502,20 @@ class TestNonDictPositionalArgument:
         assert order.status == "PLACED"
 
     def test_a_non_dict_payload_is_caught_as_type_error(self, example):
-        assert example.build_order("c-1") is None
-        assert example.build_order({"customer_id": "c-1"}).customer_id == "c-1"
+        order = example.placed_order()
+
+        assert example.apply_changes(order, "c-2") is None
+        assert example.apply_changes(order, {"customer_id": "c-2"}) is order
+        assert order.customer_id == "c-2"
 
     def test_a_non_dict_payload_raises_type_error_not_assertion_error(self, example):
-        with pytest.raises(TypeError):
-            example.Order(**"c-1")
+        with pytest.raises(TypeError, match="must be a dict"):
+            example.placed_order()._update_data("c-2")
+
+    def test_the_section_links_to_the_0_19_section(self):
+        page = PAGE.read_text(encoding="utf-8")
+
+        assert "(v0-19.md#construction-takes-keyword-arguments-only)" in page
 
     def test_renamed_from_with_a_non_string_raises_type_error(self):
         with pytest.raises(TypeError, match="renamed_from"):

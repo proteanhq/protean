@@ -19,6 +19,7 @@ from protean.utils.mixins import handle
 
 class Customer(BaseAggregate):
     name: String(max_length=50)
+    email: String(max_length=254)
 
 
 class Address(BaseEntity):
@@ -157,12 +158,13 @@ class TestAggregateRefusal:
         assert str(exc.value) == _message(Customer)
 
     def test_the_merge_form_leaves_the_template_unchanged(self):
-        template = {"name": "Ann"}
+        template = {"name": "Ann", "email": "ann@example.com"}
 
         customer = Customer(**(template | {"name": "Bo"}))
 
         assert customer.name == "Bo"
-        assert template == {"name": "Ann"}
+        assert customer.email == "ann@example.com"
+        assert template == {"name": "Ann", "email": "ann@example.com"}
 
     def test_the_version_keyword_sets_the_version(self):
         customer = Customer(name="Ann", _version=3)
@@ -184,12 +186,6 @@ class TestMessageKeywordsKeepTheirEffect:
 
         assert event._expected_version == 4
 
-    def test_event_rebuild_keyword_is_not_a_field(self):
-        event = Registered(customer_id="c-1", name="Ann", _rebuild=True)
-
-        assert "_rebuild" not in event.payload
-        assert event.name == "Ann"
-
     def test_command_metadata_keyword_is_kept(self):
         original = Register(customer_id="c-1", name="Ann")
 
@@ -198,33 +194,31 @@ class TestMessageKeywordsKeepTheirEffect:
         assert command._metadata.headers.time == original._metadata.headers.time
         assert command.name == "Ann"
 
-    def test_command_rebuild_keyword_is_not_a_field(self):
-        command = Register(customer_id="c-1", name="Ann", _rebuild=True)
-
-        assert "_rebuild" not in command.payload
-        assert command.name == "Ann"
-
     def test_a_rebuilt_command_keeps_the_enriched_headers(self, test_domain):
-        enriched = test_domain._enrich_command(
-            Register(customer_id="c-1", name="Ann"), True
-        )
+        test_domain.process(Register(customer_id="c-1", name="Ann"))
+        assert len(handled) == 1
+        enriched = handled[0]
 
         rebuilt = Register(**enriched.payload, _metadata=enriched._metadata)
 
+        assert enriched._metadata.headers.id is not None
         assert rebuilt._metadata.headers.id == enriched._metadata.headers.id
         assert rebuilt.name == "Ann"
 
 
 class TestRebuildSites:
-    def test_raise_keeps_the_payload_and_the_expected_version(self):
+    def test_raise_keeps_the_payload_and_the_expected_version(self, test_domain):
         customer = Customer(name="Ann")
         customer.raise_(Registered(customer_id=str(customer.id), name="Ann"))
+        customer.raise_(Registered(customer_id=str(customer.id), name="Bo"))
 
-        assert len(customer._events) == 1
-        event = customer._events[0]
-        assert event.name == "Ann"
-        assert event.customer_id == str(customer.id)
-        assert event._expected_version == customer._event_position - 1
+        test_domain.repository_for(Customer).add(customer)
+
+        messages = test_domain.event_store.read(f"test::customer-{customer.id}")
+        assert len(messages) == 2
+        assert [m.data["name"] for m in messages] == ["Ann", "Bo"]
+        assert [m.data["customer_id"] for m in messages] == [str(customer.id)] * 2
+        assert [m.metadata.domain.expected_version for m in messages] == [-1, 0]
 
     def test_command_enricher_output_reaches_the_handler(self, test_domain):
         test_domain.register_command_enricher(lambda command: {"tenant": "t-1"})

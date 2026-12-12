@@ -77,7 +77,7 @@ class TestEntityUpdateData:
             order._update_data("not a dict")
         assert str(exc_info.value) == (
             "Positional argument not a dict passed must be a dict. "
-            "This argument serves as a template for loading common values."
+            "This argument holds the changes to apply."
         )
 
     def test_validation_error_collection_in_update_data(self, test_domain):

@@ -335,7 +335,7 @@ def place_order(self, command: PlaceOrder):
         raise ValidationError({"discount": ["Exceeds total"]})
 
     # Aggregate is just a data container
-    order = Order(**command.to_dict())
+    order = Order(**command.payload)
     repo.add(order)
 ```
 
