@@ -6,7 +6,7 @@ authors = [{name = "Subhash Bhushan C", email = "subhash@team8solutions.com"}]
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 keywords = [
     "ddd",
     "domain-driven-design",
@@ -34,7 +34,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
@@ -298,7 +297,7 @@ force-exclude = true
 extend-select = [
     "PLC0415", # imports at module top (function-local imports need an explicit noqa)
     "I",       # isort — import ordering (isort config is set below)
-    "UP",      # pyupgrade — modernize syntax for the minimum Python (3.11+)
+    "UP",      # pyupgrade — modernize syntax for the minimum Python (3.12+)
     "B",       # flake8-bugbear — likely bugs (raise-without-from, mutable defaults, …)
     "C4",      # flake8-comprehensions
     "SIM",     # flake8-simplify. When SIM105 flags `except StopIteration: pass`

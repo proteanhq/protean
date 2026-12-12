@@ -2,7 +2,7 @@
 name: add-subscriber-flow
 description: Build a complete external integration flow in Protean using subscribers. Subscribers consume messages from external systems via broker streams and translate them into domain actions using the anti-corruption layer (ACL) pattern. Use when the user asks to "add an external integration", "consume external events", "handle webhook events", "integrate with an external system", "add a subscriber flow", "build an anti-corruption layer", "translate external messages", "process broker messages", or when they describe scenarios like "when the payment gateway confirms", "when the ERP syncs users", "react to external system notifications".
 license: Apache-2.0
-compatibility: Requires Python 3.11+, protean framework
+compatibility: Requires Python 3.12+, protean framework
 metadata:
   author: proteanhq
   version: "0.1"

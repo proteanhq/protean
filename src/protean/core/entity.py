@@ -17,10 +17,10 @@ from typing import (
     ClassVar,
     NamedTuple,
     Self,
-    TypeVar,
     cast,
     dataclass_transform,
     get_origin,
+    override,
 )
 from uuid import UUID
 
@@ -28,7 +28,6 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, PrivateAttr
 from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
-from typing_extensions import override
 
 from protean.exceptions import (
     ConfigurationError,
@@ -1809,10 +1808,7 @@ def _set_shadow_field(entity: BaseEntity, name: str, value: Any) -> None:
         entity._state.mark_changed()
 
 
-_T = TypeVar("_T")
-
-
-def entity_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build an entity class from ``element_cls`` and the decorator options.
 
     Domain registration calls it. A negative ``limit`` becomes ``None``. A

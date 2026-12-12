@@ -4,9 +4,7 @@ import copy
 import logging
 import math
 from collections.abc import Callable, Iterator, KeysView
-from typing import TYPE_CHECKING, Any, Self
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, Self, override
 
 from protean._deprecation import warn_from_registry
 from protean.exceptions import NotSupportedError

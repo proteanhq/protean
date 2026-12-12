@@ -3,9 +3,7 @@
 import logging
 from abc import abstractmethod
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, override
 
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _derive_element_class
@@ -96,10 +94,9 @@ class BaseSubscriber(Element, OptionsMixin):
         """
 
 
-_T = TypeVar("_T", bound=OptionsMixin)
-
-
-def subscriber_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def subscriber_factory[T: OptionsMixin](
+    element_cls: type[T], domain: Any, **opts: Any
+) -> type[T]:
     """Build a subscriber class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseSubscriber, **opts)
 

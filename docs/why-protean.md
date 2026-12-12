@@ -172,7 +172,7 @@ The engineering behind these capabilities:
 
 - A large test suite (**20,000+ tests**, about three lines of test per line of
   code). See [Quality](community/quality.md) for the current breakdown.
-- Every pull request runs the in-memory core suite on **Python 3.11 through
+- Every pull request runs the in-memory core suite on **Python 3.12 through
   3.14**, plus PostgreSQL, Redis and any adapter the change touches. Every merge
   to `main` also runs the full adapter suite (PostgreSQL, Redis, Elasticsearch,
   MessageDB, MSSQL, MySQL, MariaDB, SQLite) on Python 3.14. The nightly run

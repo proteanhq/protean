@@ -2,7 +2,7 @@
 name: api-endpoint
 description: Define FastAPI API endpoints for a Protean application. Endpoints are thin adapters at the domain boundary that translate HTTP requests into domain commands and hand them off via domain.process(). They contain NO business logic. Use when you need to create an API endpoint, define a route, add a REST endpoint, expose a command via HTTP, build a FastAPI handler, connect HTTP to the domain, create a POST/PUT/DELETE endpoint, or wire an HTTP request to a domain command.
 license: Apache-2.0
-compatibility: Requires Python 3.11+ and protean[server] (installs fastapi)
+compatibility: Requires Python 3.12+ and protean[server] (installs fastapi)
 metadata:
   author: proteanhq
   version: "0.2"

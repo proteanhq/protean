@@ -3,9 +3,7 @@
 import copy
 import logging
 from collections.abc import Callable, Mapping
-from typing import Any, ClassVar
-
-from typing_extensions import override
+from typing import Any, ClassVar, override
 
 logger = logging.getLogger(__name__)
 

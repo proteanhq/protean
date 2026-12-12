@@ -2,9 +2,7 @@
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, cast, override
 
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError

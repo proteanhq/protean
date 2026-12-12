@@ -19,9 +19,8 @@ from typing import (
     cast,
     dataclass_transform,
     overload,
+    override,
 )
-
-from typing_extensions import override
 
 if TYPE_CHECKING:
     from types import FrameType

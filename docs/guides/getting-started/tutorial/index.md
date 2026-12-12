@@ -50,7 +50,7 @@ previous one, growing the Bookshelf application step by step.
 
 ## Prerequisites
 
-- **Python 3.11+**
+- **Python 3.12+**
 - **Protean installed**: See [Installation](../installation.md)
 - **Familiarity with [Hello, Protean!](../hello.md)**: The tutorial
   assumes you've seen a basic Protean domain (the

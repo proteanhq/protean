@@ -9,11 +9,10 @@ from collections.abc import Mapping
 from enum import Enum
 from functools import partial
 from types import TracebackType
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, TypeVar, cast
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, cast, override
 
 from pydantic import Field as PydanticField
 from pydantic import PrivateAttr
-from typing_extensions import override
 
 from protean._deprecation import (
     external_stacklevel,
@@ -805,10 +804,7 @@ def _fact_event_association(
     return list_descriptor
 
 
-_T = TypeVar("_T")
-
-
-def aggregate_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build an aggregate class from ``element_cls`` and the decorator options.
 
     Domain registration calls it. The returned class records its
@@ -1239,10 +1235,7 @@ class _pre_persist_change(atomic_change):
             raise
 
 
-_F = TypeVar("_F", bound=typing.Callable[..., None])
-
-
-def apply(fn: _F) -> _F:
+def apply[F: typing.Callable[..., None]](fn: F) -> F:
     """Mark a method that applies one event type to an event-sourced aggregate.
 
     The method changes the aggregate's state for its event. It must take a

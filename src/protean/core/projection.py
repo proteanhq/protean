@@ -6,11 +6,10 @@ import threading
 import types
 import typing
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 from pydantic import ValidationError as PydanticValidationError
-from typing_extensions import override
 
 from protean.core.entity import (
     _add_missing_required_errors,
@@ -467,10 +466,7 @@ def _track_projection_id_field(cls: type) -> None:
         setattr(cls, _ID_FIELD_NAME, id_fields[0].field_name)
 
 
-_T = TypeVar("_T")
-
-
-def projection_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build a projection class from ``element_cls`` and the decorator options.
 
     A negative ``limit`` becomes ``None``. A ``cache`` option clears ``database``.

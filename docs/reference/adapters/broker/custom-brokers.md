@@ -98,7 +98,7 @@ protean-kafka-broker/
 name = "protean-kafka-broker"
 version = "0.1.0"
 description = "Kafka broker for Protean"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "protean>=0.19",
     "kafka-python>=2.0",

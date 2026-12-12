@@ -8,11 +8,9 @@ import logging
 from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, NamedTuple, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast, override
 from uuid import uuid4
 from weakref import WeakKeyDictionary
-
-from typing_extensions import override
 
 try:
     from sqlalchemy import (

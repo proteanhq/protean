@@ -77,9 +77,7 @@ import contextlib
 from dataclasses import dataclass, field
 from enum import StrEnum
 from types import CodeType
-from typing import TYPE_CHECKING, Any
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, override
 
 from protean.ir.analysis.source_provider import SourceProvider
 from protean.utils import DomainObjects

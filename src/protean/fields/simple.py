@@ -4,12 +4,10 @@ import datetime
 import decimal
 from collections.abc import Callable, Iterable
 from enum import Enum as _Enum
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any
 
 from protean.exceptions import IncorrectUsageError
 from protean.fields.spec import FieldSpec
-
-_T = TypeVar("_T")
 
 
 def String(  # pyright: ignore[reportRedeclaration]
@@ -395,12 +393,12 @@ if TYPE_CHECKING:
         """Declare a field that holds an Enum's value, with optional transition rules."""
         ...
 
-    def Custom(  # type: ignore[misc]
-        python_type: type[_T],
+    def Custom[T](  # type: ignore[misc]
+        python_type: type[T],
         *,
         validators: Iterable[Any] = (),
         serializers: Iterable[Any] = (),
         **constraints: Any,
-    ) -> _T:
+    ) -> T:
         """Declare a field over a custom Python type."""
         ...

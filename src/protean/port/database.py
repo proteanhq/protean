@@ -6,9 +6,7 @@ from abc import abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Flag, auto
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, override, runtime_checkable
 
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.port.health import PoolStats

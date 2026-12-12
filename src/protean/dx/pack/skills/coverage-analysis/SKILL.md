@@ -2,7 +2,7 @@
 name: coverage-analysis
 description: Analyze Protean domain code to identify untested code paths and generate missing tests. Catalogs all testable elements (aggregate methods, invariants, events, handlers, value object operations, entity management) from domain definitions, compares against existing tests, produces a gap report with severity classification, and generates missing tests using generate-test-scaffold patterns. Use when the user asks to "find untested code", "analyze test coverage", "check what's missing tests", "identify test gaps", "improve test coverage", "what code paths are untested", "audit my tests", "find missing tests", "review test completeness", or when they want to ensure comprehensive domain test coverage for their Protean application.
 license: Apache-2.0
-compatibility: Requires Python 3.11+, protean framework
+compatibility: Requires Python 3.12+, protean framework
 metadata:
   author: proteanhq
   version: "0.1"

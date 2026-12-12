@@ -9,13 +9,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from enum import Flag
 from pathlib import Path
-from typing import TypeVar
 
 import pytest
 
 CAPABILITY_MARKERS = ("requires", "requires_any")
-
-FlagT = TypeVar("FlagT", bound=Flag)
 
 
 def marked_flags(item: pytest.Item) -> list[Flag]:
@@ -59,7 +56,9 @@ def _items_under(node: pytest.Item | pytest.Collector) -> list[pytest.Item]:
     return [item for child in node.collect() for item in _items_under(child)]
 
 
-def untested_flags(flag_type: type[FlagT], items: Iterable[pytest.Item]) -> list[FlagT]:
+def untested_flags[FlagT: Flag](
+    flag_type: type[FlagT], items: Iterable[pytest.Item]
+) -> list[FlagT]:
     """Return the single-bit members of ``flag_type`` that no item's marker names.
 
     The result leaves out composite members, such as a named tier, because each

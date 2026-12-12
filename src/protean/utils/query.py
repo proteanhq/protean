@@ -5,9 +5,7 @@ import functools
 import inspect
 import logging
 from collections.abc import Iterator
-from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast, override
 
 if TYPE_CHECKING:
     from protean.port.dao import LookupPort

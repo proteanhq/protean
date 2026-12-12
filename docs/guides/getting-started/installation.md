@@ -4,13 +4,13 @@
 ## Install Python
 
 !!! note
-    Protean supports Python 3.11 and newer, but we recommend that you use the
+    Protean supports Python 3.12 and newer, but we recommend that you use the
     latest version of Python.
 
 [pyenv](https://github.com/pyenv/pyenv) allows you to install and manage
 multiple versions of python. Follow pyenv's
 [installation](https://github.com/pyenv/pyenv?tab=readme-ov-file#installation)
-guide to install Python 3.11+.
+guide to install Python 3.12+.
 
 Many version managers can create virtual environments, but the steps below use
 `venv`, which comes bundled with Python.
@@ -37,7 +37,7 @@ You can verify the Python version by typing ``python`` from your shell;
 you should see something like
 ```shell
 $ python --version
-Python 3.11.8
+Python 3.12.8
 ```
 
 ## Install Protean
