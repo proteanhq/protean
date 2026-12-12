@@ -162,8 +162,9 @@ class ClassEntry:
 class ElementIndex:
     """Map the classes and methods of a domain to their source nodes.
 
-    The index walks the package once, on the first query. A build whose rules
-    never query it does no work.
+    :meth:`classes` walks the package once. A lookup of one class parses only
+    the module that holds it. A build whose rules never query the index does no
+    work.
 
     Args:
         domain: Domain whose registry supplies the element types.
@@ -190,7 +191,7 @@ class ElementIndex:
 
         The result includes a class in a helper module that registers no element.
         The provider decides what the walk covers: the domain root's directory and
-        its immediate subdirectories, minus modules that do not parse. The result
+        its subdirectories at every depth, minus modules that do not parse. The result
         leaves out a class resolved on demand for an element outside the package,
         so it depends on the package alone.
         """
@@ -314,13 +315,11 @@ class ElementIndex:
         return roles
 
     def _module_index(self, module: str) -> dict[str, ClassEntry]:
-        """Return the index for one module, walking the package first if needed.
+        """Return the index for one module, parsing only that module.
 
-        The package walk always runs before a module is resolved by name. The
-        index therefore never caches a tree that the provider's walk would later
-        replace.
+        The provider parses a package module from the file its walk found, so
+        the index never caches a tree that the package walk would later replace.
         """
-        self._walk_package()
         if module in self._modules:
             return self._modules[module]
 

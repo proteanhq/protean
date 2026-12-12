@@ -34,7 +34,14 @@ from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.resolved import ResolvedField
 from protean.ir.diagnostics import DiagnosticCode
-from protean.utils import PART_OF_KINDS, DomainObjects, _check_part_of_kind
+from protean.utils import (
+    PART_OF_KINDS,
+    DomainObjects,
+    _check_part_of_kind,
+    _fully_qualified_name,
+    folders,
+)
+from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.reflection import _FIELDS
 
 if TYPE_CHECKING:
@@ -101,6 +108,27 @@ class ElementResolver:
 
     def __init__(self, domain: Domain) -> None:
         self._domain = domain
+
+    def register_shared_value_objects(self) -> None:
+        """Register each value object outside every folder that a field names by class.
+
+        Such a value object has no ``part_of``. Every domain that names it
+        registers the one class (ADR-0051 decision 7). A string target never
+        reaches it.
+        """
+        while True:
+            # A stale class bound to a field before its name was redefined
+            # shares the registered class's name, and must not replace it.
+            registered = self._domain.registry.value_objects
+            shared = [
+                cls
+                for cls in _value_object_classes(self._domain)
+                if _fully_qualified_name(cls) not in registered and _is_shared(cls)
+            ]
+            if not shared:
+                return
+            for cls in shared:
+                self._domain._register_element(DomainObjects.VALUE_OBJECT, cls)
 
     def rebuild_value_objects(self) -> None:
         """Resolve the class names in value object fields.
@@ -666,3 +694,13 @@ def _cluster_root(cls: Any) -> Any:
             part_of = part_of.meta_.part_of
 
     return part_of
+
+
+def _is_shared(cls: type[BaseValueObject]) -> bool:
+    """Return whether *cls* is a value object any domain may share."""
+    return (
+        not cls.__dict__.get(FRAMEWORK_BUILT)
+        and not getattr(cls.__dict__.get("meta_"), "abstract", False)
+        and not cls.meta_.part_of
+        and folders.domain_of_class(cls) is None
+    )

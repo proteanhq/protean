@@ -11,7 +11,7 @@ from protean.cli import app
 from protean.exceptions import NoDomainException
 from protean.server.engine import Engine
 from protean.server.supervisor import _worker_entry
-from tests.shared import change_working_directory_to
+from tests.shared import change_working_directory_to, close_support_domains
 
 runner = CliRunner()
 
@@ -28,6 +28,7 @@ class TestServerCommand:
 
         yield
 
+        close_support_domains()
         sys.path[:] = original_path
         os.chdir(cwd)
 

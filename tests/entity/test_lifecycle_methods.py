@@ -24,7 +24,7 @@ class TestDefaults:
 
         assert building.status == BuildingStatus.WIP.value
 
-    def test_defaults_are_applied_after_field_validation(self):
+    def test_defaults_are_applied_after_field_validation(self, test_domain):
         # Field validation runs before ``defaults()``, so a required field with no value
         # still raises ``ValidationError``.
 
@@ -34,6 +34,9 @@ class TestDefaults:
             def defaults(self):
                 if self.name == "placeholder":
                     self.name = "bar"
+
+        test_domain.register(Foo, part_of=Area)
+        test_domain.init(traverse=False)
 
         assert Foo().name == "bar"
 

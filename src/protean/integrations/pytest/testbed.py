@@ -70,9 +70,16 @@ class DomainFixture:
             self.domain.setup_database()
 
     def teardown(self) -> None:
-        """Drop the database schema of every configured provider."""
-        with self.domain.domain_context():
-            self.domain.drop_database()
+        """Drop the database schema of every configured provider, then close the domain.
+
+        Closing releases the domain's folder, so a later fixture can build a
+        new ``Domain`` on the same folder.
+        """
+        try:
+            with self.domain.domain_context():
+                self.domain.drop_database()
+        finally:
+            self.domain.close()
 
     @contextmanager
     def domain_context(self) -> Iterator[Domain]:

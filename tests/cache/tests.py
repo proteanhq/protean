@@ -21,6 +21,10 @@ class TestMemoryCacheHealth:
 
 
 class TestAddWithAnExplicitTTL:
+    @pytest.fixture(autouse=True)
+    def _register_token(self, test_domain):
+        test_domain.register(Token)
+
     def _token(self):
         return Token(key="tok-1", user_id="u-1", email="a@example.com")
 
@@ -52,6 +56,10 @@ class TestAddWithAnExplicitTTL:
 
 
 class TestSetTTLTakesTheSameShapesAsAdd:
+    @pytest.fixture(autouse=True)
+    def _register_token(self, test_domain):
+        test_domain.register(Token)
+
     def _stored(self, test_domain):
         cache = test_domain.cache_for(Token)
         cache.add(Token(key="tok-2", user_id="u-1", email="a@example.com"))
@@ -84,6 +92,10 @@ class TestSetTTLTakesTheSameShapesAsAdd:
 
 
 class TestAFailedAddLeavesNothingBehind:
+    @pytest.fixture(autouse=True)
+    def _register_token(self, test_domain):
+        test_domain.register(Token)
+
     def test_a_rejected_ttl_caches_nothing(self, test_domain):
         from protean.exceptions import ConfigurationError
 

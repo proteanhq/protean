@@ -44,7 +44,7 @@ from protean.utils import (
     _reject_invariants,
     inflection,
 )
-from protean.utils.class_form import ElementModelMetaclass
+from protean.utils.class_form import ElementModelMetaclass, check_held
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
 from protean.utils.reflection import (
     _FIELDS,
@@ -189,6 +189,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseProjection:
             raise NotSupportedError("BaseProjection cannot be instantiated")
+        # Here and not in ``__init__``, so ``model_construct`` checks too.
+        if not cls.meta_.abstract:
+            check_held(cls)
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [

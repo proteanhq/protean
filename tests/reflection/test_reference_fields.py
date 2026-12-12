@@ -58,7 +58,9 @@ def test_reference_fields_on_element_without_references():
     assert ref_fields == {}
 
 
-def test_reference_fields_on_instance():
+def test_reference_fields_on_instance(test_domain):
+    test_domain.register(Post)
+    test_domain.register(Author, part_of=Post)
     author = Author(first_name="John", last_name="Doe")
     ref_fields = reference_fields(author)
 

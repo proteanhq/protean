@@ -20,6 +20,7 @@ from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import InsufficientDataError
 from protean.fields import Auto
 from protean.utils import StdlibDatetime, fqn
+from protean.utils.class_form import check_not_pending
 from protean.utils.globals import current_domain
 from protean.utils.query import Q
 
@@ -181,7 +182,10 @@ def dispatch_to_subscriber(subscriber_cls: Any, message: dict[str, Any]) -> None
             no non-blank string ``metadata.headers.id``, or that id is longer
             than ``MESSAGE_ID_MAX_LENGTH`` characters. The subscriber does not
             run.
+        IncorrectUsageError: The domain registered the subscriber after its
+            ``init()`` and has not run ``init()`` since.
     """
+    check_not_pending(subscriber_cls)
     if not getattr(subscriber_cls.meta_, "idempotent", False):
         subscriber_cls()(message)
         return

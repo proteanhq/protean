@@ -912,15 +912,16 @@ class TestWalkReach:
         assert _clusters_holding(ir, Bracelet) == [fqn(Jeweller)]
         assert _clusters_holding(ir, Charm) == []
 
-    def test_unregistered_value_object_is_not_followed(self, test_domain):
-        # Seam is not registered, so its Pebble stays out of the cluster, the
-        # same as when an aggregate holds an unregistered value object directly.
+    def test_shared_value_object_named_by_a_field_is_followed(self, test_domain):
+        # Seam lies outside every domain's folder and Vein names it in a field,
+        # so init() registers it, and its Pebble joins the cluster.
         for cls in (Vein, Pebble, QuarryField, Rock, Lode):
             test_domain.register(cls)
         test_domain.init(traverse=False)
         ir = test_domain.to_ir()
         assert _clusters_holding(ir, Vein) == [fqn(QuarryField)]
-        assert _clusters_holding(ir, Pebble) == []
+        assert _clusters_holding(ir, Seam) == [fqn(QuarryField)]
+        assert _clusters_holding(ir, Pebble) == [fqn(QuarryField)]
 
 
 class Line(BaseValueObject):

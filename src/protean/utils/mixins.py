@@ -22,6 +22,7 @@ from protean.exceptions import (
     SendError,
 )
 from protean.utils import DomainObjects
+from protean.utils.class_form import check_not_pending
 from protean.utils.consume_idempotency import resolve_dispatch_context
 from protean.utils.eventing import Message
 from protean.utils.globals import _domain_now, current_domain, g
@@ -724,6 +725,7 @@ class HandlerMixin:
             IncorrectUsageError: A command or query handler has no method for
                 *item*.
         """
+        check_not_pending(cls)
         item = item.to_domain_object() if isinstance(item, Message) else item
 
         handlers = (

@@ -3,8 +3,9 @@ import pytest
 from protean import apply
 from protean.core.aggregate import BaseAggregate
 from protean.core.event import BaseEvent
-from protean.exceptions import ConfigurationError
+from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import Identifier, String
+from protean.ir.diagnostics import DiagnosticCode
 
 
 class UserRegistered(BaseEvent):
@@ -79,10 +80,11 @@ def register_elements(test_domain):
 
 def test_an_unassociated_event_throws_error(test_domain):
     user = User.register(user_id="1", name="<NAME>", email="<EMAIL>")
-    with pytest.raises(ConfigurationError) as exc:
+    with pytest.raises(IncorrectUsageError) as exc:
         user.raise_(UserArchived(user_id=user.user_id))
 
-    assert exc.value.args[0] == "`UserArchived` should be registered with a domain"
+    assert "`UserArchived` is not registered in a domain" in exc.value.args[0]
+    assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
 
 
 def test_that_event_associated_with_another_aggregate_throws_error(test_domain):

@@ -8,16 +8,19 @@ from .elements import ExplicitIdentity, LineItem, Order, Person
 
 class TestIdentityType:
     def test_string_identity(self, test_domain_with_string_identity):
+        test_domain_with_string_identity.register(Person)
         person = Person(first_name="John", last_name="Doe")
         assert person.id is not None
         assert isinstance(person.id, str)
 
     def test_int_identity(self, test_domain_with_int_identity):
+        test_domain_with_int_identity.register(Person)
         person = Person(first_name="John", last_name="Doe")
         assert person.id is not None
         assert isinstance(person.id, int)
 
     def test_uuid_identity(self, test_domain_with_uuid_identity):
+        test_domain_with_uuid_identity.register(Person)
         person = Person(first_name="John", last_name="Doe")
         assert person.id is not None
 
@@ -32,6 +35,7 @@ class TestUUIDIdentityContract:
     """``identity_type = "uuid"`` yields a UUID *string* on every path (ADR-0021)."""
 
     def test_auto_injected_uuid_id_is_a_string(self, test_domain_with_uuid_identity):
+        test_domain_with_uuid_identity.register(Person)
         person = Person(first_name="John", last_name="Doe")
         assert isinstance(person.id, str)
         assert UUID(person.id)
@@ -39,6 +43,7 @@ class TestUUIDIdentityContract:
     def test_to_dict_under_uuid_is_json_serializable(
         self, test_domain_with_uuid_identity
     ):
+        test_domain_with_uuid_identity.register(Person)
         # The regression this guards: a native uuid.UUID id makes to_dict() fail
         # json.dumps with "Object of type UUID is not JSON serializable".
         person = Person(first_name="John", last_name="Doe")
@@ -47,6 +52,8 @@ class TestUUIDIdentityContract:
     def test_explicit_and_auto_injected_uuid_ids_agree(
         self, test_domain_with_uuid_identity
     ):
+        test_domain_with_uuid_identity.register(Person)
+        test_domain_with_uuid_identity.register(ExplicitIdentity)
         auto = Person(first_name="John", last_name="Doe")
         explicit = ExplicitIdentity(name="widget")
         assert isinstance(auto.id, str)
@@ -89,6 +96,7 @@ class TestUUIDIdentityContract:
         # A native UUID reaching the id field (a user-passed value, or an adapter
         # that returns one on load, e.g. SQLAlchemy's GUID type) is coerced to
         # str, so the contract holds on the load path too, not only generation.
+        test_domain_with_uuid_identity.register(Person)
         provided = uuid4()
         person = Person(first_name="John", last_name="Doe", id=provided)
         assert isinstance(person.id, str)

@@ -15,6 +15,16 @@ from protean.utils.reflection import (
 from .elements import PersonAutoSSN, PersonExplicitID, Role, RoleClone, SubclassRole
 
 
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Role)
+    test_domain.register(RoleClone)
+    test_domain.register(SubclassRole)
+    test_domain.register(PersonAutoSSN)
+    test_domain.register(PersonExplicitID)
+    test_domain.init(traverse=False)
+
+
 class TestProperties:
     def test_conversion_of_aggregate_values_to_dict(self):
         current_time = datetime.now()

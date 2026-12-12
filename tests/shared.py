@@ -159,6 +159,16 @@ def change_working_directory_to(path):
     sys.path.insert(0, str(test_path))
 
 
+def close_support_domains() -> None:
+    """Close each domain that holds a folder under ``support/domains``."""
+    from protean.utils import folders
+
+    support = (Path(__file__).parent / "support" / "domains").resolve()
+    for root, domain in folders.claimed_folders():
+        if root.is_relative_to(support):
+            domain.close()
+
+
 @contextlib.contextmanager
 def module_unavailable(*names: str, reload: tuple[str, ...] = ()) -> Iterator[None]:
     """Simulate uninstalled optional packages in ``sys.modules``, then restore it on exit.

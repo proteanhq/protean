@@ -73,7 +73,7 @@ def run_custom_field_conformance(
         (BaseAggregate,),
         {"sample": field},
     )
-    domain.register(subject, fact_events=True)
+    domain._register_framework_element(subject, fact_events=True)
     domain.init(traverse=False)
 
     with domain.domain_context():

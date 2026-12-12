@@ -21,6 +21,12 @@ class Token(BaseProjection):
     email: String(required=True)
 
 
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Token)
+    test_domain.init(traverse=False)
+
+
 class TestTheConnection:
     def test_the_connection_is_a_redis_client(self, test_domain):
         assert isinstance(test_domain.caches.get_connection("default"), Redis)

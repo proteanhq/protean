@@ -22,7 +22,7 @@ from protean.core.aggregate import BaseAggregate
 from .events import OrderCreated
 
 
-class OrderBase(BaseAggregate):
+class OrderBase(BaseAggregate, abstract=True):
     """Generated structure and wiring for Order. Edit the subclass, not this."""
 
     name: Annotated[str, Field(max_length=100)]

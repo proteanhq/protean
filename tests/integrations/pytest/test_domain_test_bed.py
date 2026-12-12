@@ -16,8 +16,8 @@ CLOSED_PORT_URI = "redis://127.0.0.1:1/0"
 
 
 @pytest.fixture
-def domain():
-    return Domain(name="testbed_domain")
+def domain(tmp_path):
+    return Domain(name="testbed_domain", root_path=str(tmp_path))
 
 
 class TestSetup:
@@ -47,6 +47,17 @@ class TestTeardown:
 
         bed.teardown()
         mock_provider.drop_schema.assert_called_once()
+
+    def test_releases_the_folder_for_a_new_domain(self, tmp_path):
+        first = DomainFixture(Domain(name="First", root_path=str(tmp_path)))
+        first.setup()
+        first.teardown()
+        second = Domain(name="Second", root_path=str(tmp_path))
+
+        try:
+            second.init()
+        finally:
+            second.close()
 
 
 class TestDomainContext:

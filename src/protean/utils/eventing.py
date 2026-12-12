@@ -39,7 +39,7 @@ from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import FieldSpec, resolve_fieldspecs
 from protean.utils import OptionalStdlibDatetime, _reject_invariants
-from protean.utils.class_form import ElementModelMetaclass
+from protean.utils.class_form import ElementModelMetaclass, check_held
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.globals import _domain_now, current_domain
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, fields
@@ -440,6 +440,7 @@ class BaseMessageType(
                 f"{cls.__name__} class has been marked abstract"
                 " and cannot be instantiated"
             )
+        check_held(cls)
         return super().__new__(cls)
 
     @override

@@ -60,7 +60,8 @@ def test_value_object_fields_on_element_without_value_objects():
     assert vo_fields == {}
 
 
-def test_value_object_fields_on_instance():
+def test_value_object_fields_on_instance(test_domain):
+    test_domain.register(User)
     user = User(name="John Doe", age=30)
     vo_fields = value_object_fields(user)
 

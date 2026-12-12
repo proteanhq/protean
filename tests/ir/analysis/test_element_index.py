@@ -182,29 +182,27 @@ class TestPackageScope:
         assert walked.node.lineno == resolved.node.lineno
         assert walked.node is not resolved.node
 
-    def test_package_walk_runs_before_a_name_is_resolved(self, domain, monkeypatch):
-        # The provider lets the on-disk walk replace what name resolution cached. The
-        # index walks first, so it never holds a node that the provider later replaces.
+    def test_a_lookup_parses_the_walked_file_without_walking_the_package(
+        self, domain, monkeypatch
+    ):
         provider = SourceProvider(domain)
         calls = []
         real_iter_trees = provider.iter_trees
-        real_tree = provider.tree
 
         def spy_iter_trees():
             calls.append("walk")
             return real_iter_trees()
 
-        def spy_tree(module_name):
-            calls.append(f"tree:{module_name}")
-            return real_tree(module_name)
-
         monkeypatch.setattr(provider, "iter_trees", spy_iter_trees)
-        monkeypatch.setattr(provider, "tree", spy_tree)
+        index = ElementIndex(domain, provider)
 
-        ElementIndex(domain, provider).element_class_node(elements.Wallet)
+        entry = index.class_entry(WALKED_ELEMENTS, "Wallet")
 
-        assert calls[0] == "walk"
-        assert f"tree:{ELEMENTS_MODULE}" in calls
+        assert calls == []
+        assert entry is not None
+        assert provider.origin(WALKED_ELEMENTS) == str(
+            dict(provider._walk())[WALKED_ELEMENTS]
+        )
 
 
 class TestRoleTags:

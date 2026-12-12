@@ -26,7 +26,8 @@ def test_all_default_vo_is_falsy_but_present():
     assert vo is not None
 
 
-def test_assigning_an_all_default_vo_is_preserved():
+def test_assigning_an_all_default_vo_is_preserved(test_domain):
+    test_domain.register(InventoryItem)
     item = InventoryItem(sku="SKU-1", levels=StockLevels(on_hand=0, reserved=0))
 
     assert item.levels is not None
@@ -36,7 +37,8 @@ def test_assigning_an_all_default_vo_is_preserved():
     assert item.levels_available == 0
 
 
-def test_all_default_vo_serializes_in_to_dict():
+def test_all_default_vo_serializes_in_to_dict(test_domain):
+    test_domain.register(InventoryItem)
     item = InventoryItem(sku="SKU-1", levels=StockLevels())
 
     assert item.to_dict()["levels"] == {
@@ -46,7 +48,8 @@ def test_all_default_vo_serializes_in_to_dict():
     }
 
 
-def test_never_set_vo_stays_none():
+def test_never_set_vo_stays_none(test_domain):
+    test_domain.register(InventoryItem)
     item = InventoryItem(sku="SKU-1")
 
     assert item.levels is None
@@ -54,7 +57,8 @@ def test_never_set_vo_stays_none():
     assert item.levels_on_hand is None
 
 
-def test_all_default_vo_reconstructs_from_shadow_columns():
+def test_all_default_vo_reconstructs_from_shadow_columns(test_domain):
+    test_domain.register(InventoryItem)
     original = InventoryItem(sku="SKU-1", levels=StockLevels(on_hand=0, reserved=0))
 
     # On retrieval a repository's DAO returns the flattened columns.

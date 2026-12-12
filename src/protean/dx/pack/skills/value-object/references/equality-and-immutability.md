@@ -70,6 +70,9 @@ class Address:
     state: String(required=True)
     postal_code: String(required=True)
 
+# A class registered after init() builds only after the next init()
+domain.init(traverse=False)
+
 addr1 = Address(
     street="123 Main St",
     city="Boston",
@@ -118,6 +121,9 @@ class Coordinates:
 class Location:
     name: String(required=True)
     coordinates = ValueObject(Coordinates)
+
+# A class registered after init() builds only after the next init()
+domain.init(traverse=False)
 
 loc1 = Location(
     name="Office",

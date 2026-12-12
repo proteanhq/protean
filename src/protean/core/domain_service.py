@@ -13,6 +13,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.entity import _invariant_code
 from protean.exceptions import IncorrectUsageError, NotSupportedError, ValidationError
 from protean.utils import DomainObjects, _derive_element_class
+from protean.utils.class_form import check_held
 from protean.utils.container import Element, OptionsMixin
 
 if TYPE_CHECKING:
@@ -94,6 +95,8 @@ class BaseDomainService(Element, OptionsMixin):
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseDomainService:
             raise NotSupportedError("BaseDomainService cannot be instantiated")
+        if not cls.meta_.abstract:
+            check_held(cls)
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [

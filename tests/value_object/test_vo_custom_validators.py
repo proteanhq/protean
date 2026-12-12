@@ -53,7 +53,8 @@ def test_vo_with_incorrect_email_address():
     assert str(exc.value) == str({"address": ["Invalid email address"]})
 
 
-def test_embedded_vo_with_correct_email_address():
+def test_embedded_vo_with_correct_email_address(test_domain):
+    test_domain.register(User)
     user = User(
         email_address="john.doe@gmail.com",
         name="John Doe",
@@ -62,7 +63,8 @@ def test_embedded_vo_with_correct_email_address():
     assert user.email.address == "john.doe@gmail.com"
 
 
-def test_embedded_vo_with_incorrect_email_address():
+def test_embedded_vo_with_incorrect_email_address(test_domain):
+    test_domain.register(User)
     with pytest.raises(ValidationError) as exc:
         User(
             email_address="john.doegmail.com",

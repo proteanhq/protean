@@ -51,6 +51,7 @@ from protean.utils import (
     fqn,
     inflection,
 )
+from protean.utils.class_form import check_held
 from protean.utils.container import DerivedDefault
 from protean.utils.eventing import DomainMeta, MessageEnvelope, MessageHeaders, Metadata
 from protean.utils.globals import current_domain
@@ -570,6 +571,7 @@ class BaseAggregate(BaseEntity):
         ``BaseEntity.__deepcopy__``, so a change to one needs the same change in
         the other.
         """
+        check_held(cls)
         aggregate = cls.__new__(cls)
 
         object.__setattr__(aggregate, "__dict__", {})

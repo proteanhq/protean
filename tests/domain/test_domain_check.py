@@ -10,6 +10,7 @@ from protean.core.event import BaseEvent
 from protean.domain import Domain
 from protean.exceptions import ValidationError
 from protean.fields import HasOne, String
+from protean.utils import folders
 from protean.utils.mixins import handle
 
 
@@ -289,12 +290,27 @@ class TestDomainCheckRootPathFallback:
         assert not any("without traversal" in m for m in messages)
 
     @pytest.mark.no_test_domain
-    def test_init_still_fails_on_a_missing_root_path(self):
+    def test_init_on_a_missing_root_path_claims_no_folder_and_warns(self, caplog):
         domain = Domain(name="ModuleRoot", root_path="no_such_dir_1685")
         domain.register(Order)
+        caplog.set_level(logging.WARNING, logger="protean.domain")
 
-        with pytest.raises(FileNotFoundError):
+        try:
             domain.init()
+
+            assert domain not in [held for _, held in folders.claimed_folders()]
+            assert [
+                r.getMessage()
+                for r in caplog.records
+                if r.name == "protean.domain.folder_assignment"
+            ] == [
+                (
+                    "Root path 'no_such_dir_1685' of domain 'ModuleRoot' is not a "
+                    "directory; the domain claims no folder and imports no modules"
+                )
+            ]
+        finally:
+            domain.close()
 
 
 class TestDomainCheckInfoStatus:

@@ -5,8 +5,9 @@ import pytest
 from protean.core.aggregate import BaseAggregate
 from protean.core.command import BaseCommand
 from protean.core.command_handler import BaseCommandHandler
-from protean.exceptions import ConfigurationError
+from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
+from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import Processing
 from protean.utils.mixins import handle
 
@@ -53,10 +54,11 @@ def reset_counter():
 
 
 def test_unregistered_command_raises_error(test_domain):
-    with pytest.raises(ConfigurationError) as exc:
+    with pytest.raises(IncorrectUsageError) as exc:
         test_domain.process(Login(user_id=str(uuid4())))
 
-    assert str(exc.value) == "`Login` should be registered with a domain"
+    assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+    assert "is not registered in a domain" in str(exc.value)
 
 
 def test_that_command_can_be_processed_inline(test_domain):

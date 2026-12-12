@@ -14,6 +14,7 @@ from protean.core.process_manager import transition_event_name
 from protean.core.upcaster import BaseUpcaster
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.utils import DomainObjects, fqn
+from protean.utils.class_form import EXTERNAL_EVENT
 from protean.utils.upcasting import UpcasterChain, upcaster_event_name
 
 if TYPE_CHECKING:
@@ -259,6 +260,14 @@ class TypeManager:
 
         self.events_and_commands[type_string] = event_cls
         event_cls.__type__ = type_string
+        # The class builds with no domain that holds it while a domain that
+        # mapped it is open.
+        mappers = event_cls.__dict__.get(EXTERNAL_EVENT)
+        if mappers is None:
+            mappers = []
+            setattr(event_cls, EXTERNAL_EVENT, mappers)
+        if self._domain not in mappers:
+            mappers.append(self._domain)
 
     def generate_fact_event_classes(self) -> None:
         """Register a fact event class for each aggregate with ``fact_events`` on."""
@@ -266,12 +275,12 @@ class TypeManager:
         for element in registry._elements[DomainObjects.AGGREGATE.value].values():
             if element.cls.meta_.fact_events:
                 event_cls = element_to_fact_event(element.cls)
-                registered = self._domain.register(
+                registered = self._domain._register_framework_element(
                     event_cls,
                     auto_generated=True,
                     part_of=element.cls,
                 )
-                # ``register`` rejects the framework-internal ``is_fact_event``
+                # Registration rejects the framework-internal ``is_fact_event``
                 # option. Nothing reads it before check time, so setting it after
                 # registration is safe.
                 registered.meta_.is_fact_event = True

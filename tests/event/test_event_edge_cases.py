@@ -2,7 +2,8 @@ import pytest
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.event import BaseEvent
-from protean.exceptions import ConfigurationError
+from protean.exceptions import IncorrectUsageError
+from protean.ir.diagnostics import DiagnosticCode
 
 
 class Order(BaseAggregate):
@@ -73,9 +74,8 @@ class TestEventTemplateDictPattern:
 
 
 class TestUnregisteredEvent:
-    def test_unregistered_event_raises_configuration_error(self):
-        with pytest.raises(ConfigurationError) as exc_info:
+    def test_unregistered_event_raises_a_not_registered_error(self):
+        with pytest.raises(IncorrectUsageError) as exc_info:
             UnregisteredEvent(data="test")
-        assert exc_info.value.args[0] == (
-            "`UnregisteredEvent` should be registered with a domain"
-        )
+        assert exc_info.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+        assert "is not registered in a domain" in str(exc_info.value)

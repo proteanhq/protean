@@ -315,7 +315,7 @@ class TestCloneClass:
         instance = cloned_class()
         assert instance.method(42) == "42"
 
-    def test_clone_domain_aggregate(self):
+    def test_clone_domain_aggregate(self, test_domain):
         from datetime import datetime
 
         from protean.core.aggregate import BaseAggregate
@@ -338,7 +338,10 @@ class TestCloneClass:
             def is_adult(self):
                 return self.age >= 18
 
+        test_domain.register(User)
+
         cloned_aggregate = clone_class(User, "UserClone")
+        test_domain.register(cloned_aggregate)
 
         assert cloned_aggregate.__name__ == "UserClone"
         assert cloned_aggregate.__qualname__ == "UserClone"

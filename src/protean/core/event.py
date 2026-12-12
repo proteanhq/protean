@@ -251,7 +251,9 @@ def domain_event_factory(element_cls: type[_T], domain: Any, **opts: Any) -> typ
 
     if not event_cls.meta_.part_of and not event_cls.meta_.abstract:
         raise IncorrectUsageError(
-            f"Event `{event_cls.__name__}` needs to be associated with an aggregate or a stream"
+            f"Event `{event_cls.__name__}` needs to be associated with an "
+            f"aggregate or a stream. Give it `part_of`, or map an event from "
+            f"another system with `domain.register_external_event()`."
         )
 
     _check_part_of_kind(event_cls)

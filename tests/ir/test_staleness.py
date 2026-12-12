@@ -41,7 +41,10 @@ def _live_ir_for_test7() -> dict:
 
     domain = derive_domain("publishing7.py")
     domain.init()
-    return IRBuilder(domain).build()
+    try:
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
 
 
 @pytest.mark.no_test_domain

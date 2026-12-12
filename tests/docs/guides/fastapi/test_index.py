@@ -148,7 +148,7 @@ def test_x_request_id_is_the_fallback_and_no_header_gets_a_generated_id():
 
 
 def test_the_lifespan_initializes_the_domain_and_sets_up_the_database():
-    example = load_example("guides/fastapi/index/007.py")
+    example = load_example("guides/fastapi/index/007.py", own_folders=True)
     assert example.domain.event_store._adapter is None
 
     with TestClient(example.app) as client:
@@ -161,7 +161,7 @@ def test_the_lifespan_initializes_the_domain_and_sets_up_the_database():
 
 
 def test_the_multi_domain_lifespan_initializes_every_domain():
-    example = load_example("guides/fastapi/index/008.py")
+    example = load_example("guides/fastapi/index/008.py", own_folders=True)
     domains = [example.identity_domain, example.catalogue_domain]
     assert all(d.event_store._adapter is None for d in domains)
 
@@ -172,7 +172,7 @@ def test_the_multi_domain_lifespan_initializes_every_domain():
 
 
 def test_the_lifespan_closes_the_domain_on_shutdown_and_not_before():
-    example = load_example("guides/fastapi/index/007.py")
+    example = load_example("guides/fastapi/index/007.py", own_folders=True)
 
     with patch.object(example.domain, "close", wraps=example.domain.close) as close:
         with TestClient(example.app) as client:
@@ -183,7 +183,7 @@ def test_the_lifespan_closes_the_domain_on_shutdown_and_not_before():
 
 
 def test_the_lifespan_closes_the_domain_when_the_app_exits_on_an_error():
-    example = load_example("guides/fastapi/index/007.py")
+    example = load_example("guides/fastapi/index/007.py", own_folders=True)
 
     with patch.object(example.domain, "close", wraps=example.domain.close) as close:
         with pytest.raises(RuntimeError, match="app stopped"):
@@ -194,7 +194,7 @@ def test_the_lifespan_closes_the_domain_when_the_app_exits_on_an_error():
 
 
 def test_the_lifespan_closes_the_domain_when_an_error_reaches_the_yield():
-    example = load_example("guides/fastapi/index/007.py")
+    example = load_example("guides/fastapi/index/007.py", own_folders=True)
 
     async def throw_at_the_yield():
         cm = example.lifespan(example.app)
@@ -210,7 +210,7 @@ def test_the_lifespan_closes_the_domain_when_an_error_reaches_the_yield():
 
 
 def test_the_lifespan_closes_the_domain_when_database_setup_fails():
-    example = load_example("guides/fastapi/index/007.py")
+    example = load_example("guides/fastapi/index/007.py", own_folders=True)
     failing_setup = patch.object(
         example.domain, "setup_database", side_effect=RuntimeError("setup failed")
     )
@@ -237,7 +237,7 @@ def _record_closes(domains, closed):
 
 
 def test_the_multi_domain_lifespan_closes_every_domain_in_reverse_order():
-    example = load_example("guides/fastapi/index/008.py")
+    example = load_example("guides/fastapi/index/008.py", own_folders=True)
     closed = []
     patches = _record_closes(
         [example.identity_domain, example.catalogue_domain], closed
@@ -251,7 +251,7 @@ def test_the_multi_domain_lifespan_closes_every_domain_in_reverse_order():
 
 
 def test_the_multi_domain_lifespan_closes_only_the_domains_that_started():
-    example = load_example("guides/fastapi/index/008.py")
+    example = load_example("guides/fastapi/index/008.py", own_folders=True)
     closed = []
     patches = _record_closes(
         [example.identity_domain, example.catalogue_domain], closed

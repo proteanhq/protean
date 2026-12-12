@@ -32,6 +32,8 @@ def _invoke(domain: Domain, *args: str, input: str | None = None):
             domain.event_store._adapter.close()
         for name in domain.databases:
             provider_adapter(domain, name).close()
+        # Releases the folder claim, so the next command's domain can claim it.
+        domain.close()
 
 
 def _sqlite_store(tmp_path: Path) -> dict[str, Any]:

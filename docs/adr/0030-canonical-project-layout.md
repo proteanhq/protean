@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 
+> Superseded in part by [ADR-0051](0051-declare-an-element-with-a-class-statement.md): discovery depth. Traversal imports modules at every depth below the domain root.
+
 **Date:** August 2026
 
 ## Context
@@ -25,6 +27,12 @@ calls `_traverse()` (`src/protean/domain/__init__.py`), which:
   and every `.py` file directly in each immediate subdirectory (except the domain file
   itself), so each module executes and its decorators register elements. A module nested
   two levels below the root (for example `example/handlers/foo.py`) is never imported.
+
+  > **Superseded by ADR-0051.** Traversal now imports every module at any depth
+  > below the root, so `init()` imports and registers `example/handlers/foo.py`.
+  > It skips a folder that holds a config file, a hidden folder, `__pycache__`,
+  > a virtual environment, a folder that holds `alembic.ini` or `script.py.mako`
+  > and a symlinked folder.
 - **Skips any immediate subdirectory that carries its own config file** (`domain.toml`,
   `.domain.toml`, or `pyproject.toml`). That file marks a separate boundary, which lines up
   with ADR-0003: one `Domain` is one bounded context is one IR document.
@@ -109,6 +117,9 @@ The rules that make this a contract, not a suggestion:
    deeper (for example `example/handlers/foo.py`) is silently not discovered.
    Modules import the domain with `from <package>.domain import <domain>` and
    siblings with relative imports.
+
+   > **Superseded by ADR-0051.** Element modules can live at any depth below the
+   > domain root. `init()` imports and registers each of them.
 
 4. **Package `__init__.py` files are side-effect free**: They carry a docstring at most.
    They do not re-export from submodules. Re-exports run during traversal and create

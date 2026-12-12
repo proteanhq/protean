@@ -80,7 +80,7 @@ class InfrastructureManager:
                 new_cls = clone_class(
                     base_cls, f"{camelize(provider_name)}{base_cls.__name__}"
                 )
-                domain.register(
+                domain._register_framework_element(
                     new_cls,
                     internal=True,
                     auto_generated=True,
@@ -92,7 +92,7 @@ class InfrastructureManager:
                 new_repo_cls = clone_class(
                     repo_cls, f"{camelize(provider_name)}{repo_cls.__name__}"
                 )
-                domain.register(
+                domain._register_framework_element(
                     new_repo_cls,
                     internal=True,
                     auto_generated=True,

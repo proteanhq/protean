@@ -38,7 +38,11 @@ from protean.utils import (
     fqn,
     inflection,
 )
-from protean.utils.class_form import ElementModelMetaclass
+from protean.utils.class_form import (
+    ElementModelMetaclass,
+    check_held,
+    check_not_pending,
+)
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
 from protean.utils.eventing import (
     DomainMeta,
@@ -227,6 +231,9 @@ class BaseProcessManager(
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseProcessManager:
             raise NotSupportedError("BaseProcessManager cannot be instantiated")
+        # Here and not in ``__init__``, so ``model_construct`` checks too.
+        if not cls.meta_.abstract:
+            check_held(cls)
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
@@ -362,6 +369,7 @@ class BaseProcessManager(
         handler runs, it saves the new state as a transition event in its own
         stream.
         """
+        check_not_pending(cls)
         domain_object: BaseCommand | BaseEvent | BaseQuery[Any] = (
             item.to_domain_object() if isinstance(item, Message) else item
         )

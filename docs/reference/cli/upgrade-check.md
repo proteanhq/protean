@@ -57,8 +57,8 @@ read `with UnitOfWork():` and `async with UnitOfWork():` blocks, where the
 statement calls `UnitOfWork` by that name. A Unit of Work opened any other way
 is not seen: through an alias (`from protean import UnitOfWork as U`), through a
 variable (`uow = UnitOfWork()` and then `with uow:`), or with `uow.start()`. The
-scan reads modules in the domain's own directory and its direct subdirectories.
-Modules nested deeper are not read.
+scan reads the modules in the folders that `Domain.init()` traverses, at every
+depth.
 
 A clean report leaves three gaps:
 

@@ -72,7 +72,11 @@ from protean.utils import (
     _generate_identity,
     inflection,
 )
-from protean.utils.class_form import CLASS_KEYWORDS, ElementModelMetaclass
+from protean.utils.class_form import (
+    CLASS_KEYWORDS,
+    ElementModelMetaclass,
+    check_held,
+)
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
 from protean.utils.globals import g
 from protean.utils.reflection import (
@@ -639,6 +643,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 f"{self.__class__.__name__} class has been marked abstract"
                 f" and cannot be instantiated"
             )
+        check_held(self.__class__)
 
         ctx = _pop_init_context(_init_context)
         descriptor_kwargs: dict[str, Any] = ctx["descriptor_kwargs"]

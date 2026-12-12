@@ -7,9 +7,12 @@ from protean.fields import Integer
 
 
 class TestAtomicChange:
-    def test_atomic_change_context_manager(self):
+    def test_atomic_change_context_manager(self, test_domain):
         class TestAggregate(BaseAggregate):
             pass
+
+        test_domain.register(TestAggregate)
+        test_domain.init(traverse=False)
 
         aggregate = TestAggregate()
 

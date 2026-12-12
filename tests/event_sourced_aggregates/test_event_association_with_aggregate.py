@@ -4,8 +4,9 @@ import pytest
 
 from protean.core.aggregate import BaseAggregate, apply
 from protean.core.event import BaseEvent
-from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
+from protean.ir.diagnostics import DiagnosticCode
 
 
 class UserStatus(Enum):
@@ -108,7 +109,8 @@ def test_an_unassociated_event_throws_error(test_domain):
     # needs `Domain.init()`, and the fixture's second event-sourced aggregate
     # makes `init()` fail in this module.
     user = User(user_id="1", name="<NAME>", email="<EMAIL>")
-    with pytest.raises(ConfigurationError) as exc:
+    with pytest.raises(IncorrectUsageError) as exc:
         user.raise_(UserArchived(user_id=user.user_id))
 
-    assert exc.value.args[0] == ("`UserArchived` should be registered with a domain")
+    assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+    assert "is not registered in a domain" in str(exc.value)
