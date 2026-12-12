@@ -502,8 +502,9 @@ class RedisBroker(
         the rest of ``limit`` with new messages. Pending messages can fill the
         whole batch. A pending entry whose payload was deleted is left out and
         does not count toward ``limit``. With ``new_messages`` set, returns
-        only new messages. A Redis error is logged, and the messages read
-        before it are returned.
+        only new messages. A ``redis.ResponseError`` is logged, and the
+        messages read before it are returned. Other Redis errors, such as a
+        lost connection, propagate.
         """
         if new_messages:
             return self._read_new_messages(stream, consumer_group, limit)
