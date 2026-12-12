@@ -327,10 +327,16 @@ def _held_type_string(event_cls: type, domain: Domain) -> tuple[Domain, str] | N
     """Return the live domain other than *domain* that holds *event_cls* and set its type.
 
     The domain sets the type string at ``init()``, so ``None`` comes back
-    before it.
+    before it. A holder that mapped the class itself also returns ``None``,
+    because :func:`_live_mappings` returns its mapping.
     """
     holder = event_cls.__dict__.get(HELD_BY)
-    if holder is None or holder is domain or holder._closed:
+    if (
+        holder is None
+        or holder is domain
+        or holder._closed
+        or event_cls in holder._mapped_external
+    ):
         return None
     for type_string, cls in holder._type_manager.events_and_commands.items():
         if cls is event_cls and holder._mapped_external.get(cls) != type_string:
@@ -342,9 +348,14 @@ def _type_string_conflict(
     event_cls: type, first: tuple[Domain, str], second: tuple[Domain, str]
 ) -> IncorrectUsageError:
     (first_domain, first_string), (second_domain, second_string) = first, second
+    second_name = (
+        f"another domain named `{second_domain.name}`"
+        if second_domain.name == first_domain.name
+        else f"domain `{second_domain.name}`"
+    )
     return IncorrectUsageError(
-        f"`{event_cls.__name__}` has type string `{first_string}` in domain "
-        f"`{first_domain.name}`, so domain `{second_domain.name}` cannot give "
-        f"it `{second_string}`. Every live domain that holds or maps a class "
+        f"Domain `{first_domain.name}` gives `{event_cls.__name__}` the type "
+        f"string `{first_string}`, and {second_name} gives it "
+        f"`{second_string}`. Every live domain that holds or maps a class "
         f"uses one type string for it."
     )

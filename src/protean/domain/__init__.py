@@ -130,6 +130,7 @@ from protean.utils.class_form import (
     HELD_BY,
     PENDING_INIT,
     ClassSnapshot,
+    fields_in_use_elsewhere,
     is_shared_value_object,
     restore_class,
     snapshot_class,
@@ -983,11 +984,11 @@ class Domain:
 
         Each class the domain registered gets back the attributes it had before
         its first registration, such as ``meta_`` and ``_handlers``, and the
-        state of each field. The class loses the fields and the domain markers
-        it gained. Another attribute that registration added, such as
-        ``_deprecated_options_used``, stays. A shared value object that another
-        live domain also registered passes to that domain, and the last of them
-        to close restores it. Another domain can then register the class. ``__type__`` stays while another
+        state of each field. The class loses the fields it gained and the
+        attributes registration added, such as ``_deprecated_options_used``.
+        A shared value object that another live domain also registered passes
+        to that domain, and the last of them to close restores it. Another
+        domain can then register the class. ``__type__`` stays while another
         live domain holds the class or maps it with
         ``register_external_event()``, and the last of them to close removes
         it. The classes stay in this domain's registry, so a later ``init()``
@@ -1050,7 +1051,11 @@ class Domain:
             if PENDING_INIT in element_cls.__dict__:
                 delattr(element_cls, PENDING_INIT)
         else:
-            restore_class(element_cls, holding.snapshot)
+            restore_class(
+                element_cls,
+                holding.snapshot,
+                keep=fields_in_use_elsewhere(element_cls, self),
+            )
             self._release_type(element_cls)
 
     def _release_mapped(self, event_cls: type) -> None:
@@ -1078,6 +1083,8 @@ class Domain:
     def _hold_again(self) -> None:
         """Register again each class in the registry that ``close()`` released.
 
+        A failure releases the classes held so far, so the domain stays closed.
+
         Raises:
             IncorrectUsageError: When another live domain holds one of the
                 classes, or maps one of the mapped events with another type
@@ -1093,10 +1100,10 @@ class Domain:
             for element_cls, holding in self._held.items()
             if id(element_cls) in registered
         ]
-        for element_cls, _ in held:
-            self._refuse_held_elsewhere(element_cls)
+        for element_cls, holding in held:
+            self._refuse_held_elsewhere(element_cls, holding.opts.get("part_of"))
 
-        self._held = {}
+        self._held = dict(held)
         self._preparing = True
         try:
             for element_cls, holding in held:
@@ -1107,24 +1114,28 @@ class Domain:
                     holding.auto_generated,
                     **holding.opts,
                 )
+            for event_cls, type_string in list(self._mapped_external.items()):
+                self._type_manager.register_external_event(event_cls, type_string)
+        except BaseException:
+            self._release_classes()
+            raise
         finally:
             self._preparing = False
-        for event_cls, type_string in list(self._mapped_external.items()):
-            self._type_manager.register_external_event(event_cls, type_string)
 
-    def _refuse_held_elsewhere(self, element_cls: type) -> None:
+    def _refuse_held_elsewhere(self, element_cls: type, part_of: Any = None) -> None:
         """Raise when another live domain holds ``element_cls``.
 
         A value object outside every folder with no ``part_of`` raises nothing.
         Neither does one that the holder registered as such before this
-        domain's folder took it in, so it moves to this domain.
+        domain's folder took it in, so it moves to this domain. A ``part_of``
+        option takes the value object out of that exception, because it
+        changes the class the other domain uses.
         """
         holder = element_cls.__dict__.get(HELD_BY)
-        if (
-            holder is None
-            or holder is self
-            or holder._closed
-            or is_shared_value_object(element_cls)
+        if holder is None or holder is self or holder._closed:
+            return
+        if part_of is None and (
+            is_shared_value_object(element_cls)
             or holder in _shared_holders.get(element_cls, ())
         ):
             return
@@ -1284,7 +1295,12 @@ class Domain:
         opts = self._options_with_class_keywords(element_cls, opts)
 
         if not framework:
-            self._refuse_held_elsewhere(element_cls)
+            if self._closed and not self._preparing:
+                # A registration makes a closed domain live again, so it
+                # holds the classes ``close()`` released first.
+                self._hold_again()
+                self._closed = False
+            self._refuse_held_elsewhere(element_cls, opts.get("part_of"))
         snapshot = None if framework else self._snapshot_for(element_cls)
 
         factory = self.factory_for(element_type)
@@ -1483,9 +1499,10 @@ class Domain:
         class keywords it was declared with.
 
         A class belongs to one live domain at a time. A domain is live from
-        its first registration until ``close()``. A value object outside every
-        folder with no ``part_of`` is the exception: every domain can register
-        it. Registering a class again in the domain that holds it passes the
+        its first registration until ``close()``. A registration on a closed
+        domain makes it live again and holds its classes again. A value object
+        outside every folder with no ``part_of`` is the exception: every domain
+        can register it. Registering a class again in the domain that holds it passes the
         one-live-domain check.
 
         Raises:

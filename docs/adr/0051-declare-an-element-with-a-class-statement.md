@@ -183,9 +183,10 @@ registry maps it.
     - Registering a class that a live domain holds raises, and the error names
       that domain.
     - A domain is live from its first registration until `domain.close()`.
-    - `domain.close()` releases the domain's classes and its folder. Each class
-      gets back the options, fields and field states it had before
-      registration, so another domain can register it.
+    - `domain.close()` releases the domain's classes and its folder, and resets
+      every value registration wrote on the classes, so another domain can
+      register them. A value object that another live domain also registered
+      passes to that domain.
     - `init()` after `close()` holds the domain's classes and its folder again.
     - A value object outside every domain's folder with no `part_of` serves every
       domain whose elements name its class in a field. A string reference does

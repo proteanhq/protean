@@ -35,7 +35,7 @@ from protean.fields import HasMany, Identifier, Reference, String
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils import DomainObjects
 from protean.utils.class_form import HELD_BY, PENDING_INIT
-from protean.utils.reflection import declared_fields
+from protean.utils.reflection import declared_fields, has_fields
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -196,8 +196,24 @@ def _options(cls: type) -> dict[str, Any]:
     }
 
 
+def _field_names(cls: type) -> list[str]:
+    return list(declared_fields(cls)) if has_fields(cls) else []
+
+
+def _state(cls: type) -> tuple[dict[str, Any], str | None, list[str], list[str]]:
+    """Return the options, type string, handler keys and field names of ``cls``."""
+    return (
+        _options(cls),
+        cls.__dict__.get("__type__"),
+        sorted(getattr(cls, "_handlers", None) or {}),
+        _field_names(cls),
+    )
+
+
 # Taken at import, before any domain registers a class.
 OPTIONS_BEFORE = {cls: _options(cls) for cls in ELEMENTS}
+FIELD_NAMES_BEFORE = {cls: _field_names(cls) for cls in ELEMENTS}
+ATTRIBUTE_NAMES_BEFORE = {cls: set(cls.__dict__) for cls in ELEMENTS}
 
 
 def _build(name: str) -> Domain:
@@ -270,6 +286,20 @@ class TestTheReleasedState:
         assert declared_fields(Order)["total"].value_object_cls == "Money"
         assert declared_fields(Customer)["order"].to_cls == "Order"
 
+    def test_every_class_keeps_its_declared_field_names(self, alpha: Domain) -> None:
+        alpha.close()
+
+        for cls in ELEMENTS:
+            assert _field_names(cls) == FIELD_NAMES_BEFORE[cls], cls.__name__
+
+    def test_every_class_keeps_only_the_attributes_it_declared(
+        self, alpha: Domain
+    ) -> None:
+        alpha.close()
+
+        for cls in ELEMENTS:
+            assert set(cls.__dict__) == ATTRIBUTE_NAMES_BEFORE[cls], cls.__name__
+
     def test_the_entity_loses_the_reference_registration_added(
         self, alpha: Domain
     ) -> None:
@@ -284,8 +314,9 @@ class TestTheReleasedState:
 
         alpha.close()
 
-        assert HELD_BY not in Order.__dict__
-        assert _options(Order) == OPTIONS_BEFORE[Order]
+        for cls in ELEMENTS:
+            assert HELD_BY not in cls.__dict__, cls.__name__
+            assert _options(cls) == OPTIONS_BEFORE[cls], cls.__name__
 
 
 class TestTheNextDomain:
@@ -313,6 +344,23 @@ class TestTheNextDomain:
             beta.close()
 
         assert placed_in == ["Alpha.OrderPlaced.v2", "Beta.OrderPlaced.v2"]
+
+    def test_matches_a_domain_that_alone_used_the_classes(self) -> None:
+        first = _build("Beta")
+        used_only_in_beta = {cls: _state(cls) for cls in ELEMENTS}
+        first.close()
+
+        alpha = _build("Alpha")
+        with alpha.domain_context():
+            alpha.process(PlaceOrder(order_id="1", name="Tea"))
+        alpha.close()
+
+        beta = _build("Beta")
+        try:
+            for cls in ELEMENTS:
+                assert _state(cls) == used_only_in_beta[cls], cls.__name__
+        finally:
+            beta.close()
 
     def test_saves_and_loads_an_event_sourced_aggregate(self, alpha: Domain) -> None:
         alpha.close()

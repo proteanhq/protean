@@ -271,6 +271,8 @@ This sequence gives two guarantees:
   the Domain so a misbehaving adapter cannot prevent the rest from
   closing. Custom adapters inherit a no-op `close()`; override it when
   the adapter holds sockets, file handles, or background threads.
+  `domain.close()` also releases the domain's classes, so another domain
+  can register them. Engine shutdown closes only the adapters.
 
 For the `terminationGracePeriodSeconds` you need in Kubernetes and for the full
 shutdown reference, see [Server Hardening

@@ -77,6 +77,10 @@ embedders can call directly.
   provider/event-store base classes. Adapters
   that hold sockets, file handles, or background threads must
   override.
+- Classes: after the adapters close, `Domain.close()` releases the
+  domain's classes, so another domain can register them
+  ([ADR-0051](0051-declare-an-element-with-a-class-statement.md), decision 7).
+  Engine shutdown closes only the adapters.
 
 **Kubernetes contract:**
 

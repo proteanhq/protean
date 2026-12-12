@@ -70,7 +70,17 @@ _NOT_SNAPSHOT = frozenset(
 # The attributes a domain adds to a class it holds. A restore removes these and
 # any added field, and leaves other added attributes, such as a test's patch.
 _ADDED_BY_DOMAIN = frozenset(
-    {HELD_BY, PENDING_INIT, "_fact_event_cls", "_transition_event_cls"}
+    {
+        HELD_BY,
+        PENDING_INIT,
+        "_fact_event_cls",
+        "_transition_event_cls",
+        "_deprecated_options",
+        "_deprecated_options_used",
+        "_stream_category_from_aggregate",
+        "_stream_categories_from_aggregates",
+        "__version__",
+    }
 )
 
 # Every concrete class a class statement created with no domain, or with a
@@ -434,9 +444,9 @@ class ClassSnapshot:
     Registration and ``init()`` replace attributes of the class, add new ones,
     change ``meta_`` and the field objects in place, and fill containers such
     as ``_handlers``. :func:`restore_class` puts back each attribute the class
-    had before and the state of each field object. It removes the fields and
-    the ``_ADDED_BY_DOMAIN`` names the class gained, and leaves every other
-    added attribute in place.
+    had before, except ``__type__``, and the state of each field object. It
+    removes the fields and the ``_ADDED_BY_DOMAIN`` names the class gained, and
+    leaves every other added attribute in place.
     """
 
     attributes: dict[str, Any]
@@ -477,19 +487,22 @@ def snapshot_class(cls: type) -> ClassSnapshot:
     fields = getattr(cls, _FIELDS, None)
     fields = fields if isinstance(fields, dict) else {}
     field_states = [
-        (field, dict(vars(field)))
+        (field, _copy_containers(dict(vars(field))))
         for field in fields.values()
         if hasattr(field, "__dict__")
     ]
     return ClassSnapshot(attributes, dict(fields), field_states)
 
 
-def restore_class(cls: type, snapshot: ClassSnapshot) -> None:
+def restore_class(
+    cls: type, snapshot: ClassSnapshot, *, keep: frozenset[int] = frozenset()
+) -> None:
     """Give *cls* back the values in *snapshot*.
 
     Removes each field and domain attribute the class gained since, which
     includes ``HELD_BY`` and ``PENDING_INIT``. ``__type__`` and the mappers of
-    the class stay as they are.
+    the class stay as they are, and so does each field object whose ``id`` is
+    in *keep*.
     """
     from protean.fields.base import FieldBase  # noqa: PLC0415
 
@@ -508,8 +521,50 @@ def restore_class(cls: type, snapshot: ClassSnapshot) -> None:
         fields.clear()
         fields.update(snapshot.fields)
     for field, state in snapshot.field_states:
-        vars(field).clear()
-        vars(field).update(state)
+        if id(field) not in keep:
+            vars(field).clear()
+            vars(field).update(_copy_containers(state))
+
+
+def fields_in_use_elsewhere(cls: type, domain: Any) -> frozenset[int]:
+    """Return the ``id`` of each field object of *cls* that another live domain uses.
+
+    A subclass shares the field objects of its base class, so a class that
+    another live domain holds can use a field object of *cls*.
+    """
+    fields = getattr(cls, _FIELDS, None)
+    if not isinstance(fields, dict):
+        return frozenset()
+    in_use: set[int] = set()
+    for field in fields.values():
+        # The topmost base whose own fields hold the field object declared it.
+        owner = next(
+            base
+            for base in reversed(cls.__mro__)
+            if base is cls or _has_field(vars(base).get(_FIELDS), field)
+        )
+        if any(_uses_field(other, field, domain) for other in _with_subclasses(owner)):
+            in_use.add(id(field))
+    return frozenset(in_use)
+
+
+def _has_field(fields: Any, field: Any) -> bool:
+    return isinstance(fields, dict) and any(value is field for value in fields.values())
+
+
+def _with_subclasses(cls: type) -> Iterator[type]:
+    yield cls
+    subclasses: list[type] = type.__subclasses__(cls)
+    for subclass in subclasses:
+        yield from _with_subclasses(subclass)
+
+
+def _uses_field(cls: type, field: Any, domain: Any) -> bool:
+    """Return whether a live domain other than *domain* holds *cls* and *cls* has *field*."""
+    holder = cls.__dict__.get(HELD_BY)
+    if holder is None or holder is domain or holder._closed:
+        return False
+    return _has_field(getattr(cls, _FIELDS, None), field)
 
 
 def is_shared_value_object(cls: type) -> bool:

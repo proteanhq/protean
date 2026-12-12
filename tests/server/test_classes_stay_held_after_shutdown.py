@@ -9,11 +9,13 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle
+from protean.cli import _refuse_event_store_subscriptions
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.supervisor import Supervisor
 from protean.utils.class_form import HELD_BY
+from protean.utils.eventing import Message
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -50,9 +52,18 @@ def helpdesk() -> Iterator[Domain]:
 class TestEngineShutdown:
     def test_keeps_the_classes_held(self, helpdesk: Domain) -> None:
         with helpdesk.domain_context():
-            helpdesk.process(OpenTicket(ticket_id="t-1", title="Printer"))
+            command = helpdesk._command_processor.enrich(
+                OpenTicket(ticket_id="t-1", title="Printer"), asynchronous=True
+            )
             engine = Engine(helpdesk, test_mode=True)
+            handled = engine.loop.run_until_complete(
+                engine.handle_message(
+                    TicketCommands, Message.from_domain_object(command)
+                )
+            )
             engine.loop.run_until_complete(engine.shutdown())
+
+            assert handled is True
 
             assert not helpdesk._closed
             assert helpdesk.repository_for(Ticket).get("t-1").title == "Printer"
@@ -93,3 +104,20 @@ class TestSupervisorGuard:
         assert module.Lamp.__dict__[HELD_BY] is module.domain
         with pytest.raises(IncorrectUsageError, match="registered in domain `Guarded`"):
             Domain(name="Other").register(module.Lamp)
+
+
+class TestWorkersGuard:
+    def test_keeps_the_classes_held(self) -> None:
+        archive = Domain(name="Archive")
+        archive.register(Ticket)
+        try:
+            _refuse_event_store_subscriptions(archive, "archive", workers=2)
+
+            assert archive._closed is False
+            assert Ticket.__dict__[HELD_BY] is archive
+            with pytest.raises(
+                IncorrectUsageError, match="registered in domain `Archive`"
+            ):
+                Domain(name="Other").register(Ticket)
+        finally:
+            archive.close()

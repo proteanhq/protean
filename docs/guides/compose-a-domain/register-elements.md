@@ -109,7 +109,8 @@ skipped folder.
 ## One live domain per class
 
 A class belongs to one live domain at a time. A domain is live from its first
-registration until `domain.close()`. When a second domain registers a class
+registration until `domain.close()`. A registration on a closed domain makes it
+live again. When a second domain registers a class
 that a live domain holds, `register()` raises `IncorrectUsageError`:
 
 ```text
@@ -117,9 +118,10 @@ that a live domain holds, `register()` raises `IncorrectUsageError`:
 A class belongs to one live domain at a time. Close domain `Shop` first.
 ```
 
-The decorators, `domain=`, `register()` and the folder traversal all raise it.
+The decorators, `register()` and the folder traversal all raise it.
 A shared value object is exempt: each live domain whose elements name it in a
-field registers it.
+field registers it. A value object registered with a `part_of` option is not
+exempt.
 
 `domain.close()` releases every class the domain holds. Each class gets back the
 options, fields and field states it had before registration. A shared value
@@ -129,9 +131,10 @@ unless another live domain still holds the class or maps it with
 `register_external_event()`. Another domain can then register the class, and
 that domain gives it its own stream category, type string and handler keys.
 
-Calling `init()` again on a closed domain registers its classes again. When
-another live domain holds one of them by then, `init()` raises
-`IncorrectUsageError` and names that domain.
+Calling `init()` again on a closed domain registers its classes again, and so
+does a new registration on it. When another live domain holds one of them by
+then, the call raises `IncorrectUsageError` and names that domain. The domain
+then stays closed.
 
 Every live domain that holds or maps an event gives it one type string. When
 `register_external_event()` names a type string that differs from the one the

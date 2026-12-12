@@ -570,7 +570,8 @@ missing count as `0`.
 5. Remove signal handlers and stop the event loop.
 
 `Domain.close()` is callable from application code for tests and
-tooling that create and tear down domains on demand.
+tooling that create and tear down domains on demand. It closes the same
+adapters and then releases the domain's classes.
 
 ### `server.drain_timeout`
 
