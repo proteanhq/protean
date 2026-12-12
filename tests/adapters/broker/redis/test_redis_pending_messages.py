@@ -85,6 +85,21 @@ class TestRedisReadReturnsPendingFirst:
         expected = [pending_ids[0], *pending_ids[2:], *new_ids[:2]]
         assert [msg[0] for msg in messages] == expected
 
+    def test_a_read_pages_past_deleted_entries_that_fill_the_first_page(
+        self, redis_broker
+    ):
+        stream = f"test_stream_{uuid4().hex[:8]}"
+        consumer_group = f"test_group_{uuid4().hex[:8]}"
+
+        pending_ids = _publish(redis_broker, stream, 4, "pending")
+        redis_broker.read(stream, consumer_group, 4)
+        redis_broker._adapter._client.xdel(stream, pending_ids[0], pending_ids[1])
+        _publish(redis_broker, stream, 2, "new")
+
+        messages = redis_broker.read(stream, consumer_group, 2)
+
+        assert [msg[0] for msg in messages] == pending_ids[2:]
+
 
 @pytest.mark.redis
 class TestRedisPendingMessages:

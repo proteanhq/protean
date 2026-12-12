@@ -550,9 +550,10 @@ class RedisBroker(
             )
             entries = response[0][1] if response else []
             self._append_entries(response, messages)
-            # Entries with a deleted payload fill a page without adding a
-            # message, so a full page can hide more pending entries behind it.
-            # Redis returns pending entries with an ID greater than start_id.
+            # An entry with a deleted payload takes a slot in the page and adds
+            # no message, so after a full page the loop reads the next page
+            # from the last entry's ID. Redis returns only the pending entries
+            # with an ID greater than start_id.
             if len(entries) < count:
                 return
             start_id = self._decode_if_bytes(entries[-1][0])
