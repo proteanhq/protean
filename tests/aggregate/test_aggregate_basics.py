@@ -119,26 +119,26 @@ class TestAggregateInitialization:
         assert r2.name == "USER"
         assert r1.id != r2.id
 
-    def test_template_dict_initialization(self):
-        person = Person({"first_name": "John", "last_name": "Doe", "age": 23})
+    def test_initialization_from_keywords(self):
+        person = Person(first_name="John", last_name="Doe", age=23)
         assert person.first_name == "John"
         assert person.last_name == "Doe"
         assert person.age == 23
 
-    def test_template_must_be_dict(self):
+    def test_positional_list_raises(self):
         with pytest.raises(TypeError) as exc:
             Person(["John", "Doe", 23])
         assert str(exc.value) == (
-            "Positional argument ['John', 'Doe', 23] passed must be a dict. "
-            "This argument serves as a template for loading common values."
+            "Person takes keyword arguments only. "
+            "Build it from a dict of values as Person(**(template | {...}))."
         )
 
-    def test_non_dict_after_dict_template_raises(self):
+    def test_two_positional_arguments_raise(self):
         with pytest.raises(TypeError) as exc:
             Person({"first_name": "John"}, "Doe")
         assert str(exc.value) == (
-            "Positional argument Doe passed must be a dict. "
-            "This argument serves as a template for loading common values."
+            "Person takes keyword arguments only. "
+            "Build it from a dict of values as Person(**(template | {...}))."
         )
 
     def test_extra_fields_rejected(self):

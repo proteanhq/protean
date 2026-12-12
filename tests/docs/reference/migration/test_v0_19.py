@@ -529,3 +529,44 @@ class TestDefaultsRemoved:
         assert given.total == 50.0
         assert zero.total == 0.0
         assert other_rate.total == 120.0
+
+
+KEYWORD_ONLY = "## Construction takes keyword arguments only"
+
+
+def _keyword_only_section() -> str:
+    """Return the keyword-only section, which holds ``#`` lines inside code blocks."""
+    text = PAGE.read_text()
+    return text[text.index(KEYWORD_ONLY) : text.index("## Invariant errors")]
+
+
+class TestConstructionTakesKeywordArgumentsOnly:
+    @pytest.fixture
+    def example(self):
+        module = load_example("reference/migration/v0-19/003.py")
+        module.domain.init(traverse=False)
+        with module.domain.domain_context():
+            yield module
+
+    def test_the_merged_dict_overrides_the_template(self, example):
+        order = example.placed_order()
+
+        assert order.customer_id == "c-1"
+        assert order.status == "PLACED"
+
+    def test_a_positional_dict_raises_the_quoted_message(self, example):
+        with pytest.raises(TypeError) as exc:
+            example.Order({"customer_id": "c-1"}, status="PLACED")
+
+        assert f"# TypeError: {exc.value}" in _keyword_only_section()
+
+    def test_dao_create_refuses_a_positional_dict(self, example):
+        dao = example.domain.repository_for(example.Order)._dao
+
+        with pytest.raises(TypeError, match="keyword arguments only"):
+            dao.create({"customer_id": "c-1"})
+
+    def test_the_page_shows_the_merge_snippet(self):
+        assert '--8<-- "reference/migration/v0-19/003.py:merge"' in (
+            _keyword_only_section()
+        )

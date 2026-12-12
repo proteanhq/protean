@@ -268,10 +268,7 @@ class TestDomainEventDefinition:
         test_domain.init(traverse=False)
 
         assert UserAdded(
-            {
-                "email": Email(address="john.doe@gmail.com"),
-                "name": "John Doe",
-            }
+            email=Email(address="john.doe@gmail.com"), name="John Doe"
         ) == UserAdded(email=Email(address="john.doe@gmail.com"), name="John Doe")
 
 

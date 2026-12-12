@@ -426,7 +426,7 @@ class AggregateResult:
             )
 
             enriched = event.__class__(
-                event.payload,
+                **event.payload,
                 _expected_version=i - 1,
                 _metadata=metadata,
             )

@@ -153,23 +153,19 @@ class TestVOInitialization:
         assert view.__dict__.get("billing_address_city") is None
         assert view.__dict__.get("billing_address_zip_code") is None
 
-    def test_template_dict_with_vo_instance(self):
+    def test_keywords_with_vo_instance(self):
         addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
-        view = CustomerView(
-            {"customer_id": "C1", "name": "Alice", "billing_address": addr}
-        )
+        view = CustomerView(customer_id="C1", name="Alice", billing_address=addr)
         assert view.billing_address is not None
         assert view.billing_address.street == "123 Main St"
 
-    def test_template_dict_with_shadow_kwargs(self):
+    def test_keywords_with_shadow_kwargs(self):
         view = CustomerView(
-            {
-                "customer_id": "C1",
-                "name": "Alice",
-                "billing_address_street": "123 Main St",
-                "billing_address_city": "Springfield",
-                "billing_address_zip_code": "62704",
-            }
+            customer_id="C1",
+            name="Alice",
+            billing_address_street="123 Main St",
+            billing_address_city="Springfield",
+            billing_address_zip_code="62704",
         )
         assert view.billing_address is not None
         assert view.billing_address.street == "123 Main St"

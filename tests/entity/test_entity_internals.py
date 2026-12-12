@@ -38,18 +38,18 @@ class CustomerEvent(BaseEvent):
     name: String(required=True)
 
 
-class TestEntityInitTemplateDict:
-    def test_template_dict_with_descriptor_kwargs(self, test_domain):
+class TestEntityInitKeywords:
+    def test_keywords_with_descriptor_kwargs(self, test_domain):
         test_domain.register(Customer)
         test_domain.register(Address)
         test_domain.init(traverse=False)
 
         addr = Address(street="123 Main St", city="Boston")
-        customer = Customer({"name": "Alice", "address": addr})
+        customer = Customer(name="Alice", address=addr)
         assert customer.name == "Alice"
         assert customer.address.street == "123 Main St"
 
-    def test_template_dict_with_shadow_kwargs(self, test_domain):
+    def test_keywords_with_shadow_kwargs(self, test_domain):
         class Post(BaseAggregate):
             title: String(required=True, max_length=100)
             author = Reference("Author")
@@ -61,7 +61,7 @@ class TestEntityInitTemplateDict:
         test_domain.register(Author, part_of=Post)
         test_domain.init(traverse=False)
 
-        post = Post({"title": "Hello", "author_id": "auth-123"})
+        post = Post(title="Hello", author_id="auth-123")
         assert post.title == "Hello"
         assert post.author_id == "auth-123"
 
@@ -341,7 +341,7 @@ class TestShadowFieldPriorityOnEntities:
         assert province.country_id is None
 
 
-class TestShadowFieldInTemplateDicts:
+class TestShadowFieldInKeywords:
     @pytest.fixture(autouse=True)
     def register(self, test_domain):
         test_domain.register(Region)
@@ -350,21 +350,19 @@ class TestShadowFieldInTemplateDicts:
         test_domain.register(BillingCustomer)
         test_domain.init(traverse=False)
 
-    def test_shadow_kwarg_via_template_dict(self, test_domain):
-        store = Store({"name": "Branch", "region_id": "region-tmpl"})
+    def test_shadow_kwarg(self, test_domain):
+        store = Store(name="Branch", region_id="region-tmpl")
         assert store.name == "Branch"
         assert store.region_id == "region-tmpl"
 
-    def test_descriptor_kwarg_via_template_dict(self, test_domain):
+    def test_descriptor_kwarg(self, test_domain):
         region = Region(name="South")
-        store = Store({"name": "Branch", "region": region})
+        store = Store(name="Branch", region=region)
         assert store.region == region
 
-    def test_regular_kwarg_overrides_template(self, test_domain):
-        store = Store(
-            {"name": "Template Name", "region_id": "r1"},
-            name="Kwarg Name",
-        )
+    def test_merged_value_overrides_template(self, test_domain):
+        template = {"name": "Template Name", "region_id": "r1"}
+        store = Store(**(template | {"name": "Kwarg Name"}))
         assert store.name == "Kwarg Name"
 
 
