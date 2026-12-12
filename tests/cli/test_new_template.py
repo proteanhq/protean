@@ -955,7 +955,7 @@ class TestPythonVersion:
     @pytest.mark.parametrize("dockerfile", ["Dockerfile", "Dockerfile.dev"])
     def test_dockerfiles_build_from_python_3_12(self, tmp_path, dockerfile):
         text = (_render(tmp_path) / dockerfile).read_text(encoding="utf-8")
-        images = re.findall(r"(?m)^FROM\s+(\S+)", text)
+        images = re.findall(r"(?mi)^\s*FROM\s+(?:--\S+\s+)*(\S+)", text)
 
         assert images, f"{dockerfile} has no FROM line"
         assert set(images) == {"python:3.12-slim"}

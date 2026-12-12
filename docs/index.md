@@ -144,7 +144,7 @@ Protean is built for and which kinds of systems it does not suit.
     ---
 
     Pluggable infrastructure across databases, brokers, event stores, and
-    caches, tested on four Python versions.
+    caches, tested on every supported Python version.
 
 </div>
 
