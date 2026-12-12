@@ -274,8 +274,11 @@ information they need.
 
 ### Conflict between annotation and assignment
 
-If a field name appears in both positions, the assignment takes precedence,
-and Protean emits a warning that names the field.
+If a field name has a field function in both positions, as in
+`name: String() = String(max_length=50)`, the assignment takes precedence.
+Protean emits a warning that names the field. A plain type annotation with a
+field function assignment, as in `name: str = String(max_length=50)`, declares
+the field once and emits no warning.
 
 ### `from __future__ import annotations` (PEP 563)
 
@@ -285,6 +288,11 @@ annotation as a string, so `String(max_length=50)` becomes the string
 against the class's module and the class body, before it resolves the fields.
 The string evaluates back to the FieldSpec, so annotation style works under
 deferred evaluation.
+
+An association field in the annotation position, such as
+`address: ValueObject(Address)`, stays a string. Protean looks for association
+fields among the annotations before it evaluates any string, so it does not
+find this one. Pydantic then raises `PydanticSchemaGenerationError`.
 
 A string that names a class declared later in the module does not evaluate
 when the class is built. Protean leaves that bare annotation to Pydantic, which

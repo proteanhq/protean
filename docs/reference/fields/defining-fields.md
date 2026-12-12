@@ -46,11 +46,14 @@ A field can state its type as a plain Python annotation:
 ```
 
 A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
-`datetime` builds the same field as the matching field function. So does a
-`list` of one of these types, or a `dict` with `str` keys and values of one of
-these types. `born_on: date` declares the same field as
+`datetime` builds a field with the checks of the matching field function. So
+does a `list` of one of these types, or a `dict` with `str` keys and values of
+one of these types. `born_on: date` declares the same field as
 `born_on: Date(required=True)`. A bare `str` field refuses `""`. A bare `int`
 or `float` field refuses `True` and `False`.
+
+A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so
+`name: str` accepts a value that `name: String(required=True)` refuses.
 
 A plain type carries no option such as `max_length`, `min_value` or
 `choices`. Use a field function for a field that needs one.
@@ -130,7 +133,8 @@ capabilities that Protean's field functions don't expose directly.
 
 ## Deferred annotations
 
-Every style works in a module that uses `from __future__ import annotations`:
+Every style works for a field that a field function or `field()` declares in a
+module that uses `from __future__ import annotations`:
 
 ```python
 --8<-- "guides/domain-definition/fields/defining-fields/005.py:full"
@@ -142,6 +146,11 @@ a class declared later in the module does not evaluate yet. Pydantic resolves
 that name for a bare annotation later. For a `field()` call, Protean raises
 `IncorrectUsageError` and names the field.
 
+An association field such as `ValueObject(...)`, `HasOne(...)` or
+`HasMany(...)` stays a string in the annotation position under this import, and
+Pydantic raises `PydanticSchemaGenerationError`. Assign an association field,
+as in `address = ValueObject(Address)`, in such a module.
+
 ---
 
 ## How it works
@@ -151,8 +160,8 @@ same internal representation before the class is finalized. Protean's field
 functions (`String`, `Integer`, `Float`, etc.) each return a `FieldSpec`
 object that carries the base Python type, constraints, and metadata. During
 class creation, the metaclass resolves every `FieldSpec` into standard
-Pydantic type annotations. A plain type annotation gets the `FieldSpec` that
-the matching field function returns. By the time validation runs, all four
+Pydantic type annotations. A plain type annotation gets a `FieldSpec` with the
+checks of the matching field function. By the time validation runs, all four
 styles are identical.
 
 This means:

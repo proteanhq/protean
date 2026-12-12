@@ -152,9 +152,13 @@ the documented default:
 --8<-- "reference/stable-surface/001.py:annotation_style"
 ```
 
-Every style works under PEP 563 (`from __future__ import annotations`).
-Protean evaluates each string annotation against the class's module and the
-class body.
+Every style works under PEP 563 (`from __future__ import annotations`) for a
+field that a field function or `field()` declares. Protean evaluates each
+string annotation against the class's module and the class body.
+An association field such as `ValueObject(...)`, `HasOne(...)` or
+`HasMany(...)` stays a string in the annotation position under this import, and
+Pydantic raises `PydanticSchemaGenerationError`. Assign an association field,
+as in `address = ValueObject(Address)`, in such a module.
 
 ---
 

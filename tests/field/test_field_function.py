@@ -256,6 +256,19 @@ class TestValidationMatchesTheFactories:
             note = Note(content="an <script>evil()</script> example")
         assert note.content == "an &lt;script&gt;evil()&lt;/script&gt; example"
 
+    def test_bare_str_has_no_max_length_unlike_the_factory(self):
+        class Bare(BaseAggregate):
+            name: str
+
+        class Factory(BaseAggregate):
+            name: String(required=True)
+
+        assert _meta(Bare)["name"].max_length is None
+        assert Bare(name="x" * 300).name == "x" * 300
+        with pytest.raises(ValidationError) as exc_info:
+            Factory(name="x" * 300)
+        assert "name" in _errors(exc_info)
+
 
 class TestEachType:
     @pytest.mark.parametrize(
@@ -602,6 +615,16 @@ class TestMixedAndInherited:
                 name: String(max_length=10) = String(max_length=20)
 
         assert any("both assignment and annotation" in str(w.message) for w in caught)
+        assert _meta(Customer)["name"].max_length == 20
+
+    def test_plain_annotation_with_an_assigned_spec_does_not_warn(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+
+            class Customer(BaseAggregate):
+                name: str = String(max_length=20)
+
+        assert not [w for w in caught if "both assignment" in str(w.message)]
         assert _meta(Customer)["name"].max_length == 20
 
     def test_subclass_bare_annotation_replaces_the_parent_spec(self):
