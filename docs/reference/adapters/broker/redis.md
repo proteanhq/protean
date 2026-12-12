@@ -140,4 +140,4 @@ standard `logging` module when you troubleshoot.
 
 - Explore [Redis PubSub broker](./redis-pubsub.md) for simpler use cases
 - Learn about [broker capabilities](./index.md#broker-capabilities) in detail
-- Understand [custom broker development](./custom-brokers.md)
+- [Write a broker adapter](../../../guides/write-an-adapter/broker.md) for another messaging system

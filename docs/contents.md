@@ -223,9 +223,10 @@ in detail.
 
 ### Write an Adapter
 
-- [Write an Adapter](./guides/write-an-adapter/index.md): Add an adapter to Protean itself. The section has guides for event stores and caches.
+- [Write an Adapter](./guides/write-an-adapter/index.md): Add an adapter to Protean itself. The section has guides for event stores, caches and brokers.
 - [Write an Event-Store Adapter](./guides/write-an-adapter/event-store.md): Implement `EventStorePort`, register the adapter, and run the event-store conformance suite.
 - [Write a Cache Adapter](./guides/write-an-adapter/cache.md): Implement `CachePort`, register the adapter, and run the cache conformance suite.
+- [Write a Broker Adapter](./guides/write-an-adapter/broker.md): Implement `BrokerPort`, register the adapter, and run the broker conformance suite.
 
 ---
 
@@ -322,7 +323,6 @@ dependencies.
 - [Redis Streams](./reference/adapters/broker/redis.md): Durable ordered messaging with consumer groups.
 - [Broker Partitioning Contract](./reference/adapters/broker/partitioning.md): The port contract an adapter implements to support `sequential_by`: partition discovery and fenced ownership leases, plus the separate stream retention contract.
 - [Redis PubSub](./reference/adapters/broker/redis-pubsub.md): Redis Lists-based queuing with consumer groups.
-- [Custom Brokers](./reference/adapters/broker/custom-brokers.md): Build your own broker adapter.
 
 ### Caches
 

@@ -188,8 +188,8 @@ register in the same way, making them automatically available after
 This replaces the earlier hardcoded provider dictionary and lets adapters ship
 as separate plugin packages. External packages can add new database, broker,
 event store or cache adapters without modifying Protean source code. See [Building Custom Database
-Adapters](../../reference/adapters/database/custom-databases.md) and [Building
-Custom Brokers](../../reference/adapters/broker/custom-brokers.md) for guides.
+Adapters](../../reference/adapters/database/custom-databases.md) and [Write a
+Broker Adapter](../../guides/write-an-adapter/broker.md) for guides.
 
 ## Initialization
 
@@ -213,5 +213,5 @@ initialization procedure immediately halts and exits with an error message:
     - [Adapter Configuration Reference](../../reference/adapters/index.md): Available adapters and their configuration options.
     - [Configuration Reference](../../reference/configuration/index.md): How to configure adapters in `domain.toml`.
     - [Building Custom Database Adapters](../../reference/adapters/database/custom-databases.md): Step-by-step guide for third-party database adapters.
-    - [Building Custom Brokers](../../reference/adapters/broker/custom-brokers.md): Step-by-step guide for third-party broker adapters.
+    - [Write a Broker Adapter](../../guides/write-an-adapter/broker.md): Implement `BrokerPort` and run the broker conformance suite.
     - [Adapter Conformance Testing](../../reference/testing/conformance.md): Validate that adapters correctly implement their declared capabilities.

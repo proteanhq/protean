@@ -113,6 +113,15 @@ def test_adapter_health_with_various_states(broker):
     assert configuration["enable_dlq"] == broker._adapter._enable_dlq
 
 
+def test_adapter_health_reports_configuration_values(broker):
+    configuration = broker._adapter.health().details["configuration"]
+
+    assert configuration["max_retries"] == broker._adapter._max_retries
+    assert configuration["retry_delay"] == broker._adapter._retry_delay
+    assert configuration["message_timeout"] == broker._adapter._message_timeout
+    assert configuration["enable_dlq"] == broker._adapter._enable_dlq
+
+
 def test_adapter_health_memory_estimation(broker):
     for i in range(10):
         broker.publish("stream1", {"id": i})

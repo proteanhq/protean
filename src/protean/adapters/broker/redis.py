@@ -335,8 +335,8 @@ class RedisBroker(
         self._lua_autoclaim_justid = self._client.register_script(_LUA_AUTOCLAIM_JUSTID)
         self._lua_trim_by_progress = self._client.register_script(_LUA_TRIM_BY_PROGRESS)
 
-        # Redis Streams has no such settings. The generic broker tests expect
-        # these attributes.
+        # Redis Streams has no such settings. health() reports these fixed
+        # values so its configuration has the same keys as the inline broker's.
         self._max_retries = 3
         self._retry_delay = 1.0
         self._message_timeout = 300.0
@@ -1406,7 +1406,7 @@ class RedisBroker(
                 "consumer_name": self._consumer_name,
                 "native_consumer_groups": True,
                 "native_ack_nack": True,
-                # Redis doesn't have these config options, but tests expect them
+                # Redis has no such settings. These are the fixed values from __init__.
                 "max_retries": self._max_retries,
                 "retry_delay": self._retry_delay,
                 "message_timeout": self._message_timeout,
