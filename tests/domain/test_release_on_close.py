@@ -269,6 +269,17 @@ class TestTheReleasedState:
         for cls in MESSAGES:
             assert "__type__" not in cls.__dict__, cls.__name__
 
+    def test_generated_messages_lose_their_type_string(self, alpha: Domain) -> None:
+        generated = [
+            cls for cls in alpha._events_and_commands.values() if cls not in MESSAGES
+        ]
+        assert generated
+
+        alpha.close()
+
+        for cls in generated:
+            assert "__type__" not in cls.__dict__, cls.__name__
+
     def test_handlers_lose_their_handler_map(self, alpha: Domain) -> None:
         assert OrderEvents._handlers
 

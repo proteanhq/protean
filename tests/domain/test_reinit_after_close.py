@@ -156,6 +156,62 @@ class TestInitAfterClose:
         assert Order.__dict__[HELD_BY] is alpha
         assert Invoice.__dict__[HELD_BY] is alpha
 
+    def test_a_refused_registration_leaves_the_domain_closed(
+        self, domains: list[Domain]
+    ) -> None:
+        alpha = _domain(domains, "Alpha")
+        alpha.register(Order)
+        alpha.init(traverse=False)
+        alpha.close()
+        beta = _domain(domains, "Beta")
+        beta.register(Invoice)
+
+        with pytest.raises(IncorrectUsageError, match="registered in domain `Beta`"):
+            alpha.register(Invoice)
+
+        assert alpha._closed
+        assert HELD_BY not in Order.__dict__
+        beta.register(Order)
+
+    def test_an_external_event_mapping_makes_the_domain_live_again(
+        self, domains: list[Domain]
+    ) -> None:
+        class Shipped(Event):
+            order_id = Identifier()
+
+        alpha = _domain(domains, "Alpha")
+        alpha.register(Order)
+        alpha.init(traverse=False)
+        alpha.close()
+
+        alpha.register_external_event(Shipped, "Ship.Shipped.v1")
+
+        assert not alpha._closed
+        assert Order.__dict__[HELD_BY] is alpha
+        beta = _domain(domains, "Beta")
+        with pytest.raises(IncorrectUsageError, match="Domain `Alpha` gives"):
+            beta.register_external_event(Shipped, "Ship.Shipped.v2")
+        assert Shipped.__type__ == "Ship.Shipped.v1"
+
+    def test_a_refused_external_event_mapping_leaves_the_domain_closed(
+        self, domains: list[Domain]
+    ) -> None:
+        class Shipped(Event):
+            order_id = Identifier()
+
+        alpha = _domain(domains, "Alpha")
+        alpha.register(Order)
+        alpha.init(traverse=False)
+        alpha.close()
+        beta = _domain(domains, "Beta")
+        beta.register_external_event(Shipped, "Ship.Shipped.v1")
+
+        with pytest.raises(IncorrectUsageError, match="Domain `Beta` gives"):
+            alpha.register_external_event(Shipped, "Ship.Shipped.v2")
+
+        assert alpha._closed
+        assert HELD_BY not in Order.__dict__
+
 
 class TestADecoratedClass:
     def test_moves_to_another_domain_and_back(self, domains: list[Domain]) -> None:

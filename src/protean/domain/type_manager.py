@@ -283,6 +283,7 @@ class TypeManager:
                     event_cls, (other, other_string), (self._domain, type_string)
                 )
 
+        self._domain._reopen()
         self._domain._mapped_external[event_cls] = type_string
         self.events_and_commands[type_string] = event_cls
         event_cls.__type__ = type_string

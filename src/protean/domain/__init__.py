@@ -1057,6 +1057,7 @@ class Domain:
             delattr(element_cls, HELD_BY)
             if PENDING_INIT in element_cls.__dict__:
                 delattr(element_cls, PENDING_INIT)
+            self._release_type(element_cls)
         else:
             restore_class(
                 element_cls,
@@ -1086,6 +1087,16 @@ class Domain:
             return
         if "__type__" in own:
             delattr(element_cls, "__type__")
+
+    def _reopen(self) -> None:
+        """Make a closed domain live again, holding the classes ``close()`` released.
+
+        A registration or an external event mapping calls it after its own
+        checks pass, so a refused call leaves the domain closed.
+        """
+        if self._closed and not self._preparing:
+            self._hold_again()
+            self._closed = False
 
     def _hold_again(self) -> None:
         """Register again each class in the registry that ``close()`` released.
@@ -1312,12 +1323,8 @@ class Domain:
         opts = self._options_with_class_keywords(element_cls, opts)
 
         if not framework:
-            if self._closed and not self._preparing:
-                # A registration makes a closed domain live again, so it
-                # holds the classes ``close()`` released first.
-                self._hold_again()
-                self._closed = False
             self._refuse_held_elsewhere(element_cls, opts.get("part_of"))
+            self._reopen()
         snapshot = None if framework else self._snapshot_for(element_cls)
 
         factory = self.factory_for(element_type)
