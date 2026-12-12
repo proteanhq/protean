@@ -131,8 +131,8 @@ unless another live domain still holds the class or maps it with
 `register_external_event()`. Another domain can then register the class, and
 that domain gives it its own stream category, type string and handler keys.
 
-Calling `init()` again on a closed domain registers its classes again, and so
-does a new registration on it. When another live domain holds one of them by
+Calling `init()` or `check()` again on a closed domain registers its classes
+again, and so does a new registration on it. When another live domain holds one of them by
 then, the call raises `IncorrectUsageError` and names that domain. The domain
 then stays closed.
 

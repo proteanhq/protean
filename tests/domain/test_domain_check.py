@@ -281,11 +281,12 @@ class TestDomainCheckRootPathFallback:
     def test_matches_check_without_traversal(self):
         traversed = Domain(name="ModuleRoot", root_path="no_such_dir_1685")
         traversed.register(Order)
+        traversed_result = traversed.check()
         traversed.close()
         untraversed = Domain(name="ModuleRoot", root_path="no_such_dir_1685")
         untraversed.register(Order)
 
-        assert traversed.check() == untraversed.check(traverse=False)
+        assert traversed_result == untraversed.check(traverse=False)
         untraversed.close()
 
     @pytest.mark.no_test_domain

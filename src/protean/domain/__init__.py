@@ -818,6 +818,8 @@ class Domain:
                 validation errors skip the IR build. Also when a string
                 reference is unresolved or matches more than one registered
                 element, as in [`init`][protean.domain.Domain.init].
+            IncorrectUsageError: After ``close()``, when another live domain
+                now holds one of the domain's classes.
         """
         if traverse and not self._root_dir().is_dir():
             # ``Domain(__name__)`` passes a module name as ``root_path``, which
@@ -830,6 +832,11 @@ class Domain:
             )
             traverse = False
 
+        if self._closed:
+            # Preparing the elements changes the classes, so a closed domain
+            # holds them again first, and raises when another domain took one.
+            self._hold_again()
+            self._closed = False
         self._prepare_elements(traverse)
 
         # Handler wiring raises when one handler handles two same-named
@@ -1129,9 +1136,19 @@ class Domain:
         Neither does one that the holder registered as such before this
         domain's folder took it in, so it moves to this domain. A ``part_of``
         option takes the value object out of that exception, because it
-        changes the class the other domain uses.
+        changes the class the other domain uses. It raises even when this
+        domain holds the value object and another live domain shares it.
         """
         holder = element_cls.__dict__.get(HELD_BY)
+        if part_of is not None and (holder is None or holder is self or holder._closed):
+            holder = next(
+                (
+                    domain
+                    for domain in _shared_holders.get(element_cls, ())
+                    if domain is not self and not domain._closed
+                ),
+                holder,
+            )
         if holder is None or holder is self or holder._closed:
             return
         if part_of is None and (

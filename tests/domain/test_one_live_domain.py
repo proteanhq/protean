@@ -10,7 +10,7 @@ import pytest
 
 from protean import Aggregate, Domain, Event, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import Dict, Identifier, List, String, ValueObjectList
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.class_form import HELD_BY
 from protean.utils.reflection import attributes, declared_fields
@@ -145,6 +145,19 @@ class TestASharedValueObject:
         assert Address.meta_.part_of is None
         assert Address.__dict__[HELD_BY] is beta
 
+    def test_a_part_of_option_raises_in_the_holder_while_another_domain_shares_it(
+        self, alpha: Domain, beta: Domain
+    ) -> None:
+        alpha.register(Address)
+        beta.register(Address)
+        beta.register(Customer)
+        assert Address.__dict__[HELD_BY] is beta
+
+        with pytest.raises(IncorrectUsageError, match="registered in domain `Alpha`"):
+            beta.register(Address, part_of=Customer)
+
+        assert Address.meta_.part_of is None
+
     def test_the_holder_closing_hands_it_to_the_other_sharer(
         self, alpha: Domain, beta: Domain
     ) -> None:
@@ -207,6 +220,23 @@ class TestAClosedDomain:
         assert alpha._closed
         assert HELD_BY not in Renamed.__dict__
 
+    def test_a_check_raises_when_another_domain_took_a_class(
+        self, alpha: Domain, beta: Domain
+    ) -> None:
+        alpha.register(Customer)
+        alpha.register(Renamed)
+        alpha.init(traverse=False)
+        alpha.close()
+        beta.register(Customer)
+        beta.register(Renamed)
+        beta.init(traverse=False)
+
+        with pytest.raises(IncorrectUsageError, match="registered in domain `Beta`"):
+            alpha.check(traverse=False)
+
+        assert Renamed.__type__ == "Beta.Renamed.v1"
+        assert Customer.__dict__[HELD_BY] is beta
+
 
 class TestASubclassInAnotherDomain:
     def test_closing_the_base_s_domain_keeps_the_shared_field(
@@ -235,6 +265,43 @@ class TestASubclassInAnotherDomain:
         with beta.domain_context():
             order = BigOrder(total=Money(amount="10"))
         assert order.total == Money(amount="10")
+
+    @pytest.mark.parametrize("first", ["alpha", "beta"])
+    def test_the_last_close_gives_the_shared_field_its_declared_target(
+        self, first: str
+    ) -> None:
+        class Money(ValueObject):
+            amount = String()
+
+        class Order(Aggregate):
+            total = ValueObjectField("Money")
+
+        class BigOrder(Order):
+            pass
+
+        alpha = Domain(name="Alpha")
+        alpha.register(Order)
+        alpha.register(Money)
+        alpha.init(traverse=False)
+        beta = Domain(name="Beta")
+        beta.register(BigOrder)
+        domains = [alpha, beta] if first == "alpha" else [beta, alpha]
+
+        for domain in domains:
+            domain.close()
+
+        assert declared_fields(Order)["total"].value_object_cls == "Money"
+        gamma = Domain(name="Gamma")
+        try:
+            gamma_money = _value_object_named("Money", "amount")
+            gamma.register(Order)
+            gamma.register(gamma_money)
+            gamma.init(traverse=False)
+            with gamma.domain_context():
+                order = Order(total=gamma_money(amount="10"))
+            assert type(order.total) is gamma_money
+        finally:
+            gamma.close()
 
 
 class TestAValueObjectField:
@@ -268,3 +335,32 @@ class TestAValueObjectField:
 
         assert "address_street" in attributes(Account)
         assert "address_city" not in attributes(Account)
+
+    def test_the_next_domain_resolves_container_values_to_its_own_class(
+        self, alpha: Domain, beta: Domain
+    ) -> None:
+        class Book(Aggregate):
+            places = List(content_type=ValueObjectField("Place"))
+            by_label = Dict(value_type=ValueObjectField("Place"))
+            history = ValueObjectList(content_type=ValueObjectField("Place"))
+
+        for domain in (alpha, beta):
+            place = _value_object_named("Place", "city")
+            domain.register(Book)
+            domain.register(place)
+            domain.init(traverse=False)
+            with domain.domain_context():
+                book = Book(
+                    places=[place(city="Pune")],
+                    by_label={"home": place(city="Goa")},
+                    history=[place(city="Agra")],
+                )
+            assert type(book.places[0]) is place
+            assert type(book.by_label["home"]) is place
+            assert type(book.history[0]) is place
+            domain.close()
+
+
+def _value_object_named(name: str, field_name: str) -> type:
+    """Return a new value object class called *name* with one string field."""
+    return type(name, (ValueObject,), {field_name: String()})
