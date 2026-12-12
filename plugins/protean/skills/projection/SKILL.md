@@ -144,7 +144,9 @@ class Building:
     status: String(choices=BuildingStatus)
 
     @classmethod
-    def build(cls, building_id, name, floors, status=None):
+    def build(
+        cls, building_id: str, name: str, floors: int, status: str | None = None
+    ) -> "Building":
         if status is None:
             if floors == 4:
                 status = BuildingStatus.DONE.value

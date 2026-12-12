@@ -280,17 +280,17 @@ for the overall strategy.
 
 ## Defaults from other fields
 
-A value object is immutable, so a default that depends on other attribute
-values goes into a factory classmethod named after the domain action. The
-factory computes the value only when the caller passes `None`, and returns
+When an attribute's default depends on other attribute values, compute it
+in a factory classmethod named after the domain action. The factory
+computes the value only when the caller passes `None`, and returns
 `cls(...)`:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/004.py:value_object"
 ```
 
-`Duration.between(start=nine, end=ten)` sets `total_seconds` to `3600.0`
-for a one-hour span. A `total_seconds` that the caller passes stays. Field
+`Duration.between` sets `total_seconds` to `3600.0` for a start and end one
+hour apart. A `total_seconds` that the caller passes stays. Field
 validation and the `post` invariants check the computed value like any
 other argument.
 

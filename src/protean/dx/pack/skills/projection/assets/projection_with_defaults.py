@@ -28,7 +28,9 @@ class Building:
     status: String(choices=BuildingStatus)
 
     @classmethod
-    def build(cls, building_id, name, floors, status=None):
+    def build(
+        cls, building_id: str, name: str, floors: int, status: str | None = None
+    ) -> "Building":
         if status is None:
             if floors == 4:
                 status = BuildingStatus.DONE.value
@@ -57,8 +59,13 @@ class OrderSummary:
 
     @classmethod
     def for_order(
-        cls, order_id, customer_name, item_count=0, total_amount=0, display_label=None
-    ):
+        cls,
+        order_id: str,
+        customer_name: str,
+        item_count: int = 0,
+        total_amount: float = 0,
+        display_label: str | None = None,
+    ) -> "OrderSummary":
         if display_label is None:
             display_label = f"Order {order_id} - {customer_name} ({item_count} items)"
         return cls(

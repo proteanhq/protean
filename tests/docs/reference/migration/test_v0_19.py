@@ -523,7 +523,9 @@ class TestDefaultsRemoved:
             derived = example.Invoice.issue(subtotal=100.0)
             given = example.Invoice.issue(subtotal=100.0, total=50.0)
             zero = example.Invoice.issue(subtotal=100.0, total=0.0)
+            other_rate = example.Invoice.issue(subtotal=100.0, tax_rate=0.2)
 
         assert derived.total == 110.0
         assert given.total == 50.0
         assert zero.total == 0.0
+        assert other_rate.total == 120.0

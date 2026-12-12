@@ -133,11 +133,13 @@ def test_invoice_issue_derives_the_total_from_subtotal_and_tax_rate():
         derived = example.Invoice.issue(subtotal=100.0)
         given = example.Invoice.issue(subtotal=100.0, total=50.0)
         zero = example.Invoice.issue(subtotal=100.0, total=0.0)
+        other_rate = example.Invoice.issue(subtotal=100.0, tax_rate=0.2)
         constructed = example.Invoice(subtotal=100.0)
 
     assert derived.total == 110.0
     assert given.total == 50.0
     assert zero.total == 0.0
+    assert other_rate.total == 120.0
     assert constructed.total is None
 
 

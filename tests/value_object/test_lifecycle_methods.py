@@ -34,8 +34,10 @@ def test_that_build_keeps_a_given_status():
 
 
 def test_that_build_runs_the_post_invariant_on_a_given_status():
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError) as exc:
         Building.build(name="Foo", floors=4, status=BuildingStatus.WIP.value)
+
+    assert exc.value.messages == {"status": ["should be DONE"]}
 
 
 def test_that_building_cannot_be_WIP_if_above_4_floors(test_domain):
