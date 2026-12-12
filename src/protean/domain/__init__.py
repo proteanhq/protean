@@ -985,8 +985,9 @@ class Domain:
         its first registration, such as ``meta_`` and ``_handlers``, and the
         state of each field. The class loses the fields and the domain markers
         it gained. Another attribute that registration added, such as
-        ``_deprecated_options_used``, stays. Another domain can then register
-        the class. ``__type__`` stays while another
+        ``_deprecated_options_used``, stays. A shared value object that another
+        live domain also registered passes to that domain, and the last of them
+        to close restores it. Another domain can then register the class. ``__type__`` stays while another
         live domain holds the class or maps it with
         ``register_external_event()``, and the last of them to close removes
         it. The classes stay in this domain's registry, so a later ``init()``

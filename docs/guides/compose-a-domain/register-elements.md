@@ -122,11 +122,12 @@ A shared value object is exempt: each live domain whose elements name it in a
 field registers it.
 
 `domain.close()` releases every class the domain holds. Each class gets back the
-options, fields and field states it had before registration. A message class
-loses its type string, unless another live domain still holds the class or maps
-it with `register_external_event()`. Another domain can then register the
-class, and that domain gives it its own stream category, type string and
-handler keys.
+options, fields and field states it had before registration. A shared value
+object that another live domain also registered passes to that domain, and the
+last of them to close restores it. A message class loses its type string,
+unless another live domain still holds the class or maps it with
+`register_external_event()`. Another domain can then register the class, and
+that domain gives it its own stream category, type string and handler keys.
 
 Calling `init()` again on a closed domain registers its classes again. When
 another live domain holds one of them by then, `init()` raises
