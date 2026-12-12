@@ -762,7 +762,7 @@ _UNRESOLVED = object()
 class _AnnotationReader:
     """Evaluate a class's string annotations, one at a time.
 
-    A name resolves against the class's module, then against the class body.
+    A name resolves against the class body, then against the class's module.
     The class body leaves out the annotated names, so ``date: date`` reads the
     module's ``date``, as Python does without ``from __future__ import
     annotations``.

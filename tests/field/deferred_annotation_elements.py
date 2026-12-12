@@ -21,6 +21,10 @@ class Address(BaseValueObject):
     street: str
 
 
+class Label(BaseValueObject):
+    name: String(max_length=50, required=True)
+
+
 def declare_a_field_of_an_unknown_type() -> type:
     class Broken(BaseAggregate):
         owner: Missing = field()  # noqa: F821 - the name is undefined on purpose

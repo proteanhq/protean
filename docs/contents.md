@@ -103,7 +103,7 @@ in detail.
 **Field & Identity Reference**
 
 - [Fields Overview](./reference/fields/index.md): Field types, attributes, options, and functionalities.
-- [Defining Fields](./reference/fields/defining-fields.md): Three styles for declaring fields: annotation, assignment, and raw Pydantic.
+- [Defining Fields](./reference/fields/defining-fields.md): Four styles for declaring fields: annotation, assignment, plain type and raw Pydantic.
 - [Simple Fields](./reference/fields/simple-fields.md): String, Text, Integer, Float, Boolean, and other primitives.
 - [Container Fields](./reference/fields/container-fields.md): Fields that hold and embed value objects.
 - [Association Fields](./reference/fields/association-fields.md): HasOne, HasMany, and Reference fields for relationships.

@@ -682,7 +682,7 @@ def _deferred_module_code(file_name: str):
 class TestDeferredAnnotations:
     """``from __future__ import annotations`` turns an annotation-style FieldSpec into a string.
 
-    Protean never evaluates that string.
+    The class evaluates that string when it builds its fields.
     """
 
     def test_assignment_style_works_with_deferred_annotations(self):
@@ -719,20 +719,13 @@ class TestDeferredAnnotations:
 
     def test_annotation_style_works_with_deferred_annotations(self):
         """The class evaluates a deferred ``String(...)`` annotation to its spec."""
-        import sys
-        import types
+        from .deferred_annotation_elements import Label
 
-        mod = types.ModuleType("_test_deferred_annot")
-        sys.modules["_test_deferred_annot"] = mod
-        try:
-            exec(_deferred_module_code("deferred_annotation_style.py"), mod.__dict__)
-            spec = mod.DeferredVO.__protean_field_meta__["name"]
-            assert spec.max_length == 50
-            assert mod.DeferredVO(name="Hello").name == "Hello"
-            with pytest.raises(ValidationError):
-                mod.DeferredVO(name="x" * 51)
-        finally:
-            sys.modules.pop("_test_deferred_annot", None)
+        spec = Label.__protean_field_meta__["name"]
+        assert spec.max_length == 50
+        assert Label(name="Hello").name == "Hello"
+        with pytest.raises(ValidationError):
+            Label(name="x" * 51)
 
 
 class TestAnnotationIdentifier:

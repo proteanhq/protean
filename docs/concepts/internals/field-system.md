@@ -7,7 +7,7 @@ JSON Schema generation.
 
 Three pieces make that work: the `FieldSpec` abstraction, the translation
 from Protean's vocabulary into Pydantic's, and the reasoning behind supporting
-three field definition styles.
+four field definition styles.
 
 ---
 
@@ -78,12 +78,12 @@ ecosystem.
 
 ---
 
-## Why three definition styles
+## Why four definition styles
 
-Protean supports three ways to define fields:
+Protean supports four ways to define fields:
 
 ```python
---8<-- "concepts/internals/field-system/003.py:three_styles"
+--8<-- "concepts/internals/field-system/003.py:four_styles"
 ```
 
 Each style exists for a specific reason.
@@ -139,15 +139,29 @@ code: str = Field(max_length=10)
 ```
 
 This is the escape hatch. If Protean's field functions don't cover a
-specific Pydantic feature, you can use Pydantic's API directly. A plain
-annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or `datetime`
-is the exception. The metaclass builds the FieldSpec of the matching field
-function from it, so `score: float = 0.0` declares the same field as
-`score = Float(default=0.0)`.
+specific Pydantic feature, you can use Pydantic's API directly.
+
+### Plain type style
+
+A plain Python annotation, alone or with `field()` or a plain default,
+declares a field:
+
+```python
+# fragment
+score: float = 0.0
+tags: list[str] = field(default_factory=list)
+```
+
+The metaclass builds the FieldSpec of the matching field function from a
+plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
+`datetime`. A `list` of one of these types and a `dict` with `str` keys and
+values of one of these types build a FieldSpec too. So `score: float = 0.0`
+declares the same field as `score = Float(default=0.0)`. The metaclass leaves
+a bare annotation of any other type to Pydantic.
 
 ### Why not pick one
 
-A framework could enforce a single style. Protean chose to support all three
+A framework could enforce a single style. Protean chose to support all four
 because:
 
 1. **Backward compatibility**: Assignment style is the convention from
@@ -156,7 +170,7 @@ because:
 2. **Ecosystem access**: Raw Pydantic support means there is always an escape
    hatch. Advanced users are never blocked by limits in Protean's field
    vocabulary.
-3. **Zero cost**: All three styles resolve to the same Pydantic internals.
+3. **Zero cost**: All four styles resolve to the same Pydantic internals.
    There is no runtime performance difference. The metaclass handles normalization
    once at class creation time.
 
