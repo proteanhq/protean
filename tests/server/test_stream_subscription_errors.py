@@ -356,7 +356,8 @@ class TestRetryCountsPerStream:
         [dlq_trace] = redis.traces()
         assert dlq_trace["metadata"]["retry_count"] == 2
 
-    def test_reclaimed_counts_are_keyed_by_stream(self, test_domain):
+    @pytest.mark.asyncio
+    async def test_reclaimed_counts_are_keyed_by_stream(self, test_domain):
         sub = _lanes_sub_on_recording_broker(
             test_domain,
             reclaimed={
@@ -365,8 +366,8 @@ class TestRetryCountsPerStream:
             },
         )
 
-        sub._reclaim_idle_pending(sub.stream_category)
-        sub._reclaim_idle_pending(sub.backfill_stream)
+        await sub._reclaim_idle_pending(sub.stream_category)
+        await sub._reclaim_idle_pending(sub.backfill_stream)
 
         assert sub.retry_counts == {
             f"{sub.stream_category}:{SHARED_ID}": 2,
@@ -378,7 +379,7 @@ class TestRetryCountsPerStream:
         sub = _lanes_sub_on_recording_broker(
             test_domain, max_retries=3, reclaimed={"test_stream": {SHARED_ID: 2}}
         )
-        sub._reclaim_idle_pending(sub.stream_category)
+        await sub._reclaim_idle_pending(sub.stream_category)
 
         await sub.handle_failed_message(SHARED_ID, {"data": "x"})
 

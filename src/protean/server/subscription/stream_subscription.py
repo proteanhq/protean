@@ -255,7 +255,9 @@ class StreamSubscription(BaseSubscription):
         )
 
         try:
-            self.broker._create_group(self.stream_category, self.consumer_group)
+            await asyncio.to_thread(
+                self.broker._create_group, self.stream_category, self.consumer_group
+            )
         except Exception as e:  # logs which group failed, then re-raises
             logger.error(f"Failed to ensure consumer group {self.consumer_group}: {e}")
             raise
@@ -271,11 +273,14 @@ class StreamSubscription(BaseSubscription):
         # Claim before the cleanup. The cleanup skips a consumer that still has
         # pending entries. After the claim, it can remove a stopped consumer of
         # this host and process in the same start.
-        self._reclaim_idle_pending(self.stream_category)
+        await self._reclaim_idle_pending(self.stream_category)
 
         try:
-            removed = self.broker._remove_stale_consumers(
-                self.stream_category, self.consumer_group, self.subscription_id
+            removed = await asyncio.to_thread(
+                self.broker._remove_stale_consumers,
+                self.stream_category,
+                self.consumer_group,
+                self.subscription_id,
             )
             if removed > 0:
                 logger.info(
@@ -292,7 +297,9 @@ class StreamSubscription(BaseSubscription):
 
         if self._lanes_enabled:
             try:
-                self.broker._create_group(self.backfill_stream, self.consumer_group)
+                await asyncio.to_thread(
+                    self.broker._create_group, self.backfill_stream, self.consumer_group
+                )
             except Exception as e:  # logs which backfill group failed, then re-raises
                 logger.error(
                     f"Failed to ensure backfill consumer group "
@@ -305,11 +312,14 @@ class StreamSubscription(BaseSubscription):
                 self.backfill_stream, self.consumer_group
             )
 
-            self._reclaim_idle_pending(self.backfill_stream)
+            await self._reclaim_idle_pending(self.backfill_stream)
 
             try:
-                removed = self.broker._remove_stale_consumers(
-                    self.backfill_stream, self.consumer_group, self.subscription_id
+                removed = await asyncio.to_thread(
+                    self.broker._remove_stale_consumers,
+                    self.backfill_stream,
+                    self.consumer_group,
+                    self.subscription_id,
                 )
                 if removed > 0:
                     logger.info(
@@ -334,7 +344,7 @@ class StreamSubscription(BaseSubscription):
             f"on stream '{self.stream_category}' with consumer group '{self.consumer_group}'"
         )
 
-    def _reclaim_idle_pending(self, stream: str) -> None:
+    async def _reclaim_idle_pending(self, stream: str) -> None:
         """Claim the group's idle pending entries on ``stream`` into this consumer.
 
         Sets ``retry_counts`` to each entry's earlier deliveries, keyed by
@@ -343,7 +353,8 @@ class StreamSubscription(BaseSubscription):
         """
         assert self.broker is not None, "Broker not initialized"
         try:
-            counts = self.broker._reclaim_idle_pending(
+            counts = await asyncio.to_thread(
+                self.broker._reclaim_idle_pending,
                 stream,
                 self.consumer_group,
                 self.consumer_name,
