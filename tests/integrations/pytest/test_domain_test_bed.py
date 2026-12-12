@@ -450,7 +450,10 @@ def silent_redis_uri():
 
 
 class TestRedisTimeoutBounds:
-    @pytest.mark.parametrize("provider", ["redis", "redis_pubsub"])
+    # The ids avoid "redis", a keyword that marks a test as needing the Redis service.
+    @pytest.mark.parametrize(
+        "provider", ["redis", "redis_pubsub"], ids=["streams", "pubsub"]
+    )
     def test_connections_have_finite_default_timeouts(self, domain, provider):
         pytest.importorskip("redis")
         domain.config["brokers"]["external"] = {
