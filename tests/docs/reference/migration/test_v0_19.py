@@ -524,6 +524,6 @@ class TestDefaultsRemoved:
             given = example.Invoice.issue(subtotal=100.0, total=50.0)
             zero = example.Invoice.issue(subtotal=100.0, total=0.0)
 
-        assert derived.total == pytest.approx(110.0)
+        assert derived.total == 110.0
         assert given.total == 50.0
         assert zero.total == 0.0

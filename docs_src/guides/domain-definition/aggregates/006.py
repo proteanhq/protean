@@ -16,7 +16,7 @@ class Invoice:
         cls, subtotal: float, tax_rate: float = 0.1, total: float | None = None
     ) -> "Invoice":
         if total is None:
-            total = subtotal * (1 + tax_rate)
+            total = round(subtotal * (1 + tax_rate), 2)
         return cls(subtotal=subtotal, tax_rate=tax_rate, total=total)
 
 

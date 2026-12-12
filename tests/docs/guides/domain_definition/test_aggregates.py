@@ -135,7 +135,7 @@ def test_invoice_issue_derives_the_total_from_subtotal_and_tax_rate():
         zero = example.Invoice.issue(subtotal=100.0, total=0.0)
         constructed = example.Invoice(subtotal=100.0)
 
-    assert derived.total == pytest.approx(110.0)
+    assert derived.total == 110.0
     assert given.total == 50.0
     assert zero.total == 0.0
     assert constructed.total is None
