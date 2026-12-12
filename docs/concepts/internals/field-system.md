@@ -86,8 +86,6 @@ Protean supports four ways to define fields:
 --8<-- "concepts/internals/field-system/003.py:four_styles"
 ```
 
-Each style exists for a specific reason.
-
 ### Annotation style
 
 This is the recommended style. Fields are declared as type annotations:
@@ -152,12 +150,14 @@ score: float = 0.0
 tags: list[str] = field(default_factory=list)
 ```
 
-The metaclass builds the FieldSpec of the matching field function from a
-plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
+The metaclass builds a FieldSpec with the checks of the matching field
+function from a plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
 `datetime`. A `list` of one of these types and a `dict` with `str` keys and
 values of one of these types build a FieldSpec too. So `score: float = 0.0`
-declares the same field as `score = Float(default=0.0)`. The metaclass leaves
-a bare annotation of any other type to Pydantic.
+declares the same field as `score = Float(default=0.0)`. A bare `str` sets no
+`max_length`, and `String()` sets it to 255. The metaclass leaves a bare
+annotation of any other type to Pydantic. It also leaves the plain annotations
+of a class that Protean builds from another class, such as a fact event.
 
 ### Why not pick one
 
@@ -296,7 +296,9 @@ find this one. Pydantic then raises `PydanticSchemaGenerationError`.
 
 A string that names a class declared later in the module does not evaluate
 when the class is built. Protean leaves that bare annotation to Pydantic, which
-resolves the name later. A `field()` call with such an annotation raises
+resolves the name later. A name local to the function that declares the
+class does not evaluate either, because the class's module does not hold it.
+A `field()` call with such an annotation raises
 `IncorrectUsageError`, because Protean needs the type to build the field.
 
 ### IDE type checkers and `FieldSpec`

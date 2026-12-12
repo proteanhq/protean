@@ -9,6 +9,7 @@ import importlib.metadata
 import inspect
 import keyword
 import logging
+import re
 import types
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta, timezone
@@ -502,9 +503,16 @@ def _field_info_is_identifier(value: Any) -> bool:
     return isinstance(extra, dict) and bool(extra.get("identifier"))
 
 
+# ``Identifier(identifier=True)`` as a string annotation, under
+# ``from __future__ import annotations``.
+_IDENTIFIER_KEYWORD = re.compile(r"\bidentifier\s*=\s*True\b")
+
+
 def _string_annotation_is_identifier(annotation: Any) -> bool:
     return isinstance(annotation, str) and (
-        '"identifier": True' in annotation or "'identifier': True" in annotation
+        '"identifier": True' in annotation
+        or "'identifier': True" in annotation
+        or _IDENTIFIER_KEYWORD.search(annotation) is not None
     )
 
 

@@ -49,7 +49,7 @@ A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
 `datetime` builds a field with the checks of the matching field function. So
 does a `list` of one of these types, or a `dict` with `str` keys and values of
 one of these types. `born_on: date` declares the same field as
-`born_on: Date(required=True)`. A bare `str` field refuses `""`. A bare `int`
+`born_on: Date(required=True)`. A required bare `str` field refuses `""`. A bare `int`
 or `float` field refuses `True` and `False`.
 
 A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so
@@ -65,6 +65,9 @@ A field is required unless it has a default:
   caller passes none.
 - `loyalty_points: int = 0` takes `0` when the caller passes none.
 - `notes: str | None = field()` is required, and it accepts `None` as its value.
+  A SQL database stores a required field in a `NOT NULL` column, so saving
+  `None` in `notes` fails there. Declare `notes: str | None = None` to store
+  `None`.
 
 `field()` takes two keyword arguments:
 
@@ -73,14 +76,24 @@ A field is required unless it has a default:
 | `default` | The field's value when the caller passes none. Protean stores a callable as the value and never calls it. |
 | `default_factory` | A function of no arguments. Each instance that gets no value gets the function's return value. |
 
-A field takes one of the two arguments. Passing both raises
+A field takes at most one of the two arguments. Passing both raises
 `IncorrectUsageError`. `tags: list[str] = field(default_factory=list)` gives
 each `Customer` its own list.
 
-Protean raises `IncorrectUsageError` when `field()` sits on a name with no
-annotation, a `ClassVar`, an `Annotated[...]` annotation, a value object or
-entity class, or a name that starts with `_`. Declare a value object field with
-`ValueObject(...)`, and an entity with `HasOne(...)` or `HasMany(...)`.
+Protean raises `IncorrectUsageError` when `field()` sits on:
+
+- a name with no annotation,
+- a `ClassVar` or an `Annotated[...]` annotation,
+- a value object, entity or aggregate class, alone or in a `list`, `dict`,
+  `tuple` or `set`,
+- an annotation that is itself a field declaration, such as
+  `orders: HasMany("Order")`,
+- a name that starts with `_`.
+
+Protean also raises `IncorrectUsageError` for `field(default=None)` on an
+annotation that does not accept `None`, such as `str`. Annotate the field as
+`str | None`. Declare a value object field with `ValueObject(...)`, and an
+entity with `HasOne(...)` or `HasMany(...)`.
 
 ## Raw Pydantic style
 
@@ -142,7 +155,8 @@ module that uses `from __future__ import annotations`:
 
 Under this import, Python stores each annotation as a string. Protean evaluates
 each string against the class's module and the class body. A string that names
-a class declared later in the module does not evaluate yet. Pydantic resolves
+a class declared later in the module does not evaluate yet. A name local to
+the function that declares the class does not evaluate either. Pydantic resolves
 that name for a bare annotation later. For a `field()` call, Protean raises
 `IncorrectUsageError` and names the field.
 

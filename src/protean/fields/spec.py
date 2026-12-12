@@ -51,6 +51,7 @@ from protean.utils import (
     _stdlib_timezone,
     _stdlib_timezone_each,
 )
+from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.globals import current_domain
 
 
@@ -94,7 +95,8 @@ class FieldSpec:
             ``"text"`` for a field with no length limit.
         required: Whether a value must be present. A required string field also
             rejects an empty string.
-        default: A value, or a callable that returns one. A list or dict default is
+        default: A value. A callable is called for each instance that gets no
+            value, and its return value is the default. A list or dict default is
             copied for each instance.
         default_factory: A function of no arguments that returns the default.
         identifier: Whether the field is the element's identity.
@@ -134,6 +136,8 @@ class FieldSpec:
             ``decimal.Decimal`` or numeric string too large for a float where
             the IR writes it as one, or an integer with more digits than Python
             writes as text.
+        IncorrectUsageError: Both ``default`` and ``default_factory`` are passed,
+            or ``default_factory`` is not callable.
     """
 
     # The ``Auto`` factory sets these on the instance, and this class reads them
@@ -383,6 +387,11 @@ def _check_one_default(default: Any, default_factory: Any) -> None:
             "one declares both. Pass `default` for a value, or `default_factory` "
             "for a function of no arguments that returns the value."
         )
+    if default_factory is not None and not callable(default_factory):
+        raise IncorrectUsageError(
+            f"`default_factory` takes a function of no arguments, and this field "
+            f"passes {default_factory!r}. Pass the value as `default`."
+        )
 
 
 def _callable_name(fn: Callable[..., Any]) -> str:
@@ -413,8 +422,21 @@ def _choice_values(choices: type[Enum] | Iterable[Any]) -> tuple[Any, ...]:
     return tuple(choices)
 
 
+def _is_plain_str(python_type: Any) -> bool:
+    """Return whether the type is ``str`` or a subclass that is not an ``Enum``.
+
+    A ``StrEnum`` member must keep its type and match a member exactly, so it
+    takes no length bound and no sanitizer.
+    """
+    return (
+        isinstance(python_type, type)
+        and issubclass(python_type, str)
+        and not issubclass(python_type, Enum)
+    )
+
+
 def _add_length_and_value_bounds(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
-    if isinstance(spec.python_type, type) and issubclass(spec.python_type, str):
+    if _is_plain_str(spec.python_type):
         if spec.max_length is not None:
             kwargs["max_length"] = spec.max_length
         if spec.min_length is not None:
@@ -581,10 +603,7 @@ def _sanitize_after_validator(spec: FieldSpec) -> AfterValidator | None:
         spec.sanitize is None and spec.field_kind in ("standard", "text")
     )
     if not (
-        sanitize_applies
-        and spec.choices is None
-        and isinstance(spec.python_type, type)
-        and issubclass(spec.python_type, str)
+        sanitize_applies and spec.choices is None and _is_plain_str(spec.python_type)
     ):
         return None
 
@@ -731,14 +750,16 @@ def field(
             value gets the function's return value.
 
     Raises:
-        IncorrectUsageError: Both ``default`` and ``default_factory`` are passed.
+        IncorrectUsageError: Both ``default`` and ``default_factory`` are passed,
+            or ``default_factory`` is not callable.
     """
     _check_one_default(default, default_factory)
     return _FieldDeclaration(default, default_factory)
 
 
 # A bare annotation of one of these types, alone, in a ``list`` or as the value
-# of a ``str``-keyed ``dict``, builds the spec of the matching factory.
+# of a ``str``-keyed ``dict``, builds a spec with the checks of the matching
+# factory. A bare ``str`` sets no ``max_length``, where ``String()`` sets 255.
 _FACTORY_TYPES: tuple[type, ...] = (
     str,
     int,
@@ -764,8 +785,8 @@ class _AnnotationReader:
 
     A name resolves against the class body, then against the class's module.
     The class body leaves out the annotated names, so ``date: date`` reads the
-    module's ``date``, as Python does without ``from __future__ import
-    annotations``.
+    module's ``date``. A name local to the function that declares the class
+    does not resolve.
     """
 
     def __init__(self, cls: type, own_annots: Mapping[str, Any]) -> None:
@@ -808,13 +829,14 @@ def _has_factory_type(annotation: Any) -> bool:
 
 
 def _names_embeddable_element(annotation: Any) -> bool:
-    """Return whether the annotation names a value object or entity class.
+    """Return whether the annotation names a value object, entity or aggregate class.
 
-    The class may stand alone, in a ``list``, as a ``dict`` value or in a union.
+    The class may stand alone, in a ``list``, ``tuple`` or ``set``, as a ``dict``
+    value or in a union.
     """
     if isinstance(annotation, type):
         return getattr(annotation, "element_type", None) in _EMBEDDABLE_ELEMENTS
-    if get_origin(annotation) in (types.UnionType, Union, list, dict):
+    if get_origin(annotation) in (types.UnionType, Union, list, dict, tuple, set):
         return any(_names_embeddable_element(arg) for arg in get_args(annotation))
     return False
 
@@ -867,14 +889,19 @@ def _spec_from_bare_annotation(
 
     A plain default leaves the class namespace for the spec.
     """
-    if name.startswith("_"):
-        return None
     namespace = vars(cls)
+    # A class the framework builds, such as a fact event, copies each field's
+    # annotation from its source element, which already ran its checks.
+    if name.startswith("_") or namespace.get(FRAMEWORK_BUILT):
+        return None
     default = namespace.get(name, _UNSET)
     if default is not _UNSET and _is_descriptor(default):
         return None
     if not _has_factory_type(_split_optional(annotation)[0]):
         return None
+    if default is Ellipsis:
+        # Pydantic reads ``name: str = ...`` as a required field.
+        default = _UNSET
     return _spec_from_annotation(annotation, default, None)
 
 
@@ -885,8 +912,9 @@ def _spec_from_declaration(
 
     Raises:
         IncorrectUsageError: The field has no annotation, its annotation does not
-            resolve or names a value object or entity, or the field takes no
-            ``field()``.
+            resolve or names a value object, entity or aggregate, the default is
+            ``None`` and the annotation does not accept ``None``, or the field
+            takes no ``field()``.
     """
     if annotation is _UNSET:
         raise IncorrectUsageError(
@@ -925,13 +953,33 @@ def _spec_from_declaration(
     if _names_embeddable_element(python_type):
         raise IncorrectUsageError(
             f"Field `{name}` is annotated with `{_type_name(annotation)}`, which "
-            f"names a value object or an entity. `field()` does not declare one "
-            f"yet. Declare it with `ValueObject(...)`, `HasOne(...)` or "
-            f"`HasMany(...)`."
+            f"names a value object, an entity or an aggregate. `field()` does not "
+            f"declare one yet. Declare it with `ValueObject(...)`, `HasOne(...)` "
+            f"or `HasMany(...)`."
+        )
+    if declaration.default is None and python_type is annotation:
+        raise IncorrectUsageError(
+            f"Field `{name}` has the default `None`, and its annotation "
+            f"`{_type_name(annotation)}` does not accept `None`. Annotate it as "
+            f"`{_type_name(annotation)} | None`."
         )
     return _spec_from_annotation(
         annotation, declaration.default, declaration.default_factory
     )
+
+
+def refuse_field_call_on_descriptor(name: str, descriptor: Any, value: Any) -> None:
+    """Raise when a field declares a descriptor in its annotation and calls ``field()``.
+
+    Raises:
+        IncorrectUsageError: ``value`` is a ``field()`` declaration.
+    """
+    if isinstance(value, _FieldDeclaration):
+        raise IncorrectUsageError(
+            f"Field `{name}` is annotated with a field declaration, "
+            f"`{type(descriptor).__name__}(...)`, and has a `field()` call. "
+            f"Declare it as `{name} = {type(descriptor).__name__}(...)`."
+        )
 
 
 def _type_name(annotation: Any) -> str:
@@ -941,7 +989,7 @@ def _type_name(annotation: Any) -> str:
 
 
 def _specs_from_namespace(
-    cls: type, reader: _AnnotationReader, own_annots: Mapping[str, Any]
+    cls: type, annotations: Mapping[str, Any]
 ) -> dict[str, FieldSpec]:
     """Return the specs that class attributes declare, as ``FieldSpec`` or ``field()``."""
     specs: dict[str, FieldSpec] = {}
@@ -949,15 +997,14 @@ def _specs_from_namespace(
         if isinstance(value, FieldSpec):
             specs[name] = value
         elif isinstance(value, _FieldDeclaration):
-            annotation = reader.evaluate(own_annots.get(name, _UNSET))
+            annotation = annotations.get(name, _UNSET)
             specs[name] = _spec_from_declaration(name, value, annotation)
     return specs
 
 
 def _specs_from_annotations(
     cls: type,
-    reader: _AnnotationReader,
-    own_annots: Mapping[str, Any],
+    annotations: Mapping[str, Any],
     assigned: Mapping[str, FieldSpec],
 ) -> tuple[dict[str, FieldSpec], list[str]]:
     """Return the specs the annotations declare, and the names whose plain default the specs took.
@@ -966,8 +1013,7 @@ def _specs_from_annotations(
     """
     specs: dict[str, FieldSpec] = {}
     plain_defaults: list[str] = []
-    for name, raw_annotation in own_annots.items():
-        annotation = reader.evaluate(raw_annotation)
+    for name, annotation in annotations.items():
         spec = _spec_from_own_annotation(cls, name, annotation, assigned)
         if spec is None:
             continue
@@ -1009,22 +1055,23 @@ def resolve_fieldspecs(cls: type) -> None:
     A bare annotation of ``str``, ``int``, ``float``, ``bool``, ``Decimal``,
     ``date`` or ``datetime``, alone, in a ``list`` or as a ``str``-keyed
     ``dict`` value, with or without ``| None``, builds a spec. Any other bare
-    annotation goes to Pydantic as written. So do a name that starts with ``_``
-    and a name whose class attribute is a ``FieldInfo`` or a descriptor.
+    annotation goes to Pydantic as written. So do a name that starts with ``_``,
+    a name whose class attribute is a ``FieldInfo`` or a descriptor, and every
+    bare annotation of a class the framework builds, such as a fact event.
 
     Raises:
         IncorrectUsageError: A ``field()`` declaration has no annotation, an
             annotation that does not resolve, or an annotation that takes no
             ``field()``: a ``ClassVar``, an ``Annotated[...]``, a field
-            declaration such as ``String()``, a value object or entity class, or a
-            name that starts with ``_``.
+            declaration such as ``String()``, a value object, entity or aggregate
+            class, or a name that starts with ``_``. A ``field()`` default of
+            ``None`` on an annotation that does not accept ``None``.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
-    assigned = _specs_from_namespace(cls, reader, own_annots)
-    annotated, plain_defaults = _specs_from_annotations(
-        cls, reader, own_annots, assigned
-    )
+    evaluated = {name: reader.evaluate(value) for name, value in own_annots.items()}
+    assigned = _specs_from_namespace(cls, evaluated)
+    annotated, plain_defaults = _specs_from_annotations(cls, evaluated, assigned)
     field_meta = {**assigned, **annotated}
 
     resolved_annots = dict(own_annots)

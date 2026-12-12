@@ -56,7 +56,12 @@ from protean.fields.resolved import (
     pydantic_errors_and_codes,
     validation_error_from_pydantic,
 )
-from protean.fields.spec import FieldSpec, field, resolve_fieldspecs
+from protean.fields.spec import (
+    FieldSpec,
+    field,
+    refuse_field_call_on_descriptor,
+    resolve_fieldspecs,
+)
 from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
 from protean.integrations.logging import (
     SECURITY_EVENT_INVARIANT_FAILED,
@@ -473,6 +478,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         to_remove: list[str] = []
         for name, value in list(own_annots.items()):
             if isinstance(value, _DESCRIPTOR_TYPES):
+                refuse_field_call_on_descriptor(name, value, namespace.get(name))
                 setattr(cls, name, value)
                 if hasattr(value, "__set_name__"):
                     value.__set_name__(cls, name)
