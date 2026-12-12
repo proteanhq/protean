@@ -24,7 +24,7 @@ from typing import (
 from typing_extensions import override
 
 if TYPE_CHECKING:
-    from types import FrameType
+    from types import FrameType, ModuleType
 
     from protean.infra.cache import Cache
     from protean.utils.outbox import OutboxRepository
@@ -891,25 +891,31 @@ class Domain:
 
         logger.debug(f"Loading domain from {root_dir}...")
 
-        # A module imported under another dotted name, such as ``src.shop.orders``
-        # for ``shop.orders``, would otherwise run again and create a second copy
-        # of each class.
-        imported = _ImportedFiles()
-
+        modules = []
         for directory in folders.directories_in(root_dir):
+            package_path = directory[len(str(system_folder_path)) + 1 :]
+            module_name = package_path.replace(os.sep, ".")
             for filename in sorted(os.listdir(directory)):
-                package_path = directory[len(str(system_folder_path)) + 1 :]
-                module_name = package_path.replace(os.sep, ".")
                 full_file_path = os.path.join(directory, filename)
-
                 if (
                     os.path.isfile(full_file_path)
                     and os.path.splitext(filename)[1] == ".py"
-                    and not imported.holds(full_file_path)
                     and not self._is_domain_file(full_file_path)
                 ):
-                    _load_domain_module(directory, filename, module_name)
-                    logger.debug(f"Loaded {filename}")
+                    modules.append((full_file_path, directory, filename, module_name))
+
+        # A module imported under another dotted name, such as ``src.shop.orders``
+        # for ``shop.orders``, would otherwise run again and create a second copy
+        # of each class. Each such module also takes the traversal's name before
+        # any module loads, so a relative import in a loaded module finds it.
+        imported = _ImportedFiles()
+        for full_file_path, _, filename, module_name in modules:
+            imported.alias(full_file_path, _file_module_name(filename, module_name))
+
+        for full_file_path, directory, filename, module_name in modules:
+            if not imported.holds(full_file_path):
+                _load_domain_module(directory, filename, module_name)
+                logger.debug(f"Loaded {filename}")
 
     def _is_domain_file(self, file_path: str) -> bool:
         """Return whether a frame on the call stack runs code from ``file_path``.
@@ -2933,31 +2939,41 @@ class _ImportedFiles:
     """The resolved file of each module in ``sys.modules``."""
 
     def __init__(self) -> None:
-        self._files: set[str] = set()
+        self._files: dict[str, ModuleType] = {}
         self._names: set[str] = set()
 
     def holds(self, file: str) -> bool:
         """Return whether a module in ``sys.modules`` was loaded from ``file``."""
+        return self._module(file) is not None
+
+    def alias(self, file: str, name: str) -> None:
+        """Add the module loaded from ``file`` to ``sys.modules`` as ``name`` too."""
+        module = self._module(file)
+        if module is not None and name not in sys.modules:
+            sys.modules[name] = module
+
+    def _module(self, file: str) -> "ModuleType | None":
         # Each module the traversal loads can import others, so the modules
-        # added since the last call join the set.
+        # added since the last call join the map.
         for name, module in list(sys.modules.items()):
             if name in self._names:
                 continue
             self._names.add(name)
             module_file = getattr(module, "__file__", None)
             if isinstance(module_file, str):
-                self._files.add(os.path.realpath(module_file))
-        return os.path.realpath(file) in self._files
+                self._files.setdefault(os.path.realpath(module_file), module)
+        return self._files.get(os.path.realpath(file))
+
+
+def _file_module_name(filename: str, module_name: str) -> str:
+    if filename == "__init__.py":
+        return module_name
+    return module_name + "." + os.path.splitext(filename)[0]
 
 
 def _load_domain_module(directory: str, filename: str, module_name: str) -> None:
     """Import ``filename`` from ``directory`` as a submodule of ``module_name``."""
-    if filename != "__init__.py":
-        sub_module_name = os.path.splitext(filename)[0]
-        file_module_name = module_name + "." + sub_module_name
-    else:
-        file_module_name = module_name
-
+    file_module_name = _file_module_name(filename, module_name)
     spec = importlib.util.spec_from_file_location(
         file_module_name, os.path.join(directory, filename)
     )

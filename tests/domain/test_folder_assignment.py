@@ -201,6 +201,8 @@ class TestAssignment:
         assert list(links.imports.values()) == [1]
         orders = [r.cls for r in shop.registry.aggregates.values()]
         assert orders == [first.Order]
+        # ``handlers.py`` imports ``.orders`` relative to the traversal's name.
+        assert trees.module("fa_shop.handlers").handled == [first.Order]
 
     def test_a_class_with_the_framework_mark_stays_out(self, trees):
         trees.copy("marked")
