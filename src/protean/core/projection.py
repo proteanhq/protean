@@ -37,7 +37,12 @@ from protean.fields.resolved import (
     pydantic_errors_and_codes,
     validation_error_from_pydantic,
 )
-from protean.fields.spec import FieldSpec, resolve_fieldspecs
+from protean.fields.spec import (
+    FieldSpec,
+    _FieldDeclaration,
+    refuse_field_call_on_descriptor,
+    resolve_fieldspecs,
+)
 from protean.utils import (
     DomainObjects,
     _derive_element_class,
@@ -170,6 +175,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             Reference,
             ValueObject,
             FieldSpec,
+            _FieldDeclaration,
             str,
             int,
             float,
@@ -228,6 +234,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         to_remove: list[str] = []
         for name, value in list(own_annots.items()):
             if isinstance(value, ValueObject):
+                refuse_field_call_on_descriptor(name, value, namespace.get(name))
                 setattr(cls, name, value)
                 value.__set_name__(cls, name)
                 to_remove.append(name)

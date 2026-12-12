@@ -30,7 +30,7 @@ from protean.fields.resolved import (
     pydantic_errors_and_codes,
     validation_error_from_pydantic,
 )
-from protean.fields.spec import FieldSpec, resolve_fieldspecs
+from protean.fields.spec import FieldSpec, _FieldDeclaration, resolve_fieldspecs
 from protean.utils import (
     DomainObjects,
     _derive_element_class,
@@ -212,7 +212,19 @@ class BaseProcessManager(
         validate_assignment=True,
         validate_default=True,
         extra="forbid",
-        ignored_types=(FieldSpec, str, int, float, bool, list, dict, tuple, set, type),
+        ignored_types=(
+            FieldSpec,
+            _FieldDeclaration,
+            str,
+            int,
+            float,
+            bool,
+            list,
+            dict,
+            tuple,
+            set,
+            type,
+        ),
     )
 
     _version: int = PrivateAttr(default=-1)

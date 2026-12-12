@@ -971,6 +971,8 @@ class IRBuilder:
         if spec is not None:
             if spec.default is not _UNSET:
                 entry["default"] = self._default_entry(field, spec.default)
+            elif spec.default_factory is not None:
+                entry["default"] = "<callable>"
         elif field.default is not None:
             # Generated elements (a fact event, a value object projected from an
             # entity) rebuild their fields from ``FieldInfo`` and carry no spec.

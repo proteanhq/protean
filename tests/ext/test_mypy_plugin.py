@@ -40,6 +40,7 @@ _FIELD_FIXTURE_FILES = [
     "association_fields.py",
     "custom_field.py",
     "field_annotations.py",
+    "field_function.py",
 ]
 
 _DECORATOR_FIXTURE_FILES = [
@@ -261,6 +262,31 @@ class TestFieldAnnotations:
             "str",  # Identifier
         ]
         assert not errors
+
+
+class TestFieldFunction:
+    """A field declared as ``name: T = field()`` types as ``T`` in the constructor and on access."""
+
+    def test_field_function_resolves_to_the_annotation(self) -> None:
+        notes, errors = _get_field_results("field_function.py")
+        types = _extract_revealed_types(notes)
+        assert types == ["str", "list[str]"]
+        assert not errors
+
+    def test_field_is_a_field_specifier_of_the_base_class(self) -> None:
+        """Without the plugin, mypy reads only the ``field_specifiers`` tuple.
+
+        A ``field()`` with no default then declares a required argument.
+        """
+        config = Path(__file__).parent / "mypy_no_plugin_test_config.ini"
+        fixture = FIXTURES_DIR / "field_specifier.py"
+        stdout, _stderr, _status = mypy_api.run(
+            ["--config-file", str(config), *_MYPY_FLAGS[2:], str(fixture)]
+        )
+        errors = [line for line in stdout.splitlines() if ": error:" in line]
+        assert len(errors) == 1
+        assert 'Missing named argument "name" for "Customer"' in errors[0]
+        assert "field_specifier.py:13:" in errors[0]
 
 
 class TestDecoratorAggregate:

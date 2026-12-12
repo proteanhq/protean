@@ -56,7 +56,13 @@ from protean.fields.resolved import (
     pydantic_errors_and_codes,
     validation_error_from_pydantic,
 )
-from protean.fields.spec import FieldSpec, resolve_fieldspecs
+from protean.fields.spec import (
+    FieldSpec,
+    _FieldDeclaration,
+    field,
+    refuse_field_call_on_descriptor,
+    resolve_fieldspecs,
+)
 from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
 from protean.integrations.logging import (
     SECURITY_EVENT_INVARIANT_FAILED,
@@ -307,7 +313,7 @@ class _EntityState:
 # ``**data``), so field order does not matter to a type checker.
 @dataclass_transform(
     kw_only_default=True,
-    field_specifiers=(FieldSpec, HasMany, HasOne, Reference, ValueObject),
+    field_specifiers=(FieldSpec, HasMany, HasOne, Reference, ValueObject, field),
 )
 class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass):
     """Base class for entities, domain objects with a unique identity inside an aggregate.
@@ -401,6 +407,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             ValueObject,
             ValueObjectList,
             FieldSpec,
+            _FieldDeclaration,
             # A plain class constant such as ``REGEXP = r"..."`` needs no
             # ``ClassVar`` annotation.
             str,
@@ -473,6 +480,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         to_remove: list[str] = []
         for name, value in list(own_annots.items()):
             if isinstance(value, _DESCRIPTOR_TYPES):
+                refuse_field_call_on_descriptor(name, value, namespace.get(name))
                 setattr(cls, name, value)
                 if hasattr(value, "__set_name__"):
                     value.__set_name__(cls, name)

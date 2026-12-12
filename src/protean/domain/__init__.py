@@ -86,6 +86,7 @@ from protean.fields import (
     String,
     Text,
     ValueObject,
+    field,
 )
 from protean.fields import (
     Dict as DictField,
@@ -1507,6 +1508,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def aggregate(
@@ -1545,6 +1547,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def application_service(
@@ -1583,6 +1586,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def command(
@@ -1621,6 +1625,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def command_handler(
@@ -1653,6 +1658,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def event(
@@ -1691,6 +1697,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def event_handler(
@@ -1729,6 +1736,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def domain_service(
@@ -1765,6 +1773,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def entity(
@@ -1799,6 +1808,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def database_model(
@@ -1833,6 +1843,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def repository(
@@ -1867,6 +1878,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def subscriber(
@@ -1905,6 +1917,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def value_object(
@@ -1943,6 +1956,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def projection(
@@ -1981,6 +1995,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def projector(
@@ -2017,6 +2032,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def query(
@@ -2055,6 +2071,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def query_handler(
@@ -2093,6 +2110,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def process_manager(

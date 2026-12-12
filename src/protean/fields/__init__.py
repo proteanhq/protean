@@ -21,7 +21,7 @@ from .simple import (
     String,
     Text,
 )
-from .spec import FieldSpec
+from .spec import FieldSpec, field
 
 __all__ = [
     "Auto",
@@ -52,5 +52,6 @@ __all__ = [
     "ValueObject",
     "ValueObjectFromEntity",
     "ValueObjectList",
+    "field",
     "validators",
 ]
