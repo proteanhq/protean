@@ -216,7 +216,7 @@ def _ensure_template_dict(template: object) -> None:
     if not isinstance(template, dict):
         raise TypeError(
             f"Positional argument {template} passed must be a dict. "
-            f"This argument serves as a template for loading common values."
+            f"This argument holds the changes to apply."
         )
 
 

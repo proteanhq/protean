@@ -396,6 +396,18 @@ class TestTraceIdsOnRebuildFromStoredMessage:
         assert event._metadata.domain.correlation_id == "corr-X"
         assert event._metadata.domain.causation_id == other.metadata.headers.id
 
+    def test_rebuild_keyword_keeps_empty_stored_trace_ids(self):
+        root = _raised_event()
+
+        with _in_context(_other_message()):
+            event = UserLoggedIn(
+                **root.payload, _metadata=root._metadata, _rebuild=True
+            )
+
+        assert "_rebuild" not in event.to_dict()
+        assert event._metadata.domain.correlation_id is None
+        assert event._metadata.domain.causation_id is None
+
     def test_stored_correlation_with_empty_causation_keeps_causation_empty(self):
         stored = Message.from_domain_object(
             _raised_event(correlation_id="checkout-42", causation_id=None)
@@ -478,3 +490,13 @@ class TestOriginStreamOnRebuildFromStoredMessage:
             event = UserLoggedIn(**root.payload, _metadata=root._metadata)
 
         assert event._metadata.domain.origin_stream == "test::stream-b"
+
+    def test_rebuild_keyword_keeps_the_stored_origin_stream(self, test_domain):
+        root = _with_origin_stream(_raised_event(), "test::stream-a").to_domain_object()
+
+        with _in_context(_command_from_stream_b(test_domain)):
+            event = UserLoggedIn(
+                **root.payload, _metadata=root._metadata, _rebuild=True
+            )
+
+        assert event._metadata.domain.origin_stream == "test::stream-a"

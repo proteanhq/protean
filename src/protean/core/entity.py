@@ -339,6 +339,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     Args:
         *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values.
+
+    Raises:
+        TypeError: A positional argument is passed.
     """
 
     element_type: ClassVar[str] = DomainObjects.ENTITY

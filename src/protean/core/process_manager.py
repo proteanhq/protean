@@ -150,6 +150,9 @@ class BaseProcessManager(
         *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values for the process manager.
 
+    Raises:
+        TypeError: A positional argument is passed.
+
     Example::
 
         @domain.process_manager(stream_categories=["ecommerce::order", "ecommerce::payment"])

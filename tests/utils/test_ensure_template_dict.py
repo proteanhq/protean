@@ -20,5 +20,5 @@ def test_non_dict_raises_type_error(value):
 
     assert str(exc.value) == (
         f"Positional argument {value} passed must be a dict. "
-        "This argument serves as a template for loading common values."
+        "This argument holds the changes to apply."
     )

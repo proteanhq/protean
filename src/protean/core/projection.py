@@ -110,6 +110,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         **kwargs: Field values for the projection.
 
     Raises:
+        TypeError: A positional argument is passed.
         ValidationError: A field value fails validation, or a required field
             has no value.
 

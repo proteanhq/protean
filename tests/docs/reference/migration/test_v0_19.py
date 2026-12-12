@@ -521,3 +521,11 @@ class TestConstructionTakesKeywordArgumentsOnly:
         assert '--8<-- "reference/migration/v0-19/002.py:merge"' in (
             _keyword_only_section()
         )
+
+    def test_the_contents_list_links_to_the_section(self):
+        contents = PAGE.read_text()[: PAGE.read_text().index(KEYWORD_ONLY)]
+
+        assert (
+            "[Construction takes keyword arguments only]"
+            "(#construction-takes-keyword-arguments-only)"
+        ) in contents
