@@ -14,7 +14,7 @@ from protean.core.process_manager import transition_event_name
 from protean.core.upcaster import BaseUpcaster
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.utils import DomainObjects, fqn
-from protean.utils.class_form import EXTERNAL_EVENT
+from protean.utils.class_form import EXTERNAL_EVENT, HELD_BY
 from protean.utils.upcasting import UpcasterChain, upcaster_event_name
 
 if TYPE_CHECKING:
@@ -83,6 +83,10 @@ class TypeManager:
 
         The format is ``DomainName.ClassName.version``, such as
         ``Authentication.UserRegistered.v1``.
+
+        Raises:
+            IncorrectUsageError: When another live domain mapped an event with
+                ``register_external_event()`` under another type string.
         """
         registry = self._domain._domain_registry
         for element_type in [DomainObjects.EVENT, DomainObjects.COMMAND]:
@@ -92,6 +96,13 @@ class TypeManager:
                     f"{element.cls.__name__}."
                     f"v{element.cls.__version__}"
                 )
+                for mapper, mapped in _live_mappings(element.cls, self._domain):
+                    if mapped != type_string:
+                        raise _type_string_conflict(
+                            element.cls,
+                            (self._domain, type_string),
+                            (mapper, mapped),
+                        )
 
                 element.cls.__type__ = type_string
                 self.events_and_commands[type_string] = element.cls
@@ -251,6 +262,11 @@ class TypeManager:
         """Map an external event type string to an event class.
 
         The event class is not added to the domain registry.
+
+        Raises:
+            IncorrectUsageError: When ``event_cls`` is no event, or when another
+                live domain gave it another type string, through ``init()`` of
+                the domain that holds it or through its own mapping.
         """
         if (
             not issubclass(event_cls, BaseEvent)
@@ -258,6 +274,17 @@ class TypeManager:
         ):
             raise IncorrectUsageError(f"Class `{event_cls.__name__}` is not an Event")
 
+        held = _held_type_string(event_cls, self._domain)
+        others = [held] if held is not None else []
+        others.extend(_live_mappings(event_cls, self._domain))
+        for other, other_string in others:
+            if other_string != type_string:
+                raise _type_string_conflict(
+                    event_cls, (other, other_string), (self._domain, type_string)
+                )
+
+        self._domain._reopen()
+        self._domain._mapped_external[event_cls] = type_string
         self.events_and_commands[type_string] = event_cls
         event_cls.__type__ = type_string
         # The class builds with no domain that holds it while a domain that
@@ -284,3 +311,52 @@ class TypeManager:
                 # option. Nothing reads it before check time, so setting it after
                 # registration is safe.
                 registered.meta_.is_fact_event = True
+
+
+def _live_mappings(event_cls: type, domain: Domain) -> list[tuple[Domain, str]]:
+    """Return each live domain other than *domain* that mapped *event_cls*, with its string."""
+    return [
+        (mapper, mapper._mapped_external[event_cls])
+        for mapper in event_cls.__dict__.get(EXTERNAL_EVENT, ())
+        if mapper is not domain
+        and not mapper._closed
+        and event_cls in mapper._mapped_external
+    ]
+
+
+def _held_type_string(event_cls: type, domain: Domain) -> tuple[Domain, str] | None:
+    """Return the live domain other than *domain* that holds *event_cls* and set its type.
+
+    The domain sets the type string at ``init()``, so ``None`` comes back
+    before it. A holder that mapped the class itself also returns ``None``,
+    because :func:`_live_mappings` returns its mapping.
+    """
+    holder = event_cls.__dict__.get(HELD_BY)
+    if (
+        holder is None
+        or holder is domain
+        or holder._closed
+        or event_cls in holder._mapped_external
+    ):
+        return None
+    for type_string, cls in holder._type_manager.events_and_commands.items():
+        if cls is event_cls and holder._mapped_external.get(cls) != type_string:
+            return holder, type_string
+    return None
+
+
+def _type_string_conflict(
+    event_cls: type, first: tuple[Domain, str], second: tuple[Domain, str]
+) -> IncorrectUsageError:
+    (first_domain, first_string), (second_domain, second_string) = first, second
+    second_name = (
+        f"another domain named `{second_domain.name}`"
+        if second_domain.name == first_domain.name
+        else f"domain `{second_domain.name}`"
+    )
+    return IncorrectUsageError(
+        f"Domain `{first_domain.name}` gives `{event_cls.__name__}` the type "
+        f"string `{first_string}`, and {second_name} gives it "
+        f"`{second_string}`. Every live domain that holds or maps a class "
+        f"uses one type string for it."
+    )

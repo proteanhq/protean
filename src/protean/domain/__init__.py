@@ -6,8 +6,10 @@ import logging
 import os
 import pathlib
 import sys
+import weakref
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -123,10 +125,15 @@ from protean.utils import (
 from protean.utils.class_form import (
     CLASS_DOMAIN,
     CLASS_KEYWORDS,
+    EXTERNAL_EVENT,
     FRAMEWORK_BUILT,
     HELD_BY,
     PENDING_INIT,
+    ClassSnapshot,
+    fields_in_use_elsewhere,
     is_shared_value_object,
+    restore_class,
+    snapshot_class,
 )
 from protean.utils.container import Element
 from protean.utils.idempotency import IdempotencyStore
@@ -384,6 +391,15 @@ class Domain:
         self._unchecked_classes: list[type] = []
 
         self._closed = False
+
+        # The classes the domain registered, in registration order.
+        # ``close()`` releases them from here, because a test fixture can
+        # empty the registry first.
+        self._held: dict[type, _Holding] = {}
+
+        # The event classes the domain mapped with ``register_external_event()``,
+        # with their type strings.
+        self._mapped_external: dict[type, str] = {}
 
         self._idempotency_store: IdempotencyStore | None = None
 
@@ -649,7 +665,10 @@ class Domain:
                 raises it when the class gets another domain from ``domain=``,
                 a base class or a linked class. ``init`` raises it for an event
                 with no ``part_of`` that no ``register_external_event()`` call
-                mapped.
+                mapped. After ``close()``, ``init`` registers the domain's
+                classes again, and raises when another live domain now holds
+                one of them, or when another live domain mapped one of its
+                events under another type string.
             ConfigurationError: When an imported module creates a concrete
                 element class with no domain outside the domain's root folder.
                 A value object with no ``part_of``, a mapped external event, an
@@ -673,6 +692,8 @@ class Domain:
             )
             self._missing_config_dir = None
 
+        if self._closed:
+            self._hold_again()
         self._closed = False
         self._prepare(traverse=traverse)
         self._validated = True
@@ -797,6 +818,8 @@ class Domain:
                 validation errors skip the IR build. Also when a string
                 reference is unresolved or matches more than one registered
                 element, as in [`init`][protean.domain.Domain.init].
+            IncorrectUsageError: After ``close()``, when another live domain
+                now holds one of the domain's classes.
         """
         if traverse and not self._root_dir().is_dir():
             # ``Domain(__name__)`` passes a module name as ``root_path``, which
@@ -809,6 +832,11 @@ class Domain:
             )
             traverse = False
 
+        if self._closed:
+            # Preparing the elements changes the classes, so a closed domain
+            # holds them again first, and raises when another domain took one.
+            self._hold_again()
+            self._closed = False
         self._prepare_elements(traverse)
 
         # Handler wiring raises when one handler handles two same-named
@@ -949,7 +977,7 @@ class Domain:
         self._router = MessageRouter(self.registry)
 
     def close(self) -> None:
-        """Close the domain's adapter connections and release its folder.
+        """Close the domain's adapter connections, and release its folder and classes.
 
         Closes the adapters in reverse initialization order, so dependents close
         before their dependencies. A failure to close one adapter is logged, and
@@ -959,12 +987,33 @@ class Domain:
 
         Another domain can then claim the folder. A later ``init()`` of this
         domain claims it again, and raises when another domain claimed it in
-        between. The classes the domain holds stay registered.
+        between.
+
+        Each class the domain registered gets back the attributes it had before
+        its first registration, such as ``meta_`` and ``_handlers``, and the
+        state of each field. The class loses the fields it gained and the
+        attributes registration added, such as ``_deprecated_options_used``.
+        A shared value object that another live domain also registered passes
+        to that domain, and the last of them to close restores it. Another
+        domain can then register the class. ``__type__`` stays while another
+        live domain holds the class or maps it with
+        ``register_external_event()``, and the last of them to close removes
+        it. The classes stay in this domain's registry, so a later ``init()``
+        registers them again.
         """
         folders.release(self)
         self._folder_assigned = False
         self._closed = True
 
+        self._close_adapters()
+        self._release_classes()
+
+    def _close_adapters(self) -> None:
+        """Close the domain's adapter connections, and keep its folder and classes.
+
+        The Engine at shutdown and the CLI and supervisor checks that derive a
+        domain call it, so code that reads the domain afterwards keeps working.
+        """
         logger.info("Closing domain infrastructure...")
 
         closeables: list[tuple[str, _Closeable]] = [
@@ -980,6 +1029,150 @@ class Domain:
                 logger.exception("Error closing %s", name)
 
         logger.info("Domain infrastructure closed")
+
+    def _release_classes(self) -> None:
+        """Give each class this domain holds or maps back its values before registration."""
+        for element_cls, holding in self._held.items():
+            self._release_held(element_cls, holding)
+        for event_cls in self._mapped_external:
+            self._release_mapped(event_cls)
+
+        self._held = {
+            element_cls: holding
+            for element_cls, holding in self._held.items()
+            if holding.snapshot is not None
+        }
+
+    def _release_held(self, element_cls: type, holding: "_Holding") -> None:
+        sharers = _shared_holders.get(element_cls, [])
+        if self in sharers:
+            sharers.remove(self)
+        if element_cls.__dict__.get(HELD_BY) is not self:
+            return
+        sharer = next((domain for domain in sharers if not domain._closed), None)
+        if sharer is not None:
+            setattr(element_cls, HELD_BY, sharer)
+        elif holding.snapshot is None:
+            # The framework builds the class again at the next ``init()``.
+            delattr(element_cls, HELD_BY)
+            if PENDING_INIT in element_cls.__dict__:
+                delattr(element_cls, PENDING_INIT)
+            self._release_type(element_cls)
+        else:
+            restore_class(
+                element_cls,
+                holding.snapshot,
+                keep=fields_in_use_elsewhere(element_cls, self),
+            )
+            self._release_type(element_cls)
+
+    def _release_mapped(self, event_cls: type) -> None:
+        mappers = event_cls.__dict__.get(EXTERNAL_EVENT, [])
+        if self in mappers:
+            mappers.remove(self)
+        if not mappers and EXTERNAL_EVENT in event_cls.__dict__:
+            delattr(event_cls, EXTERNAL_EVENT)
+        self._release_type(event_cls)
+
+    def _release_type(self, element_cls: type) -> None:
+        """Remove ``__type__`` unless another live domain holds or maps the class."""
+        own = element_cls.__dict__
+        holder = own.get(HELD_BY)
+        if holder is not None and holder is not self and not holder._closed:
+            return
+        if any(
+            domain is not self and not domain._closed
+            for domain in own.get(EXTERNAL_EVENT, ())
+        ):
+            return
+        if "__type__" in own:
+            delattr(element_cls, "__type__")
+
+    def _reopen(self) -> None:
+        """Make a closed domain live again, holding the classes ``close()`` released.
+
+        A registration or an external event mapping calls it after its own
+        checks pass, so a refused call leaves the domain closed.
+        """
+        if self._closed and not self._preparing:
+            self._hold_again()
+            self._closed = False
+
+    def _hold_again(self) -> None:
+        """Register again each class in the registry that ``close()`` released.
+
+        A failure releases the classes held so far, so the domain stays closed.
+
+        Raises:
+            IncorrectUsageError: When another live domain holds one of the
+                classes, or maps one of the mapped events with another type
+                string.
+        """
+        registered = {
+            id(record.cls)
+            for records in self._domain_registry._elements.values()
+            for record in records.values()
+        }
+        held = [
+            (element_cls, holding)
+            for element_cls, holding in self._held.items()
+            if id(element_cls) in registered
+        ]
+        for element_cls, holding in held:
+            self._refuse_held_elsewhere(element_cls, holding.opts.get("part_of"))
+
+        self._held = dict(held)
+        self._preparing = True
+        try:
+            for element_cls, holding in held:
+                self._register_element(
+                    holding.element_type,
+                    element_cls,
+                    holding.internal,
+                    holding.auto_generated,
+                    **holding.opts,
+                )
+            for event_cls, type_string in list(self._mapped_external.items()):
+                self._type_manager.register_external_event(event_cls, type_string)
+        except BaseException:
+            self._release_classes()
+            raise
+        finally:
+            self._preparing = False
+
+    def _refuse_held_elsewhere(self, element_cls: type, part_of: Any = None) -> None:
+        """Raise when another live domain holds ``element_cls``.
+
+        A value object outside every folder with no ``part_of`` raises nothing.
+        Neither does one that the holder registered as such before this
+        domain's folder took it in, so it moves to this domain. A ``part_of``
+        option takes the value object out of that exception, because it
+        changes the class the other domain uses. It raises even when this
+        domain holds the value object and another live domain shares it.
+        """
+        holder = element_cls.__dict__.get(HELD_BY)
+        if part_of is not None and (holder is None or holder is self or holder._closed):
+            holder = next(
+                (
+                    domain
+                    for domain in _shared_holders.get(element_cls, ())
+                    if domain is not self and not domain._closed
+                ),
+                holder,
+            )
+        if holder is None or holder is self or holder._closed:
+            return
+        if part_of is None and (
+            is_shared_value_object(element_cls)
+            or holder in _shared_holders.get(element_cls, ())
+        ):
+            return
+        raise IncorrectUsageError(
+            f"`{element_cls.__name__}` is registered in domain `{holder.name}`, "
+            f"so domain `{self.name}` cannot register it. A class belongs to "
+            f"one live domain at a time. Close domain `{holder.name}` first.",
+            location="Domain.register",
+        )
 
     def load_config(self, config: dict[str, Any] | None = None) -> Config2:
         """Load configuration from a dict or a .toml file."""
@@ -1122,6 +1315,64 @@ class Domain:
 
         Raises:
             IncorrectUsageError: When the class statement gave ``element_cls``
+                another domain, or when another live domain holds it.
+            ConfigurationError: When an option in ``opts`` gives a class
+                keyword another value.
+        """
+        registered_opts = dict(opts)
+        opts = self._options_with_class_keywords(element_cls, opts)
+
+        if not framework:
+            self._refuse_held_elsewhere(element_cls, opts.get("part_of"))
+            self._reopen()
+        snapshot = None if framework else self._snapshot_for(element_cls)
+
+        factory = self.factory_for(element_type)
+        # ``type[_T]`` does not show the attributes the factory adds, such as
+        # ``meta_`` and ``element_type``. ``new_cls`` is ``Any`` until the
+        # return narrows it.
+        new_cls: Any = factory(element_cls, self, **opts)
+
+        if self._validated and element_type in (
+            DomainObjects.REPOSITORY,
+            DomainObjects.DATABASE_MODEL,
+        ):
+            self.databases.validate_database_types([new_cls])
+
+        # A string ``part_of`` is filed once ``domain.init()`` resolves it.
+        if element_type == DomainObjects.DATABASE_MODEL and not isinstance(
+            new_cls.meta_.part_of, str
+        ):
+            self._file_database_model(new_cls)
+
+        self._domain_registry.register_element(new_cls, internal, auto_generated)
+        if new_cls is not element_cls and snapshot is not None:
+            # The factory built a new class. Its values after the factory are
+            # the earliest ones it has.
+            snapshot = self._snapshot_for(new_cls)
+        self._held[new_cls] = _Holding(
+            element_type, internal, auto_generated, registered_opts, snapshot
+        )
+        if not framework:
+            self._record_sharer(new_cls)
+        self._hold(new_cls, wait=not framework)
+
+        if has_fields(new_cls):
+            _record_pending_field_resolutions(self._pending_class_resolutions, new_cls)
+
+        _record_pending_meta_resolutions(
+            self._pending_class_resolutions, element_type, new_cls
+        )
+
+        return cast("type[_T]", new_cls)
+
+    def _options_with_class_keywords(
+        self, element_cls: type, opts: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Return ``opts`` joined with the class keywords of ``element_cls``.
+
+        Raises:
+            IncorrectUsageError: When the class statement gave ``element_cls``
                 another domain.
             ConfigurationError: When an option in ``opts`` gives a class
                 keyword another value.
@@ -1146,37 +1397,26 @@ class Domain:
                 f"`{element_cls.__name__}` sets {names} as a class keyword and "
                 f"gets another value as an option. Set each option in one place."
             )
-        opts = {**class_keywords, **opts}
+        return {**class_keywords, **opts}
 
-        factory = self.factory_for(element_type)
-        # ``type[_T]`` does not show the attributes the factory adds, such as
-        # ``meta_`` and ``element_type``. ``new_cls`` is ``Any`` until the
-        # return narrows it.
-        new_cls: Any = factory(element_cls, self, **opts)
+    def _record_sharer(self, element_cls: type) -> None:
+        """Record this domain as a holder of ``element_cls`` when it is a shared value object."""
+        if is_shared_value_object(element_cls):
+            sharers = _shared_holders.setdefault(element_cls, [])
+            if self not in sharers:
+                sharers.append(self)
 
-        if self._validated and element_type in (
-            DomainObjects.REPOSITORY,
-            DomainObjects.DATABASE_MODEL,
-        ):
-            self.databases.validate_database_types([new_cls])
+    def _snapshot_for(self, element_cls: type) -> ClassSnapshot:
+        """Return the values of ``element_cls`` before its first registration.
 
-        # A string ``part_of`` is filed once ``domain.init()`` resolves it.
-        if element_type == DomainObjects.DATABASE_MODEL and not isinstance(
-            new_cls.meta_.part_of, str
-        ):
-            self._file_database_model(new_cls)
-
-        self._domain_registry.register_element(new_cls, internal, auto_generated)
-        self._hold(new_cls, wait=not framework)
-
-        if has_fields(new_cls):
-            _record_pending_field_resolutions(self._pending_class_resolutions, new_cls)
-
-        _record_pending_meta_resolutions(
-            self._pending_class_resolutions, element_type, new_cls
-        )
-
-        return cast("type[_T]", new_cls)
+        A class that a live domain holds keeps the snapshot that domain took.
+        """
+        holder: Domain | None = element_cls.__dict__.get(HELD_BY)
+        if holder is not None and not holder._closed:
+            holding = holder._held.get(element_cls)
+            if holding is not None and holding.snapshot is not None:
+                return holding.snapshot
+        return snapshot_class(element_cls)
 
     def _hold(self, element_cls: type, *, wait: bool) -> None:
         """Record that this domain holds ``element_cls``."""
@@ -1282,10 +1522,19 @@ class Domain:
         With no options, a class from a class statement registers with the
         class keywords it was declared with.
 
+        A class belongs to one live domain at a time. A domain is live from
+        its first registration until ``close()``. A registration on a closed
+        domain makes it live again and holds its classes again. A value object
+        outside every folder with no ``part_of`` is the exception: every domain
+        can register it. Registering a class again in the domain that holds it passes the
+        one-live-domain check.
+
         Raises:
             NotSupportedError: When ``element_cls`` is no element class.
             IncorrectUsageError: When, with no options, ``element_cls`` is
-                abstract or its class statement already gave it a domain.
+                abstract or its class statement already gave it a domain, or
+                when another live domain holds ``element_cls``. The message
+                names that domain.
         """
         if getattr(element_cls, "element_type", None) not in list(DomainObjects):
             raise NotSupportedError(
@@ -1446,7 +1695,15 @@ class Domain:
         """Register an external event with the domain.
 
         Maps an external event type string to an event class without
-        adding it to the domain registry.
+        adding it to the domain registry. Every live domain that holds or maps
+        the class uses one type string for it.
+
+        Raises:
+            IncorrectUsageError: When ``event_cls`` is no event. Also when a
+                live domain that holds ``event_cls`` set another type string at
+                its ``init()``, or a live domain mapped it under another type
+                string. The message names both domains, and ``__type__`` keeps
+                its value.
         """
         self._type_manager.register_external_event(event_cls, type_string)
 
@@ -2871,6 +3128,25 @@ _STRING_PART_OF_TYPES = (
     DomainObjects.REPOSITORY,
     DomainObjects.EVENT_SOURCED_REPOSITORY,
     DomainObjects.VALUE_OBJECT,
+)
+
+
+@dataclass
+class _Holding:
+    """How a domain registered a class, and the class's values before that."""
+
+    element_type: DomainObjects
+    internal: bool
+    auto_generated: bool
+    opts: dict[str, Any]
+    # ``None`` for a class the framework builds, which needs no restore.
+    snapshot: ClassSnapshot | None
+
+
+# The live domains that registered each shared value object, in order. A
+# domain that closes hands the class to the next one.
+_shared_holders: "weakref.WeakKeyDictionary[type, list[Domain]]" = (
+    weakref.WeakKeyDictionary()
 )
 
 

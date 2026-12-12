@@ -20,6 +20,25 @@ from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.eventing import Message
 from tests.shared import REDIS_URI
 
+_built_domains: list[Domain] = []
+
+
+def _new_domain(*args, **kwargs) -> Domain:
+    """Return a new domain that ``_close_built_domains`` closes after the test."""
+    domain = Domain(*args, **kwargs)
+    _built_domains.append(domain)
+    return domain
+
+
+@pytest.fixture(autouse=True)
+def _close_built_domains():
+    """Close each domain a test left open, so the next test can register its classes."""
+    yield
+    while _built_domains:
+        domain = _built_domains.pop()
+        if not domain._closed:
+            domain.close()
+
 
 class Account(BaseAggregate):
     account_id = Identifier(identifier=True)
@@ -38,7 +57,7 @@ class AccountEventHandler(BaseEventHandler):
 
 
 def _domain(broker: dict, **server: object) -> Domain:
-    domain = Domain(name="RetentionTest")
+    domain = _new_domain(name="RetentionTest")
     domain.config["brokers"]["default"] = broker
     domain.config["command_processing"] = "sync"
     domain.config["event_processing"] = "sync"
@@ -98,16 +117,19 @@ async def _process_one_batch(sub: StreamSubscription) -> None:
 class TestInlineBroker:
     async def test_processing_a_batch_does_not_call_trim(self):
         domain = _domain({"provider": "inline"})
-        with domain.domain_context():
-            sub = _subscription(domain)
-            await sub.initialize()
-            _publish(domain, sub.stream_category, 1)
-            trims = _record_trims(domain)
+        try:
+            with domain.domain_context():
+                sub = _subscription(domain)
+                await sub.initialize()
+                _publish(domain, sub.stream_category, 1)
+                trims = _record_trims(domain)
 
-            await _process_one_batch(sub)
+                await _process_one_batch(sub)
 
-            assert sub._trims_stream is False
-            assert trims == []
+                assert sub._trims_stream is False
+                assert trims == []
+        finally:
+            domain.close()
 
 
 @pytest.mark.redis
@@ -202,6 +224,7 @@ class TestMaybeTrim:
         domain = _domain({"provider": "inline"})
         with domain.domain_context():
             yield _subscription(domain)
+        domain.close()
 
     async def test_trim_error_is_swallowed(self, sub, caplog):
         broker = _RaisingBroker()

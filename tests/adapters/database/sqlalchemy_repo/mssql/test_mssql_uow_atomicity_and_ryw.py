@@ -83,7 +83,7 @@ def uow_domain():
             yield domain
     finally:
         provider._metadata.drop_all(provider._engine)
-        provider.close()
+        domain.close()
 
 
 def _rows(domain, table: str, where: str = "", params: dict | None = None) -> int:

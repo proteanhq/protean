@@ -7,10 +7,12 @@ the keywords, builds ``meta_`` and resolves the domain. The class then registers
 in that domain through the same factory as the decorator form.
 """
 
+import copy
 import difflib
 import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from pydantic import ConfigDict
@@ -56,6 +58,32 @@ PENDING_INIT = "__protean_pending_init__"
 
 # The domains that mapped an event class with ``register_external_event()``.
 EXTERNAL_EVENT = "__protean_external_event__"
+
+# The field objects and the field specs of a class, which reference resolution
+# changes in place.
+_FIELDS = "__container_fields__"
+_FIELD_META = "__protean_field_meta__"
+
+# The type string and the mappers follow the rule for mapped classes, so a
+# snapshot neither records nor restores them.
+_NOT_SNAPSHOT = frozenset(
+    {"__dict__", "__weakref__", "__type__", EXTERNAL_EVENT, HELD_BY, PENDING_INIT}
+)
+# The attributes a domain adds to a class it holds. A restore removes these and
+# any added field, and leaves other added attributes, such as a test's patch.
+_ADDED_BY_DOMAIN = frozenset(
+    {
+        HELD_BY,
+        PENDING_INIT,
+        "_fact_event_cls",
+        "_transition_event_cls",
+        "_deprecated_options",
+        "_deprecated_options_used",
+        "_stream_category_from_aggregate",
+        "_stream_categories_from_aggregates",
+        "__version__",
+    }
+)
 
 # Every concrete class a class statement created with no domain, or with a
 # domain outside every claimed folder, in creation order. Folder assignment at
@@ -409,6 +437,190 @@ def collect_created() -> Iterator[list[type]]:
             if item is collected:
                 del _collectors[index]
                 break
+
+
+@dataclass(frozen=True)
+class ClassSnapshot:
+    """The values of a class before a domain first registered it.
+
+    Registration and ``init()`` replace attributes of the class, add new ones,
+    change ``meta_`` and the field objects in place, and fill containers such
+    as ``_handlers``. :func:`restore_class` puts back each attribute the class
+    had before, except ``__type__``, and the state of each field part. It
+    removes the fields and the ``_ADDED_BY_DOMAIN`` names the class gained, and
+    leaves every other added attribute in place.
+    """
+
+    attributes: dict[str, Any]
+    fields: dict[str, Any]
+    field_states: list[tuple[Any, dict[str, Any]]]
+
+
+def _copy_containers(value: Any, memo: dict[int, Any] | None = None) -> Any:
+    """Copy each dict, list and set inside *value*, and keep every other object."""
+    if memo is None:
+        memo = {}
+    if id(value) in memo:
+        # A namespace dict can hold itself.
+        return memo[id(value)]
+    if isinstance(value, dict):
+        copied = copy.copy(value)
+        memo[id(value)] = copied
+        for key, item in value.items():
+            copied[key] = _copy_containers(item, memo)
+        return copied
+    if type(value) is list:
+        copied_list: list[Any] = []
+        memo[id(value)] = copied_list
+        copied_list.extend(_copy_containers(item, memo) for item in value)
+        return copied_list
+    if type(value) is set:
+        return set(value)
+    return value
+
+
+def snapshot_class(cls: type) -> ClassSnapshot:
+    """Record the values of *cls* that :func:`restore_class` puts back.
+
+    A field object that a class held by a live domain shares gets the state
+    that domain's snapshot recorded, so the state from before the first
+    registration survives until the last domain releases the field.
+    """
+    attributes = {
+        name: _copy_containers(value)
+        for name, value in cls.__dict__.items()
+        if name not in _NOT_SNAPSHOT
+    }
+    fields = getattr(cls, _FIELDS, None)
+    fields = fields if isinstance(fields, dict) else {}
+    field_states = [
+        (part, _recorded_state(cls, part) or _copy_containers(dict(vars(part))))
+        for part in _field_parts(cls, inherited=True)
+    ]
+    return ClassSnapshot(attributes, dict(fields), field_states)
+
+
+def _field_parts(cls: type, *, inherited: bool) -> list[Any]:
+    """Return each object that holds the state of a field of *cls*.
+
+    Resolution changes the field object, the ``FieldSpec`` behind it, and the
+    descriptor of a ``List``, ``Dict`` or ``ValueObjectList`` value. With
+    ``inherited`` off, only the containers in the namespace of *cls* count.
+    """
+    parts: list[Any] = []
+    for name in (_FIELDS, _FIELD_META):
+        container = getattr(cls, name, None) if inherited else vars(cls).get(name)
+        if not isinstance(container, dict):
+            continue
+        for field in container.values():
+            parts.extend(
+                obj
+                for obj in _with_nested_descriptor(field)
+                if not any(obj is seen for seen in parts)
+            )
+    return parts
+
+
+def _with_nested_descriptor(field: Any) -> list[Any]:
+    """Return *field* and the field its ``content_type`` holds, when it holds one."""
+    from protean.fields.base import FieldBase  # noqa: PLC0415
+    from protean.fields.spec import FieldSpec  # noqa: PLC0415
+
+    objects = [field] if hasattr(field, "__dict__") else []
+    # ``content_type`` can also name a class or a field factory.
+    nested = getattr(field, "content_type", None)
+    if isinstance(nested, (FieldBase, FieldSpec)):
+        objects.append(nested)
+    return objects
+
+
+def _recorded_state(cls: type, part: Any) -> dict[str, Any] | None:
+    """Return the state of *part* that a live domain's snapshot recorded, if any."""
+    for other in _with_subclasses(_part_owner(cls, part)):
+        holder = other.__dict__.get(HELD_BY)
+        if holder is None or holder._closed:
+            continue
+        holding = holder._held.get(other)
+        snapshot: ClassSnapshot | None = getattr(holding, "snapshot", None)
+        if snapshot is None:
+            continue
+        for recorded, state in snapshot.field_states:
+            if recorded is part:
+                return state
+    return None
+
+
+def restore_class(
+    cls: type, snapshot: ClassSnapshot, *, keep: frozenset[int] = frozenset()
+) -> None:
+    """Give *cls* back the values in *snapshot*.
+
+    Removes each field and domain attribute the class gained since, which
+    includes ``HELD_BY`` and ``PENDING_INIT``. ``__type__`` and the mappers of
+    the class stay as they are, and so does each field object whose ``id`` is
+    in *keep*.
+    """
+    from protean.fields.base import FieldBase  # noqa: PLC0415
+
+    for name, value in list(cls.__dict__.items()):
+        if name in snapshot.attributes:
+            continue
+        if name in _ADDED_BY_DOMAIN or isinstance(value, FieldBase):
+            delattr(cls, name)
+    for name, value in snapshot.attributes.items():
+        current = cls.__dict__.get(name)
+        if current is not value or isinstance(value, (dict, list, set)):
+            setattr(cls, name, _copy_containers(value))
+    # Entity registration adds a field to the dict a base class may share.
+    fields = getattr(cls, _FIELDS, None)
+    if isinstance(fields, dict):
+        fields.clear()
+        fields.update(snapshot.fields)
+    for field, state in snapshot.field_states:
+        if id(field) not in keep:
+            vars(field).clear()
+            vars(field).update(_copy_containers(state))
+
+
+def fields_in_use_elsewhere(cls: type, domain: Any) -> frozenset[int]:
+    """Return the ``id`` of each field part of *cls* that another live domain uses.
+
+    A subclass shares the field objects of its base class, so a class that
+    another live domain holds can use a field object of *cls*.
+    """
+    return frozenset(
+        id(part)
+        for part in _field_parts(cls, inherited=True)
+        if any(
+            _uses_part(other, part, domain)
+            for other in _with_subclasses(_part_owner(cls, part))
+        )
+    )
+
+
+def _part_owner(cls: type, part: Any) -> type:
+    """Return the topmost base of *cls* whose own fields hold *part*."""
+    return next(
+        base
+        for base in reversed(cls.__mro__)
+        if base is cls
+        or any(part is own for own in _field_parts(base, inherited=False))
+    )
+
+
+def _with_subclasses(cls: type) -> Iterator[type]:
+    yield cls
+    subclasses: list[type] = type.__subclasses__(cls)
+    for subclass in subclasses:
+        yield from _with_subclasses(subclass)
+
+
+def _uses_part(cls: type, part: Any, domain: Any) -> bool:
+    """Return whether a live domain other than *domain* holds *cls* and *cls* has *part*."""
+    holder = cls.__dict__.get(HELD_BY)
+    if holder is None or holder is domain or holder._closed:
+        return False
+    return any(part is own for own in _field_parts(cls, inherited=True))
 
 
 def is_shared_value_object(cls: type) -> bool:

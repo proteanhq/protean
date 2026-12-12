@@ -479,6 +479,7 @@ class TestAProjectionOnAKeyValueOnlyCache:
         domain.init(traverse=False)
         with domain.domain_context():
             yield domain
+        domain.close()
         cache_registry._paths.pop("plain", None)
 
     def test_a_rebuild_raises_before_it_changes_the_cache(self, domain):

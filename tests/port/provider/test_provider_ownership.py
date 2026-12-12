@@ -51,38 +51,50 @@ def _register_order_cluster(domain, *, event_sourced: bool) -> None:
 class TestProviderOwns:
     def test_owns_regular_aggregate(self):
         domain = Domain(name="Owns-Regular")
-        domain.register(Account)
-        domain.init(traverse=False)
+        try:
+            domain.register(Account)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            provider = domain.databases["default"]
-            assert provider.owns(Account) is True
+            with domain.domain_context():
+                provider = domain.databases["default"]
+                assert provider.owns(Account) is True
+        finally:
+            domain.close()
 
     def test_owns_entity_of_regular_aggregate(self):
         domain = Domain(name="Owns-Regular-Entity")
-        _register_order_cluster(domain, event_sourced=False)
+        try:
+            _register_order_cluster(domain, event_sourced=False)
 
-        with domain.domain_context():
-            provider = domain.databases["default"]
-            # The event-sourced skip applies only to event-sourced clusters.
-            assert provider.owns(LineItem) is True
+            with domain.domain_context():
+                provider = domain.databases["default"]
+                # The event-sourced skip applies only to event-sourced clusters.
+                assert provider.owns(LineItem) is True
+        finally:
+            domain.close()
 
     def test_does_not_own_event_sourced_aggregate(self):
         """An event-sourced aggregate persists to the event store and has no table."""
         domain = Domain(name="Owns-ES-Aggregate")
-        _register_order_cluster(domain, event_sourced=True)
+        try:
+            _register_order_cluster(domain, event_sourced=True)
 
-        with domain.domain_context():
-            provider = domain.databases["default"]
-            assert provider.owns(Order) is False
+            with domain.domain_context():
+                provider = domain.databases["default"]
+                assert provider.owns(Order) is False
+        finally:
+            domain.close()
 
     def test_does_not_own_entity_of_event_sourced_aggregate(self):
         domain = Domain(name="Owns-ES-Entity")
-        _register_order_cluster(domain, event_sourced=True)
+        try:
+            _register_order_cluster(domain, event_sourced=True)
 
-        with domain.domain_context():
-            provider = domain.databases["default"]
-            assert provider.owns(LineItem) is False
+            with domain.domain_context():
+                provider = domain.databases["default"]
+                assert provider.owns(LineItem) is False
+        finally:
+            domain.close()
 
     def test_does_not_own_nested_entity_of_event_sourced_aggregate(self):
         """A nested entity's immediate ``part_of`` is an entity that is not event-sourced.
@@ -91,44 +103,56 @@ class TestProviderOwns:
         ``meta_.aggregate_cluster`` to the event-sourced root and skips it.
         """
         domain = Domain(name="Owns-ES-Nested-Entity")
-        _register_order_cluster(domain, event_sourced=True)
+        try:
+            _register_order_cluster(domain, event_sourced=True)
 
-        with domain.domain_context():
-            provider = domain.databases["default"]
-            assert SubLineItem.meta_.aggregate_cluster is Order
-            assert provider.owns(SubLineItem) is False
+            with domain.domain_context():
+                provider = domain.databases["default"]
+                assert SubLineItem.meta_.aggregate_cluster is Order
+                assert provider.owns(SubLineItem) is False
+        finally:
+            domain.close()
 
     def test_does_not_own_cache_backed_projection_without_raising(self):
         """A cache-backed projection has no ``meta_.database``, and indexing ``providers[None]`` would raise."""
         domain = Domain(name="Owns-Cache-Projection")
-        domain.register(Leaderboard, cache="default")
-        domain.init(traverse=False)
+        try:
+            domain.register(Leaderboard, cache="default")
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            provider = domain.databases["default"]
-            assert Leaderboard.meta_.database is None
-            assert provider.owns(Leaderboard) is False
+            with domain.domain_context():
+                provider = domain.databases["default"]
+                assert Leaderboard.meta_.database is None
+                assert provider.owns(Leaderboard) is False
+        finally:
+            domain.close()
 
     def test_owns_database_backed_projection(self):
         domain = Domain(name="Owns-DB-Projection")
-        domain.register(Leaderboard)
-        domain.init(traverse=False)
+        try:
+            domain.register(Leaderboard)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            provider = domain.databases["default"]
-            assert Leaderboard.meta_.database == "default"
-            assert provider.owns(Leaderboard) is True
+            with domain.domain_context():
+                provider = domain.databases["default"]
+                assert Leaderboard.meta_.database == "default"
+                assert provider.owns(Leaderboard) is True
+        finally:
+            domain.close()
 
     def test_raises_for_unknown_provider_name(self):
         """An unknown provider name raises, so database setup never skips the element without an error."""
         domain = Domain(name="Owns-Unknown-Provider")
-        domain.register(Account, database="ghost")
-        domain.init(traverse=False)
+        try:
+            domain.register(Account, database="ghost")
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            provider = domain.databases["default"]
-            with pytest.raises(ConfigurationError, match="ghost"):
-                provider.owns(Account)
+            with domain.domain_context():
+                provider = domain.databases["default"]
+                with pytest.raises(ConfigurationError, match="ghost"):
+                    provider.owns(Account)
+        finally:
+            domain.close()
 
     def test_ownership_gate_is_provider_specific(self):
         """The configured name and the element's database name are equal strings and distinct objects.
@@ -142,15 +166,18 @@ class TestProviderOwns:
         assert configured_name == element_name and configured_name is not element_name
 
         domain = Domain(name="Owns-Multi-Provider")
-        domain.config["databases"][configured_name] = {"provider": "memory"}
-        domain.register(Account, database=element_name)
-        domain.init(traverse=False)
+        try:
+            domain.config["databases"][configured_name] = {"provider": "memory"}
+            domain.register(Account, database=element_name)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            default_provider = domain.databases["default"]
-            secondary_provider = domain.databases["secondary-db"]
+            with domain.domain_context():
+                default_provider = domain.databases["default"]
+                secondary_provider = domain.databases["secondary-db"]
 
-            assert Account.meta_.database == "secondary-db"
-            assert secondary_provider.name is not Account.meta_.database
-            assert secondary_provider.owns(Account) is True
-            assert default_provider.owns(Account) is False
+                assert Account.meta_.database == "secondary-db"
+                assert secondary_provider.name is not Account.meta_.database
+                assert secondary_provider.owns(Account) is True
+                assert default_provider.owns(Account) is False
+        finally:
+            domain.close()

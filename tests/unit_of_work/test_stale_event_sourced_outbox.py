@@ -148,6 +148,7 @@ def make_domain(request, tmp_path):
             provider._engine.dispose()
             domain.event_store._adapter.close()
         ctx.pop()
+        domain.close()
 
 
 BACKENDS = [

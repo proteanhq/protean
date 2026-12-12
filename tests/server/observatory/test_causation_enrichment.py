@@ -116,7 +116,11 @@ def _correlated_domain(tmp_path, config=None):
 
 @pytest.fixture
 def correlated_domain(tmp_path):
-    yield from _correlated_domain(tmp_path)
+    for domain, corr_id, user_id, stream in _correlated_domain(tmp_path):
+        try:
+            yield domain, corr_id, user_id, stream
+        finally:
+            domain.close()
 
 
 # The core test lane has no Redis server. A real Redis broker connects only on first
@@ -133,7 +137,10 @@ def traced_domain(tmp_path):
     for domain, corr_id, _, _ in _correlated_domain(tmp_path, _REDIS_BROKER_CONFIG):
         redis_conn = MagicMock(spec=redis.Redis)
         domain.brokers.get("default")._adapter.redis_instance = redis_conn
-        yield domain, corr_id, redis_conn
+        try:
+            yield domain, corr_id, redis_conn
+        finally:
+            domain.close()
 
 
 def _make_timed_group(

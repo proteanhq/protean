@@ -49,9 +49,12 @@ def column_type(attribute: str) -> str:
         domain=domain,
         config={"provider": "postgresql", "database_uri": POSTGRES_URI},
     )
-    with domain.domain_context():
-        table = provider.model_for(Shelf).__table__
-    return table.c[attribute].type.compile(dialect=postgresql.dialect())
+    try:
+        with domain.domain_context():
+            table = provider.model_for(Shelf).__table__
+        return table.c[attribute].type.compile(dialect=postgresql.dialect())
+    finally:
+        domain.close()
 
 
 @pytest.mark.parametrize(

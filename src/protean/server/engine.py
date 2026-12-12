@@ -836,7 +836,7 @@ class Engine:
             await self._write_store_positions()
 
             try:
-                self.domain.close()
+                self.domain._close_adapters()
             # Shutdown must finish even when closing fails, so the error is logged.
             except Exception:
                 logger.exception("engine.cleanup_failed")

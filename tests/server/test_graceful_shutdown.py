@@ -104,16 +104,18 @@ class TestEngineShutdownOrder:
             assert all(sub.keep_going for sub in subscriptions)
 
             still_running_at_close = []
-            original_close = domain.close
+            original_close = domain._close_adapters
 
             def tracked_close():
                 still_running_at_close.append([sub.keep_going for sub in subscriptions])
                 original_close()
 
-            with patch.object(domain, "close", side_effect=tracked_close):
+            with patch.object(domain, "_close_adapters", side_effect=tracked_close):
                 engine.loop.run_until_complete(engine.shutdown())
 
             assert still_running_at_close == [[False] * len(subscriptions)]
+
+        domain.close()
 
     def test_shutdown_domain_close_error_does_not_prevent_loop_stop(self, caplog):
         domain = Domain(name="Test")
@@ -124,7 +126,9 @@ class TestEngineShutdownOrder:
 
             with (
                 patch.object(
-                    domain, "close", side_effect=RuntimeError("cleanup failed")
+                    domain,
+                    "_close_adapters",
+                    side_effect=RuntimeError("cleanup failed"),
                 ),
                 caplog.at_level(logging.ERROR),
             ):
@@ -640,7 +644,9 @@ class TestEngineShutdownSequence:
                 assert task.cancelled()
 
             with patch.object(
-                domain, "close", side_effect=lambda: steps.append("domain_close")
+                domain,
+                "_close_adapters",
+                side_effect=lambda: steps.append("domain_close"),
             ):
                 engine.loop.run_until_complete(run())
 

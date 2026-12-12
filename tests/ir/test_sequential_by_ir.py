@@ -105,7 +105,9 @@ def _build_ir():
     domain.register(PlainOrderProjector, projector_for=OrderSummary, aggregates=[Order])
     with domain.domain_context():
         domain.init(traverse=False)
-        return IRBuilder(domain).build()
+        ir = IRBuilder(domain).build()
+    domain.close()
+    return ir
 
 
 def _order_cluster(ir):

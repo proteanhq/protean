@@ -106,6 +106,44 @@ class that two domains share `abstract=True`, so the check leaves it alone. A
 module below the domain file's folder never makes `init()` raise, even in a
 skipped folder.
 
+## One live domain per class
+
+A class belongs to one live domain at a time. A domain is live from its first
+registration until `domain.close()`. A registration on a closed domain makes it
+live again. When a second domain registers a class
+that a live domain holds, `register()` raises `IncorrectUsageError`:
+
+```text
+`Order` is registered in domain `Shop`, so domain `Billing` cannot register it.
+A class belongs to one live domain at a time. Close domain `Shop` first.
+```
+
+The decorators, `register()` and the folder traversal all raise it.
+A shared value object is exempt: each live domain whose elements name it in a
+field registers it. A value object registered with a `part_of` option is not
+exempt.
+
+`domain.close()` releases every class the domain holds. Each class gets back the
+options, fields and field states it had before registration. A shared value
+object that another live domain also registered passes to that domain, and the
+last of them to close restores it. A message class loses its type string,
+unless another live domain still holds the class or maps it with
+`register_external_event()`. Another domain can then register the class, and
+that domain gives it its own stream category, type string and handler keys.
+
+Calling `init()` or `check()` again on a closed domain registers its classes
+again, and so does a new registration on it. When another live domain holds one of them by
+then, the call raises `IncorrectUsageError` and names that domain. The domain
+then stays closed.
+
+Every live domain that holds or maps an event gives it one type string. When
+`register_external_event()` names a type string that differs from the one the
+holding domain sets, it raises `IncorrectUsageError`. When the mapping comes
+first, the holding domain's `init()` raises it.
+
+A test suite that builds a domain for each test closes that domain after the
+test. The next test's domain can then register the same module-level classes.
+
 ## Explicit registration
 
 You can also choose to register elements manually.

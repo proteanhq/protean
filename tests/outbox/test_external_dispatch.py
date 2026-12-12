@@ -72,10 +72,13 @@ def test_domain():
 
     with domain.domain_context():
         yield domain
+    domain.close()
 
 
 @pytest.fixture(autouse=True)
-def register_elements(test_domain):
+def register_elements(request, test_domain):
+    if "no_test_domain" in request.keywords:
+        return
     test_domain.register(Order)
     test_domain.register(OrderPlaced, part_of=Order, published=True)
     test_domain.register(OrderCancelled, part_of=Order)
@@ -536,6 +539,7 @@ class TestValidationWarning:
             domain.register(OrderPlaced, part_of=Order, published=True)
             with caplog.at_level(logging.WARNING):
                 domain.init(traverse=False)
+        domain.close()
 
         assert any(
             "published events" in r.message.lower() and "external_brokers" in r.message
@@ -550,6 +554,7 @@ class TestValidationWarning:
             domain.register(OrderPlaced, part_of=Order, published=True)
             with caplog.at_level(logging.WARNING):
                 domain.init(traverse=False)
+        domain.close()
 
         assert not any(
             "published events" in r.message.lower() and "external_brokers" in r.message
@@ -563,6 +568,7 @@ class TestValidationWarning:
             domain.register(StockAdjusted, part_of=Inventory)
             with caplog.at_level(logging.WARNING):
                 domain.init(traverse=False)
+        domain.close()
 
         assert not any(
             "published events" in r.message.lower() and "external_brokers" in r.message

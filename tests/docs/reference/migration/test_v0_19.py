@@ -71,6 +71,7 @@ def outbox_entity():
     domain.init(traverse=False)
     with domain.domain_context():
         yield domain._get_outbox_repo("default").meta_.part_of
+    domain.close()
 
 
 TABS = {
@@ -280,6 +281,8 @@ class TestInvariantsRejected:
                 def quantity_is_positive(self):
                     pass
 
+        domain.close()
+
         comment = re.search(
             r"^# (IncorrectUsageError: Command `PlaceOrder`.*?)\n```",
             PAGE.read_text(),
@@ -307,6 +310,8 @@ class TestCacheProjectionRejectsDatabaseModel:
             class OrderCardModel:
                 status = Text()
 
+        domain.close()
+
         comment = re.search(
             r"^# (IncorrectUsageError: Projection `OrderCard`.*?)\n```",
             PAGE.read_text(),
@@ -328,6 +333,8 @@ class TestEventSourcedAggregateRejectsUniqueField:
             @domain.aggregate(event_sourced=True)
             class Customer:
                 email = String(unique=True)
+
+        domain.close()
 
         comment = re.search(
             r"^# (IncorrectUsageError: `Customer.email`.*?)\n```",
@@ -392,6 +399,8 @@ class TestEventsAndCommandsWithOneClassName:
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
 
+        domain.close()
+
         comment = re.search(
             r"^# (ConfigurationError: .*?)\n```",
             self._section(),
@@ -424,6 +433,7 @@ class TestEventsAndCommandsWithOneClassName:
             order = Order(name="Desk")
             order.raise_(orders_cancelled(order_id=order.id))
             stored = Message.from_domain_object(order._events[-1]).to_dict()
+        before.close()
 
         after = Domain(name="Shop", root_path=".")
         after.register(Order)
@@ -443,6 +453,7 @@ class TestEventsAndCommandsWithOneClassName:
 
         with after.domain_context(), pytest.raises(DeserializationError) as exc:
             Message.deserialize(stored).to_domain_object()
+        after.close()
 
         message_id = stored["metadata"]["headers"]["id"]
         assert str(exc.value).startswith(
@@ -470,6 +481,8 @@ class TestUnusedIdentityFunction:
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
+
+        domain.close()
 
         comment = re.search(
             r"^# (ConfigurationError: .*?)\ndomain\.init\(\)",

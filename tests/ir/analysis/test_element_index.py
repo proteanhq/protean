@@ -64,7 +64,8 @@ class Wrapped:
         pass
 
 
-@pytest.fixture(scope="module")
+# Function scope: inline tests register the same classes in their own domains.
+@pytest.fixture
 def domain():
     domain = Domain(name="Behavioral", root_path=PACKAGE_ROOT)
     domain.register(elements.Wallet, event_sourced=True)
@@ -85,7 +86,8 @@ def domain():
         aggregates=[elements.Wallet],
     )
     domain.init(traverse=False)
-    return domain
+    yield domain
+    domain.close()
 
 
 @pytest.fixture
@@ -488,14 +490,17 @@ class TestFailOpen:
             "Ghost", (BaseAggregate,), {"__module__": "protean_no_such_module_xyz"}
         )
         domain = Domain(name="GhostDomain", root_path=PACKAGE_ROOT)
-        domain.register(ghost)
-        domain.init(traverse=False)
-        index = ElementIndex(domain)
+        try:
+            domain.register(ghost)
+            domain.init(traverse=False)
+            index = ElementIndex(domain)
 
-        assert index.element_class_node(ghost) is None
-        assert index.element_methods(ghost) == ()
-        assert index.role_of(ghost, "anything") is None
-        assert index.roles(ghost) == {}
+            assert index.element_class_node(ghost) is None
+            assert index.element_methods(ghost) == ()
+            assert index.role_of(ghost, "anything") is None
+            assert index.roles(ghost) == {}
+        finally:
+            domain.close()
 
     def test_class_with_a_non_string_module_is_skipped(self, index):
         # A dynamically built class can carry a non-string ``__module__``. The index never
@@ -767,20 +772,23 @@ class TestCachingAndDeterminism:
         # The index snapshots the element map on the first role query, one index per
         # build. An element registered after the build starts is not part of that build.
         partial = Domain(name="Snapshot", root_path=PACKAGE_ROOT)
-        partial.register(elements.Wallet, event_sourced=True)
-        partial.register(elements.WalletOpened, part_of=elements.Wallet)
-        partial.register(elements.FundsDeposited, part_of=elements.Wallet)
-        partial.register(elements.Purse)
-        partial.init(traverse=False)
-        index = ElementIndex(partial)
-        assert index.role_of(elements.Wallet, "rename") is not None
+        try:
+            partial.register(elements.Wallet, event_sourced=True)
+            partial.register(elements.WalletOpened, part_of=elements.Wallet)
+            partial.register(elements.FundsDeposited, part_of=elements.Wallet)
+            partial.register(elements.Purse)
+            partial.init(traverse=False)
+            index = ElementIndex(partial)
+            assert index.role_of(elements.Wallet, "rename") is not None
 
-        partial.register(elements.WalletRepository, part_of=elements.Purse)
+            partial.register(elements.WalletRepository, part_of=elements.Purse)
 
-        assert index.roles(elements.WalletRepository) == {}
-        assert ElementIndex(partial).roles(elements.WalletRepository) == {
-            "find_by_label": MethodRole.REPOSITORY_METHOD
-        }
+            assert index.roles(elements.WalletRepository) == {}
+            assert ElementIndex(partial).roles(elements.WalletRepository) == {
+                "find_by_label": MethodRole.REPOSITORY_METHOD
+            }
+        finally:
+            partial.close()
 
     def test_entries_cannot_be_rewritten_under_a_later_rule(self, index):
         # Every rule in a build shares these entries, so a mutable entry would let one

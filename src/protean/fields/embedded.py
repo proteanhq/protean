@@ -1,6 +1,5 @@
 """Fields that embed a value object in an entity."""
 
-from functools import lru_cache
 from types import NoneType
 from typing import TYPE_CHECKING, Any, get_args
 
@@ -141,7 +140,6 @@ class ValueObject(Field):
         self.attribute_name = self.get_attribute_name()
 
     @property
-    @lru_cache
     def embedded_fields(self) -> dict[str, _ShadowField]:
         """Return the shadow fields, keyed by value object field name."""
         if len(self._embedded_fields) == 0:
@@ -152,6 +150,9 @@ class ValueObject(Field):
     def _construct_embedded_fields(self) -> None:
         # ``_resolve_to_cls`` has replaced a forward-reference string by now.
         assert not isinstance(self._value_object_cls, str)
+        # A domain that registers the class after another one closed can
+        # resolve the name to a value object with other fields.
+        self._embedded_fields.clear()
         for (
             field_name,
             field_obj,

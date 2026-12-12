@@ -10,6 +10,25 @@ from protean.domain import Domain
 from protean.fields import HasMany, Identifier, Integer, String
 from tests.shared import POSTGRES_URI, provider_adapter
 
+_built_domains: list[Domain] = []
+
+
+def _new_domain(*args, **kwargs) -> Domain:
+    """Return a new domain that ``_close_built_domains`` closes after the test."""
+    domain = Domain(*args, **kwargs)
+    _built_domains.append(domain)
+    return domain
+
+
+@pytest.fixture(autouse=True)
+def _close_built_domains():
+    """Close each domain a test left open, so the next test can register its classes."""
+    yield
+    while _built_domains:
+        domain = _built_domains.pop()
+        if not domain._closed:
+            domain.close()
+
 
 class Person(BaseAggregate):
     name: String(required=True)
@@ -61,7 +80,7 @@ def _domain(
     idempotent_projector: bool = False,
     default_managed: bool = True,
 ) -> Domain:
-    domain = Domain(name="ProviderMetadata")
+    domain = _new_domain(name="ProviderMetadata")
     domain.config["databases"]["default"] = {
         "provider": "sqlite",
         "database_uri": "sqlite:///:memory:",
@@ -95,7 +114,7 @@ def _table_names(metadata: MetaData) -> set[str]:
 @pytest.mark.no_test_domain
 class TestMetadataContents:
     def test_holds_only_tables_of_owned_elements(self):
-        domain = Domain(name="ProviderMetadataOwned")
+        domain = _new_domain(name="ProviderMetadataOwned")
         domain.config["databases"]["default"] = {
             "provider": "sqlite",
             "database_uri": "sqlite:///:memory:",
@@ -134,7 +153,7 @@ class TestMetadataContents:
             assert second_metadata is provider._metadata
 
     def test_holds_no_table_for_an_abstract_aggregate(self):
-        domain = Domain(name="ProviderMetadataAbstract")
+        domain = _new_domain(name="ProviderMetadataAbstract")
         domain.config["databases"]["default"] = {
             "provider": "sqlite",
             "database_uri": "sqlite:///:memory:",
@@ -241,7 +260,7 @@ class TestMetadataAfterDrop:
 @pytest.mark.postgresql
 @pytest.mark.no_test_domain
 def test_tables_take_the_configured_schema():
-    domain = Domain(name="ProviderMetadataSchema")
+    domain = _new_domain(name="ProviderMetadataSchema")
     domain.config["databases"]["default"] = {
         "provider": "postgresql",
         "database_uri": POSTGRES_URI,

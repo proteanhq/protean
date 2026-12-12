@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 
 import pytest
@@ -44,7 +45,7 @@ class Ghost(BaseAggregate):
 
 
 @pytest.fixture
-def domain() -> Domain:
+def domain() -> Iterator[Domain]:
     d = Domain(name="Diagnostics")
     d.config["caches"] = {"default": {"provider": "memory"}}
     d.register(Book)
@@ -56,7 +57,8 @@ def domain() -> Domain:
 
     d.init(traverse=False)
     d.Cached = Cached  # type: ignore[attr-defined]
-    return d
+    yield d
+    d.close()
 
 
 class TestConfigUnresolvedEnvVar:
@@ -98,8 +100,11 @@ class TestConfigElementLookup:
 
     def test_ambiguous_short_name_fires(self):
         d = self._dup_domain()
-        with pytest.raises(ConfigurationError) as exc:
-            d._get_element_by_name((DomainObjects.AGGREGATE,), "Dup")
+        try:
+            with pytest.raises(ConfigurationError) as exc:
+                d._get_element_by_name((DomainObjects.AGGREGATE,), "Dup")
+        finally:
+            d.close()
 
         assert exc.value.code == "CONFIG_AMBIGUOUS_ELEMENT_NAME"
         assert exc.value.location == "Domain._get_element_by_name"
@@ -137,8 +142,11 @@ class TestConfigElementLookup:
 class TestConfigEventStoreNotInitialized:
     def test_before_init_it_fires(self):
         d = Domain(name="Uninit")
-        with pytest.raises(ConfigurationError) as exc:
-            d._require_event_store()
+        try:
+            with pytest.raises(ConfigurationError) as exc:
+                d._require_event_store()
+        finally:
+            d.close()
 
         assert exc.value.code == "CONFIG_EVENT_STORE_NOT_INITIALIZED"
         assert exc.value.location == "Domain._require_event_store"
@@ -174,8 +182,11 @@ class TestUsageDuplicateDatabaseModel:
             pass
 
         d.register(BookModelA, part_of=Book)
-        with pytest.raises(IncorrectUsageError) as exc:
-            d.register(BookModelB, part_of=Book)
+        try:
+            with pytest.raises(IncorrectUsageError) as exc:
+                d.register(BookModelB, part_of=Book)
+        finally:
+            d.close()
 
         assert exc.value.code == "USAGE_DUPLICATE_DATABASE_MODEL"
         assert exc.value.location == "Domain._register_element"
@@ -189,6 +200,7 @@ class TestUsageDuplicateDatabaseModel:
 
         d.register(BookModelC, part_of=Book)
         d.init(traverse=False)
+        d.close()
 
 
 class TestUsageEnricherNotCallable:
@@ -293,6 +305,7 @@ class TestUnsupportedElementClass:
 
         with pytest.raises(NotSupportedError) as exc:
             d.register(NotAnElement)
+        d.close()
 
         assert exc.value.code == "UNSUPPORTED_ELEMENT_CLASS"
         assert exc.value.location == "Domain.register"
@@ -300,3 +313,4 @@ class TestUnsupportedElementClass:
     def test_a_valid_element_registers(self):
         d = Domain(name="Register")
         d.register(Book)
+        d.close()

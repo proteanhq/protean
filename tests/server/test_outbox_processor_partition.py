@@ -95,10 +95,13 @@ class TestPartitionRouting:
         broker = RecordingBroker("default", BrokerCapabilities.STREAM_PARTITIONING)
         processor.broker = broker
 
-        with domain.domain_context():
-            success, error = await processor._publish_message(
-                _outbox_row("m1", partition_key="client-1")
-            )
+        try:
+            with domain.domain_context():
+                success, error = await processor._publish_message(
+                    _outbox_row("m1", partition_key="client-1")
+                )
+        finally:
+            domain.close()
 
         assert success is True and error is None
         assert broker.published[0][0] == "test::order:client-1"
@@ -112,12 +115,15 @@ class TestPartitionRouting:
         broker = RecordingBroker("default", BrokerCapabilities.STREAM_PARTITIONING)
         processor.broker = broker
 
-        with domain.domain_context():
-            # A priority below the threshold routes to the backfill lane, whose
-            # suffix follows the partition segment.
-            await processor._publish_message(
-                _outbox_row("m2", partition_key="client-1", priority=-50)
-            )
+        try:
+            with domain.domain_context():
+                # A priority below the threshold routes to the backfill lane, whose
+                # suffix follows the partition segment.
+                await processor._publish_message(
+                    _outbox_row("m2", partition_key="client-1", priority=-50)
+                )
+        finally:
+            domain.close()
 
         assert broker.published[0][0] == "test::order:client-1:backfill"
 
@@ -149,10 +155,13 @@ class TestPartitionRouting:
         broker = RecordingBroker("default", capability)
         processor.broker = broker
 
-        with domain.domain_context():
-            await processor._publish_message(
-                _outbox_row("m3", partition_key=partition_key)
-            )
+        try:
+            with domain.domain_context():
+                await processor._publish_message(
+                    _outbox_row("m3", partition_key=partition_key)
+                )
+        finally:
+            domain.close()
 
         assert broker.published[0][0] == "test::order"
         assert broker.recorded_partitions == []
@@ -163,33 +172,36 @@ class TestAbandonBackstop:
     @pytest.mark.asyncio
     async def test_invalid_key_is_abandoned_not_retried(self):
         domain = _make_domain("Abandon")
-        with domain.domain_context():
-            outbox_repo = domain._get_outbox_repo("default")
+        try:
+            with domain.domain_context():
+                outbox_repo = domain._get_outbox_repo("default")
 
-            # Building the row directly skips the unit of work's key validation,
-            # as a corrupt or legacy row would.
-            row = _outbox_row("bad-1", partition_key="has:colon")
-            with UnitOfWork():
-                outbox_repo.add(row)
-            row_id = row.id
+                # Building the row directly skips the unit of work's key validation,
+                # as a corrupt or legacy row would.
+                row = _outbox_row("bad-1", partition_key="has:colon")
+                with UnitOfWork():
+                    outbox_repo.add(row)
+                row_id = row.id
 
-            processor = OutboxProcessor(
-                Engine(domain, test_mode=True), "default", "default"
-            )
-            await processor.initialize()
-            # The backstop runs only on a partitioning broker.
-            processor.broker = RecordingBroker(
-                "default", BrokerCapabilities.STREAM_PARTITIONING
-            )
+                processor = OutboxProcessor(
+                    Engine(domain, test_mode=True), "default", "default"
+                )
+                await processor.initialize()
+                # The backstop runs only on a partitioning broker.
+                processor.broker = RecordingBroker(
+                    "default", BrokerCapabilities.STREAM_PARTITIONING
+                )
 
-            result = await processor._process_single_message(row)
+                result = await processor._process_single_message(row)
 
-            assert result is False
-            refetched = outbox_repo.get(row_id)
-            assert refetched.status == OutboxStatus.ABANDONED.value
-            assert "Invalid partition key" in refetched.last_error["message"]
-            assert refetched.last_error["reason"] == "Invalid partition key"
-            assert processor.broker.published == []
+                assert result is False
+                refetched = outbox_repo.get(row_id)
+                assert refetched.status == OutboxStatus.ABANDONED.value
+                assert "Invalid partition key" in refetched.last_error["message"]
+                assert refetched.last_error["reason"] == "Invalid partition key"
+                assert processor.broker.published == []
+        finally:
+            domain.close()
 
     @pytest.mark.asyncio
     async def test_empty_string_key_is_abandoned_not_published(self):
@@ -197,29 +209,32 @@ class TestAbandonBackstop:
         # with a colon. An empty key is also falsy, like the ``None`` of an
         # unpartitioned row. The backstop still abandons a row with an empty key.
         domain = _make_domain("AbandonEmpty")
-        with domain.domain_context():
-            outbox_repo = domain._get_outbox_repo("default")
+        try:
+            with domain.domain_context():
+                outbox_repo = domain._get_outbox_repo("default")
 
-            row = _outbox_row("bad-empty", partition_key="")
-            with UnitOfWork():
-                outbox_repo.add(row)
-            row_id = row.id
+                row = _outbox_row("bad-empty", partition_key="")
+                with UnitOfWork():
+                    outbox_repo.add(row)
+                row_id = row.id
 
-            processor = OutboxProcessor(
-                Engine(domain, test_mode=True), "default", "default"
-            )
-            await processor.initialize()
-            processor.broker = RecordingBroker(
-                "default", BrokerCapabilities.STREAM_PARTITIONING
-            )
+                processor = OutboxProcessor(
+                    Engine(domain, test_mode=True), "default", "default"
+                )
+                await processor.initialize()
+                processor.broker = RecordingBroker(
+                    "default", BrokerCapabilities.STREAM_PARTITIONING
+                )
 
-            result = await processor._process_single_message(row)
+                result = await processor._process_single_message(row)
 
-            assert result is False
-            refetched = outbox_repo.get(row_id)
-            assert refetched.status == OutboxStatus.ABANDONED.value
-            assert "Invalid partition key" in refetched.last_error["message"]
-            assert processor.broker.published == []
+                assert result is False
+                refetched = outbox_repo.get(row_id)
+                assert refetched.status == OutboxStatus.ABANDONED.value
+                assert "Invalid partition key" in refetched.last_error["message"]
+                assert processor.broker.published == []
+        finally:
+            domain.close()
 
     @pytest.mark.asyncio
     async def test_invalid_key_on_non_partitioning_broker_is_not_abandoned(self):
@@ -227,27 +242,32 @@ class TestAbandonBackstop:
         # non-partitioning broker the invalid key does not change the route, so
         # the row publishes to the base category.
         domain = _make_domain("AbandonNoCap")
-        with domain.domain_context():
-            outbox_repo = domain._get_outbox_repo("default")
+        try:
+            with domain.domain_context():
+                outbox_repo = domain._get_outbox_repo("default")
 
-            row = _outbox_row("bad-2", partition_key="has:colon")
-            with UnitOfWork():
-                outbox_repo.add(row)
-            row_id = row.id
+                row = _outbox_row("bad-2", partition_key="has:colon")
+                with UnitOfWork():
+                    outbox_repo.add(row)
+                row_id = row.id
 
-            processor = OutboxProcessor(
-                Engine(domain, test_mode=True), "default", "default"
-            )
-            await processor.initialize()
-            broker = RecordingBroker("default", BrokerCapabilities.RELIABLE_MESSAGING)
-            processor.broker = broker
+                processor = OutboxProcessor(
+                    Engine(domain, test_mode=True), "default", "default"
+                )
+                await processor.initialize()
+                broker = RecordingBroker(
+                    "default", BrokerCapabilities.RELIABLE_MESSAGING
+                )
+                processor.broker = broker
 
-            result = await processor._process_single_message(row)
+                result = await processor._process_single_message(row)
 
-            assert result is True
-            refetched = outbox_repo.get(row_id)
-            assert refetched.status == OutboxStatus.PUBLISHED.value
-            assert broker.published[0][0] == "test::order"
+                assert result is True
+                refetched = outbox_repo.get(row_id)
+                assert refetched.status == OutboxStatus.PUBLISHED.value
+                assert broker.published[0][0] == "test::order"
+        finally:
+            domain.close()
 
     @pytest.mark.asyncio
     async def test_abandon_failure_returns_false_does_not_propagate(self, caplog):
@@ -259,52 +279,60 @@ class TestAbandonBackstop:
         # deleted after the claim.
         domain = _make_domain("AbandonRaises")
 
-        with domain.domain_context():
-            processor = OutboxProcessor(
-                Engine(domain, test_mode=True), "default", "default"
-            )
-            await processor.initialize()
-            processor.broker = RecordingBroker(
-                "default", BrokerCapabilities.STREAM_PARTITIONING
-            )
+        try:
+            with domain.domain_context():
+                processor = OutboxProcessor(
+                    Engine(domain, test_mode=True), "default", "default"
+                )
+                await processor.initialize()
+                processor.broker = RecordingBroker(
+                    "default", BrokerCapabilities.STREAM_PARTITIONING
+                )
 
-            row = _outbox_row("bad-3", partition_key="has:colon")
-            with caplog.at_level(
-                logging.ERROR, logger="protean.server.outbox_processor"
-            ):
-                result = await processor._process_single_message(row)
+                row = _outbox_row("bad-3", partition_key="has:colon")
+                with caplog.at_level(
+                    logging.ERROR, logger="protean.server.outbox_processor"
+                ):
+                    result = await processor._process_single_message(row)
 
-            assert result is False
-            assert any(
-                r.getMessage() == "outbox.invalid_partition_key_abandon_failed"
-                for r in caplog.records
-            )
-            assert processor.broker.published == []
+                assert result is False
+                assert any(
+                    r.getMessage() == "outbox.invalid_partition_key_abandon_failed"
+                    for r in caplog.records
+                )
+                assert processor.broker.published == []
+        finally:
+            domain.close()
 
     @pytest.mark.asyncio
     async def test_valid_key_on_partitioning_broker_publishes(self):
         domain = _make_domain("BackstopValid")
-        with domain.domain_context():
-            outbox_repo = domain._get_outbox_repo("default")
+        try:
+            with domain.domain_context():
+                outbox_repo = domain._get_outbox_repo("default")
 
-            row = _outbox_row("good-1", partition_key="client-1")
-            with UnitOfWork():
-                outbox_repo.add(row)
-            row_id = row.id
+                row = _outbox_row("good-1", partition_key="client-1")
+                with UnitOfWork():
+                    outbox_repo.add(row)
+                row_id = row.id
 
-            processor = OutboxProcessor(
-                Engine(domain, test_mode=True), "default", "default"
-            )
-            await processor.initialize()
-            broker = RecordingBroker("default", BrokerCapabilities.STREAM_PARTITIONING)
-            processor.broker = broker
+                processor = OutboxProcessor(
+                    Engine(domain, test_mode=True), "default", "default"
+                )
+                await processor.initialize()
+                broker = RecordingBroker(
+                    "default", BrokerCapabilities.STREAM_PARTITIONING
+                )
+                processor.broker = broker
 
-            result = await processor._process_single_message(row)
+                result = await processor._process_single_message(row)
 
-            assert result is True
-            refetched = outbox_repo.get(row_id)
-            assert refetched.status == OutboxStatus.PUBLISHED.value
-            assert broker.published[0][0] == "test::order:client-1"
+                assert result is True
+                refetched = outbox_repo.get(row_id)
+                assert refetched.status == OutboxStatus.PUBLISHED.value
+                assert broker.published[0][0] == "test::order:client-1"
+        finally:
+            domain.close()
 
 
 # The publisher records each partition key in the index (decision 7 in
@@ -326,10 +354,13 @@ class TestPartitionIndexWrite:
         broker = RecordingBroker("default", BrokerCapabilities.STREAM_PARTITIONING)
         processor.broker = broker
 
-        with domain.domain_context():
-            await processor._publish_message(_outbox_row("m1", partition_key="c1"))
-            await processor._publish_message(_outbox_row("m2", partition_key="c1"))
-            await processor._publish_message(_outbox_row("m3", partition_key="c2"))
+        try:
+            with domain.domain_context():
+                await processor._publish_message(_outbox_row("m1", partition_key="c1"))
+                await processor._publish_message(_outbox_row("m2", partition_key="c1"))
+                await processor._publish_message(_outbox_row("m3", partition_key="c2"))
+        finally:
+            domain.close()
 
         assert broker.recorded_partitions == [
             ("test::order", "c1"),
@@ -349,10 +380,13 @@ class TestPartitionIndexWrite:
         broker.raise_on_record = True
         processor.broker = broker
 
-        with domain.domain_context():
-            success, error = await processor._publish_message(
-                _outbox_row("m1", partition_key="client-1")
-            )
+        try:
+            with domain.domain_context():
+                success, error = await processor._publish_message(
+                    _outbox_row("m1", partition_key="client-1")
+                )
+        finally:
+            domain.close()
 
         assert success is False
         assert error is not None

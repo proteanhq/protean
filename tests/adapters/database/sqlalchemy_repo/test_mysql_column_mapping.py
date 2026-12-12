@@ -96,9 +96,12 @@ def table_for(
     aggregate_cls, uri=MYSQL_URI, indexes=None, identity_type="uuid", **config
 ):
     domain = host_domain([aggregate_cls], indexes=indexes, identity_type=identity_type)
-    provider = mysql_provider(domain, uri, **config)
-    with domain.domain_context():
-        return provider.model_for(aggregate_cls).__table__
+    try:
+        provider = mysql_provider(domain, uri, **config)
+        with domain.domain_context():
+            return provider.model_for(aggregate_cls).__table__
+    finally:
+        domain.close()
 
 
 class Article(BaseAggregate):
@@ -699,6 +702,7 @@ class TestDeclaredIndexKeyWidths:
         )
         with domain.domain_context():
             table = provider.model_for(WideElsewhere).__table__
+        domain.close()
 
         assert "ix_pg" in {index.name for index in table.indexes}
 
@@ -771,13 +775,15 @@ class TestJsonKeyColumns:
 
     def test_the_render_path_rejects_it_too(self):
         """The renderer has no real column types, so it reads the field."""
-        host_domain([JsonHolder], indexes=[Index("payload", name="ix_json")])
+        domain = host_domain([JsonHolder], indexes=[Index("payload", name="ix_json")])
+        try:
+            with pytest.raises(IncorrectUsageError) as exc:
+                render_index_ddl(JsonHolder, "mysql")
 
-        with pytest.raises(IncorrectUsageError) as exc:
-            render_index_ddl(JsonHolder, "mysql")
-
-        assert "payload" in str(exc.value)
-        assert "generated column" in str(exc.value)
+            assert "payload" in str(exc.value)
+            assert "generated column" in str(exc.value)
+        finally:
+            domain.close()
 
     def test_an_index_over_plain_fields_is_untouched(self):
         table = table_for(JsonHolder, indexes=[Index("name", name="ix_name")])
@@ -1093,6 +1099,7 @@ class TestTableArgs:
         provider = mysql_provider(domain, uri)
         with domain.domain_context():
             table = provider.model_for(Article).__table__
+        domain.close()
         ddl = str(CreateTable(table).compile(provider._engine))
 
         expected = (
@@ -1123,6 +1130,7 @@ class TestTableArgs:
         provider = mysql_provider(domain, collation="utf8mb4_bin")
         with domain.domain_context():
             table = provider.model_for(Article).__table__
+        domain.close()
 
         assert table.kwargs["mysql_charset"] == "utf8mb4"
         assert table.kwargs["mysql_collate"] == "utf8mb4_bin"
@@ -1144,6 +1152,7 @@ class TestTableArgs:
         provider = mysql_provider(domain, uri)
         with domain.domain_context():
             table = provider.model_for(Article).__table__
+        domain.close()
         ddl = str(CreateTable(table).compile(provider._engine))
 
         assert table.kwargs[f"{dialect}_engine"] == "InnoDB"
@@ -1162,18 +1171,22 @@ class TestIndexDdl:
         "dialect", ["mysql", "mariadb"], ids=["mysql-dialect", "mariadb-dialect"]
     )
     def test_index_ddl_renders_for_both_dialect_names(self, dialect):
-        host_domain([IndexedJob], indexes=[Index("owner", "status", name="ix_owner")])
+        domain = host_domain(
+            [IndexedJob], indexes=[Index("owner", "status", name="ix_owner")]
+        )
 
         assert render_index_ddl(IndexedJob, dialect) == [
             "CREATE INDEX ix_owner ON indexed_job (owner, status)"
         ]
+        domain.close()
 
     def test_an_unknown_dialect_is_rejected(self):
         """An unknown dialect never falls through to SQLite DDL."""
-        host_domain([IndexedJob], indexes=[Index("owner", name="ix_owner")])
+        domain = host_domain([IndexedJob], indexes=[Index("owner", name="ix_owner")])
 
         with pytest.raises(IncorrectUsageError) as exc:
             render_index_ddl(IndexedJob, "orcale")
+        domain.close()
 
         assert "orcale" in str(exc.value)
         assert "mysql" in str(exc.value)
@@ -1194,20 +1207,22 @@ class TestRenderPathKeyWidths:
         "dialect", ["mysql", "mariadb"], ids=["mysql-dialect", "mariadb-dialect"]
     )
     def test_an_oversized_key_is_rejected_on_the_render_path(self, dialect):
-        host_domain([WideSlug], indexes=[Index("slug", name="ix_wide")])
+        domain = host_domain([WideSlug], indexes=[Index("slug", name="ix_wide")])
 
         with pytest.raises(IncorrectUsageError) as exc:
             render_index_ddl(WideSlug, dialect)
+        domain.close()
 
         assert "ix_wide" in str(exc.value)
         assert "3076 bytes" in str(exc.value)
 
     def test_other_dialects_still_render_the_same_declaration(self):
-        host_domain([WideSlug], indexes=[Index("slug", name="ix_wide")])
+        domain = host_domain([WideSlug], indexes=[Index("slug", name="ix_wide")])
 
         assert render_index_ddl(WideSlug, "postgresql") == [
             "CREATE INDEX ix_wide ON wide_slug (slug)"
         ]
+        domain.close()
 
 
 class PartialJob(BaseAggregate):
@@ -1223,25 +1238,27 @@ class TestUnsupportedIndexFeatures:
     """
 
     def test_partial_index_warns_and_emits_a_full_index(self, caplog):
-        host_domain(
+        domain = host_domain(
             [PartialJob],
             indexes=[Index("status", name="ix_partial", where=Q(status="open"))],
         )
 
         with caplog.at_level(logging.WARNING):
             ddl = render_index_ddl(PartialJob, "mysql")
+        domain.close()
 
         assert ddl == ["CREATE INDEX ix_partial ON partial_job (status)"]
         assert "does not support" in caplog.text
 
     def test_covering_index_warns_and_drops_the_included_columns(self, caplog):
-        host_domain(
+        domain = host_domain(
             [PartialJob],
             indexes=[Index("status", name="ix_covering", include=["owner"])],
         )
 
         with caplog.at_level(logging.WARNING):
             ddl = render_index_ddl(PartialJob, "mysql")
+        domain.close()
 
         assert ddl == ["CREATE INDEX ix_covering ON partial_job (status)"]
         assert "does not support" in caplog.text
@@ -1299,6 +1316,7 @@ class TestRenderedTableName:
             assert render_index_ddl(Subscriber, dialect_name) == [
                 "CREATE INDEX ix_crm_subscribers_email ON crm_subscribers (email)"
             ]
+        domain.close()
 
 
 def test_render_with_no_domain_context_uses_the_entity_name():
@@ -1320,6 +1338,7 @@ def test_render_with_no_domain_context_uses_the_entity_name():
     assert render_index_ddl(Subscriber, "mysql") == [
         "CREATE INDEX ix_subscriber_email ON subscriber (email)"
     ]
+    domain.close()
 
 
 @pytest.mark.parametrize(

@@ -29,6 +29,25 @@ pytestmark = pytest.mark.no_test_domain
 _MAX_WORKERS = 8
 _WORKER_COUNTS = [2, 3, 5, 8]
 
+_built_domains: list[Domain] = []
+
+
+def _new_domain(*args, **kwargs) -> Domain:
+    """Return a new domain that ``_close_built_domains`` closes after the test."""
+    domain = Domain(*args, **kwargs)
+    _built_domains.append(domain)
+    return domain
+
+
+@pytest.fixture(autouse=True)
+def _close_built_domains():
+    """Close each domain a test left open, so the next test can register its classes."""
+    yield
+    while _built_domains:
+        domain = _built_domains.pop()
+        if not domain._closed:
+            domain.close()
+
 
 class OCCCounter(BaseAggregate):
     label: String(max_length=20, required=False)
@@ -38,7 +57,7 @@ class OCCCounter(BaseAggregate):
 @pytest.fixture
 def concurrency_domain():
     """Yield a PostgreSQL domain with a connection pool sized for the widest race."""
-    domain = Domain(
+    domain = _new_domain(
         name="Verification concurrency",
         config={
             "identity_type": "uuid",

@@ -757,6 +757,7 @@ class TestLateRegistration:
         early.register(Invoice)
         early.init(traverse=False)
         early_ir = early.to_ir()
+        early.close()
 
         late = trees.domain("elsewhere", "Same")
         late.register(Order)

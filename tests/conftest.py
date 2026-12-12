@@ -345,6 +345,11 @@ def test_domain(db_config, store_config, broker_config, request):
         with domain.domain_context():
             yield domain
 
+        # ``run_around_tests`` depends on this fixture, so its teardown has
+        # closed the providers by now. Closing earlier breaks the Elasticsearch
+        # teardowns.
+        domain.close()
+
 
 SMALL_READ_PAGE = 10
 

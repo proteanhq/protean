@@ -44,6 +44,25 @@ processed: dict[str, list[int]] = defaultdict(list)
 pm_processed: dict[str, list[str]] = defaultdict(list)
 poison: dict[str, int] = {}
 
+_built_domains: list[Domain] = []
+
+
+def _new_domain(*args, **kwargs) -> Domain:
+    """Return a new domain that ``_close_built_domains`` closes after the test."""
+    domain = Domain(*args, **kwargs)
+    _built_domains.append(domain)
+    return domain
+
+
+@pytest.fixture(autouse=True)
+def _close_built_domains():
+    """Close each domain a test left open, so the next test can register its classes."""
+    yield
+    while _built_domains:
+        domain = _built_domains.pop()
+        if not domain._closed:
+            domain.close()
+
 
 class OrderPlaced(BaseEvent):
     order_id = Identifier(identifier=True)
@@ -96,7 +115,7 @@ def _build_domain(
     # function therefore names each domain by flavour, PM or plain, and ignores the
     # ``name`` argument.
     name = "PmSeq" if with_pm else "PartSeq"
-    domain = Domain(name=name)
+    domain = _new_domain(name=name)
     domain.config["brokers"]["default"] = {
         "provider": "redis",
         "URI": f"{REDIS_URI}/{db}",
@@ -264,7 +283,7 @@ def test_factory_plain_stream_when_broker_cannot_partition() -> None:
     # The inline broker does not advertise STREAM_PARTITIONING, so ``sequential_by``
     # has no effect and the handler keeps a plain stream subscription (ADR-0028,
     # decision 8).
-    domain = Domain(name="InlinePart")
+    domain = _new_domain(name="InlinePart")
     domain.config["event_processing"] = "sync"
     domain._initialize()
     domain.register(Order)
