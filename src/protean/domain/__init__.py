@@ -981,10 +981,12 @@ class Domain:
         domain claims it again, and raises when another domain claimed it in
         between.
 
-        Each class the domain registered gets back the values it had before
-        its first registration: ``meta_``, the field targets, ``_handlers``
-        and every attribute that registration and ``init()`` added. Another
-        domain can then register the class. ``__type__`` stays while another
+        Each class the domain registered gets back the attributes it had before
+        its first registration, such as ``meta_`` and ``_handlers``, and the
+        state of each field. The class loses the fields and the domain markers
+        it gained. Another attribute that registration added, such as
+        ``_deprecated_options_used``, stays. Another domain can then register
+        the class. ``__type__`` stays while another
         live domain holds the class or maps it with
         ``register_external_event()``, and the last of them to close removes
         it. The classes stay in this domain's registry, so a later ``init()``

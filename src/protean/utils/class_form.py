@@ -433,7 +433,10 @@ class ClassSnapshot:
 
     Registration and ``init()`` replace attributes of the class, add new ones,
     change ``meta_`` and the field objects in place, and fill containers such
-    as ``_handlers``. :func:`restore_class` puts every one of them back.
+    as ``_handlers``. :func:`restore_class` puts back each attribute the class
+    had before and the state of each field object. It removes the fields and
+    the ``_ADDED_BY_DOMAIN`` names the class gained, and leaves every other
+    added attribute in place.
     """
 
     attributes: dict[str, Any]
