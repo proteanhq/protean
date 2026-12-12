@@ -179,37 +179,43 @@ class TestDLQMaintenanceTaskInit:
             }
         )
 
-        with domain.domain_context():
-            domain.init(traverse=False)
+        try:
+            with domain.domain_context():
+                domain.init(traverse=False)
 
-            task = DLQMaintenanceTask(Engine(domain, test_mode=True))
+                task = DLQMaintenanceTask(Engine(domain, test_mode=True))
 
-            assert task.retention_hours == 48
-            assert task.alert_threshold == 50
-            assert task.check_interval == 30
-            assert task.alert_callback is None
+                assert task.retention_hours == 48
+                assert task.alert_threshold == 50
+                assert task.check_interval == 30
+                assert task.alert_callback is None
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_per_subscription_overrides(self):
         # Until an engine subscription carries a ``config``, a real engine never
         # applies these overrides. The test checks the indexing only.
         domain = _setup_domain()
-        with domain.domain_context():
-            domain.init(traverse=False)
+        try:
+            with domain.domain_context():
+                domain.init(traverse=False)
 
-            engine = Engine(domain, test_mode=True)
-            engine._subscriptions = {
-                "order-handler": FakeSubscription(
-                    "order:dlq",
-                    dlq_retention_hours=24,
-                    dlq_alert_threshold=10,
-                )
-            }
+                engine = Engine(domain, test_mode=True)
+                engine._subscriptions = {
+                    "order-handler": FakeSubscription(
+                        "order:dlq",
+                        dlq_retention_hours=24,
+                        dlq_alert_threshold=10,
+                    )
+                }
 
-            task = DLQMaintenanceTask(engine)
+                task = DLQMaintenanceTask(engine)
 
-            assert task._per_sub_retention["order:dlq"] == 24
-            assert task._per_sub_threshold["order:dlq"] == 10
+                assert task._per_sub_retention["order:dlq"] == 24
+                assert task._per_sub_threshold["order:dlq"] == 10
+        finally:
+            domain.close()
 
 
 class TestDLQMaintenanceCycle:
@@ -218,50 +224,56 @@ class TestDLQMaintenanceCycle:
     async def test_trims_old_messages(self):
         domain = _setup_domain(_dlq_config())
 
-        with domain.domain_context():
-            _register_handler(domain)
+        try:
+            with domain.domain_context():
+                _register_handler(domain)
 
-            dlq_stream = _get_dlq_stream(domain)
-            fake_broker = FakeBroker()
-            fake_broker._trim_returns[dlq_stream] = 5
+                dlq_stream = _get_dlq_stream(domain)
+                fake_broker = FakeBroker()
+                fake_broker._trim_returns[dlq_stream] = 5
 
-            engine = Engine(domain, test_mode=True)
-            domain.brokers._brokers = {"default": fake_broker}
+                engine = Engine(domain, test_mode=True)
+                domain.brokers._brokers = {"default": fake_broker}
 
-            task = DLQMaintenanceTask(engine)
-            await task._maintenance_cycle()
+                task = DLQMaintenanceTask(engine)
+                await task._maintenance_cycle()
 
-            trimmed_streams = [call[0] for call in fake_broker._trim_calls]
-            assert dlq_stream in trimmed_streams
+                trimmed_streams = [call[0] for call in fake_broker._trim_calls]
+                assert dlq_stream in trimmed_streams
 
-            metrics = get_domain_metrics(domain)
-            assert hasattr(metrics, "dlq_trimmed")
+                metrics = get_domain_metrics(domain)
+                assert hasattr(metrics, "dlq_trimmed")
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
     async def test_per_profile_override_honored(self):
         domain = _setup_domain(_dlq_config())
 
-        with domain.domain_context():
-            _register_handler(domain)
+        try:
+            with domain.domain_context():
+                _register_handler(domain)
 
-            dlq_stream = _get_dlq_stream(domain)
-            fake_broker = FakeBroker()
-            fake_broker._trim_returns[dlq_stream] = 3
+                dlq_stream = _get_dlq_stream(domain)
+                fake_broker = FakeBroker()
+                fake_broker._trim_returns[dlq_stream] = 3
 
-            engine = Engine(domain, test_mode=True)
-            engine._subscriptions = {
-                "handler": FakeSubscription(dlq_stream, dlq_retention_hours=24)
-            }
-            domain.brokers._brokers = {"default": fake_broker}
+                engine = Engine(domain, test_mode=True)
+                engine._subscriptions = {
+                    "handler": FakeSubscription(dlq_stream, dlq_retention_hours=24)
+                }
+                domain.brokers._brokers = {"default": fake_broker}
 
-            task = DLQMaintenanceTask(engine)
-            await task._maintenance_cycle()
+                task = DLQMaintenanceTask(engine)
+                await task._maintenance_cycle()
 
-            assert len(fake_broker._trim_calls) > 0, "Expected trim to be called"
-            _stream, older_than = fake_broker._trim_calls[0]
-            expected = datetime.now(UTC) - timedelta(hours=24)
-            assert abs(older_than - expected) < timedelta(seconds=2)
+                assert len(fake_broker._trim_calls) > 0, "Expected trim to be called"
+                _stream, older_than = fake_broker._trim_calls[0]
+                expected = datetime.now(UTC) - timedelta(hours=24)
+                assert abs(older_than - expected) < timedelta(seconds=2)
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
@@ -275,20 +287,23 @@ class TestDLQMaintenanceCycle:
     ):
         domain = _setup_domain(_dlq_config(alert_threshold=threshold))
 
-        with domain.domain_context():
-            _register_handler(domain)
+        try:
+            with domain.domain_context():
+                _register_handler(domain)
 
-            dlq_stream = _get_dlq_stream(domain)
-            fake_broker = FakeBroker()
-            fake_broker._depths[dlq_stream] = depth
+                dlq_stream = _get_dlq_stream(domain)
+                fake_broker = FakeBroker()
+                fake_broker._depths[dlq_stream] = depth
 
-            engine = Engine(domain, test_mode=True)
-            domain.brokers._brokers = {"default": fake_broker}
+                engine = Engine(domain, test_mode=True)
+                domain.brokers._brokers = {"default": fake_broker}
 
-            task = DLQMaintenanceTask(engine)
+                task = DLQMaintenanceTask(engine)
 
-            with caplog.at_level(logging.WARNING, logger=_LOGGER):
-                await task._maintenance_cycle()
+                with caplog.at_level(logging.WARNING, logger=_LOGGER):
+                    await task._maintenance_cycle()
+        finally:
+            domain.close()
 
         warnings = _messages(caplog, "dlq_maintenance.threshold_exceeded")
         assert bool(warnings) is alerts
@@ -303,25 +318,28 @@ class TestDLQMaintenanceCycle:
 
         domain = _setup_domain(_dlq_config(alert_threshold=5))
 
-        with domain.domain_context():
-            _register_handler(domain)
+        try:
+            with domain.domain_context():
+                _register_handler(domain)
 
-            dlq_stream = _get_dlq_stream(domain)
-            fake_broker = FakeBroker()
-            fake_broker._depths[dlq_stream] = 20
+                dlq_stream = _get_dlq_stream(domain)
+                fake_broker = FakeBroker()
+                fake_broker._depths[dlq_stream] = 20
 
-            engine = Engine(domain, test_mode=True)
-            domain.brokers._brokers = {"default": fake_broker}
+                engine = Engine(domain, test_mode=True)
+                domain.brokers._brokers = {"default": fake_broker}
 
-            task = DLQMaintenanceTask(engine)
-            task.alert_callback = my_callback
-            await task._maintenance_cycle()
+                task = DLQMaintenanceTask(engine)
+                task.alert_callback = my_callback
+                await task._maintenance_cycle()
 
-            assert len(callback_calls) > 0, "Callback should have been called"
-            call = callback_calls[0]
-            assert call["dlq_stream"] == dlq_stream
-            assert call["depth"] == 20
-            assert call["threshold"] == 5
+                assert len(callback_calls) > 0, "Callback should have been called"
+                call = callback_calls[0]
+                assert call["dlq_stream"] == dlq_stream
+                assert call["depth"] == 20
+                assert call["threshold"] == 5
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
@@ -331,20 +349,23 @@ class TestDLQMaintenanceCycle:
 
         domain = _setup_domain(_dlq_config(alert_threshold=1))
 
-        with domain.domain_context():
-            _register_handler(domain)
+        try:
+            with domain.domain_context():
+                _register_handler(domain)
 
-            dlq_stream = _get_dlq_stream(domain)
-            fake_broker = FakeBroker()
-            fake_broker._depths[dlq_stream] = 10
+                dlq_stream = _get_dlq_stream(domain)
+                fake_broker = FakeBroker()
+                fake_broker._depths[dlq_stream] = 10
 
-            engine = Engine(domain, test_mode=True)
-            domain.brokers._brokers = {"default": fake_broker}
+                engine = Engine(domain, test_mode=True)
+                domain.brokers._brokers = {"default": fake_broker}
 
-            task = DLQMaintenanceTask(engine)
-            task.alert_callback = bad_callback
-            with caplog.at_level(logging.ERROR, logger=_LOGGER):
-                await task._maintenance_cycle()
+                task = DLQMaintenanceTask(engine)
+                task.alert_callback = bad_callback
+                with caplog.at_level(logging.ERROR, logger=_LOGGER):
+                    await task._maintenance_cycle()
+        finally:
+            domain.close()
 
         assert len(_messages(caplog, "dlq_maintenance.callback_failed")) == 1
 
@@ -353,32 +374,38 @@ class TestDLQMaintenanceCycle:
     async def test_no_dlq_broker_skips_cycle(self):
         domain = _setup_domain()
 
-        with domain.domain_context():
-            _register_handler(domain)
+        try:
+            with domain.domain_context():
+                _register_handler(domain)
 
-            no_dlq_broker = FakeBroker(BrokerCapabilities.RELIABLE_MESSAGING)
-            engine = Engine(domain, test_mode=True)
-            domain.brokers._brokers = {"default": no_dlq_broker}
+                no_dlq_broker = FakeBroker(BrokerCapabilities.RELIABLE_MESSAGING)
+                engine = Engine(domain, test_mode=True)
+                domain.brokers._brokers = {"default": no_dlq_broker}
 
-            task = DLQMaintenanceTask(engine)
-            await task._maintenance_cycle()
+                task = DLQMaintenanceTask(engine)
+                await task._maintenance_cycle()
 
-            assert no_dlq_broker._trim_calls == []
+                assert no_dlq_broker._trim_calls == []
+        finally:
+            domain.close()
 
 
 class TestDLQMaintenanceCollectStreams:
     @pytest.mark.no_test_domain
     def test_deduplicates_streams(self):
         domain = _setup_domain()
-        with domain.domain_context():
-            _register_handler(domain)
-            domain.register(DLQMaintOtherHandler, part_of=DLQMaintAggregate)
+        try:
+            with domain.domain_context():
+                _register_handler(domain)
+                domain.register(DLQMaintOtherHandler, part_of=DLQMaintAggregate)
 
-            assert len(discover_subscriptions(domain)) == 2
+                assert len(discover_subscriptions(domain)) == 2
 
-            task = DLQMaintenanceTask(Engine(domain, test_mode=True))
+                task = DLQMaintenanceTask(Engine(domain, test_mode=True))
 
-            assert task._dlq_streams_unique == [_get_dlq_stream(domain)]
+                assert task._dlq_streams_unique == [_get_dlq_stream(domain)]
+        finally:
+            domain.close()
 
 
 class TestDLQMaintenanceStartAndRun:
@@ -386,58 +413,64 @@ class TestDLQMaintenanceStartAndRun:
     @pytest.mark.asyncio
     async def test_start_creates_named_task(self):
         domain = _setup_domain()
-        with domain.domain_context():
-            domain.init(traverse=False)
+        try:
+            with domain.domain_context():
+                domain.init(traverse=False)
 
-            engine = Engine(domain, test_mode=True)
-            # The engine runs its own loop in production. The test swaps in the
-            # running loop. ``asyncio.all_tasks()`` then lists the new task.
-            engine.loop.close()
-            engine.loop = asyncio.get_running_loop()
+                engine = Engine(domain, test_mode=True)
+                # The engine runs its own loop in production. The test swaps in the
+                # running loop. ``asyncio.all_tasks()`` then lists the new task.
+                engine.loop.close()
+                engine.loop = asyncio.get_running_loop()
 
-            task = DLQMaintenanceTask(engine)
-            await task.start()
+                task = DLQMaintenanceTask(engine)
+                await task.start()
 
-            running_tasks = [
-                t
-                for t in asyncio.all_tasks()
-                if "dlq-maintenance" in (t.get_name() or "")
-            ]
-            assert len(running_tasks) > 0
+                running_tasks = [
+                    t
+                    for t in asyncio.all_tasks()
+                    if "dlq-maintenance" in (t.get_name() or "")
+                ]
+                assert len(running_tasks) > 0
 
-            task.keep_going = False
-            for t in running_tasks:
-                t.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await t
+                task.keep_going = False
+                for t in running_tasks:
+                    t.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await t
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
     async def test_run_survives_a_failed_cycle_and_stops_on_shutdown(self, caplog):
         domain = _setup_domain()
-        with domain.domain_context():
-            _register_handler(domain)
+        try:
+            with domain.domain_context():
+                _register_handler(domain)
 
-            engine = Engine(domain, test_mode=True)
-            checks = 0
+                engine = Engine(domain, test_mode=True)
+                checks = 0
 
-            class _DroppingBroker(FakeBroker):
-                @property
-                def capabilities(self) -> BrokerCapabilities:
-                    nonlocal checks
-                    checks += 1
-                    if checks == 1:
-                        raise ConnectionError("connection dropped")
-                    engine.shutting_down = True
-                    return super().capabilities
+                class _DroppingBroker(FakeBroker):
+                    @property
+                    def capabilities(self) -> BrokerCapabilities:
+                        nonlocal checks
+                        checks += 1
+                        if checks == 1:
+                            raise ConnectionError("connection dropped")
+                        engine.shutting_down = True
+                        return super().capabilities
 
-            domain.brokers._brokers = {"default": _DroppingBroker()}
+                domain.brokers._brokers = {"default": _DroppingBroker()}
 
-            task = DLQMaintenanceTask(engine)
-            task.check_interval = 0
+                task = DLQMaintenanceTask(engine)
+                task.check_interval = 0
 
-            with caplog.at_level(logging.ERROR, logger=_LOGGER):
-                await task._run()
+                with caplog.at_level(logging.ERROR, logger=_LOGGER):
+                    await task._run()
+        finally:
+            domain.close()
 
         assert checks == 2
         assert len(_messages(caplog, "dlq_maintenance.cycle_failed")) == 1
@@ -451,28 +484,31 @@ class TestTheInlineBrokerTrimsByRetention:
         # entry's ``failed_at`` with the cutoff.
         domain = _setup_domain(_dlq_config())
 
-        with domain.domain_context():
-            _register_handler(domain)
-            dlq_stream = _get_dlq_stream(domain)
-            broker = domain.brokers["default"]
-            now = datetime.now(UTC)
-            for name, age in [
-                ("expired", timedelta(hours=200)),
-                ("kept", timedelta(hours=1)),
-            ]:
-                broker.publish(
-                    dlq_stream,
-                    {
-                        "name": name,
-                        "_dlq_metadata": {"failed_at": (now - age).isoformat()},
-                    },
-                )
+        try:
+            with domain.domain_context():
+                _register_handler(domain)
+                dlq_stream = _get_dlq_stream(domain)
+                broker = domain.brokers["default"]
+                now = datetime.now(UTC)
+                for name, age in [
+                    ("expired", timedelta(hours=200)),
+                    ("kept", timedelta(hours=1)),
+                ]:
+                    broker.publish(
+                        dlq_stream,
+                        {
+                            "name": name,
+                            "_dlq_metadata": {"failed_at": (now - age).isoformat()},
+                        },
+                    )
 
-            task = DLQMaintenanceTask(Engine(domain, test_mode=True))
-            await task._maintenance_cycle()
+                task = DLQMaintenanceTask(Engine(domain, test_mode=True))
+                await task._maintenance_cycle()
 
-            [entry] = broker.dlq_list([dlq_stream])
-            assert entry.payload["name"] == "kept"
+                [entry] = broker.dlq_list([dlq_stream])
+                assert entry.payload["name"] == "kept"
+        finally:
+            domain.close()
 
 
 class TestSubscriptionConfigDLQOverrides:
@@ -521,22 +557,28 @@ class TestEngineDLQMaintenanceIntegration:
     def test_engine_creates_dlq_maintenance_when_enabled(self):
         domain = _setup_domain()
         domain.config["server"]["dlq"]["enabled"] = True
-        with domain.domain_context():
-            _register_handler(domain)
+        try:
+            with domain.domain_context():
+                _register_handler(domain)
 
-            engine = Engine(domain, test_mode=True)
-            assert engine._dlq_maintenance is not None
-            assert engine._dlq_maintenance.subscriber_name == "dlq-maintenance"
+                engine = Engine(domain, test_mode=True)
+                assert engine._dlq_maintenance is not None
+                assert engine._dlq_maintenance.subscriber_name == "dlq-maintenance"
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_engine_skips_dlq_maintenance_when_disabled(self):
         # DLQ maintenance is disabled by default.
         domain = _setup_domain()
-        with domain.domain_context():
-            _register_handler(domain)
+        try:
+            with domain.domain_context():
+                _register_handler(domain)
 
-            engine = Engine(domain, test_mode=True)
-            assert engine._dlq_maintenance is None
+                engine = Engine(domain, test_mode=True)
+                assert engine._dlq_maintenance is None
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_engine_run_starts_each_kind_of_component_in_order(self, caplog):
@@ -548,14 +590,17 @@ class TestEngineDLQMaintenanceIntegration:
         # The maintenance loop sleeps between cycles, so shutdown cancels it
         # once this drain window ends.
         domain.config["server"]["drain_timeout"] = 0.1
-        with domain.domain_context():
-            domain.register(DLQMaintFeed, stream="partner-feed", broker="default")
-            _register_handler(domain)
-            domain.setup_database()
+        try:
+            with domain.domain_context():
+                domain.register(DLQMaintFeed, stream="partner-feed", broker="default")
+                _register_handler(domain)
+                domain.setup_database()
 
-            engine = Engine(domain, test_mode=True)
-            with caplog.at_level(logging.INFO, logger="protean.server.engine"):
-                engine.run()
+                engine = Engine(domain, test_mode=True)
+                with caplog.at_level(logging.INFO, logger="protean.server.engine"):
+                    engine.run()
+        finally:
+            domain.close()
 
         started = [
             r.getMessage()
@@ -575,13 +620,16 @@ class TestDLQMaintenanceShutdown:
     @pytest.mark.asyncio
     async def test_shutdown_sets_keep_going_false(self):
         domain = _setup_domain()
-        with domain.domain_context():
-            domain.init(traverse=False)
+        try:
+            with domain.domain_context():
+                domain.init(traverse=False)
 
-            task = DLQMaintenanceTask(Engine(domain, test_mode=True))
-            assert task.keep_going is True
-            await task.shutdown()
-            assert task.keep_going is False
+                task = DLQMaintenanceTask(Engine(domain, test_mode=True))
+                assert task.keep_going is True
+                await task.shutdown()
+                assert task.keep_going is False
+        finally:
+            domain.close()
 
 
 class TestDLQMaintenancePerStreamException:
@@ -590,25 +638,28 @@ class TestDLQMaintenancePerStreamException:
     async def test_stream_exception_does_not_abort_cycle(self, caplog):
         domain = _setup_domain(_dlq_config())
 
-        with domain.domain_context():
-            _register_handler(domain)
+        try:
+            with domain.domain_context():
+                _register_handler(domain)
 
-            class FailingTrimBroker(FakeBroker):
-                def dlq_trim(self, dlq_stream, older_than):
-                    if "fail" in dlq_stream:
-                        raise RuntimeError("trim failed")
-                    return super().dlq_trim(dlq_stream, older_than)
+                class FailingTrimBroker(FakeBroker):
+                    def dlq_trim(self, dlq_stream, older_than):
+                        if "fail" in dlq_stream:
+                            raise RuntimeError("trim failed")
+                        return super().dlq_trim(dlq_stream, older_than)
 
-            fake_broker = FailingTrimBroker()
-            engine = Engine(domain, test_mode=True)
-            domain.brokers._brokers = {"default": fake_broker}
+                fake_broker = FailingTrimBroker()
+                engine = Engine(domain, test_mode=True)
+                domain.brokers._brokers = {"default": fake_broker}
 
-            task = DLQMaintenanceTask(engine)
-            dlq_stream = _get_dlq_stream(domain)
-            task._dlq_streams_unique = ["fail:dlq", dlq_stream]
+                task = DLQMaintenanceTask(engine)
+                dlq_stream = _get_dlq_stream(domain)
+                task._dlq_streams_unique = ["fail:dlq", dlq_stream]
 
-            with caplog.at_level(logging.ERROR, logger=_LOGGER):
-                await task._maintenance_cycle()
+                with caplog.at_level(logging.ERROR, logger=_LOGGER):
+                    await task._maintenance_cycle()
+        finally:
+            domain.close()
 
         assert [call[0] for call in fake_broker._trim_calls] == [dlq_stream]
         assert len(_messages(caplog, "dlq_maintenance.stream_maintenance_failed")) == 1

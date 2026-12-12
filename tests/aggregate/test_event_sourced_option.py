@@ -199,10 +199,12 @@ class TestDeprecatedOptionDiagnostic:
         with pytest.warns(RemovedInProtean019Warning):
             domain_a.register(widget, is_event_sourced=True)
         domain_a.check(traverse=False)
+        domain_a.close()
 
         domain_b = Domain(name="CanonicalDomain", root_path=__file__)
         domain_b.register(widget, event_sourced=True)
         report = domain_b.check(traverse=False)
+        domain_b.close()
 
         diagnostics = [
             d for d in report["diagnostics"] if d["code"] == "DEPRECATED_OPTION"

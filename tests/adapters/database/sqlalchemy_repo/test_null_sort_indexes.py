@@ -92,7 +92,11 @@ def _build_domain(provider, uri, **db_options):
     domain.register(Pair, indexes=[Index("a", "b")])
     domain.register(Ranked, indexes=[Index("rank")])
     domain.register(Shelved)
-    domain.init(traverse=False)
+    try:
+        domain.init(traverse=False)
+    except Exception:
+        domain.close()
+        raise
     return domain
 
 
@@ -122,6 +126,7 @@ def domain_for():
         provider._metadata.drop_all(provider._engine)
         provider.close()
         context.pop()
+        domain.close()
 
 
 def _table(domain, element):
@@ -461,6 +466,7 @@ class TestSortIndexKeys:
         with domain.domain_context():
             ddl = _index_ddl(domain, Pair, "ix_pair_a_b_nl")
             provider_adapter(domain).close()
+        domain.close()
 
         assert ddl == (
             "CREATE INDEX ix_pair_a_b_nl ON pair "
@@ -533,6 +539,7 @@ def _innodb_index_names(uri, element, index):
     finally:
         provider._metadata.drop_all(provider._engine)
         provider.close()
+        domain.close()
 
 
 def _wide_element(max_length):
@@ -630,6 +637,7 @@ def _mssql_index_names(element, index):
     finally:
         provider._metadata.drop_all(provider._engine)
         provider.close()
+        domain.close()
 
 
 @pytest.mark.mssql
@@ -713,6 +721,7 @@ class TestNullSortIndexesSetting:
 
         assert "null_sort_indexes" not in provider._additional_engine_args()
         provider.close()
+        domain.close()
 
 
 @pytest.mark.mssql
@@ -736,6 +745,7 @@ class TestGeneratedColumnNameClash:
             with pytest.raises(IncorrectUsageError, match="_nl_seq"):
                 domain.repository_for(Clashing)._dao
             provider_adapter(domain).close()
+        domain.close()
 
 
 @pytest.mark.sqlite
@@ -757,6 +767,7 @@ class TestSortIndexNameClash:
             with pytest.raises(IncorrectUsageError, match="ix_item_seq_nl"):
                 domain.repository_for(Item)._dao
             provider_adapter(domain).close()
+        domain.close()
 
     def test_a_raw_index_with_the_sort_index_name_is_refused(self):
         domain = Domain(
@@ -783,6 +794,7 @@ class TestSortIndexNameClash:
             with pytest.raises(IncorrectUsageError, match="ix_item_seq_nl"):
                 domain.repository_for(Item)._dao
             provider_adapter(domain).close()
+        domain.close()
 
 
 class TestSortIndexDialect:
@@ -947,6 +959,7 @@ class TestStaleSortIndexesOnSqlite:
         for domain, context in reversed(built):
             provider_adapter(domain).close()
             context.pop()
+            domain.close()
 
     def test_the_downgrade_of_a_removed_field_restores_its_sort_index(
         self, stock_domain

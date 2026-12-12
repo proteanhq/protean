@@ -1264,20 +1264,23 @@ class TestCaching:
 class TestBuilderWiring:
     def test_analyzer_shares_the_builders_provider(self):
         domain = Domain(name="Wiring", root_path=PACKAGE_ROOT)
-        domain.register(elements.Wallet, event_sourced=True)
-        domain.init(traverse=False)
-        builder = IRBuilder(domain)
-        analyzer = DataflowAnalyzer(domain, builder.source)
+        try:
+            domain.register(elements.Wallet, event_sourced=True)
+            domain.init(traverse=False)
+            builder = IRBuilder(domain)
+            analyzer = DataflowAnalyzer(domain, builder.source)
 
-        tree = builder.source.tree(ELEMENTS_MODULE)
-        assert tree is not None
-        rename = _find_func(builder.source, "rename", ELEMENTS_MODULE)
-        flow = analyzer.analyze(ELEMENTS_MODULE, rename)
+            tree = builder.source.tree(ELEMENTS_MODULE)
+            assert tree is not None
+            rename = _find_func(builder.source, "rename", ELEMENTS_MODULE)
+            flow = analyzer.analyze(ELEMENTS_MODULE, rename)
 
-        # ``rename(self, label)`` assigns ``self.balance = label``.
-        # An attribute target binds no local.
-        assert {p.name for p in flow.parameters} == {"self", "label"}
-        # The body holds two statements, the docstring and the assignment.
-        assert len(flow.statements()) == 2
-        label_use = _load(rename.body[-1], "label")
-        assert [d.kind for d in flow.reaching(label_use)] == [DefKind.PARAMETER]
+            # ``rename(self, label)`` assigns ``self.balance = label``.
+            # An attribute target binds no local.
+            assert {p.name for p in flow.parameters} == {"self", "label"}
+            # The body holds two statements, the docstring and the assignment.
+            assert len(flow.statements()) == 2
+            label_use = _load(rename.body[-1], "label")
+            assert [d.kind for d in flow.reaching(label_use)] == [DefKind.PARAMETER]
+        finally:
+            domain.close()

@@ -43,9 +43,12 @@ def column_type(dialect_name, attribute):
         domain=domain,
         config={"provider": dialect_name, "database_uri": uri},
     )
-    with domain.domain_context():
-        table = provider.model_for(Profile).__table__
-    return table.c[attribute].type.compile(dialect=dialect)
+    try:
+        with domain.domain_context():
+            table = provider.model_for(Profile).__table__
+        return table.c[attribute].type.compile(dialect=dialect)
+    finally:
+        domain.close()
 
 
 # A bare dialect name as a parameter id is a test marker the suite skips on.

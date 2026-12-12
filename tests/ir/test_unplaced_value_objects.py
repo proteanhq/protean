@@ -49,7 +49,9 @@ def _ir(*elements: type, **options: Any) -> dict[str, Any]:
         domain.register(element, **options.get(element.__name__, {}))
     domain.init(traverse=False)
     with domain.domain_context():
-        return domain.to_ir()
+        ir = domain.to_ir()
+    domain.close()
+    return ir
 
 
 def _projection_only_ir() -> dict[str, Any]:

@@ -34,6 +34,7 @@ def test_domain(request):
 
         with domain.domain_context():
             yield domain
+        domain.close()
 
 
 @pytest.fixture

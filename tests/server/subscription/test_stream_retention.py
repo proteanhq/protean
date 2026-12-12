@@ -98,16 +98,19 @@ async def _process_one_batch(sub: StreamSubscription) -> None:
 class TestInlineBroker:
     async def test_processing_a_batch_does_not_call_trim(self):
         domain = _domain({"provider": "inline"})
-        with domain.domain_context():
-            sub = _subscription(domain)
-            await sub.initialize()
-            _publish(domain, sub.stream_category, 1)
-            trims = _record_trims(domain)
+        try:
+            with domain.domain_context():
+                sub = _subscription(domain)
+                await sub.initialize()
+                _publish(domain, sub.stream_category, 1)
+                trims = _record_trims(domain)
 
-            await _process_one_batch(sub)
+                await _process_one_batch(sub)
 
-            assert sub._trims_stream is False
-            assert trims == []
+                assert sub._trims_stream is False
+                assert trims == []
+        finally:
+            domain.close()
 
 
 @pytest.mark.redis
@@ -202,6 +205,7 @@ class TestMaybeTrim:
         domain = _domain({"provider": "inline"})
         with domain.domain_context():
             yield _subscription(domain)
+        domain.close()
 
     async def test_trim_error_is_swallowed(self, sub, caplog):
         broker = _RaisingBroker()

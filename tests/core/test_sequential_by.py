@@ -422,24 +422,33 @@ class TestCapabilityGating:
         # The default broker is the single-threaded inline broker, which lacks
         # STREAM_PARTITIONING but is the no-op exception, so init() must pass.
         domain = _init_domain_with_partitioned_handler("CapInline")
-        assert domain._partition_keys == {"capinline::order": "client_id"}
+        try:
+            assert domain._partition_keys == {"capinline::order": "client_id"}
+        finally:
+            domain.close()
 
     def test_non_partitioning_broker_raises(self):
         domain = _init_domain_with_partitioned_handler("CapNoPart")
-        domain.brokers._brokers["default"] = _StubBroker(
-            "default", BrokerCapabilities.RELIABLE_MESSAGING
-        )
-        with pytest.raises(IncorrectUsageError) as exc:
-            domain._handler_configurator.validate_sequential_by_capabilities()
-        assert "STREAM_PARTITIONING" in str(exc.value)
+        try:
+            domain.brokers._brokers["default"] = _StubBroker(
+                "default", BrokerCapabilities.RELIABLE_MESSAGING
+            )
+            with pytest.raises(IncorrectUsageError) as exc:
+                domain._handler_configurator.validate_sequential_by_capabilities()
+            assert "STREAM_PARTITIONING" in str(exc.value)
+        finally:
+            domain.close()
 
     def test_partitioning_broker_passes(self):
         domain = _init_domain_with_partitioned_handler("CapPart")
-        domain.brokers._brokers["default"] = _StubBroker(
-            "default", BrokerCapabilities.STREAM_PARTITIONING
-        )
-        domain._handler_configurator.validate_sequential_by_capabilities()
-        assert domain._partition_keys == {"cappart::order": "client_id"}
+        try:
+            domain.brokers._brokers["default"] = _StubBroker(
+                "default", BrokerCapabilities.STREAM_PARTITIONING
+            )
+            domain._handler_configurator.validate_sequential_by_capabilities()
+            assert domain._partition_keys == {"cappart::order": "client_id"}
+        finally:
+            domain.close()
 
 
 def _make_outbox_domain(name, backfill_suffix="backfill"):
@@ -470,20 +479,23 @@ def _make_outbox_domain(name, backfill_suffix="backfill"):
 class TestUnitOfWorkExtraction:
     def test_partitioned_event_stores_key(self):
         domain = _make_outbox_domain("UoWStore")
-        with domain.domain_context():
-            order = Order(client_id="placeholder")
-            order.place("client-1")
-            with UnitOfWork():
-                domain.repository_for(Order).add(order)
+        try:
+            with domain.domain_context():
+                order = Order(client_id="placeholder")
+                order.place("client-1")
+                with UnitOfWork():
+                    domain.repository_for(Order).add(order)
 
-            outbox_repo = domain._get_outbox_repo("default")
-            rows = [
-                r
-                for r in outbox_repo.find_unprocessed()
-                if r.type == OrderPlaced.__type__
-            ]
-            assert len(rows) == 1, "Expected exactly one OrderPlaced outbox row"
-            assert rows[0].partition_key == "client-1"
+                outbox_repo = domain._get_outbox_repo("default")
+                rows = [
+                    r
+                    for r in outbox_repo.find_unprocessed()
+                    if r.type == OrderPlaced.__type__
+                ]
+                assert len(rows) == 1, "Expected exactly one OrderPlaced outbox row"
+                assert rows[0].partition_key == "client-1"
+        finally:
+            domain.close()
 
     def test_non_string_key_is_coerced_to_its_string_form(self):
         # The row stores the int `7` as `"7"`, so the `{category}:{key}` stream
@@ -507,37 +519,43 @@ class TestUnitOfWorkExtraction:
         domain.register(AccountEventHandler, part_of=Account, sequential_by="tenant")
         domain.init(traverse=False)
 
-        with domain.domain_context():
-            account = Account(tenant=0)
-            account.open(7)
-            with UnitOfWork():
-                domain.repository_for(Account).add(account)
+        try:
+            with domain.domain_context():
+                account = Account(tenant=0)
+                account.open(7)
+                with UnitOfWork():
+                    domain.repository_for(Account).add(account)
 
-            outbox_repo = domain._get_outbox_repo("default")
-            rows = [
-                r
-                for r in outbox_repo.find_unprocessed()
-                if r.type == AccountOpened.__type__
-            ]
-            assert len(rows) == 1, "Expected exactly one AccountOpened outbox row"
-            assert rows[0].partition_key == "7"
+                outbox_repo = domain._get_outbox_repo("default")
+                rows = [
+                    r
+                    for r in outbox_repo.find_unprocessed()
+                    if r.type == AccountOpened.__type__
+                ]
+                assert len(rows) == 1, "Expected exactly one AccountOpened outbox row"
+                assert rows[0].partition_key == "7"
+        finally:
+            domain.close()
 
     def test_non_partitioned_event_leaves_key_none(self):
         domain = _make_outbox_domain("UoWNone")
-        with domain.domain_context():
-            widget = Widget(label="placeholder")
-            widget.create("blue")
-            with UnitOfWork():
-                domain.repository_for(Widget).add(widget)
+        try:
+            with domain.domain_context():
+                widget = Widget(label="placeholder")
+                widget.create("blue")
+                with UnitOfWork():
+                    domain.repository_for(Widget).add(widget)
 
-            outbox_repo = domain._get_outbox_repo("default")
-            rows = [
-                r
-                for r in outbox_repo.find_unprocessed()
-                if r.type == WidgetCreated.__type__
-            ]
-            assert len(rows) == 1, "Expected exactly one WidgetCreated outbox row"
-            assert rows[0].partition_key is None
+                outbox_repo = domain._get_outbox_repo("default")
+                rows = [
+                    r
+                    for r in outbox_repo.find_unprocessed()
+                    if r.type == WidgetCreated.__type__
+                ]
+                assert len(rows) == 1, "Expected exactly one WidgetCreated outbox row"
+                assert rows[0].partition_key is None
+        finally:
+            domain.close()
 
 
 @pytest.mark.database
@@ -559,19 +577,22 @@ class TestUnitOfWorkKeyRejection:
             f"UoWReject{abs(hash((bad_value, backfill_suffix)))}",
             backfill_suffix=backfill_suffix,
         )
-        with domain.domain_context():
-            outbox_repo = domain._get_outbox_repo("default")
-            before = len(outbox_repo.find_unprocessed())
+        try:
+            with domain.domain_context():
+                outbox_repo = domain._get_outbox_repo("default")
+                before = len(outbox_repo.find_unprocessed())
 
-            order = Order(client_id="placeholder")
-            order.place(bad_value)
+                order = Order(client_id="placeholder")
+                order.place(bad_value)
 
-            with pytest.raises(ValidationError):
-                with UnitOfWork():
-                    domain.repository_for(Order).add(order)
+                with pytest.raises(ValidationError):
+                    with UnitOfWork():
+                        domain.repository_for(Order).add(order)
 
-            after = len(outbox_repo.find_unprocessed())
-            assert after == before, "A rejected key must create no outbox row"
+                after = len(outbox_repo.find_unprocessed())
+                assert after == before, "A rejected key must create no outbox row"
+        finally:
+            domain.close()
 
 
 class TestNonPartitionedHandlersSkipped:
@@ -607,10 +628,13 @@ class TestNonPartitionedHandlersSkipped:
 class TestCapabilityGateNoBroker:
     def test_gate_returns_when_no_broker_resolves(self):
         domain = _init_domain_with_partitioned_handler("CapNoBroker")
-        assert domain._partition_keys  # precondition: past the empty-map guard
-        domain.brokers._brokers.clear()
+        try:
+            assert domain._partition_keys  # precondition: past the empty-map guard
+            domain.brokers._brokers.clear()
 
-        domain._handler_configurator.validate_sequential_by_capabilities()
+            domain._handler_configurator.validate_sequential_by_capabilities()
+        finally:
+            domain.close()
 
 
 class TestStaticHelperEdges:
@@ -876,8 +900,11 @@ class TestProjectorSequentialBy:
             "default", BrokerCapabilities.RELIABLE_MESSAGING
         )
 
-        with pytest.raises(IncorrectUsageError) as exc:
-            domain._handler_configurator.validate_sequential_by_capabilities()
-        message = str(exc.value)
-        assert "STREAM_PARTITIONING" in message
-        assert "capprojector::product" in message
+        try:
+            with pytest.raises(IncorrectUsageError) as exc:
+                domain._handler_configurator.validate_sequential_by_capabilities()
+            message = str(exc.value)
+            assert "STREAM_PARTITIONING" in message
+            assert "capprojector::product" in message
+        finally:
+            domain.close()

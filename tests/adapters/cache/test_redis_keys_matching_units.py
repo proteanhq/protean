@@ -75,6 +75,7 @@ def cache(monkeypatch):
     domain = _install(monkeypatch, _StubClient())
     with domain.domain_context():
         yield domain.cache_for(CacheEntry)
+    domain.close()
 
 
 PATTERN = "cache_entry:::*"
@@ -125,11 +126,14 @@ def test_a_key_that_is_not_utf8_raises(monkeypatch):
     stub = _StubClient()
     stub._store[b"cache_entry:::\xff"] = b"{}"
     domain = _install(monkeypatch, stub)
-    with domain.domain_context():
-        adapter = domain.caches["default"]._adapter
+    try:
+        with domain.domain_context():
+            adapter = domain.caches["default"]._adapter
 
-        with pytest.raises(UnicodeDecodeError):
-            adapter.keys_matching(PATTERN)
+            with pytest.raises(UnicodeDecodeError):
+                adapter.keys_matching(PATTERN)
+    finally:
+        domain.close()
 
 
 class _DuplicatingStub(_StubClient):
@@ -150,26 +154,32 @@ class _DuplicatingStub(_StubClient):
 
 def test_scan_returning_a_key_twice_is_deduplicated(monkeypatch):
     domain = _install(monkeypatch, _DuplicatingStub())
-    with domain.domain_context():
-        cache = domain.cache_for(CacheEntry)
-        cache.add(CacheEntry(key="k0", value="0"))
-        cache.add(CacheEntry(key="k1", value="1"))
+    try:
+        with domain.domain_context():
+            cache = domain.cache_for(CacheEntry)
+            cache.add(CacheEntry(key="k0", value="0"))
+            cache.add(CacheEntry(key="k1", value="1"))
 
-        # Without dedup the result would be [k0, k0, k1].
-        assert cache._adapter.keys_matching(PATTERN) == [
-            "cache_entry:::k0",
-            "cache_entry:::k1",
-        ]
-        assert [entry.key for entry in cache._get_all(PATTERN)] == ["k0", "k1"]
+            # Without dedup the result would be [k0, k0, k1].
+            assert cache._adapter.keys_matching(PATTERN) == [
+                "cache_entry:::k0",
+                "cache_entry:::k1",
+            ]
+            assert [entry.key for entry in cache._get_all(PATTERN)] == ["k0", "k1"]
+    finally:
+        domain.close()
 
 
 def test_count_deduplicates_a_key_scan_returns_twice(monkeypatch):
     domain = _install(monkeypatch, _DuplicatingStub())
-    with domain.domain_context():
-        cache = domain.cache_for(CacheEntry)
-        cache.add(CacheEntry(key="k0", value="0"))
-        cache.add(CacheEntry(key="k1", value="1"))
+    try:
+        with domain.domain_context():
+            cache = domain.cache_for(CacheEntry)
+            cache.add(CacheEntry(key="k0", value="0"))
+            cache.add(CacheEntry(key="k1", value="1"))
 
-        # `scan_iter` yields k0 twice. Without dedup `count` returns 3 and
-        # disagrees with the two distinct keys `keys_matching` returns.
-        assert cache.count(PATTERN) == 2
+            # `scan_iter` yields k0 twice. Without dedup `count` returns 3 and
+            # disagrees with the two distinct keys `keys_matching` returns.
+            assert cache.count(PATTERN) == 2
+    finally:
+        domain.close()

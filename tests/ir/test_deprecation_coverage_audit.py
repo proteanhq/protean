@@ -45,6 +45,25 @@ from tests.ir.support import deprecated_usage_domain, infra_import_domain
 pytestmark = pytest.mark.no_test_domain
 
 
+@pytest.fixture(autouse=True)
+def _close_domains_built_in_this_module():
+    """Close every ``Domain`` this module's tests build, so later tests can reuse the shared classes."""
+    created = []
+    original_init = Domain.__init__
+
+    def tracking_init(self, *args, **kwargs):
+        created.append(self)
+        original_init(self, *args, **kwargs)
+
+    Domain.__init__ = tracking_init
+    try:
+        yield
+    finally:
+        Domain.__init__ = original_init
+        for domain in created:
+            domain.close()
+
+
 def _build_audit_domain() -> Domain:
     """Build one domain that exercises every ``detection='check'`` deprecated path."""
     domain = Domain(name="DeprecationAudit", root_path=".")

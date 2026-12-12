@@ -163,7 +163,8 @@ def test_handler_runs_in_each_domain_it_is_registered_in(
 def test_handler_map_holds_only_the_latest_domain_keys(
     _kind: str, handler_cls: type, _action: Callable[[], None], message_type: str
 ) -> None:
+    keys_in_beta: list[set[str]] = []
     _run_in_domain("Alpha", lambda: None)
-    _run_in_domain("Beta", lambda: None)
+    _run_in_domain("Beta", lambda: keys_in_beta.append(set(handler_cls._handlers)))
 
-    assert set(handler_cls._handlers) == {f"Beta.{message_type}"}
+    assert keys_in_beta == [{f"Beta.{message_type}"}]

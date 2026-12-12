@@ -213,6 +213,7 @@ def test_databases_and_provider_on_an_aggregate(load_toml, tmp_path, monkeypatch
 
     example = load_example("reference/configuration/index/002.py")
     assert example.User.meta_.database == "sqlite"
+    example.domain.close()
 
     # The relative sqlite path is resolved from the working directory.
     monkeypatch.chdir(tmp_path)

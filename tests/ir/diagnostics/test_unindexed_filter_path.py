@@ -52,7 +52,9 @@ def flagged_ir() -> dict:
     domain.register(catalog.AccountRepository, part_of=catalog.Account)
     domain.register(catalog.OrderService, part_of=catalog.Order)
     domain.init(traverse=False)
-    return IRBuilder(domain).build()
+    ir = IRBuilder(domain).build()
+    domain.close()
+    return ir
 
 
 class TestUnindexedFilterPath:
@@ -184,7 +186,9 @@ class TestUnindexedFilterPath:
             )
             domain.register(catalog.OrderRepository, part_of=catalog.Order)
             domain.init(traverse=False)
-            return _flagged(IRBuilder(domain).build())
+            flagged = _flagged(IRBuilder(domain).build())
+            domain.close()
+            return flagged
 
         first, second = build(), build()
         assert [d["message"] for d in first] == [d["message"] for d in second]
@@ -199,7 +203,9 @@ class TestUnindexedFilterPathSuppression:
         domain.register(catalog.Order, **register_kwargs)
         domain.register(catalog.OrderRepository, part_of=catalog.Order)
         domain.init(traverse=False)
-        return IRBuilder(domain).build()
+        ir = IRBuilder(domain).build()
+        domain.close()
+        return ir
 
     def test_control_domain_has_the_finding(self):
         """The suppression tests in this class compare against this finding."""
@@ -220,6 +226,7 @@ class TestUnindexedFilterPathSuppression:
         domain.register(catalog.OrderRepository, part_of=catalog.Order)
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
+        domain.close()
         assert _flagged(ir) == []
 
 
@@ -232,7 +239,9 @@ def receiver_ir() -> dict:
     domain.register(catalog.OrderPlaced, part_of=catalog.Order)
     domain.register(catalog.ReceiverCaseService, part_of=catalog.Order)
     domain.init(traverse=False)
-    return IRBuilder(domain).build()
+    ir = IRBuilder(domain).build()
+    domain.close()
+    return ir
 
 
 class TestUnindexedFilterPathReceiverResolution:
@@ -277,6 +286,7 @@ class TestUnindexedFilterPathBoundary:
         domain.register(catalog.OrderRepository, part_of=catalog.Order)
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
+        domain.close()
         assert _flagged(ir) == []
 
     def test_raw_index_does_not_cover_a_filtered_field(self):
@@ -289,6 +299,7 @@ class TestUnindexedFilterPathBoundary:
         domain.register(catalog.OrderRepository, part_of=catalog.Order)
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
+        domain.close()
         assert any(
             _method_of(d) == "filter_plain" and d["field"] == "name"
             for d in _flagged(ir)
@@ -308,7 +319,9 @@ def scalar_scope_ir() -> dict:
     domain.register(catalog.Customer)
     domain.register(catalog.CustomerRepository, part_of=catalog.Customer)
     domain.init(traverse=False)
-    return IRBuilder(domain).build()
+    ir = IRBuilder(domain).build()
+    domain.close()
+    return ir
 
 
 class TestUnindexedFilterPathScalarScope:

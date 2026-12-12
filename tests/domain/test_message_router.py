@@ -264,6 +264,7 @@ class TestEmptyRouter:
 
     def test_domain_before_init_has_no_routes(self, test_domain):
         # A separate domain with routable elements registered and no `init()`.
+        test_domain.close()
         domain = Domain(name="Uninitialized")
         domain.register(User, event_sourced=True)
         domain.register(Registered, part_of=User)
@@ -275,6 +276,7 @@ class TestEmptyRouter:
 
         assert domain._router.handlers_for(Registered()) == set()
         assert domain._router.command_handler_for(Register()) is None
+        domain.close()
 
 
 class TestReinitialization:

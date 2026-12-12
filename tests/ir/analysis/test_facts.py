@@ -55,17 +55,19 @@ def _method_facts(catalog, index, module, qualname, method_name):
     return catalog.method_facts(module, method.node)
 
 
-@pytest.fixture(scope="module")
+# Function scope: inline tests register the same classes in their own domains.
+@pytest.fixture
 def order_domain():
     domain = Domain(name="Behavioral", root_path=PACKAGE_ROOT)
     domain.register(behavior.Order)
     domain.register(behavior.OrderShipped, part_of=behavior.Order)
     domain.register(behavior.OrderRepository, part_of=behavior.Order)
     domain.init(traverse=False)
-    return domain
+    yield domain
+    domain.close()
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def order_catalog(order_domain):
     return FactCatalog(order_domain)
 
@@ -977,19 +979,19 @@ class TestMethodLocalImports:
 
 class TestDeterminism:
     def test_two_catalogs_over_the_same_source_agree(self):
-        first = Domain(name="First", root_path=PACKAGE_ROOT)
-        first.register(behavior.Order)
-        first.register(behavior.OrderShipped, part_of=behavior.Order)
-        first.register(behavior.OrderRepository, part_of=behavior.Order)
-        first.init(traverse=False)
-        second = Domain(name="Second", root_path=PACKAGE_ROOT)
-        second.register(behavior.Order)
-        second.register(behavior.OrderShipped, part_of=behavior.Order)
-        second.register(behavior.OrderRepository, part_of=behavior.Order)
-        second.init(traverse=False)
-
-        first_facts = FactCatalog(first).element_facts(behavior.Order)["ship"]
-        second_facts = FactCatalog(second).element_facts(behavior.Order)["ship"]
+        facts = []
+        for name in ("First", "Second"):
+            # A class belongs to one live domain, so each domain closes in turn.
+            domain = Domain(name=name, root_path=PACKAGE_ROOT)
+            try:
+                domain.register(behavior.Order)
+                domain.register(behavior.OrderShipped, part_of=behavior.Order)
+                domain.register(behavior.OrderRepository, part_of=behavior.Order)
+                domain.init(traverse=False)
+                facts.append(FactCatalog(domain).element_facts(behavior.Order)["ship"])
+            finally:
+                domain.close()
+        first_facts, second_facts = facts
 
         assert len(first_facts.attributes) > 0
         assert first_facts == second_facts

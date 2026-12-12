@@ -101,8 +101,11 @@ def table_for(aggregate_cls, provider_cls=MssqlDatabase, uri=MSSQL_URI):
     if provider_cls is MssqlDatabase:
         config["module"] = stub_dbapi()
     provider = provider_cls(name="sql", domain=domain, config=config)
-    with domain.domain_context():
-        return provider.model_for(aggregate_cls).__table__
+    try:
+        with domain.domain_context():
+            return provider.model_for(aggregate_cls).__table__
+    finally:
+        domain.close()
 
 
 def sql_server_2016():
@@ -227,26 +230,32 @@ def mssql_index_names(aggregate_cls, indexes, model_cls=None, **engine_args):
     """
     models = [(model_cls, "mssql")] if model_cls else []
     domain = index_domain(aggregate_cls, indexes, models=models)
-    provider = MssqlDatabase(
-        name="sql",
-        domain=domain,
-        config={
-            "provider": "mssql",
-            "database_uri": MSSQL_URI,
-            "module": stub_dbapi(),
-            **engine_args,
-        },
-    )
-    with domain.domain_context():
-        table = provider.model_for(aggregate_cls, model_cls).__table__
-    return {index.name for index in table.indexes}
+    try:
+        provider = MssqlDatabase(
+            name="sql",
+            domain=domain,
+            config={
+                "provider": "mssql",
+                "database_uri": MSSQL_URI,
+                "module": stub_dbapi(),
+                **engine_args,
+            },
+        )
+        with domain.domain_context():
+            table = provider.model_for(aggregate_cls, model_cls).__table__
+        return {index.name for index in table.indexes}
+    finally:
+        domain.close()
 
 
 def rendered(aggregate_cls, indexes, dialect="mssql", models=()):
     """The ``CREATE INDEX`` statements rendered offline for ``dialect``."""
     domain = index_domain(aggregate_cls, indexes, models=models)
-    with domain.domain_context():
-        return render_index_ddl(aggregate_cls, dialect)
+    try:
+        with domain.domain_context():
+            return render_index_ddl(aggregate_cls, dialect)
+    finally:
+        domain.close()
 
 
 class User(BaseAggregate):
@@ -492,23 +501,29 @@ class TestAssociationKeyColumnOnSqlServer:
 
     def render(self, identity_type, field_name):
         domain = self.bin_domain(identity_type, field_name)
-        with domain.domain_context():
-            return render_index_ddl(Bin, "mssql")
+        try:
+            with domain.domain_context():
+                return render_index_ddl(Bin, "mssql")
+        finally:
+            domain.close()
 
     def model_index_names(self, identity_type, field_name):
         domain = self.bin_domain(identity_type, field_name)
-        provider = MssqlDatabase(
-            name="sql",
-            domain=domain,
-            config={
-                "provider": "mssql",
-                "database_uri": MSSQL_URI,
-                "module": stub_dbapi(),
-            },
-        )
-        with domain.domain_context():
-            table = provider.model_for(Bin).__table__
-        return {index.name for index in table.indexes}
+        try:
+            provider = MssqlDatabase(
+                name="sql",
+                domain=domain,
+                config={
+                    "provider": "mssql",
+                    "database_uri": MSSQL_URI,
+                    "module": stub_dbapi(),
+                },
+            )
+            with domain.domain_context():
+                table = provider.model_for(Bin).__table__
+            return {index.name for index in table.indexes}
+        finally:
+            domain.close()
 
     @pytest.mark.parametrize("field_name", ["rack_id", "rack"])
     def test_a_string_identity_reference_is_refused(self, field_name):
