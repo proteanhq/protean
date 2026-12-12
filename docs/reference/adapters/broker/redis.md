@@ -21,7 +21,7 @@ The Redis broker requires the `redis` Python package:
 pip install "protean[redis]"
 
 # Or install Redis package separately
-pip install "redis>=8.0.0,<8.2.0"
+pip install "redis>=8.0.0,<8.3.0"
 ```
 
 ## Configuration
@@ -40,8 +40,8 @@ variable, and uses the value after `|` when it is not set.
 | `provider` | Required | Must be `"redis"` for Redis Streams broker |
 | `URI` | Required | Redis connection string |
 | `max_connections` | Redis client default | Largest number of connections in the pool |
-| `socket_timeout` | `None` | Seconds to wait when reading from a connection |
-| `socket_connect_timeout` | `None` | Seconds to wait when connecting to Redis |
+| `socket_timeout` | `5` | Seconds to wait when reading from a connection |
+| `socket_connect_timeout` | `5` | Seconds to wait when connecting to Redis |
 | `retry_on_timeout` | `false` | Retry a command when it times out |
 
 The broker passes the four pool settings, `max_connections`, `socket_timeout`,
