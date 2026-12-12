@@ -16,7 +16,7 @@ from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
     _derive_element_class,
-    _ensure_template_dict,
+    _refuse_positional,
     fqn,
 )
 from protean.utils.eventing import (
@@ -62,11 +62,11 @@ class BaseEvent(BaseMessageType):
     ``self.raise_()``.
 
     Args:
-        *args: Template dicts of field values, such as during reconstitution.
-            A keyword argument overrides a template value.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values for the event.
 
     Raises:
+        TypeError: A positional argument is passed.
         ValidationError: A field value fails validation.
 
     Example::
@@ -74,8 +74,8 @@ class BaseEvent(BaseMessageType):
         # Raised from an aggregate method
         self.raise_(OrderPlaced(order_id=self.id, amount=self.total))
 
-        # A template dict and a keyword argument
-        OrderPlaced({"order_id": "abc"}, amount=100)
+        # A dict of values merged with a keyword value
+        OrderPlaced(**(template | {"amount": 100}))
     """
 
     element_type: ClassVar[str] = DomainObjects.EVENT
@@ -104,33 +104,13 @@ class BaseEvent(BaseMessageType):
         return super().__new__(cls)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if args:
+            _refuse_positional(type(self))
         incoming_metadata = kwargs.pop("_metadata", None)
         rebuild = bool(kwargs.pop("_rebuild", False))
-        # -1 is also a value a caller passes (the stream must be empty), so
-        # the keyword's presence decides whether a template may override it.
-        expected_version_given = "_expected_version" in kwargs
         expected_version = kwargs.pop("_expected_version", -1)
-
-        if args:
-            merged: dict[str, Any] = {}
-            for template in args:
-                _ensure_template_dict(template)
-                merged.update(template)
-            merged.update(kwargs)
-            kwargs = merged
-
-        # A template dict can carry ``_metadata`` (``to_dict()`` includes it),
-        # ``_expected_version`` and ``_version``. The explicit keyword
-        # arguments take precedence over the template values. ``_version``
-        # belongs to the aggregate and is not in the event schema, so the event
-        # drops it.
-        template_metadata = kwargs.pop("_metadata", None)
-        if incoming_metadata is None:
-            incoming_metadata = template_metadata
-        kwargs.pop("_rebuild", None)
-        template_expected_version = kwargs.pop("_expected_version", None)
-        if not expected_version_given and template_expected_version is not None:
-            expected_version = template_expected_version
+        # ``_version`` belongs to the aggregate and is not in the event schema,
+        # so the event drops it.
         kwargs.pop("_version", None)
 
         try:

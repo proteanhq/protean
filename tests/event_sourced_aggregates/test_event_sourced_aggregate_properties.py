@@ -25,7 +25,7 @@ class TestEventSourcedAggregateEquivalence:
 
     def test_event_sourced_aggregate_equivalence_with_same_id(test_domain):
         user1 = User(name="John Doe", age=25)
-        user2 = User(user1.to_dict())
+        user2 = User(**user1.to_dict())
         user3 = User(name="Jane Doe", age=25, id=user1.id)
 
         assert user1 == user2 == user3

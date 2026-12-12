@@ -127,22 +127,30 @@ class TestAggregateInitialization:
         assert role1.name == "ADMIN"
         assert role2.name == "USER"
 
-    def test_initialization_from_dict_template(self):
-        with pytest.raises(TypeError, match="must be a dict"):
-            Person("John Doe")
+    def test_positional_dict_raises(self):
+        with pytest.raises(TypeError) as exc:
+            Person({"first_name": "John", "last_name": "Doe", "age": 23})
 
-        person = Person({"first_name": "John", "last_name": "Doe", "age": 23})
+        assert str(exc.value) == (
+            "Person takes keyword arguments only. "
+            "Build it from a dict of values as Person(**(template | {...}))."
+        )
+
+    def test_initialization_from_merged_dict(self):
+        template = {"first_name": "John", "last_name": "Doe", "age": 23}
+        person = Person(**(template | {"age": 30}))
         assert person.first_name == "John"
         assert person.last_name == "Doe"
-        assert person.age == 23
+        assert person.age == 30
+        assert template == {"first_name": "John", "last_name": "Doe", "age": 23}
 
-    def test_template_param_is_a_dict(self):
+    def test_positional_list_raises(self):
         with pytest.raises(TypeError) as exc:
             Person(["John", "Doe", 23])
 
         assert str(exc.value) == (
-            "Positional argument ['John', 'Doe', 23] passed must be a dict. "
-            "This argument serves as a template for loading common values."
+            "Person takes keyword arguments only. "
+            "Build it from a dict of values as Person(**(template | {...}))."
         )
 
     def test_error_message_content_on_validation_error(self):

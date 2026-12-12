@@ -34,7 +34,7 @@ from protean.fields.spec import FieldSpec, resolve_fieldspecs
 from protean.utils import (
     DomainObjects,
     _derive_element_class,
-    _ensure_template_dict,
+    _refuse_positional,
     fqn,
     inflection,
 )
@@ -147,8 +147,7 @@ class BaseProcessManager(
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this process manager. |
 
     Args:
-        *args: Template dicts of field values. A keyword argument overrides a
-            template value.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values for the process manager.
 
     Example::
@@ -289,19 +288,13 @@ class BaseProcessManager(
             setattr(cls, _ID_FIELD_NAME, id_fld.field_name)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if args:
+            _refuse_positional(type(self))
         if self.meta_.abstract is True:
             raise NotSupportedError(
                 f"{self.__class__.__name__} class has been marked abstract"
                 f" and cannot be instantiated"
             )
-
-        if args:
-            merged: dict[str, Any] = {}
-            for template in args:
-                _ensure_template_dict(template)
-                merged.update(template)
-            merged.update(kwargs)
-            kwargs = merged
 
         try:
             super().__init__(**kwargs)
@@ -626,7 +619,7 @@ class BaseProcessManager(
         # The event store checks ``_expected_version`` for optimistic
         # concurrency control.
         transition_event = transition_cls(
-            transition_payload,
+            **transition_payload,
             _metadata=metadata,
             _expected_version=expected_version,
         )

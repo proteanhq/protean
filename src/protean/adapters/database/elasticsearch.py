@@ -338,7 +338,7 @@ class ElasticsearchModel(
             version_value = values.get("entity_version", -1)
             item_dict["_version"] = version_value
 
-        entity_obj = cls.meta_.part_of(item_dict)
+        entity_obj = cls.meta_.part_of(**item_dict)
 
         return entity_obj
 

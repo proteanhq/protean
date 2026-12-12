@@ -332,7 +332,7 @@ def _raised_event(correlation_id=None, causation_id=None):
         update={"correlation_id": correlation_id, "causation_id": causation_id}
     )
     metadata = event._metadata.model_copy(update={"domain": domain})
-    return UserLoggedIn(event.payload, _metadata=metadata)
+    return UserLoggedIn(**event.payload, _metadata=metadata)
 
 
 @contextmanager
@@ -391,7 +391,7 @@ class TestTraceIdsOnRebuildFromStoredMessage:
         root = _raised_event()
 
         with _in_context(_other_message()) as other:
-            event = UserLoggedIn(root.payload, _metadata=root._metadata)
+            event = UserLoggedIn(**root.payload, _metadata=root._metadata)
 
         assert event._metadata.domain.correlation_id == "corr-X"
         assert event._metadata.domain.causation_id == other.metadata.headers.id
@@ -418,20 +418,6 @@ class TestTraceIdsOnRebuildFromStoredMessage:
         assert len(messages) == 1
         assert messages[0].metadata.domain.correlation_id == "corr-X"
         assert messages[0].metadata.domain.causation_id == other.metadata.headers.id
-
-    def test_rebuild_flag_in_template_dict_is_not_a_field(self):
-        root = _raised_event()
-
-        with _in_context(_other_message()) as other:
-            event = UserLoggedIn(
-                {**root.payload, "_rebuild": True}, _metadata=root._metadata
-            )
-
-        assert event.user_id == root.user_id
-        assert "_rebuild" not in event.to_dict()
-        # A `_rebuild` key in the template dict does not switch on rebuild.
-        assert event._metadata.domain.correlation_id == "corr-X"
-        assert event._metadata.domain.causation_id == other.metadata.headers.id
 
 
 def _with_origin_stream(event, origin_stream):
@@ -489,19 +475,6 @@ class TestOriginStreamOnRebuildFromStoredMessage:
         root = _raised_event()
 
         with _in_context(_command_from_stream_b(test_domain)):
-            event = UserLoggedIn(root.payload, _metadata=root._metadata)
-
-        assert event._metadata.domain.origin_stream == "test::stream-b"
-
-    def test_rebuild_flag_in_template_dict_does_not_keep_origin_stream(
-        self, test_domain
-    ):
-        stored = _with_origin_stream(_raised_event(), "test::stream-a")
-        root = stored.to_domain_object()
-
-        with _in_context(_command_from_stream_b(test_domain)):
-            event = UserLoggedIn(
-                {**root.payload, "_rebuild": True}, _metadata=root._metadata
-            )
+            event = UserLoggedIn(**root.payload, _metadata=root._metadata)
 
         assert event._metadata.domain.origin_stream == "test::stream-b"

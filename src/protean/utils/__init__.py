@@ -18,6 +18,7 @@ from typing import (
     Annotated,
     Any,
     ClassVar,
+    NoReturn,
     Protocol,
     TypeVar,
     cast,
@@ -198,11 +199,19 @@ def _convert_str_values_to_list(value: Any) -> list[Any]:
         return list(value)
 
 
+def _refuse_positional(cls: type) -> NoReturn:
+    """Raise ``TypeError`` naming ``cls`` and the keyword merge form."""
+    raise TypeError(
+        f"{cls.__name__} takes keyword arguments only. "
+        f"Build it from a dict of values as {cls.__name__}(**(template | {{...}}))."
+    )
+
+
 def _ensure_template_dict(template: object) -> None:
     """Raise ``TypeError`` if ``template`` is not a dict.
 
-    Data-carrying elements accept dicts as positional arguments. Each one is a
-    template of common values, merged in order.
+    The update path (``_update_data`` and ``DAO.update``) accepts dicts of
+    changes as positional arguments.
     """
     if not isinstance(template, dict):
         raise TypeError(

@@ -361,8 +361,8 @@ class TemplateProjection(BaseProjection):
 class TemplateProjector(BaseProjector):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
-        # The container merges the keys of a positional template dict in as
-        # fields. The rule cannot see those keys, so it disables the check.
+        # A positional argument raises ``TypeError`` at runtime. The rule
+        # cannot see the keys of the dict, so it disables the check.
         # It flags nothing, though no keyword names ``first`` or ``second``.
         data = {"first": event.name, "second": event.email}
         record = TemplateProjection(data, key=event.thing_id)

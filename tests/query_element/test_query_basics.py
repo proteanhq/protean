@@ -160,29 +160,30 @@ class TestQueryEquality:
         assert len(s) == 2
 
 
-class TestQueryTemplateDictPattern:
-    def test_query_from_template_dict(self, test_domain):
+class TestQueryKeywordOnlyConstruction:
+    def test_positional_dict_raises(self, test_domain):
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
         test_domain.init(traverse=False)
 
-        q = GetOrdersByCustomer(
-            {"customer_id": "C-123", "status": "pending"},
-            page=2,
+        with pytest.raises(TypeError) as exc:
+            GetOrdersByCustomer(
+                {"customer_id": "C-123", "status": "pending"},
+                page=2,
+            )
+        assert str(exc.value) == (
+            "GetOrdersByCustomer takes keyword arguments only. "
+            "Build it from a dict of values as GetOrdersByCustomer(**(template | {...}))."
         )
+
+    def test_merged_dict_unpacked_as_keywords(self, test_domain):
+        test_domain.register(OrderSummary)
+        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.init(traverse=False)
+
+        template = {"customer_id": "C-123", "status": "pending"}
+        q = GetOrdersByCustomer(**(template | {"status": "shipped"}))
         assert q.customer_id == "C-123"
-        assert q.status == "pending"
-        assert q.page == 2
-
-    def test_kwargs_override_template_dict(self, test_domain):
-        test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-        test_domain.init(traverse=False)
-
-        q = GetOrdersByCustomer(
-            {"customer_id": "C-123", "status": "pending"},
-            status="shipped",
-        )
         assert q.status == "shipped"
 
     def test_non_dict_positional_arg_raises(self, test_domain):
@@ -193,8 +194,8 @@ class TestQueryTemplateDictPattern:
         with pytest.raises(TypeError) as exc:
             GetOrdersByCustomer("not a dict")
         assert str(exc.value) == (
-            "Positional argument not a dict passed must be a dict. "
-            "This argument serves as a template for loading common values."
+            "GetOrdersByCustomer takes keyword arguments only. "
+            "Build it from a dict of values as GetOrdersByCustomer(**(template | {...}))."
         )
 
 

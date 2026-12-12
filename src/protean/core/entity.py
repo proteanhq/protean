@@ -70,6 +70,7 @@ from protean.utils import (
     _derive_element_class,
     _ensure_template_dict,
     _generate_identity,
+    _refuse_positional,
     inflection,
 )
 from protean.utils.class_form import CLASS_KEYWORDS, ElementModelMetaclass
@@ -336,7 +337,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     ``meta_.database`` on a concrete entity to its aggregate's ``database``.
 
     Args:
-        *args: Dicts of field values. Keyword arguments override their values.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values.
     """
 
@@ -559,6 +560,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         return None
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if args:
+            _refuse_positional(type(self))
         owner = kwargs.pop("_owner", None)
         root = kwargs.pop("_root", None)
         # ``_version`` is a private attribute. ``kwargs`` accepts it for
@@ -573,7 +576,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         # object descriptor values.
         entity_cls = type(self)
         values = _split_init_values(
-            args,
             kwargs,
             _shadow_field_names(entity_cls),
             lambda name: self._get_class_descriptor(entity_cls, name) is not None,
@@ -1303,29 +1305,18 @@ def _separate_init_kwargs(
 
 
 def _split_init_values(
-    templates: tuple[Any, ...],
     kwargs: dict[str, Any],
     shadow_names: set[str],
     is_descriptor: Callable[[str], bool],
 ) -> _InitValues:
-    """Split the template dicts and keyword arguments passed to ``__init__``.
+    """Split the keyword arguments passed to ``__init__``.
 
-    Shadow field and descriptor keys are popped from ``kwargs`` and then from
-    each template dict, in place. The remaining keys are merged into the
-    returned ``kwargs``, with keyword arguments winning over template values.
+    Shadow field and descriptor keys are popped from ``kwargs`` in place. The
+    returned ``kwargs`` holds the remaining keys.
     """
     values = _InitValues(kwargs, {}, {})
     _separate_init_kwargs(kwargs, shadow_names, is_descriptor, values)
-    if not templates:
-        return values
-
-    merged: dict[str, Any] = {}
-    for template in templates:
-        _ensure_template_dict(template)
-        _separate_init_kwargs(template, shadow_names, is_descriptor, values)
-        merged.update(template)
-    merged.update(kwargs)
-    return values._replace(kwargs=merged)
+    return values
 
 
 def _has_shadow_value(field_obj: Any, shadow_kwargs: dict[str, Any]) -> bool:
