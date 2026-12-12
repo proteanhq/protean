@@ -207,6 +207,7 @@ class TestMessageKeywordsKeepTheirEffect:
 
 
 class TestRebuildSites:
+    @pytest.mark.database
     def test_raise_keeps_the_payload_and_the_expected_version(self, test_domain):
         customer = Customer(name="Ann")
         customer.raise_(Registered(customer_id=str(customer.id), name="Ann"))
