@@ -336,7 +336,7 @@ class RedisBroker(
         self._lua_trim_by_progress = self._client.register_script(_LUA_TRIM_BY_PROGRESS)
 
         # Redis Streams has no such settings. health() reports these fixed
-        # values so its configuration has the same keys as the inline broker's.
+        # values so its configuration holds every key the inline broker reports.
         self._max_retries = 3
         self._retry_delay = 1.0
         self._message_timeout = 300.0
