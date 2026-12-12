@@ -33,13 +33,13 @@ adapter calls the service.
 - `reconnect`, which checks the connection and reconnects when it is broken
 - `clear`, which removes every message and consumer group
 
-Four members have defaults. `close` does nothing.
-`mark_subscription_owned` does nothing, `remove_stale_consumers` returns `0`
+`BrokerPort` gives these members defaults: `close` and
+`mark_subscription_owned` do nothing, `remove_stale_consumers` returns `0`
 and `reclaim_idle_pending` returns `{}`. Override `close` when the broker
 holds connections. Override the other three when the broker keeps its own
 limit on nacks or a pending list per consumer.
 
-Four sub-protocols of `BrokerPort` add members for optional behaviours:
+Sub-protocols of `BrokerPort` add members for optional behaviours:
 
 - `BlockingReadPort` adds `read_blocking` and `read_blocking_streams`, which
   wait for a message.
@@ -54,7 +54,9 @@ Four sub-protocols of `BrokerPort` add members for optional behaviours:
 The constructor takes `(name, domain, config)`, where `name` is the broker's
 name in the domain configuration and `config` is its `[brokers.<name>]`
 table. The Protocol's constructor does not store them, so the adapter sets
-`name`, `domain` and `config` itself.
+`name`, `domain` and `config` itself. Store a copy of `config`:
+`Domain.init()` builds a new broker only when the configuration differs from
+the one the adapter holds.
 
 The [`BrokerPort` reference](../../api/ports/broker.md) lists each member's
 signature and what it returns or raises.
@@ -65,12 +67,12 @@ partitioned stream consumer.
 
 The `capabilities` property returns a `BrokerCapabilities` flag. Each flag is
 a behaviour, such as `ACK_NACK`: the broker records whether a consumer group
-processed each message. Four flags each need a sub-protocol, and an adapter
+processed each message. Some flags need a sub-protocol, and an adapter
 that declares one of them subclasses that sub-protocol.
 `Domain.init()` raises `ConfigurationError` when an adapter declares one of
 these flags and does not subclass its sub-protocol.
 [Capability Ports](../../reference/adapters/broker/index.md#capability-ports)
-lists the four flags and their sub-protocols.
+lists these flags and their sub-protocols.
 
 Declare only the flags the broker supports. The conformance suite runs the
 tests a flag gates only when the adapter declares that flag, so a flag the

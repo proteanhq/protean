@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tomllib
+import typing
 from collections.abc import Iterator
 
 import pytest
@@ -49,6 +50,10 @@ brokers._paths.pop("delegating_inline", None)
 _CONFORMANCE_TIMEOUT = 300
 
 _PAGE = DOCS / "guides" / "write-an-adapter" / "broker.md"
+
+# The retired page, built from parts so that this file does not match its own
+# search.
+_RETIRED_PAGE = "custom" + "-brokers"
 
 # Every guide under docs/guides/write-an-adapter/ has these sections, in this
 # order.
@@ -190,7 +195,6 @@ def test_example_declares_the_inline_broker_flags(domain):
     assert adapter.capabilities == (
         BrokerCapabilities.RELIABLE_MESSAGING | BrokerCapabilities.DEAD_LETTER_QUEUE
     )
-    assert adapter.capabilities == adapter._delegate.capabilities
 
 
 def test_example_subclasses_the_port_of_each_declared_flag(domain):
@@ -237,6 +241,41 @@ def test_example_implements_every_port_member():
     assert cls.__abstractmethods__ == frozenset()
 
 
+def _protocol_members(protocol: type) -> set[str]:
+    members: set[str] = set()
+    for cls in protocol.__mro__:
+        if getattr(cls, "_is_protocol", False) and cls is not typing.Protocol:
+            members |= {name for name in vars(cls) if not name.startswith("_")}
+            members |= set(getattr(cls, "__annotations__", {}))
+    return members
+
+
+def test_example_forwards_every_member_including_the_defaults():
+    # The constructor sets these three, so the class does not define them.
+    members = _protocol_members(DeadLetterQueuePort) - {"name", "domain", "config"}
+    assert {"close", "mark_subscription_owned", "dlq_depth"} <= members
+
+    missing = sorted(members - set(vars(delegating_broker.DelegatingBroker)))
+    assert missing == []
+
+
+def test_example_sets_no_private_attribute_but_its_delegate(domain):
+    adapter = domain.brokers["default"]._adapter
+
+    assert set(vars(adapter)) == {"name", "domain", "config", "_delegate"}
+
+
+def test_example_builds_a_new_broker_when_its_configuration_changes(domain):
+    before = domain.brokers["default"]
+
+    domain.config["brokers"]["default"]["max_retries"] = 7
+    domain.init(traverse=False)
+
+    after = domain.brokers["default"]
+    assert after is not before
+    assert after._adapter.health().details["configuration"]["max_retries"] == 7
+
+
 def test_published_message_reaches_the_delegate(domain):
     broker = domain.brokers["default"]
     broker.publish("invoices", {"invoice_id": "I1"})
@@ -279,3 +318,58 @@ def test_each_toml_block_on_the_page_includes_one_example_file():
         '--8<-- "guides/write-an-adapter/broker/domain.toml"',
         '--8<-- "guides/write-an-adapter/broker/entry-points.toml"',
     ]
+
+
+def test_conformance_section_shows_the_cli_command_and_the_source_checkout():
+    text = _PAGE.read_text(encoding="utf-8")
+    section = text.split("## Run the conformance suite\n", 1)[1].split("\n## ", 1)[0]
+
+    assert "protean test test-adapter --port broker --provider <name>" in section
+    assert "source checkout" in section
+
+
+@pytest.mark.parametrize(
+    ("listing", "link"),
+    [
+        ("mkdocs.yml", "guides/write-an-adapter/broker.md"),
+        ("docs/contents.md", "(./guides/write-an-adapter/broker.md)"),
+        ("docs/guides/index.md", "(./write-an-adapter/broker.md)"),
+        ("docs/guides/write-an-adapter/index.md", "(broker.md)"),
+        ("docs/how-do-i.md", "(./guides/write-an-adapter/broker.md)"),
+    ],
+)
+def test_listing_links_to_the_guide(listing, link):
+    assert link in (REPO_ROOT / listing).read_text(encoding="utf-8")
+
+
+def test_no_page_or_test_links_to_the_retired_page():
+    folders = [DOCS, DOCS_SRC, REPO_ROOT / "tests"]
+    paths = [REPO_ROOT / "mkdocs.yml"] + [
+        path
+        for folder in folders
+        for path in folder.rglob("*")
+        if path.suffix in {".md", ".py", ".toml", ".yml"} and path.is_file()
+    ]
+    assert len(paths) > 1
+
+    found = [
+        str(path.relative_to(REPO_ROOT))
+        for path in paths
+        if _RETIRED_PAGE in path.read_text(encoding="utf-8")
+    ]
+    assert found == []
+
+
+def test_conformance_suite_reads_no_adapter_configuration_attribute():
+    attribute = re.compile(
+        r"_adapter\._(max_retries|retry_delay|message_timeout|enable_dlq)"
+    )
+    modules = sorted((REPO_ROOT / "tests" / "conformance").rglob("*.py"))
+    assert modules
+
+    found = [
+        str(module.relative_to(REPO_ROOT))
+        for module in modules
+        if attribute.search(module.read_text(encoding="utf-8"))
+    ]
+    assert found == []

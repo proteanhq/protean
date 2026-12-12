@@ -87,5 +87,6 @@ Current Implementations:
 !!!tip "Build your own"
     All adapter types support third-party extensions via Python entry points.
     See [Building Adapters](./building-adapters.md) for an overview, or read
-    [Custom Database Adapters](./database/custom-databases.md) or
-    [Write a Broker Adapter](../../guides/write-an-adapter/broker.md) for detailed guides.
+    [Custom Database Adapters](./database/custom-databases.md) for a detailed
+    guide. [Write a Broker Adapter](../../guides/write-an-adapter/broker.md)
+    shows how to add a broker adapter to Protean.

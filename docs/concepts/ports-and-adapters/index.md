@@ -188,8 +188,9 @@ register in the same way, making them automatically available after
 This replaces the earlier hardcoded provider dictionary and lets adapters ship
 as separate plugin packages. External packages can add new database, broker,
 event store or cache adapters without modifying Protean source code. See [Building Custom Database
-Adapters](../../reference/adapters/database/custom-databases.md) and [Write a
-Broker Adapter](../../guides/write-an-adapter/broker.md) for guides.
+Adapters](../../reference/adapters/database/custom-databases.md) for a guide.
+[Write a Broker Adapter](../../guides/write-an-adapter/broker.md) shows how to
+add a broker adapter to Protean.
 
 ## Initialization
 

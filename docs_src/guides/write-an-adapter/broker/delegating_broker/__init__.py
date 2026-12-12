@@ -26,7 +26,9 @@ class DelegatingBroker(DeadLetterQueuePort):
     def __init__(self, name: str, domain: "Domain", config: Mapping[str, Any]) -> None:
         self.name = name
         self.domain = domain
-        self.config = config
+        # A copy: init() builds a new broker only when its configuration
+        # differs from this one
+        self.config = dict(config)
         self._delegate = InlineBroker(name, domain, config)
 
     @property
@@ -72,7 +74,7 @@ class DelegatingBroker(DeadLetterQueuePort):
         return self._delegate.health()
 
     def get_connection(self) -> object:
-        # Return the client the constructor built
+        # The inline delegate holds no client and returns None
         return self._delegate.get_connection()
 
     def reconnect(self) -> bool:

@@ -70,14 +70,14 @@ Brokers are organized into capability tiers, each building upon the previous:
 2. **SIMPLE_QUEUING**: Basic pub/sub + consumer groups
 3. **RELIABLE_MESSAGING**: Simple queuing + acknowledgment/rejection
 4. **ORDERED_MESSAGING**: Reliable messaging + message ordering
-5. **ENTERPRISE_STREAMING**: Full features including DLQ, partitioning, stream retention and blocking reads. A broker that declares it subclasses all four sub-protocols in [Capability Ports](#capability-ports)
+5. **ENTERPRISE_STREAMING**: Full features including DLQ, partitioning, stream retention and blocking reads. A broker that declares it subclasses each sub-protocol in [Capability Ports](#capability-ports)
 
 ### Capability Ports
 
-A broker adapter implements `BrokerPort`. Four flags each need a sub-protocol
-of `BrokerPort`, and a broker that declares one of them subclasses that
+A broker adapter implements `BrokerPort`. Some flags need a sub-protocol of
+`BrokerPort`, and a broker that declares one of them subclasses that
 sub-protocol. `Domain.init()` raises `ConfigurationError` when a broker
-declares one of these flags and does not subclass its sub-protocol. All four
+declares one of these flags and does not subclass its sub-protocol. The
 sub-protocols are in `protean.port.broker`.
 
 | Flag | Sub-protocol |

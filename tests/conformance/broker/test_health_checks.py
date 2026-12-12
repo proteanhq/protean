@@ -187,7 +187,7 @@ def test_health_with_failed_messages(broker):
 
 
 @pytest.mark.requires(BrokerCapabilities.DEAD_LETTER_QUEUE)
-def test_health_with_dlq_messages(broker):
+def test_health_reports_the_dlq_key_after_a_nack(broker):
     broker.publish("test_stream", {"data": "test"})
     identifier, _ = broker.get_next("test_stream", "test_group")
 
@@ -202,8 +202,7 @@ def test_health_with_dlq_messages(broker):
 @pytest.mark.requires(BrokerCapabilities.ACK_NACK)
 def test_health_configuration_values(broker):
     stats = broker.health()
-    # Each adapter's own tests compare the values with its settings. The suite
-    # reads no adapter's private attributes.
+    # Each adapter's own tests compare the values with its settings.
     assert "configuration" in stats["details"]
 
 

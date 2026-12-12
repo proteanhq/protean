@@ -1,5 +1,7 @@
 import time
 
+from protean.adapters.broker.inline import InlineBroker
+
 
 def test_consumer_groups_returns_broker_information(broker):
     stream = "test_stream"
@@ -113,13 +115,24 @@ def test_adapter_health_with_various_states(broker):
     assert configuration["enable_dlq"] == broker._adapter._enable_dlq
 
 
-def test_adapter_health_reports_configuration_values(broker):
-    configuration = broker._adapter.health().details["configuration"]
+def test_adapter_health_reports_configuration_values(test_domain):
+    adapter = InlineBroker(
+        "custom",
+        test_domain,
+        {
+            "max_retries": 5,
+            "retry_delay": 2.5,
+            "message_timeout": 60,
+            "enable_dlq": False,
+        },
+    )
 
-    assert configuration["max_retries"] == broker._adapter._max_retries
-    assert configuration["retry_delay"] == broker._adapter._retry_delay
-    assert configuration["message_timeout"] == broker._adapter._message_timeout
-    assert configuration["enable_dlq"] == broker._adapter._enable_dlq
+    assert adapter.health().details["configuration"] == {
+        "max_retries": 5,
+        "retry_delay": 2.5,
+        "message_timeout": 60.0,
+        "enable_dlq": False,
+    }
 
 
 def test_adapter_health_memory_estimation(broker):

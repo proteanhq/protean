@@ -335,8 +335,10 @@ class RedisBroker(
         self._lua_autoclaim_justid = self._client.register_script(_LUA_AUTOCLAIM_JUSTID)
         self._lua_trim_by_progress = self._client.register_script(_LUA_TRIM_BY_PROGRESS)
 
-        # Redis Streams has no such settings. health() reports these fixed
-        # values so its configuration holds every key the inline broker reports.
+        # The broker reads no max_retries, retry_delay, message_timeout or
+        # enable_dlq setting. health() reports these fixed values so its
+        # configuration holds every key the inline broker reports. It reports
+        # enable_dlq as False, although the broker implements the DLQ port.
         self._max_retries = 3
         self._retry_delay = 1.0
         self._message_timeout = 300.0

@@ -792,10 +792,10 @@ def test_calculate_consumer_groups_info_lets_errors_through(redis_broker, monkey
 def test_adapter_health_reports_configuration_values(redis_broker):
     configuration = redis_broker._adapter.health().details["configuration"]
 
-    assert configuration["max_retries"] == redis_broker._adapter._max_retries
-    assert configuration["retry_delay"] == redis_broker._adapter._retry_delay
-    assert configuration["message_timeout"] == redis_broker._adapter._message_timeout
-    assert configuration["enable_dlq"] == redis_broker._adapter._enable_dlq
+    assert configuration["max_retries"] == 3
+    assert configuration["retry_delay"] == 1.0
+    assert configuration["message_timeout"] == 300.0
+    assert configuration["enable_dlq"] is False
 
 
 @pytest.mark.redis
