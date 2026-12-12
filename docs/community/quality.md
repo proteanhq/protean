@@ -194,10 +194,10 @@ Protean's source is organized into 10 top-level packages:
 
 ### Test Matrix
 
-Protean tests across four Python versions and seven backing services, split
+Protean tests across the stable Python versions, the newest prerelease and seven backing services, split
 between per-PR CI and a nightly run:
 
-- **4 Python versions**: 3.12, 3.13, 3.14, and the 3.15 prerelease
+- **Python versions**: 3.12, 3.13, 3.14, and the 3.15 prerelease
 - **7 backing services** (started as Docker containers for the adapter suite):
     - PostgreSQL 16
     - Redis 7
@@ -210,8 +210,8 @@ between per-PR CI and a nightly run:
 Each pull request runs the in-memory core suite on every stable version. It
 also runs the PostgreSQL and Redis adapters, plus any adapter the pull request
 changes. A push to `main` adds the full adapter suite on the newest stable
-Python, and the nightly run exercises the full adapter suite across all four
-versions. The stable versions gate every merge; the 3.15 prerelease leg runs
+Python, and the nightly run exercises the full adapter suite across every
+version in the list. The stable versions gate every merge; the 3.15 prerelease leg runs
 nightly as a non-blocking early-warning check while 3.15 is a prerelease.
 
 ### Pipeline Steps

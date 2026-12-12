@@ -129,7 +129,7 @@ the threshold via ``[logging].slow_query_threshold_ms`` in ``domain.toml``.
   fails with `database is locked`. When the
   [SQL event store shares the `default` database](../eventstore/sql.md#sharing-the-default-database),
   the store sets the busy timeout to 5 seconds and ignores `timeout`. With
-  `connect_args = { autocommit = false }` on Python 3.12 or later, the driver
+  `connect_args = { autocommit = false }`, the driver
   starts a transaction before the first read. A writer that has read in its
   transaction and then writes while another writer holds the lock can fail at
   once with `database is locked`, without waiting for the busy timeout.

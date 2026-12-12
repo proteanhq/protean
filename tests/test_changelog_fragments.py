@@ -198,6 +198,21 @@ class TestDeclaredBreaksReachTheMigrationGuide:
             f"Missing: {missing}"
         )
 
+    def test_every_removal_with_a_migration_link_declares_the_break(self, fragments):
+        removals = [p for p in fragments if p.name.endswith(".removed.md")]
+        assert removals, "no removed fragments to check"
+
+        undeclared = [
+            p.name
+            for p in removals
+            if _MIGRATION_LINK.search(p.read_text(encoding="utf-8"))
+            and not _DECLARES_BREAK.search(p.read_text(encoding="utf-8"))
+        ]
+        assert not undeclared, (
+            "These fragments remove something a user must migrate off but do "
+            f"not open with **Breaking.**: {undeclared}"
+        )
+
     def test_every_migration_link_resolves_to_a_real_section(self, fragments):
         """A pointer at a section that does not exist is worse than none."""
         guides = {

@@ -3,7 +3,7 @@
 import os
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, TypeVar
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 from rich import print
@@ -30,8 +30,6 @@ from protean.utils.domain_discovery import derive_domain
 if TYPE_CHECKING:
     from protean.domain import Domain
     from protean.port.database import SchemaMigrator
-
-T = TypeVar("T")
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -140,7 +138,7 @@ def setup_outbox(
     print("Outbox tables created successfully.")
 
 
-def _with_migrator(
+def _with_migrator[T](
     derived_domain: "Domain",
     directory: Path,
     provider: str | None,

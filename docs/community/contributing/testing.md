@@ -90,7 +90,7 @@ Protean supports Python 3.12, 3.13, and 3.14, and tests against the 3.15 prerele
 
 ### Prerequisites
 
-Install the three stable Python versions with [pyenv](https://github.com/pyenv/pyenv). List them in `.python-version`, so that `python3.12`, `python3.13`, and `python3.14` are available on `$PATH`:
+Install the stable Python versions with [pyenv](https://github.com/pyenv/pyenv). List them in `.python-version`, so that `python3.12`, `python3.13`, and `python3.14` are available on `$PATH`:
 
 ```shell
 pyenv install 3.12 3.13 3.14
