@@ -50,8 +50,9 @@ For `aggregate`, `add` plans one complete vertical slice under
 - `projectors.py`: the projector that builds `<Name>Summary` from
   `<Name>Created`, `class <Name>Projector(Projector, projector_for=<Name>Summary, aggregates=[<Name>])`.
 
-Each class names its kind through its base class and its options through class
-keywords. No generated module imports the domain. `domain.init()` registers
+Each class names its kind through a base class from `protean`, except the
+hand-owned aggregate, which inherits its kind from `<Name>Base`. A class with
+options sets them as class keywords. No generated module imports the domain. `domain.init()` registers
 each class because the class sits in the domain's folder (see
 [ADR-0051](../../../adr/0051-declare-an-element-with-a-class-statement.md)).
 The handler and the projector reach the repository through `current_domain`.
@@ -66,8 +67,8 @@ check). The slice sits exactly one directory below the domain root, so
 The aggregate is split across two files so a later re-run of `add` cannot clobber
 your own code (see
 [ADR-0035](../../../adr/0035-generation-gap-seam.md)). The generated base
-(`aggregate_base.py`) holds the structure and wiring, and `add` refreshes it on
-every re-run. The hand-owned subclass (`aggregate.py`) holds your invariants and
+(`aggregate_base.py`) holds the structure and wiring, and `add` marks it
+`generated`. The hand-owned subclass (`aggregate.py`) holds your invariants and
 behavior, and `add` writes it once and never overwrites it. Every planned file
 records an `ownership` marker, `generated` or `hand_owned`. The preview shows
 the marker next to each path (as `generated` or `hand-owned`), so you can see

@@ -83,9 +83,10 @@ def _inherited_members(cls: type) -> frozenset[str]:
 # - The inherited descriptor wins and the field value is lost (``state_``).
 # - The model drops the field (``meta_``).
 #
-# The grammar also reserves ``create``, the generated aggregate factory, and
-# ``Meta``, because an inner ``Meta`` raises at class creation (ADR-0035,
-# ADR-0041). It reserves ``id`` on an aggregate. Identity injection stands down
+# The grammar also reserves ``create``, the generated aggregate factory (ADR-0035,
+# ADR-0041), and ``Meta``. Protean refuses any class attribute named ``Meta`` as
+# an inner options class, so a ``Meta`` field fails at class creation once it is
+# written as an assignment or given a default. The grammar reserves ``id`` on an aggregate. Identity injection stands down
 # only for a field marked ``identifier``. An authored plain ``id`` leaves
 # injection on, and the injected ``Auto`` field overwrites it. The authored ``id``
 # then never reaches the IR.

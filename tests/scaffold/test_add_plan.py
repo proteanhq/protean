@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from protean.scaffold import ChangePlan, CreateFileOperation
-from protean.scaffold.add_plan import AddPlanError, plan_add_slice
+from protean.scaffold.add_plan import AddPlanError, _resolve_project, plan_add_slice
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -316,9 +316,7 @@ def test_resolves_annotated_and_attribute_form_domain_construction(tmp_path):
         'app: Domain = protean.Domain(name="myproj")\n'
     )
 
-    plan = plan_add_slice(str(tmp_path / "proj"), "aggregate", "Order")
-
-    assert plan.operations[0].path == "src/myproj/order/__init__.py"
+    assert _resolve_project(str(tmp_path / "proj")) == ("myproj", "app")
 
 
 def test_unsupported_element_type_raises(tmp_path):

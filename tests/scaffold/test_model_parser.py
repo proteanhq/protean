@@ -3,18 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from protean import (
-    Aggregate,
-    Command,
-    Domain,
-    Event,
-    Projection,
-    Projector,
-    ValueObject,
-    handle,
-)
-from protean.fields import ValueObject as ValueObjectField
-from protean.fields.simple import Auto, Identifier, String
+from protean import Event
 from protean.scaffold.model_parser import (
     _RESERVED_FIELD_NAMES,
     ModelEmitError,
@@ -22,7 +11,16 @@ from protean.scaffold.model_parser import (
     emit_model,
     parse_model,
 )
+from tests.scaffold.authored_auto_field_domain import (
+    build_ir as authored_auto_field_ir,
+)
+from tests.scaffold.choices_field_domain import build_ir as choices_field_ir
+from tests.scaffold.order_slice_domain import build_ir as order_slice_ir
 from tests.scaffold.raising_slice_domain import build_ir
+from tests.scaffold.second_command_domain import build_ir as second_command_ir
+from tests.scaffold.two_events_domain import build_ir as two_events_ir
+from tests.scaffold.value_object_field_domain import build_ir as value_object_field_ir
+from tests.scaffold.write_side_only_domain import build_ir as write_side_only_ir
 
 # The Order slice text and its fragment. ADR-0041 gives them as its normative worked
 # example.
@@ -102,57 +100,6 @@ ORDER_FRAGMENT = {
         "consumes": "OrderCreated",
     },
 }
-
-
-def _build_order_domain() -> Domain:
-    """Build the eligible Order slice, whose ``to_ir()`` emits the ADR worked example."""
-    domain = Domain(name="Ordering", root_path=".")
-
-    class OrderCreated(Event, part_of="Order", domain=domain):
-        # ``max_length=None`` opts out of the default String max, so the surfaced
-        # ``order_id`` reference is a plain ``string`` (ADR-0041 worked example).
-        order_id = String(max_length=None, required=True)
-        name = String(max_length=100, required=True)
-
-    class Order(Aggregate, domain=domain):
-        name = String(max_length=100, required=True)
-
-    class CreateOrder(Command, part_of="Order", domain=domain):
-        name = String(max_length=100, required=True)
-
-    class OrderSummary(Projection, domain=domain):
-        order_id = Identifier(required=True, identifier=True)
-        # The grammar has no optional form, so an optional field would make the emitter
-        # refuse the slice. The ADR worked example declares the projection's ``name`` as
-        # required.
-        name = String(max_length=100, required=True)
-
-    class OrderProjector(
-        Projector, projector_for=OrderSummary, aggregates=[Order], domain=domain
-    ):
-        @handle(OrderCreated)
-        def on_order_created(self, event):
-            pass
-
-    domain.init(traverse=False)
-    return domain
-
-
-def _build_write_side_only_domain() -> Domain:
-    domain = Domain(name="Ordering", root_path=".")
-
-    class OrderCreated(Event, part_of="Order", domain=domain):
-        order_id = String(max_length=None, required=True)
-        name = String(max_length=100, required=True)
-
-    class Order(Aggregate, domain=domain):
-        name = String(max_length=100, required=True)
-
-    class CreateOrder(Command, part_of="Order", domain=domain):
-        name = String(max_length=100, required=True)
-
-    domain.init(traverse=False)
-    return domain
 
 
 def _cluster_fqn(ir: dict) -> str:
@@ -376,17 +323,23 @@ class TestParseRejections:
         assert exc.value.line == 2
         assert "is reserved" in str(exc.value)
 
-    def test_reserved_meta_field_name_on_a_command(self):
-        # An inner ``Meta`` class raises at class creation, so the grammar refuses a
-        # field that would declare one.
-        model = (
-            "aggregate Order:\n    field name: string\n\n"
-            "command CreateOrder:\n    field Meta: string\n"
-        )
+    @pytest.mark.parametrize(
+        ("block", "line"),
+        [
+            ("aggregate Order:\n    field Meta: string\n", 2),
+            ("command CreateOrder:\n    field Meta: string\n", 2),
+            ("event OrderCreated:\n    field Meta: string\n", 2),
+            ("projection OrderSummary:\n    field Meta: string\n", 2),
+        ],
+        ids=["aggregate", "command", "event", "projection"],
+    )
+    def test_reserved_meta_field_name(self, block, line):
+        # Protean refuses any class attribute named ``Meta`` as an inner options
+        # class, so the grammar refuses a field of that name on every element.
         with pytest.raises(ModelParseError) as exc:
-            parse_model(model)
-        assert exc.value.line == 5
-        assert "is reserved" in str(exc.value)
+            parse_model(block)
+        assert exc.value.line == line
+        assert "'Meta' is reserved" in str(exc.value)
 
     def test_reserved_inherited_member_field_name(self):
         # ``raise_`` is a method every aggregate inherits, and the generated
@@ -889,12 +842,12 @@ command CreateOrder:
 @pytest.mark.no_test_domain
 class TestEmitter:
     def test_eligible_cluster_emits_parseable_text(self):
-        ir = _build_order_domain().to_ir()
+        ir = order_slice_ir()
         text = emit_model(ir, _cluster_fqn(ir))
         assert parse_model(text) == ORDER_FRAGMENT
 
     def test_fields_are_name_sorted(self):
-        ir = _build_order_domain().to_ir()
+        ir = order_slice_ir()
         text = emit_model(ir, _cluster_fqn(ir))
         event_body = text.split("event OrderCreated:\n", 1)[1]
         assert (
@@ -903,7 +856,7 @@ class TestEmitter:
         assert event_body.splitlines()[1].strip() == "field order_id: string"
 
     def test_injected_identity_is_filtered(self):
-        ir = _build_order_domain().to_ir()
+        ir = order_slice_ir()
         text = emit_model(ir, _cluster_fqn(ir))
         assert "field id:" not in text
 
@@ -925,7 +878,7 @@ class TestEmitter:
         assert "Fact" not in text
 
     def test_write_side_only_emits_three_blocks(self):
-        ir = _build_write_side_only_domain().to_ir()
+        ir = write_side_only_ir()
         text = emit_model(ir, _cluster_fqn(ir))
         assert "projection" not in text
         assert "projector" not in text
@@ -933,66 +886,22 @@ class TestEmitter:
         assert set(fragment) == {"aggregate", "command", "event"}
 
     def test_unknown_cluster_raises(self):
-        ir = _build_order_domain().to_ir()
+        ir = order_slice_ir()
         with pytest.raises(ModelEmitError):
             emit_model(ir, "nope.Missing")
 
     def test_value_object_field_raises(self):
-        domain = Domain(name="Ordering", root_path=".")
-
-        class Address(ValueObject, domain=domain):
-            city = String(max_length=50, required=True)
-
-        class OrderCreated(Event, part_of="Order", domain=domain):
-            name = String(max_length=100, required=True)
-
-        class Order(Aggregate, domain=domain):
-            name = String(max_length=100, required=True)
-            shipping = ValueObjectField(Address)
-
-        class CreateOrder(Command, part_of="Order", domain=domain):
-            name = String(max_length=100, required=True)
-
-        domain.init(traverse=False)
-        ir = domain.to_ir()
+        ir = value_object_field_ir()
         with pytest.raises(ModelEmitError):
             emit_model(ir, _cluster_fqn(ir))
 
     def test_second_command_raises(self):
-        domain = Domain(name="Ordering", root_path=".")
-
-        class OrderCreated(Event, part_of="Order", domain=domain):
-            name = String(max_length=100, required=True)
-
-        class Order(Aggregate, domain=domain):
-            name = String(max_length=100, required=True)
-
-        class CreateOrder(Command, part_of="Order", domain=domain):
-            name = String(max_length=100, required=True)
-
-        class CancelOrder(Command, part_of="Order", domain=domain):
-            name = String(max_length=100, required=True)
-
-        domain.init(traverse=False)
-        ir = domain.to_ir()
+        ir = second_command_ir()
         with pytest.raises(ModelEmitError):
             emit_model(ir, _cluster_fqn(ir))
 
     def test_choices_field_raises(self):
-        domain = Domain(name="Ordering", root_path=".")
-
-        class OrderCreated(Event, part_of="Order", domain=domain):
-            name = String(max_length=100, required=True)
-
-        class Order(Aggregate, domain=domain):
-            name = String(max_length=100, required=True)
-            status = String(max_length=20, choices=["OPEN", "CLOSED"])
-
-        class CreateOrder(Command, part_of="Order", domain=domain):
-            name = String(max_length=100, required=True)
-
-        domain.init(traverse=False)
-        ir = domain.to_ir()
+        ir = choices_field_ir()
         with pytest.raises(ModelEmitError):
             emit_model(ir, _cluster_fqn(ir))
 
@@ -1313,7 +1222,10 @@ class TestEmitter:
         ir["clusters"]["m.Order"]["aggregate"]["options"] = {"future_knob": "on"}
         with pytest.raises(ModelEmitError) as exc:
             emit_model(ir, "m.Order")
-        assert "future_knob" in str(exc.value)
+        assert (
+            "sets the aggregate class keyword 'future_knob', which the grammar "
+            "does not carry"
+        ) in str(exc.value)
 
     def test_non_default_projection_option_raises(self):
         projections = {
@@ -1492,22 +1404,7 @@ class TestEmitterIneligibility:
             emit_model(_synthetic_ir(), "m.Missing")
 
     def test_two_authored_events_raises(self):
-        domain = Domain(name="Ordering", root_path=".")
-
-        class OrderCreated(Event, part_of="Order", domain=domain):
-            name = String(max_length=100, required=True)
-
-        class OrderRenamed(Event, part_of="Order", domain=domain):
-            name = String(max_length=100, required=True)
-
-        class Order(Aggregate, domain=domain):
-            name = String(max_length=100, required=True)
-
-        class CreateOrder(Command, part_of="Order", domain=domain):
-            name = String(max_length=100, required=True)
-
-        domain.init(traverse=False)
-        ir = domain.to_ir()
+        ir = two_events_ir()
         with pytest.raises(ModelEmitError):
             emit_model(ir, _cluster_fqn(ir))
 
@@ -1636,21 +1533,7 @@ class TestEmitterIneligibility:
         # ``auto_generated`` marker, the same kind as the injected identity. Only
         # the marker means "derived", so this field has to reach the type check and
         # raise, not be filtered out of the model.
-        domain = Domain(name="Ordering", root_path=".")
-
-        class Order(Aggregate, domain=domain):
-            name = String(max_length=100, required=True)
-            sequence = Auto(increment=True)
-
-        class OrderCreated(Event, part_of=Order, domain=domain):
-            order_id = String(max_length=None, required=True)
-            name = String(max_length=100, required=True)
-
-        class CreateOrder(Command, part_of=Order, domain=domain):
-            name = String(max_length=100, required=True)
-
-        domain.init(traverse=False)
-        ir = domain.to_ir()
+        ir = authored_auto_field_ir()
         fqn = _cluster_fqn(ir)
         # Guard the premise: the authored field is kind ``auto`` and unmarked.
         sequence = ir["clusters"][fqn]["aggregate"]["fields"]["sequence"]
@@ -1905,7 +1788,7 @@ def _grammar_fields(fields: dict) -> dict:
 @pytest.mark.no_test_domain
 class TestConformance:
     def test_order_slice_round_trip(self):
-        ir = _build_order_domain().to_ir()
+        ir = order_slice_ir()
         text = emit_model(ir, _cluster_fqn(ir))
         assert parse_model(text) == ORDER_FRAGMENT
 
@@ -1916,7 +1799,7 @@ class TestConformance:
         # besides the hand-written ``ORDER_FRAGMENT``. The test then fails when the
         # emitter emits the wrong aggregate, command or event. It also fails on a
         # projector bound to the wrong projection or event.
-        ir = _build_order_domain().to_ir()
+        ir = order_slice_ir()
         fqn = _cluster_fqn(ir)
         cluster = ir["clusters"][fqn]
         fragment = parse_model(emit_model(ir, fqn))
@@ -1949,7 +1832,7 @@ class TestConformance:
         # make every required string field ineligible, the ADR worked example
         # included. A value other than 1 still raises
         # (``test_hand_set_min_length_raises``).
-        ir = _build_order_domain().to_ir()
+        ir = order_slice_ir()
         fqn = _cluster_fqn(ir)
         authored = ir["clusters"][fqn]["aggregate"]["fields"]["name"]
         assert authored["min_length"] == 1
@@ -1958,7 +1841,7 @@ class TestConformance:
         assert "min_length" not in fragment["aggregate"]["fields"]["name"]
 
     def test_write_side_only_round_trip(self):
-        ir = _build_write_side_only_domain().to_ir()
+        ir = write_side_only_ir()
         text = emit_model(ir, _cluster_fqn(ir))
         fragment = parse_model(text)
         assert set(fragment) == {"aggregate", "command", "event"}

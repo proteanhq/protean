@@ -280,6 +280,7 @@ def test_generated_modules_are_already_formatted(name):
 
     ``WarehouseShipment`` is long enough to wrap the projector's class statement.
     """
+    pytest.importorskip("ruff")
     plan = generate_slice_plan(_fragment_named(name), "myproj")
 
     assert plan.operations
@@ -711,7 +712,6 @@ def test_slug_colliding_with_a_handler_local_raises(aggregate_name, slug):
         generate_slice_plan(fragment, "myproj")
 
     assert repr(slug) in str(exc_info.value)
-    assert "'current_domain'" in str(exc_info.value)
 
 
 @pytest.mark.parametrize("clashing_name", ["OrderSummary", "OrderProjector"])
@@ -734,7 +734,8 @@ def test_clash_with_a_derived_read_side_name_raises(clashing_name):
 
 
 @pytest.mark.parametrize(
-    "clashing_name", ["Aggregate", "Self", "Annotated", "on", "Event", "Projector"]
+    "clashing_name",
+    ["Aggregate", "Self", "Annotated", "on", "Event", "Projector", "current_domain"],
 )
 def test_element_name_clashing_with_a_generated_import_raises(clashing_name):
     """When a module imports a symbol and defines a class of that name, the class rebinds the name.
@@ -753,6 +754,23 @@ def test_element_name_clashing_with_a_generated_import_raises(clashing_name):
         generate_slice_plan(fragment, "myproj")
 
     assert clashing_name in str(exc_info.value)
+
+
+def test_command_named_current_domain_raises():
+    """``command_handlers.py`` imports the command and ``current_domain`` from ``protean``.
+
+    A command named ``current_domain`` would replace the domain proxy, and the
+    handler would call ``repository_for`` on the command class.
+    """
+    fragment = _fragment_with(
+        command=SliceElement("current_domain", {"name": _STR_100}),
+    )
+
+    with pytest.raises(SliceGeneratorError) as exc_info:
+        generate_slice_plan(fragment, "myproj")
+
+    assert "'current_domain'" in str(exc_info.value)
+    assert "command_handlers.py" in str(exc_info.value)
 
 
 @pytest.mark.parametrize(
@@ -1598,15 +1616,34 @@ def test_element_name_with_two_underscores_raises(bad_name):
     assert bad_name in str(exc_info.value)
 
 
-def test_single_underscore_names_are_accepted():
+@pytest.mark.parametrize(
+    ("fragment", "filename", "statement"),
+    [
+        (
+            SliceFragment(
+                aggregate=SliceElement("_Order", {"name": _STR_100}),
+                command=SliceElement("CreateOrder", {"name": _STR_100}),
+                event=SliceElement(
+                    "OrderCreated", {"order_id": _STR_PLAIN, "name": _STR_100}
+                ),
+                slug="order",
+            ),
+            "aggregate.py",
+            "class _Order(_OrderBase):",
+        ),
+        (
+            _fragment_with(command=SliceElement("_PlaceOrder", {"name": _STR_100})),
+            "commands.py",
+            'class _PlaceOrder(Command, part_of="Order"):',
+        ),
+    ],
+    ids=["aggregate", "command"],
+)
+def test_single_underscore_names_are_accepted(fragment, filename, statement):
     """One leading underscore marks an ordinary private name, which Python does not mangle."""
-    fragment = _fragment_with(command=SliceElement("_PlaceOrder", {"name": _STR_100}))
-
     plan = generate_slice_plan(fragment, "myproj")
 
-    assert 'class _PlaceOrder(Command, part_of="Order"):' in _content_for(
-        plan, "commands.py"
-    )
+    assert statement in _content_for(plan, filename)
     for op in plan.operations:
         assert isinstance(op, CreateFileOperation)
         compile(op.content, op.path, "exec")

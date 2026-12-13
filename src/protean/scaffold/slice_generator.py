@@ -54,7 +54,10 @@ _BASE_CLASSES: dict[str, type] = {
     "projection": Projection,
 }
 
-# An inner class of this name raises at class creation, so no field may take it.
+# Protean refuses any class attribute of this name as an inner options class. The
+# generated annotation binds no attribute, but the field fails at class creation
+# once a developer writes it as an assignment (``Meta = String()``) or gives it a
+# default.
 _OPTIONS_CLASS = "Meta"
 
 # The generated aggregate base binds the create factory and its first parameter. A
@@ -1161,8 +1164,7 @@ def _validate_import_collisions(modules: tuple[_GeneratedModule, ...]) -> None:
                     f"{module.filename} already reads under that name, as an "
                     "import, an annotation or a builtin. The class would take the "
                     "name over in that module, so the slice would inherit from, "
-                    "register against, be keyed on, be typed as, or be decorated "
-                    "with the wrong object. Rename it."
+                    "be keyed on, be typed as, or call the wrong object. Rename it."
                 )
 
 
@@ -1401,7 +1403,7 @@ def _render_aggregate_base(
 ) -> str:
     # The generated base class is an ``Aggregate`` subclass with ``abstract=True``,
     # so ``init()`` registers nothing for it when discovery imports it. Only the
-    # subclass in ``aggregate.py`` registers. A re-run of ``add`` refreshes this file.
+    # subclass in ``aggregate.py`` registers.
     agg_fields = aggregate.fields
     ordered_agg = _ordered_names(agg_fields, slug)
 
@@ -1436,9 +1438,9 @@ def _render_aggregate_base(
 
     return f'''"""Generated base for the {name} aggregate.
 
-``protean add`` generates this file and refreshes it on every re-run, so do not
-edit it. Put your invariants and behavior in ``aggregate.py``, the hand-owned
-subclass a re-run never overwrites (the generation-gap seam, ADR-0035).
+``protean add`` generates this file and marks it as generated, so do not edit it.
+Put your invariants and behavior in ``aggregate.py``, the hand-owned subclass
+(the generation-gap seam, ADR-0035).
 """
 
 {imports}
@@ -1640,11 +1642,13 @@ def _projection_imports(fields: Mapping[str, IRField]) -> str:
 
 
 def _class_statement(name: str, *bases: str) -> str:
-    """Return a class statement in the layout ``ruff format`` writes.
+    """Return a class statement, wrapped when it is longer than 88 characters.
 
-    The statement stays on one line when it fits in 88 columns. Otherwise the
-    bases and keywords move to an indented line of their own, or to one line
-    each when that line is too long as well.
+    The statement stays on one line when it fits. Otherwise the bases and
+    keywords move to an indented line of their own, or to one line each when
+    that line is too long as well. ``ruff format`` wraps a header the same way.
+    It also splits a list argument too long for its line, and it measures
+    display width where this function counts characters.
     """
     one_line = f"class {name}({', '.join(bases)}):"
     if len(one_line) <= 88:

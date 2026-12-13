@@ -8,9 +8,9 @@ traversal cannot create partially initialized-module cycles.
 ===== src/myproj/order/aggregate_base.py =====
 """Generated base for the Order aggregate.
 
-``protean add`` generates this file and refreshes it on every re-run, so do not
-edit it. Put your invariants and behavior in ``aggregate.py``, the hand-owned
-subclass a re-run never overwrites (the generation-gap seam, ADR-0035).
+``protean add`` generates this file and marks it as generated, so do not edit it.
+Put your invariants and behavior in ``aggregate.py``, the hand-owned subclass
+(the generation-gap seam, ADR-0035).
 """
 
 from typing import Annotated, Self
