@@ -22,6 +22,7 @@ from protean.core.entity import (
     _split_init_values,
     _value_object_shadow_names,
     _write_shadow_values,
+    check_status_assignment,
 )
 from protean.exceptions import (
     IncorrectUsageError,
@@ -378,6 +379,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
                         "Identifiers cannot be changed once set"
                     )
 
+            check_status_assignment(self, name, getattr(self, name, None), value)
             try:
                 super().__setattr__(name, value)
             except PydanticValidationError as e:

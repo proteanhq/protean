@@ -303,9 +303,8 @@ for the strategies behind it.
 
 `field()` takes the rule keywords below. When Protean creates the class, it
 checks that each keyword fits the annotated type. It removes `| None` from the
-annotation first and then compares the type exactly. A keyword that does not
-fit raises `IncorrectUsageError`, and the message names the class, the field,
-the keyword and the type. Each keyword in `Product` fits its type:
+annotation first. A keyword that does not fit raises `IncorrectUsageError`,
+and the message names the class, the field, the keyword and the type. Each keyword in `Product` fits its type:
 
 ```python
 # fragment
@@ -321,11 +320,13 @@ class Product(BaseAggregate):
 | `max_length`, `min_length`, `pattern`, `sanitize` | `str` |
 | `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal` |
 | `precision`, `scale` | `Decimal` |
+| `transitions` | An Enum class |
 | `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from` | Any type |
 
-The exact comparison refuses a subclass. A `bool` field takes no value bound,
-because `bool` subclasses `int`. An Enum that subclasses `str` takes no
-`max_length`. Protean runs the fit check on `field()` only. The field
+Protean compares the type exactly for each keyword with a listed type, so it
+refuses a subclass of that type. `transitions` fits any Enum class. A `bool`
+field takes no value bound, because `bool` subclasses `int`. An Enum that
+subclasses `str` takes no `max_length`. Protean runs the fit check on `field()` only. The field
 functions, such as `Integer()`, keep their own arguments. A field function
 raises `IncorrectUsageError` for `greater_than` or `less_than` on a type other
 than `int`, `float` or `Decimal`, and for `pattern` outside `String()`.
@@ -404,3 +405,11 @@ allowed list, such as `<script>`, and keeps allowed tags such as `<b>`. Left uns
 decides. `sanitize=False` turns sanitizing off for the field even when the
 domain turns it on. See [`String`](./simple-fields.md#string) for how
 sanitizing changes length bounds.
+
+### `transitions`
+
+A map from each state of an Enum field to the states it may move to next. The
+annotation must be an Enum class, alone or with `| None`. Every key and every
+target must be a member of that Enum. See
+[Status](./simple-fields.md#transitions-on-field) for the rules Protean
+enforces.

@@ -1099,7 +1099,7 @@ class atomic_change:
         for snapshot in self._entity_snapshots:
             entity = snapshot.entity
             for fname, fobj in getattr(entity.__class__, _FIELDS, {}).items():
-                if isinstance(fobj, ResolvedField) and fobj.transitions:
+                if isinstance(fobj, ResolvedField) and fobj.transitions is not None:
                     _check_status_transition(
                         fname,
                         snapshot.values.get(fname),
@@ -1109,16 +1109,19 @@ class atomic_change:
 
 
 def _check_status_transition(
-    fname: str, start_value: Any, end_value: Any, transitions: dict[str, list[str]]
+    fname: str, start_value: Any, end_value: Any, transitions: dict[Any, list[Any]]
 ) -> None:
     """Raise ``ValidationError`` when ``transitions`` forbids the move from start to end.
 
     An unchanged value, or a start of ``None``, passes.
     """
+    if start_value is None:
+        return
+
     start = start_value.value if isinstance(start_value, Enum) else start_value
     end = end_value.value if isinstance(end_value, Enum) else end_value
 
-    if start == end or start is None:
+    if start == end:
         return
 
     if start not in transitions:
@@ -1136,7 +1139,7 @@ def _check_status_transition(
 
     allowed = transitions[start]
     if end not in allowed:
-        allowed_str = ", ".join(allowed)
+        allowed_str = ", ".join(str(state) for state in allowed)
         raise ValidationError(
             {
                 fname: [

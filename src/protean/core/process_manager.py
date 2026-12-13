@@ -17,6 +17,7 @@ from typing import (
 from pydantic import BaseModel, ConfigDict, PrivateAttr, ValidationError
 from pydantic_core import PydanticUndefined, to_jsonable_python
 
+from protean.core.entity import check_status_assignment
 from protean.core.event import BaseEvent
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
@@ -347,6 +348,12 @@ class BaseProcessManager(
         return self._correlation_value == cast(Self, other)._correlation_value
 
     @override
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name in type(self).model_fields:
+            check_status_assignment(self, name, getattr(self, name, None), value)
+        super().__setattr__(name, value)
+
+    @override
     def __hash__(self) -> int:
         if self._correlation_value is None:
             return id(self)
@@ -571,11 +578,13 @@ class BaseProcessManager(
         # back as a string. Assigning through the model converts it to the
         # field's type. A value that no longer validates, such as one written
         # before the field's type changed, is kept as stored so the PM still loads.
+        # ``BaseModel.__setattr__`` skips the transition check, because the
+        # rebuild restores a state the process manager already reached.
         for fname, value in list(pm_dict.items()):
             if value is None:
                 continue
             with contextlib.suppress(ValidationError):
-                setattr(pm, fname, value)
+                BaseModel.__setattr__(pm, fname, value)
 
         return pm
 

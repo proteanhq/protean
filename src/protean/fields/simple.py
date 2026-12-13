@@ -216,7 +216,11 @@ def Status(  # pyright: ignore[reportRedeclaration]
         enum_cls: The Enum class whose member values the field accepts.
         transitions: A map from each state to the states it may change to.
             When it is given, the field rejects any change not in the map. A state that is
-            not a key in the map is terminal: no change away from it is allowed.
+            not a key in the map is terminal: no change away from it is allowed. An
+            empty map makes every state terminal. Each state is a member of
+            ``enum_cls`` or a member value. The class that declares the field
+            raises ``IncorrectUsageError`` on any other state, and on a map
+            that is not a mapping from each state to a list of states.
         **kwargs: Field options, as listed on ``FieldSpec``.
 
     Raises:
