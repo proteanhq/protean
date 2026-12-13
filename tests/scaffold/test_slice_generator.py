@@ -446,7 +446,7 @@ def test_reserved_field_name_raises(field_name, role):
     - ``create`` replaces the generated factory.
     - ``cls`` collides with the factory's first parameter.
     - ``raise_`` and ``to_dict`` shadow ``Aggregate`` members.
-    - ``Meta`` collides with the nested options class.
+    - ``Meta`` fails at class creation once a developer gives the field a default.
     - ``copy`` shadows a pydantic method.
     """
     element = {
@@ -757,7 +757,9 @@ def test_element_name_clashing_with_a_generated_import_raises(clashing_name):
 
 
 def test_command_named_current_domain_raises():
-    """``command_handlers.py`` imports the command and ``current_domain`` from ``protean``.
+    """``command_handlers.py`` imports ``current_domain`` and the command by name.
+
+    ``current_domain`` comes from ``protean`` and the command from ``.commands``.
 
     A command named ``current_domain`` would replace the domain proxy, and the
     handler would call ``repository_for`` on the command class.
