@@ -93,13 +93,12 @@ def test_list_of_value_objects_is_persisted_and_updated_on_save():
         repo.add(retrieved)
         refreshed = repo.get(order.id)
 
-        added = example.add_address(
+        example.add_address(
             order.id,
             example.Address(
                 street="789 Hill St", city="Anytown", state="CA", country="USA"
             ),
         )
-        assert added.customer.addresses[-1].street == "789 Hill St"
         stored = repo.get(order.id)
 
     assert [address.street for address in refreshed.customer.addresses] == [

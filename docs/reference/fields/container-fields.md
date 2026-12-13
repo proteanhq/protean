@@ -166,8 +166,9 @@ In [9]: len(domain.repository_for(Order).get(order.id).customer.addresses)
 Out[9]: 3
 ```
 
-Protean does not save an in-place change, such as `append()`, to a `List`
-field on a child entity. Assign a new list instead.
+Protean does not track an in-place change, such as `append()`, to a `List`
+field. Saving a stored entity stores that change only when another field of the
+same entity changed too. Assign a new list instead.
 
 ## `Dict`
 
