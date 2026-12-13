@@ -379,7 +379,9 @@ In [1]: Product(sku="abc", quantity=1, unit_price=Decimal("9.99"))
 ValidationError: {'sku': ["String should match pattern '[A-Z]{3}-\\d{3}'"]}
 ```
 
-A `None` value skips the check. An empty string goes through the check. When
+A `None` value skips the check. A required `str` field refuses an empty
+string before the check runs, because it also gets `min_length=1`. On an
+optional field, an empty string goes through the check. When
 the field sanitizes its value, the check runs on the sanitized value. A
 `pattern` that is not a string, such as a compiled `re.Pattern`, or that does
 not compile, raises `IncorrectUsageError` when Protean creates the class.
