@@ -20,6 +20,7 @@ class Booking(BaseAggregate):
 
 
 @pytest.mark.postgresql
+@pytest.mark.no_test_domain
 def test_values_round_trip_in_a_non_utc_session():
     domain = Domain(
         name="PostgresDateTimeUTC",
