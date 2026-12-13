@@ -810,53 +810,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         is skipped inside ``atomic_change`` (deferred to ``__exit__``), during
         ``from_events`` replay, and during construction.
         """
-        fields_dict = getattr(self.__class__, _FIELDS, {})
-        field_obj = fields_dict.get(field_name)
-        if field_obj is None or not isinstance(field_obj, ResolvedField):
-            return
-        transitions = field_obj.transitions
-        if not transitions:
-            return
-
-        current_value = getattr(self, field_name, None)
-
-        target = new_value.value if isinstance(new_value, Enum) else new_value
-        current = (
-            current_value.value if isinstance(current_value, Enum) else current_value
+        check_status_assignment(
+            self, field_name, getattr(self, field_name, None), new_value
         )
-
-        # A field without a value accepts any value, as on first assignment or
-        # reconstitution.
-        if current is None:
-            return
-
-        if current not in transitions:
-            raise ValidationError(
-                {
-                    field_name: [
-                        (
-                            f"Invalid status transition from '{current}'. "
-                            f"'{current}' is a terminal state with no allowed transitions"
-                        )
-                    ]
-                }
-            )
-
-        allowed = transitions[current]
-        if target not in allowed:
-            if current == target:
-                msg = (
-                    f"Re-entry into '{current}' is not allowed. "
-                    f"If this operation should be idempotent, "
-                    f"add '{current}' to its own target list in transitions"
-                )
-            else:
-                allowed_str = ", ".join(allowed)
-                msg = (
-                    f"Invalid status transition from '{current}' to '{target}'. "
-                    f"Allowed transitions: {allowed_str}"
-                )
-            raise ValidationError({field_name: [msg]})
 
     def can_transition_to(self, field_name: str, target_value: Any) -> bool:
         """Return whether the status field ``field_name`` can move to ``target_value``.
@@ -881,17 +837,17 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         if not isinstance(field_obj, ResolvedField):
             return True
         transitions = field_obj.transitions
-        if not transitions:
+        if transitions is None:
             return True
 
         current_value = getattr(self, field_name, None)
+        if current_value is None:
+            return True
+
         target = target_value.value if isinstance(target_value, Enum) else target_value
         current = (
             current_value.value if isinstance(current_value, Enum) else current_value
         )
-
-        if current is None:
-            return True
 
         if current not in transitions:
             return False
@@ -1968,3 +1924,53 @@ class invariant:
             return _mark_invariant(f, "post", code)
 
         return decorate(func) if func is not None else decorate
+
+
+def check_status_assignment(
+    element: Any, field_name: str, current_value: Any, new_value: Any
+) -> None:
+    """Raise ``ValidationError`` when the transition map of ``field_name`` forbids ``new_value``.
+
+    ``element`` is the instance that holds the field. A field with no map, or
+    with no value yet, accepts any value.
+    """
+    field_obj = getattr(type(element), _FIELDS, {}).get(field_name)
+    if not isinstance(field_obj, ResolvedField) or field_obj.transitions is None:
+        return
+    transitions = field_obj.transitions
+
+    # An Enum member whose value is ``None`` is a set state, so the check reads
+    # the field before unwrapping the member.
+    if current_value is None:
+        return
+
+    target = new_value.value if isinstance(new_value, Enum) else new_value
+    current = current_value.value if isinstance(current_value, Enum) else current_value
+
+    if current not in transitions:
+        raise ValidationError(
+            {
+                field_name: [
+                    (
+                        f"Invalid status transition from '{current}'. "
+                        f"'{current}' is a terminal state with no allowed transitions"
+                    )
+                ]
+            }
+        )
+
+    allowed = transitions[current]
+    if target not in allowed:
+        if current == target:
+            msg = (
+                f"Re-entry into '{current}' is not allowed. "
+                f"If this operation should be idempotent, "
+                f"add '{current}' to its own target list in transitions"
+            )
+        else:
+            allowed_str = ", ".join(str(state) for state in allowed)
+            msg = (
+                f"Invalid status transition from '{current}' to '{target}'. "
+                f"Allowed transitions: {allowed_str}"
+            )
+        raise ValidationError({field_name: [msg]})

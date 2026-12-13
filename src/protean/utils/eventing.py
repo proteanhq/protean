@@ -41,9 +41,10 @@ from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
     refuse_field_call_on_descriptor,
+    refuse_transitions,
     resolve_fieldspecs,
 )
-from protean.utils import OptionalStdlibDatetime, _reject_invariants
+from protean.utils import DomainObjects, OptionalStdlibDatetime, _reject_invariants
 from protean.utils.class_form import ElementModelMetaclass, check_held
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.globals import _domain_now, current_domain
@@ -539,6 +540,8 @@ class BaseMessageType(
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
         resolve_fieldspecs(cls)
+        kind = "A command" if cls.element_type == DomainObjects.COMMAND else "An event"
+        refuse_transitions(cls, kind)
 
     @classmethod
     def __validate_for_basic_field_types(cls) -> None:
