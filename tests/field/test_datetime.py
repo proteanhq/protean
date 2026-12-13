@@ -46,15 +46,29 @@ def test_aware_datetime_serialized_in_utc():
 
 
 def test_serialized_datetime_round_trips():
-    for value in (
-        datetime(2024, 1, 2, 3, 4, 5),  # naive
-        datetime(2024, 1, 2, 3, 4, 5, tzinfo=UTC),  # aware, UTC
-        datetime(  # aware, non-UTC offset
-            2024, 1, 2, 3, 4, 5, tzinfo=timezone(timedelta(hours=5, minutes=30))
+    for value, expected in (
+        (  # naive
+            datetime(2024, 1, 2, 3, 4, 5),
+            datetime(2024, 1, 2, 3, 4, 5, tzinfo=UTC),
+        ),
+        (  # aware, UTC
+            datetime(2024, 1, 2, 3, 4, 5, tzinfo=UTC),
+            datetime(2024, 1, 2, 3, 4, 5, tzinfo=UTC),
+        ),
+        (  # aware, non-UTC offset
+            datetime(
+                2024, 1, 2, 3, 4, 5, tzinfo=timezone(timedelta(hours=5, minutes=30))
+            ),
+            datetime(2024, 1, 1, 21, 34, 5, tzinfo=UTC),
         ),
     ):
-        encoded = _serialize(value)
-        assert Timestamped(at=encoded).at == Timestamped(at=value).at
+        loaded = Timestamped(at=_serialize(value)).at
+        assert loaded == expected
+        assert (loaded.hour, loaded.minute, loaded.tzinfo) == (
+            expected.hour,
+            expected.minute,
+            UTC,
+        )
 
 
 def test_offset_string_is_parsed_to_stdlib_utc():

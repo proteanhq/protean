@@ -1,7 +1,7 @@
 """A ``DateTime`` field holds every value as a UTC-aware datetime, a naive one read as UTC."""
 
-from datetime import UTC, date, datetime, timedelta, timezone
-from enum import Enum
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
+from enum import Enum, StrEnum
 
 import pytest
 
@@ -20,16 +20,35 @@ class _Moments(Enum):
     MORNING = datetime(2026, 1, 1, 9)
 
 
+class _IsoMoments(StrEnum):
+    MORNING = "2026-01-01T09:00:00"
+
+
+class _NoOffset(tzinfo):
+    """A tzinfo that knows no offset, so a datetime that carries it is naive."""
+
+    def utcoffset(self, dt):
+        return None
+
+    def dst(self, dt):
+        return None
+
+
 class Meeting(BaseAggregate):
     at = DateTime()
     moment = DateTime(choices=[datetime(2026, 1, 1, 9)])
     slot = DateTime(choices=(datetime(2026, 1, 1, 9),), required=True)
     named = DateTime(choices=_Moments)
     booked = DateTime(choices={datetime(2026, 1, 1, 9)})
+    keyed = DateTime(choices={datetime(2026, 1, 1, 9): "morning"}.keys())
+    iso = DateTime(choices=_IsoMoments)
     default_at = DateTime(default=datetime(2026, 1, 1, 9))
     slots = List(content_type=DateTime())
     weeks = List(content_type=List(content_type=DateTime()))
     picked = List(content_type=DateTime(choices=[datetime(2026, 1, 1, 9)]))
+    picked_weeks = List(
+        content_type=List(content_type=DateTime(choices=[datetime(2026, 1, 1, 9)]))
+    )
     day = Date(choices=[date(2026, 1, 1)])
 
 
@@ -71,6 +90,20 @@ class TestScalarValues:
         assert meeting.at.tzinfo is UTC
         assert meeting.slots[0].tzinfo is UTC
 
+    def test_tzinfo_without_an_offset_is_read_as_utc(self):
+        at = _meeting(at=datetime(2026, 1, 1, 9, tzinfo=_NoOffset())).at
+
+        assert at == NINE_UTC
+        assert at.tzinfo is UTC
+
+    def test_value_outside_the_range_in_utc_raises_on_the_field(self):
+        latest = datetime.max.replace(tzinfo=timezone(timedelta(hours=-2)))
+
+        with pytest.raises(ValidationError) as exc:
+            _meeting(at=latest)
+
+        assert "at" in exc.value.messages
+
     def test_none_stays_none(self):
         assert _meeting(at=None).at is None
 
@@ -105,14 +138,30 @@ class TestChoices:
         assert meeting.slot.tzinfo is UTC
 
     def test_set_choice_reads_a_naive_choice_as_utc(self):
-        assert _meeting(booked=ELEVEN_PLUS_TWO).booked == NINE_UTC
-        assert _meeting(booked=NAIVE_NINE).booked == NINE_UTC
+        for value in (ELEVEN_PLUS_TWO, NAIVE_NINE):
+            booked = _meeting(booked=value).booked
+
+            assert booked == NINE_UTC
+            assert booked.tzinfo is UTC
+
+    def test_dict_keys_choice_reads_a_naive_choice_as_utc(self):
+        for value in (ELEVEN_PLUS_TWO, NAIVE_NINE):
+            keyed = _meeting(keyed=value).keyed
+
+            assert keyed == NINE_UTC
+            assert keyed.tzinfo is UTC
+
+    def test_string_enum_choice_matches_the_same_string(self):
+        assert _meeting(iso="2026-01-01T09:00:00").iso == "2026-01-01T09:00:00"
 
     def test_optional_choice_field_accepts_none(self):
         assert _meeting(moment=None).moment is None
 
     def test_enum_choice_compares_as_utc(self):
-        assert _meeting(named=ELEVEN_PLUS_TWO).named == NINE_UTC
+        named = _meeting(named=ELEVEN_PLUS_TWO).named
+
+        assert named == NINE_UTC
+        assert named.tzinfo is UTC
 
         with pytest.raises(ValidationError) as exc:
             _meeting(named=datetime(2026, 1, 1, 10, tzinfo=UTC))
@@ -131,6 +180,28 @@ class TestDeclaredChoices:
         spec = DateTime(choices=(NAIVE_NINE, ELEVEN_PLUS_TWO))
 
         assert spec.choices == (NINE_UTC, NINE_UTC)
+        assert [choice.tzinfo for choice in spec.choices] == [UTC, UTC]
+
+    def test_spec_keeps_a_frozenset_of_choices_a_frozenset(self):
+        spec = DateTime(choices=frozenset({NAIVE_NINE}))
+
+        assert spec.choices == frozenset({NINE_UTC})
+        assert [choice.tzinfo for choice in spec.choices] == [UTC]
+
+    @pytest.mark.parametrize(
+        "choices",
+        [
+            {NAIVE_NINE: "morning"},
+            {NAIVE_NINE: "morning"}.keys(),
+            (choice for choice in [NAIVE_NINE]),
+        ],
+        ids=["dict", "dict-keys", "generator"],
+    )
+    def test_spec_holds_other_iterables_as_a_tuple_in_utc(self, choices):
+        spec = DateTime(choices=choices)
+
+        assert spec.choices == (NINE_UTC,)
+        assert spec.choices[0].tzinfo is UTC
 
     def test_json_schema_lists_the_choice_in_utc(self):
         schema = Meeting.model_json_schema()["properties"]["moment"]
@@ -174,6 +245,26 @@ class TestListValues:
 
         assert picked == [NINE_UTC, NINE_UTC]
         assert [item.tzinfo for item in picked] == [UTC, UTC]
+
+    def test_tuple_elements_with_choices_compare_as_utc(self):
+        picked = _meeting(picked=(NAIVE_NINE, ELEVEN_PLUS_TWO)).picked
+
+        assert picked == [NINE_UTC, NINE_UTC]
+        assert [item.tzinfo for item in picked] == [UTC, UTC]
+
+    def test_nested_timestamps_are_held_with_stdlib_utc(self):
+        weeks = _meeting(weeks=[[0]]).weeks
+
+        assert weeks == [[datetime(1970, 1, 1, tzinfo=UTC)]]
+        assert weeks[0][0].tzinfo is UTC
+
+    def test_nested_elements_with_choices_read_an_offset_string_as_utc(self):
+        picked_weeks = _meeting(
+            picked_weeks=[["2026-01-01T11:00:00+02:00"], [NAIVE_NINE]]
+        ).picked_weeks
+
+        assert picked_weeks == [[NINE_UTC], [NINE_UTC]]
+        assert [day.tzinfo for week in picked_weeks for day in week] == [UTC, UTC]
 
     def test_element_outside_the_choices_raises_on_the_field(self):
         with pytest.raises(ValidationError) as exc:

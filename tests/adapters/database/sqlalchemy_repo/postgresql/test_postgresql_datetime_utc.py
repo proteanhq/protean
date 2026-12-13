@@ -1,0 +1,58 @@
+"""A ``DateTime`` value saves and loads as the same UTC instant when the PostgreSQL session runs in another time zone."""
+
+from datetime import UTC, datetime, timedelta, timezone
+
+import pytest
+
+from protean.core.aggregate import BaseAggregate
+from protean.domain import Domain
+from protean.fields import DateTime
+from tests.shared import POSTGRES_URI, provider_adapter
+
+# psycopg passes ``options`` to the server, which sets the session time zone.
+KOLKATA_SESSION_URI = f"{POSTGRES_URI}?options=-c%20TimeZone%3DAsia%2FKolkata"
+
+
+class Booking(BaseAggregate):
+    at = DateTime()
+    moment = DateTime(choices=[datetime(2026, 1, 1, 9), datetime(2026, 1, 1, 17)])
+
+
+@pytest.mark.postgresql
+def test_values_round_trip_in_a_non_utc_session():
+    domain = Domain(
+        name="PostgresDateTimeUTC",
+        config={
+            "databases": {
+                "default": {
+                    "provider": "postgresql",
+                    "database_uri": KOLKATA_SESSION_URI,
+                }
+            }
+        },
+    )
+    domain.register(Booking)
+    domain.init(traverse=False)
+    with domain.domain_context():
+        repo = domain.repository_for(Booking)
+        # Reading the DAO registers the table in the provider's metadata.
+        repo._dao
+        provider = provider_adapter(domain, "default")
+        provider._metadata.create_all(provider._engine)
+        try:
+            booking = Booking(
+                at=datetime(2026, 1, 1, 11, tzinfo=timezone(timedelta(hours=2))),
+                moment=datetime(2026, 1, 1, 9),
+            )
+            repo.add(booking)
+            loaded = repo.get(booking.id)
+            with provider._engine.connect() as conn:
+                session_zone = conn.exec_driver_sql("SHOW TimeZone").scalar()
+        finally:
+            provider._metadata.drop_all(provider._engine)
+            domain.databases.close()
+
+    assert session_zone == "Asia/Kolkata"
+    assert loaded.at == datetime(2026, 1, 1, 9, tzinfo=UTC)
+    assert loaded.at.tzinfo is UTC
+    assert loaded.moment == datetime(2026, 1, 1, 9, tzinfo=UTC)

@@ -431,16 +431,22 @@ def _choice_values(
 
 
 def _utc_datetime_choices(python_type: Any, choices: Any) -> Any:
-    """Return a datetime field's list, tuple or set of choices with each choice UTC-aware.
+    """Return a datetime field's choices with each choice UTC-aware.
 
-    A naive choice is read as UTC. The collection keeps its type. Other choices,
-    such as an ``Enum`` class, are returned unchanged.
+    A naive choice is read as UTC. A list, tuple or set keeps its type, and any
+    other iterable, such as a dict or a generator, becomes a tuple of its items.
+    An ``Enum`` class, and the choices of any other field, are returned
+    unchanged.
     """
-    if python_type is not _dt.datetime or not isinstance(
-        choices, (list, tuple, set, frozenset)
+    if (
+        python_type is not _dt.datetime
+        or choices is None
+        or (isinstance(choices, type) and issubclass(choices, Enum))
     ):
         return choices
-    return type(choices)(_utc_datetime(choice) for choice in choices)
+    if isinstance(choices, (list, tuple, set, frozenset)):
+        return type(choices)(_utc_datetime(choice) for choice in choices)
+    return tuple(_utc_datetime(choice) for choice in choices)
 
 
 _DATETIME_ADAPTER: TypeAdapter[_dt.datetime] = TypeAdapter(_dt.datetime)
@@ -463,12 +469,15 @@ def _parse_utc_datetime(v: Any) -> Any:
 
 
 def _parse_utc_datetime_each(v: Any) -> Any:
-    """Apply :func:`_parse_utc_datetime` to each item in a list, nested or not."""
-    if not isinstance(v, list):
+    """Apply :func:`_parse_utc_datetime` to each item in a list or tuple, nested or not.
+
+    A tuple is returned as a list. Any other value is returned unchanged.
+    """
+    if not isinstance(v, (list, tuple)):
         return v
     return [
         _parse_utc_datetime_each(item)
-        if isinstance(item, list)
+        if isinstance(item, (list, tuple))
         else _parse_utc_datetime(item)
         for item in v
     ]
@@ -616,11 +625,17 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
         validators.append(BeforeValidator(_coerce_to_str))
 
     # A datetime value is held UTC-aware, a naive one read as UTC. The
-    # before-validator runs ahead of a ``choices`` field's ``Literal`` check. The
-    # after-validator converts a value Pydantic parses itself, such as a
-    # timestamp.
+    # before-validator parses a string and runs ahead of a ``choices`` field's
+    # ``Literal`` check. On a field without choices, the after-validator
+    # converts a value Pydantic parses itself, such as a timestamp. Choices
+    # that are not datetimes, such as ISO strings, get no parse, so a string
+    # value still matches them.
     if spec.python_type is _dt.datetime:
-        validators.append(BeforeValidator(_parse_utc_datetime))
+        if spec.choices is None or all(
+            isinstance(choice, _dt.datetime)
+            for choice in _choice_values(spec.choices, spec.python_type)
+        ):
+            validators.append(BeforeValidator(_parse_utc_datetime))
         validators.append(AfterValidator(_utc_datetime))
     elif _is_datetime_list(spec.python_type):
         # The validators go on the list, because adapters and the IR read the

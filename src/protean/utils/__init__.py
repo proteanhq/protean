@@ -110,12 +110,22 @@ def _utc_datetime(v: Any) -> Any:
 
     An aware datetime is converted to UTC, which also replaces pydantic-core's
     ``TzInfo`` with ``datetime.UTC``. Any other value is returned unchanged.
+
+    Raises:
+        ValueError: The value falls outside the ``datetime`` range once
+            converted to UTC.
     """
     if not isinstance(v, datetime):
         return v
-    if v.tzinfo is None:
+    # A tzinfo whose ``utcoffset()`` is ``None`` also makes a naive datetime.
+    if v.utcoffset() is None:
         return v.replace(tzinfo=UTC)
-    return v.astimezone(UTC)
+    try:
+        return v.astimezone(UTC)
+    except OverflowError:
+        raise ValueError(
+            f"{v.isoformat()} is outside the supported datetime range in UTC"
+        ) from None
 
 
 def _utc_datetime_each(v: Any) -> Any:

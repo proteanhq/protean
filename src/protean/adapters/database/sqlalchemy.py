@@ -346,8 +346,11 @@ class UTCDateTime(TypeDecorator[_datetime]):
 
 
 # Dialects whose datetime column stores no UTC offset, so a ``DateTime`` field
-# is mapped to ``UTCDateTime`` there.
-_UTC_DATETIME_DIALECTS = frozenset({"sqlite", "mysql", "mariadb", "mssql"})
+# is mapped to ``UTCDateTime`` there. PostgreSQL's ``timestamp without time
+# zone`` would otherwise store an aware value in the session's time zone.
+_UTC_DATETIME_DIALECTS = frozenset(
+    {"sqlite", "mysql", "mariadb", "mssql", "postgresql"}
+)
 
 
 def _with_utc_storage(
@@ -355,7 +358,7 @@ def _with_utc_storage(
 ) -> typing.Any:
     """Wrap a ``DateTime`` field's column type in ``UTCDateTime`` where needed.
 
-    Returns ``column_type`` unchanged on PostgreSQL and for any other field.
+    Returns ``column_type`` unchanged on any other dialect and for any other field.
     """
     if (
         dialect_name in _UTC_DATETIME_DIALECTS

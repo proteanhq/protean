@@ -98,7 +98,7 @@ class LineItemNote:
 
     content: Text(required=True)
     author: String(max_length=100, default="Customer")
-    created_at: DateTime(default=datetime.now)
+    created_at: DateTime(default=lambda: datetime.now(UTC))
 
     @invariant.post
     def content_not_empty(self):
