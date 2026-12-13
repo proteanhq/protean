@@ -40,12 +40,13 @@ MESSAGE_ID_MAX_LENGTH = 255
 
 T = TypeVar("T")
 
-# The marker repository of the idempotent handler whose call runs. A handler
-# called inside it with the same repository leaves its messages to the outer
-# marker, which commits in the same transaction. A handler on another database
-# keeps its own, since the two commits can fail apart.
-_outer_marker_repo: ContextVar[ProcessedMessageRepository | None] = ContextVar(
-    "_outer_marker_repo", default=None
+# The marker repositories of the idempotent handlers whose calls run, outermost
+# first. A handler called inside one with the same repository, at any depth,
+# leaves its messages to the outer marker, which commits in the same
+# transaction. A handler on another database keeps its own, since the two
+# commits can fail apart.
+_active_marker_repos: ContextVar[tuple[ProcessedMessageRepository, ...]] = ContextVar(
+    "_active_marker_repos", default=()
 )
 
 _MarkerKey = tuple[int, str, str]
@@ -259,10 +260,10 @@ def run_once(
     a commit that sends them, a second write clears them from the marker. A
     failed send leaves them on the marker for the next redelivery.
 
-    Called from inside another ``run_once`` call with the same *repo*, the
-    function leaves the messages to the outer marker: it marks with no
-    messages, and it clears the messages it queues again in the same Unit of
-    Work.
+    Called from inside a ``run_once`` call with the same *repo*, at any
+    depth, the function leaves the messages to the outer marker: it marks with
+    no messages, and it clears the messages it queues again in the same Unit
+    of Work.
 
     While a Unit of Work in this context has queued a marker's messages and not
     yet sent them, a redelivery of that message does not queue them again.
@@ -271,7 +272,8 @@ def run_once(
     # Its queue can hold the outer caller's messages, so the handler's own are
     # the ones queued during the call.
     uow = cast(UnitOfWork, _uow_stack.top)
-    inner = _outer_marker_repo.get() is repo
+    active = _active_marker_repos.get()
+    inner = any(outer is repo for outer in active)
     key = (id(repo), message_id, handler_id)
     marker = repo.find_marker(message_id, handler_id)
     if marker is not None:
@@ -287,11 +289,11 @@ def run_once(
         return None
 
     start = len(uow._messages_to_dispatch)
-    token = _outer_marker_repo.set(repo)
+    token = _active_marker_repos.set((*active, repo))
     try:
         result = call()
     finally:
-        _outer_marker_repo.reset(token)
+        _active_marker_repos.reset(token)
     queued = [] if inner else uow._messages_to_dispatch[start:]
     repo.mark(message_id, handler_id, queued)
     if queued:

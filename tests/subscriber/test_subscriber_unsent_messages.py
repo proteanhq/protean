@@ -69,6 +69,13 @@ class OuterOnSecondary(BaseSubscriber):
         dispatch_to_subscriber(ForwardInner, payload)
 
 
+class AroundSecondary(BaseSubscriber):
+    """Hand the payload to ``OuterOnSecondary``."""
+
+    def __call__(self, payload: dict) -> None:
+        dispatch_to_subscriber(OuterOnSecondary, payload)
+
+
 class Echo(BaseSubscriber):
     """Publish the payload it receives back to its own stream."""
 
@@ -397,6 +404,25 @@ class TestUnsentMessages:
 
         assert _stored(test_domain, ForwardInner) == [(OUT, {"inner": 1}, "default")]
         assert _stored(test_domain, OuterOnSecondary, "secondary") == [
+            (OUT, {"outer": 1}, "default"),
+            (OUT, {"inner": 1}, "default"),
+        ]
+
+    def test_a_subscriber_nested_below_another_database_leaves_its_messages_to_the_outer_marker(
+        self, test_domain, monkeypatch
+    ):
+        test_domain.config["databases"]["secondary"] = {"provider": "memory"}
+        test_domain.register(
+            OuterOnSecondary, stream=IN, idempotent=True, database="secondary"
+        )
+        _register(test_domain, AroundSecondary, ForwardInner)
+        _fail_next_publish(test_domain, monkeypatch)
+
+        with pytest.raises(TransactionError):
+            dispatch_to_subscriber(AroundSecondary, PAYLOAD)
+
+        assert _stored(test_domain, ForwardInner) is None
+        assert _stored(test_domain, AroundSecondary) == [
             (OUT, {"outer": 1}, "default"),
             (OUT, {"inner": 1}, "default"),
         ]
