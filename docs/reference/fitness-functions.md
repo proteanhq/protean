@@ -718,7 +718,7 @@ the current version, Protean cannot deserialize it at read time.
 
 ## Deprecation
 
-Rules that report elements, fields, and options scheduled for removal. See the
+Rules that report elements and fields scheduled for removal. See the
 [v0.17 migration guide](migration/v0-17.md) for the deprecation timeline.
 
 !!! note "Deprecation coverage is a release gate"
@@ -738,7 +738,9 @@ Rules that report elements, fields, and options scheduled for removal. See the
     imperative call with no static site, the other is its per-version
     `DeprecationWarning` plus a recorded `reason` for why `check` cannot see it
     (`detection="runtime"`). The audit in
-    `tests/ir/test_deprecation_coverage_audit.py` enforces both mechanisms.
+    `tests/ir/test_deprecation_coverage_audit.py` enforces the runtime
+    mechanism. The audit fails for an entry with `detection="check"`, because
+    no `protean check` rule reads the registry.
 
 ### DEPRECATED_ELEMENT { #deprecated-element }
 
@@ -763,45 +765,6 @@ break at the removal version.
 break at the removal version.
 
 **Fix.** Migrate to the replacement field before the scheduled removal version.
-
-### DEPRECATED_OPTION { #deprecated-option }
-
-| | |
-|---|---|
-| **Category** | `deprecation` |
-| **Level** | `warning` or `info` |
-
-Emitted at `warning` level for a deprecated option alias (for example the
-`event_sourced` alias), and at `info` level for a deprecated element option.
-
-**Why.** The option is a deprecated alias scheduled for removal.
-
-**Fix.** Use the current option name instead of the deprecated alias.
-
-### DEPRECATED_IMPORT { #deprecated-import }
-
-| | |
-|---|---|
-| **Category** | `deprecation` |
-| **Level** | `info` |
-
-Detected by an on-disk scan of each registered element's source module: a
-`Method` / `Nested` serializer-field call site, or a deprecated `protean.utils.*`
-plumbing name (imported by name or reached through a `protean.utils` attribute
-access). All are scheduled for removal in v0.19.0. The diagnostic is attributed to
-the module and emitted once per deprecated symbol, not once per element in it.
-
-**Scope.** The scan only reads modules that host a registered element (the same
-element-oriented boundary as the infra-import scan). A deprecated use in a
-plain helper module or the domain composition root (one with no registered
-class) is not seen; the per-declaration `DeprecationWarning` still fires there
-at runtime.
-
-**Why.** A deprecated import surface is scheduled for removal; code using it will
-break at the removal version.
-
-**Fix.** Remove the deprecated serializer field, or stop importing the internal
-`protean.utils` plumbing name.
 
 ---
 

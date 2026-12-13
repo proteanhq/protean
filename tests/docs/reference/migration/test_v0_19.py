@@ -591,3 +591,74 @@ class TestConstructionTakesKeywordArgumentsOnly:
             "[Construction takes keyword arguments only]"
             "(#construction-takes-keyword-arguments-only)"
         ) in contents
+
+
+REMOVED_019 = "## APIs deprecated for removal in 0.19.0 are removed"
+
+
+def _removed_019_section() -> str:
+    """Return the section up to its closing rule, ``#`` lines in code blocks included."""
+    text = PAGE.read_text()
+    start = text.index(REMOVED_019)
+    return text[start : text.index("\n---\n", start)]
+
+
+class TestApisDeprecatedForRemovalIn019AreRemoved:
+    def test_the_quoted_is_event_sourced_error_matches(self):
+        domain = Domain(name="Banking")
+
+        with pytest.raises(ConfigurationError) as exc:
+
+            @domain.aggregate(is_event_sourced=True)
+            class Account:
+                balance = Float()
+
+        assert f"# ConfigurationError: {exc.value}" in _removed_019_section()
+
+    def test_the_quoted_published_error_matches(self):
+        domain = Domain(name="Shop")
+
+        with pytest.raises(ConfigurationError) as exc:
+
+            @domain.command(part_of="Order", published=True)
+            class PlaceOrder:
+                order_id = Identifier()
+
+        assert f"`ConfigurationError: {exc.value}`" in " ".join(
+            _removed_019_section().split()
+        )
+
+    def test_the_table_lists_the_six_removals(self):
+        rows = [
+            line.split("|")[1].strip()
+            for line in _removed_019_section().splitlines()
+            if line.startswith("| ") and "---" not in line
+        ]
+
+        assert rows[1:] == [
+            "`is_event_sourced=` option alias",
+            "`published` option on a command",
+            "`Method` field type",
+            "`Nested` field type",
+            "`pickled=` argument on `List`",
+            "`protean.utils.*` import shims",
+        ]
+
+    def test_the_named_shims_are_gone(self):
+        import protean.utils
+
+        names = re.findall(
+            r"`(\w+)`", _removed_019_section().split("shims are", 1)[1].split(".")[0]
+        )
+
+        assert len(names) == 6
+        for name in names:
+            assert not hasattr(protean.utils, name)
+
+    def test_the_contents_list_links_to_the_section(self):
+        text = PAGE.read_text()
+
+        assert (
+            "[APIs deprecated for removal in 0.19.0 are removed]"
+            "(#apis-deprecated-for-removal-in-0190-are-removed)"
+        ) in text[: text.index(REMOVED_019)]

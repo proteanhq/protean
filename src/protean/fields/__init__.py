@@ -3,7 +3,7 @@
 from . import validators
 from .association import HasMany, HasOne, Reference
 from .base import Field, FieldBase
-from .basic import Method, Nested, ValueObjectList
+from .basic import ValueObjectList
 from .containers import Dict, List
 from .embedded import ValueObject, ValueObjectFromEntity
 from .resolved import ResolvedField
@@ -42,8 +42,6 @@ __all__ = [
     "Identifier",
     "Integer",
     "List",
-    "Method",
-    "Nested",
     "Reference",
     "ResolvedField",
     "Status",

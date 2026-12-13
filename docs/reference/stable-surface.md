@@ -240,8 +240,6 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `Identifier` | `protean.fields` | Stable |
 | `Integer` | `protean.fields` | Stable |
 | `List` | `protean.fields` | Stable |
-| `Method` | `protean.fields` | Stable |
-| `Nested` | `protean.fields` | Stable |
 | `Reference` | `protean.fields` | Stable |
 | `ResolvedField` | `protean.fields` | Provisional |
 | `Status` | `protean.fields` | Stable |

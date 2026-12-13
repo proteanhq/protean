@@ -116,7 +116,6 @@ its full entry (rationale, fix, and configuration) in the
 | [`UPCASTER_GAP`](../reference/fitness-functions.md#upcaster-gap) | warning | Stored event version with no upcaster path. |
 | [`DEPRECATED_ELEMENT`](../reference/fitness-functions.md#deprecated-element) | info | Element scheduled for removal. |
 | [`DEPRECATED_FIELD`](../reference/fitness-functions.md#deprecated-field) | info | Field scheduled for removal. |
-| [`DEPRECATED_OPTION`](../reference/fitness-functions.md#deprecated-option) | warning or info | Deprecated option or alias. |
 
 ---
 

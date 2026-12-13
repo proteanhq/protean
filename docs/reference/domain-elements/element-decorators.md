@@ -158,12 +158,10 @@ Options: [`BaseAggregate`][protean.core.aggregate.BaseAggregate].
 Boolean element options are bare predicates (`event_sourced`, `fact_events`,
 `abstract`), not `is_`-prefixed.
 
-!!! warning "Deprecated: `is_event_sourced`"
-    `is_event_sourced` is a deprecated alias for `event_sourced`.
-    `is_event_sourced` still works, but it emits a `RemovedInProtean019Warning`
-    and `protean check` reports it as a `DEPRECATED_OPTION` diagnostic. Protean
-    will remove `is_event_sourced` in v0.19.0. If both are supplied,
-    `event_sourced` wins.
+!!! note "Removed: `is_event_sourced`"
+    0.19.0 removed the `is_event_sourced` alias. Passing `is_event_sourced`
+    raises `ConfigurationError`, so use `event_sourced`. See
+    [Migrating to 0.19](../migration/v0-19.md#apis-deprecated-for-removal-in-0190-are-removed).
 
 Guide: [Aggregates](../../guides/domain-definition/aggregates.md) ·
 [Declaring Indexes](../../guides/domain-definition/indexes.md)

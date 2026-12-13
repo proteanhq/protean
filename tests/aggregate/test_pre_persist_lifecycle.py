@@ -138,7 +138,7 @@ def register_elements(test_domain):
     test_domain.register(Batch)
     test_domain.register(Reading)
     test_domain.register(AccountSummary)
-    test_domain.register(Wallet, is_event_sourced=True)
+    test_domain.register(Wallet, event_sourced=True)
     test_domain.register(WalletOpened, part_of=Wallet)
     test_domain.init(traverse=False)
 

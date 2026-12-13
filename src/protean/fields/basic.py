@@ -1,10 +1,9 @@
-"""The ``ValueObjectList``, ``Method`` and ``Nested`` descriptor fields."""
+"""The ``ValueObjectList`` descriptor field."""
 
 import datetime
 from collections.abc import Callable
 from typing import Any, ClassVar, cast, override
 
-from protean._deprecation import warn_from_registry
 from protean.exceptions import ValidationError
 from protean.fields import Field
 
@@ -111,65 +110,6 @@ class ValueObjectList(Field):
         return list(value)
 
 
-class Method(Field):
-    """A serializer field whose value a named method supplies.
-
-    Creating one emits a deprecation warning.
-
-    Args:
-        method_name: The method that supplies the value.
-        **kwargs: Options passed on to ``Field``.
-    """
-
-    def __init__(self, method_name: str, **kwargs: Any) -> None:
-        warn_from_registry("method_field", "`Method` field")
-        self.method_name = method_name
-        super().__init__(**kwargs)
-
-    @override
-    def _cast_to_type(self, value: Any) -> Any:
-        return value
-
-    @override
-    def as_dict(self, value: Any) -> Any:
-        return value
-
-
-class Nested(Field):
-    """A serializer field that holds a nested object of a named schema.
-
-    Creating one emits a deprecation warning.
-
-    Args:
-        schema_name: The schema of the nested object.
-        many: Whether the field holds a list of nested objects.
-        **kwargs: Options passed on to ``Field``.
-    """
-
-    def __init__(self, schema_name: str, many: bool = False, **kwargs: Any) -> None:
-        warn_from_registry("nested_field", "`Nested` field")
-        self.schema_name = schema_name
-        self.many = many
-        super().__init__(**kwargs)
-
-    @override
-    def _cast_to_type(self, value: Any) -> Any:
-        return value
-
-    @override
-    def as_dict(self, value: Any) -> Any:
-        return value
-
-    @override
-    def __repr__(self) -> str:
-        values = []
-        if self.schema_name:
-            values.append(f"'{self.schema_name}'")
-        if self.many:
-            values.append(f"many={self.many}")
-        return f"Nested({', '.join(values)})"
-
-
 __all__ = [
     "Auto",
     "Boolean",
@@ -180,8 +120,6 @@ __all__ = [
     "Identifier",
     "Integer",
     "List",
-    "Method",
-    "Nested",
     "String",
     "Text",
     "ValueObjectList",

@@ -3,9 +3,8 @@
 The registry in ``protean._deprecation`` is the single source of truth for every
 active framework-API deprecation. The audit checks two rules of that contract:
 
-- Every ``detection="check"`` entry has a ``protean check`` rule that fires on a
-  fixture domain exercising the deprecated path. The firing diagnostic reports
-  the entry's removal version.
+- No entry uses ``detection="check"``. The 0.19.0 removals took the last
+  ``check`` entries, and ``protean check`` holds no rule for a new one.
 - Every ``detection="runtime"`` entry records why ``check`` cannot see it. A
   per-version ``DeprecationWarning`` fires for it.
 
@@ -16,7 +15,6 @@ entry at its warn site.
 import ast
 import importlib
 import re
-import warnings
 from collections.abc import Callable
 from pathlib import Path
 
@@ -32,12 +30,12 @@ from protean.cli.test import _check_test_dir, _database_markers_for
 from protean.fields import Identifier, List, String
 from protean.integrations.pytest import adapter_conformance
 from protean.ir.builder import IRBuilder
+from protean.ir.diagnostics import DiagnosticCode
 from protean.ir.generators.protobuf import generate_proto_schema, generate_proto_schemas
 from protean.server.reloader import Reloader
 from protean.server.supervisor import Supervisor
 from protean.testing import get_generic_test_dir
 from protean.utils.mixins import handle
-from tests.ir.support import deprecated_usage_domain, infra_import_domain
 
 # Every test here builds the domains it needs. Skip the autouse ``test_domain``
 # fixture so no unrelated default domain is initialized and pushed as the
@@ -64,45 +62,9 @@ def _close_domains_built_in_this_module():
             domain.close()
 
 
-def _build_audit_domain() -> Domain:
-    """Build one domain that exercises every ``detection='check'`` deprecated path."""
-    domain = Domain(name="DeprecationAudit", root_path=".")
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-
-        @domain.aggregate(is_event_sourced=True)  # DEPRECATED_OPTION
-        class AliasOrder:
-            name = String(max_length=50)
-
-        @domain.aggregate
-        class PickledOrder:
-            tags = List(String(max_length=10), pickled=True)  # DEPRECATED_FIELD
-
-        @domain.command(part_of="PickledOrder", published=True)  # DEPRECATED_OPTION
-        class DoThing:
-            name = String(max_length=50)
-
-        # The DEPRECATED_IMPORT scan reads ``deprecated_usage_domain`` from disk
-        # and finds Method, Nested and protean.utils there.
-        domain.register(deprecated_usage_domain.DeprecatedUsageOrder)
-
-        domain.init(traverse=False)
-
-    return domain
-
-
-def _deprecation_messages(ir: dict) -> list[str]:
-    return [d["message"] for d in ir["diagnostics"] if d["category"] == "deprecation"]
-
-
-def _deprecation_diagnostics(ir: dict) -> list[dict]:
-    return [d for d in ir["diagnostics"] if d["category"] == "deprecation"]
-
-
 class TestRegistryCompleteness:
-    def test_registry_holds_seventeen_active_deprecations(self) -> None:
-        assert len(DEPRECATIONS) == 17
+    def test_registry_holds_eleven_active_deprecations(self) -> None:
+        assert len(DEPRECATIONS) == 11
 
     def test_every_entry_is_well_formed(self) -> None:
         for slug, entry in DEPRECATIONS.items():
@@ -294,65 +256,9 @@ class TestBarePrimitiveMatchForms:
 
 
 class TestCheckArm:
-    """Every ``detection='check'`` entry fires on the fixture domain, and the firing diagnostic reports its removal version."""
-
-    def test_all_six_check_entries_are_detected_with_removal_version(self) -> None:
-        ir = IRBuilder(_build_audit_domain()).build()
-        diagnostics = _deprecation_diagnostics(ir)
-
-        check_entries = [e for e in DEPRECATIONS.values() if e.detection == "check"]
-        assert len(check_entries) == 6, "expected 6 statically-detectable deprecations"
-
-        for entry in check_entries:
-            # Each entry must match a diagnostic from its own rule, by
-            # ``check_code``. Without the code match, a message that carries
-            # another entry's hint and removal version would count as coverage
-            # for that entry.
-            hits = [
-                d
-                for d in diagnostics
-                if d["code"] == entry.check_code
-                and entry.detection_hint in d["message"]
-                and f"v{entry.removal}" in d["message"]
-            ]
-            assert hits, (
-                f"No firing diagnostic for {entry.slug} "
-                f"(code={entry.check_code}, hint={entry.detection_hint!r}, "
-                f"removal v{entry.removal}). "
-                f"Diagnostics: {[(d['code'], d['message']) for d in diagnostics]}"
-            )
-
-    def test_import_scan_reports_method_nested_and_utils(self) -> None:
-        ir = IRBuilder(_build_audit_domain()).build()
-        imports = [
-            d["message"] for d in ir["diagnostics"] if d["code"] == "DEPRECATED_IMPORT"
-        ]
-        joined = " ".join(imports)
-        assert "Method" in joined
-        assert "Nested" in joined
-        assert "protean.utils.generate_identity" in joined
-
-    def test_pickled_false_also_fires_deprecated_field(self) -> None:
-        # Any ``pickled`` value sets the ``_pickled_deprecated`` marker on the
-        # field. The flag has no effect either way. ``pickled=False`` still
-        # produces a DEPRECATED_FIELD diagnostic. A domain that turned pickling
-        # off still gets a ``protean check`` warning about the unused argument.
-        domain = Domain(name="PickledFalseAudit", root_path=".")
-
-        @domain.aggregate
-        class Order:
-            tags = List(String(max_length=10), pickled=False)
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        entry = DEPRECATIONS["list_pickled"]
-        hits = [
-            d
-            for d in _deprecation_diagnostics(ir)
-            if d["code"] == entry.check_code and entry.detection_hint in d["message"]
-        ]
-        assert hits, "pickled=False did not fire DEPRECATED_FIELD"
+    def test_no_entry_uses_check_detection(self) -> None:
+        assert DEPRECATIONS
+        assert [s for s, e in DEPRECATIONS.items() if e.detection == "check"] == []
 
 
 def _runtime_arm_update_domain() -> tuple[Domain, type]:
@@ -482,100 +388,37 @@ class TestNoFalsePositives:
         @domain.aggregate
         class Order:
             name = String(max_length=50)
-            # With no ``pickled=`` argument, the field carries no
-            # ``_pickled_deprecated`` marker.
             tags = List(String(max_length=10))
 
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
 
         codes = {d["code"] for d in ir["diagnostics"]}
-        assert "DEPRECATED_IMPORT" not in codes
         assert "DEPRECATED_FIELD" not in codes
 
-    def test_non_deprecated_import_module_is_not_flagged(self) -> None:
-        # ``infra_import_domain`` imports only symbols that are not deprecated
-        # (String, ValueObject, InlineBroker), so the import scan reports nothing.
-        domain = Domain(name="NoDeprecatedImports", root_path=".")
-        domain.register(infra_import_domain.Money)
-        domain.register(infra_import_domain.InfraOrder)
+
+class TestRemovedDeprecationCodes:
+    """The codes for the deprecations removed in 0.19.0 are gone from the registry."""
+
+    @pytest.mark.parametrize("code", ["DEPRECATED_IMPORT", "DEPRECATED_OPTION"])
+    def test_code_is_not_a_diagnostic_code(self, code: str) -> None:
+        assert "DEPRECATED_FIELD" in DiagnosticCode.__members__
+        assert code not in DiagnosticCode.__members__
+
+    def test_suppressions_naming_the_removed_codes_still_build(self) -> None:
+        domain = Domain(name="StaleSuppressions", root_path=".")
+        domain.config["lint"] = {
+            "suppressions": {"DEPRECATED_IMPORT": 1, "DEPRECATED_OPTION": 2}
+        }
+
+        @domain.aggregate(suppress_checks=("DEPRECATED_OPTION", "DEPRECATED_IMPORT"))
+        class Order:
+            name = String(max_length=50)
+
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
 
-        assert not [d for d in ir["diagnostics"] if d["code"] == "DEPRECATED_IMPORT"]
-
-    def test_list_without_pickled_leaves_no_residue(self) -> None:
-        spec = List(String(max_length=10))
-        assert getattr(spec, "_pickled_deprecated", False) is False
-
-
-class TestImportScanForms:
-    """The tests run the static AST scan on source text with no registered-element module, once for each import form it accepts."""
-
-    @staticmethod
-    def _scan(src: str) -> list[tuple[str, str]]:
-        return IRBuilder._find_deprecated_import_uses(ast.parse(src))
-
-    def test_from_import_field_call_is_flagged(self) -> None:
-        src = "from protean.fields import Method\nx = Method('a')\n"
-        assert self._scan(src) == [("field", "Method")]
-
-    def test_aliased_from_import_field_call_is_flagged(self) -> None:
-        src = "from protean.fields import Nested as N\nx = N('a')\n"
-        assert self._scan(src) == [("field", "Nested")]
-
-    def test_attribute_call_field_is_flagged(self) -> None:
-        src = "import protean.fields\nx = protean.fields.Method('a')\n"
-        assert self._scan(src) == [("field", "Method")]
-
-    def test_whole_module_import_alias_field_call_is_flagged(self) -> None:
-        # ``pf.Method(...)`` after ``import protean.fields as pf`` still emits the
-        # runtime deprecation warning, so the scan catches it too.
-        src = "import protean.fields as pf\nx = pf.Method('a')\n"
-        assert self._scan(src) == [("field", "Method")]
-
-    def test_from_import_util_name_is_flagged(self) -> None:
-        src = "from protean.utils import generate_identity\n"
-        assert self._scan(src) == [("util", "protean.utils.generate_identity")]
-
-    def test_attribute_access_util_name_is_flagged(self) -> None:
-        src = "import protean.utils\ny = protean.utils.utcnow_func\n"
-        assert self._scan(src) == [("util", "protean.utils.utcnow_func")]
-
-    def test_whole_module_import_alias_util_name_is_flagged(self) -> None:
-        src = "import protean.utils as u\ny = u.utcnow_func\n"
-        assert self._scan(src) == [("util", "protean.utils.utcnow_func")]
-
-    def test_bare_field_import_without_call_is_not_flagged(self) -> None:
-        # The runtime warning fires on instantiation, so the scan flags the call
-        # and ignores an import that nothing calls.
-        src = "from protean.fields import Method\n"
-        assert self._scan(src) == []
-
-    def test_non_deprecated_util_name_is_not_flagged(self) -> None:
-        # ``fqn`` is a current export that is not deprecated. The underscore names are the framework's own
-        # implementations. Neither is a deprecated public shim.
-        src = (
-            "import protean.utils\n"
-            "a = protean.utils.fqn\n"
-            "b = protean.utils._generate_identity\n"
-        )
-        assert self._scan(src) == []
-
-    def test_impure_attribute_base_is_not_flagged(self) -> None:
-        # Here the base is a call result. The scan ties a name to
-        # ``protean.utils`` only when the base is that module.
-        src = "get_utils().generate_identity\n"
-        assert self._scan(src) == []
-
-    def test_function_local_field_import_call_is_not_flagged(self) -> None:
-        src = (
-            "def build():\n"
-            "    from protean.fields import Method\n"
-            "    return Method('a')\n"
-        )
-        assert self._scan(src) == []
-
-    def test_function_local_util_import_is_flagged(self) -> None:
-        src = "def build():\n    from protean.utils import generate_identity\n"
-        assert self._scan(src) == [("util", "protean.utils.generate_identity")]
+        assert Order.meta_.suppress_checks == ("DEPRECATED_OPTION", "DEPRECATED_IMPORT")
+        codes = {d["code"] for d in ir["diagnostics"]}
+        assert codes
+        assert not codes & {"DEPRECATED_IMPORT", "DEPRECATED_OPTION"}

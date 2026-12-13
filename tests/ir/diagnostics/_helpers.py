@@ -8,7 +8,6 @@ from protean.fields.simple import Float, String
 from protean.ir.builder import IRBuilder
 from tests.ir.support import (
     adapter_call_domain,
-    deprecated_usage_domain,
     handler_io_domain,
     infra_import_domain,
 )
@@ -30,8 +29,6 @@ _BUILTIN_CODES = frozenset(
         "UPCASTER_GAP",
         "DEPRECATED_ELEMENT",
         "DEPRECATED_FIELD",
-        "DEPRECATED_OPTION",
-        "DEPRECATED_IMPORT",
         "CROSS_AGGREGATE_REFERENCE",
         "ES_AGGREGATE_NO_EVENTS",
         "VALUE_OBJECT_MUTABLE_FIELD",
@@ -200,13 +197,7 @@ def _build_completeness_domain() -> Domain:
 
 
 def _build_es_domain() -> Domain:
-    """Build a domain that emits ES_EVENT_MISSING_APPLY and DEPRECATED_OPTION.
-
-    DEPRECATED_OPTION comes from the ``is_event_sourced`` alias site in
-    ``_diagnose_deprecated_options``.
-    """
-    import warnings
-
+    """Build a domain that emits ES_EVENT_MISSING_APPLY."""
     domain = Domain(name="EnrichEs", root_path=".")
 
     @domain.event(part_of="Wallet")
@@ -217,16 +208,13 @@ def _build_es_domain() -> Domain:
     class FundsAdded:
         amount = Float(required=True)
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")  # `is_event_sourced` alias is deprecated
+    @domain.aggregate(event_sourced=True)
+    class Wallet:
+        balance = Float(default=0.0)
 
-        @domain.aggregate(is_event_sourced=True)  # alias → DEPRECATED_OPTION
-        class Wallet:
-            balance = Float(default=0.0)
-
-            @apply
-            def created(self, event: WalletCreated) -> None:  # no @apply for FundsAdded
-                pass
+        @apply
+        def created(self, event: WalletCreated) -> None:  # no @apply for FundsAdded
+            pass
 
     domain.init(traverse=False)
     return domain
@@ -299,11 +287,7 @@ def _all_builtin_diagnostics() -> list[dict]:
     This helper builds one minimal domain per code or compatible group. The
     schema-enrichment assertions run over the merged list, which covers every
     emit site.
-    That includes the second ``DEPRECATED_OPTION`` site (command
-    ``published``), which no other test asserts on.
     """
-    import warnings
-
     diagnostics: list[dict] = []
     diagnostics += _diagnostics_of(build_all_categories_domain())
     diagnostics += _diagnostics_of(_build_completeness_domain())
@@ -316,32 +300,6 @@ def _all_builtin_diagnostics() -> list[dict]:
             "EnrichHandlerIo", handler_io_domain.PersistsAndCallsOut
         )
     )
-
-    # A command's ``published`` option emits DEPRECATED_OPTION from its own dict.
-    # This dict and the dict for the aggregate's ``is_event_sourced`` alias are
-    # both copied by hand, so the enrichment assertions must cover both.
-    cmd_domain = Domain(name="EnrichCmdOption", root_path=".")
-
-    @cmd_domain.aggregate
-    class Order:
-        name = String(max_length=10)
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-
-        @cmd_domain.command(part_of=Order, published=True)
-        class PlaceOrder:
-            name = String(required=True)
-
-    cmd_domain.init(traverse=False)
-    diagnostics += _diagnostics_of(cmd_domain)
-
-    # DEPRECATED_IMPORT comes from an on-disk scan of a module that uses
-    # ``Method``, ``Nested`` and a deprecated ``protean.utils`` plumbing access.
-    import_domain = Domain(name="EnrichDeprecatedImport", root_path=".")
-    import_domain.register(deprecated_usage_domain.DeprecatedUsageOrder)
-    import_domain.init(traverse=False)
-    diagnostics += _diagnostics_of(import_domain)
 
     # Two aggregates that reference each other emit CIRCULAR_CLUSTER_DEPENDENCY.
     cycle_domain = Domain(name="EnrichCycle", root_path=".")

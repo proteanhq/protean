@@ -49,8 +49,6 @@ class DiagnosticCode(StrEnum):
     CROSS_AGGREGATE_REFERENCE = "CROSS_AGGREGATE_REFERENCE"
     DEPRECATED_ELEMENT = "DEPRECATED_ELEMENT"
     DEPRECATED_FIELD = "DEPRECATED_FIELD"
-    DEPRECATED_IMPORT = "DEPRECATED_IMPORT"
-    DEPRECATED_OPTION = "DEPRECATED_OPTION"
     ES_AGGREGATE_NO_EVENTS = "ES_AGGREGATE_NO_EVENTS"
     ES_APPEND_MIXED_WITH_DATABASE_WRITE = "ES_APPEND_MIXED_WITH_DATABASE_WRITE"
     ES_EVENT_MISSING_APPLY = "ES_EVENT_MISSING_APPLY"
@@ -432,32 +430,12 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
     DiagnosticCode.DEPRECATED_FIELD: CodeMeta(
         category="deprecation",
         level="info",
-        meaning="A field is deprecated or uses a deprecated argument.",
+        meaning="A field is deprecated.",
         rationale=(
             "A deprecated field is scheduled for removal; code reading or "
             "writing it will break at the removal version."
         ),
         fix=("Migrate to the replacement field before the scheduled removal version."),
-    ),
-    DiagnosticCode.DEPRECATED_IMPORT: CodeMeta(
-        category="deprecation",
-        level="info",
-        meaning="A module imports a deprecated surface.",
-        rationale=(
-            "A deprecated import surface is scheduled for removal; code using "
-            "it will break at the removal version."
-        ),
-        fix=(
-            "Stop using the deprecated import surface before the scheduled "
-            "removal version."
-        ),
-    ),
-    DiagnosticCode.DEPRECATED_OPTION: CodeMeta(
-        category="deprecation",
-        level="info",
-        meaning="An element uses a deprecated decorator or register option.",
-        rationale="The option is a deprecated alias scheduled for removal.",
-        fix="Use `event_sourced` instead of the deprecated alias.",
     ),
     DiagnosticCode.ES_AGGREGATE_NO_EVENTS: CodeMeta(
         category="aggregate_design",

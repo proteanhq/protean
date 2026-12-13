@@ -160,9 +160,6 @@ class FieldSpec:
     _identity_strategy: str | None
     _identity_function: Callable[..., Any] | str | None
     _identity_type: str | None
-    # The ``List`` factory sets it when a caller passes the deprecated ``pickled=``
-    # argument. ``protean check`` reads it to report the usage.
-    _pickled_deprecated: bool
     # The ``Custom`` factory sets it. ``resolve_type`` attaches these to the
     # annotation. Off ``python_type``, they leave the base type visible to the
     # type-specific constraints.

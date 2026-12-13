@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from protean._deprecation import DEPRECATIONS
 from protean.core.aggregate import BaseAggregate
 from protean.core.index import Index, RawIndex
 from protean.core.value_object import BaseValueObject
@@ -49,7 +48,6 @@ from protean.ir.constants import (
 from protean.ir.diagnostics import Diagnostic, DiagnosticCode, build_diagnostic
 from protean.port.database import element_database
 from protean.utils import (
-    _DEPRECATED_PLUMBING,
     DomainObjects,
     Processing,
     _callable_qualname,
@@ -374,94 +372,6 @@ class _TarjanSCC:
             if w == node:
                 break
         self._found.append(sorted(component))
-
-
-_FIELD_MODULES = frozenset({"protean.fields", "protean.fields.basic"})
-_DEPRECATED_FIELDS = frozenset({"Method", "Nested"})
-
-
-class _DeprecatedImportScan:
-    """Collect the deprecated import surfaces one parsed module uses.
-
-    :meth:`IRBuilder._find_deprecated_import_uses` states which surfaces count.
-    """
-
-    def __init__(self, tree: ast.Module) -> None:
-        self._tree = tree
-        self._plumbing = set(_DEPRECATED_PLUMBING)
-        self._module_aliases = self._whole_module_aliases(tree)
-        self._field_aliases = self._field_import_aliases(tree)
-        self._found: set[tuple[str, str]] = set()
-
-    @staticmethod
-    def _whole_module_aliases(tree: ast.Module) -> dict[str, str]:
-        """Return alias -> module for each ``import <module> as <alias>``."""
-        module_aliases: dict[str, str] = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.asname:
-                        module_aliases[alias.asname] = alias.name
-        return module_aliases
-
-    @staticmethod
-    def _field_import_aliases(tree: ast.Module) -> dict[str, str]:
-        """Return local name -> canonical name of module-level Method/Nested imports."""
-        field_aliases: dict[str, str] = {}
-        for stmt in tree.body:
-            if isinstance(stmt, ast.ImportFrom) and stmt.module in _FIELD_MODULES:
-                for alias in stmt.names:
-                    if alias.name in _DEPRECATED_FIELDS:
-                        field_aliases[alias.asname or alias.name] = alias.name
-        return field_aliases
-
-    def _dotted(self, node: ast.AST) -> str | None:
-        """Return the dotted name of a name or attribute chain, or ``None``.
-
-        Module aliases are expanded. A chain that holds any other node returns
-        ``None``.
-        """
-        if isinstance(node, ast.Name):
-            return self._module_aliases.get(node.id, node.id)
-        if isinstance(node, ast.Attribute):
-            base = self._dotted(node.value)
-            return f"{base}.{node.attr}" if base is not None else None
-        return None
-
-    def _uses(self) -> list[tuple[str, str]]:
-        """Return the sorted ``(kind, symbol)`` pairs found in the tree."""
-        for node in ast.walk(self._tree):
-            # ``from protean.utils import <plumbing-name>`` is itself the
-            # deprecated access, because the import fires ``__getattr__`` at run
-            # time.
-            if isinstance(node, ast.ImportFrom) and node.module == "protean.utils":
-                self._visit_utils_import(node)
-            elif isinstance(node, ast.Attribute) and node.attr in self._plumbing:
-                if self._dotted(node.value) == "protean.utils":
-                    self._found.add(("util", f"protean.utils.{node.attr}"))
-            elif isinstance(node, ast.Call):
-                self._visit_call(node)
-        return sorted(self._found)
-
-    def _visit_utils_import(self, node: ast.ImportFrom) -> None:
-        """Record each plumbing name a ``from protean.utils import`` names."""
-        for alias in node.names:
-            if alias.name in self._plumbing:
-                self._found.add(("util", f"protean.utils.{alias.name}"))
-
-    def _visit_call(self, node: ast.Call) -> None:
-        """Record a ``Method`` or ``Nested`` call reached through a field module.
-
-        The call names an imported name, or a ``protean.fields`` or
-        ``protean.fields.basic`` attribute.
-        """
-        func = node.func
-        if isinstance(func, ast.Name) and func.id in self._field_aliases:
-            self._found.add(("field", self._field_aliases[func.id]))
-        elif isinstance(func, ast.Attribute) and func.attr in _DEPRECATED_FIELDS:
-            base = self._dotted(func.value)
-            if base in _FIELD_MODULES:
-                self._found.add(("field", func.attr))
 
 
 class _ClusterSurfaces:
@@ -919,13 +829,6 @@ class IRBuilder:
         if spec is not None and getattr(spec, "deprecated", None) is not None:
             entry["deprecated"] = spec.deprecated
 
-        # The ``List`` factory leaves this marker on the spec for the deprecated
-        # ``pickled=`` argument (see ``fields/containers.py``). The sparse flag
-        # lets ``_check_element_deprecated`` emit a ``DEPRECATED_FIELD``
-        # diagnostic without re-reading source.
-        if spec is not None and getattr(spec, "_pickled_deprecated", False):
-            entry["deprecated_pickled"] = True
-
     @staticmethod
     def _choices_list(field: Any, choices: tuple[Any, ...]) -> list[Any]:
         """Return a field's choices as a list of JSON values sorted by value.
@@ -1240,13 +1143,6 @@ class IRBuilder:
         deprecated = self._extract_deprecated(cls)
         if deprecated is not None:
             entry["deprecated"] = deprecated
-
-        # ``command_factory`` drops a deprecated event-only option
-        # (``published``, ``is_fact_event``) from a command and records it here,
-        # so ``protean check`` can flag it.
-        deprecated_options = getattr(cls, "_deprecated_options", None)
-        if deprecated_options:
-            entry["deprecated_options"] = sorted(deprecated_options)
 
         doc = (cls.__doc__ or "").strip()
         if doc:
@@ -2453,8 +2349,6 @@ class IRBuilder:
         self._diagnose_subscriber_no_streams(ir)
         self._diagnose_process_manager_unclosed(ir)
         self._diagnose_deprecated_elements(ir)
-        self._diagnose_deprecated_options(ir)
-        self._diagnose_deprecated_imports(ir)
         self._diagnose_aggregate_no_invariants(ir)
         self._diagnose_event_not_past_tense(ir)
         self._diagnose_command_not_imperative(ir)
@@ -4271,7 +4165,7 @@ class IRBuilder:
                 yield from proj_entry.get(section, {}).values()
 
     def _check_element_deprecated(self, element: dict[str, Any]) -> None:
-        """Report the deprecations on one element, its fields and its options."""
+        """Report the deprecations on one element and its fields."""
         name = element.get("name", element.get("fqn", "unknown"))
         fqn_val = element.get("fqn", name)
 
@@ -4290,27 +4184,6 @@ class IRBuilder:
         # Fields are checked whether or not the element is deprecated.
         for field_name, field_info in element.get("fields", {}).items():
             self._check_field_deprecated(name, fqn_val, field_name, field_info)
-
-        # Only events use the ``published`` option. Setting it on a command is
-        # deprecated. The finding is warning level, because the option already
-        # has no effect. A deprecated element still works. The option becomes a
-        # hard ``IncorrectUsageError`` at its removal version.
-        published_removal = DEPRECATIONS["command_published_option"].removal
-        for opt in element.get("deprecated_options", []):
-            self._diagnostics.append(
-                build_diagnostic(
-                    DiagnosticCode.DEPRECATED_OPTION,
-                    element=fqn_val,
-                    message=f"The `{opt}` option on `{name}` is deprecated and "
-                    f"scheduled for removal in v{published_removal}; commands are internal "
-                    f"to the bounded context and carry no published-language "
-                    f"or fact-event semantics, so it has no effect.",
-                    level="warning",
-                    rationale="The option is inert today and becomes a hard "
-                    f"IncorrectUsageError at v{published_removal}.",
-                    fix=f"Remove the `{opt}` option from `{name}`; it has no effect.",
-                )
-            )
 
     @staticmethod
     def _element_deprecation_message(
@@ -4354,130 +4227,6 @@ class IRBuilder:
                     field=field_name,
                 )
             )
-
-        # The deprecated ``pickled=`` argument on a ``List`` field never had an
-        # effect. The finding only asks the user to drop it before the removal
-        # version.
-        if field_info.get("deprecated_pickled"):
-            p_removal = DEPRECATIONS["list_pickled"].removal
-            self._diagnostics.append(
-                build_diagnostic(
-                    DiagnosticCode.DEPRECATED_FIELD,
-                    element=fqn_val,
-                    message=f"Field `{name}.{field_name}` uses the deprecated "
-                    f"`pickled=` argument on `List`, scheduled for removal "
-                    f"in v{p_removal}; it has no effect.",
-                    field=field_name,
-                    rationale="The `pickled` argument on `List` is a dead legacy flag "
-                    "with no effect; it is scheduled for removal.",
-                    fix=f"Remove the `pickled=` argument from `{name}.{field_name}`; "
-                    f"it has no effect.",
-                )
-            )
-
-    def _diagnose_deprecated_options(self, ir: dict[str, Any]) -> None:
-        """Report DEPRECATED_OPTION for a deprecated decorator or register option.
-
-        The rule reads each aggregate's record in the domain registry. The IR
-        does not hold the deprecated-option marker, so the IR wire format stays
-        unchanged. It emits an INFO-level diagnostic per aggregate that used a
-        deprecated option alias, such as ``is_event_sourced=`` in place of
-        ``event_sourced=``.
-        """
-        registry = self._domain._domain_registry
-        removal = DEPRECATIONS["is_event_sourced_alias"].removal
-        for record in registry._elements.get("AGGREGATE", {}).values():
-            # The class's own attribute is read, and never an inherited one, so a
-            # subclass of an alias-using aggregate is not wrongly flagged.
-            used = record.cls.__dict__.get("_deprecated_options_used", ())
-            for option in used:
-                self._diagnostics.append(
-                    build_diagnostic(
-                        DiagnosticCode.DEPRECATED_OPTION,
-                        element=fqn(record.cls),
-                        message=f"Option `{option}` is deprecated, scheduled for "
-                        f"removal in v{removal}; use `event_sourced` instead.",
-                    )
-                )
-
-    def _diagnose_deprecated_imports(self, ir: dict[str, Any]) -> None:
-        """Report DEPRECATED_IMPORT for each deprecated import in an element's module.
-
-        The rule reads the module of each registered element. It looks for the
-        deprecated surfaces that :meth:`_find_deprecated_import_uses` lists. The
-        rule runs by default and emits one diagnostic per ``(module, symbol)``,
-        attributed to the module. The rule skips a module it cannot read or parse.
-        """
-        # The three deprecated surfaces share one removal version.
-        removal = DEPRECATIONS["method_field"].removal
-
-        for module in self._element_modules():
-            tree = self.source.tree(module)
-            uses = self._find_deprecated_import_uses(tree) if tree is not None else []
-            for kind, symbol in uses:
-                message, fix = self._deprecated_import_text(kind, symbol, removal)
-                self._diagnostics.append(
-                    build_diagnostic(
-                        DiagnosticCode.DEPRECATED_IMPORT,
-                        element=module,
-                        message=message,
-                        fix=fix,
-                    )
-                )
-
-    def _element_modules(self) -> list[str]:
-        """Return the sorted modules that host a non-internal registered element."""
-        # A module-level import is one fact however many elements the module
-        # holds, so the set holds each module once.
-        registry = self._domain._domain_registry
-        modules: set[str] = set()
-        for records in registry._elements.values():
-            for record in records.values():
-                if record.internal:
-                    continue
-                module = getattr(record.cls, "__module__", None)
-                if module:
-                    modules.add(module)
-        return sorted(modules)
-
-    @staticmethod
-    def _deprecated_import_text(
-        kind: str, symbol: str, removal: str | None
-    ) -> tuple[str, str]:
-        """Return the DEPRECATED_IMPORT ``(message, fix)`` for one use."""
-        if kind == "field":
-            message = (
-                f"`{symbol}` is a deprecated serializer field type, "
-                f"scheduled for removal in v{removal}. Serializer fields "
-                f"are no longer supported."
-            )
-            fix = f"Remove the `{symbol}` field; serializer fields are gone."
-        else:  # "util"
-            message = (
-                f"`{symbol}` is deprecated internal plumbing, scheduled "
-                f"for removal in v{removal}. It has no public replacement."
-            )
-            fix = f"Stop importing `{symbol}`; it is internal plumbing."
-        return message, fix
-
-    @staticmethod
-    def _find_deprecated_import_uses(tree: ast.Module) -> list[tuple[str, str]]:
-        """Return ``(kind, symbol)`` for each deprecated import surface ``tree`` uses.
-
-        The pairs come in a deterministic order.
-
-        - ``"field"``: a ``Method`` or ``Nested`` call through a name bound by
-          a module-level ``from protean.fields import ...`` or
-          ``from protean.fields.basic import ...``, or through either module
-          as an attribute. A name imported inside a function is not matched,
-          and an import with no call is not matched.
-        - ``"util"``: a deprecated ``protean.utils`` name, imported by name or
-          reached as an attribute, at any scope.
-
-        A whole-module alias (``import protean.fields as pf``) matches the same
-        as the full module name.
-        """
-        return _DeprecatedImportScan(tree)._uses()
 
     def _diagnose_aggregate_no_invariants(self, ir: dict[str, Any]) -> None:
         """Report AGGREGATE_NO_INVARIANTS for an aggregate with no invariants.

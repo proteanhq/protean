@@ -1,5 +1,3 @@
-import warnings
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -35,17 +33,6 @@ class TestEventSourcedAggregateRefusesUniqueField:
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.register(Account, event_sourced=True)
-
-        assert "`Account.email` declares `unique=True`" in str(exc.value)
-
-    def test_deprecated_is_event_sourced_spelling_raises(self, test_domain):
-        class Account(BaseAggregate):
-            email = String(unique=True, max_length=50)
-
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            with pytest.raises(IncorrectUsageError) as exc:
-                test_domain.register(Account, is_event_sourced=True)
 
         assert "`Account.email` declares `unique=True`" in str(exc.value)
 

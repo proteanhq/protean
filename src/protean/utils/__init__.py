@@ -34,7 +34,6 @@ from pydantic import Field as PydanticField
 from pydantic.fields import FieldInfo
 from pydantic_core import TzInfo
 
-from protean._deprecation import warn_from_registry
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.utils.container import Options, OptionsMixin
 from protean.utils.globals import current_domain
@@ -1033,33 +1032,3 @@ __all__ = [
     "SystemClock",
     "get_version",
 ]
-
-
-# Old public names of private helpers. Framework code imports the underscore
-# names, so it never warns. ``__getattr__`` below serves each old name with a
-# ``RemovedInProtean019Warning``.
-_DEPRECATED_PLUMBING: dict[str, Any] = {
-    "derive_element_class": _derive_element_class,
-    "generate_identity": _generate_identity,
-    "fully_qualified_name": _fully_qualified_name,
-    "convert_str_values_to_list": _convert_str_values_to_list,
-    "TypeMatcher": _TypeMatcher,
-    "utcnow_func": _utcnow_func,
-}
-
-
-def __getattr__(name: str) -> Any:
-    """Serve the deprecated ``protean.utils`` helper names (PEP 562).
-
-    Python calls it only for a name that is not a module global. Framework code
-    uses the underscore names, so it never calls it. A deprecated name warns and
-    returns its implementation. Any other unknown name raises ``AttributeError``.
-    So ``hasattr`` checks and ``--doctest-modules`` collection behave as usual.
-    ``dir()`` reads ``__dict__`` and does not call ``__getattr__``. So ``dir()``
-    does not list the deprecated names, which stay importable.
-    """
-    impl = _DEPRECATED_PLUMBING.get(name)
-    if impl is not None:
-        warn_from_registry("utils_plumbing", f"`protean.utils.{name}`")
-        return impl
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

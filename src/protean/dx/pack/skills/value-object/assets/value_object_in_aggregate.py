@@ -4,6 +4,7 @@ Usage:
     python value_object_in_aggregate.py
 """
 
+from datetime import UTC, datetime
 from decimal import Decimal as D
 
 from protean import Domain
@@ -16,7 +17,6 @@ from protean.fields import (
     String,
     ValueObject,
 )
-from protean.utils import utcnow_func
 
 domain = Domain()
 
@@ -83,7 +83,7 @@ class Order:
         choices=["pending", "confirmed", "shipped", "delivered"],
         default="pending",
     )
-    created_at: DateTime(default=utcnow_func)
+    created_at: DateTime(default=lambda: datetime.now(UTC))
 
     def calculate_total(self) -> Money:
         if not self.line_items:
