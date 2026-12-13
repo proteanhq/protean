@@ -38,7 +38,7 @@ inputs:
     required: false
     default: ""
   test-args:
-    description: "Arguments for `protean test`, replacing the CORE or `-c FULL` default. The PR lane passes `-c PR ...`."
+    description: "Arguments for `protean test`, replacing the CORE or `-c FULL` default. The PR lane passes `-c PR ...`, and the nightly passes `-c FULL --no-coverage`."
     required: false
     default: ""
   coverage-artifact:
@@ -330,7 +330,8 @@ runs:
       # process. CORE and floors run the fast in-memory suite, spread over the
       # runner's CPUs with pytest-xdist (the POSTGRES/etc. env below is simply
       # unused there). Both runs include tests/ext, the mypy plugin tests.
-      # `test-args` replaces both, for the PR lane (`-c PR ...`).
+      # `test-args` replaces both: the PR lane passes `-c PR ...`, and the
+      # nightly passes `-c FULL --no-coverage`.
       shell: bash
       env:
         POSTGRES_PASSWORD: postgres

@@ -59,6 +59,9 @@ jobs:
           python-version: ${{ matrix.python-version }}
           full: true
           resolution: ${{ matrix.resolution }}
+          # Nothing reads the nightly's coverage data, and measuring branch
+          # coverage slows the 3.12 leg.
+          test-args: -c FULL --no-coverage
 
   notify:
     name: Report nightly failure

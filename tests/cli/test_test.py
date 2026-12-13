@@ -2648,3 +2648,96 @@ class TestConformanceRuns:
         monkeypatch.chdir(tmp_path)
         result = CliRunner().invoke(app, ["test", "--workers", "0"])
         assert result.exit_code == 1, result.output
+
+
+class TestNoCoverage:
+    @pytest.fixture
+    def plain_runner(self):
+        runner = TestRunner(measure_coverage=False)
+        with patch.object(runner, "run_command", return_value=0):
+            yield runner
+
+    def test_full_suites_run_plain_pytest(self, plain_runner):
+        suites = plain_runner.generate_test_suites()
+
+        assert len(suites) > 0
+        for suite in suites:
+            assert suite.command[0] == "pytest", suite.name
+
+    @pytest.mark.parametrize("sequential", [False, True])
+    def test_full_run_neither_erases_nor_combines_coverage(
+        self, plain_runner, capsys, sequential
+    ):
+        result = plain_runner.run_full_suite(sequential=sequential)
+
+        assert result == 0
+        commands = [c.args[0] for c in plain_runner.run_command.call_args_list]
+        assert len(commands) > 0
+        assert not [c for c in commands if c[0] == "coverage"]
+        assert "Coverage is off, so there is no report." in capsys.readouterr().out
+
+    @pytest.mark.parametrize("sequential", [False, True])
+    @pytest.mark.parametrize("failing_arg", ["--service-tests=none", "--db=SQLITE"])
+    def test_a_failing_suite_fails_the_run(self, capsys, sequential, failing_arg):
+        runner = TestRunner(measure_coverage=False)
+        ran_failing_suite = False
+
+        def run_command(cmd: list[str]) -> int:
+            nonlocal ran_failing_suite
+            if failing_arg in cmd:
+                ran_failing_suite = True
+                return 1
+            return 0
+
+        with patch.object(runner, "run_command", side_effect=run_command):
+            result = runner.run_full_suite(sequential=sequential)
+
+        assert ran_failing_suite
+        assert result != 0
+        out = capsys.readouterr().out
+        assert "❌ Some tests failed." in out
+        assert "All tests passed" not in out
+
+    def test_default_runner_erases_and_combines_coverage(self, mock_runner):
+        mock_runner.run_full_suite(sequential=True)
+
+        commands = [c.args[0] for c in mock_runner.run_command.call_args_list]
+        assert ["coverage", "erase"] in commands
+        assert ["coverage", "combine"] in commands
+
+    @pytest.mark.parametrize(
+        ("args", "measure_coverage"), [(["--no-coverage"], False), ([], True)]
+    )
+    def test_cli_sets_coverage_for_full(self, cli_runner, args, measure_coverage):
+        with patch("protean.cli.test.TestRunner") as mock_runner_class:
+            mock_runner_class.return_value.run_full_suite.return_value = 0
+
+            result = cli_runner.invoke(
+                app, ["test", "-c", "FULL", *args], standalone_mode=False
+            )
+
+        assert result.exit_code == 0
+        mock_runner_class.assert_called_once_with(measure_coverage=measure_coverage)
+
+    def test_cli_refuses_no_coverage_on_a_subcommand(self, cli_runner):
+        result = cli_runner.invoke(
+            app,
+            ["test", "--no-coverage", "select-adapters", "README.md"],
+            standalone_mode=False,
+        )
+
+        assert isinstance(result.exception, typer.BadParameter)
+
+    @pytest.mark.parametrize(
+        "category", ["CORE", "DATABASE", "EVENTSTORE", "BROKER", "COVERAGE", "PR"]
+    )
+    def test_cli_refuses_no_coverage_outside_full(self, cli_runner, category):
+        with patch("protean.cli.test.TestRunner") as mock_runner_class:
+            result = cli_runner.invoke(
+                app, ["test", "-c", category, "--no-coverage"], standalone_mode=False
+            )
+
+        assert isinstance(result.exception, typer.BadParameter)
+        assert "works only with the FULL category" in str(result.exception)
+        assert result.exception.param_hint == "--no-coverage"
+        mock_runner_class.assert_not_called()
