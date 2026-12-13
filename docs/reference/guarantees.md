@@ -261,10 +261,10 @@ You can opt in at three places:
   after another only. A command the subscriber issues through `domain.process`
   is not rolled back on an event store that writes outside the unit of work,
   such as Message DB, so a redelivery after a raise issues it again. Protean
-  sends a message the subscriber publishes only after the marker commits, and
-  it does not retry a failed send
-  ([#2157](https://github.com/proteanhq/protean/issues/2157)). Markers
-  are pruned after the same retention window
+  stores each message the subscriber publishes on its marker and sends it
+  after the commit. A redelivery that finds the stored messages sends them
+  and skips the subscriber, so each such message is sent at least once.
+  Markers are pruned after the same retention window
   ([ADR-0017](../adr/0017-consume-side-idempotency-for-projectors.md)).
 - **Commands**: A command with an `idempotency_key` is deduplicated against
   the idempotency store, and only when that store is active. Successful entries

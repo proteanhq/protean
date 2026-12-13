@@ -169,10 +169,12 @@ The `idempotency_key` needs the Redis idempotency store. See
 [Commands](../change-state/commands.md).
 
 An idempotent subscriber runs inside a unit of work, so `broker.publish` does
-not send the message at once. Protean keeps the message in memory, not in the
-outbox, and sends it after the marker commits. If the send fails, or the process stops before it, the marker is already stored. The next
-delivery then skips `__call__`, and Protean never sends the message.
-[#2157](https://github.com/proteanhq/protean/issues/2157) tracks a fix.
+not send the message at once. Protean stores each message the subscriber
+publishes on its marker, in the same transaction, and sends the message after
+the commit. A second write then clears the stored messages. A send can fail, or
+the process can stop before the send. The next delivery then sends the stored
+messages and skips `__call__`. Delivery of these messages is at least once. A
+stop after the send and before the clear sends them again on the next delivery.
 
 The broker's own delivery id is never used as the key, because a redelivery
 can carry a new one. A payload whose `metadata.headers.id` is missing, blank,
