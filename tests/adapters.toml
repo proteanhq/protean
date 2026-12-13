@@ -224,6 +224,7 @@ paths = [
     "src/protean/server/subscription_status.py",
     "src/protean/server/subscription/event_store_subscription.py",
     "src/protean/utils/dlq.py",
+    "tests/ir/diagnostics/test_es_append_mixed_with_database_write.py",
 ]
 markers = ["sqlite"]
 databases = ["SQLITE"]

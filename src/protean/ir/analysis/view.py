@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 #: filters.
 _FILTER_METHOD = "filter"
 
-#: The two import paths of ``current_domain``. ``protean`` re-exports the proxy
+#: The import paths of ``current_domain``. ``protean`` re-exports the proxy
 #: that ``protean.utils.globals`` defines, and the resolver keeps the path the
 #: source imports it from.
 _CURRENT_DOMAIN_FQNS = (
