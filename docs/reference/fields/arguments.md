@@ -393,7 +393,8 @@ gets no such bound, so it accepts an empty value.
 
 The IR records the counts of a collection field as `max_length` and
 `min_length`. The generated JSON Schema writes them as `maxItems` and `minItems`
-on a list, and as `maxProperties` and `minProperties` on a dict.
+on a `list[...]` annotation or a `List()` field. It writes them as
+`maxProperties` and `minProperties` on a dict.
 
 ### `min_value` and `max_value`
 
