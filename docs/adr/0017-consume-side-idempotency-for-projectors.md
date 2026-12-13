@@ -6,6 +6,9 @@
 
 > Amended November 2026 (#1932), see
 [Amendment](#amendment-november-2026-broker-subscribers) below.
+>
+> Amended December 2026 (#2157), see
+[Amendment](#amendment-december-2026-unsent-broker-messages) below.
 
 ## Context
 
@@ -166,3 +169,36 @@ redelivered message twice. Its only defence was a hand-written marker table.
 a domain whose only idempotent consumer is a subscriber gets the marker table
 and the cleanup. Renaming or moving a subscriber class orphans its markers, as
 renaming a projector method does.
+
+## Amendment (December 2026): unsent broker messages
+
+**Context:** A projector or subscriber that publishes to a broker queues the
+message in its unit of work, and the unit of work sends it after the commit.
+Before this decision, a send that failed after the marker committed lost the
+message. The redelivery found the marker and skipped the consumer.
+
+**Amended decision:**
+
+1. **The marker stores the consumer's unsent messages:** The marker holds the
+   broker messages the consumer queued, written in the same transaction as the
+   consumer's writes. The messages then commit and roll back with the marker.
+2. **A second write clears them after the send:** The clear runs once the
+   commit has sent every queued message, and a failed send skips it. The marker
+   then holds a message until a send succeeds.
+3. **A redelivery sends the stored messages:** A redelivery that finds stored
+   messages sends them and skips the consumer. This replaces the no-op of
+   Decision point 3 for a marker that holds messages, because the consumer's
+   writes already committed.
+4. **A nested consumer leaves its messages to the outer marker:** An idempotent
+   consumer called inside another one's call stores no messages of its own. The
+   outer marker holds them, so one marker holds each message.
+5. **Delivery of these messages is at least once:** A stop between the send and
+   the clear sends a message again. So does a send that fails after an earlier
+   message of the same commit went out.
+
+**Consequences:** The marker table gains a nullable `unsent_messages` column.
+The stored messages go out only on a redelivery. A message that moves to the
+dead-letter queue, a message an event-store subscription with recovery off
+skips, and a marker the cleanup deletes all leave their stored messages unsent.
+A projection rebuild deletes the projector's markers with the messages they
+hold.

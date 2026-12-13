@@ -18,8 +18,10 @@ All commands accept a `--domain` option to specify the domain module path
 ## `protean idempotency cleanup`
 
 Deletes idempotency markers older than the retention window, in bounded batches.
-A marker is only useful while its event can still be redelivered, so older
-markers are safe to remove. A marker's age is measured on the domain clock
+A marker is only useful while its event can still be redelivered. The cleanup
+also deletes the broker messages a marker still holds, so a message whose send
+failed and whose event was not redelivered within the window is never sent. A
+marker's age is measured on the domain clock
 (`domain.clock`, real UTC by default). Run `protean idempotency cleanup`
 periodically from a cron job. Protean does not schedule the cleanup
 automatically today.

@@ -5,8 +5,9 @@ them once the unit of work has sent them. A redelivery that finds them on the
 marker sends them and does not call the subscriber.
 """
 
+import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -14,7 +15,7 @@ from protean.core.subscriber import BaseSubscriber
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
 from protean.utils import fqn
-from protean.utils.consume_idempotency import dispatch_to_subscriber
+from protean.utils.consume_idempotency import ProcessedMessage, dispatch_to_subscriber
 from protean.utils.globals import current_domain
 
 IN = "in"
@@ -43,6 +44,23 @@ class ForwardInner(BaseSubscriber):
         current_domain.brokers["default"].publish(OUT, {"inner": 1})
 
 
+class ForwardTwo(BaseSubscriber):
+    def __call__(self, payload: dict) -> None:
+        current_domain.brokers["default"].publish(OUT, {"n": 1})
+        current_domain.brokers["default"].publish(OUT, {"n": 2})
+
+
+class Outer(BaseSubscriber):
+    """Publish one message and hand the payload to ``ForwardInner``."""
+
+    calls: list[dict] = []
+
+    def __call__(self, payload: dict) -> None:
+        type(self).calls.append(payload)
+        current_domain.brokers["default"].publish(OUT, {"outer": 1})
+        dispatch_to_subscriber(ForwardInner, payload)
+
+
 class ForwardToSecondary(BaseSubscriber):
     def __call__(self, payload: dict) -> None:
         current_domain.brokers["secondary"].publish(OUT, {"to": "secondary"})
@@ -64,6 +82,7 @@ class ForwardATimestamp(BaseSubscriber):
 def _reset_calls():
     Forward.calls = []
     ForwardNothing.calls = []
+    Outer.calls = []
 
 
 def _register(test_domain, *subscribers) -> None:
@@ -102,6 +121,14 @@ def _marker(test_domain, subscriber_cls):
     return marker
 
 
+def _stored(test_domain, subscriber_cls) -> list[tuple] | None:
+    """Return the marker's unsent messages as ``(stream, payload, broker)``."""
+    unsent = _marker(test_domain, subscriber_cls).unsent_messages
+    if unsent is None:
+        return None
+    return [(m["stream"], json.loads(m["message"]), m["broker"]) for m in unsent]
+
+
 def _store_marker(test_domain, subscriber_cls, messages) -> None:
     """Store the marker a crash after the commit and before the send leaves."""
     repo = test_domain._get_processed_message_repo("default")
@@ -122,7 +149,7 @@ def _count_clears(test_domain, monkeypatch) -> list[tuple[str, str]]:
     return cleared
 
 
-@pytest.mark.database
+@pytest.mark.transactional
 class TestUnsentMessages:
     def test_a_failed_send_is_sent_on_the_redelivery(self, test_domain, monkeypatch):
         _register(test_domain, Forward)
@@ -162,9 +189,7 @@ class TestUnsentMessages:
         with pytest.raises(TransactionError):
             dispatch_to_subscriber(Forward, PAYLOAD)
 
-        assert _marker(test_domain, Forward).unsent_messages == [
-            {"stream": OUT, "message": {"n": 1}, "broker": "default"}
-        ]
+        assert _stored(test_domain, Forward) == [(OUT, {"n": 1}, "default")]
         assert Forward.calls == []
 
     def test_the_marker_holds_only_the_subscriber_messages(
@@ -179,9 +204,7 @@ class TestUnsentMessages:
                 current_domain.brokers["default"].publish(OUT, {"outer": 1})
                 dispatch_to_subscriber(ForwardInner, PAYLOAD)
 
-        assert _marker(test_domain, ForwardInner).unsent_messages == [
-            {"stream": OUT, "message": {"inner": 1}, "broker": "default"}
-        ]
+        assert _stored(test_domain, ForwardInner) == [(OUT, {"inner": 1}, "default")]
 
     def test_a_nested_redelivery_sends_with_the_outer_commit(self, test_domain):
         _register(test_domain, Forward)
@@ -220,8 +243,8 @@ class TestUnsentMessages:
 
         with pytest.raises(TransactionError):
             dispatch_to_subscriber(ForwardToSecondary, PAYLOAD)
-        assert _marker(test_domain, ForwardToSecondary).unsent_messages == [
-            {"stream": OUT, "message": {"to": "secondary"}, "broker": "secondary"}
+        assert _stored(test_domain, ForwardToSecondary) == [
+            (OUT, {"to": "secondary"}, "secondary")
         ]
         dispatch_to_subscriber(ForwardToSecondary, PAYLOAD)
 
@@ -236,8 +259,8 @@ class TestUnsentMessages:
 
         with pytest.raises(TransactionError):
             dispatch_to_subscriber(ForwardThroughDomainBrokers, PAYLOAD)
-        assert _marker(test_domain, ForwardThroughDomainBrokers).unsent_messages == [
-            {"stream": OUT, "message": {"via": "domain"}, "broker": None}
+        assert _stored(test_domain, ForwardThroughDomainBrokers) == [
+            (OUT, {"via": "domain"}, None)
         ]
         dispatch_to_subscriber(ForwardThroughDomainBrokers, PAYLOAD)
 
@@ -250,12 +273,8 @@ class TestUnsentMessages:
         with pytest.raises(TransactionError):
             dispatch_to_subscriber(ForwardATimestamp, PAYLOAD)
 
-        assert _marker(test_domain, ForwardATimestamp).unsent_messages == [
-            {
-                "stream": OUT,
-                "message": {"at": "2026-12-12T17:00:00Z"},
-                "broker": "default",
-            }
+        assert _stored(test_domain, ForwardATimestamp) == [
+            (OUT, {"at": "2026-12-12T17:00:00Z"}, "default")
         ]
 
     def test_a_failed_clear_is_logged_and_the_send_stands(
@@ -274,6 +293,98 @@ class TestUnsentMessages:
 
         assert _sent(test_domain) == [{"n": 1}]
         assert "uow.after_publish_callback_failed" in caplog.text
+        assert _stored(test_domain, Forward) == [(OUT, {"n": 1}, "default")]
+
+    def test_a_partial_send_sends_every_message_again(self, test_domain, monkeypatch):
+        _register(test_domain, ForwardTwo)
+        adapter = test_domain.brokers["default"]._adapter
+        send = adapter.publish
+        attempts = {"n": 0}
+
+        def publish(stream, message):
+            attempts["n"] += 1
+            if attempts["n"] == 2:
+                raise RuntimeError("broker down")
+            return send(stream, message)
+
+        monkeypatch.setattr(adapter, "publish", publish)
+
+        with pytest.raises(TransactionError):
+            dispatch_to_subscriber(ForwardTwo, PAYLOAD)
+        dispatch_to_subscriber(ForwardTwo, PAYLOAD)
+
+        assert _sent(test_domain) == [{"n": 1}, {"n": 1}, {"n": 2}]
+        assert _stored(test_domain, ForwardTwo) is None
+
+    def test_a_nested_subscriber_leaves_its_messages_to_the_outer_marker(
+        self, test_domain, monkeypatch
+    ):
+        _register(test_domain, Outer, ForwardInner)
+        _fail_next_publish(test_domain, monkeypatch)
+
+        with pytest.raises(TransactionError):
+            dispatch_to_subscriber(Outer, PAYLOAD)
+
+        assert _stored(test_domain, Outer) == [
+            (OUT, {"outer": 1}, "default"),
+            (OUT, {"inner": 1}, "default"),
+        ]
+        assert _stored(test_domain, ForwardInner) is None
+
+    def test_a_nested_message_is_sent_once_after_a_failed_send(
+        self, test_domain, monkeypatch
+    ):
+        _register(test_domain, Outer, ForwardInner)
+        _fail_next_publish(test_domain, monkeypatch)
+
+        with pytest.raises(TransactionError):
+            dispatch_to_subscriber(Outer, PAYLOAD)
+        dispatch_to_subscriber(Outer, PAYLOAD)
+        dispatch_to_subscriber(ForwardInner, PAYLOAD)
+
+        assert _sent(test_domain) == [{"outer": 1}, {"inner": 1}]
+        assert len(Outer.calls) == 1
+
+    def test_a_nested_resend_moves_the_messages_to_the_outer_marker(
+        self, test_domain, monkeypatch
+    ):
+        _register(test_domain, Outer, ForwardInner)
+        _store_marker(test_domain, ForwardInner, [(OUT, {"inner": 1}, "default")])
+        _fail_next_publish(test_domain, monkeypatch)
+
+        with pytest.raises(TransactionError):
+            dispatch_to_subscriber(Outer, PAYLOAD)
+
+        assert _stored(test_domain, ForwardInner) is None
+        assert _stored(test_domain, Outer) == [
+            (OUT, {"outer": 1}, "default"),
+            (OUT, {"inner": 1}, "default"),
+        ]
+
+    def test_cleanup_deletes_a_marker_that_holds_messages(self, test_domain):
+        _register(test_domain, Forward)
+        repo = test_domain._get_processed_message_repo("default")
+        repo._dao.save(
+            ProcessedMessage(
+                message_id=MESSAGE_ID,
+                handler=fqn(Forward),
+                processed_at=datetime.now(UTC) - timedelta(hours=200),
+                unsent_messages=[
+                    {"stream": OUT, "message": '{"n": 1}', "broker": "default"}
+                ],
+            )
+        )
+
+        assert repo.cleanup_old_markers(retention_hours=168, batch_size=10) == 1
+        assert repo.find_marker(MESSAGE_ID, fqn(Forward)) is None
+
+    def test_a_payload_is_stored_as_json_text(self, test_domain, monkeypatch):
+        _register(test_domain, Forward)
+        _fail_next_publish(test_domain, monkeypatch)
+
+        with pytest.raises(TransactionError):
+            dispatch_to_subscriber(Forward, PAYLOAD)
+
         assert _marker(test_domain, Forward).unsent_messages == [
-            {"stream": OUT, "message": {"n": 1}, "broker": "default"}
+            {"stream": OUT, "message": '{"n":1}', "broker": "default"}
         ]

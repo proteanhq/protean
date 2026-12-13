@@ -12,13 +12,15 @@ once.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, TypeVar, cast
 
 from pydantic import Field
-from pydantic_core import to_jsonable_python
+from pydantic_core import to_json
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.index import Index
@@ -37,6 +39,10 @@ MESSAGE_ID_MAX_LENGTH = 255
 
 T = TypeVar("T")
 
+# True while an idempotent handler's call runs. A handler called inside it leaves
+# its messages to the outer handler's marker, so no two markers hold one message.
+_inside_run_once: ContextVar[bool] = ContextVar("_inside_run_once", default=False)
+
 
 class ProcessedMessage(BaseAggregate):
     """A record that a handler has processed a message.
@@ -48,6 +54,8 @@ class ProcessedMessage(BaseAggregate):
     ``unsent_messages`` holds the broker messages the handler queued while it
     processed the message, each as ``{"stream", "message", "broker"}``, until the
     unit of work has sent them. It is None when nothing waits to be sent.
+    ``message`` holds the payload as JSON text. A document store then maps the
+    same three string fields for every handler, whatever its payloads hold.
     """
 
     # The class statement registers this class in no domain.
@@ -108,14 +116,13 @@ class ProcessedMessageRepository(BaseRepository):
 
         *messages* are the ``(stream, message, broker)`` entries the handler
         queued. The marker stores them as ``unsent_messages``, or None when there
-        are none. Each payload is stored as JSON-compatible data: a value JSON
-        has no type for, such as a ``datetime`` or a ``UUID``, is stored as a
-        string.
+        are none. Each payload is stored as JSON text, so a ``datetime`` or a
+        ``UUID`` in it comes back as a string.
         """
         unsent = [
             {
                 "stream": stream,
-                "message": to_jsonable_python(message, fallback=str),
+                "message": to_json(message, fallback=str).decode(),
                 "broker": broker,
             }
             for stream, message, broker in messages or []
@@ -127,6 +134,12 @@ class ProcessedMessageRepository(BaseRepository):
                 processed_at=self._dao.domain.clock.now(),
                 unsent_messages=unsent or None,
             )
+        )
+
+    def release_unsent(self, message_id: str, handler: str) -> None:
+        """Set the marker's ``unsent_messages`` to None in the active Unit of Work."""
+        self._dao.update_all(
+            Q(message_id=message_id, handler=handler), {"unsent_messages": None}
         )
 
     def clear_unsent(self, message_id: str, handler: str) -> None:
@@ -230,22 +243,36 @@ def run_once(
     function queues them again. The Unit of Work sends them on commit. After
     a commit that sends them, a second write clears them from the marker. A
     failed send leaves them on the marker for the next redelivery.
+
+    Called from inside another ``run_once`` call, the function leaves the
+    messages to the outer marker: it marks with no messages, and it clears the
+    messages it queues again in the same Unit of Work.
     """
     # A nested UnitOfWork is never on the stack, so this is the outermost one.
     # Its queue can hold the outer caller's messages, so the handler's own are
     # the ones queued during the call.
     uow = cast(UnitOfWork, _uow_stack.top)
+    inner = _inside_run_once.get()
     marker = repo.find_marker(message_id, handler_id)
     if marker is not None:
         if marker.unsent_messages:
             for item in marker.unsent_messages:
-                uow.register_message(item["stream"], item["message"], item["broker"])
-            _clear_after_publish(uow, repo, message_id, handler_id)
+                uow.register_message(
+                    item["stream"], json.loads(item["message"]), item["broker"]
+                )
+            if inner:
+                repo.release_unsent(message_id, handler_id)
+            else:
+                _clear_after_publish(uow, repo, message_id, handler_id)
         return None
 
     start = len(uow._messages_to_dispatch)
-    result = call()
-    queued = uow._messages_to_dispatch[start:]
+    token = _inside_run_once.set(True)
+    try:
+        result = call()
+    finally:
+        _inside_run_once.reset(token)
+    queued = [] if inner else uow._messages_to_dispatch[start:]
     repo.mark(message_id, handler_id, queued)
     if queued:
         _clear_after_publish(uow, repo, message_id, handler_id)

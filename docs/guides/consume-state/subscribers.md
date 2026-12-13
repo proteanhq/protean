@@ -173,8 +173,13 @@ not send the message at once. Protean stores each message the subscriber
 publishes on its marker, in the same transaction, and sends the message after
 the commit. A second write then clears the stored messages. A send can fail, or
 the process can stop before the send. The next delivery then sends the stored
-messages and skips `__call__`. Delivery of these messages is at least once. A
-stop after the send and before the clear sends them again on the next delivery.
+messages and skips `__call__`. Delivery of these messages is at least once.
+Two cases send a message again. In the first, the process stops after the send
+and before the clear. In the second, a send fails after an earlier message of
+the same commit went out, and the next delivery sends both. The stored messages
+go out only on a redelivery, and
+[Exactly-once effect](../../reference/guarantees.md#exactly-once-effect) lists
+the cases that end the redeliveries.
 
 The broker's own delivery id is never used as the key, because a redelivery
 can carry a new one. A payload whose `metadata.headers.id` is missing, blank,

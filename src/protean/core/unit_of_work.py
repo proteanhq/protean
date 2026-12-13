@@ -678,11 +678,13 @@ class UnitOfWork:
         after-publish callbacks, the event dispatch under sync event
         processing, and the deferred commands.
 
+        A publish failure skips the after-publish callbacks and the event
+        dispatch.
+
         Raises:
             TransactionError: If an event handler or a deferred command failed.
             Exception: A publish failure, unchanged, when no deferred command
-                failed. The after-publish callbacks do not run, and the events
-                are not dispatched.
+                failed.
         """
         self._run_after_commit()
         try:

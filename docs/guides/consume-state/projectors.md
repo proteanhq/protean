@@ -166,7 +166,12 @@ A handler method that publishes to a broker has its messages sent after the
 commit. Protean stores those messages on the marker, in the same transaction,
 and clears them once they are sent. A send can fail, or the process can stop
 before the send. The redelivery then sends the stored messages and skips the
-handler method. Delivery of these messages is at least once.
+handler method. Delivery of these messages is at least once. The stored
+messages go out only on a redelivery, and
+[Exactly-once effect](../../reference/guarantees.md#exactly-once-effect) lists
+the cases that end the redeliveries. A
+[projection rebuild](../../reference/cli/data/projection.md) deletes the
+projector's markers with the messages they hold.
 
 Keep three boundaries in mind:
 
