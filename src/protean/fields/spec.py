@@ -1023,10 +1023,11 @@ def field(
     its annotation accepts ``None``.
 
     Each rule keyword fits some annotated types, checked after ``| None`` is
-    removed and with the type compared exactly. ``max_length``, ``min_length``,
-    ``pattern`` and ``sanitize`` fit ``str``. ``min_value``, ``max_value``,
-    ``greater_than`` and ``less_than`` fit ``int``, ``float`` and ``Decimal``.
-    ``precision`` and ``scale`` fit ``Decimal``. The other keywords fit any type.
+    removed. ``max_length``, ``min_length``, ``pattern`` and ``sanitize`` fit
+    ``str``. ``min_value``, ``max_value``, ``greater_than`` and ``less_than``
+    fit ``int``, ``float`` and ``Decimal``. ``precision`` and ``scale`` fit
+    ``Decimal``. Protean compares the type exactly for these keywords.
+    ``transitions`` fits any Enum class. The other keywords fit any type.
     So ``bool`` takes no value bound, and an Enum takes no length bound.
 
     Args:
@@ -1107,8 +1108,9 @@ def field(
 
 _NUMERIC_TYPES: tuple[type, ...] = (int, float, decimal.Decimal)
 
-# The annotated types each ``field()`` rule keyword fits. A keyword missing here
-# fits any type.
+# The annotated types each ``field()`` rule keyword fits, compared exactly.
+# ``transitions`` is missing here because it fits any Enum class, which
+# ``_check_options_fit`` checks. Any other keyword missing here fits any type.
 _KEYWORD_FITS: dict[str, tuple[type, ...]] = {
     "max_length": (str,),
     "min_length": (str,),
@@ -1133,8 +1135,9 @@ def _check_options_fit(
 
     Raises:
         IncorrectUsageError: A rule keyword does not fit the type, a bound is
-            a ``bool``, two bounds limit one side, ``pattern`` is not a
-            string, does not compile or opens with a global flag, or
+            a ``bool``, an inclusive and an exclusive bound limit the same
+            side, ``pattern`` is not a string, does not compile or opens
+            with a global flag, or
             ``transitions`` is set and the type is not an Enum class.
     """
     python_type = _split_optional(annotation)[0]
