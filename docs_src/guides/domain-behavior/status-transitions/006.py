@@ -1,9 +1,12 @@
-from enum import Enum
-
 from protean import Domain
-from protean.fields import field
 
 domain = Domain()
+
+
+# --8<-- [start:field_form]
+from enum import Enum
+
+from protean.fields import field
 
 
 class OrderStatus(Enum):
@@ -15,7 +18,6 @@ class OrderStatus(Enum):
     CANCELLED = "CANCELLED"
 
 
-# --8<-- [start:field_form]
 @domain.aggregate
 class Order:
     status: OrderStatus = field(
