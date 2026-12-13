@@ -1,7 +1,7 @@
 """Delete the events of a SQL event store that snapshots cover and every subscription read.
 
-Also trims a subscription's position and recovery-checkpoint streams to their newest
-message.
+Also deletes the older messages of a subscription's position and recovery-checkpoint
+streams, and keeps any message a ``$all`` subscription has not read.
 """
 
 from __future__ import annotations
