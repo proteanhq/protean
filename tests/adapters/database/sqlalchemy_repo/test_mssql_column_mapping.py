@@ -183,7 +183,8 @@ class TestDateTimeOnOtherDatabases:
     def test_postgresql_keeps_timestamp(self):
         column = table_for(Booking, PostgresqlDatabase, POSTGRES_URI).c["booked_at"]
 
-        assert type(column.type) is sa_types.DateTime
+        assert isinstance(column.type, UTCDateTime)
+        assert type(column.type.impl) is sa_types.DateTime
 
     def test_sqlite_keeps_datetime(self):
         column = table_for(Booking, SqliteDatabase, "sqlite:///:memory:").c["booked_at"]

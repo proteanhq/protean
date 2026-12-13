@@ -11,7 +11,7 @@ The complete implementation is in [assets/entity_nested.py](../assets/entity_nes
 ### The Aggregate Root
 
 ```python
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
 
 from protean import Domain, invariant
@@ -112,7 +112,7 @@ Start `sum()` at `D("0")` so `customization_fee` stays a `Decimal` when there ar
 class LineItemNote:
     content: Text(required=True)
     author: String(max_length=100, default="Customer")
-    created_at: DateTime(default=datetime.now)
+    created_at: DateTime(default=lambda: datetime.now(UTC))
     # Protean adds `line_item` (a Reference to LineItem) and `line_item_id`
 
 

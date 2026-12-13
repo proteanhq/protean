@@ -111,6 +111,17 @@ The PostgreSQL provider supports the following capabilities:
 PostgreSQL supports **16 of the 17 capability flags**. It does not declare
 `SIMULATED_TRANSACTIONS`, which is specific to the Memory provider.
 
+## Timestamps
+
+A `DateTime` field maps to a `timestamp without time zone` column, which holds
+no UTC offset. Protean converts each value to UTC for writes and filter
+comparisons, whatever the session time zone. Protean reads a naive value as
+UTC. A load returns a UTC-aware `datetime`. A row written before 0.19 from an
+aware value, in a session outside UTC, holds that zone's local time. A row
+written from a naive value holds that value unchanged.
+[`DateTime` fields hold UTC-aware values](../../migration/v0-19.md#datetime-fields-hold-utc-aware-values)
+shows how to convert the affected rows.
+
 ## Indexes
 
 PostgreSQL supports every option of [`Index`](../../domain-elements/indexes.md).

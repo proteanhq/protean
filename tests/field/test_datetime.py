@@ -34,34 +34,48 @@ def test_datetime_repr_and_str():
     assert repr(dt_obj4) == str(dt_obj4) == "DateTime(default=utc_now)"
 
 
-def test_naive_datetime_serialized_as_isoformat():
-    assert _serialize(datetime(2024, 1, 2, 3, 4, 5)) == "2024-01-02T03:04:05"
+def test_naive_datetime_serialized_as_utc_isoformat():
+    assert _serialize(datetime(2024, 1, 2, 3, 4, 5)) == "2024-01-02T03:04:05+00:00"
 
 
-def test_aware_datetime_preserves_offset():
+def test_aware_datetime_serialized_in_utc():
     aware = datetime(
         2024, 1, 2, 3, 4, 5, tzinfo=timezone(timedelta(hours=5, minutes=30))
     )
-    assert _serialize(aware) == "2024-01-02T03:04:05+05:30"
+    assert _serialize(aware) == "2024-01-01T21:34:05+00:00"
 
 
 def test_serialized_datetime_round_trips():
-    for value in (
-        datetime(2024, 1, 2, 3, 4, 5),  # naive
-        datetime(2024, 1, 2, 3, 4, 5, tzinfo=UTC),  # aware, UTC
-        datetime(  # aware, non-UTC offset
-            2024, 1, 2, 3, 4, 5, tzinfo=timezone(timedelta(hours=5, minutes=30))
+    for value, expected in (
+        (  # naive
+            datetime(2024, 1, 2, 3, 4, 5),
+            datetime(2024, 1, 2, 3, 4, 5, tzinfo=UTC),
+        ),
+        (  # aware, UTC
+            datetime(2024, 1, 2, 3, 4, 5, tzinfo=UTC),
+            datetime(2024, 1, 2, 3, 4, 5, tzinfo=UTC),
+        ),
+        (  # aware, non-UTC offset
+            datetime(
+                2024, 1, 2, 3, 4, 5, tzinfo=timezone(timedelta(hours=5, minutes=30))
+            ),
+            datetime(2024, 1, 1, 21, 34, 5, tzinfo=UTC),
         ),
     ):
-        encoded = _serialize(value)
-        assert Timestamped(at=encoded).at == value
+        loaded = Timestamped(at=_serialize(value)).at
+        assert loaded == expected
+        assert (loaded.hour, loaded.minute, loaded.tzinfo) == (
+            expected.hour,
+            expected.minute,
+            UTC,
+        )
 
 
-def test_offset_string_is_parsed_to_a_stdlib_timezone():
+def test_offset_string_is_parsed_to_stdlib_utc():
     at = Timestamped(at="2024-01-02T03:04:05+05:30").at
 
-    assert type(at.tzinfo) is timezone
-    assert at.utcoffset() == timedelta(hours=5, minutes=30)
+    assert at.tzinfo is UTC
+    assert at == datetime(2024, 1, 1, 21, 34, 5, tzinfo=UTC)
 
 
 def test_z_suffix_is_parsed_to_utc():
@@ -71,28 +85,31 @@ def test_z_suffix_is_parsed_to_utc():
     assert at == datetime(2024, 1, 2, 3, 4, 5, tzinfo=UTC)
 
 
-def test_naive_string_stays_naive():
-    assert Timestamped(at="2024-01-02T03:04:05").at.tzinfo is None
+def test_naive_string_is_read_as_utc():
+    at = Timestamped(at="2024-01-02T03:04:05").at
+
+    assert at.tzinfo is UTC
+    assert at == datetime(2024, 1, 2, 3, 4, 5, tzinfo=UTC)
 
 
-def test_list_elements_parsed_from_strings_carry_a_stdlib_timezone():
+def test_list_elements_parsed_from_strings_carry_stdlib_utc():
     slots = Schedule(slots=["2024-01-02T03:04:05Z", "2024-01-02T03:04:05+05:30"]).slots
 
-    assert [type(slot.tzinfo) for slot in slots] == [timezone, timezone]
-    assert slots[1].utcoffset() == timedelta(hours=5, minutes=30)
+    assert [slot.tzinfo for slot in slots] == [UTC, UTC]
+    assert slots[1] == datetime(2024, 1, 1, 21, 34, 5, tzinfo=UTC)
 
 
 def test_list_element_type_stays_a_plain_datetime():
     assert fields(Schedule)["slots"].content_type is datetime
 
 
-def test_nested_list_elements_parsed_from_strings_carry_a_stdlib_timezone():
+def test_nested_list_elements_parsed_from_strings_carry_stdlib_utc():
     weeks = Schedule(
         weeks=[["2024-01-02T03:04:05Z"], ["2024-01-09T03:04:05+05:30"]]
     ).weeks
 
-    assert [type(day.tzinfo) for week in weeks for day in week] == [timezone, timezone]
-    assert weeks[1][0].utcoffset() == timedelta(hours=5, minutes=30)
+    assert [day.tzinfo for week in weeks for day in week] == [UTC, UTC]
+    assert weeks[1][0] == datetime(2024, 1, 8, 21, 34, 5, tzinfo=UTC)
 
 
 def test_nested_list_element_type_stays_a_list_of_plain_datetimes():
