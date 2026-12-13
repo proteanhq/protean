@@ -153,8 +153,9 @@ the reason.
 
 For multi-field uniqueness, conditional (partial) uniqueness, or non-unique
 indexes that speed up queries, declare an
-[index on the aggregate](indexes.md) instead. An event-sourced aggregate
-accepts only a non-unique index. See
+[index on the aggregate](indexes.md) instead. Protean raises
+`IncorrectUsageError` for `Index(..., unique=True)` on an event-sourced
+aggregate or its entities. See
 [Indexes on event-sourced aggregates](indexes.md#indexes-on-event-sourced-aggregates).
 
 ---

@@ -556,8 +556,8 @@ class DomainValidator:
     def _validate_event_sourced_unique_indexes(self) -> None:
         """Reject a unique ``Index`` on an event-sourced aggregate or its entities.
 
-        It runs after :meth:`_validate_indexes`, so a malformed ``indexes``
-        option reports its own error first. Abstract elements are checked too,
+        It runs after :meth:`_validate_indexes`, so ``domain.init()`` reports
+        a malformed ``indexes`` option first. Abstract elements are checked too,
         the same as in the unique field check.
         """
         registry = self._domain.registry

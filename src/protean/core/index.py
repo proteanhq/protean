@@ -190,13 +190,19 @@ def refuse_unique_indexes_under_event_sourcing(
 
     ``aggregate_cls`` is the event-sourced aggregate whose cluster holds
     ``element_cls``. Pass the aggregate as both arguments to check the
-    aggregate's own indexes. A non-unique :class:`Index` and a
-    :class:`RawIndex` pass.
+    aggregate's own indexes. A non-unique :class:`Index`, a
+    :class:`RawIndex` and an ``indexes`` option that is not a list or tuple
+    pass, because :func:`validate_indexes` reports a malformed option.
 
     Raises:
         IncorrectUsageError: When an :class:`Index` declares ``unique=True``.
     """
     indexes = getattr(getattr(element_cls, "meta_", None), "indexes", ()) or ()
+    # validate_indexes reports a malformed option. Returning here keeps
+    # Domain.check(), which runs both, from crashing on it.
+    if not isinstance(indexes, (list, tuple)):
+        return
+
     for index in indexes:
         if not isinstance(index, Index) or not index.unique:
             continue
