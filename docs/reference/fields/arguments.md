@@ -346,7 +346,7 @@ Exclusive bounds: the bound itself fails. `quantity: int = field(greater_than=0)
 refuses `0` and accepts `1`:
 
 ```shell
-In [1]: Product(sku="ABC-123", quantity=0)
+In [1]: Product(sku="ABC-123", quantity=0, unit_price=Decimal("9.99"))
 ...
 ValidationError: {'quantity': ['Input should be greater than 0']}
 ```
@@ -374,7 +374,7 @@ refuses `"xABC-123"` and `"ABC-1234"`. A value that does not match raises
 `ValidationError`:
 
 ```shell
-In [1]: Product(sku="abc", quantity=1)
+In [1]: Product(sku="abc", quantity=1, unit_price=Decimal("9.99"))
 ...
 ValidationError: {'sku': ["String should match pattern '[A-Z]{3}-\\d{3}'"]}
 ```
