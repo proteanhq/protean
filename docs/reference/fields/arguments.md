@@ -230,7 +230,7 @@ names the field and the first such choice. The check refuses these lists:
 |---|---|
 | `count: int = field(choices=[True, 1])` | `True`, a `bool` |
 | `ratio: float = field(choices=[1, 2.5])` | `1`, an `int` |
-| `size: str \| None = field(choices=["S", None])` | `None` |
+| <code>size: str &#124; None = field(choices=["S", None])</code> | `None` |
 | `day: date = field(choices=[datetime(2026, 1, 1)])` | the `datetime` value |
 | `level = String(choices=Priority)`, where `Priority` has the values 1 and 2 | `1`, an `int` |
 
@@ -360,13 +360,13 @@ class Product(BaseAggregate):
 
 | Keyword | Annotated types it fits |
 |---|---|
-| `max_length`, `min_length` | `str`, `list`, `set`, `dict`, and the free-form `dict[str, Any] \| list[Any]` |
+| `max_length`, `min_length` | `str`, `list`, `set`, `dict`, and the free-form <code>dict[str, Any] &#124; list[Any]</code> |
 | `pattern`, `sanitize` | `str` |
 | `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal` |
 | `precision`, `scale` | `Decimal` |
 | `transitions` | An Enum class |
 | `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from` | Any type |
-| [`choices`](#choices) | Any type except `list`, `set` and `dict` |
+| [`choices`](#choices) | Any type except `list`, `set`, `dict` and the free-form <code>dict[str, Any] &#124; list[Any]</code> |
 
 Protean compares the type exactly for each keyword with a listed type, so it
 refuses a subclass of that type. `transitions` fits any Enum class. A `bool`

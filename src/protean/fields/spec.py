@@ -1090,9 +1090,10 @@ def field(
     fit ``str``. ``min_value``, ``max_value``, ``greater_than`` and
     ``less_than`` fit ``int``, ``float`` and ``Decimal``. ``precision`` and
     ``scale`` fit ``Decimal``. Protean compares the type exactly for these
-    keywords. ``choices`` fits any type but a ``list``, ``set`` or ``dict``.
-    ``transitions`` fits any Enum class. The other keywords fit any type.
-    So ``bool`` takes no value bound, and an Enum takes no length bound.
+    keywords. ``choices`` fits any type but a ``list``, ``set``, ``dict`` or
+    ``dict[str, Any] | list[Any]``. ``transitions`` fits any Enum class. The
+    other keywords fit any type. So ``bool`` takes no value bound, and an Enum
+    takes no length bound.
 
     Args:
         default: The field's value when the caller passes none. It is never
