@@ -252,7 +252,7 @@ def generate_proto_schema(
 
     When no lookup is given, the file defines every target as a sibling
     message and compiles on its own. This mode is deprecated, is removed in
-    0.20.0, and emits ``RemovedInProtean020Warning``. Use
+    0.21.0, and emits ``RemovedInProtean021Warning``. Use
     ``write_schemas(..., fmt="protobuf")`` instead.
 
     A target defined in the file is declared under its short name. ``protoc``
@@ -415,7 +415,7 @@ def _render_proto_file(
 def generate_proto_schemas(ir: dict[str, Any]) -> dict[str, str]:
     """Return the ``.proto`` text of every data-carrying element in the IR, keyed by FQN.
 
-    Deprecated: each call emits ``RemovedInProtean020Warning`` once. Use
+    Deprecated: each call emits ``RemovedInProtean021Warning`` once. Use
     ``write_schemas(..., fmt="protobuf")`` instead. It writes files that import
     each other.
 

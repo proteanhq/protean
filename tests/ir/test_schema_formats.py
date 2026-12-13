@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from protean._deprecation import RemovedInProtean020Warning
+from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
@@ -115,7 +115,7 @@ class TestAvroRoundTrip:
 
 class TestProtobufMapping:
     def test_types_labels_and_field_numbers(self):
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             proto = generate_proto_schema(
                 _elem(
                     "E",
@@ -134,7 +134,7 @@ class TestProtobufMapping:
         assert "  optional .google.protobuf.Timestamp ccc = 3;" in proto
 
     def test_repeated_for_list(self):
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             proto = generate_proto_schema(
                 _elem("E", {"tags": {"kind": "list", "type": "List"}})
             )
@@ -142,14 +142,14 @@ class TestProtobufMapping:
 
     def test_field_numbers_follow_sorted_name_order(self):
         element = _elem("E", {"z": _f("String"), "a": _f("Integer", required=True)})
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             proto = generate_proto_schema(element)
         assert "  int64 a = 1;" in proto
         assert "  optional string z = 2;" in proto
 
     def test_regenerating_an_unchanged_schema_is_byte_identical(self):
         element = _elem("E", {"z": _f("String"), "a": _f("Integer", required=True)})
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             assert generate_proto_schema(element) == generate_proto_schema(element)
 
     def test_adding_a_field_renumbers_alphabetically_later_fields(self):
@@ -157,11 +157,11 @@ class TestProtobufMapping:
         # order. It stores no numbers, so they change as the schema evolves.
         # docs/reference/cli/schema.md states this caveat. Inserting 'a' shifts
         # the number of every field after it in alphabetical order.
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             before = generate_proto_schema(
                 _elem("E", {"b": _f("String"), "c": _f("String")})
             )
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             after = generate_proto_schema(
                 _elem("E", {"a": _f("String"), "b": _f("String"), "c": _f("String")})
             )
@@ -357,7 +357,7 @@ class TestGenerateAllSchemas:
         ir = test_domain.to_ir()
 
         avro = generate_avro_schemas(ir)
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             proto = generate_proto_schemas(ir)
         assert any("OrderPlaced" in k for k in avro)
         assert any("OrderPlaced" in k for k in proto)
@@ -542,7 +542,7 @@ class TestFlatElementSkips:
         self._assert_skips(generate_avro_schemas(self._ir()))
 
     def test_protobuf_generator_skips_fieldless_and_non_data_elements(self):
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             schemas = generate_proto_schemas(self._ir())
         self._assert_skips(schemas)
 
@@ -561,7 +561,7 @@ class TestFlatElementSkips:
 class TestProtobufComplexFields:
     def test_scalar_increment_reference_and_dict(self):
         # The sorted field order is meta, ref, seq, so the numbers are 1, 2, 3.
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             proto = generate_proto_schema(
                 _elem(
                     "E",
@@ -584,7 +584,7 @@ class TestProtobufComplexFields:
         assert "  int64 seq = 3;" in proto
 
     def test_unresolvable_value_object_target_becomes_map(self):
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             proto = generate_proto_schema(
                 _elem("E", {"x": {"kind": "value_object", "type": "VO", "target": ""}})
             )
@@ -622,7 +622,7 @@ class TestProtobufComplexFields:
                 "cur": {"kind": "value_object", "type": "VO", "target": "app.Currency"},
             },
         )
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             proto = generate_proto_schema(
                 order,
                 all_elements={

@@ -41,6 +41,10 @@ class RemovedInProtean020Warning(ProteanDeprecationWarning):
     """Marks API scheduled for removal in v0.20.0."""
 
 
+class RemovedInProtean021Warning(ProteanDeprecationWarning):
+    """Marks API scheduled for removal in v0.21.0."""
+
+
 class RemovedInProtean10Warning(ProteanDeprecationWarning):
     """Marks API deprecated during the 0.x series and removed at v1.0.0."""
 
@@ -51,6 +55,7 @@ _REMOVAL_WARNINGS: dict[str, type[ProteanDeprecationWarning]] = {
     "0.17.0": RemovedInProtean017Warning,
     "0.19.0": RemovedInProtean019Warning,
     "0.20.0": RemovedInProtean020Warning,
+    "0.21.0": RemovedInProtean021Warning,
     "1.0.0": RemovedInProtean10Warning,
 }
 
@@ -184,6 +189,30 @@ def deprecated(
     return decorator
 
 
+_MINOR_RELEASES_BEFORE_REMOVAL = 2
+
+
+def _major_minor(version: str) -> tuple[int, int]:
+    major, minor, *_ = version.split(".")
+    return int(major), int(minor)
+
+
+def _check_removal_floor(slug: str, since: str, removal: str) -> None:
+    """Raise ``ValueError`` when ``removal`` comes too soon after ``since``.
+
+    A deprecated name warns in at least two minor releases before the one that
+    removes it. A removal in a later major version always passes.
+    """
+    since_major, since_minor = _major_minor(since)
+    earliest = (since_major, since_minor + _MINOR_RELEASES_BEFORE_REMOVAL)
+    if _major_minor(removal) < earliest:
+        raise ValueError(
+            f"Deprecation {slug!r} is removed in {removal}, less than "
+            f"{_MINOR_RELEASES_BEFORE_REMOVAL} minor releases after {since}. "
+            f"The earliest removal version is {earliest[0]}.{earliest[1]}.0."
+        )
+
+
 @dataclass(frozen=True)
 class Deprecation:
     """One active deprecation, and whether ``protean check`` can detect its use.
@@ -200,7 +229,8 @@ class Deprecation:
       check`` cannot see it. ``check_code`` and ``detection_hint`` stay unset.
 
     Raises:
-        ValueError: When ``removal`` has no warning class, ``detection`` has
+        ValueError: When ``removal`` has no warning class, ``removal`` is
+            less than two minor releases after ``since``, ``detection`` has
             another value, or the fields do not match the ``detection`` value.
     """
 
@@ -217,6 +247,7 @@ class Deprecation:
     def __post_init__(self) -> None:
         # A typo in the removal version raises at import, as in ``@deprecated``.
         _warning_for_removal(self.removal)
+        _check_removal_floor(self.slug, self.since, self.removal)
         if self.detection not in ("check", "runtime"):
             raise ValueError(
                 f"Deprecation {self.slug!r} has detection={self.detection!r}; "
@@ -408,7 +439,7 @@ DEPRECATIONS: dict[str, Deprecation] = {
             slug="adapter_conformance_plugin",
             name="`protean.integrations.pytest.adapter_conformance` plugin",
             since="0.19.0",
-            removal="0.20.0",
+            removal="0.21.0",
             detection="runtime",
             alternative=(
                 "Run `protean test test-adapter --provider <name>` from a source "
@@ -416,7 +447,7 @@ DEPRECATIONS: dict[str, Deprecation] = {
             ),
             reason=(
                 "A pytest plugin loaded by name has no declaration site on a "
-                "built domain for a rule to read; the RemovedInProtean020Warning "
+                "built domain for a rule to read; the RemovedInProtean021Warning "
                 "raised on import is the only detector."
             ),
         ),
@@ -424,7 +455,7 @@ DEPRECATIONS: dict[str, Deprecation] = {
             slug="get_generic_test_dir",
             name="`protean.testing.get_generic_test_dir()`",
             since="0.19.0",
-            removal="0.20.0",
+            removal="0.21.0",
             detection="runtime",
             alternative=(
                 "Run `protean test test-adapter --provider <name>` from a source "
@@ -433,14 +464,14 @@ DEPRECATIONS: dict[str, Deprecation] = {
             reason=(
                 "An imperative function call has no static declaration site for "
                 "a rule to read off a built domain; the per-call "
-                "RemovedInProtean020Warning is the only detector."
+                "RemovedInProtean021Warning is the only detector."
             ),
         ),
         Deprecation(
             slug="test_adapter_marker_capabilities",
             name="The pytest marker names of `protean test test-adapter --capabilities`",
             since="0.19.0",
-            removal="0.20.0",
+            removal="0.21.0",
             detection="runtime",
             alternative=(
                 "Pass a `DatabaseCapabilities` flag that a marker row lists, "
@@ -450,14 +481,14 @@ DEPRECATIONS: dict[str, Deprecation] = {
             reason=(
                 "A command-line value has no static declaration site for a rule "
                 "to read off a built domain; the per-call "
-                "RemovedInProtean020Warning is the only detector."
+                "RemovedInProtean021Warning is the only detector."
             ),
         ),
         Deprecation(
             slug="test_adapter_test_dir",
             name="`protean test test-adapter --test-dir`",
             since="0.19.0",
-            removal="0.20.0",
+            removal="0.21.0",
             detection="runtime",
             alternative=(
                 "Omit it: the command runs each port's conformance suite from "
@@ -466,20 +497,20 @@ DEPRECATIONS: dict[str, Deprecation] = {
             reason=(
                 "A command-line option has no static declaration site for a rule "
                 "to read off a built domain; the per-call "
-                "RemovedInProtean020Warning is the only detector."
+                "RemovedInProtean021Warning is the only detector."
             ),
         ),
         Deprecation(
             slug="generate_proto_schemas",
             name="`protean.ir.generators.protobuf.generate_proto_schemas()`",
             since="0.19.0",
-            removal="0.20.0",
+            removal="0.21.0",
             detection="runtime",
             alternative='Call `write_schemas(..., fmt="protobuf")` instead.',
             reason=(
                 "An imperative function call has no static declaration site for "
                 "a rule to read off a built domain; the per-call "
-                "RemovedInProtean020Warning is the only detector."
+                "RemovedInProtean021Warning is the only detector."
             ),
         ),
         Deprecation(
@@ -489,13 +520,13 @@ DEPRECATIONS: dict[str, Deprecation] = {
                 "called without `import_path`"
             ),
             since="0.19.0",
-            removal="0.20.0",
+            removal="0.21.0",
             detection="runtime",
             alternative='Call `write_schemas(..., fmt="protobuf")` instead.',
             reason=(
                 "An imperative function call has no static declaration site for "
                 "a rule to read off a built domain; the per-call "
-                "RemovedInProtean020Warning is the only detector."
+                "RemovedInProtean021Warning is the only detector."
             ),
         ),
     )

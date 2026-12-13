@@ -46,7 +46,7 @@ LIVE_RECORDER = "live"
 
 LIVE_LANE_COMMAND = "pytest tests/eval -m live"
 
-_RELEASE_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+_RELEASE_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:rc\d+)?")
 
 
 @dataclass(frozen=True)
@@ -163,14 +163,16 @@ def list_transcripts(eval_root: Path, pack_version: str) -> list[Path]:
 def transcript_version(version: str) -> str:
     """Return the transcript key for pack *version*, as ``<major>.<minor>.0``.
 
-    The replay lane for pack ``0.19.1`` reads the ``0.19.0`` transcripts. A
-    pre-release or a malformed version raises :class:`ValueError`. Without that
-    check, the version would key a directory nobody records into.
+    The replay lane for pack ``0.19.1`` or release candidate ``0.19.0rc1``
+    reads the ``0.19.0`` transcripts. Any other suffix, or a malformed version,
+    raises :class:`ValueError`. Without that check, the version would key a
+    directory nobody records into.
     """
     match = _RELEASE_VERSION.fullmatch(version)
     if match is None:
         raise ValueError(
             f"pack version {version!r} is not <major>.<minor>.<patch> integers"
+            f" with an optional rcN suffix"
         )
     major, minor, _ = (int(part) for part in match.groups())
     return f"{major}.{minor}.0"

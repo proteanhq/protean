@@ -9,10 +9,12 @@ import protean._deprecation
 import protean.exceptions
 from protean._deprecation import (
     DEPRECATIONS,
+    Deprecation,
     ProteanDeprecationWarning,
     RemovedInProtean017Warning,
     RemovedInProtean019Warning,
     RemovedInProtean020Warning,
+    RemovedInProtean021Warning,
     RemovedInProtean10Warning,
     _warning_for_removal,
     deprecated,
@@ -54,6 +56,7 @@ class TestWarningHierarchy:
             RemovedInProtean017Warning,
             RemovedInProtean019Warning,
             RemovedInProtean020Warning,
+            RemovedInProtean021Warning,
             RemovedInProtean10Warning,
         ],
     )
@@ -82,6 +85,7 @@ class TestWarnDeprecated:
             ("0.17.0", RemovedInProtean017Warning),
             ("0.19.0", RemovedInProtean019Warning),
             ("0.20.0", RemovedInProtean020Warning),
+            ("0.21.0", RemovedInProtean021Warning),
             ("1.0.0", RemovedInProtean10Warning),
         ],
     )
@@ -119,7 +123,7 @@ class TestWarnDeprecated:
         assert len(caught) == 1
         assert caught[0].filename == __file__
 
-    @pytest.mark.parametrize("removal", ["0.21.0", "0.17", "1.0", "garbage"])
+    @pytest.mark.parametrize("removal", ["0.22.0", "0.17", "1.0", "garbage"])
     def test_unknown_removal_version_falls_back_to_base_without_raising(self, removal):
         # A deprecated call must keep working, so an unregistered version falls back
         # to the base class.
@@ -224,7 +228,7 @@ class TestDeprecatedDecorator:
             def _f():  # pragma: no cover - never defined; decoration raises
                 return None
 
-        for known in ("0.17.0", "0.19.0", "0.20.0", "1.0.0"):
+        for known in ("0.17.0", "0.19.0", "0.20.0", "0.21.0", "1.0.0"):
             assert known in str(exc.value)
         assert "0.18.0" not in str(exc.value)
 
@@ -321,6 +325,8 @@ _TO_0_19 = (
 _TO_0_20 = (
     "dao_update",
     "queryset_update",
+)
+_TO_0_21 = (
     "adapter_conformance_plugin",
     "get_generic_test_dir",
     "test_adapter_marker_capabilities",
@@ -343,7 +349,8 @@ class TestRegistryRemovalVersions:
     @pytest.mark.parametrize(
         "slug, removal, expected_cls",
         [(s, "0.19.0", RemovedInProtean019Warning) for s in _TO_0_19]
-        + [(s, "0.20.0", RemovedInProtean020Warning) for s in _TO_0_20],
+        + [(s, "0.20.0", RemovedInProtean020Warning) for s in _TO_0_20]
+        + [(s, "0.21.0", RemovedInProtean021Warning) for s in _TO_0_21],
     )
     def test_entry_warns_with_its_own_version_class(self, slug, removal, expected_cls):
         assert DEPRECATIONS[slug].removal == removal
@@ -356,6 +363,47 @@ class TestRegistryRemovalVersions:
         assert caught[0].category is expected_cls
         assert f"Will be removed in v{removal}." in str(caught[0].message)
 
-    def test_runtime_reasons_name_the_class_each_entry_emits(self):
-        for slug in _TO_0_20:
-            assert "RemovedInProtean020Warning" in (DEPRECATIONS[slug].reason or "")
+    @pytest.mark.parametrize(
+        "slugs, class_name",
+        [
+            (_TO_0_20, "RemovedInProtean020Warning"),
+            (_TO_0_21, "RemovedInProtean021Warning"),
+        ],
+    )
+    def test_runtime_reasons_name_the_class_each_entry_emits(self, slugs, class_name):
+        runtime = [s for s in slugs if DEPRECATIONS[s].detection == "runtime"]
+        assert runtime
+        for slug in runtime:
+            assert class_name in (DEPRECATIONS[slug].reason or "")
+
+
+def _entry(since: str, removal: str) -> Deprecation:
+    return Deprecation(
+        slug="example",
+        name="`example()`",
+        since=since,
+        removal=removal,
+        detection="runtime",
+        reason="A call has no static site.",
+    )
+
+
+class TestRemovalFloor:
+    """A deprecation warns in at least two minor releases before it is removed."""
+
+    @pytest.mark.parametrize("removal", ["0.19.0", "0.20.0"])
+    def test_a_removal_within_two_minors_raises(self, removal):
+        with pytest.raises(ValueError, match="earliest removal version is 0.21.0"):
+            _entry(since="0.19.0", removal=removal)
+
+    def test_a_removal_two_minors_later_is_accepted(self):
+        assert _entry(since="0.19.0", removal="0.21.0").removal == "0.21.0"
+
+    def test_a_removal_in_a_later_major_is_accepted(self):
+        assert _entry(since="0.20.0", removal="1.0.0").removal == "1.0.0"
+
+    def test_every_registered_entry_meets_the_floor(self):
+        for entry in DEPRECATIONS.values():
+            since = tuple(int(p) for p in entry.since.split(".")[:2])
+            removal = tuple(int(p) for p in entry.removal.split(".")[:2])
+            assert removal >= (since[0], since[1] + 2), entry.slug

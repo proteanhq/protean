@@ -4,7 +4,7 @@
 |-------|-------|
 | **Status** | Accepted |
 | **Date** | 2026-03-11 |
-| **Last updated** | 2026-11-09 (release calendar: quarterly minors, patches between them) |
+| **Last updated** | 2026-12-13 (two-minor deprecation window, security exception, release candidates, target dates) |
 | **Author** | Subhash Bhushan |
 | **Applies to** | Protean Framework |
 | **Supersedes** | None |
@@ -34,36 +34,54 @@ We adopt a **release calendar** with a **tiered breaking change policy** and **t
 
 ### Core Principles
 
-Releases are cheap and decoupled from epic completion. A minor ships on its calendar date with the work that is done by then. Work that is not done moves to the next minor, and no release waits for an epic to finish.
+Releases are cheap and decoupled from epic completion. Each minor has a target date. Work that is not ready when its release candidate is cut moves to the next minor, and no release waits for an epic to finish.
 
 Version numbers are coordination signals, not milestones. A minor version
-(0.15 → 0.16) marks a calendar date. A patch version (0.15.0 → 0.15.1) marks a
+(0.15 → 0.16) marks a scheduled release. A patch version (0.15.0 → 0.15.1) marks a
 set of fixes to the latest minor line.
 
 Development and stabilization run in parallel. Completing an epic and shipping a release are independent activities. Work on the next set of features begins immediately, without waiting for the current release to go through validation.
 
 ### Release Cadence
 
-Minor releases are cut in the first week of each quarter: January, April, July
-and October. The work for a minor is planned against its date and trimmed as
-the date nears. The date does not move for unfinished work. Reason: a fixed
-date lets users plan their upgrades and lets the project plan each release
-announcement.
+Each minor has a target date in the first week of a quarter: January, April,
+July or October. The work for a minor is planned against that date and trimmed
+as it nears. The target is a plan. The maintainer moves it when the release
+needs more time, for example when a release candidate finds a problem. The
+milestone and the release notes carry the current target, so users can plan
+their upgrades.
 
 Patch releases are cut between minors, from the `release/0.X.x` branch of the
 latest minor. Only the latest minor line receives patches. The last patch on a
 line is cut before the next minor, and fixes still open at that cut move to the
 next minor's milestone.
 
-### No Release Candidates
+### Release Candidates
 
-Protean does **not** use release candidates. Minor versions are cut directly from `main` on their calendar date. Patch releases on a `release/0.X.x` branch fix any bugs discovered after a minor ships.
+Each minor ships at least one release candidate.
 
-**Rationale:** RCs added ceremony without buying meaningful safety. In practice, the RC window became a bottleneck that delayed shipping without producing the early-adopter feedback it was meant to generate. With patch releases between minors and the three-tier breaking change policy (deprecations, flags, versioned schemas), users already have multiple layers of protection without needing an explicit pre-release phase.
+1. When the milestone's work is done, `release/0.X.x` branches from `main`, and
+   `0.X.0rc1` is published from the branch. `main` keeps taking work for the
+   next minor.
+2. The branch takes only fixes, through the backport label.
+3. Protean's downstream projects run their test suites against the candidate.
+4. A fix for a problem the candidate found ships in the next candidate.
+5. The final release ships from the branch no sooner than two weeks after the
+   last candidate.
 
-When a future change is large or risky enough to warrant pre-release
-validation, split it across more incremental releases. Do not hold the release
-train for a feedback window.
+`pip` installs a release candidate only on request, with `pip install --pre
+protean` or a pinned `protean==0.X.0rc1`.
+
+**Rationale:** 0.16.0 shipped without a candidate. 0.16.1 followed a day later
+to restore two testing helpers that 0.16.0 had removed with no deprecation,
+which broke downstream test suites at import. A downstream suite run against a
+candidate catches that kind of break before users see it. CPython, Django and
+SQLAlchemy each publish a pre-release before a feature release.
+
+An earlier version of this ADR dropped release candidates, because the
+candidate window held up `main` and brought no outside feedback. The release
+branch keeps `main` moving. Protean's own downstream suites give feedback that
+does not depend on outside users installing a pre-release.
 
 ---
 
@@ -108,9 +126,11 @@ below), every Protean deprecation your tests trigger raises an error. Filter by
 that category and not by module, because a decorated helper attributes its
 warning to the *caller's* module.
 
-**Survival window:** There is no fixed count. Each deprecation declares its removal version in the `removal=` argument. The same argument selects its warning class. That declared version is the commitment. What is fixed is the invariant: **a removal is never in the same release as its deprecation**, so every removal is preceded by at least one released version that warned about it and named the release it was going away in.
+**Survival window:** A deprecated Stable name keeps working, with a warning, for at least two minor releases. A name deprecated in 0.N is removed in 0.N+2 at the earliest. Each deprecation declares its removal version in the `removal=` argument, and the same argument selects its warning class. The registry in `protean._deprecation` records the release that deprecated each name, and it refuses at import a removal version less than two minors later.
 
-Pick a removal version with judgement rather than arithmetic. A rarely-touched internal helper can go in the next minor; a decorator option in every user's domain file should be given several. `protean check` reads the declared targets, so a user can ask what a future version will remove without having seen the warning.
+Two minors is the floor. A name that many users touch, such as a decorator option in every user's domain file, gets a later removal version. `protean check` reads the declared targets, so a user can ask what a future version will remove without having seen the warning.
+
+The window applies to Stable names. A Provisional name may change in a minor release with a changelog notice, and an Internal name may change in any release. `docs/reference/stable-surface.md` defines the tiers.
 
 ### Tier 2: Behavioral Breaks
 
@@ -158,7 +178,7 @@ In the short term (pre-1.0), a clear "Upgrade Notes" section in each release is 
 
 | Tier | Example | Detection | Mitigation | Before removal |
 |------|---------|-----------|------------|----------------|
-| Surface | Renamed class, moved import | Immediate error | `DeprecationWarning` naming the removal version | At least one warned release |
+| Surface | Renamed class, moved import | Immediate error | `DeprecationWarning` naming the removal version | At least two minor releases |
 | Behavioral | Changed return value, reordered execution | Silent incorrect behavior | Opt-in flag → warning → default flip | At least one warned release per step |
 | Structural | Event schema change, config format change | Varies | Versioned schema + migration docs | Case-by-case |
 
@@ -227,6 +247,14 @@ double-processing (#1089), the server now refuses to start, with an
 `@handle` on a Query Handler method (#1104) now raises `IncorrectUsageError` at
 `domain.init()` naming `@read`, with no opt-out, since a stateless read must
 never run in a UnitOfWork.
+
+
+### Exception: Security Fixes
+
+When a Stable name exposes a security vulnerability, the fix may remove or
+change the name before the two-minor window ends, in the release that carries
+the fix. The release notes and the migration guide give the replacement, and
+name the vulnerability once it is disclosed.
 
 ---
 
@@ -333,7 +361,7 @@ At 1.0 Protean adopts a **deprecation-managed** model for the 1.x series, in the
 
 **The contract, in one sentence:** Code that runs warning-free on 1.N runs unmodified on 1.N+1.
 
-That is the promise users can plan against, and it is deliberately stated in terms of warnings rather than version numbers. Every removal is preceded by at least one released version that warned about it and named the release it was going away in. Users enforce the contract mechanically in CI with the category filter from Section 3:
+That is the promise users can plan against, and it is deliberately stated in terms of warnings rather than version numbers. Every removal is preceded by at least two minor releases that warned about it and named the release it was going away in. Users enforce the contract mechanically in CI with the category filter from Section 3:
 
 ```toml
 # pyproject.toml
@@ -345,19 +373,15 @@ A user who does that has turned "will my upgrade break?" into a test run. (Filte
 
 **What each version position means:**
 
-- **Patch** (1.2.0 → 1.2.1) never changes API. Bug fixes only.
+- **Patch** (1.2.0 → 1.2.1) never changes API, except for a security fix. Bug fixes only.
 - **Minor** (1.2 → 1.3) carries change: new features, new deprecations, Tier 2 flag flips, Tier 3 schema changes with shipped migrations, and **the removal of anything already deprecated**. A minor may break code that ignored its warnings. It may not break code that had none.
 - **Majors are eras**, not accumulated breakage.
 
-**There is no fixed deprecation window.** Every deprecation already declares its own removal version and gets a dedicated warning class (`@deprecated(removal="0.20.0")` → `RemovedInProtean020Warning`). `protean check` reads those declarations. A blanket "survives two minors" rule adds nothing to a per-deprecation target that is explicit, machine-readable, and already shipping.
+**The deprecation window is two minor releases.** A name deprecated in 1.4 still works, with a warning, in 1.5, and goes in 1.6 at the earliest. Each deprecation still declares its own removal version and gets a dedicated warning class (`@deprecated(removal="0.20.0")` → `RemovedInProtean020Warning`), and `protean check` reads those declarations. The window sets only the earliest version a deprecation may declare.
 
-One invariant takes the place of a fixed window, and the contract depends on it:
+The invariant that a removal is never in the same release as its deprecation still holds, and the window adds to it. A user who skips one minor, going from 1.3 to 1.5, still sees the warning in 1.5 before 1.6 removes the name. CPython and Django both keep a deprecated feature for at least two releases.
 
-> **A removal is never in the same release as its deprecation.**
-
-Every removal is preceded by at least one released version that warned about it and named the release it was going away in. That is what makes "warning-free on 1.N runs on 1.N+1" mechanically true, and it is the only timing rule worth stating.
-
-**The cost, stated plainly.** Without a fixed window, a user who skips releases can miss the version that warned them: deprecated in 1.4, removed in 1.5, and someone going 1.3 → 1.5 never saw it. A counted window would have covered that case and this does not. Two facts make this cost acceptable. Upgrading minor by minor is the documented path, and each minor comes on a known date, so a user can plan each step. `protean check` also covers this case. It reads the declared removal targets and does not replay the warnings you missed. So it tells a user on 1.3 what 1.5 will remove, which no fixed deprecation window could.
+`protean check` also covers a user who skips more than one minor. It reads the declared removal targets and does not replay the warnings a user missed, so it tells a user on 1.3 what 1.6 will remove.
 
 ### Why not strict SemVer
 
@@ -382,15 +406,15 @@ Its upgrade mechanism is the one adopted here, almost exactly:
 - **An early-warning switch**: SQLAlchemy gates next-major warnings behind `SQLALCHEMY_WARN_20=1` so users opt into seeing them before they are due. `protean check` plays that role for us, with the advantage of not requiring the code path to actually execute.
 - **Opt-in flags for behavioral change**: SQLAlchemy's `future=True` let 1.4 users run 2.0 semantics early. That is exactly our Tier 2 flag sequence.
 
-We follow SQLAlchemy's version scheme: **breaking changes ship in minors**, patches change no API, and majors are reserved for a categorical shift. We also follow them in not fixing a deprecation window.
+We follow SQLAlchemy's version scheme: **breaking changes ship in minors**, patches change no API, and majors are reserved for a categorical shift. We differ on the deprecation window. SQLAlchemy may remove a deprecated API in the next minor, and its minors come about once a year. Protean's minors come every quarter, so Protean keeps a deprecated name for two minors.
 
 The one place we promise **more** is the contract itself. SQLAlchemy accepts "some risk of non-backwards compatibility" in a minor even outside previously-deprecated APIs. We do not: a minor may remove a deprecated API, but it may not break code that was running warning-free. We can afford the stricter promise because our public API is smaller and younger, and because the per-deprecation removal targets make the promise checkable.
 
-An earlier draft of this section went the other way, reserving removals for "cleanup releases" and fixing a two-minor survival window. Both were dropped. The cleanup release was a distinction without a difference (it was a minor that had been announced), and writing it down produced a contradiction between this ADR and the reference page within a day. The fixed window was redundant with the removal version each deprecation already declares. Neither added anything that the contract sentence and the invariant above do not give more simply.
+An earlier draft of this section reserved removals for "cleanup releases" and fixed a two-minor survival window. The cleanup release was dropped as a distinction without a difference: it was a minor that had been announced, and writing it down produced a contradiction between this ADR and the reference page within a day. The two-minor window was dropped as redundant with the removal version each deprecation declares, and later restored. A declared version can still be the next minor, and only a floor protects a user who skips a release.
 
 ### What hardens at 1.0
 
-The taxonomy and both exceptions (operational defaults, silent correctness bugs) carry over unchanged, as does the invariant that a removal is never in the same release as its deprecation. Four things become stricter:
+The taxonomy and its three exceptions (operational defaults, silent correctness bugs, security fixes) carry over unchanged, as do the invariant that a removal is never in the same release as its deprecation and the two-minor window. Four things become stricter:
 
 - **Tier 3 migration tooling becomes mandatory** where it was optional before. A persistence or event-schema change ships with a migration or it does not ship.
 - **A deprecation may not ship without a `protean check` rule that detects it**: The warning and the detector ship in the same release, so the mechanical upgrade path exists from the moment the deprecation does.
@@ -416,7 +440,8 @@ Issue #841 tracks a separate question: how a developer *acknowledges* an intenti
 - Development velocity is no longer gated on release validation.
 - Early adopters have a clear, systematic path for handling upgrades.
 - The deprecation system creates a paper trail that builds trust.
-- A fixed minor calendar lets users plan upgrades, and patches between minors keep fixes from waiting for the next minor.
+- A target date for each minor lets users plan upgrades, and patches between minors keep fixes from waiting for the next minor.
+- A release candidate lets downstream test suites find a break before the final release.
 - The roadmap reflects strategic intent rather than release scheduling, reducing pressure to batch features.
 
 ### Negative
@@ -425,7 +450,9 @@ Issue #841 tracks a separate question: how a developer *acknowledges* an intenti
   changelog entry.
 - The tiered deprecation system adds overhead to PRs that touch public APIs.
 - `protean check` is an additional tool to build and maintain.
-- A feature that misses its minor's date waits up to a quarter for the next one.
+- A feature that misses its minor's release candidate waits up to a quarter for the next one.
+- Each minor's work stops at least two weeks before the final release, while the candidate is tested.
+- A deprecated Stable name stays at least two quarters, so a wrong name takes longer to correct.
 - Frequent releases may tire users who prefer stability ("update fatigue"). If
   needed, mitigate it after 1.0 with LTS versions.
 

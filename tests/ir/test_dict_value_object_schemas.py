@@ -6,7 +6,7 @@ import fastavro
 import jsonschema
 import pytest
 
-from protean._deprecation import RemovedInProtean020Warning
+from protean._deprecation import RemovedInProtean021Warning
 from protean.core.aggregate import BaseAggregate
 from protean.core.command import BaseCommand
 from protean.core.entity import BaseEntity
@@ -321,7 +321,7 @@ class TestAvro:
 class TestProtobuf:
     def test_typed_dict_is_a_map_of_the_value_object_message(self, flat):
         _, index = flat
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             text = generate_proto_schema(_element(index, Contact), all_elements=index)
         assert re.search(
             r"^  map<string, Address> address_book = \d+;$", text, re.MULTILINE
@@ -337,13 +337,13 @@ class TestProtobuf:
         self, flat, aggregate, name
     ):
         _, index = flat
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             text = generate_proto_schema(_element(index, aggregate), all_elements=index)
         assert re.search(rf"^  map<string, string> {name} = \d+;$", text, re.MULTILINE)
 
     def test_value_object_used_twice_has_one_message(self, flat):
         _, index = flat
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             text = generate_proto_schema(_element(index, Customer), all_elements=index)
         assert re.search(
             r"^  map<string, Address> address_book = \d+;$", text, re.MULTILINE
@@ -355,13 +355,13 @@ class TestProtobuf:
 
     def test_dict_only_value_object_message_has_its_fields(self, flat):
         _, index = flat
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             text = generate_proto_schema(_element(index, Directory), all_elements=index)
         assert "message Phone {\n  string number = 1;\n}" in text
 
     def test_entry_named_value_object_is_written_by_full_name(self, flat):
         _, index = flat
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             text = generate_proto_schema(_element(index, Account), all_elements=index)
         package = re.search(r"^package (\S+);$", text, re.MULTILINE).group(1)
         assert f"  map<string, .{package}.LedgerEntry> ledger = " in text
@@ -863,7 +863,7 @@ class TestSelfReference:
         assert parent["type"] == ["null", f"{__name__}.Node"]
 
     def test_protobuf_refers_to_the_message(self, ir):
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             text = generate_proto_schemas(ir)[fqn(Tree)]
         assert re.search(r"^  optional Node parent = \d+;$", text, re.MULTILINE)
         assert text.count("message Node {") == 1
@@ -1002,7 +1002,7 @@ class TestPriceBookReproduction:
         assert [f["name"] for f in rate_map["values"]["fields"]] == ["code"]
 
     def test_protobuf_writes_each_value_object_message(self, ir):
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             schemas = generate_proto_schemas(ir)
         order = schemas[fqn(Order)]
         assert re.search(r"^  optional Geo geo = \d+;$", order, re.MULTILINE)

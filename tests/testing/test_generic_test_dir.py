@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from protean._deprecation import RemovedInProtean020Warning
+from protean._deprecation import RemovedInProtean021Warning
 from protean.testing import get_generic_test_dir
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -12,7 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def generic_test_dir() -> Path:
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RemovedInProtean020Warning)
+        warnings.simplefilter("ignore", RemovedInProtean021Warning)
         return get_generic_test_dir()
 
 
@@ -48,16 +48,16 @@ class TestDeprecation:
             get_generic_test_dir()
 
         assert len(caught) == 1
-        assert caught[0].category is RemovedInProtean020Warning
+        assert caught[0].category is RemovedInProtean021Warning
         message = str(caught[0].message)
         assert message.startswith(
             "protean.testing.get_generic_test_dir() is deprecated."
         )
         assert "protean test test-adapter --provider <name>" in message
-        assert message.endswith("Will be removed in v0.20.0.")
+        assert message.endswith("Will be removed in v0.21.0.")
 
     def test_the_warning_points_at_the_caller(self):
-        with pytest.warns(RemovedInProtean020Warning) as caught:
+        with pytest.warns(RemovedInProtean021Warning) as caught:
             get_generic_test_dir()
 
         assert caught[0].filename == __file__

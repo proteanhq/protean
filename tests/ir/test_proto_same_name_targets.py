@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from protean._deprecation import ProteanDeprecationWarning, RemovedInProtean020Warning
+from protean._deprecation import ProteanDeprecationWarning, RemovedInProtean021Warning
 from protean.ir.generators.protobuf import generate_proto_schema, generate_proto_schemas
 from protean.ir.generators.schema_writer import write_schemas
 
@@ -102,14 +102,14 @@ class TestStandaloneModeIsDeprecated:
         assert sorted(schemas) == ["billing.Address", "sales.Order"]
         messages = _deprecations(caught)
         assert len(messages) == 1
-        assert all(w.category is RemovedInProtean020Warning for w in caught)
+        assert all(w.category is RemovedInProtean021Warning for w in caught)
         assert "generate_proto_schemas()" in messages[0]
         assert 'write_schemas(..., fmt="protobuf")' in messages[0]
 
     def test_generate_proto_schema_without_import_path_warns(self):
         order, flat = _two_addresses("value_object")
         del order["fields"]["ship_to"]
-        with pytest.warns(RemovedInProtean020Warning) as record:
+        with pytest.warns(RemovedInProtean021Warning) as record:
             generate_proto_schema(order, all_elements=flat)
 
         assert len(record) == 1
@@ -132,7 +132,7 @@ class TestSameShortNameRaises:
     @pytest.mark.parametrize("kind", REFERENCE_KINDS)
     def test_two_targets_with_one_short_name(self, kind):
         order, flat = _two_addresses(kind)
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             with pytest.raises(ValueError) as exc:
                 generate_proto_schema(order, all_elements=flat)
 
@@ -149,7 +149,7 @@ class TestSameShortNameRaises:
 
     def test_target_named_like_the_main_message(self):
         order, flat = _legacy_order()
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             with pytest.raises(ValueError, match="other.Order and sales.Order"):
                 generate_proto_schema(order, all_elements=flat)
 
@@ -164,7 +164,7 @@ class TestSameShortNameRaises:
             "name": "Order",
             "fields": {"legacy": _ref("value_object", "other.Order")},
         }
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             text = generate_proto_schema(order)
         # With no fqn the element is matched by name, so this is a self-reference.
         assert "  optional Order legacy = 1;" in text
@@ -183,7 +183,7 @@ class TestSameShortNameRaises:
                 "spot": _ref("value_object", "zone.Spot"),
             }
         )
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             with pytest.raises(ValueError, match="billing.Address and other.Address"):
                 generate_proto_schema(order, all_elements=flat)
 
@@ -198,7 +198,7 @@ class TestSameShortNameRaises:
             },
             "projections": {},
         }
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             with pytest.raises(
                 ValueError, match="billing.Address and shipping.Address"
             ):
@@ -257,7 +257,7 @@ class TestImportModeIsUnchanged:
 class TestNoCollision:
     def test_self_reference_by_fqn_names_the_main_message(self):
         node = _vo("app.Node", {"child": _ref("value_object", "app.Node")})
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             text = generate_proto_schema(node, all_elements={"app.Node": node})
 
         assert text == (
@@ -277,7 +277,7 @@ class TestNoCollision:
                 "old_bill_to": _ref("has_many", "billing.Address"),
             }
         )
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             text = generate_proto_schema(order, all_elements=flat)
 
         assert text.count("message Address {") == 1
@@ -293,7 +293,7 @@ class TestNoCollision:
                 "spot": _ref("value_object", "zone.Spot"),
             }
         )
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             text = generate_proto_schema(order, all_elements=flat)
 
         assert text.count("message Address {") == 1
@@ -308,7 +308,7 @@ class TestNoCollision:
             "fqn": "sales.Order",
             "fields": {"parent": _ref("value_object", "sales.Order")},
         }
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             standalone = generate_proto_schema(order, all_elements={})
         nested = generate_proto_schema(
             order, all_elements={}, import_path=lambda _: None
