@@ -246,8 +246,8 @@ You can opt in at three places:
 
 - **Projectors**: `@domain.projector(idempotent=True)` on a relational
   provider records `(message_id, handler)` in the same transaction as the
-  read-model write, so a redelivered message has no effect
-  ([ADR-0017](../adr/0017-consume-side-idempotency-for-projectors.md)). On the
+  read-model write, so a redelivered message does not run the handler method
+  again ([ADR-0017](../adr/0017-consume-side-idempotency-for-projectors.md)). On the
   in-memory provider it deduplicates by the last processed message id. It
   covers redelivery one after another and does not cover concurrent delivery.
   Markers are pruned after a retention window (7 days by default), and a
@@ -260,16 +260,31 @@ You can opt in at three places:
   concurrent duplicates. On the in-memory provider it covers redelivery one
   after another only. A command the subscriber issues through `domain.process`
   is not rolled back on an event store that writes outside the unit of work,
-  such as Message DB, so a redelivery after a raise issues it again. Protean
-  sends a message the subscriber publishes only after the marker commits, and
-  it does not retry a failed send
-  ([#2157](https://github.com/proteanhq/protean/issues/2157)). Markers
+  such as Message DB, so a redelivery after a raise issues it again. Markers
   are pruned after the same retention window
   ([ADR-0017](../adr/0017-consume-side-idempotency-for-projectors.md)).
 - **Commands**: A command with an `idempotency_key` is deduplicated against
   the idempotency store, and only when that store is active. Successful entries
   expire after 24 hours and failed ones after 60 seconds, so a failed command
   can be retried sooner.
+
+An idempotent projector or subscriber stores each broker message it publishes
+on its marker, in the same transaction, and sends the message after the
+commit. A redelivery that finds stored messages sends them and skips the
+handler. Each stored message is sent at least once while Protean still
+redelivers the message that triggered it. The stored messages stay unsent once
+the redeliveries end or the marker is gone:
+
+- **Retries run out**: After `max_retries` attempts, a broker subscription or
+  an unpartitioned stream subscription moves the message to the dead-letter
+  queue, or discards it when the dead-letter queue is off. A partitioned stream
+  subscription halts the partition and leaves the message pending for an
+  operator. An event-store subscription with recovery on records the message
+  as exhausted and stops retrying it.
+- **Recovery is off**: An event-store subscription with
+  `enable_recovery=False` moves past the failed message.
+- **Cleanup runs**: `protean idempotency cleanup` deletes a marker older than
+  the retention window, with the messages it holds.
 
 ### Subscription ordering
 
