@@ -1,4 +1,4 @@
-"""Opportunity detectors for ``protean upgrade-check --opportunities``."""
+"""Opportunity detectors for ``protean upgrade --check --opportunities``."""
 
 from __future__ import annotations
 

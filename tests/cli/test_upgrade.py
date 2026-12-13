@@ -1,6 +1,7 @@
 import json
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -10,12 +11,15 @@ from typer.testing import CliRunner
 
 from protean import upgrade_opportunities
 from protean.cli import app
-from protean.cli import upgrade as upgrade_cli
 from protean.cli.upgrade import _print_rich
 from protean.domain import Domain
 from protean.upgrade import UpgradeFinding
 
 runner = CliRunner()
+
+# ``protean.cli`` binds the name ``upgrade`` to the command function, so the
+# module is reached through ``sys.modules``.
+upgrade_cli = sys.modules["protean.cli.upgrade"]
 
 # This support domain initializes on in-memory adapters, with no external services.
 _DOMAIN = "tests/support/domains/test19/domain19.py:domain"
@@ -33,6 +37,12 @@ _WARNING = UpgradeFinding(
 )
 
 
+def _check(args):
+    """Run ``protean upgrade --check`` on an empty folder, with ``args``."""
+    with tempfile.TemporaryDirectory() as clean:
+        return runner.invoke(app, ["upgrade", "--check", clean, *args])
+
+
 def _stderr(result):
     # Rich wraps stderr to the terminal width; join the lines before matching.
     return " ".join(result.stderr.split())
@@ -40,31 +50,27 @@ def _stderr(result):
 
 class TestUpgradeCheckCLI:
     def test_runs_and_reports_info(self):
-        result = runner.invoke(app, ["upgrade-check", "-d", _DOMAIN])
+        result = _check(["-d", _DOMAIN])
         # The health-port note always fires (info), so an in-memory domain is a
         # clean, info-only run -> exit 0.
         assert result.exit_code == 0
         assert "health-check" in result.stdout
 
     def test_json_output_is_a_list_of_findings(self):
-        result = runner.invoke(
-            app, ["upgrade-check", "-d", _DOMAIN, "--format", "json"]
-        )
+        result = _check(["-d", _DOMAIN, "--format", "json"])
         assert result.exit_code == 0
         payload = json.loads(result.stdout)
         assert isinstance(payload, list)
         assert any(f["code"] == "HEALTH_PORT_BIND" for f in payload)
 
     def test_bad_domain_path_exits_2_on_stderr(self):
-        result = runner.invoke(app, ["upgrade-check", "-d", "nonexistent.module"])
+        result = _check(["-d", "nonexistent.module"])
         assert result.exit_code == 2
         assert "Error loading Protean domain" in _stderr(result)
         assert result.stdout == ""
 
     def test_invalid_format_exits_2_on_stderr(self):
-        result = runner.invoke(
-            app, ["upgrade-check", "-d", _DOMAIN, "--format", "yaml"]
-        )
+        result = _check(["-d", _DOMAIN, "--format", "yaml"])
         assert result.exit_code == 2
         assert "Invalid --format: 'yaml'" in _stderr(result)
         assert result.stdout == ""
@@ -79,36 +85,32 @@ class TestUpgradeCheckExitCodes:
 
     def test_warning_run_exits_1(self, monkeypatch):
         monkeypatch.setattr(upgrade_cli, "run_upgrade_checks", lambda d: [_WARNING])
-        result = runner.invoke(app, ["upgrade-check", "-d", _DOMAIN])
+        result = _check(["-d", _DOMAIN])
         assert result.exit_code == 1
         assert "POOL_DEFAULTS_CHANGED" in result.stdout
 
     def test_warning_run_exits_1_under_json(self, monkeypatch):
         monkeypatch.setattr(upgrade_cli, "run_upgrade_checks", lambda d: [_WARNING])
-        result = runner.invoke(
-            app, ["upgrade-check", "-d", _DOMAIN, "--format", "json"]
-        )
+        result = _check(["-d", _DOMAIN, "--format", "json"])
         assert result.exit_code == 1
         payload = json.loads(result.stdout)
         assert payload == [_WARNING.as_dict()]
 
     def test_run_with_no_findings_exits_0(self, monkeypatch):
         monkeypatch.setattr(upgrade_cli, "run_upgrade_checks", lambda d: [])
-        result = runner.invoke(app, ["upgrade-check", "-d", _DOMAIN])
+        result = _check(["-d", _DOMAIN])
         assert result.exit_code == 0
         assert "READY" in result.stdout
 
     def test_unknown_option_exits_2_with_empty_stdout(self):
-        result = runner.invoke(app, ["upgrade-check", "-d", _DOMAIN, "--bogus"])
+        result = _check(["-d", _DOMAIN, "--bogus"])
         assert result.exit_code == 2
         assert result.stdout == ""
 
     def test_warning_code_differs_from_error_code(self, monkeypatch):
         monkeypatch.setattr(upgrade_cli, "run_upgrade_checks", lambda d: [_WARNING])
-        warned = runner.invoke(app, ["upgrade-check", "-d", _DOMAIN])
-        errored = runner.invoke(
-            app, ["upgrade-check", "-d", _DOMAIN, "--format", "yaml"]
-        )
+        warned = _check(["-d", _DOMAIN])
+        errored = _check(["-d", _DOMAIN, "--format", "yaml"])
         assert (warned.exit_code, errored.exit_code) == (1, 2)
 
     @pytest.mark.parametrize("fmt", ["rich", "json"])
@@ -128,9 +130,7 @@ class TestUpgradeCheckExitCodes:
         ],
     )
     def test_usage_error_exits_2_on_stderr(self, args, message, fmt):
-        result = runner.invoke(
-            app, ["upgrade-check", "-d", _TEXT_DOMAIN, *args, "--format", fmt]
-        )
+        result = _check(["-d", _TEXT_DOMAIN, *args, "--format", fmt])
         assert result.exit_code == 2
         assert message in _stderr(result)
         assert result.stdout == ""
@@ -153,9 +153,7 @@ class TestUpgradeCheckExitCodes:
     ):
         module = tmp_path / "broken_upgrade_domain.py"
         module.write_text(source, encoding="utf-8")
-        result = runner.invoke(
-            app, ["upgrade-check", "-d", str(module), *mode, "--format", "json"]
-        )
+        result = _check(["-d", str(module), *mode, "--format", "json"])
         assert result.exit_code == 2
         assert message in _stderr(result)
         assert result.stdout == ""
@@ -166,7 +164,7 @@ class TestUpgradeCheckExitCodes:
             raise RuntimeError("adapters unreachable")
 
         monkeypatch.setattr(Domain, "init", boom)
-        result = runner.invoke(app, ["upgrade-check", "-d", _DOMAIN, "--format", fmt])
+        result = _check(["-d", _DOMAIN, "--format", fmt])
         assert result.exit_code == 2
         assert "Error: RuntimeError: adapters unreachable" in _stderr(result)
         assert result.stdout == ""
@@ -185,7 +183,7 @@ class TestUpgradeCheckExitCodes:
             raise error
 
         monkeypatch.setattr(Domain, "init", boom)
-        result = runner.invoke(app, ["upgrade-check", "-d", _DOMAIN])
+        result = _check(["-d", _DOMAIN])
         assert result.exit_code == 2
         assert _stderr(result).endswith(message)
         assert result.stdout == ""
@@ -194,7 +192,7 @@ class TestUpgradeCheckExitCodes:
         # With an empty --domain, discovery searches the working directory and
         # returns None when it finds nothing.
         monkeypatch.chdir(tmp_path)
-        result = runner.invoke(app, ["upgrade-check", "-d", ""])
+        result = _check(["-d", ""])
         assert result.exit_code == 2
         assert "Error loading Protean domain: no domain found." in _stderr(result)
         assert result.stdout == ""
@@ -204,9 +202,7 @@ class TestUpgradeCheckExitCodes:
             raise RuntimeError("checks blew up")
 
         monkeypatch.setattr(upgrade_cli, "run_upgrade_checks", boom)
-        result = runner.invoke(
-            app, ["upgrade-check", "-d", _DOMAIN, "--format", "json"]
-        )
+        result = _check(["-d", _DOMAIN, "--format", "json"])
         assert result.exit_code == 2
         assert "Error: RuntimeError: checks blew up" in _stderr(result)
         assert result.stdout == ""
@@ -216,9 +212,7 @@ class TestUpgradeCheckExitCodes:
             raise RuntimeError("detectors blew up")
 
         monkeypatch.setattr(upgrade_cli, "run_opportunity_checks", boom)
-        result = runner.invoke(
-            app, ["upgrade-check", "-d", _TEXT_DOMAIN, "--opportunities"]
-        )
+        result = _check(["-d", _TEXT_DOMAIN, "--opportunities"])
         assert result.exit_code == 2
         assert "Error: RuntimeError: detectors blew up" in _stderr(result)
         assert result.stdout == ""
@@ -233,7 +227,7 @@ class TestUpgradeCheckExitCodes:
             raise raised
 
         monkeypatch.setattr(upgrade_cli, "run_upgrade_checks", stop)
-        result = runner.invoke(app, ["upgrade-check", "-d", _DOMAIN])
+        result = _check(["-d", _DOMAIN])
         assert result.exit_code == 2
         assert message in _stderr(result)
         assert result.stdout == ""
@@ -243,17 +237,26 @@ class TestUpgradeCheckExitCodes:
         monkeypatch.setattr(
             Domain, "configure_logging", lambda self, **kw: calls.append(kw)
         )
-        result = runner.invoke(app, ["upgrade-check", "-d", _DOMAIN])
+        result = _check(["-d", _DOMAIN])
         assert result.exit_code == 0
         assert calls == [{}]
 
-    def test_cli_log_level_overrides_the_domains_level(self, monkeypatch):
+    def test_cli_log_level_overrides_the_domains_level(self, tmp_path, monkeypatch):
         calls = []
         monkeypatch.setattr(
             Domain, "configure_logging", lambda self, **kw: calls.append(kw)
         )
         result = runner.invoke(
-            app, ["--log-level", "DEBUG", "upgrade-check", "-d", _DOMAIN]
+            app,
+            [
+                "--log-level",
+                "DEBUG",
+                "upgrade",
+                "--check",
+                str(tmp_path),
+                "-d",
+                _DOMAIN,
+            ],
         )
         assert result.exit_code == 0
         assert calls == [{"level": "DEBUG"}]
@@ -263,7 +266,7 @@ class TestUpgradeCheckExitCodes:
             raise ValueError("bad [logging]")
 
         monkeypatch.setattr(Domain, "configure_logging", boom)
-        result = runner.invoke(app, ["upgrade-check", "-d", _DOMAIN])
+        result = _check(["-d", _DOMAIN])
         assert result.exit_code == 2
         assert "Error: ValueError: bad [logging]" in _stderr(result)
         assert result.stdout == ""
@@ -282,7 +285,7 @@ class TestUpgradeCheckExitCodes:
             return []
 
         monkeypatch.setattr(upgrade_cli, "run_upgrade_checks", log_secret)
-        result = runner.invoke(app, ["upgrade-check", "-d", str(module)])
+        result = _check(["-d", str(module)])
         assert result.exit_code == 0
         assert "domain.connecting" in result.stderr
         assert "hunter2" not in result.stderr
@@ -300,7 +303,7 @@ class TestUpgradeCheckExitCodes:
             sql="SELECT '[/dim]';",
         )
         monkeypatch.setattr(upgrade_cli, "run_upgrade_checks", lambda d: [finding])
-        result = runner.invoke(app, ["upgrade-check", "-d", _DOMAIN])
+        result = _check(["-d", _DOMAIN])
         assert result.exit_code == 1
         assert "could not connect to /var/run/[/x]sock" in result.stdout
         assert "check [failed]" in result.stdout
@@ -309,28 +312,24 @@ class TestUpgradeCheckExitCodes:
         assert "SELECT '[/dim]';" in result.stdout
 
     def test_help_lists_the_three_exit_codes(self):
-        result = runner.invoke(app, ["upgrade-check", "--help"])
+        result = runner.invoke(app, ["upgrade", "--help"])
         assert result.exit_code == 0
         text = " ".join(result.stdout.split())
-        assert "0: clean, or info findings only" in text
-        assert "1: warning findings" in text
+        assert "0: nothing left to change, or info findings only" in text
+        assert "1: an old form, a form left unchanged, a warning finding" in text
         assert "2: usage or environment error" in text
 
 
 class TestOpportunitiesCLI:
     def test_opportunities_rich_run_reports_the_raw_sql_detector(self):
-        result = runner.invoke(
-            app, ["upgrade-check", "-d", _TEXT_DOMAIN, "--opportunities"]
-        )
+        result = _check(["-d", _TEXT_DOMAIN, "--opportunities"])
         # Opportunities are advisory (info), so an info-only run exits 0.
         assert result.exit_code == 0
         assert "OPPORTUNITY_QUERY_API" in result.stdout
 
     def test_opportunities_json_is_upgradefinding_shaped(self):
-        result = runner.invoke(
-            app,
+        result = _check(
             [
-                "upgrade-check",
                 "-d",
                 _TEXT_DOMAIN,
                 "--opportunities",
@@ -356,10 +355,8 @@ class TestOpportunitiesCLI:
     def test_pinned_version_below_the_release_suppresses_the_finding(self):
         # The query API arrived in 0.16.0, and a domain pinned to 0.15.0 cannot use
         # it.
-        result = runner.invoke(
-            app,
+        result = _check(
             [
-                "upgrade-check",
                 "-d",
                 _TEXT_DOMAIN,
                 "--opportunities",
@@ -377,10 +374,8 @@ class TestOpportunitiesCLI:
         "pinned", ["latest", "0.16latest", "0.16.3oops", "0.16.", "0.16.3rc", "x.y.z"]
     )
     def test_bad_pinned_version_exits_2(self, pinned):
-        result = runner.invoke(
-            app,
+        result = _check(
             [
-                "upgrade-check",
                 "-d",
                 _TEXT_DOMAIN,
                 "--opportunities",
@@ -394,10 +389,8 @@ class TestOpportunitiesCLI:
 
     def test_pinned_version_without_opportunities_exits_2(self):
         # --pinned-version works only in --opportunities mode.
-        result = runner.invoke(
-            app,
+        result = _check(
             [
-                "upgrade-check",
                 "-d",
                 _TEXT_DOMAIN,
                 "--pinned-version",
@@ -412,10 +405,8 @@ class TestOpportunitiesCLI:
         "pinned", ["0.16", "0.16.3", "0.16.0rc1", "0.16.0a1", "0.16.0b2", "0.16.0.dev1"]
     )
     def test_pinned_version_accepts_semver_and_release_tags(self, pinned):
-        result = runner.invoke(
-            app,
+        result = _check(
             [
-                "upgrade-check",
                 "-d",
                 _TEXT_DOMAIN,
                 "--opportunities",
@@ -436,9 +427,7 @@ class TestOpportunitiesCLI:
             raise RuntimeError("adapters unreachable")
 
         monkeypatch.setattr(Domain, "init", boom)
-        result = runner.invoke(
-            app, ["upgrade-check", "-d", _TEXT_DOMAIN, "--opportunities"]
-        )
+        result = _check(["-d", _TEXT_DOMAIN, "--opportunities"])
         assert result.exit_code == 0
         assert "OPPORTUNITY_QUERY_API" in result.stdout
 
@@ -449,9 +438,7 @@ class TestOpportunitiesCLI:
             raise RuntimeError("detector blew up")
 
         monkeypatch.setattr(upgrade_opportunities, "_DETECTORS", (boom,))
-        result = runner.invoke(
-            app, ["upgrade-check", "-d", _TEXT_DOMAIN, "--opportunities"]
-        )
+        result = _check(["-d", _TEXT_DOMAIN, "--opportunities"])
         assert result.exit_code == 1
         assert "CHECK_FAILED" in result.stdout
 
@@ -460,10 +447,8 @@ class TestOpportunitiesCLI:
             raise RuntimeError("detector blew up")
 
         monkeypatch.setattr(upgrade_opportunities, "_DETECTORS", (boom,))
-        result = runner.invoke(
-            app,
+        result = _check(
             [
-                "upgrade-check",
                 "-d",
                 _TEXT_DOMAIN,
                 "--opportunities",

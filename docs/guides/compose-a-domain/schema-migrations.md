@@ -380,11 +380,11 @@ hand: drop the index and create it again with the new condition.
 
 ---
 
-## Know where `protean upgrade-check` fits
+## Know where `protean upgrade --check` fits
 
-[`protean upgrade-check`](../../reference/cli/upgrade-check.md) reports what
-needs attention when you move to a newer Protean release. For a change to
-Protean's own tables, such as `outbox`, it prints the SQL to run.
+[`protean upgrade --check`](../../reference/cli/upgrade.md) with `--domain`
+reports what needs attention when you move to a newer Protean release. For a
+change to Protean's own tables, such as `outbox`, it prints the SQL to run.
 
 With migrations, Protean's own tables are part of the provider's `metadata`
 when the domain uses them, for example the `outbox` table when the outbox is
@@ -392,11 +392,11 @@ enabled. A change to their columns or indexes arrives in your next
 `protean db migrate` like any model change. Autogenerate writes only the
 schema change. When a change needs existing rows filled first, such as
 `OUTBOX_TARGET_BROKER_NULLABLE`, copy the backfill SQL that
-`protean upgrade-check` prints into the migration's `upgrade()`, before the
-schema change. On SQLite, `protean upgrade-check` prints no SQL for that
+`protean upgrade --check` prints into the migration's `upgrade()`, before the
+schema change. On SQLite, `protean upgrade --check` prints no SQL for that
 change, so write the `UPDATE` that fills the NULL rows yourself, before the
-`batch_alter_table` block. `protean upgrade-check` also stays for teams that do not use
-migrations, and its other checks apply to every team.
+`batch_alter_table` block. `protean upgrade --check` also stays for teams that
+do not use migrations, and its other checks apply to every team.
 
 ---
 

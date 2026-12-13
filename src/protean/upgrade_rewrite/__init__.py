@@ -1,0 +1,85 @@
+"""Find and rewrite the old forms that ``protean upgrade`` handles.
+
+The command reads source text and imports none of it. Each pass in
+:data:`PASSES` takes one parsed module and returns the edits that rewrite it
+and one finding per old form. The class form is the first pass.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Protocol
+
+from protean.upgrade_rewrite.class_form import ClassFormPass, ModuleContext
+from protean.upgrade_rewrite.findings import OldForm, syntax_error
+from protean.upgrade_rewrite.project import load_project
+from protean.upgrade_rewrite.source import Edit, SourceFile, write_source
+
+__all__ = ["PASSES", "FileResult", "OldForm", "RewritePass", "scan", "write"]
+
+
+class RewritePass(Protocol):
+    def run(self, module: ModuleContext) -> tuple[list[Edit], list[OldForm]]: ...
+
+
+PASSES: list[RewritePass] = [ClassFormPass()]
+
+
+@dataclass
+class FileResult:
+    """The old forms of one file and its text after the rewrite."""
+
+    path: Path
+    source: SourceFile | None
+    forms: list[OldForm] = field(default_factory=list)
+    rewritten: str | None = None
+
+    @property
+    def changed(self) -> bool:
+        return self.source is not None and self.rewritten not in (
+            None,
+            self.source.text,
+        )
+
+    @property
+    def left(self) -> list[OldForm]:
+        return [form for form in self.forms if form.left]
+
+
+def scan(target: Path) -> list[FileResult]:
+    """Return the old forms of each ``.py`` file under ``target``, with its rewritten text.
+
+    A file that Python cannot parse gives one ``SYNTAX_ERROR`` finding and no
+    rewritten text.
+    """
+    project = load_project(target)
+    results = []
+    for path in project.targets:
+        parsed = project.parse(path)
+        if parsed.source is None:
+            error = parsed.error or SyntaxError("the file cannot be read")
+            results.append(FileResult(path, None, [syntax_error(path, error)]))
+            continue
+        result = FileResult(path, parsed.source)
+        edits: list[Edit] = []
+        module = ModuleContext(parsed.source, project)
+        for rewrite_pass in PASSES:
+            pass_edits, forms = rewrite_pass.run(module)
+            edits.extend(pass_edits)
+            result.forms.extend(forms)
+        if edits:
+            result.rewritten = parsed.source.apply(edits)
+        results.append(result)
+    return results
+
+
+def write(results: list[FileResult]) -> list[FileResult]:
+    """Write each changed file and return the results of the files written."""
+    written = []
+    for result in results:
+        if result.changed:
+            assert result.source is not None and result.rewritten is not None
+            write_source(result.source, result.rewritten)
+            written.append(result)
+    return written

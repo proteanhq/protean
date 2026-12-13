@@ -1,7 +1,7 @@
 """The CLI result envelope, its JSON Schema and the exit-code convention.
 
 Three commands print JSON outside the envelope. ``ir diff`` and
-``upgrade-check`` follow the exit-code convention and print their own
+``upgrade --check`` follow the exit-code convention and print their own
 ``--format json`` shapes.
 ``ir check`` follows neither the envelope nor the exit-code convention.
 """

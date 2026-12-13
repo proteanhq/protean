@@ -103,9 +103,10 @@ class TestAFailingModuleKeepsStdoutForTheCommand:
     @pytest.mark.parametrize(
         "args",
         [
-            pytest.param(("upgrade-check",), id="upgrade-check-text"),
+            pytest.param(("upgrade", "--check", "."), id="upgrade-check-text"),
             pytest.param(
-                ("upgrade-check", "--format", "json"), id="upgrade-check-json"
+                ("upgrade", "--check", ".", "--format", "json"),
+                id="upgrade-check-json",
             ),
             pytest.param(("ir", "diff"), id="ir-diff-text"),
             pytest.param(("ir", "diff", "--format", "json"), id="ir-diff-json"),
@@ -165,7 +166,9 @@ class TestALoadingModuleKeepsStdoutParseable:
     @pytest.mark.parametrize(
         "args",
         [
-            pytest.param(("upgrade-check", "--format", "json"), id="upgrade-check"),
+            pytest.param(
+                ("upgrade", "--check", ".", "--format", "json"), id="upgrade-check"
+            ),
             pytest.param(("check", "--format", "json"), id="check"),
             pytest.param(("ir", "show"), id="ir-show"),
             pytest.param(("ir", "diff", "--format", "json"), id="ir-diff"),

@@ -1,41 +1,185 @@
-# `protean upgrade-check`
+# `protean upgrade`
 
-Reports the changes that need attention when upgrading a domain to a newer
-Protean, with concrete remediation. The checks accumulate across releases rather
-than targeting one, so the table below spans 0.16 and 0.17; each row says which
-release the change came from. It is **read-only**: schema changes are
-*generated* as SQL for you to review and run, never applied automatically.
+`protean upgrade <path>` rewrites the old forms in the `.py` files under
+`<path>` as the forms of this release, in place. An old form is an element
+decorator such as `@domain.aggregate`, a `register()` call that passes element
+options, or a removed `Base*` name such as `BaseAggregate`. The command reads
+the source and imports none of it, so it runs on code that no longer loads.
+
+`protean upgrade --check <path>` lists each old form with its fix and writes no
+file. With `--domain`, it also loads the domain and runs the readiness checks.
+The readiness checks report what needs attention when a domain moves to a newer
+Protean, with remediation.
 
 ```bash
-protean upgrade-check --domain=my_app
-protean upgrade-check --domain=my_app --format=json
+protean upgrade src/
+protean upgrade --check src/
+protean upgrade --check . --domain=my_app
+protean upgrade --check . --domain=my_app --format=json
 ```
 
 ## Options
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--domain` / `-d` | `.` | Path to the domain module (e.g. `my_app.domain`) |
-| `--format` / `-f` | `rich` | Output format: `rich` or `json` |
-| `--opportunities` | off | Report shipped capability the domain still hand-rolls, instead of the readiness checks (see [Opportunities](#opportunities-what-you-hand-roll-that-the-framework-now-ships)) |
-| `--pinned-version` | installed Protean | The version the domain is pinned to, for `--opportunities` |
+| `<path>` | required | Folder or `.py` file to rewrite or check |
+| `--check` | off | List the old forms and write no file |
+| `--domain` / `-d` | none | Path to the domain module (e.g. `my_app.domain`), to run the readiness checks too. Only with `--check` |
+| `--format` / `-f` | `rich` | Output format: `rich` or `json`. Only with `--check` |
+| `--opportunities` | off | Report shipped capability the domain still hand-rolls, instead of the readiness checks (see [Opportunities](#opportunities-what-you-hand-roll-that-the-framework-now-ships)). Only with `--check` and `--domain` |
+| `--pinned-version` | installed Protean | The version the domain is pinned to, for `--opportunities`. Only with `--check` and `--domain` |
 
-The domain is initialized so the schema check can introspect the configured
-databases. `--opportunities` skips that init: those detectors only read your
-source, so the mode runs with the databases and brokers down.
+The readiness checks initialize the domain, so the schema check can read the
+configured databases. `--opportunities` skips that step. Its detectors only
+read your source, so the mode runs with the databases and brokers down.
+
+## What the rewrite changes
+
+The rewrite turns each old form into a class statement, as
+[ADR-0051](../../adr/0051-declare-an-element-with-a-class-statement.md)
+describes. The base of the element kind joins the class's bases, and the
+decorator's options become keywords of the class statement:
+
+```python
+# fragment
+# Before
+@shop.aggregate(stream_category="orders")
+class Order(AuditMixin):
+    pass
+
+
+# After
+class Order(AuditMixin, Aggregate, stream_category="orders"):
+    pass
+```
+
+- **Decorators:** each of the 18 element decorators becomes its base:
+  `@shop.event` becomes `Event`, `@shop.value_object` becomes `ValueObject`, and
+  so on. A class that already names the base, or the matching `Base*` name,
+  lists it once.
+- **Kind calls:** a call such as `shop.aggregate(Cart, stream_category="carts")`
+  that is not a decorator changes the same way as `register()` with options.
+- **`register()` with options:** the options move to the class statement of a
+  class in the same module. The command deletes the call when the class sits in
+  its domain's folder, and keeps `shop.register(Order)` outside every folder.
+- **`register()` without options:** inside the domain's folder the command
+  deletes the call.
+- **Renamed options:** `is_event_sourced=` becomes `event_sourced=`. When both
+  are given, `event_sourced=` wins.
+- **`Base*` names:** each `Base*` name becomes the name `protean` exports, such
+  as `Aggregate` for `BaseAggregate`, in class headers and in every other use in
+  the module, such as `isinstance(message, Command)`.
+- **Imports:** the added bases join the module's `from protean import ...` line,
+  or a new one. An import of a `Base*` name from `protean.core` moves to
+  `from protean import ...`. The import of the domain object goes when no other
+  line uses it.
+- **The `ValueObject` field:** a module that imports the `ValueObject` field from
+  `protean.fields` or `protean.fields.embedded` imports it as
+  `ValueObjectField`, so the name `ValueObject` stays free for the base.
+
+The command keeps every other line byte for byte, with two exceptions. It
+removes the blank lines before a deleted call when a blank line or the end of
+the file follows the call. It puts blank lines before an added `register()`
+line: two at module level and one inside a function.
+
+## Where each class gets its domain
+
+A class states its domain only where the folder rule cannot give one:
+
+| The module | The class statement |
+|------------|---------------------|
+| Sits in the folder of the domain the decorator names | States no domain |
+| Sits outside every domain folder | States `domain=shop` |
+| Names a domain whose file calls `init(traverse=False)` | States `domain=shop` |
+| Uses a receiver the source does not trace to a domain file, such as a `test_domain` fixture | States no domain, and `test_domain.register(Order)` follows the class |
+
+The command finds the domain files under the project root. The project root is
+the nearest folder at or above `<path>` that holds `pyproject.toml`. A domain
+file binds a `Domain(...)` at module level. A domain's folder is the folder of
+its domain file, with the subfolders that `domain.init()` reads. A subfolder
+that holds `domain.toml`, `.domain.toml` or `pyproject.toml` starts another
+domain's folder. An import such as `from shop.domain import shop` resolves
+against the project root and its `src/` folder.
+
+## Forms the rewrite leaves unchanged
+
+The command lists each of these forms with the reason, and leaves the source as
+it was:
+
+- A class that gets options from more than one statement, such as a decorator
+  with options and a `register()` call with options.
+- A decorator or call that unpacks its arguments with `*` or `**`.
+- A `register()` call with options on a class declared in another module.
+- A decorator that names a domain other than the one whose folder holds the
+  module.
+- The classes of two domain files in one folder, when neither calls
+  `init(traverse=False)`.
+- The classes of a `Domain(...)` whose `root_path` is set to a value other
+  than `__file__`.
+- A decorated class inside a function in a domain's folder.
+- A `Base*` name reached through an attribute, such as
+  `protean.core.aggregate.BaseAggregate`.
+- A file that Python cannot parse.
+
+## Files the command reads
+
+The command reads the `.py` files under `<path>`. It skips the folders that
+`domain.init()` skips: `__pycache__`, a dot folder such as `.venv`, a folder
+that holds `pyvenv.cfg` and a symlinked folder. It also skips `site-packages`
+and a symlinked file.
+
+## Output
+
+`protean upgrade <path>` prints one `rewrote <file>` line for each file it
+changes. It then prints one line for each form it leaves unchanged, and a
+count:
+
+```text
+rewrote shop/orders.py
+rewrote shop/payments.py
+shop/refunds.py:6: OLD_DECORATOR Left unchanged: the call unpacks its arguments with `*` or `**`. Write each option as a keyword on the class statement of Refund.
+2 file(s) rewritten, 1 form(s) left unchanged
+```
+
+`protean upgrade --check <path>` prints one `<file>:<line>: <CODE> <fix>` line
+for each old form, then `<n> old form(s) found` or `No old forms found.`. With
+`--domain`, the report of the readiness checks follows. A line never wraps,
+and a fix that spans lines prints on one line. Under `--format json`, each old
+form is an entry with `level` set to `warning`, `element` set to
+`<file>:<line>`, the old text in `detail` and the fix in `remediation`. The
+readiness findings follow in the same list.
+
+When the domain given with `--domain` fails to load and the tree holds an old
+form, the command prints the old forms and a note on stderr, and exits `1`. An
+old form can be the reason the domain fails to load.
+
+| Code | Title |
+|------|-------|
+| `OLD_DECORATOR` | Element declared with a removed decorator |
+| `OLD_KIND_CALL` | Element registered by calling a removed decorator method |
+| `OLD_BASE_NAME` | Removed `Base*` name in use |
+| `OLD_REGISTER_OPTIONS` | Element options passed to `register()` |
+| `OLD_REGISTER_IN_FOLDER` | Element registered with `register()` inside its domain's folder |
+| `OLD_REGISTER_DATABASE_MODEL` | Database model registered with the removed `register_database_model()` |
+| `SYNTAX_ERROR` | File that Python cannot parse |
 
 ## Exit codes
 
 | Exit code | Meaning |
 |-----------|---------|
-| `0` | No findings, or only advisory (`info`) findings. |
-| `1` | At least one `warning` finding, including `CHECK_FAILED`. |
-| `2` | A usage or environment error: a bad `--format`, a bad or misplaced `--pinned-version`, an unknown option, a domain that does not load, an error while the domain initializes, or an error outside a single check. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
+| `0` | Nothing left to change: no old form, no form left unchanged, and only advisory (`info`) readiness findings. |
+| `1` | An old form under `--check`, a form the rewrite left unchanged, or a `warning` readiness finding, including `CHECK_FAILED`. |
+| `2` | A usage or environment error: a missing path, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, a domain that does not load when the tree holds no old form, an error while the domain initializes, or an error outside a single check. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
 
 `--format json` prints the findings as a plain JSON list. It does not use the
 [result envelope](conventions.md#the-result-envelope).
 
-## Checks
+## Readiness checks
+
+The readiness checks run under `--check` with `--domain`. They add up across
+releases, so the table spans 0.16 and 0.17, and each row names the release of
+its change. The checks write nothing: the command prints schema changes as SQL
+for you to review and run.
 
 | Code | Level | Surface | What it reports |
 |------|-------|---------|-----------------|
@@ -82,7 +226,7 @@ A clean report leaves three gaps:
   cases. An HTTP verb (`get`, `post`, `send` and the like) counts when it is
   called on `httpx`, `requests`, `urllib`, `urllib3`, `aiohttp` or `smtplib`, or
   on a name imported from one of them. A call named `publish`, `send_email`,
-  `sendmail`, `send_message` or `urlopen` also counts. `upgrade-check` counts it
+  `sendmail`, `send_message` or `urlopen` also counts. `upgrade --check` counts it
   on any receiver. `protean check` counts it only when the call resolves to an
   imported name. It therefore misses a call on an object held on `self` or in a
   local variable. A method with another name on an injected port or adapter
@@ -117,9 +261,9 @@ middleware, its raw SQL, long after the framework caught up, because nobody goes
 back to re-check. This mode names those spots.
 
 ```bash
-protean upgrade-check --opportunities --domain=my_app
-protean upgrade-check --opportunities --domain=my_app --pinned-version=0.15
-protean upgrade-check --opportunities --domain=my_app --format=json
+protean upgrade --check . --opportunities --domain=my_app
+protean upgrade --check . --opportunities --domain=my_app --pinned-version=0.15
+protean upgrade --check . --opportunities --domain=my_app --format=json
 ```
 
 Every detector is **deterministic**, so it gives the same findings every run.
@@ -176,6 +320,6 @@ not deterministic.
     both read your source rather than your config. A domain that exited `0` on
     0.16 can exit non-zero on 0.17 with nothing changed. On 0.17 and 0.18 a
     warning exits `2`. From 0.19 a warning exits `1` and a failed run exits
-    `2`. See [`upgrade-check` exits 1 for warnings and 2 for errors](../migration/v0-19.md#upgrade-check-exits-1-for-warnings-and-2-for-errors).
+    `2`. See [`upgrade --check` exits 1 for warnings and 2 for errors](../migration/v0-19.md#upgrade-check-exits-1-for-warnings-and-2-for-errors).
     See [the 0.17 migration guide](../migration/v0-17.md#the-unit-of-work-is-a-real-transaction)
     for what the two findings mean.

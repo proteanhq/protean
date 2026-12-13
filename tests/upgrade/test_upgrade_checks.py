@@ -62,7 +62,7 @@ class TestHealthPort:
         assert len(findings) == 1
         assert findings[0].code == "HEALTH_PORT_BIND"
         # The finding fires for every engine, so it stays at "info". Only a
-        # "warning" finding sets the upgrade-check exit code.
+        # "warning" finding sets the `upgrade --check` exit code.
         assert findings[0].level == "info"
         # The detail names the loopback bind default.
         assert "127.0.0.1" in findings[0].detail

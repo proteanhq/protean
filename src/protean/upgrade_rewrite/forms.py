@@ -1,0 +1,297 @@
+"""Find the old forms in a module and decide where each class registers.
+
+An old form is an element decorator on a class, a ``d.kind(X, ...)`` call, a
+``register()`` call or a ``register_database_model()`` call. The rules follow
+ADR-0051 decisions 1 to 4.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections import defaultdict
+from dataclasses import dataclass, field
+from enum import Enum
+
+from protean.upgrade_rewrite import findings as codes
+from protean.upgrade_rewrite.project import FolderStatus, Project
+from protean.upgrade_rewrite.scope import Scope
+from protean.upgrade_rewrite.source import SourceFile
+
+# Each element decorator of ``Domain``, with the base its class form names.
+KINDS = {
+    "aggregate": "Aggregate",
+    "application_service": "ApplicationService",
+    "command": "Command",
+    "command_handler": "CommandHandler",
+    "database_model": "DatabaseModel",
+    "domain_service": "DomainService",
+    "entity": "Entity",
+    "event": "Event",
+    "event_handler": "EventHandler",
+    "process_manager": "ProcessManager",
+    "projection": "Projection",
+    "projector": "Projector",
+    "query": "Query",
+    "query_handler": "QueryHandler",
+    "repository": "Repository",
+    "subscriber": "Subscriber",
+    "upcaster": "Upcaster",
+    "value_object": "ValueObject",
+}
+
+# A base that already makes a class of the kind, besides the kind's own base.
+EQUIVALENT_BASES = {"Repository": {"EventSourcedRepository"}}
+
+REGISTER = "register"
+REGISTER_DATABASE_MODEL = "register_database_model"
+
+
+class Placement(Enum):
+    """Where a class gets its domain after the rewrite."""
+
+    # The folder of the class's domain holds the module. The class states no domain.
+    FOLDER = "folder"
+    # The class states ``domain=<receiver>``, or keeps a ``register()`` call.
+    DOMAIN = "domain"
+    # The receiver is untraced: the class states no domain and ``register()`` follows.
+    FIXTURE = "fixture"
+
+
+@dataclass
+class Form:
+    """One old form that names a class."""
+
+    code: str
+    # The decorator expression, or the statement that holds the call.
+    node: ast.AST
+    receiver: ast.expr
+    class_name: str
+    class_node: ast.ClassDef | None
+    # The base the class form adds, or ``None`` for ``register()``.
+    kind: str | None
+    options: list[ast.keyword]
+    # The call passes ``*args``, ``**opts`` or an extra positional argument.
+    unpacked: bool = False
+    placement: Placement | None = None
+    left: str | None = None
+
+    @property
+    def is_decorator(self) -> bool:
+        return self.code == codes.OLD_DECORATOR
+
+    @property
+    def declares(self) -> bool:
+        """Return whether the form gives the class its kind or its options."""
+        return self.kind is not None or bool(self.options) or self.unpacked
+
+
+@dataclass
+class ModuleForms:
+    """The old forms of one module, grouped by the class they name."""
+
+    by_class: dict[ast.ClassDef, list[Form]] = field(
+        default_factory=lambda: defaultdict(list)
+    )
+    # Calls on a class declared in another module.
+    unmatched: list[Form] = field(default_factory=list)
+
+
+def _split_call(
+    node: ast.expr,
+) -> tuple[ast.expr, str, list[ast.expr], list[ast.keyword]] | None:
+    """Return the receiver, method, positional and keyword arguments of ``r.m(...)``."""
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        return node.func.value, node.func.attr, node.args, node.keywords
+    return None
+
+
+def _unpacks(args: list[ast.expr], keywords: list[ast.keyword]) -> bool:
+    return bool(args) or any(k.arg is None for k in keywords)
+
+
+def decorator_form(decorator: ast.expr, cls: ast.ClassDef) -> Form | None:
+    """Return the old form that ``decorator`` on ``cls`` is, if it is one."""
+    args: list[ast.expr] = []
+    keywords: list[ast.keyword] = []
+    if isinstance(decorator, ast.Attribute):
+        receiver, method = decorator.value, decorator.attr
+    else:
+        parts = _split_call(decorator)
+        if parts is None:
+            return None
+        receiver, method, args, keywords = parts
+    if method not in KINDS:
+        return None
+    return Form(
+        code=codes.OLD_DECORATOR,
+        node=decorator,
+        receiver=receiver,
+        class_name=cls.name,
+        class_node=cls,
+        kind=KINDS[method],
+        options=[k for k in keywords if k.arg is not None],
+        unpacked=_unpacks(args, keywords),
+    )
+
+
+def _call_of(statement: ast.stmt) -> ast.Call | None:
+    if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
+        return statement.value
+    if (
+        isinstance(statement, ast.Assign)
+        and len(statement.targets) == 1
+        and isinstance(statement.targets[0], ast.Name)
+        and isinstance(statement.value, ast.Call)
+    ):
+        return statement.value
+    return None
+
+
+def _call_code(method: str) -> tuple[str, str | None] | None:
+    if method == REGISTER:
+        return codes.OLD_REGISTER_OPTIONS, None
+    if method == REGISTER_DATABASE_MODEL:
+        return codes.OLD_REGISTER_DATABASE_MODEL, "DatabaseModel"
+    if method in KINDS:
+        return codes.OLD_KIND_CALL, KINDS[method]
+    return None
+
+
+def call_form(statement: ast.stmt, scope: Scope) -> Form | None:
+    """Return the old form that ``statement`` holds, if it holds one.
+
+    The receiver must be traced to a domain, carry ``domain`` in its text, or
+    register a class this module declares, so that ``atexit.register(f)`` and
+    the like are never read as old forms.
+    """
+    call = _call_of(statement)
+    parts = _split_call(call) if call is not None else None
+    if parts is None:
+        return None
+    receiver, method, args, keywords = parts
+    code_and_kind = _call_code(method)
+    if code_and_kind is None or not args or not isinstance(args[0], ast.Name):
+        return None
+    name = args[0].id
+    cls = scope.find_class(name, statement)
+    receiver_text = scope.source.segment(receiver)
+    if not (
+        cls is not None
+        or scope.trace(receiver, statement) is not None
+        or "domain" in receiver_text.lower()
+    ):
+        return None
+    code, kind = code_and_kind
+    return Form(
+        code=code,
+        node=statement,
+        receiver=receiver,
+        class_name=name,
+        class_node=cls,
+        kind=kind,
+        options=[k for k in keywords if k.arg is not None],
+        unpacked=_unpacks(args[1:], keywords),
+    )
+
+
+def _forms_of(node: ast.AST, scope: Scope) -> list[Form]:
+    if isinstance(node, ast.ClassDef):
+        forms = (decorator_form(d, node) for d in node.decorator_list)
+        return [form for form in forms if form is not None]
+    if isinstance(node, ast.stmt):
+        form = call_form(node, scope)
+        return [form] if form is not None else []
+    return []
+
+
+def collect(scope: Scope) -> ModuleForms:
+    """Return every old form in the module of ``scope``."""
+    found = ModuleForms()
+    for node in ast.walk(scope.source.tree):
+        for form in _forms_of(node, scope):
+            if form.class_node is not None:
+                found.by_class[form.class_node].append(form)
+            else:
+                found.unmatched.append(form)
+    for forms in found.by_class.values():
+        forms.sort(key=lambda f: (f.node.lineno, f.node.col_offset))  # type: ignore[attr-defined]
+    return found
+
+
+# --- placement -------------------------------------------------------------
+
+
+@dataclass
+class Placer:
+    """Decide where the class of a form registers after the rewrite."""
+
+    scope: Scope
+    project: Project
+
+    @property
+    def source(self) -> SourceFile:
+        return self.scope.source
+
+    def place(self, form: Form) -> Placement | str:
+        """Return the placement of ``form``, or why the command leaves it."""
+        at = form.class_node or form.node
+        in_function = self.scope.in_function(at)
+        folder = self.project.folder_domains(self.source.path)
+        domain = self.scope.trace(form.receiver, form.node)
+        if domain is None:
+            if folder and in_function:
+                return self.left_in_function(form)
+            return Placement.FIXTURE
+        receiver = self.source.segment(form.receiver)
+        if domain.status is FolderStatus.UNSETTLED:
+            return (
+                f"Left unchanged: the `root_path` of `{receiver}` names a folder "
+                "that the source does not settle. Write the class statement by "
+                "hand, with `domain=` if the class sits outside that folder."
+            )
+        if domain.status is FolderStatus.SHARED or len(folder) > 1:
+            return self.left_shared()
+        if not folder:
+            return Placement.DOMAIN
+        if folder[0] is not domain:
+            return (
+                f"Left unchanged: `{receiver}` is not the domain whose folder holds "
+                f"this module. Move {form.class_name} into the folder of "
+                f"`{receiver}`, or register it in the domain of this folder."
+            )
+        return self.left_in_function(form) if in_function else Placement.FOLDER
+
+    @staticmethod
+    def left_shared() -> str:
+        return (
+            "Left unchanged: two domain files share one folder. Give each domain "
+            "its own folder, or call `init(traverse=False)` in one of them."
+        )
+
+    @staticmethod
+    def left_in_function(form: Form) -> str:
+        return (
+            f"Left unchanged: {form.class_name} is declared inside a function in "
+            f"a domain's folder. Declare {form.class_name} at module level."
+        )
+
+
+def left_several(name: str) -> str:
+    return (
+        f"Left unchanged: {name} gets options from more than one statement. "
+        f"Write one set of options on the class statement of {name}."
+    )
+
+
+def left_unpacked(name: str) -> str:
+    return (
+        "Left unchanged: the call unpacks its arguments with `*` or `**`. Write "
+        f"each option as a keyword on the class statement of {name}."
+    )
+
+
+def left_other_module(name: str) -> str:
+    return (
+        f"Left unchanged: {name} is declared in another module. Move these "
+        f"options to the class statement of {name}."
+    )

@@ -20,7 +20,7 @@ class UpgradeFinding:
     """A change the operator may need to make before upgrading, and how to make it."""
 
     code: str
-    # Either "warning" or "info". A warning makes ``protean upgrade-check`` exit with 1.
+    # Either "warning" or "info". A warning makes ``protean upgrade --check`` exit with 1.
     level: str
     title: str
     detail: str
@@ -113,7 +113,7 @@ def _check_health_port(domain: Domain) -> list[UpgradeFinding]:
             code="HEALTH_PORT_BIND",
             # The merged config defaults always hold a host, so the check cannot
             # tell which users rely on the old default host. The finding fires for
-            # every engine. A warning would make upgrade-check exit with 1, so the
+            # every engine. A warning would make `upgrade --check` exit with 1, so the
             # finding stays at "info".
             level="info",
             title="`protean server` health-check server now binds loopback by default",
@@ -183,7 +183,7 @@ def _check_outbox_schema(domain: Domain) -> list[UpgradeFinding]:
         try:
             outbox = _read_outbox(engine, schema, with_indexes=False)
         except Exception as exc:  # noqa: BLE001 - reported as a CHECK_FAILED finding
-            # ``protean upgrade-check`` documents CHECK_FAILED as "a check could
+            # ``protean upgrade --check`` documents CHECK_FAILED as "a check could
             # not complete; the report may be incomplete for that area". A silent
             # skip would let a clean report mean two different things.
             findings.append(_bounds_check_failed(name, exc))
@@ -247,7 +247,7 @@ def _bounds_check_failed(name: str, exc: Exception) -> UpgradeFinding:
         ),
         remediation=(
             "Check the database is reachable and the credentials can read "
-            "table metadata, then run `protean upgrade-check` again."
+            "table metadata, then run `protean upgrade --check` again."
         ),
         element=f"databases.{name}",
     )
@@ -484,7 +484,7 @@ def _check_outbox_migrations(domain: Domain) -> list[UpgradeFinding]:
         try:
             outbox = _read_outbox(engine, schema, with_indexes=True)
         except Exception as exc:  # noqa: BLE001 - reported as a CHECK_FAILED finding
-            # ``protean upgrade-check`` documents CHECK_FAILED as "a check could
+            # ``protean upgrade --check`` documents CHECK_FAILED as "a check could
             # not complete; the report may be incomplete for that area". With a
             # silent skip, a clean report could mean "your schema is current" or
             # "the check could not read it". The reader could not tell which.
@@ -519,7 +519,7 @@ def _migrations_check_failed(name: str, exc: Exception) -> UpgradeFinding:
         ),
         remediation=(
             "Check the database is reachable and the credentials can "
-            "read table metadata, then run `protean upgrade-check` "
+            "read table metadata, then run `protean upgrade --check` "
             "again."
         ),
         element=f"databases.{name}",

@@ -343,7 +343,7 @@ class TestScanAgainstRealSource:
 
 @pytest.mark.no_test_domain
 class TestScanScopeMatchesTheDocs:
-    """Pin the scan scope that `docs/reference/cli/upgrade-check.md` describes.
+    """Pin the scan scope that `docs/reference/cli/upgrade.md` describes.
 
     The scan reads explicit `with UnitOfWork()` blocks only. A `@handle` or
     `@use_case` method runs in a Unit of Work that the scan cannot see. The scan

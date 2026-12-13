@@ -397,8 +397,9 @@ def test_page_names_every_migration_command():
         "db upgrade",
         "db downgrade",
         "db check",
-        "upgrade-check",
+        "upgrade",
     } <= commands
+    assert ("upgrade", "--check") in COMMAND_OPTIONS
     assert ("db upgrade", "--sql") in COMMAND_OPTIONS
     assert ("db init", "--provider") in COMMAND_OPTIONS
 
