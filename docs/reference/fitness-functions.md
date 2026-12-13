@@ -731,15 +731,11 @@ Rules that report elements and fields scheduled for removal. See the
     test fails if any module uses the low-level `warn_deprecated` /
     `@deprecated` primitives directly. The one exception is a user-declared
     deprecated *event*, whose removal comes from the user's event meta instead
-    of the registry. A deprecation may not ship unless it is both registered
-    **and** covered by its detection mechanism. One mechanism is a
-    `protean check` rule that fires on the deprecation (`detection="check"`,
-    with a `detection_hint` token that proves the rule fired). For an
-    imperative call with no static site, the other is its per-version
-    `DeprecationWarning` plus a recorded `reason` for why `check` cannot see it
-    (`detection="runtime"`). The audit in
-    `tests/ir/test_deprecation_coverage_audit.py` enforces the runtime
-    mechanism. The audit fails for an entry with `detection="check"`, because
+    of the registry. A deprecation may not ship unless it is registered with
+    `detection="runtime"`. Its per-version `DeprecationWarning` detects each
+    use, and the entry records a `reason` for why `protean check` cannot see
+    it. The audit in `tests/ir/test_deprecation_coverage_audit.py` enforces
+    this rule. The audit fails for an entry with `detection="check"`, because
     no `protean check` rule reads the registry.
 
 ### DEPRECATED_ELEMENT { #deprecated-element }

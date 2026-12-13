@@ -203,10 +203,10 @@ with imperative verbs (`PlaceOrder`, `RegisterUser`).
 
 Options: [`BaseCommand`][protean.core.command.BaseCommand].
 
-!!! warning "Deprecated: `published` on commands"
+!!! warning "Removed: `published` on commands"
     `published` describes an event's place in the bounded context's published
-    language, and means nothing on a command. Passing it emits a
-    `DeprecationWarning`; drop it.
+    language, and means nothing on a command. Protean 0.19.0 removed the
+    option. Passing it raises `ConfigurationError`.
 
 Guide: [Commands](../../guides/change-state/commands.md)
 
