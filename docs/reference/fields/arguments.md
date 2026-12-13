@@ -321,6 +321,7 @@ class Product(BaseAggregate):
 | `max_length`, `min_length`, `pattern`, `sanitize` | `str` |
 | `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal` |
 | `precision`, `scale` | `Decimal` |
+| `transitions` | An Enum class |
 | `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from` | Any type |
 
 The exact comparison refuses a subclass. A `bool` field takes no value bound,
@@ -404,3 +405,11 @@ allowed list, such as `<script>`, and keeps allowed tags such as `<b>`. Left uns
 decides. `sanitize=False` turns sanitizing off for the field even when the
 domain turns it on. See [`String`](./simple-fields.md#string) for how
 sanitizing changes length bounds.
+
+### `transitions`
+
+A map from each state of an Enum field to the states it may move to next. The
+annotation must be an Enum class, alone or with `| None`. Every key and every
+target must be a member of that Enum. See
+[Status](./simple-fields.md#transitions-on-field) for the rules Protean
+enforces.

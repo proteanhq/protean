@@ -7,12 +7,36 @@ CONFIRMED, SHIPPED, and DELIVERED. A Subscription cycles through TRIAL,
 ACTIVE, PAUSED, and CANCELLED. The business rules about which transitions
 are legal often define the most critical behavior in a domain.
 
-Protean's `Status` field makes these lifecycle rules explicit and
-automatically enforced.
+Protean enforces these lifecycle rules through a transition map. You declare
+the map on a field whose annotation is an Enum, or on a `Status` field.
+
+## Declaring transitions with `field()`
+
+Annotate the field with an Enum and pass `transitions` to `field()`. The map
+sends each state to the states it may move to next:
+
+```python
+--8<-- "guides/domain-behavior/status-transitions/006.py:field_form"
+```
+
+The field holds Enum members. Every key and every target in the map must be a
+member of the field's Enum. A string or a member of another Enum raises
+`IncorrectUsageError` when the class is created. A type checker also reports a
+map whose states do not match the annotation.
+
+An assignment outside the map raises `ValidationError`:
+
+```python
+--8<-- "guides/domain-behavior/status-transitions/006.py:field_form_usage"
+```
+
+`transitions` fits only an Enum annotation, alone or with `| None`. Any other
+annotation raises `IncorrectUsageError` when the class is created.
 
 ## Defining a Status field
 
-A `Status` field requires an Enum class as its first argument:
+A `Status` field holds the member values as strings. It requires an Enum class
+as its first argument:
 
 ```python
 --8<-- "guides/domain-behavior/status-transitions/001.py:status"
@@ -24,7 +48,9 @@ does not enforce transition rules.
 
 ## Adding transitions
 
-Pass a `transitions` dict mapping each state to its allowed next states:
+Pass a `transitions` dict mapping each state to its allowed next states. A key
+or a target may be an Enum member or a member value. A member of another Enum
+raises `IncorrectUsageError` when the class is created:
 
 ```python
 --8<-- "guides/domain-behavior/status-transitions/002.py:transitions"
@@ -32,9 +58,10 @@ Pass a `transitions` dict mapping each state to its allowed next states:
 
 The `amount` field is used in the `atomic_change` examples further down.
 
-States **not appearing as keys** in the dict are terminal, no outgoing
-transitions are allowed. In the example above, `DELIVERED` and `CANCELLED` are
-terminal states.
+States **not appearing as keys** in the dict are terminal. The field allows
+no outgoing transitions from them. In the example above, `DELIVERED` and
+`CANCELLED` are terminal states. An empty map, `transitions={}`, makes every
+state terminal: the field accepts its first value and refuses any later move.
 
 ## How enforcement works
 
@@ -153,6 +180,21 @@ This is useful for:
 - API responses showing available actions to the client
 - Conditional logic in command handlers
 
+## Projections and process managers
+
+A projection or a process manager enforces its transition map on every
+assignment after it is built. Two paths skip the check:
+
+- A repository load restores the stored state as it is.
+- A process manager rebuilt from its transition events takes the recorded
+  state as it is.
+
+## Elements that refuse a transition map
+
+Commands, events, queries and value objects never change after they are built.
+A transition map on one of their fields raises `IncorrectUsageError` when the
+class is created.
+
 ## Multiple status fields
 
 An aggregate can have multiple independent `Status` fields. Each validates
@@ -184,9 +226,6 @@ its transitions independently:
    legal. Use `@invariant.pre` for *under what conditions*, for example, "can
    only confirm an order if payment has been received."
 
-6. **Status on Value Objects is not allowed**: Value Objects are immutable
-   and cannot transition. `Status` with `transitions` on a Value Object
-   raises `IncorrectUsageError` at class creation time.
 
 ---
 

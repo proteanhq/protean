@@ -81,7 +81,7 @@ class ResolvedField:
         self._auto_generated = extra.get("_auto_generated", False)
         # The ``identity_type`` an ``Auto`` field sets in place of the domain's.
         self._identity_type: str | None = extra.get("_identity_type")
-        self.transitions: dict[str, list[str]] | None = extra.get("transitions", None)
+        self.transitions: dict[Any, list[Any]] | None = extra.get("transitions", None)
         # Unlike ``deprecated``, ``renamed_from`` stays on the resolved field,
         # because deserialization resolves old names at runtime.
         self.renamed_from: list[str] | None = extra.get("_renamed_from")

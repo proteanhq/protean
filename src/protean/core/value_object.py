@@ -203,11 +203,15 @@ def _refuse_vo_identity(name: str, unique: bool, identifier: bool) -> None:
 
 def _validate_vo_fieldspec(name: str, value: FieldSpec) -> None:
     _refuse_vo_identity(name, value.unique, value.identifier)
-    if getattr(value, "transitions", None) is not None:
-        raise IncorrectUsageError(
-            f"Value Objects are immutable and cannot have status "
-            f"fields with transitions (field '{name}')"
-        )
+    if value.transitions is not None:
+        _refuse_vo_transitions(name)
+
+
+def _refuse_vo_transitions(name: str) -> None:
+    raise IncorrectUsageError(
+        f"Value Objects are immutable and cannot have status "
+        f"fields with transitions (field '{name}')"
+    )
 
 
 def _reject_vo_field_constraints(cls: type) -> None:
@@ -220,6 +224,8 @@ def _reject_vo_field_constraints(cls: type) -> None:
                 bool(value.options.get("unique")),
                 bool(value.options.get("identifier")),
             )
+            if "transitions" in value.options:
+                _refuse_vo_transitions(name)
         elif isinstance(value, (HasOne, HasMany, Reference)):
             raise IncorrectUsageError(
                 f"Value Objects cannot have associations. "

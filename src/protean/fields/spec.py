@@ -13,7 +13,7 @@ import reprlib
 import sys
 import types
 import warnings
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from enum import Enum
 from typing import (
     Annotated,
@@ -21,10 +21,13 @@ from typing import (
     ClassVar,
     ForwardRef,
     Literal,
+    TypeGuard,
+    TypeVar,
     Union,
     final,
     get_args,
     get_origin,
+    overload,
 )
 from uuid import uuid4
 
@@ -130,7 +133,7 @@ class FieldSpec:
         error_messages: Messages keyed by error code. They replace the default
             message for that code.
         transitions: For a status field: a map from each state to the states it
-            may change to.
+            may change to. An empty map makes every state terminal.
         deprecated: Marks the field as deprecated. Either a version string, or a
             dict with a ``since`` key and an optional ``removal`` key.
         renamed_from: An old name, or a list of old names, for the field. A stored
@@ -196,7 +199,7 @@ class FieldSpec:
         auto_now: bool = False,
         validators: Iterable[Callable[..., Any]] = (),
         error_messages: dict[str, str] | None = None,
-        transitions: dict[Any, Any] | None = None,
+        transitions: Mapping[Any, Iterable[Any]] | None = None,
         deprecated: str | dict[str, Any] | None = None,
         renamed_from: str | list[str] | tuple[str, ...] | None = None,
         greater_than: float | decimal.Decimal | None = None,
@@ -230,8 +233,14 @@ class FieldSpec:
         self.validators = list(validators)
         self.error_messages = error_messages
         self.transitions = (
-            self._normalize_transitions(transitions) if transitions else None
+            self._normalize_transitions(transitions)
+            if transitions is not None
+            else None
         )
+        # The normalized map no longer tells a member of the field's Enum from a
+        # member of another Enum with an equal value, so ``resolve_fieldspecs``
+        # checks each state against this one.
+        self._declared_transitions = transitions
         self._auto_generated = False
         self._default_is_value = False
         self._accepts_none = None
@@ -382,13 +391,14 @@ class FieldSpec:
 
     @staticmethod
     def _normalize_transitions(
-        transitions: dict[Any, Any],
-    ) -> dict[str, list[str]]:
+        transitions: Mapping[Any, Iterable[Any]],
+    ) -> dict[Any, list[Any]]:
         """Return the transition map with each Enum member replaced by its value.
 
         ``{OrderStatus.DRAFT: [OrderStatus.PLACED]}`` becomes ``{"DRAFT": ["PLACED"]}``.
+        Any other state becomes a string.
         """
-        normalized: dict[str, list[str]] = {}
+        normalized: dict[Any, list[Any]] = {}
         for source, targets in transitions.items():
             key = source.value if isinstance(source, Enum) else str(source)
             normalized[key] = [
@@ -887,7 +897,7 @@ def _repr_factory_parts(spec: FieldSpec, factory_name: str) -> list[str]:
         parts.append(f"sanitize={spec.sanitize}")
     if factory_name == "Auto" and getattr(spec, "_increment", False):
         parts.append("increment=True")
-    if factory_name == "Status" and spec.transitions:
+    if factory_name == "Status" and spec.transitions is not None:
         n_rules = sum(len(v) for v in spec.transitions.values())
         parts.append(f"transitions=<{n_rules} rules>")
     return parts
@@ -928,6 +938,13 @@ class _FieldDeclaration:
         return f"field({', '.join(parts)})"
 
 
+_T = TypeVar("_T")
+
+
+# The declared annotation fixes ``_T``, so a type checker reports a state of
+# another type in the map. No other overload takes ``transitions``: a checker
+# that finds no match for the typed map would fall through to it in silence.
+@overload
 def field(
     *,
     default: Any = _UNSET,
@@ -948,6 +965,55 @@ def field(
     description: str = "",
     deprecated: str | dict[str, Any] | None = None,
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
+    transitions: Mapping[_T, Sequence[_T]],
+) -> _T: ...
+
+
+@overload
+def field(
+    *,
+    default: Any = _UNSET,
+    default_factory: Callable[[], Any] | None = None,
+    max_length: int | None = None,
+    min_length: int | None = None,
+    min_value: float | decimal.Decimal | None = None,
+    max_value: float | decimal.Decimal | None = None,
+    greater_than: float | decimal.Decimal | None = None,
+    less_than: float | decimal.Decimal | None = None,
+    precision: int | None = None,
+    scale: int | None = None,
+    pattern: str | None = None,
+    unique: bool = False,
+    identifier: bool = False,
+    sanitize: bool | None = None,
+    validators: Iterable[Callable[..., Any]] = (),
+    description: str = "",
+    deprecated: str | dict[str, Any] | None = None,
+    renamed_from: str | list[str] | tuple[str, ...] | None = None,
+) -> Any: ...
+
+
+def field(
+    *,
+    default: Any = _UNSET,
+    default_factory: Callable[[], Any] | None = None,
+    max_length: int | None = None,
+    min_length: int | None = None,
+    min_value: float | decimal.Decimal | None = None,
+    max_value: float | decimal.Decimal | None = None,
+    greater_than: float | decimal.Decimal | None = None,
+    less_than: float | decimal.Decimal | None = None,
+    precision: int | None = None,
+    scale: int | None = None,
+    pattern: str | None = None,
+    unique: bool = False,
+    identifier: bool = False,
+    sanitize: bool | None = None,
+    validators: Iterable[Callable[..., Any]] = (),
+    description: str = "",
+    deprecated: str | dict[str, Any] | None = None,
+    renamed_from: str | list[str] | tuple[str, ...] | None = None,
+    transitions: Mapping[Any, Sequence[Any]] | None = None,
 ) -> Any:
     """Declare the rules of a field whose annotation states its type.
 
@@ -992,6 +1058,12 @@ def field(
         deprecated: Marks the field as deprecated. Either a version string, or a
             dict with a ``since`` key and an optional ``removal`` key.
         renamed_from: An old name, or a list of old names, for the field.
+        transitions: For an Enum field: a map from each state to the states it
+            may change to, each named as a member of the Enum. An assignment
+            the map does not allow raises ``ValidationError``. A state that is
+            not a key in the map is terminal, so an empty map makes every state
+            terminal. A field with no value takes any first state. An aggregate,
+            an entity, a projection and a process manager enforce the map.
 
     Raises:
         IncorrectUsageError: Both ``default`` and ``default_factory`` are passed,
@@ -1000,7 +1072,10 @@ def field(
             ``min_value`` and ``greater_than`` are both set, ``max_value`` and
             ``less_than`` are both set, or ``pattern`` is not a string, not a
             valid regular expression or opens with a global flag such as
-            ``(?i)``.
+            ``(?i)``. ``transitions`` is set and the annotation is not an Enum
+            class, alone or with ``| None``, or a state in the map is not a
+            member of that Enum. ``transitions`` is set on a value object, a
+            command, an event or a query.
         ValidationError: When the class is created: a value bound is NaN,
             infinite or too large for the IR to write.
     """
@@ -1022,6 +1097,7 @@ def field(
         "description": description or None,
         "deprecated": deprecated,
         "renamed_from": renamed_from,
+        "transitions": transitions,
     }
     options = {
         keyword: value for keyword, value in declared.items() if value is not None
@@ -1057,10 +1133,42 @@ def _check_options_fit(
 
     Raises:
         IncorrectUsageError: A rule keyword does not fit the type, a bound is
-            a ``bool``, two bounds limit one side, or ``pattern`` is not a
-            string, does not compile or opens with a global flag.
+            a ``bool``, two bounds limit one side, ``pattern`` is not a
+            string, does not compile or opens with a global flag, or
+            ``transitions`` is set and the type is not an Enum class.
     """
     python_type = _split_optional(annotation)[0]
+    _check_keyword_types(owner, name, options, annotation, python_type)
+    for bound in _BOUND_NAMES:
+        if isinstance(options.get(bound), bool):
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` declares `{bound}` as "
+                f"`{options[bound]}`. A bound takes a number."
+            )
+    for inclusive, exclusive in _ONE_SIDE_BOUNDS:
+        if inclusive in options and exclusive in options:
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` declares both `{inclusive}` and "
+                f"`{exclusive}`, which bound the same side of the value. Keep one."
+            )
+    if "pattern" in options:
+        _check_pattern(f"Field `{name}`", options["pattern"])
+    if "transitions" in options and not _is_enum_class(python_type):
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` declares `transitions`, and its "
+            f"annotation is `{_type_name(annotation)}`. `transitions` fits only "
+            f"an Enum class, alone or with `| None`."
+        )
+
+
+def _check_keyword_types(
+    owner: str,
+    name: str,
+    options: Mapping[str, Any],
+    annotation: Any,
+    python_type: Any,
+) -> None:
+    """Raise when a rule keyword in ``options`` does not fit ``python_type``."""
     for keyword in options:
         fits = _KEYWORD_FITS.get(keyword)
         if fits is not None and isinstance(python_type, ForwardRef):
@@ -1079,20 +1187,73 @@ def _check_options_fit(
                 f"annotation is `{_type_name(annotation)}`. `{keyword}` fits "
                 f"only {allowed}."
             )
-    for bound in _BOUND_NAMES:
-        if isinstance(options.get(bound), bool):
-            raise IncorrectUsageError(
-                f"Field `{name}` of `{owner}` declares `{bound}` as "
-                f"`{options[bound]}`. A bound takes a number."
+
+
+def _is_enum_class(tp: Any) -> TypeGuard[type[Enum]]:
+    return isinstance(tp, type) and issubclass(tp, Enum)
+
+
+def _check_transition_states(owner: str, name: str, spec: FieldSpec) -> None:
+    """Raise when a state in the field's transition map is not a member of its Enum.
+
+    A ``Status`` field names its Enum in ``choices`` and also accepts the value
+    of a member. Any other field names its Enum in its annotation and accepts
+    members only.
+
+    Raises:
+        IncorrectUsageError: The field has no Enum, or a state is neither a
+            member nor, on a ``Status`` field, the value of a member.
+    """
+    declared = spec._declared_transitions
+    if declared is None:
+        return
+    takes_values = _is_enum_class(spec.choices)
+    enum_cls = spec.choices if takes_values else spec.python_type
+    if not _is_enum_class(enum_cls):
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` declares `transitions` and has no Enum "
+            f"type. `transitions` fits only an Enum field."
+        )
+    member_values = [member.value for member in enum_cls]
+    bad: list[str] = []
+    for source, targets in declared.items():
+        for state in (source, *targets):
+            fits = isinstance(state, enum_cls) or (
+                takes_values and not isinstance(state, Enum) and state in member_values
             )
-    for inclusive, exclusive in _ONE_SIDE_BOUNDS:
-        if inclusive in options and exclusive in options:
+            shown = _state_name(state)
+            if not fits and shown not in bad:
+                bad.append(shown)
+    if bad:
+        kind = "members or member values" if takes_values else "members"
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` declares `transitions` with states "
+            f"that are not {kind} of `{enum_cls.__name__}`: {', '.join(bad)}."
+        )
+
+
+def _state_name(state: Any) -> str:
+    if isinstance(state, Enum):
+        return f"`{type(state).__name__}.{state.name}`"
+    return f"`{state!r}`"
+
+
+def refuse_transitions(cls: type, kind: str) -> None:
+    """Raise when a field of ``cls`` declares a transition map.
+
+    ``kind`` names the element kind in the message, such as ``"A command"``.
+
+    Raises:
+        IncorrectUsageError: A field declares ``transitions``.
+    """
+    specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    for name, spec in specs.items():
+        if spec.transitions is not None:
             raise IncorrectUsageError(
-                f"Field `{name}` of `{owner}` declares both `{inclusive}` and "
-                f"`{exclusive}`, which bound the same side of the value. Keep one."
+                f"Field `{name}` of `{cls.__name__}` declares `transitions`. "
+                f"{kind} never changes after it is built, so it takes no "
+                f"transition map. Remove `transitions`."
             )
-    if "pattern" in options:
-        _check_pattern(f"Field `{name}`", options["pattern"])
 
 
 def _check_pattern(declarer: str, pattern: Any) -> None:
@@ -1293,6 +1454,7 @@ def _spec_from_declaration(
             takes no ``field()``, an option does not fit the annotated type, a
             bound is a ``bool``, two bounds limit one side, or ``pattern`` is
             not a string, does not compile or opens with a global flag.
+            ``transitions`` is set and the annotation is not an Enum class.
     """
     if annotation is _UNSET:
         raise IncorrectUsageError(
@@ -1449,7 +1611,9 @@ def resolve_fieldspecs(cls: type) -> None:
             class, or a name that starts with ``_``. A ``field()`` default of
             ``None`` on an annotation that does not accept ``None``. A
             ``field()`` keyword that does not fit the annotated type, two
-            bounds on one side, or a ``pattern`` that does not compile.
+            bounds on one side, or a ``pattern`` that does not compile. A
+            state in a transition map that is not a member of the field's
+            Enum, or, on a ``Status`` field, the value of a member.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
@@ -1457,6 +1621,8 @@ def resolve_fieldspecs(cls: type) -> None:
     assigned = _specs_from_namespace(cls, evaluated)
     annotated, plain_defaults = _specs_from_annotations(cls, evaluated, assigned)
     field_meta = {**assigned, **annotated}
+    for name, spec in field_meta.items():
+        _check_transition_states(cls.__name__, name, spec)
 
     resolved_annots = dict(own_annots)
     for name, spec in field_meta.items():
