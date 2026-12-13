@@ -167,8 +167,8 @@ Out[9]: 3
 ```
 
 Protean does not track an in-place change, such as `append()`, to a `List`
-field. Saving a stored entity stores that change only when another field of the
-same entity changed too. Assign a new list instead.
+field. A save can skip a stored entity with no other change, and then the
+in-place change is not stored. Assign a new list instead.
 
 ## `Dict`
 
