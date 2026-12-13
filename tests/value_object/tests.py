@@ -31,13 +31,23 @@ def test_vo_marked_abstract_cannot_be_instantiated(test_domain):
     )
 
 
-def test_template_param_is_a_dict():
+def test_positional_list_raises():
     with pytest.raises(TypeError) as exc:
         Balance([Currency.CAD.value, 0.0])
 
     assert str(exc.value) == (
-        "Positional argument ['CAD', 0.0] passed must be a dict. "
-        "This argument serves as a template for loading common values."
+        "Balance takes keyword arguments only. "
+        "Build it from a dict of values as Balance(**(template | {...}))."
+    )
+
+
+def test_positional_dict_raises():
+    with pytest.raises(TypeError) as exc:
+        Balance({"currency": Currency.CAD.value, "amount": 0.0})
+
+    assert str(exc.value) == (
+        "Balance takes keyword arguments only. "
+        "Build it from a dict of values as Balance(**(template | {...}))."
     )
 
 

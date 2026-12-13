@@ -16,7 +16,7 @@ from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
     _derive_element_class,
-    _ensure_template_dict,
+    _refuse_positional,
     fqn,
 )
 from protean.utils.eventing import (
@@ -58,17 +58,17 @@ class BaseCommand(BaseMessageType):
     | ``lenient`` | ``bool`` | ``None`` | When ``True``, reading a stored command drops fields the class no longer has. When ``False``, such a field raises ``DeserializationError``. ``None`` uses the domain's ``lenient_deserialization`` config. |
 
     Args:
-        *args: Template dicts of field values. Keyword arguments take
-            precedence over template values.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values for the command.
 
     Raises:
+        TypeError: A positional argument is passed.
         ValidationError: When a field value fails validation.
 
     Example::
 
         PlaceOrder(order_id="abc", amount=100)
-        PlaceOrder({"order_id": "abc"}, amount=100)
+        PlaceOrder(**(template | {"amount": 100}))
     """
 
     element_type: ClassVar[str] = DomainObjects.COMMAND
@@ -107,25 +107,12 @@ class BaseCommand(BaseMessageType):
         return super().__new__(cls)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if args:
+            _refuse_positional(type(self))
         incoming_metadata = kwargs.pop("_metadata", None)
         rebuild = bool(kwargs.pop("_rebuild", False))
-
-        if args:
-            merged: dict[str, Any] = {}
-            for template in args:
-                _ensure_template_dict(template)
-                merged.update(template)
-            merged.update(kwargs)
-            kwargs = merged
-
-        # A template dict, such as the output of ``to_dict()``, can carry
-        # ``_metadata`` and ``_version``. An explicit ``_metadata`` keyword wins
-        # over the template value. ``_version`` is an aggregate field outside
-        # the command schema, so it is dropped.
-        template_metadata = kwargs.pop("_metadata", None)
-        if incoming_metadata is None:
-            incoming_metadata = template_metadata
-        kwargs.pop("_rebuild", None)
+        # ``_version`` is an aggregate field outside the command schema, so the
+        # command drops it.
         kwargs.pop("_version", None)
 
         try:

@@ -373,9 +373,9 @@ class TestConstructionFacts:
         assert construction.field_names == ()
 
     def test_a_template_construction_names_a_positional_argument(self, order_catalog):
-        # Protean's element constructor adds the keys of the positional template mapping
-        # as fields. The catalog cannot see those keys. ``positional_template`` marks the
-        # keyword names as an incomplete field set.
+        # A positional argument raises ``TypeError`` at runtime, and the catalog cannot
+        # see the keys it holds. ``positional_template`` marks the keyword names as an
+        # incomplete field set.
         facts = order_catalog.element_facts(behavior.OrderRepository)["seed_template"]
 
         assert len(facts.constructions) == 1
