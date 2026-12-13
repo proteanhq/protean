@@ -86,6 +86,17 @@ Entities accept the same `indexes=` option as aggregates:
 
 ---
 
+## Indexes on event-sourced aggregates
+
+An event-sourced aggregate and its entities accept a non-unique `Index`. They
+refuse a unique one. The event store keeps one stream per aggregate, and it
+cannot check a value across aggregates. `domain.init()` and `protean check`
+raise `IncorrectUsageError` for `Index(..., unique=True)` on an event-sourced
+aggregate or on any entity in its cluster. The same rule covers
+[`unique=True` on a field](fields.md#enforcing-uniqueness).
+
+---
+
 ## Indexes on projections
 
 Projections are read-optimized query models, so they are often the most

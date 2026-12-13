@@ -32,7 +32,7 @@ Index(*fields, name=None, unique=False, desc=(), where=None, include=())
 |-----------|------|---------|-------------|
 | `*fields` | `str` | — | **Required.** One or more field names, in index order. At least one. |
 | `name` | <code>str &#124; None</code> | `None` | Explicit index name. Derived deterministically when omitted (see [Naming](#naming)). |
-| `unique` | `bool` | `False` | Enforce uniqueness across the indexed fields. |
+| `unique` | `bool` | `False` | Enforce uniqueness across the indexed fields. An event-sourced aggregate and its entities refuse `unique=True`. |
 | `desc` | `tuple[str, ...]` | `()` | Subset of `fields` to index in descending order. Every entry must also appear in `fields`. |
 | `where` | [`Q`](../../concepts/internals/query-system.md) <code>&#124; None</code> | `None` | Partial-index predicate. Honored on PostgreSQL and SQLite; ignored with a warning elsewhere. |
 | `include` | `tuple[str, ...]` | `()` | Covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere. |
