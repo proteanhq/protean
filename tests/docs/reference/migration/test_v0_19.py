@@ -1,3 +1,5 @@
+import html
+import inspect
 import json
 import pathlib
 import re
@@ -665,6 +667,16 @@ class TestApisDeprecatedForRemovalIn019AreRemoved:
         ) in text[: text.index(REMOVED_019)]
 
 
+# Declares the "After" column of the field-defaults table, so importing this
+# module runs the class-creation check on each row.
+class _OrderAfterMigration(BaseAggregate):
+    tags: list[str] = field(default_factory=list)
+    labels: dict[str, str] = field(default_factory=dict)
+    placed_on: date = field(default_factory=date.today)
+    quantity: int = 1
+    note: str | None = None
+
+
 class TestFieldDefaultsCheckedAtClassCreation:
     SECTION = "## Field defaults are checked when the class is created"
 
@@ -691,13 +703,14 @@ class TestFieldDefaultsCheckedAtClassCreation:
 
             assert printed.strip() == f"IncorrectUsageError: {exc.value}"
 
-    def test_each_after_column_declares_a_class_that_builds(self):
-        rows = re.findall(r"^\| `[^`]+` \| `(.+)` \|$", self._body(), re.MULTILINE)
-        assert len(rows) == 5
+    def test_after_column_matches_a_class_that_builds(self):
+        rows = re.findall(
+            r"^\| `[^`]+` \| (?:`|<code>)(.+?)(?:`|</code>) \|$",
+            self._body(),
+            re.MULTILINE,
+        )
+        declared = inspect.getsource(_OrderAfterMigration).splitlines()[1:]
 
-        for row in rows:
-            declaration = row.replace("\\|", "|")
-            namespace = {"BaseAggregate": BaseAggregate, "date": date, "field": field}
-            exec(f"class Order(BaseAggregate):\n    {declaration}\n", namespace)
-
-            assert namespace["Order"]
+        assert [html.unescape(row) for row in rows] == [
+            line.strip() for line in declared
+        ]
