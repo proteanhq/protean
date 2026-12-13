@@ -242,9 +242,9 @@ $ protean eventstore prune --domain=shop.py
 Events to delete:
   shop::order: 33
 Total: 33
+Subscription records to delete: 12
 Once these events are deleted, a load that needs one of them raises ObjectNotFoundError, such as an at_version or as_of before the stream's snapshot.
 A $all subscription that reads from before these events waits gap_timeout_seconds at each deleted position.
-Subscription records to delete: 12
 Delete these events and records? [y/N]: y
 Deleted events:
   shop::order: 33
