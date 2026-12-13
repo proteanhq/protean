@@ -272,8 +272,8 @@ An idempotent projector or subscriber stores each broker message it publishes
 on its marker, in the same transaction, and sends the message after the
 commit. A redelivery that finds stored messages sends them and skips the
 handler. Each stored message is sent at least once while Protean still
-redelivers the message that triggered it. Three cases leave the stored
-messages unsent:
+redelivers the message that triggered it. The stored messages stay unsent once
+the redeliveries end or the marker is gone:
 
 - **Retries run out**: After `max_retries` attempts, a broker or stream
   subscription moves the message to the dead-letter queue, or discards it
