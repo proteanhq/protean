@@ -283,6 +283,7 @@ def run_once(
                     item["stream"], json.loads(item["message"]), item["broker"]
                 )
             if inner:
+                _note_queued(uow, key)
                 repo.release_unsent(message_id, handler_id)
             else:
                 _clear_after_publish(uow, repo, key)
@@ -311,9 +312,9 @@ def _queued_in_live_uow(key: _MarkerKey) -> bool:
     return uow is not None and uow.in_progress and uow._transaction is entry[1]
 
 
-def _clear_after_publish(
-    uow: UnitOfWork, repo: ProcessedMessageRepository, key: _MarkerKey
-) -> None:
+def _note_queued(
+    uow: UnitOfWork, key: _MarkerKey
+) -> dict[_MarkerKey, tuple[weakref.ref[UnitOfWork], object | None]]:
     queued = _queued_markers.get()
     if queued is None:
         queued = {}
@@ -321,7 +322,13 @@ def _clear_after_publish(
     for stale in [k for k in queued if not _queued_in_live_uow(k)]:
         del queued[stale]
     queued[key] = (weakref.ref(uow), uow._transaction)
+    return queued
 
+
+def _clear_after_publish(
+    uow: UnitOfWork, repo: ProcessedMessageRepository, key: _MarkerKey
+) -> None:
+    queued = _note_queued(uow, key)
     _, message_id, handler_id = key
 
     def clear() -> None:
