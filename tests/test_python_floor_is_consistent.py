@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.no_test_domain
+
 ROOT = Path(__file__).resolve().parents[1]
 
 _VERSION = re.compile(r"3\.(\d+)")

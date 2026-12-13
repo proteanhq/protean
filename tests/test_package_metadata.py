@@ -1,5 +1,9 @@
 from importlib.metadata import metadata
 
+import pytest
+
+pytestmark = pytest.mark.no_test_domain
+
 
 def test_requires_python_3_12_or_newer():
     assert metadata("protean")["Requires-Python"] == ">=3.12"
