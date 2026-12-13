@@ -136,6 +136,7 @@ class TestReplacingAStoredHasOneChildTwice:
         assert meta.state_.is_changed is False
         assert post._temp_cache["post_meta"].change is None
         assert post._temp_cache["post_meta"].old_value is None
+        assert post.state_.is_changed is True
 
         test_domain.repository_for(Post).add(post)
 
@@ -143,6 +144,7 @@ class TestReplacingAStoredHasOneChildTwice:
         assert [(stored_meta.id, stored_meta.likes) for stored_meta in stored] == [
             (meta.id, 1)
         ]
+        assert test_domain.repository_for(Post).get(post.id)._version == 1
 
     def test_assigning_the_edited_loaded_child_back_records_an_update_and_no_delete(
         self, test_domain, stored_post

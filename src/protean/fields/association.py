@@ -485,6 +485,9 @@ class HasOne(Association):
             with _loading_children_of(instance):
                 obj = repo._dao.find_by(**{key: value})
 
+            # Writing to ``__dict__`` skips ``__setattr__``, which would call
+            # ``mark_changed()`` and make a child just loaded with this value look changed.
+            obj.__dict__[key] = value
             _link_loaded_child(self, instance, obj, key)
 
             return obj
