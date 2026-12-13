@@ -84,9 +84,9 @@ class BaseCommand(BaseMessageType):
 
     # Commands take no part in the published language, so ``published`` is not
     # a command option, and passing it raises ``ConfigurationError``. An option
-    # added to ``BaseMessageType`` later carries over to commands. ``is_fact_event`` stays in the list as a
-    # framework-internal option. ``_derive_element_class`` rejects it when a
-    # user passes it.
+    # added to ``BaseMessageType`` later carries over to commands.
+    # ``is_fact_event`` stays in the list as a framework-internal option.
+    # ``_derive_element_class`` rejects it when a user passes it.
     _default_options: ClassVar[list[tuple[str, Any]]] = [
         (name, default)
         for (name, default) in BaseMessageType._default_options

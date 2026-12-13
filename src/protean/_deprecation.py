@@ -21,7 +21,7 @@ class ProteanDeprecationWarning(DeprecationWarning):
 
     Each removal version has its own subclass. A project can turn the warnings
     of one version into errors with the pytest ``filterwarnings`` entry
-    ``error::protean._deprecation.RemovedInProtean019Warning``. Python's ``-W``
+    ``error::protean._deprecation.RemovedInProtean020Warning``. Python's ``-W``
     flag cannot select such a class. It resolves the category before
     ``protean`` is importable.
     """
@@ -218,10 +218,12 @@ class Deprecation:
     ``detection`` takes one of two values:
 
     - ``"check"``: a ``protean check`` rule detects the use on a built domain.
-      ``check_code`` is the diagnostic code the rule emits, such as
-      ``"DEPRECATED_FIELD"``. ``detection_hint`` is a token in the
-      diagnostic's message, such as the deprecated name, and it tells apart
-      entries that share a code. ``reason`` stays unset.
+      ``check_code`` is the diagnostic code the rule emits.
+      ``detection_hint`` is a token in the diagnostic's message, such as the
+      deprecated name, and it tells apart entries that share a code.
+      ``reason`` stays unset. ``protean check`` holds no such rule, so the
+      coverage audit test fails for a ``"check"`` entry until a rule and a
+      test that proves it fires are added.
     - ``"runtime"``: the use has no static site, so only the per-version
       ``DeprecationWarning`` detects it. ``reason`` records why ``protean
       check`` cannot see it. ``check_code`` and ``detection_hint`` stay unset.

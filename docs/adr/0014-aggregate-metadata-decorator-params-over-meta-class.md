@@ -4,6 +4,10 @@
 
 **Date:** June 2026
 
+> **Update (0.19.0):** 0.19.0 removed the `is_event_sourced` option, which now
+> raises `ConfigurationError`. The example and the option list below use the
+> current names, `event_sourced` and `database`. The decision is unchanged.
+
 ## Context
 
 Protean needs a place to declare aggregate-level metadata that is neither a

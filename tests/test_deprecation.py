@@ -1,6 +1,7 @@
 import inspect
 import pathlib
 import re
+import tomllib
 import warnings
 
 import pytest
@@ -426,10 +427,14 @@ class TestRemovedIn019:
     @pytest.mark.parametrize("name", ["Method", "Nested"])
     def test_serializer_field_import_fails(self, name):
         import protean.fields
+        import protean.fields.basic
 
         assert not hasattr(protean.fields, name)
+        assert not hasattr(protean.fields.basic, name)
         with pytest.raises(ImportError):
             exec(f"from protean.fields import {name}", {})
+        with pytest.raises(ImportError):
+            exec(f"from protean.fields.basic import {name}", {})
 
     @pytest.mark.parametrize(
         "name",
@@ -449,3 +454,11 @@ class TestRemovedIn019:
         assert hasattr(protean.utils, f"_{name}")
         with pytest.raises(ImportError):
             exec(f"from protean.utils import {name}", {})
+
+    def test_pytest_config_filters_no_is_event_sourced_warning(self):
+        pyproject = pathlib.Path(__file__).resolve().parents[1] / "pyproject.toml"
+        config = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+        filters = config["tool"]["pytest"]["ini_options"]["filterwarnings"]
+
+        assert filters
+        assert not [f for f in filters if "is_event_sourced" in f]

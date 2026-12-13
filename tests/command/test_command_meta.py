@@ -165,6 +165,13 @@ class TestRemovedPublishedOption:
         with pytest.raises(ConfigurationError, match="Unknown option.*published"):
             test_domain.register(Suspend, part_of=User, published=True)
 
+    def test_direct_command_call_raises_for_published(self, test_domain):
+        class Reinstate(BaseCommand):
+            user_id: Identifier(identifier=True)
+
+        with pytest.raises(ConfigurationError, match="Unknown option.*published"):
+            test_domain.command(Reinstate, part_of=User, published=True)
+
     def test_falsy_published_raises(self, test_domain):
         class Archive(BaseCommand):
             user_id: Identifier(identifier=True)

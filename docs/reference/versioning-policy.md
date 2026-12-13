@@ -14,8 +14,8 @@ and the difference matters when you plan upgrades.
 
 That is the whole promise, and it is stated in terms of warnings rather than
 version numbers on purpose. Protean tells you about every upcoming removal
-ahead of time, through a `DeprecationWarning` and a `protean check` rule. If
-you are not seeing any of those, the next minor version will not break you.
+ahead of time, through a `DeprecationWarning`. If you are not seeing any, the
+next minor version will not break you.
 
 The corollary matters just as much: if you *are* seeing deprecation warnings and
 you ignore them, a future minor will break you. The warnings are the mechanism,
@@ -37,14 +37,8 @@ filterwarnings = [
 Now "will this upgrade break us?" is answered by running your test suite. A
 green suite on 1.N means 1.N+1 is a version-number change and nothing else.
 
-To find deprecated usage without running tests, use the CLI:
-
-```shell
-protean check
-```
-
-It reports every active deprecation in your domain, including ones your tests
-do not happen to exercise.
+The warnings reach you only for code your tests run. Since 0.19.0, `protean
+check` holds no rule for a framework deprecation, so it reports none of them.
 
 ---
 
@@ -75,13 +69,13 @@ One exception applies. When an API exposes a security vulnerability, the fix
 may remove or change it sooner, in the release that carries the fix. The
 release notes and the migration guide give the replacement.
 
-!!! warning "If you skip releases, run `protean check`"
+!!! warning "If you skip releases, read each migration guide"
 
-    The warnings only reach you if you run the versions that emit them. Going
+    The warnings reach you only if you run the versions that emit them. Going
     from 1.3 to 1.5 still shows you the warning for an API that 1.6 removes.
-    Going from 1.3 to 1.6 can miss it. `protean check` reads the declared
-    removal versions instead of replaying warnings, so it tells you what a
-    later version will remove even if you never ran the one that announced it.
+    Going from 1.3 to 1.6 can miss it. Each
+    [migration guide](migration/index.md) lists what its release deprecates
+    and removes.
 
 ### How this compares to SQLAlchemy
 
@@ -189,4 +183,3 @@ behind a flag.
 - [Stable surface](stable-surface.md): What is covered by the contract, tier by tier.
 - [Consistency & delivery guarantees](guarantees.md): The behavioral contract per port and adapter.
 - [Migration guides](migration/index.md): Version-specific upgrade steps.
-- [`protean check`](cli/check.md): Find deprecated usage in your domain.
