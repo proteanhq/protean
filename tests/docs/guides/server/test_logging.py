@@ -167,6 +167,8 @@ def test_configure_logging_again_replaces_the_handlers(no_env_hints):
 
 
 def _access_record(caplog, example, **command_fields):
+    # Keep a slow CI runner from turning the record's status into "slow".
+    example.domain.config["logging"]["slow_handler_threshold_ms"] = 0
     example.domain.init(traverse=False)
     with (
         caplog.at_level(logging.INFO, logger="protean.access"),
