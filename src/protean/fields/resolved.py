@@ -307,6 +307,18 @@ def is_free_form_list(field: Any) -> bool:
     return is_free_form_list_type(_sole_member(field._python_type))
 
 
+def is_list_field(field: Any) -> bool:
+    """Return ``True`` when ``field`` is a list, typed or free-form.
+
+    ``list[str]`` and ``list[str] | None`` are lists. A field that is not a
+    ``ResolvedField`` returns ``False``.
+    """
+    if not isinstance(field, ResolvedField):
+        return False
+    python_type = _sole_member(field._python_type)
+    return python_type is list or typing.get_origin(python_type) is list
+
+
 def is_free_form_list_type(python_type: Any) -> bool:
     """Return ``True`` when ``python_type`` is a list type that declares no item type."""
     if python_type is list:

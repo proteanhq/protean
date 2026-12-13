@@ -82,6 +82,7 @@ from protean.fields.resolved import (
     enum_value_type,
     is_free_form_list,
     is_free_form_list_type,
+    is_list_field,
     json_form,
 )
 from protean.fields.spec import _UNSET, FieldSpec
@@ -4900,6 +4901,25 @@ class DefaultLookup(LookupPort):
         lookup_func = getattr(self.process_source(), operators[self.lookup_name])
         return lookup_func(self.process_target())
 
+    def _refuse_list_on_json(self) -> None:
+        """Raise ``NotImplementedError`` when ``source`` is a list field stored as JSON.
+
+        A database without a native array type stores a list as JSON text. An
+        element lookup on that text would match a substring or fail, so it is
+        refused.
+        """
+        model_cls = typing.cast(type[BaseDatabaseModel], self.database_model_cls)
+        field_obj = attributes(model_cls.meta_.part_of).get(self.source)
+        if isinstance(field_obj, _ShadowField):
+            field_obj = field_obj.field_obj
+        column = getattr(model_cls, self.source)
+        if is_list_field(field_obj) and not isinstance(column.type, sa_types.ARRAY):
+            raise NotImplementedError(
+                f"Lookup `{self.lookup_name}` on `{self.source}` is not supported: "
+                f"this database stores a list field as JSON and cannot filter it "
+                f"by item. Use PostgreSQL or Elasticsearch to filter list items."
+            )
+
 
 @SADatabase.register_lookup
 class Exact(DefaultLookup):
@@ -4917,9 +4937,14 @@ class IExact(DefaultLookup):
 
 @SADatabase.register_lookup
 class Contains(DefaultLookup):
-    """A case-sensitive substring match."""
+    """A case-sensitive substring match, or on an array column a match of every item."""
 
     lookup_name = "contains"
+
+    @override
+    def as_expression(self) -> typing.Any:
+        self._refuse_list_on_json()
+        return super().as_expression()
 
 
 @SADatabase.register_lookup
@@ -4996,12 +5021,22 @@ class Any(DefaultLookup):
 
     lookup_name = "any"
 
+    @override
+    def as_expression(self) -> typing.Any:
+        self._refuse_list_on_json()
+        return super().as_expression()
+
 
 @SADatabase.register_lookup
 class Overlap(DefaultLookup):
     """A match when an array column shares an element with the value."""
 
     lookup_name = "overlap"
+
+    @override
+    def as_expression(self) -> typing.Any:
+        self._refuse_list_on_json()
+        return super().as_expression()
 
 
 @SADatabase.register_lookup
@@ -5085,6 +5120,7 @@ class MSSQLContains(MSSQLStringLookupMixin, DefaultLookup):
 
     @override
     def as_expression(self) -> typing.Any:
+        self._refuse_list_on_json()
         return self.process_source().contains(self.process_target())
 
 

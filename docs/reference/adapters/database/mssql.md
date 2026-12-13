@@ -62,7 +62,8 @@ iterating another.
 - :white_check_mark: **SCHEMA_MIGRATIONS**: Versioned migrations through Alembic.
 - :white_check_mark: **NATIVE_JSON** and **NATIVE_ARRAY**: `Dict` and `List`
   fields are queryable. SQL Server has no `JSON` column type, so the provider
-  stores them through a JSON type backed by `NVARCHAR`.
+  stores them through a JSON type backed by `NVARCHAR`. `contains`, `any` and
+  `overlap` on a list field raise `NotImplementedError`.
 
 ## Indexes
 

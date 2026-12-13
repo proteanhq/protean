@@ -391,6 +391,14 @@ runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column
 has no equality or ordering operator, so PostgreSQL raises an error for
 `exact`, `in`, the comparison lookups and `order_by` on such a field.
 
+On a list that declares its item type, such as `list[str]`, `contains` takes a
+list and matches a row whose list holds every item in it. The query layer
+raises `IncorrectUsageError` for any other value. PostgreSQL runs it as `@>`,
+Elasticsearch as one `term` query per item, and the in-memory store compares
+items by equality. A database without native array columns stores a list as
+JSON text, and its SQLAlchemy lookups raise `NotImplementedError` for
+`contains`, `any` and `overlap` on a list field.
+
 **Key source files:**
 
 - `src/protean/port/dao.py`: `LookupPort` and `REQUIRED_LOOKUPS`.

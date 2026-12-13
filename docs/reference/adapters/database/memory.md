@@ -109,7 +109,10 @@ string.
 ## List lookups
 
 `any`, `overlap` and `contains` compare the items of a list field that declares
-its item type, such as `list[str]`. On a list with no item type, such as
+its item type, such as `list[str]`. Items compare by equality, so a list of
+dicts works. `contains` takes a list and matches a list that holds every item
+in it. A value that is not a list raises `IncorrectUsageError`. On a list with
+no item type, such as
 `List()` or `list[Any]`, they raise `NotImplementedError`, as they do on every
 adapter.
 

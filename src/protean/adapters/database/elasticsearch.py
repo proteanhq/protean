@@ -66,6 +66,7 @@ from protean.fields.resolved import (
     _without_optional,
     enum_value_type,
     identity_value,
+    is_list_field,
     json_form,
 )
 from protean.infra.database import owns
@@ -1638,14 +1639,37 @@ class LessThanOrEqual(DefaultLookup):
 
 @ESDatabase.register_lookup
 class Contains(DefaultLookup):
-    """A case-sensitive ``wildcard`` query for values that contain the target."""
+    """A case-sensitive ``wildcard`` query for values that contain the target.
+
+    On a list field the target is a list, and the query matches a document
+    whose list holds every item.
+    """
 
     lookup_name = "contains"
 
+    def _is_list_source(self) -> bool:
+        meta = getattr(self.database_model_cls, "meta_", None)
+        if meta is None:
+            return False
+        source: str = self.process_source()
+        field_obj = attributes(meta.part_of).get(source.removesuffix(".keyword"))
+        if isinstance(field_obj, _ShadowField):
+            field_obj = field_obj.field_obj
+        return is_list_field(field_obj)
+
     @override
     def as_expression(self) -> _Any:
-        # A ``wildcard`` query matches case-sensitively on a keyword field.
         field_name = self._query_field()
+        if self._is_list_source():
+            return query.Q(
+                "bool",
+                filter=[
+                    query.Q("term", **{field_name: item})
+                    for item in self.process_target()
+                ],
+            )
+
+        # A ``wildcard`` query matches case-sensitively on a keyword field.
 
         return query.Q(
             "wildcard",

@@ -7,15 +7,16 @@ from collections.abc import Callable, Iterator, KeysView, Mapping
 from typing import TYPE_CHECKING, Any, Self, override
 
 from protean._deprecation import warn_from_registry
-from protean.exceptions import NotSupportedError
+from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields.embedded import _ShadowField
 from protean.fields.resolved import (
     holds_one_uuid,
     is_free_form_list,
+    is_list_field,
     serialize_custom_value,
 )
 from protean.utils.globals import _find_uow
-from protean.utils.query import Q, split_lookup_key
+from protean.utils.query import F, Q, split_lookup_key
 from protean.utils.reflection import attributes, fields, id_field
 
 if TYPE_CHECKING:
@@ -39,11 +40,16 @@ _ELEMENT_LOOKUPS = frozenset({"any", "overlap", "contains"})
 _TEXT_LOOKUPS = frozenset({"iexact", "contains", "icontains", "startswith", "endswith"})
 
 
-def _refuse_element_lookup(field_obj: Any, name: str, lookup_name: str) -> None:
-    """Raise ``NotImplementedError`` for a lookup the field's stored form cannot run.
+def _refuse_element_lookup(
+    field_obj: Any, name: str, lookup_name: str, value: Any
+) -> None:
+    """Refuse a lookup the field's stored form cannot run the same way on every adapter.
 
-    The refused lookups are an element lookup on a free-form list, and a text
-    lookup on a ``uuid.UUID`` field that is not an identifier.
+    Raises:
+        NotImplementedError: The lookup filters a free-form list by element, or
+            a ``uuid.UUID`` field that is not an identifier by text.
+        IncorrectUsageError: A ``contains`` on a list field has a value that is
+            not a list, tuple or ``F`` column reference.
     """
     if isinstance(field_obj, _ShadowField):
         # A value object's field reaches the query as the column that holds it.
@@ -59,6 +65,16 @@ def _refuse_element_lookup(field_obj: Any, name: str, lookup_name: str) -> None:
             f"Lookup `{lookup_name}` on `{name}` is not supported: `{name}` holds "
             f"a `uuid.UUID`, which is stored in a UUID column. Filter it with "
             f"`exact` or `in`."
+        )
+    if (
+        lookup_name == "contains"
+        and is_list_field(field_obj)
+        and not isinstance(value, (list, tuple, F))
+    ):
+        raise IncorrectUsageError(
+            f"`contains` on the list field `{name}` takes a list and matches "
+            f"records whose list holds every item. Pass `[{value!r}]`, or use "
+            f"`{name}__any`."
         )
 
 
@@ -200,7 +216,7 @@ class QuerySet:
             self._owner_dao.provider._get_lookup(lookup_name)
 
             field_obj = self._resolve_field(extracted_key_name)
-            _refuse_element_lookup(field_obj, extracted_key_name, lookup_name)
+            _refuse_element_lookup(field_obj, extracted_key_name, lookup_name, value)
             attr_name = field_obj.attribute_name
             # A field returned from a registered entity always has its
             # ``attribute_name`` populated (set during ``__set_name__``).
@@ -332,6 +348,8 @@ class QuerySet:
         Raises:
             NotImplementedError: A leaf filters a free-form list by element, or
                 a ``uuid.UUID`` field that is not an identifier by text.
+            IncorrectUsageError: A leaf runs ``contains`` on a list field with
+                a value that is not a list.
         """
         if isinstance(node, Q):
             for child in node.children:
@@ -339,13 +357,13 @@ class QuerySet:
             return
 
         # Every adapter reads a leaf that is not a ``Q`` as a ``(key, value)`` pair.
-        key, _ = node
+        key, value = node
         field_name, lookup_name = split_lookup_key(key)
         try:
             field_obj = self._resolve_field(field_name)
         except KeyError:
             return
-        _refuse_element_lookup(field_obj, field_name, lookup_name)
+        _refuse_element_lookup(field_obj, field_name, lookup_name, value)
 
     def _stored_form_q(self, node: Any) -> Any:
         """Return a copy of a ``Q`` with each leaf value in its stored form.
