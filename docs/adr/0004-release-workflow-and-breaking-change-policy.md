@@ -460,7 +460,7 @@ Issue #841 tracks a separate question: how a developer *acknowledges* an intenti
 ### Risks
 
 - Without strong CI, frequent releases could ship regressions. **Mitigation:** Invest in test coverage and automated publishing before increasing release cadence.
-- Deprecation warnings may go unnoticed if users don't run tests with appropriate warning filters. **Mitigation:** `protean check` CLI and clear documentation on CI configuration.
+- Deprecation warnings may go unnoticed if users don't run tests with appropriate warning filters. **Mitigation:** clear documentation on CI configuration, and a migration guide per minor that lists its removals.
 
 ---
 
