@@ -2241,6 +2241,14 @@ def _column_resolved_type(field_obj: typing.Any) -> type[typing.Any] | None:
         return None
 
 
+def _array_item_sa_type(python_type: typing.Any) -> typing.Any:
+    # A datetime element is UTC-aware, so it needs the same UTC storage as a
+    # scalar ``DateTime`` column.
+    if python_type is _datetime:
+        return UTCDateTime()
+    return _PYTHON_TYPE_TO_SA.get(python_type, sa_types.String)
+
+
 def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typing.Any:
     """Return the SQLAlchemy type of one element in a PostgreSQL ``ARRAY`` column."""
     # A ``ValueObject`` content type is a field instance, so it needs its own
@@ -2259,9 +2267,9 @@ def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typi
         origin = typing.get_origin(ct_type)
         if origin is types.UnionType or origin is typing.Union:
             ct_type = typing.get_args(ct_type)[0]
-        return _PYTHON_TYPE_TO_SA.get(ct_type, sa_types.String)
+        return _array_item_sa_type(ct_type)
     elif content_type is not None and isinstance(content_type, type):
-        return _PYTHON_TYPE_TO_SA.get(content_type, sa_types.String)
+        return _array_item_sa_type(content_type)
     else:
         return sa_types.String
 
