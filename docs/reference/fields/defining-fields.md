@@ -103,8 +103,8 @@ annotation that does not accept `None`, such as `str`. Annotate the field as
 Protean checks each default when it creates the class, and raises
 `IncorrectUsageError` when the default is:
 
-- a `list`, `dict` or `set`, which every instance would share. Declare
-  `field(default_factory=list)` instead.
+- a `list`, `dict` or `set`. Declare `field(default_factory=list)`
+  instead.
 - a function or a class. Pass it as `field(default_factory=...)`.
 - a value the field's type rejects, such as `quantity: int = "one"`.
 
