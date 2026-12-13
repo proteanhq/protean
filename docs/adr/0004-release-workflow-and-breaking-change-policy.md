@@ -4,7 +4,7 @@
 |-------|-------|
 | **Status** | Accepted |
 | **Date** | 2026-03-11 |
-| **Last updated** | 2026-12-13 (two-minor deprecation window, security exception, release candidates, target dates) |
+| **Last updated** | 2026-12-13 (two-minor deprecation window, security exception, release candidates, target dates; `protean check` holds no deprecation rule after the 0.19.0 removals) |
 | **Author** | Subhash Bhushan |
 | **Applies to** | Protean Framework |
 | **Supersedes** | None |
@@ -128,7 +128,7 @@ warning to the *caller's* module.
 
 **Survival window:** A deprecated Stable name keeps working, with a warning, for at least two minor releases. A name deprecated in 0.N is removed in 0.N+2 at the earliest. Each deprecation declares its removal version in the `removal=` argument, and the same argument selects its warning class. The registry in `protean._deprecation` records the release that deprecated each name, and it refuses at import a removal version less than two minors later.
 
-Two minors is the floor. A name that many users touch, such as a decorator option in every user's domain file, gets a later removal version. `protean check` reads the declared targets, so a user can ask what a future version will remove without having seen the warning.
+Two minors is the floor. A name that many users touch, such as a decorator option in every user's domain file, gets a later removal version. Each migration guide lists what its release removes.
 
 The window applies to Stable names. A Provisional name may change in a minor release with a changelog notice, and an Internal name may change in any release. `docs/reference/stable-surface.md` defines the tiers.
 
@@ -307,7 +307,7 @@ Use pytest's `filterwarnings` (or a programmatic `warnings.filterwarnings(..., c
 
 A removal ships in an ordinary minor. There is no separate release type for it; what matters is that nobody is surprised.
 
-1. Pre-announce: "v0.X.0 will remove the APIs deprecated in v0.Y.x. Run `protean check`, or test with the `ProteanDeprecationWarning` category promoted to an error, to identify affected code."
+1. Pre-announce: "v0.X.0 will remove the APIs deprecated in v0.Y.x. Test with the `ProteanDeprecationWarning` category promoted to an error to identify affected code."
 2. Make the removals, and only of things whose declared removal version has arrived.
 3. Document every removal in the changelog with a migration path.
 
@@ -378,11 +378,11 @@ A user who does that has turned "will my upgrade break?" into a test run. (Filte
 - **Minor** (1.2 → 1.3) carries change: new features, new deprecations, Tier 2 flag flips, Tier 3 schema changes with shipped migrations, and **the removal of anything already deprecated**. A minor may break code that ignored its warnings. It may not break code that had none.
 - **Majors are eras**, not accumulated breakage.
 
-**The deprecation window is two minor releases.** A name deprecated in 1.4 still works, with a warning, in 1.5, and goes in 1.6 at the earliest. Each deprecation still declares its own removal version and gets a dedicated warning class (`@deprecated(removal="0.20.0")` → `RemovedInProtean020Warning`), and `protean check` reads those declarations. The window sets only the earliest version a deprecation may declare.
+**The deprecation window is two minor releases.** A name deprecated in 1.4 still works, with a warning, in 1.5, and goes in 1.6 at the earliest. Each deprecation still declares its own removal version and gets a dedicated warning class (`@deprecated(removal="0.20.0")` → `RemovedInProtean020Warning`). Until 0.19.0, `protean check` read those declarations for the deprecations it had a rule for. The window sets only the earliest version a deprecation may declare.
 
 The invariant that a removal is never in the same release as its deprecation still holds, and the window adds to it. A user who skips one minor, going from 1.3 to 1.5, still sees the warning in 1.5 before 1.6 removes the name. CPython and Django both keep a deprecated feature for at least two releases.
 
-`protean check` also covers a user who skips more than one minor. It reads the declared removal targets and does not replay the warnings a user missed, so it tells a user on 1.3 what 1.6 will remove.
+A user who skips more than one minor can miss the warning. After 0.19.0, `protean check` has a rule for no deprecation, so the migration guide for each skipped minor lists what it removes.
 
 ### Why not strict SemVer
 
@@ -404,7 +404,7 @@ Its upgrade mechanism is the one adopted here, almost exactly:
 
 - **A per-version deprecation warning class**: SQLAlchemy emits `RemovedIn20Warning`; Protean already emits `RemovedInProtean020Warning` and friends from `protean._deprecation`. This was built before the policy was written down, so the policy ratifies existing code and proposes no new work.
 - **Warning-free means upgrade-safe**: SQLAlchemy's stated strategy is that once an application runs on 1.4 with the deprecation flags on and emits no 2.0 warnings, it is cross-compatible with 2.0. That is our contract sentence, arrived at independently and validated by a project with a far larger blast radius than ours.
-- **An early-warning switch**: SQLAlchemy gates next-major warnings behind `SQLALCHEMY_WARN_20=1` so users opt into seeing them before they are due. `protean check` plays that role for us, with the advantage of not requiring the code path to actually execute.
+- **An early-warning switch**: SQLAlchemy gates next-major warnings behind `SQLALCHEMY_WARN_20=1` so users opt into seeing them before they are due. `protean check` can play that role for a deprecation it has a rule for, without requiring the code path to execute. After 0.19.0 it has a rule for none.
 - **Opt-in flags for behavioral change**: SQLAlchemy's `future=True` let 1.4 users run 2.0 semantics early. That is exactly our Tier 2 flag sequence.
 
 We follow SQLAlchemy's version scheme: **breaking changes ship in minors**, patches change no API, and majors are reserved for a categorical shift. We differ on the deprecation window. SQLAlchemy may remove a deprecated API in the next minor, and its minors come about once a year. Protean's minors come every quarter, so Protean keeps a deprecated name for two minors.
