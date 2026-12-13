@@ -21,7 +21,8 @@ VALID_CATEGORIES = {
 # A fragment declares a break with one of these markers. A passing mention of
 # the word, as in "breaking `set_ttl` into two methods", declares nothing.
 _DECLARES_BREAK = re.compile(
-    r"^\*\*Breaking\b|\*\*Breaking-change classification", re.MULTILINE
+    r"^(?:\[[^\]]+\] )?\*\*Breaking\b|\*\*Breaking-change classification",
+    re.MULTILINE,
 )
 _MIGRATION_LINK = re.compile(r"\*\*Migration:\*\*\s*\[[^\]]+\]\(([^)]+)\)")
 
