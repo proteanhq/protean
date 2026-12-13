@@ -143,13 +143,18 @@ In [5]: len(retrieved_order.customer.addresses)
 Out[5]: 2
 ```
 
-To change the list, append to it or assign a new list, then save the
-aggregate through its repository. The change is stored only when you save.
+To change the list, assign a new list to the field, then save the aggregate
+through its repository. The change is stored only when you save.
+
+```python
+--8<-- "guides/domain-definition/fields/container-fields/004.py:add_address"
+```
 
 ```shell
-In [6]: retrieved_order.customer.addresses.append(
-   ...:     Address(street="456 Side St", city="Anytown", state="CA", country="USA")
-   ...: )
+In [6]: retrieved_order.customer.addresses = [
+   ...:     *retrieved_order.customer.addresses,
+   ...:     Address(street="456 Side St", city="Anytown", state="CA", country="USA"),
+   ...: ]
 
 In [7]: len(domain.repository_for(Order).get(order.id).customer.addresses)
 Out[7]: 2
@@ -160,6 +165,9 @@ Out[8]: <Order: Order object (id: 4a9538bf-1eb1-4621-8ced-86bcc4362a51)>
 In [9]: len(domain.repository_for(Order).get(order.id).customer.addresses)
 Out[9]: 3
 ```
+
+Protean does not save an in-place change, such as `append()`, to a `List`
+field on a child entity. Assign a new list instead.
 
 ## `Dict`
 

@@ -82,15 +82,25 @@ def test_list_of_value_objects_is_persisted_and_updated_on_save():
         retrieved = repo.get(order.id)
         assert len(retrieved.customer.addresses) == 2
 
-        retrieved.customer.addresses.append(
+        retrieved.customer.addresses = [
+            *retrieved.customer.addresses,
             example.Address(
                 street="456 Side St", city="Anytown", state="CA", country="USA"
-            )
-        )
+            ),
+        ]
         assert len(repo.get(order.id).customer.addresses) == 2
 
         repo.add(retrieved)
         refreshed = repo.get(order.id)
+
+        added = example.add_address(
+            order.id,
+            example.Address(
+                street="789 Hill St", city="Anytown", state="CA", country="USA"
+            ),
+        )
+        assert added.customer.addresses[-1].street == "789 Hill St"
+        stored = repo.get(order.id)
 
     assert [address.street for address in refreshed.customer.addresses] == [
         "123 Main St",
@@ -98,6 +108,12 @@ def test_list_of_value_objects_is_persisted_and_updated_on_save():
         "456 Side St",
     ]
     assert isinstance(refreshed.customer.addresses[0], example.Address)
+    assert [address.street for address in stored.customer.addresses] == [
+        "123 Main St",
+        "321 Side St",
+        "456 Side St",
+        "789 Hill St",
+    ]
 
 
 def test_list_of_value_objects_rejects_an_item_that_is_not_an_address():
