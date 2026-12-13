@@ -11,7 +11,7 @@ import pytest
 from pydantic import Field
 
 from protean import Domain
-from protean._deprecation import RemovedInProtean020Warning
+from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
 from protean.fields import Auto, Custom, Decimal, Float, Integer, List, String
 from protean.ir import SCHEMA_PATH
@@ -613,7 +613,7 @@ class TestProtobufGenerator:
     def test_decimal_is_a_string(self):
         ir = _build(x=Decimal(precision=19, scale=4, required=True))
 
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             proto = generate_proto_schema(_aggregate(ir))
 
         assert re.search(r"^\s*string x = \d+;$", proto, re.MULTILINE), proto

@@ -211,8 +211,8 @@ in `--capabilities` selects every row whose flags include it, so `TRANSACTIONS`
 selects `transactional` and `atomic_transactions`. A named set, such as
 `BASIC_STORAGE`, selects every row whose flags include one of its flags. A
 flag that no row lists, such as `OPTIMISTIC_LOCKING`, exits 1. The marker names, such as
-`basic_storage`, still work and raise `RemovedInProtean020Warning`; they are
-removed in 0.20.0.
+`basic_storage`, still work and raise `RemovedInProtean021Warning`; they are
+removed in 0.21.0.
 
 On `--port database`, `--uri` and `--config` set only the configuration the
 command uses to read the provider's capabilities. The suite runs with
@@ -324,10 +324,10 @@ capabilities are executed; the rest are automatically skipped.
 
 ## Pytest Plugin
 
-!!! warning "Deprecated since 0.19.0, removed in 0.20.0"
+!!! warning "Deprecated since 0.19.0, removed in 0.21.0"
     `protean.integrations.pytest.adapter_conformance` raises
-    `RemovedInProtean020Warning` when it is imported. It keeps working until
-    0.20.0. Run `protean test test-adapter --provider <name>` from a source
+    `RemovedInProtean021Warning` when it is imported. It keeps working until
+    0.21.0. Run `protean test test-adapter --provider <name>` from a source
     checkout instead. The database suite moves into `tests/conformance/database/`
     in a later release; see
     [Port suites under `tests/conformance/`](#port-suites-under-testsconformance).
@@ -476,10 +476,10 @@ pip install -e ./protean
 
 ### 2. Create `conftest.py`
 
-!!! warning "Deprecated since 0.19.0, removed in 0.20.0"
+!!! warning "Deprecated since 0.19.0, removed in 0.21.0"
     Steps 2 and 3 load `protean.integrations.pytest.adapter_conformance` and
     call `protean.testing.get_generic_test_dir()`. Both raise
-    `RemovedInProtean020Warning` and are removed in 0.20.0.
+    `RemovedInProtean021Warning` and are removed in 0.21.0.
 
 ```python
 # fragment

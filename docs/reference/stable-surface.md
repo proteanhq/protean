@@ -31,10 +31,12 @@ covers. Everywhere else, the tier definitions below are what to reason with.
 
 **Stable.** The compatibility contract applies. These names, their signatures,
 and their documented behaviour change only through the deprecation process. In
-that process, a release before the removal ships a `DeprecationWarning` that
-names the removal version, together with a `protean check` rule. A minor
-release may remove a Stable name after it has gone through that process. A
-minor release may not break code that ran warning-free.
+that process, at least two minor releases before the removal ship a
+`DeprecationWarning` that names the removal version, together with a `protean
+check` rule. A minor release may remove a Stable name after it has gone through
+that process. A minor release may not break code that ran warning-free. A
+security fix may remove or change a Stable name sooner, in the release that
+carries the fix.
 
 **Provisional.** Usable, documented, and supported, but may change in a minor
 release with a changelog notice and no deprecation period. These are extension
@@ -50,7 +52,7 @@ disappears.
 
 | Tier | May change in a patch | May change in a minor | Warned first |
 |------|----------------------|----------------------|--------------|
-| Stable | No | Only through deprecation | Yes, in an earlier release, naming the removal version |
+| Stable | No | Only through deprecation | Yes, in at least two earlier minor releases, naming the removal version |
 | Provisional | No | Yes, with a changelog notice | Not guaranteed |
 | Internal | Yes | Yes | No |
 

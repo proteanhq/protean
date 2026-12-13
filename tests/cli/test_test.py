@@ -12,7 +12,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from protean._deprecation import ProteanDeprecationWarning, RemovedInProtean020Warning
+from protean._deprecation import ProteanDeprecationWarning, RemovedInProtean021Warning
 from protean.cli import app
 from protean.cli.test import (
     CAPABILITY_MARKER_MAP,
@@ -1727,7 +1727,7 @@ class TestTestAdapterCommand:
 
     def test_nonexistent_test_dir_exits(self, capsys):
         with (
-            pytest.warns(RemovedInProtean020Warning, match="--test-dir"),
+            pytest.warns(RemovedInProtean021Warning, match="--test-dir"),
             pytest.raises(typer.Exit) as exc_info,
         ):
             cli_test_adapter(provider="memory", test_dir="/nonexistent/path")
@@ -2072,7 +2072,7 @@ class TestPortConformance:
 
     def test_missing_test_dir_gives_no_checkout_hint(self, capsys, tmp_path):
         with (
-            pytest.warns(RemovedInProtean020Warning, match="--test-dir"),
+            pytest.warns(RemovedInProtean021Warning, match="--test-dir"),
             pytest.raises(typer.Exit) as exc_info,
         ):
             cli_test_adapter(provider="memory", test_dir=str(tmp_path / "x"))
@@ -2084,7 +2084,7 @@ class TestPortConformance:
 
     def test_test_dir_is_rejected_for_other_ports(self, capsys):
         with (
-            pytest.warns(RemovedInProtean020Warning, match="--test-dir"),
+            pytest.warns(RemovedInProtean021Warning, match="--test-dir"),
             pytest.raises(typer.Exit) as exc_info,
         ):
             cli_test_adapter(port="cache", provider="memory", test_dir="x")
@@ -2222,12 +2222,12 @@ class TestPortAdapterConfig:
 @pytest.mark.no_test_domain
 class TestDatabaseCapabilityNames:
     def test_a_marker_name_warns_and_still_runs(self, capsys):
-        with pytest.warns(RemovedInProtean020Warning, match=r"v0\.20\.0") as record:
+        with pytest.warns(RemovedInProtean021Warning, match=r"v0\.21\.0") as record:
             cli_test_adapter(
                 port="database", provider="memory", capabilities="basic_storage"
             )
 
-        (deprecation,) = [w for w in record if w.category is RemovedInProtean020Warning]
+        (deprecation,) = [w for w in record if w.category is RemovedInProtean021Warning]
         assert "`basic_storage`" in str(deprecation.message)
         rows = _report_rows(capsys.readouterr().out)
         assert [(name, status) for name, status, _ in rows] == [
@@ -2285,7 +2285,7 @@ class TestDatabaseCapabilityNames:
         ) in capsys.readouterr().out
 
     def test_test_dir_warns_and_still_runs(self, capsys):
-        with pytest.warns(RemovedInProtean020Warning, match="--test-dir"):
+        with pytest.warns(RemovedInProtean021Warning, match="--test-dir"):
             cli_test_adapter(
                 provider="memory",
                 capabilities="RAW_QUERIES",
@@ -2314,8 +2314,8 @@ class TestDeprecationWarningVisibility:
         )
 
         assert result.returncode == 0
-        assert "RemovedInProtean020Warning: The option" in result.stderr
-        assert "v0.20.0" in result.stderr
+        assert "RemovedInProtean021Warning: The option" in result.stderr
+        assert "v0.21.0" in result.stderr
 
     def test_a_warning_filter_from_the_user_still_applies(self):
         # The filter matches the warning's message so that a deprecation
@@ -2336,7 +2336,7 @@ class TestDeprecationWarningVisibility:
 
         assert result.returncode == 1
         assert "Traceback" in result.stderr
-        assert "RemovedInProtean020Warning: The option" in result.stderr
+        assert "RemovedInProtean021Warning: The option" in result.stderr
 
 
 class TestFrameworkDevelopmentHelp:
