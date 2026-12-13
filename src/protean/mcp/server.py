@@ -19,8 +19,8 @@ _F = TypeVar("_F", bound=Callable[..., object])
 
 _INSTRUCTIONS = (
     "Protean framework tools answered from the installed version. Use `validate` "
-    "for a go/no-go check that a domain loads and passes validation, `check` for "
-    "the full diagnostic report, `introspect` for the domain's Intermediate "
+    "for a go/no-go check that a domain loads and has no error-level finding, "
+    "`check` for the full diagnostic report, `introspect` for the domain's Intermediate "
     "Representation, `explain` to understand a diagnostic code, and `scaffold` to "
     "preview (and, on consent, write) a new element slice. The read tools "
     "auto-discover the domain from the working directory; pass `domain` to point "

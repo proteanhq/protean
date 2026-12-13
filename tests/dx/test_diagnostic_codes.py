@@ -259,7 +259,7 @@ _EVENT_CQRS_CODE_TEACHING_SKILLS = {
     ],
     "projector": ["PROJECTOR_HANDLES_ORPHANED_EVENT"],
     "query-handler": ["QUERY_HANDLER_WITHOUT_QUERY"],
-    "subscriber": ["SUBSCRIBER_NO_STREAMS"],
+    "subscriber": ["SUBSCRIBER_NO_STREAMS", "ES_APPEND_MIXED_WITH_DATABASE_WRITE"],
     "upcaster": ["UPCASTER_GAP"],
     "process-manager": ["PROCESS_MANAGER_UNCLOSED"],
     "message-enrichment": ["USAGE_ENRICHER_NOT_CALLABLE"],
@@ -316,6 +316,7 @@ _BUILDING_BLOCK_CODE_TEACHING_SKILLS = {
         "COMMAND_HANDLER_CROSS_CLUSTER",
         "HANDLER_TOO_BROAD",
         "HANDLER_PERSISTS_AND_CALLS_OUT",
+        "ES_APPEND_MIXED_WITH_DATABASE_WRITE",
     ],
     "event-handler": [
         "EVENT_HANDLER_FOREIGN_EVENT",

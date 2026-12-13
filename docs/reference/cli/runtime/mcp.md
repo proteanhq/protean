@@ -79,8 +79,8 @@ Runs the domain's validation and returns a pass/fail verdict.
 - **Input**: `domain` (optional) is the domain module path. When omitted, the
   domain is discovered from the working directory, the same way `protean check`
   discovers it.
-- **Output**: `domain`, `valid` (true when there are no errors), `status`,
-  `errors`, and `counts`.
+- **Output**: `domain`, `valid` (true when `counts.errors` is 0, which also
+  counts error-level diagnostics), `status`, `errors`, and `counts`.
 
 ### `check`
 

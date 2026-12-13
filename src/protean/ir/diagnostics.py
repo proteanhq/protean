@@ -52,6 +52,7 @@ class DiagnosticCode(StrEnum):
     DEPRECATED_IMPORT = "DEPRECATED_IMPORT"
     DEPRECATED_OPTION = "DEPRECATED_OPTION"
     ES_AGGREGATE_NO_EVENTS = "ES_AGGREGATE_NO_EVENTS"
+    ES_APPEND_MIXED_WITH_DATABASE_WRITE = "ES_APPEND_MIXED_WITH_DATABASE_WRITE"
     ES_EVENT_MISSING_APPLY = "ES_EVENT_MISSING_APPLY"
     EVENT_HANDLER_FOREIGN_EVENT = "EVENT_HANDLER_FOREIGN_EVENT"
     EVENT_NOT_PAST_TENSE = "EVENT_NOT_PAST_TENSE"
@@ -471,6 +472,29 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
             "raise it from the aggregate's behaviour, or drop "
             "`event_sourced=True` if the aggregate is not meant to be "
             "event-sourced."
+        ),
+    ),
+    DiagnosticCode.ES_APPEND_MIXED_WITH_DATABASE_WRITE: CodeMeta(
+        category="persistence",
+        level="error",
+        meaning=(
+            "One Unit of Work appends an event-sourced aggregate's events and "
+            "writes to a database, while the event store commits on its own "
+            "connection."
+        ),
+        rationale=(
+            "The memory store, Message DB and a SQL event store with its own "
+            "`database_uri` commit the append on a connection of their own. The "
+            "append and the database write then cannot commit together, so the "
+            "Unit of Work refuses the mix at commit and raises "
+            "`IncorrectUsageError` when the handler runs."
+        ),
+        fix=(
+            "In a handler, keep one aggregate per Unit of Work: change the "
+            "state-based aggregate or the projection in a handler of the event "
+            "the event-sourced aggregate raises. In a subscriber, drop "
+            "`idempotent=True` and pass the subscriber's name and the broker "
+            "message's id as the command's `idempotency_key`."
         ),
     ),
     DiagnosticCode.ES_EVENT_MISSING_APPLY: CodeMeta(

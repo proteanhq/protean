@@ -265,6 +265,10 @@ that shares `default` commits the events together with the other writes on
 `default`, so it accepts both in one UoW. Writes on another provider commit in
 their own transaction after `default`.
 
+`protean check` reports a handler method that adds an event-sourced aggregate
+and a state-based aggregate or a projection as
+[`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](../../reference/fitness-functions.md#es-append-mixed-with-database-write).
+
 ## Rollback semantics
 
 When an exception is raised inside a UoW block:

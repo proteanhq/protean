@@ -453,6 +453,26 @@ class TestVerifyInternals:
         assert stage["errors"][0]["code"] == "CHECK_FAILED"
         assert "kaboom" in stage["errors"][0]["message"]
 
+    def test_check_detail_marks_each_level(self, capsys):
+        from protean.cli.verify import _render_check_detail
+
+        _render_check_detail(
+            {
+                "diagnostics": [
+                    {"level": "error", "code": "E_CODE", "message": "an error"},
+                    {"level": "warning", "code": "W_CODE", "message": "a warning"},
+                    {"level": "info", "code": "I_CODE", "message": "an info"},
+                ]
+            }
+        )
+
+        lines = capsys.readouterr().out.splitlines()
+        assert lines == [
+            "    ✗ E_CODE: an error",
+            "    ! W_CODE: a warning",
+            "    · I_CODE: an info",
+        ]
+
 
 class TestVerifyTestCounts:
     def _tests_stage(self, tests_dir: Path) -> tuple[int, dict[str, Any]]:
