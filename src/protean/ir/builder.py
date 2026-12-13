@@ -36,6 +36,8 @@ from protean.ir.analysis import (
     RAISE_METHOD,
     AsynchronousArgument,
     BehavioralView,
+    CallFact,
+    ClassEntry,
     ElementIndex,
     ReceiverRole,
     SourceProvider,
@@ -289,6 +291,34 @@ def _is_value_object_class(candidate: Any) -> bool:
     return isinstance(candidate, type) and issubclass(candidate, BaseValueObject)
 
 
+_HelperNode = ast.FunctionDef | ast.AsyncFunctionDef
+
+
+def _followed_helper(
+    entry: ClassEntry,
+    helpers: dict[str, _HelperNode],
+    call: CallFact,
+    in_class: bool,
+) -> tuple[_HelperNode, bool] | None:
+    """Return the function a handler's ``invokes`` walk follows a call into.
+
+    The result pairs the function node with whether it is a method of the
+    handler class. A call to a top-level function of the handler's module
+    follows into it. From a method of the class, ``self._name(...)`` follows
+    into the private method the class body defines. A dunder, a public method,
+    an inherited method and a call on any other receiver are not followed.
+    """
+    if call.callee_fqn is not None and call.callee_fqn in helpers:
+        return helpers[call.callee_fqn], False
+    name = call.method
+    if not in_class or call.receiver != "self" or name is None:
+        return None
+    if not name.startswith("_") or (name.startswith("__") and name.endswith("__")):
+        return None
+    method = entry.method(name)
+    return (method.node, True) if method is not None else None
+
+
 _ADAPTERS_PACKAGE = "protean.adapters"
 
 
@@ -438,6 +468,7 @@ class IRBuilder:
         self._source: SourceProvider | None = None
         self._index: ElementIndex | None = None
         self._view: BehavioralView | None = None
+        self._helper_tables: dict[str, dict[str, _HelperNode]] = {}
 
     @property
     def source(self) -> SourceProvider:
@@ -2037,7 +2068,10 @@ class IRBuilder:
         co-location: an EVENT constructed in a method that also calls
         ``raise_``. Command handlers, event handlers, projectors and process
         managers get ``invokes`` edges when a call's method name matches exactly
-        one method of the elements in scope. Both derivations fail open: an
+        one method of the elements in scope. A handler method's calls include
+        those it reaches through top-level functions of its own module and
+        through private methods of its class called on ``self``. Both
+        derivations fail open: an
         element whose source cannot be read yields no edges, and the build still
         succeeds.
         """
@@ -2179,17 +2213,23 @@ class IRBuilder:
     ) -> dict[str, dict[str, list[dict[str, str]]]]:
         """Return method name -> ``{"invokes": [...]}`` for a handler's methods.
 
-        For each call in a handler method, the builder looks up the call's
+        For each call a handler method reaches, the builder looks up the call's
         trailing method name in the scope's name surface. The builder records an
         edge when the name maps to exactly one ``(element_fqn, method)`` pair. A
         name that maps to more than one pair is ambiguous. The builder records
-        no edge for it. Edges are de-duplicated and sorted by ``(element,
-        method)`` for a stable baseline.
+        no edge for it. The reached calls are the method's own calls and the
+        calls of every helper :meth:`_reachable_calls` follows from it. Edges
+        are de-duplicated and sorted by ``(element, method)`` for a stable
+        baseline. A handler whose source cannot be read gets no edges.
         """
+        entry = self.view.element_class_entry(cls)
+        if entry is None:
+            return {}
+        helpers = self._module_helpers(entry.module)
         edges: dict[str, dict[str, list[dict[str, str]]]] = {}
-        for method_name, facts in self.view.element_facts(cls).items():
+        for method in entry.methods:
             targets: set[tuple[str, str]] = set()
-            for call in facts.calls:
+            for call in self._reachable_calls(entry, helpers, method.node):
                 if call.method is None:
                     continue
                 matches = surface.get(call.method)
@@ -2197,13 +2237,63 @@ class IRBuilder:
                     continue
                 targets.add(matches[0])
             if targets:
-                edges[method_name] = {
+                edges[method.name] = {
                     "invokes": [
                         {"element": elem_fqn, "method": target_method}
                         for elem_fqn, target_method in sorted(targets)
                     ]
                 }
         return dict(sorted(edges.items()))
+
+    def _reachable_calls(
+        self,
+        entry: ClassEntry,
+        helpers: dict[str, _HelperNode],
+        root: _HelperNode,
+    ) -> list[CallFact]:
+        """Return the calls of ``root`` and of every helper it reaches.
+
+        The walk follows two kinds of call at any depth. A call whose callee
+        resolves to a function defined at the top level of the handler's module
+        follows into that function. A call on ``self`` to a private method of
+        the handler class follows into that method, but only from a method of
+        the class. A helper imported from another module resolves to that
+        module and is not followed. Each function body is read once per walk,
+        so recursion and mutual recursion end.
+        """
+        calls: list[CallFact] = []
+        visited = {id(root)}
+        stack: list[tuple[_HelperNode, bool]] = [(root, True)]
+        while stack:
+            node, in_class = stack.pop()
+            for call in self.view.method_facts(entry.module, node).calls:
+                calls.append(call)
+                followed = _followed_helper(entry, helpers, call, in_class)
+                if followed is not None and id(followed[0]) not in visited:
+                    visited.add(id(followed[0]))
+                    stack.append(followed)
+        return calls
+
+    def _module_helpers(self, module: str) -> dict[str, _HelperNode]:
+        """Return ``<module>.<name>`` -> node for a module's top-level functions.
+
+        A name bound more than once takes its last top-level binding, as the
+        symbol resolver binds it. A later ``class`` of the same name removes the
+        function, because a call to that name then resolves to the class. A
+        module whose source cannot be read has no helpers.
+        """
+        table = self._helper_tables.get(module)
+        if table is not None:
+            return table
+        table = {}
+        tree = self.source.tree(module)
+        for statement in tree.body if tree is not None else ():
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                table[f"{module}.{statement.name}"] = statement
+            elif isinstance(statement, ast.ClassDef):
+                table.pop(f"{module}.{statement.name}", None)
+        self._helper_tables[module] = table
+        return table
 
     def _build_elements_index(self) -> dict[str, list[str]]:
         """Return ``{element_type: sorted([FQN, ...])}`` of non-internal elements."""

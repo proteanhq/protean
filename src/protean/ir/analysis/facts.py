@@ -178,6 +178,10 @@ class CallFact:
     #: set may be incomplete.
     dynamic_kwargs: bool
     location: SourceLocation
+    #: Receiver name when the receiver is a plain name (``self`` for
+    #: ``self._release(...)``), or ``None`` for a bare-name call or a more
+    #: complex receiver expression.
+    receiver: str | None = None
 
     @override
     def __repr__(self) -> str:
@@ -389,6 +393,7 @@ class FactCatalog:
                 field_names,
                 dynamic,
                 location,
+                _receiver_name(node.func),
             )
         )
 
@@ -569,6 +574,13 @@ def _callee_name(func: ast.expr) -> str | None:
         return func.attr
     if isinstance(func, ast.Name):
         return func.id
+    return None
+
+
+def _receiver_name(func: ast.expr) -> str | None:
+    """Return the receiver name of ``name.method(...)``, or ``None``."""
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+        return func.value.id
     return None
 
 

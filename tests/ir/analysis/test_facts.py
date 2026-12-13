@@ -1124,3 +1124,31 @@ class TestBuilderWiring:
         facts = catalog.element_facts(behavior.Order)["ship"]
 
         assert len(facts.attributes) > 0
+
+
+class TestCallReceiver:
+    def test_a_call_records_its_plain_name_receiver(self, tmp_path):
+        catalog, index = _walked_catalog(
+            _make_pkg(
+                tmp_path,
+                """
+                class Service:
+                    def run(self, order):
+                        self._release(order)
+                        order.cancel()
+                        self.repo.add(order)
+                        helper(order)
+                        make().go()
+                """,
+            )
+        )
+        facts = _method_facts(catalog, index, "pkg.mod", "Service", "run")
+
+        assert [(c.method, c.receiver) for c in facts.calls] == [
+            ("_release", "self"),
+            ("cancel", "order"),
+            ("add", None),
+            ("helper", None),
+            ("go", None),
+            ("make", None),
+        ]
