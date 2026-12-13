@@ -31,8 +31,8 @@ __all__ = [
     "DateTime",
     "Decimal",
     "Dict",
-    # ``Field`` is the descriptor base of the association, value object and
-    # serializer fields, and the base class for a custom field.
+    # ``Field`` is the descriptor base of the association and value object
+    # fields, and the base class for a custom field.
     "Field",
     "FieldBase",
     "FieldSpec",
