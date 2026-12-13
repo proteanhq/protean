@@ -59,10 +59,8 @@ passes it the validators and serializers separately. When
 instantiates `FieldSpec`. `Custom` ships **Stable**.
 
 `FieldSpec` stays **Internal**. The `base.py` `Field` descriptor engine (association
-fields, `Nested`, `Method`) stays **Provisional** and out of scope, unchanged.
-
-> **Update for 0.19.0.** Protean 0.19.0 removed `Nested` and `Method`. The
-> association and value object fields still use the `Field` engine.
+fields, and `Nested` and `Method` until 0.19.0 removed them) stays **Provisional**
+and out of scope, unchanged.
 
 An adapter reads serialized values through `ResolvedField.as_dict`, which is
 the serialization boundary. The adapter does not use the Pydantic serializer.

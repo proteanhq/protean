@@ -31,7 +31,7 @@ __all__ = [
     "DateTime",
     "Decimal",
     "Dict",
-    # ``Field`` is the descriptor base of the association and value object
+    # ``Field`` is the descriptor base of ``Reference`` and the value object
     # fields, and the base class for a custom field.
     "Field",
     "FieldBase",
