@@ -864,7 +864,7 @@ class IRBuilder:
             entry["auto_generated"] = True
 
     def _add_bounds(self, field: Any, entry: dict[str, Any]) -> None:
-        """Add the sparse length, value, precision and scale bounds."""
+        """Add the sparse length, value, exclusive, precision and scale bounds, and the pattern."""
         if field.max_length is not None:
             entry["max_length"] = field.max_length
         if field.min_length is not None:
@@ -873,6 +873,12 @@ class IRBuilder:
             entry["min_value"] = self._ir_bound(field.min_value, entry["type"])
         if field.max_value is not None:
             entry["max_value"] = self._ir_bound(field.max_value, entry["type"])
+        if field.greater_than is not None:
+            entry["greater_than"] = self._ir_bound(field.greater_than, entry["type"])
+        if field.less_than is not None:
+            entry["less_than"] = self._ir_bound(field.less_than, entry["type"])
+        if field.pattern is not None:
+            entry["pattern"] = field.pattern
         # Only a Decimal field's spec carries precision and scale.
         if field.precision is not None:
             entry["precision"] = field.precision
@@ -986,7 +992,7 @@ class IRBuilder:
 
     @staticmethod
     def _ir_bound(value: Any, ir_type: str) -> Any:
-        """Return a JSON-encodable form of a ``min_value`` / ``max_value`` bound."""
+        """Return a JSON-encodable form of a value bound, inclusive or exclusive."""
         return ir_mapping.ir_bound(value, ir_type)
 
     @staticmethod

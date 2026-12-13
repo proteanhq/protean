@@ -60,10 +60,12 @@ class TestResolvedFieldConstraints:
         field_info.json_schema_extra = None
         field_info.is_required.return_value = False
         field_info.default = None
-        field_info.metadata = [Lt(lt=50)]
+        field_info.metadata = [Lt(lt=10)]
 
         rf = ResolvedField("score", field_info, int)
-        assert rf.max_value == 50
+        assert rf.less_than == 10
+        assert rf.max_value is None
+        assert rf.min_value is None
 
     def test_ge_constraint(self):
         from annotated_types import Ge
@@ -84,10 +86,12 @@ class TestResolvedFieldConstraints:
         field_info.json_schema_extra = None
         field_info.is_required.return_value = False
         field_info.default = None
-        field_info.metadata = [Gt(gt=1)]
+        field_info.metadata = [Gt(gt=0)]
 
         rf = ResolvedField("positive", field_info, int)
-        assert rf.min_value == 1
+        assert rf.greater_than == 0
+        assert rf.min_value is None
+        assert rf.max_value is None
 
     def test_no_metadata(self):
         field_info = MagicMock()

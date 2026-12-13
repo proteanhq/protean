@@ -559,12 +559,17 @@ def _namespace_declares_identifier(
 
     The check skips names that start with an underscore.
     """
-    from protean.fields.spec import FieldSpec  # noqa: PLC0415
+    from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
 
     public_values = _public_items(new_dict)
     public_annots = _public_items(annots)
 
     if any(isinstance(v, FieldSpec) and v.identifier for _, v in public_values):
+        return True
+    if any(
+        isinstance(v, _FieldDeclaration) and v.options.get("identifier")
+        for _, v in public_values
+    ):
         return True
     if any(isinstance(a, FieldSpec) and a.identifier for _, a in public_annots):
         return True

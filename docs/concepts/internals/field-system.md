@@ -20,7 +20,7 @@ instance. A FieldSpec is a plain Python object that carries four things:
 1. **The base Python type**: `str`, `int`, `float`, `bool`, `datetime.date`,
    `datetime.datetime`, `list[T]`, etc.
 2. **Constraints in Protean's vocabulary**: `max_length`, `min_length`,
-   `max_value`, `min_value`.
+   `max_value`, `min_value`, `greater_than`, `less_than`, `pattern`.
 3. **Protean-specific metadata**: `identifier`, `unique`, `referenced_as`,
    `field_kind`. Concepts that have no Pydantic equivalent.
 4. **Behavioral flags**: `required`, `default`, `choices`, which affect how the
@@ -47,6 +47,9 @@ translates them to Pydantic's API vocabulary:
 | `min_length=1` | `Field(min_length=1)` |
 | `max_value=100` | `Field(le=100)` |
 | `min_value=0` | `Field(ge=0)` |
+| `less_than=100` | `Field(lt=100)` |
+| `greater_than=0` | `Field(gt=0)` |
+| `pattern=r"[A-Z]{3}"` | An `AfterValidator` that runs `re.fullmatch`, and `Field(json_schema_extra={"_pattern": ...})` |
 | `required=True` | No default set (Pydantic enforces presence); a string also gets `Field(min_length=1)` |
 | `required=False` | Type becomes `Optional[T]`, `default=None` |
 | `default="hello"` | `Field(default="hello")` |
@@ -210,9 +213,10 @@ resolution, they benefit from Pydantic's core machinery:
   (skipping Reference fields, serializing nested ValueObject/Reference data
   at the domain level, and converting datetimes to JSON-safe strings). This
   is the canonical serialization method for all domain elements.
-- **JSON Schema generation** via `model_json_schema()`. Every constraint
-  declared through FieldSpec maps to the appropriate JSON Schema keyword
-  (`max_length` becomes `maxLength`, `choices` becomes `enum`, etc.).
+- **JSON Schema generation** via `model_json_schema()`. A constraint that
+  Pydantic runs maps to its JSON Schema keyword: `max_length` becomes
+  `maxLength`, and `choices` becomes `enum`. A `pattern` appears as the
+  `_pattern` key, because Pydantic does not run it.
 - **Nested ValueObject validation**: Because ValueObject classes are Pydantic
   models, embedding them in an Aggregate or Entity produces proper nested
   validation and nested JSON Schema with `$ref` and `$defs`.

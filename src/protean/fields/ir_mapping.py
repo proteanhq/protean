@@ -1,8 +1,9 @@
 """The IR type name of a field and the IR form of its numeric bounds.
 
 ``IRBuilder`` writes the IR with these functions, and a field checks its
-``min_value`` and ``max_value`` with them when it is declared, so the check
-and the IR agree on how each bound is written.
+``min_value``, ``max_value``, ``greater_than`` and ``less_than`` with them
+when it is declared, so the check and the IR agree on how each bound is
+written.
 """
 
 import datetime as _dt
@@ -105,12 +106,14 @@ def resolve_type_name(python_type: type | None, kind: str) -> str:
 
 
 def ir_bound(value: Any, ir_type: str) -> Any:
-    """Return a JSON-encodable form of a ``min_value`` / ``max_value`` bound.
+    """Return a JSON-encodable form of a numeric bound.
 
-    JSON cannot encode a ``decimal.Decimal``. On a Decimal field such a
-    bound becomes ``str(value)``, which is lossless and keeps trailing
-    zeros. On any other field it becomes a number, because the JSON Schema
-    generator writes those bounds as ``minimum`` / ``maximum``: an ``int``
+    The bound is a ``min_value``, ``max_value``, ``greater_than`` or
+    ``less_than``. JSON cannot encode a ``decimal.Decimal``. On a Decimal
+    field such a bound becomes ``str(value)``, which is lossless and keeps
+    trailing zeros. On any other field it becomes a number, because the JSON
+    Schema generator writes those bounds as ``minimum``, ``maximum``,
+    ``exclusiveMinimum`` or ``exclusiveMaximum``: an ``int``
     when it is integral on an Integer field, and a ``float`` otherwise, so
     a fractional bound on an Integer field is not rounded to an integer.
     A numeric string bound on an Integer or Float field is converted the
