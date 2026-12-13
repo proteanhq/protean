@@ -190,11 +190,18 @@ message. The redelivery found the marker and skipped the consumer.
    Decision point 3 for a marker that holds messages, because the consumer's
    writes already committed.
 4. **A nested consumer leaves its messages to the outer marker:** An idempotent
-   consumer called inside another one's call stores no messages of its own. The
-   outer marker holds them, so one marker holds each message.
+   consumer called inside another one's call, with its marker in the same
+   database, stores no messages of its own. The outer marker holds them, so one
+   marker holds each message. A nested consumer with its marker in another
+   database keeps its messages too, because the two commits can fail apart.
 5. **Delivery of these messages is at least once:** A stop between the send and
    the clear sends a message again. So does a failed clear, and so does a send
    that fails after an earlier message of the same commit went out.
+6. **A message whose stored messages are being sent queues them once:** While
+   a Unit of Work in the same context has queued a marker's messages and not
+   yet sent them, a second dispatch of that message skips the consumer and
+   queues nothing. The second dispatch comes from the same Unit of Work, or from
+   a synchronous subscriber that the send reaches.
 
 **Consequences:** The marker table gains a nullable `unsent_messages` column.
 The stored messages go out only on a redelivery. Once a subscription stops

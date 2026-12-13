@@ -61,6 +61,24 @@ class Outer(BaseSubscriber):
         dispatch_to_subscriber(ForwardInner, payload)
 
 
+class OuterOnSecondary(BaseSubscriber):
+    """``Outer`` with its marker in the ``secondary`` database."""
+
+    def __call__(self, payload: dict) -> None:
+        current_domain.brokers["default"].publish(OUT, {"outer": 1})
+        dispatch_to_subscriber(ForwardInner, payload)
+
+
+class Echo(BaseSubscriber):
+    """Publish the payload it receives back to its own stream."""
+
+    calls: list[dict] = []
+
+    def __call__(self, payload: dict) -> None:
+        type(self).calls.append(payload)
+        current_domain.brokers["default"].publish(IN, payload)
+
+
 class ForwardToSecondary(BaseSubscriber):
     def __call__(self, payload: dict) -> None:
         current_domain.brokers["secondary"].publish(OUT, {"to": "secondary"})
@@ -83,6 +101,7 @@ def _reset_calls():
     Forward.calls = []
     ForwardNothing.calls = []
     Outer.calls = []
+    Echo.calls = []
 
 
 def _register(test_domain, *subscribers) -> None:
@@ -114,16 +133,18 @@ def _sent(test_domain, broker_name: str = "default") -> list[dict]:
     return [message.payload for message in adapter.read(OUT, "check", 100)]
 
 
-def _marker(test_domain, subscriber_cls):
-    repo = test_domain._get_processed_message_repo("default")
+def _marker(test_domain, subscriber_cls, database: str = "default"):
+    repo = test_domain._get_processed_message_repo(database)
     marker = repo.find_marker(MESSAGE_ID, fqn(subscriber_cls))
     assert marker is not None
     return marker
 
 
-def _stored(test_domain, subscriber_cls) -> list[tuple] | None:
+def _stored(
+    test_domain, subscriber_cls, database: str = "default"
+) -> list[tuple] | None:
     """Return the marker's unsent messages as ``(stream, payload, broker)``."""
-    unsent = _marker(test_domain, subscriber_cls).unsent_messages
+    unsent = _marker(test_domain, subscriber_cls, database).unsent_messages
     if unsent is None:
         return None
     return [(m["stream"], json.loads(m["message"]), m["broker"]) for m in unsent]
@@ -360,6 +381,76 @@ class TestUnsentMessages:
             (OUT, {"outer": 1}, "default"),
             (OUT, {"inner": 1}, "default"),
         ]
+
+    def test_a_nested_subscriber_on_another_database_keeps_its_messages(
+        self, test_domain, monkeypatch
+    ):
+        test_domain.config["databases"]["secondary"] = {"provider": "memory"}
+        test_domain.register(
+            OuterOnSecondary, stream=IN, idempotent=True, database="secondary"
+        )
+        _register(test_domain, ForwardInner)
+        _fail_next_publish(test_domain, monkeypatch)
+
+        with pytest.raises(TransactionError):
+            dispatch_to_subscriber(OuterOnSecondary, PAYLOAD)
+
+        assert _stored(test_domain, ForwardInner) == [(OUT, {"inner": 1}, "default")]
+        assert _stored(test_domain, OuterOnSecondary, "secondary") == [
+            (OUT, {"outer": 1}, "default"),
+            (OUT, {"inner": 1}, "default"),
+        ]
+
+    def test_a_message_dispatched_twice_in_one_unit_of_work_is_sent_once(
+        self, test_domain
+    ):
+        _register(test_domain, Forward)
+
+        with UnitOfWork():
+            dispatch_to_subscriber(Forward, PAYLOAD)
+            dispatch_to_subscriber(Forward, PAYLOAD)
+
+        assert _sent(test_domain) == [{"n": 1}]
+        assert len(Forward.calls) == 1
+        assert _stored(test_domain, Forward) is None
+
+    def test_a_stored_message_redelivered_twice_in_one_unit_of_work_is_sent_once(
+        self, test_domain
+    ):
+        _register(test_domain, Forward)
+        _store_marker(test_domain, Forward, [(OUT, {"n": 1}, "default")])
+
+        with UnitOfWork():
+            dispatch_to_subscriber(Forward, PAYLOAD)
+            dispatch_to_subscriber(Forward, PAYLOAD)
+
+        assert _sent(test_domain) == [{"n": 1}]
+        assert Forward.calls == []
+
+    def test_a_sync_subscriber_that_republishes_to_its_stream_runs_once(
+        self, test_domain
+    ):
+        test_domain.config["message_processing"] = "sync"
+        _register(test_domain, Echo)
+
+        dispatch_to_subscriber(Echo, PAYLOAD)
+
+        assert Echo.calls == [PAYLOAD]
+        assert _stored(test_domain, Echo) is None
+
+    def test_a_failed_send_does_not_block_the_next_redelivery_in_the_context(
+        self, test_domain, monkeypatch
+    ):
+        _register(test_domain, Forward)
+        _store_marker(test_domain, Forward, [(OUT, {"n": 1}, "default")])
+        _fail_next_publish(test_domain, monkeypatch)
+
+        with pytest.raises(TransactionError):
+            dispatch_to_subscriber(Forward, PAYLOAD)
+        dispatch_to_subscriber(Forward, PAYLOAD)
+
+        assert _sent(test_domain) == [{"n": 1}]
+        assert _stored(test_domain, Forward) is None
 
     def test_cleanup_deletes_a_marker_that_holds_messages(self, test_domain):
         _register(test_domain, Forward)

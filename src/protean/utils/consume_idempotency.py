@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import weakref
 from collections.abc import Callable
 from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
@@ -39,9 +40,23 @@ MESSAGE_ID_MAX_LENGTH = 255
 
 T = TypeVar("T")
 
-# True while an idempotent handler's call runs. A handler called inside it leaves
-# its messages to the outer handler's marker, so no two markers hold one message.
-_inside_run_once: ContextVar[bool] = ContextVar("_inside_run_once", default=False)
+# The marker repository of the idempotent handler whose call runs. A handler
+# called inside it with the same repository leaves its messages to the outer
+# marker, which commits in the same transaction. A handler on another database
+# keeps its own, since the two commits can fail apart.
+_outer_marker_repo: ContextVar[ProcessedMessageRepository | None] = ContextVar(
+    "_outer_marker_repo", default=None
+)
+
+_MarkerKey = tuple[int, str, str]
+
+# The markers whose messages a Unit of Work in this context has queued, with
+# that Unit of Work and its transaction. Until it has sent them, a second
+# dispatch of the message queues them no second time. Such a dispatch comes from
+# the same Unit of Work, or from a synchronous subscriber that the send reaches.
+_queued_markers: ContextVar[
+    dict[_MarkerKey, tuple[weakref.ref[UnitOfWork], object | None]] | None
+] = ContextVar("_queued_markers", default=None)
 
 
 class ProcessedMessage(BaseAggregate):
@@ -244,18 +259,23 @@ def run_once(
     a commit that sends them, a second write clears them from the marker. A
     failed send leaves them on the marker for the next redelivery.
 
-    Called from inside another ``run_once`` call, the function leaves the
-    messages to the outer marker: it marks with no messages, and it clears the
-    messages it queues again in the same Unit of Work.
+    Called from inside another ``run_once`` call with the same *repo*, the
+    function leaves the messages to the outer marker: it marks with no
+    messages, and it clears the messages it queues again in the same Unit of
+    Work.
+
+    While a Unit of Work in this context has queued a marker's messages and not
+    yet sent them, a redelivery of that message does not queue them again.
     """
     # A nested UnitOfWork is never on the stack, so this is the outermost one.
     # Its queue can hold the outer caller's messages, so the handler's own are
     # the ones queued during the call.
     uow = cast(UnitOfWork, _uow_stack.top)
-    inner = _inside_run_once.get()
+    inner = _outer_marker_repo.get() is repo
+    key = (id(repo), message_id, handler_id)
     marker = repo.find_marker(message_id, handler_id)
     if marker is not None:
-        if marker.unsent_messages:
+        if marker.unsent_messages and not _queued_in_live_uow(key):
             for item in marker.unsent_messages:
                 uow.register_message(
                     item["stream"], json.loads(item["message"]), item["broker"]
@@ -263,29 +283,50 @@ def run_once(
             if inner:
                 repo.release_unsent(message_id, handler_id)
             else:
-                _clear_after_publish(uow, repo, message_id, handler_id)
+                _clear_after_publish(uow, repo, key)
         return None
 
     start = len(uow._messages_to_dispatch)
-    token = _inside_run_once.set(True)
+    token = _outer_marker_repo.set(repo)
     try:
         result = call()
     finally:
-        _inside_run_once.reset(token)
+        _outer_marker_repo.reset(token)
     queued = [] if inner else uow._messages_to_dispatch[start:]
     repo.mark(message_id, handler_id, queued)
     if queued:
-        _clear_after_publish(uow, repo, message_id, handler_id)
+        _clear_after_publish(uow, repo, key)
     return result
 
 
+def _queued_in_live_uow(key: _MarkerKey) -> bool:
+    entry = (_queued_markers.get() or {}).get(key)
+    if entry is None:
+        return False
+    uow = entry[0]()
+    # A Unit of Work that has ended, or has started again, no longer holds the
+    # messages: its send failed or it rolled back.
+    return uow is not None and uow.in_progress and uow._transaction is entry[1]
+
+
 def _clear_after_publish(
-    uow: UnitOfWork,
-    repo: ProcessedMessageRepository,
-    message_id: str,
-    handler_id: str,
+    uow: UnitOfWork, repo: ProcessedMessageRepository, key: _MarkerKey
 ) -> None:
-    uow._after_publish.append(lambda: repo.clear_unsent(message_id, handler_id))
+    queued = _queued_markers.get()
+    if queued is None:
+        queued = {}
+        _queued_markers.set(queued)
+    for stale in [k for k in queued if not _queued_in_live_uow(k)]:
+        del queued[stale]
+    queued[key] = (weakref.ref(uow), uow._transaction)
+
+    _, message_id, handler_id = key
+
+    def clear() -> None:
+        queued.pop(key, None)
+        repo.clear_unsent(message_id, handler_id)
+
+    uow._after_publish.append(clear)
 
 
 def dispatch_to_subscriber(subscriber_cls: Any, message: dict[str, Any]) -> None:
