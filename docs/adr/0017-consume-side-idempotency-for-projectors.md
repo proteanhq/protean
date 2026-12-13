@@ -193,8 +193,8 @@ message. The redelivery found the marker and skipped the consumer.
    consumer called inside another one's call stores no messages of its own. The
    outer marker holds them, so one marker holds each message.
 5. **Delivery of these messages is at least once:** A stop between the send and
-   the clear sends a message again. So does a send that fails after an earlier
-   message of the same commit went out.
+   the clear sends a message again. So does a failed clear, and so does a send
+   that fails after an earlier message of the same commit went out.
 
 **Consequences:** The marker table gains a nullable `unsent_messages` column.
 The stored messages go out only on a redelivery. Once a subscription stops

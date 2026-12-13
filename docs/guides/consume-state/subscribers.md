@@ -174,9 +174,9 @@ publishes on its marker, in the same transaction, and sends the message after
 the commit. A second write then clears the stored messages. A send can fail, or
 the process can stop before the send. The next delivery then sends the stored
 messages and skips `__call__`. Delivery of these messages is at least once.
-Two cases send a message again. In the first, the process stops after the send
-and before the clear. In the second, a send fails after an earlier message of
-the same commit went out, and the next delivery sends both. The stored messages
+The next delivery sends a message again when the process stops after the send
+and before the clear, or when the clear fails. It also sends a message again
+when a later send of the same commit fails. The stored messages
 go out only on a redelivery, and
 [Exactly-once effect](../../reference/guarantees.md#exactly-once-effect) lists
 the cases that end the redeliveries.
