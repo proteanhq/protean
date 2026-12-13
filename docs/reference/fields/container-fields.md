@@ -145,23 +145,27 @@ In [5]: len(retrieved_order.customer.addresses)
 Out[5]: 2
 ```
 
-To change the list, append to it or assign a new list, then save the
-aggregate through its repository. The change is stored only when you save.
+To change the list, assign a new list to the field, then save the aggregate
+through its repository. The change is stored only when you save.
+
+```python
+--8<-- "guides/domain-definition/fields/container-fields/004.py:add_address"
+```
 
 ```shell
-In [6]: retrieved_order.customer.addresses.append(
-   ...:     Address(street="456 Side St", city="Anytown", state="CA", country="USA")
+In [6]: add_address(
+   ...:     order.id,
+   ...:     Address(street="456 Side St", city="Anytown", state="CA", country="USA"),
    ...: )
+Out[6]: <Order: Order object (id: 4a9538bf-1eb1-4621-8ced-86bcc4362a51)>
 
 In [7]: len(domain.repository_for(Order).get(order.id).customer.addresses)
-Out[7]: 2
-
-In [8]: domain.repository_for(Order).add(retrieved_order)
-Out[8]: <Order: Order object (id: 4a9538bf-1eb1-4621-8ced-86bcc4362a51)>
-
-In [9]: len(domain.repository_for(Order).get(order.id).customer.addresses)
-Out[9]: 3
+Out[7]: 3
 ```
+
+Protean does not track an in-place change, such as `append()`, to a `List`
+field. A save can skip a stored entity with no other change, and then the
+in-place change is not stored. Assign a new list instead.
 
 ## `Dict`
 
@@ -212,8 +216,8 @@ event = UserEvent(name="UserRegistered", payload={"joined_at": datetime.now()})
 
 The check runs when you build the object and when you assign the field. A
 change made inside the stored dict or list, such as `user.payload["at"] =
-datetime.now()`, is not checked. On a SQL database, the save then raises
-`TransactionError`. Its message holds the `TypeError` that names the type.
+datetime.now()`, is not checked. On a SQL database, a save that writes the
+entity then raises `TransactionError`. Its message holds the `TypeError` that names the type.
 
 `List(content_type=Dict())` holds a list of such dicts. Each dict follows the
 same rule, and so does each dict in a nested `List(content_type=List(...))`.

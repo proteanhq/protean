@@ -785,9 +785,10 @@ class Domain:
                     },
                 }
 
-            Each diagnostic has a ``level`` of ``"warning"`` or ``"info"``,
-            which sets the counts and the overall ``status``. Any error makes
-            the status ``"fail"``. A failure to build the IR becomes one entry
+            Each diagnostic has a ``level`` of ``"error"``, ``"warning"`` or
+            ``"info"``, which sets the counts and the overall ``status``.
+            ``counts["errors"]`` holds the entries in ``errors`` and the
+            error-level diagnostics. Any error makes the status ``"fail"``. A failure to build the IR becomes one entry
             in ``errors``, with ``element`` set to ``"to_ir"`` and ``code`` set
             to the exception class name.
 
@@ -853,7 +854,11 @@ class Domain:
                     }
                 )
 
-        total_errors = len(errors)
+        # An error-level diagnostic stays in ``diagnostics`` and fails the check
+        # as a validation error does.
+        total_errors = len(errors) + sum(
+            1 for d in diagnostics if d.get("level") == "error"
+        )
         total_warnings = sum(1 for d in diagnostics if d.get("level") == "warning")
         total_infos = sum(1 for d in diagnostics if d.get("level") == "info")
 

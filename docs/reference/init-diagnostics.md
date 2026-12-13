@@ -44,9 +44,9 @@ resolve from it, even when several invariants failed with that same code.
 
 ## Severity levels
 
-Every code here is an `error`: the operation cannot proceed. (Advisory
-`warning`/`info` levels belong to the lint codes in the fitness-function
-catalog.)
+Every code here is an `error`: the operation cannot proceed. The lint codes in
+the fitness-function catalog are mostly advisory `warning` and `info` codes.
+A lint code at level `error` fails `protean check`.
 
 ---
 

@@ -16,8 +16,9 @@ done.
 3. If you are working through the MCP server instead, call the `check` tool on
    the changed domain. It returns the same full report. The `validate` tool is
    the narrower go/no-go answer: it tells you whether the domain is valid and
-   lists its errors, but it does not carry the warning and info diagnostics, so
-   use `check` when you need to read and resolve every finding. The `check`
+   lists its validation errors. It carries no diagnostics, so an error-level
+   diagnostic can make the domain invalid while `errors` stays empty. Use
+   `check` when you need to read and resolve every finding. The `check`
    tool takes no level, so its report includes the info-level diagnostics.
    Skip those, the same as `--level=warning` does on the command line.
 4. Read each error and warning, fix the cause in the domain code, and run the

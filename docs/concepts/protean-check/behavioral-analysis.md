@@ -52,8 +52,9 @@ One parse per run.
 A diagnostic rule receives the view the way it receives the IR: as `self.view`,
 a lazily-built property on the builder. Every rule is a `_diagnose_*(self, ir)`
 method that appends findings to `self._diagnostics`. Besides the three query
-families, the view has one helper method, `filter_call_sites(cls)`. The helper
-lists a repository's `filter` call-sites and the fields each call filters on:
+families, the view has helper methods: `filter_call_sites(cls)`,
+`repository_writes(cls)` and `process_calls(cls)`. `filter_call_sites` lists a
+repository's `filter` call-sites and the fields each call filters on:
 
 ```python
 # fragment

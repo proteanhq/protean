@@ -32,10 +32,17 @@ from protean.ir.analysis.facts import (
 )
 from protean.ir.analysis.source_provider import SourceProvider
 from protean.ir.analysis.symbols import SymbolResolver
-from protean.ir.analysis.view import BehavioralView, FilterCallSite
+from protean.ir.analysis.view import (
+    AsynchronousArgument,
+    BehavioralView,
+    FilterCallSite,
+    ProcessCall,
+    RepositoryWrite,
+)
 
 __all__ = [
     "RAISE_METHOD",
+    "AsynchronousArgument",
     "AttributeFact",
     "BehavioralView",
     "BlockCoverage",
@@ -52,7 +59,9 @@ __all__ = [
     "MethodFacts",
     "MethodFlow",
     "MethodRole",
+    "ProcessCall",
     "ReceiverRole",
+    "RepositoryWrite",
     "SourceLocation",
     "SourceProvider",
     "SymbolResolver",

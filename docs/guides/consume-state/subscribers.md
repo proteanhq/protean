@@ -148,6 +148,8 @@ command saves an event-sourced aggregate on such an event store. The marker
 is a database write, and the event store commits the command's events on its
 own connection. The commit raises `IncorrectUsageError` before it stores
 the aggregate's events. The event store already holds the command by then.
+`protean check` reports such a subscriber as
+[`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](../../reference/fitness-functions.md#es-append-mixed-with-database-write).
 Drop `idempotent=True` and pass the subscriber's name and the message id as
 the command's `idempotency_key`. Protean then skips a command it has already
 processed. The key is global, so the name keeps two subscribers of one stream

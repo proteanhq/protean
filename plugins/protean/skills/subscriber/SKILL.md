@@ -9,6 +9,7 @@ metadata:
   category: element
   diagnostic_codes:
     - SUBSCRIBER_NO_STREAMS
+    - ES_APPEND_MIXED_WITH_DATABASE_WRITE
 ---
 
 # Subscriber
@@ -176,6 +177,25 @@ with the message "Subscriber `MySubscriber` needs to be associated with a
 stream". `check` reports the same problem as `SUBSCRIBER_NO_STREAMS`, which it
 can only see in materialized IR that was loaded or hand-edited after the
 stream was removed.
+
+### Idempotent subscriber that processes a command synchronously
+
+```python
+# fragment
+@domain.subscriber(stream="payments", idempotent=True)  # Wrong with an event-sourced Account
+class PaymentReceivedSubscriber:
+    def __call__(self, payload: dict) -> None:
+        current_domain.process(Deposit(account_id=payload["account_id"]), asynchronous=False)
+```
+
+An idempotent subscriber writes its marker in the same Unit of Work as the command
+it processes synchronously. When the command's aggregate is event-sourced and the
+event store commits on its own connection, the commit refuses the mix and raises
+`IncorrectUsageError`. `check` reports this as `ES_APPEND_MIXED_WITH_DATABASE_WRITE`,
+an error that fails the check at every `[lint].level`.
+
+Instead: drop `idempotent=True` and pass the subscriber's name and the broker
+message's id as the command's `idempotency_key`.
 
 ## Detailed references
 
