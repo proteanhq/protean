@@ -393,7 +393,8 @@ has no equality or ordering operator, so PostgreSQL raises an error for
 
 On a list that declares its item type, such as `list[str]`, `contains` takes a
 list. It matches a row whose list holds every item in the given list. The query layer
-raises `IncorrectUsageError` for any other value. PostgreSQL runs it as `@>`,
+also accepts a tuple or an `F` column reference, and raises
+`IncorrectUsageError` for any other value. PostgreSQL runs it as `@>`,
 Elasticsearch as one `term` query per item, and the in-memory store compares
 items by equality. A database without native array columns stores a list as
 JSON text, and its SQLAlchemy lookups raise `NotImplementedError` for

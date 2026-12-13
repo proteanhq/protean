@@ -228,8 +228,8 @@ have no native array type and store a list as JSON text. On these databases,
 `contains`, `any` and `overlap` on a list field raise `NotImplementedError`.
 
 `tags__contains=["a", "b"]` matches a row whose `tags` holds both `"a"` and
-`"b"`. A value that is not a list, such as `tags__contains="a"`, raises
-`IncorrectUsageError` on every adapter. To match one item, pass a one-item
+`"b"`. A value that is not a list, a tuple or an `F` column reference, such
+as `tags__contains="a"`, raises `IncorrectUsageError` on every adapter. To match one item, pass a one-item
 list or use `tags__any="a"`.
 
 ```shell
