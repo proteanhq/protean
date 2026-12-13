@@ -232,9 +232,11 @@ class FieldSpec:
         self.auto_now = auto_now
         self.validators = list(validators)
         self.error_messages = error_messages
+        # ``_check_transition_states`` names the field when it refuses a map of
+        # the wrong shape, so a malformed map is left unnormalized here.
         self.transitions = (
             self._normalize_transitions(transitions)
-            if transitions is not None
+            if transitions is not None and _transitions_shape_error(transitions) is None
             else None
         )
         # The normalized map no longer tells a member of the field's Enum from a
@@ -396,14 +398,12 @@ class FieldSpec:
         """Return the transition map with each Enum member replaced by its value.
 
         ``{OrderStatus.DRAFT: [OrderStatus.PLACED]}`` becomes ``{"DRAFT": ["PLACED"]}``.
-        Any other state becomes a string.
+        Any other state stays as written.
         """
         normalized: dict[Any, list[Any]] = {}
         for source, targets in transitions.items():
-            key = source.value if isinstance(source, Enum) else str(source)
-            normalized[key] = [
-                t.value if isinstance(t, Enum) else str(t) for t in targets
-            ]
+            key = source.value if isinstance(source, Enum) else source
+            normalized[key] = [t.value if isinstance(t, Enum) else t for t in targets]
         return normalized
 
     @override
@@ -965,7 +965,7 @@ def field(
     description: str = "",
     deprecated: str | dict[str, Any] | None = None,
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
-    transitions: Mapping[_T, Sequence[_T]],
+    transitions: Mapping[_T, Sequence[_T]] | None,
 ) -> _T: ...
 
 
@@ -1074,7 +1074,8 @@ def field(
             ``less_than`` are both set, or ``pattern`` is not a string, not a
             valid regular expression or opens with a global flag such as
             ``(?i)``. ``transitions`` is set and the annotation is not an Enum
-            class, alone or with ``| None``, or a state in the map is not a
+            class, alone or with ``| None``, the map is not a mapping from each
+            state to a list of states, or a state in the map is not a
             member of that Enum. ``transitions`` is set on a value object, a
             command, an event or a query.
         ValidationError: When the class is created: a value bound is NaN,
@@ -1204,12 +1205,19 @@ def _check_transition_states(owner: str, name: str, spec: FieldSpec) -> None:
     members only.
 
     Raises:
-        IncorrectUsageError: The field has no Enum, or a state is neither a
-            member nor, on a ``Status`` field, the value of a member.
+        IncorrectUsageError: The map is not a mapping from each state to a list
+            of states, the field has no Enum, or a state is neither a member
+            nor, on a ``Status`` field, the value of a member.
     """
     declared = spec._declared_transitions
     if declared is None:
         return
+    shape_error = _transitions_shape_error(declared)
+    if shape_error is not None:
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` declares `transitions` {shape_error}. "
+            f"`transitions` takes a mapping from each state to a list of states."
+        )
     takes_values = _is_enum_class(spec.choices)
     enum_cls = spec.choices if takes_values else spec.python_type
     if not _is_enum_class(enum_cls):
@@ -1217,6 +1225,18 @@ def _check_transition_states(owner: str, name: str, spec: FieldSpec) -> None:
             f"Field `{name}` of `{owner}` declares `transitions` and has no Enum "
             f"type. `transitions` fits only an Enum field."
         )
+    bad = _states_outside(enum_cls, declared, takes_values=takes_values)
+    if bad:
+        kind = "members or member values" if takes_values else "members"
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` declares `transitions` with states "
+            f"that are not {kind} of `{enum_cls.__name__}`: {', '.join(bad)}."
+        )
+
+
+def _states_outside(
+    enum_cls: type[Enum], declared: Mapping[Any, Iterable[Any]], *, takes_values: bool
+) -> list[str]:
     member_values = [member.value for member in enum_cls]
     bad: list[str] = []
     for source, targets in declared.items():
@@ -1227,12 +1247,16 @@ def _check_transition_states(owner: str, name: str, spec: FieldSpec) -> None:
             shown = _state_name(state)
             if not fits and shown not in bad:
                 bad.append(shown)
-    if bad:
-        kind = "members or member values" if takes_values else "members"
-        raise IncorrectUsageError(
-            f"Field `{name}` of `{owner}` declares `transitions` with states "
-            f"that are not {kind} of `{enum_cls.__name__}`: {', '.join(bad)}."
-        )
+    return bad
+
+
+def _transitions_shape_error(transitions: Any) -> str | None:
+    if not isinstance(transitions, Mapping):
+        return f"as a `{type(transitions).__name__}`"
+    for source, targets in transitions.items():
+        if isinstance(targets, (str, bytes)) or not isinstance(targets, Iterable):
+            return f"with targets of {_state_name(source)} that are not a list"
+    return None
 
 
 def _state_name(state: Any) -> str:
@@ -1615,7 +1639,8 @@ def resolve_fieldspecs(cls: type) -> None:
             ``None`` on an annotation that does not accept ``None``. A
             ``field()`` keyword that does not fit the annotated type, two
             bounds on one side, or a ``pattern`` that does not compile. A
-            state in a transition map that is not a member of the field's
+            transition map that is not a mapping from each state to a list of
+            states, or a state in it that is not a member of the field's
             Enum, or, on a ``Status`` field, the value of a member.
     """
     own_annots = inspect.get_annotations(cls)

@@ -35,7 +35,7 @@ annotation raises `IncorrectUsageError` when the class is created.
 
 ## Defining a Status field
 
-A `Status` field holds the member values as strings. It requires an Enum class
+A `Status` field holds the member values of an Enum. It requires the Enum class
 as its first argument:
 
 ```python

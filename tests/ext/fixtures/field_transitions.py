@@ -24,6 +24,7 @@ class Order(BaseAggregate):
         transitions={OrderStatus.DRAFT: [OrderStatus.PLACED]}
     )
     name: str = field(max_length=50)
+    stage: OrderStatus = field(default=OrderStatus.DRAFT, transitions=None)
 
 
 class WrongTarget(BaseAggregate):

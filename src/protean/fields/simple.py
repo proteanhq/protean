@@ -221,7 +221,8 @@ def Status(  # pyright: ignore[reportRedeclaration]
             not a key in the map is terminal: no change away from it is allowed. An
             empty map makes every state terminal. Each state is a member of
             ``enum_cls`` or a member value. The class that declares the field
-            raises ``IncorrectUsageError`` on any other state.
+            raises ``IncorrectUsageError`` on any other state, and on a map
+            that is not a mapping from each state to a list of states.
         **kwargs: Field options, as listed on ``FieldSpec``.
 
     Raises:

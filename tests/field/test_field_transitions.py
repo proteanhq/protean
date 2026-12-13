@@ -450,3 +450,82 @@ class TestStatusMembership:
         with pytest.raises(ValidationError) as exc:
             order.status = "DRAFT"
         assert "'PLACED' is a terminal state" in _messages(exc, "status")
+
+    def test_int_value_map_is_enforced(self, test_domain):
+        @test_domain.aggregate
+        class Gauge:
+            level = Status(Level, default=1, transitions={1: [2]})
+
+        test_domain.init(traverse=False)
+
+        gauge = Gauge()
+        gauge.level = 2
+        assert gauge.level == 2
+        with pytest.raises(ValidationError) as exc:
+            gauge.level = 3
+        assert "'2' is a terminal state" in _messages(exc, "level")
+
+
+class TestMalformedMap:
+    def test_list_on_field_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Order(BaseAggregate):
+                status: OrderStatus = field(default=OrderStatus.DRAFT, transitions=[])
+
+        assert str(exc.value) == (
+            "Field `status` of `Order` declares `transitions` as a `list`. "
+            "`transitions` takes a mapping from each state to a list of states."
+        )
+
+    def test_list_on_status_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Order(BaseAggregate):
+                status = Status(OrderStatus, transitions=[])
+
+        assert "Field `status` of `Order` declares `transitions` as a `list`" in str(
+            exc.value
+        )
+
+    def test_scalar_target_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Order(BaseAggregate):
+                status: OrderStatus = field(
+                    default=OrderStatus.DRAFT,
+                    transitions={OrderStatus.DRAFT: OrderStatus.PLACED},
+                )
+
+        assert (
+            "declares `transitions` with targets of `OrderStatus.DRAFT` "
+            "that are not a list"
+        ) in str(exc.value)
+
+    def test_string_target_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Order(BaseAggregate):
+                status = Status(OrderStatus, transitions={"DRAFT": "PLACED"})
+
+        assert "targets of `'DRAFT'` that are not a list" in str(exc.value)
+
+    def test_none_target_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Order(BaseAggregate):
+                status: OrderStatus = field(
+                    default=OrderStatus.DRAFT, transitions={OrderStatus.DRAFT: None}
+                )
+
+        assert "targets of `OrderStatus.DRAFT` that are not a list" in str(exc.value)
+
+    def test_list_on_a_command_raises(self):
+        from protean.core.command import BaseCommand
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Place(BaseCommand):
+                status = Status(OrderStatus, transitions=[])
+
+        assert "Field `status` of `Place` declares `transitions`" in str(exc.value)
