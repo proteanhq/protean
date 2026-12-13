@@ -297,10 +297,11 @@ Use pytest's `filterwarnings` (or a programmatic `warnings.filterwarnings(..., c
    - No, merge and continue.
    - Yes. Classify the tier and apply the appropriate mitigation in the same
      PR.
-3. Each PR adds an entry to the unreleased section of `CHANGELOG.md`.
-4. On the minor's calendar date, cut the release from `main`: bump version, tag, build, publish to PyPI.
+3. Each PR adds a changelog fragment in `changes/`.
+4. When the minor's work is done, branch `release/0.X.x` from `main` and publish `0.X.0rc1` from it, as the Release Candidates section describes.
+5. No sooner than two weeks after the last candidate, publish `0.X.0` from `release/0.X.x`.
 
-**Before its tag is pushed, every release passes CI and the nightly suite on the commit it tags.** A minor is checked on `main`, and a patch on its `release/0.X.x` branch.
+**Before its tag is pushed, every release passes CI and the nightly suite on the commit it tags.** Candidates, final minors and patches are all checked on their `release/0.X.x` branch.
 
 ### Releases That Remove
 
