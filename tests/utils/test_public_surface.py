@@ -3,7 +3,6 @@ import warnings
 import pytest
 
 from protean import utils
-from protean._deprecation import RemovedInProtean019Warning
 
 KEPT = {
     "Clock",
@@ -15,7 +14,8 @@ KEPT = {
     "get_version",
 }
 
-DEPRECATED = {
+# Removed in 0.19.0. Each name maps to the underscore implementation that stays.
+REMOVED = {
     "derive_element_class": utils._derive_element_class,
     "generate_identity": utils._generate_identity,
     "fully_qualified_name": utils._fully_qualified_name,
@@ -36,45 +36,28 @@ def test_all_is_the_trimmed_surface():
 
 
 def test_star_import_matches_all():
-    # A star import follows ``__all__``, so it pulls in no deprecated name and
-    # raises no deprecation warning.
+    # A star import follows ``__all__``, so it pulls in no internal name and
+    # raises no warning.
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         exported = _star_import()
     assert exported == set(utils.__all__)
 
 
-@pytest.mark.parametrize("name, impl", sorted(DEPRECATED.items()))
-def test_deprecated_plumbing_warns_and_delegates(name, impl):
-    with pytest.warns(RemovedInProtean019Warning) as record:
-        obj = getattr(utils, name)
-
-    assert obj is impl
-    # The code builds the message from ``name``, so a check for ``name`` alone
-    # would always pass.
-    assert str(record[0].message) == (
-        f"`protean.utils.{name}` is deprecated. "
-        f"It is internal plumbing with no public replacement. "
-        f"Will be removed in v0.19.0."
-    )
-    # A wrong ``stacklevel`` on the module-level ``__getattr__`` (PEP 562) would
-    # attribute the warning to ``utils/__init__.py`` or ``_deprecation.py``.
-    assert record[0].filename == __file__
+@pytest.mark.parametrize("name", sorted(REMOVED))
+def test_removed_plumbing_is_not_an_attribute(name):
+    with pytest.raises(AttributeError):
+        getattr(utils, name)
 
 
-@pytest.mark.parametrize("name, impl", sorted(DEPRECATED.items()))
-def test_from_import_of_deprecated_name_warns(name, impl):
-    # A ``from`` import also goes through the module ``__getattr__``.
-    namespace: dict[str, object] = {}
-    with pytest.warns(RemovedInProtean019Warning):
-        exec(f"from protean.utils import {name}", namespace)
-    assert namespace[name] is impl
+@pytest.mark.parametrize("name", sorted(REMOVED))
+def test_from_import_of_removed_name_fails(name):
+    with pytest.raises(ImportError):
+        exec(f"from protean.utils import {name}", {})
 
 
 @pytest.mark.parametrize("name", sorted(KEPT))
 def test_kept_names_do_not_warn(name):
-    # Kept names are module globals, so access to them never reaches
-    # ``__getattr__``.
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         assert getattr(utils, name) is not None
@@ -90,5 +73,5 @@ def test_underscore_implementations_do_not_warn():
     # module globals with no warning.
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        for impl in DEPRECATED.values():
+        for impl in REMOVED.values():
             assert impl is not None

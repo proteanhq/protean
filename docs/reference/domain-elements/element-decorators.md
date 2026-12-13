@@ -54,10 +54,8 @@ decorator's options become class keywords, and `domain=` names the domain:
 
 Every kind takes `domain`, `abstract` and `deprecated` as class keywords. Each
 kind also takes the options in the Meta Options table that its section below
-links to, with three exceptions:
+links to, with two exceptions:
 
-- An aggregate takes `event_sourced` in place of the deprecated
-  `is_event_sourced`.
 - A command handler refuses `stream_category`. Protean derives it from the
   aggregate.
 - `EventSourcedRepository` has no section. It takes `part_of` and
