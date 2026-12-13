@@ -178,8 +178,9 @@ def trim_streams(
 ) -> int:
     """Delete every message of each of ``streams`` except its newest, and count them.
 
-    The newest message is the one with the stream's highest ``position``. A
-    message written to a stream during the trim stays. With ``read_limit``, a
+    The newest message is the one with the stream's highest ``position`` when
+    that stream's delete runs, so the last message written to a stream during
+    the trim stays. With ``read_limit``, a
     message whose ``global_position`` is above it also stays. Each stream's
     delete commits in its own transaction, outside any Unit of Work.
 
@@ -204,8 +205,8 @@ def trim_streams(
                     select(func.count()).select_from(messages).where(older)
                 ).scalar_one()
             continue
-        # The delete reads the newest position in the same statement, so a
-        # message written during the trim is never below it.
+        # The delete reads the newest position in the same statement, so the
+        # message it keeps is the newest one when the delete runs.
         with store._write_engine.begin() as conn:
             total += conn.execute(messages.delete().where(older)).rowcount
     return total

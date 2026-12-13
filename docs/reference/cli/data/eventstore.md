@@ -226,8 +226,9 @@ both rules below allow it:
 
 1. The record is not its stream's newest message. After the trim the
    subscription restarts at the same position and rebuilds the same set of
-   unresolved failed positions. A message that a subscription writes during the
-   trim stays.
+   unresolved failed positions. Each stream keeps the newest message it holds
+   when the trim deletes from it, so the last message a subscription writes
+   during the trim stays.
 2. Every subscription on `$all` has stored a read position at or past the
    record's `global_position`. A `$all` subscription reads these records too,
    and waits at each deleted position it has not read. A `$all` subscription
