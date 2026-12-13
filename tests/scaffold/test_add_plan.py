@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -111,21 +112,39 @@ def test_names_follow_the_example_slice(tmp_path):
 
     aggregate = _content_for(plan, "aggregate.py")
     assert "class Order(OrderBase):" in aggregate
-    assert "from myproj.domain import myproj" in aggregate
-    assert "@myproj.aggregate" in aggregate
     assert "from .aggregate_base import OrderBase" in aggregate
 
     base = _content_for(plan, "aggregate_base.py")
-    assert "class OrderBase(BaseAggregate, abstract=True):" in base
+    assert "class OrderBase(Aggregate, abstract=True):" in base
     assert "name: Annotated[str, Field(max_length=100)]" in base
     assert "def create(cls, name: str)" in base
-    assert "@myproj.aggregate" not in base
 
-    assert "class CreateOrder:" in _content_for(plan, "commands.py")
-    assert "class OrderCreated:" in _content_for(plan, "events.py")
-    assert "class OrderCommandHandler:" in _content_for(plan, "command_handlers.py")
-    assert "class OrderSummary:" in _content_for(plan, "projection.py")
-    assert "class OrderProjector:" in _content_for(plan, "projectors.py")
+    assert 'class CreateOrder(Command, part_of="Order"):' in _content_for(
+        plan, "commands.py"
+    )
+    assert 'class OrderCreated(Event, part_of="Order"):' in _content_for(
+        plan, "events.py"
+    )
+    assert 'class OrderCommandHandler(CommandHandler, part_of="Order"):' in (
+        _content_for(plan, "command_handlers.py")
+    )
+    assert "class OrderSummary(Projection):" in _content_for(plan, "projection.py")
+    assert (
+        "class OrderProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):"
+    ) in _content_for(plan, "projectors.py")
+
+
+def test_no_generated_module_names_the_domain(tmp_path):
+    # Each class registers from its folder when the domain initializes (ADR-0051),
+    # so no module imports the domain variable or decorates with it.
+    project = _write_project(tmp_path / "proj", "myproj", "myproj")
+
+    plan = plan_add_slice(str(project), "aggregate", "Order")
+
+    assert plan.operations
+    for op in plan.operations:
+        assert "myproj.domain" not in op.content, op.path
+        assert re.search(r"^@\w+\.", op.content, re.MULTILINE) is None, op.path
 
 
 def _op_for(plan: ChangePlan, suffix: str) -> CreateFileOperation:
@@ -154,9 +173,9 @@ def test_only_the_aggregate_base_is_generated_the_rest_is_hand_owned(tmp_path):
     }
 
 
-def test_generated_base_is_undecorated_and_the_subclass_is_decorated(tmp_path):
-    # A decorator on the base would register the base. The invariants on the
-    # developer's subclass would then never run.
+def test_generated_base_is_abstract_and_the_subclass_is_concrete(tmp_path):
+    # A concrete base would register the base. The invariants on the developer's
+    # subclass would then never run.
     project = _write_project(tmp_path / "proj", "myproj", "myproj")
 
     plan = plan_add_slice(str(project), "aggregate", "Order")
@@ -164,12 +183,10 @@ def test_generated_base_is_undecorated_and_the_subclass_is_decorated(tmp_path):
     base = _op_for(plan, "aggregate_base.py")
     subclass = _op_for(plan, "/aggregate.py")
 
-    assert "from protean.core.aggregate import BaseAggregate" in base.content
-    assert "@myproj.aggregate" not in base.content
-    assert "class OrderBase(BaseAggregate, abstract=True):" in base.content
+    assert "from protean import Aggregate" in base.content
+    assert "class OrderBase(Aggregate, abstract=True):" in base.content
 
     # The subclass inherits the field from the base and does not declare it again.
-    assert "@myproj.aggregate" in subclass.content
     assert "class Order(OrderBase):" in subclass.content
     assert "Field(max_length=100)" not in subclass.content
 
@@ -202,15 +219,24 @@ def test_multi_word_name_yields_pascal_case_class_and_snake_case_slug(tmp_path, 
         "src/myproj/order_item/projectors.py",
     ]
 
-    assert "class OrderItemBase(BaseAggregate, abstract=True):" in _content_for(
+    assert "class OrderItemBase(Aggregate, abstract=True):" in _content_for(
         plan, "aggregate_base.py"
     )
     assert "class OrderItem(OrderItemBase):" in _content_for(plan, "aggregate.py")
-    assert "class CreateOrderItem:" in _content_for(plan, "commands.py")
-    assert "class OrderItemCreated:" in _content_for(plan, "events.py")
-    assert "class OrderItemCommandHandler:" in _content_for(plan, "command_handlers.py")
-    assert "class OrderItemSummary:" in _content_for(plan, "projection.py")
-    assert "class OrderItemProjector:" in _content_for(plan, "projectors.py")
+    assert 'class CreateOrderItem(Command, part_of="OrderItem"):' in _content_for(
+        plan, "commands.py"
+    )
+    assert 'class OrderItemCreated(Event, part_of="OrderItem"):' in _content_for(
+        plan, "events.py"
+    )
+    assert (
+        'class OrderItemCommandHandler(CommandHandler, part_of="OrderItem"):'
+        in _content_for(plan, "command_handlers.py")
+    )
+    assert "class OrderItemSummary(Projection):" in _content_for(plan, "projection.py")
+    assert "projector_for=OrderItemSummary, aggregates=[OrderItem]" in _content_for(
+        plan, "projectors.py"
+    )
 
     # The slug names the local variable in the base's ``create`` factory and prefixes
     # the id field.
@@ -245,7 +271,7 @@ def test_acronym_survives_into_the_class_name(tmp_path):
 
     assert plan.operations[0].path == "src/myproj/http_server/__init__.py"
     assert "class HTTPServer(HTTPServerBase):" in _content_for(plan, "aggregate.py")
-    assert "class HTTPServerBase(BaseAggregate, abstract=True):" in _content_for(
+    assert "class HTTPServerBase(Aggregate, abstract=True):" in _content_for(
         plan, "aggregate_base.py"
     )
 
@@ -271,16 +297,15 @@ def test_name_whose_words_are_not_identifiers_raises(tmp_path):
     assert "2fa" in str(exc_info.value)
 
 
-def test_domain_variable_is_read_from_domain_py_not_assumed(tmp_path):
+def test_package_is_the_directory_that_holds_domain_py(tmp_path):
     project = _write_project(tmp_path / "proj", "orders", "subdomain")
 
     plan = plan_add_slice(str(project), "aggregate", "Order")
 
-    aggregate = _content_for(plan, "aggregate.py")
-    assert "@subdomain.aggregate" in aggregate
-    assert "from orders.domain import subdomain" in aggregate
-    # The import root stays ``orders``, the name of the package directory.
+    # The import root is ``orders``, the name of the package directory, whatever
+    # the domain variable is called.
     assert plan.operations[0].path.startswith("src/orders/order/")
+    assert all("subdomain" not in op.content for op in plan.operations)
 
 
 def test_resolves_annotated_and_attribute_form_domain_construction(tmp_path):
@@ -293,8 +318,7 @@ def test_resolves_annotated_and_attribute_form_domain_construction(tmp_path):
 
     plan = plan_add_slice(str(tmp_path / "proj"), "aggregate", "Order")
 
-    assert "@app.aggregate" in _content_for(plan, "aggregate.py")
-    assert "from myproj.domain import app" in _content_for(plan, "aggregate.py")
+    assert plan.operations[0].path == "src/myproj/order/__init__.py"
 
 
 def test_unsupported_element_type_raises(tmp_path):
@@ -444,25 +468,26 @@ def test_generator_rejection_arrives_as_an_add_plan_error(tmp_path):
     assert "repo" in str(exc_info.value)
 
 
-def test_domain_variable_the_generator_rejects_arrives_as_an_add_plan_error(tmp_path):
-    # The generated handler and projector use ``repo`` as a local, so the generator
-    # rejects a domain bound to that name.
-    _write_project(tmp_path, "myproj", "repo")
+@pytest.mark.parametrize(
+    ("name", "slug"), [("Repo", "repo"), ("CurrentDomain", "current_domain")]
+)
+def test_name_the_generator_rejects_arrives_as_an_add_plan_error(tmp_path, name, slug):
+    # The generated handler and projector bind ``repo`` and read ``current_domain``,
+    # so the generator rejects a slug that would shadow either name.
+    _write_project(tmp_path, "myproj", "myproj")
 
     with pytest.raises(AddPlanError) as exc_info:
-        plan_add_slice(str(tmp_path), "aggregate", "Order")
+        plan_add_slice(str(tmp_path), "aggregate", name)
 
-    assert "repo" in str(exc_info.value)
+    assert repr(slug) in str(exc_info.value)
 
 
 def test_default_add_output_matches_the_pre_refactor_golden(tmp_path):
     """``add``'s default slice matches ``golden_add_order.txt`` byte for byte.
 
     The other tests in this module assert snippets. A renderer change to whitespace,
-    ordering, wording or an import group passes all of them. ``plan_add_slice`` wrote
-    the golden file on the commit before the generator refactor, so the file does not
-    depend on the current renderer. Update it only with a decision to change what every
-    generated slice looks like.
+    ordering, wording or an import group passes all of them. Update the golden file
+    only with a decision to change what every generated slice looks like.
     """
     _write_project(tmp_path, "myproj", "myproj")
 

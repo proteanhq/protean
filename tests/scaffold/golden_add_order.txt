@@ -17,12 +17,12 @@ from typing import Annotated, Self
 
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 
 from .events import OrderCreated
 
 
-class OrderBase(BaseAggregate, abstract=True):
+class OrderBase(Aggregate, abstract=True):
     """Generated structure and wiring for Order. Edit the subclass, not this."""
 
     name: Annotated[str, Field(max_length=100)]
@@ -49,12 +49,9 @@ generated structure and wiring sit in ``aggregate_base.py`` (the generation-gap
 seam, ADR-0035).
 """
 
-from myproj.domain import myproj
-
 from .aggregate_base import OrderBase
 
 
-@myproj.aggregate
 class Order(OrderBase):
     """The Order aggregate root."""
 ===== src/myproj/order/commands.py =====
@@ -64,11 +61,10 @@ from typing import Annotated
 
 from pydantic import Field
 
-from myproj.domain import myproj
+from protean import Command
 
 
-@myproj.command(part_of="Order")
-class CreateOrder:
+class CreateOrder(Command, part_of="Order"):
     """Command to create a new Order."""
 
     name: Annotated[str, Field(max_length=100)]
@@ -79,11 +75,10 @@ from typing import Annotated
 
 from pydantic import Field
 
-from myproj.domain import myproj
+from protean import Event
 
 
-@myproj.event(part_of="Order")
-class OrderCreated:
+class OrderCreated(Event, part_of="Order"):
     """Event emitted when a Order is created."""
 
     order_id: str
@@ -91,16 +86,13 @@ class OrderCreated:
 ===== src/myproj/order/command_handlers.py =====
 """Command handlers for the Order aggregate."""
 
-from protean import handle
-
-from myproj.domain import myproj
+from protean import CommandHandler, current_domain, handle
 
 from .aggregate import Order
 from .commands import CreateOrder
 
 
-@myproj.command_handler(part_of="Order")
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of="Order"):
     """Handle commands for the Order aggregate."""
 
     @handle(CreateOrder)
@@ -112,7 +104,7 @@ class OrderCommandHandler:
         """
         order = Order.create(name=command.name)
 
-        repo = myproj.repository_for(Order)
+        repo = current_domain.repository_for(Order)
         repo.add(order)
 
         return order.id
@@ -121,14 +113,12 @@ class OrderCommandHandler:
 
 from typing import Annotated
 
+from protean import Projection
 from protean.fields import Identifier
 from pydantic import Field
 
-from myproj.domain import myproj
 
-
-@myproj.projection
-class OrderSummary:
+class OrderSummary(Projection):
     """A read-optimized view of Order aggregates."""
 
     order_id: Identifier(identifier=True)
@@ -136,17 +126,14 @@ class OrderSummary:
 ===== src/myproj/order/projectors.py =====
 """Projector that keeps OrderSummary up to date."""
 
-from protean.core.projector import on
-
-from myproj.domain import myproj
+from protean import Projector, current_domain, on
 
 from .aggregate import Order
 from .events import OrderCreated
 from .projection import OrderSummary
 
 
-@myproj.projector(projector_for=OrderSummary, aggregates=[Order])
-class OrderProjector:
+class OrderProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
     """Update the OrderSummary projection from Order events."""
 
     @on(OrderCreated)
@@ -157,5 +144,5 @@ class OrderProjector:
             name=event.name,
         )
 
-        repo = myproj.repository_for(OrderSummary)
+        repo = current_domain.repository_for(OrderSummary)
         repo.add(summary)

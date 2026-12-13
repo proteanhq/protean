@@ -3,9 +3,17 @@ from pathlib import Path
 
 import pytest
 
-from protean import Domain, handle
-from protean.core.event import BaseEvent
-from protean.fields import ValueObject
+from protean import (
+    Aggregate,
+    Command,
+    Domain,
+    Event,
+    Projection,
+    Projector,
+    ValueObject,
+    handle,
+)
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.simple import Auto, Identifier, String
 from protean.scaffold.model_parser import (
     _RESERVED_FIELD_NAMES,
@@ -100,31 +108,28 @@ def _build_order_domain() -> Domain:
     """Build the eligible Order slice, whose ``to_ir()`` emits the ADR worked example."""
     domain = Domain(name="Ordering", root_path=".")
 
-    @domain.event(part_of="Order")
-    class OrderCreated:
+    class OrderCreated(Event, part_of="Order", domain=domain):
         # ``max_length=None`` opts out of the default String max, so the surfaced
         # ``order_id`` reference is a plain ``string`` (ADR-0041 worked example).
         order_id = String(max_length=None, required=True)
         name = String(max_length=100, required=True)
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate, domain=domain):
         name = String(max_length=100, required=True)
 
-    @domain.command(part_of="Order")
-    class CreateOrder:
+    class CreateOrder(Command, part_of="Order", domain=domain):
         name = String(max_length=100, required=True)
 
-    @domain.projection
-    class OrderSummary:
+    class OrderSummary(Projection, domain=domain):
         order_id = Identifier(required=True, identifier=True)
         # The grammar has no optional form, so an optional field would make the emitter
         # refuse the slice. The ADR worked example declares the projection's ``name`` as
         # required.
         name = String(max_length=100, required=True)
 
-    @domain.projector(projector_for=OrderSummary, aggregates=[Order])
-    class OrderProjector:
+    class OrderProjector(
+        Projector, projector_for=OrderSummary, aggregates=[Order], domain=domain
+    ):
         @handle(OrderCreated)
         def on_order_created(self, event):
             pass
@@ -136,17 +141,14 @@ def _build_order_domain() -> Domain:
 def _build_write_side_only_domain() -> Domain:
     domain = Domain(name="Ordering", root_path=".")
 
-    @domain.event(part_of="Order")
-    class OrderCreated:
+    class OrderCreated(Event, part_of="Order", domain=domain):
         order_id = String(max_length=None, required=True)
         name = String(max_length=100, required=True)
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate, domain=domain):
         name = String(max_length=100, required=True)
 
-    @domain.command(part_of="Order")
-    class CreateOrder:
+    class CreateOrder(Command, part_of="Order", domain=domain):
         name = String(max_length=100, required=True)
 
     domain.init(traverse=False)
@@ -375,7 +377,8 @@ class TestParseRejections:
         assert "is reserved" in str(exc.value)
 
     def test_reserved_meta_field_name_on_a_command(self):
-        # ``Meta`` is the nested options class the generated element declares.
+        # An inner ``Meta`` class raises at class creation, so the grammar refuses a
+        # field that would declare one.
         model = (
             "aggregate Order:\n    field name: string\n\n"
             "command CreateOrder:\n    field Meta: string\n"
@@ -400,7 +403,7 @@ class TestParseRejections:
         # inherited surface of each block and cannot fall behind it.
         assert "raise_" in _RESERVED_FIELD_NAMES["aggregate"]
         assert "to_dict" in _RESERVED_FIELD_NAMES["event"]
-        assert _inherited_public_members(BaseEvent) <= _RESERVED_FIELD_NAMES["event"]
+        assert _inherited_public_members(Event) <= _RESERVED_FIELD_NAMES["event"]
         # Nothing underscore-prefixed needs reserving: no field name may start with
         # one, so those are left out of the table.
         assert not any(n.startswith("_") for n in _RESERVED_FIELD_NAMES["aggregate"])
@@ -937,21 +940,17 @@ class TestEmitter:
     def test_value_object_field_raises(self):
         domain = Domain(name="Ordering", root_path=".")
 
-        @domain.value_object
-        class Address:
+        class Address(ValueObject, domain=domain):
             city = String(max_length=50, required=True)
 
-        @domain.event(part_of="Order")
-        class OrderCreated:
+        class OrderCreated(Event, part_of="Order", domain=domain):
             name = String(max_length=100, required=True)
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate, domain=domain):
             name = String(max_length=100, required=True)
-            shipping = ValueObject(Address)
+            shipping = ValueObjectField(Address)
 
-        @domain.command(part_of="Order")
-        class CreateOrder:
+        class CreateOrder(Command, part_of="Order", domain=domain):
             name = String(max_length=100, required=True)
 
         domain.init(traverse=False)
@@ -962,20 +961,16 @@ class TestEmitter:
     def test_second_command_raises(self):
         domain = Domain(name="Ordering", root_path=".")
 
-        @domain.event(part_of="Order")
-        class OrderCreated:
+        class OrderCreated(Event, part_of="Order", domain=domain):
             name = String(max_length=100, required=True)
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate, domain=domain):
             name = String(max_length=100, required=True)
 
-        @domain.command(part_of="Order")
-        class CreateOrder:
+        class CreateOrder(Command, part_of="Order", domain=domain):
             name = String(max_length=100, required=True)
 
-        @domain.command(part_of="Order")
-        class CancelOrder:
+        class CancelOrder(Command, part_of="Order", domain=domain):
             name = String(max_length=100, required=True)
 
         domain.init(traverse=False)
@@ -986,17 +981,14 @@ class TestEmitter:
     def test_choices_field_raises(self):
         domain = Domain(name="Ordering", root_path=".")
 
-        @domain.event(part_of="Order")
-        class OrderCreated:
+        class OrderCreated(Event, part_of="Order", domain=domain):
             name = String(max_length=100, required=True)
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate, domain=domain):
             name = String(max_length=100, required=True)
             status = String(max_length=20, choices=["OPEN", "CLOSED"])
 
-        @domain.command(part_of="Order")
-        class CreateOrder:
+        class CreateOrder(Command, part_of="Order", domain=domain):
             name = String(max_length=100, required=True)
 
         domain.init(traverse=False)
@@ -1020,15 +1012,16 @@ class TestEmitter:
             emit_model(ir, "m.Order")
         assert "fact_events=True" in str(exc.value)
 
-    def test_non_default_database_names_the_decorator_option(self):
-        # The IR key is ``provider``, and the decorator option a user sets is
+    def test_non_default_database_names_the_class_keyword(self):
+        # The IR key is ``provider``, and the class keyword a user sets is
         # ``database``.
         ir = _synthetic_ir()
         ir["clusters"]["m.Order"]["aggregate"]["options"] = {"provider": "reporting"}
         with pytest.raises(ModelEmitError) as exc:
             emit_model(ir, "m.Order")
-        assert "aggregate option database='reporting' rather than 'default'" in str(
-            exc.value
+        assert (
+            "aggregate class keyword database='reporting' rather than 'default'"
+            in str(exc.value)
         )
 
     def test_event_sourced_aggregate_option_raises(self):
@@ -1036,7 +1029,9 @@ class TestEmitter:
         ir["clusters"]["m.Order"]["aggregate"]["options"] = {"is_event_sourced": True}
         with pytest.raises(ModelEmitError) as exc:
             emit_model(ir, "m.Order")
-        assert "is_event_sourced=True" in str(exc.value)
+        # The IR key is ``is_event_sourced``, and the class keyword is
+        # ``event_sourced``.
+        assert "class keyword event_sourced=True" in str(exc.value)
 
     def test_name_derived_options_at_their_defaults_emit(self):
         # ``schema_name`` and ``stream_category`` hold no authored choice when they
@@ -1499,20 +1494,16 @@ class TestEmitterIneligibility:
     def test_two_authored_events_raises(self):
         domain = Domain(name="Ordering", root_path=".")
 
-        @domain.event(part_of="Order")
-        class OrderCreated:
+        class OrderCreated(Event, part_of="Order", domain=domain):
             name = String(max_length=100, required=True)
 
-        @domain.event(part_of="Order")
-        class OrderRenamed:
+        class OrderRenamed(Event, part_of="Order", domain=domain):
             name = String(max_length=100, required=True)
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate, domain=domain):
             name = String(max_length=100, required=True)
 
-        @domain.command(part_of="Order")
-        class CreateOrder:
+        class CreateOrder(Command, part_of="Order", domain=domain):
             name = String(max_length=100, required=True)
 
         domain.init(traverse=False)
@@ -1647,18 +1638,15 @@ class TestEmitterIneligibility:
         # raise, not be filtered out of the model.
         domain = Domain(name="Ordering", root_path=".")
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate, domain=domain):
             name = String(max_length=100, required=True)
             sequence = Auto(increment=True)
 
-        @domain.event(part_of=Order)
-        class OrderCreated:
+        class OrderCreated(Event, part_of=Order, domain=domain):
             order_id = String(max_length=None, required=True)
             name = String(max_length=100, required=True)
 
-        @domain.command(part_of=Order)
-        class CreateOrder:
+        class CreateOrder(Command, part_of=Order, domain=domain):
             name = String(max_length=100, required=True)
 
         domain.init(traverse=False)

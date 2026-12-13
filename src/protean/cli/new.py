@@ -245,7 +245,7 @@ def _run_from_model(
     try:
         fragment = SliceFragment.from_mapping(fragment_mapping)
         package, domain_var = _resolve_project(project_directory)
-        plan = generate_slice_plan(fragment, package, domain_var)
+        plan = generate_slice_plan(fragment, package)
         apply_plan(project_directory, plan)
     except (SliceGeneratorError, AddPlanError, ApplyError) as exc:
         typer.echo(f"Error: could not build the slice from the model: {exc}")

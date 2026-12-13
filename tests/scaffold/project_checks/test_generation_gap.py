@@ -10,6 +10,7 @@ import pytest
 from myproj.domain import myproj
 
 from protean.exceptions import ValidationError
+from protean.utils.reflection import declared_fields
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -35,6 +36,16 @@ def test_only_the_hand_owned_subclass_registers() -> None:
     names = [record.name for record in myproj.registry.aggregates.values()]
 
     assert names == ["Order"]
+
+
+def test_the_subclass_has_one_identity_field(order_class: type) -> None:
+    identities = [
+        name
+        for name, field in declared_fields(order_class).items()
+        if getattr(field, "identifier", False)
+    ]
+
+    assert identities == ["id"]
 
 
 def test_the_base_field_accepts_a_valid_name(order_class: type) -> None:

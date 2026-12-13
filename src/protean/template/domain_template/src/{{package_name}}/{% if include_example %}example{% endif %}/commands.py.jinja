@@ -2,13 +2,11 @@
 
 from typing import Annotated
 
+from protean import Command
 from pydantic import Field
 
-from {{ package_name }}.domain import {{ domain_name }}
 
-
-@{{ domain_name }}.command(part_of="Example")
-class CreateExample:
+class CreateExample(Command, part_of="Example"):
     """Command to create a new Example."""
 
     name: Annotated[str, Field(max_length=100)]

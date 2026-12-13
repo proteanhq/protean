@@ -524,6 +524,12 @@ class TestSqlEventStoreProject:
 
     def test_events_are_stored_in_the_project_database(self, tmp_path, database):
         with _sql_event_store_project(tmp_path, database) as (project, _, env):
+            # The aggregate lives in the project's package, where the domain finds
+            # it on ``init()``.
+            account_dir = project / "src" / "scaffolded" / "account"
+            account_dir.mkdir()
+            (account_dir / "__init__.py").write_text("")
+            shutil.copy(_CHECKS / "account.py", account_dir / "account.py")
             completed = run_tests_in(
                 project,
                 [_CHECKS / "test_sql_event_store.py"],

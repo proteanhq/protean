@@ -12,10 +12,7 @@ from dataclasses import dataclass, field
 from keyword import iskeyword
 from typing import Any
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
+from protean import Aggregate, Command, Event, Projection
 from protean.scaffold.slice_generator import split_words
 from protean.utils.inflection import underscore
 
@@ -87,15 +84,16 @@ def _inherited_members(cls: type) -> frozenset[str]:
 # - The model drops the field (``meta_``).
 #
 # The grammar also reserves ``create``, the generated aggregate factory, and
-# ``Meta``, the nested options class (ADR-0035, ADR-0041). It reserves ``id`` on
-# an aggregate. Identity injection stands down only for a field marked
-# ``identifier``. An authored plain ``id`` leaves injection on, and the injected
-# ``Auto`` field overwrites it. The authored ``id`` then never reaches the IR.
+# ``Meta``, because an inner ``Meta`` raises at class creation (ADR-0035,
+# ADR-0041). It reserves ``id`` on an aggregate. Identity injection stands down
+# only for a field marked ``identifier``. An authored plain ``id`` leaves
+# injection on, and the injected ``Auto`` field overwrites it. The authored ``id``
+# then never reaches the IR.
 _RESERVED_FIELD_NAMES: dict[str, frozenset[str]] = {
-    "aggregate": _inherited_members(BaseAggregate) | {"Meta", "create", "id"},
-    "command": _inherited_members(BaseCommand) | {"Meta"},
-    "event": _inherited_members(BaseEvent) | {"Meta"},
-    "projection": _inherited_members(BaseProjection) | {"Meta"},
+    "aggregate": _inherited_members(Aggregate) | {"Meta", "create", "id"},
+    "command": _inherited_members(Command) | {"Meta"},
+    "event": _inherited_members(Event) | {"Meta"},
+    "projection": _inherited_members(Projection) | {"Meta"},
 }
 
 # Field-entry keys the grammar expresses or can drop. ``max_length`` and
@@ -143,9 +141,13 @@ _DEFAULT_OPTIONS: dict[str, dict[str, Any]] = {
     },
 }
 
-# The IR records an element's database under ``provider``. The decorator option
-# is ``database``. Error messages use the decorator name.
-_DECORATOR_OPTION_NAMES: dict[str, str] = {"provider": "database"}
+# The IR records some options under a key that differs from the class keyword:
+# the database under ``provider`` and event sourcing under ``is_event_sourced``.
+# Error messages use the class keyword.
+_CLASS_KEYWORD_NAMES: dict[str, str] = {
+    "provider": "database",
+    "is_event_sourced": "event_sourced",
+}
 
 # Keys the grammar accounts for on each participant. ``description`` is
 # documentation, dropped as a field's is. Promotion fills the identity and
@@ -843,8 +845,8 @@ def emit_model(ir: dict[str, Any], cluster_fqn: str) -> str:
               participant name that is not already in the grammar's normal form.
               The parser would read such a name back as a differently named
               participant.
-            - Behaviour the grammar has no syntax for: a non-default element
-              option (``is_event_sourced``, ``fact_events``, a projection's
+            - Behaviour the grammar has no syntax for: a non-default class
+              keyword (``event_sourced``, ``fact_events``, a projection's
               ``cache``, a custom ``database``, ``schema_name`` or
               ``stream_category``), a projector's custom stream categories or
               subscription, a declared invariant, a participant key outside the
@@ -1094,16 +1096,16 @@ def _check_default_options(
     defaults = _option_defaults(keyword, element["name"], domain_name)
     options = element.get("options") or {}
     for key, value in sorted(options.items()):
-        option = _DECORATOR_OPTION_NAMES.get(key, key)
+        class_keyword = _CLASS_KEYWORD_NAMES.get(key, key)
         if key not in defaults:
             raise ModelEmitError(
-                f"cluster {cluster_fqn!r} sets the {keyword} option {option!r}, "
-                "which the grammar does not carry"
+                f"cluster {cluster_fqn!r} sets the {keyword} class keyword "
+                f"{class_keyword!r}, which the grammar does not carry"
             )
         if value != defaults[key]:
             raise ModelEmitError(
-                f"cluster {cluster_fqn!r} sets the {keyword} option "
-                f"{option}={value!r} rather than {defaults[key]!r}, which the "
+                f"cluster {cluster_fqn!r} sets the {keyword} class keyword "
+                f"{class_keyword}={value!r} rather than {defaults[key]!r}, which the "
                 "grammar cannot express"
             )
 
