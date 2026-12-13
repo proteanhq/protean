@@ -31,11 +31,17 @@ from typing import (
 )
 from uuid import uuid4
 
-from pydantic import AfterValidator, BeforeValidator, TypeAdapter
+from pydantic import (
+    AfterValidator,
+    BeforeValidator,
+    PydanticUndefinedAnnotation,
+    PydanticUserError,
+    TypeAdapter,
+)
 from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
-from pydantic_core import PydanticCustomError
+from pydantic_core import PydanticCustomError, PydanticUndefined
 
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.exceptions import ValidationError as ProteanValidationError
@@ -304,8 +310,9 @@ class FieldSpec:
         annotation is Optional when the annotation has ``| None``. For any other
         spec, a field that is not required, has no default and is not an
         identifier becomes Optional. An auto-increment identifier is Optional too,
-        because the DAO assigns its value at persistence time. A field whose
-        default is ``None`` is Optional, so the validated default passes.
+        because the DAO assigns its value at persistence time. A field declared
+        with a factory such as ``Integer(default=None)`` is Optional when its
+        default is ``None``, so the validated default passes.
         """
         resolved: Any = self.python_type
 
@@ -362,33 +369,7 @@ class FieldSpec:
         validator returns the value untouched when that setting is off. Only an
         explicit ``sanitize=False`` gets no sanitizing validator.
         """
-        resolved_type = self.resolve_type()
-        field_kwargs = self.resolve_field_kwargs()
-        pydantic_field = PydanticField(**field_kwargs)
-
-        extra_validators: list[Any] = _type_coercion_validators(self)
-
-        sanitize_validator = _sanitize_after_validator(self)
-        if sanitize_validator is not None:
-            extra_validators.append(sanitize_validator)
-
-        if self.pattern is not None and _is_plain_str(self.python_type):
-            extra_validators.append(
-                AfterValidator(_make_pattern_check(PatternValidator(self.pattern)))
-            )
-
-        if self.validators:
-            extra_validators.append(
-                AfterValidator(_make_protean_validators_runner(list(self.validators)))
-            )
-
-        if extra_validators:
-            return Annotated[
-                resolved_type,
-                pydantic_field,
-                *extra_validators,
-            ]
-        return Annotated[resolved_type, pydantic_field]
+        return _annotated(self, self.resolve_field_kwargs())
 
     @staticmethod
     def _normalize_transitions(
@@ -414,6 +395,35 @@ class FieldSpec:
 
 # A subclass could override a private name on ``FieldSpec``. The helpers below are
 # module functions for that reason.
+def _annotated(spec: FieldSpec, field_kwargs: dict[str, Any]) -> Any:
+    resolved_type = spec.resolve_type()
+    pydantic_field = PydanticField(**field_kwargs)
+
+    extra_validators: list[Any] = _type_coercion_validators(spec)
+
+    sanitize_validator = _sanitize_after_validator(spec)
+    if sanitize_validator is not None:
+        extra_validators.append(sanitize_validator)
+
+    if spec.pattern is not None and _is_plain_str(spec.python_type):
+        extra_validators.append(
+            AfterValidator(_make_pattern_check(PatternValidator(spec.pattern)))
+        )
+
+    if spec.validators:
+        extra_validators.append(
+            AfterValidator(_make_protean_validators_runner(list(spec.validators)))
+        )
+
+    if extra_validators:
+        return Annotated[
+            resolved_type,
+            pydantic_field,
+            *extra_validators,
+        ]
+    return Annotated[resolved_type, pydantic_field]
+
+
 def _check_one_default(default: Any, default_factory: Any) -> None:
     if default is not _UNSET and default_factory is not None:
         raise IncorrectUsageError(
@@ -426,6 +436,24 @@ def _check_one_default(default: Any, default_factory: Any) -> None:
             f"`default_factory` takes a function of no arguments, and this field "
             f"passes {default_factory!r}. Pass the value as `default`."
         )
+
+
+def _check_factory_signature(default_factory: Callable[..., Any]) -> None:
+    try:
+        signature = inspect.signature(default_factory)
+    except (TypeError, ValueError):
+        # A builtin such as ``dict`` has no readable signature.
+        return
+    for parameter in signature.parameters.values():
+        if parameter.kind in (parameter.VAR_POSITIONAL, parameter.VAR_KEYWORD):
+            continue
+        if parameter.default is parameter.empty:
+            raise IncorrectUsageError(
+                f"`default_factory` takes a function of no arguments, and "
+                f"`{_callable_name(default_factory)}` requires the parameter "
+                f"`{parameter.name}`. Give `{parameter.name}` a default, or pass "
+                f"a function that takes no arguments."
+            )
 
 
 def _callable_name(fn: Callable[..., Any]) -> str:
@@ -1027,10 +1055,12 @@ def field(
     So ``bool`` takes no value bound, and an Enum takes no length bound.
 
     Args:
-        default: The field's value when the caller passes none. A callable is
-            stored as the value and never called.
+        default: The field's value when the caller passes none. It is never
+            called. The class that holds the field refuses a list, dict or set,
+            a function or class, and a value the field's type rejects.
         default_factory: A function of no arguments. Each instance that gets no
-            value gets the function's return value.
+            value gets the function's return value. The function is never
+            called at class creation.
         max_length: The most characters the value allows.
         min_length: The fewest characters the value allows.
         min_value: The lowest value allowed.
@@ -1064,7 +1094,9 @@ def field(
 
     Raises:
         IncorrectUsageError: Both ``default`` and ``default_factory`` are passed,
-            or ``default_factory`` is not callable. When the class is created: a
+            ``default_factory`` is not callable, or ``default_factory`` has a
+            positional or keyword-only parameter with no default. When the
+            class is created: a
             rule keyword does not fit the annotated type, a bound is a ``bool``,
             ``min_value`` and ``greater_than`` are both set, ``max_value`` and
             ``less_than`` are both set, or ``pattern`` is not a string, not a
@@ -1078,6 +1110,8 @@ def field(
             infinite or too large for the IR to write.
     """
     _check_one_default(default, default_factory)
+    if default_factory is not None:
+        _check_factory_signature(default_factory)
     declared: dict[str, Any] = {
         "max_length": max_length,
         "min_length": min_length,
@@ -1608,6 +1642,114 @@ def _spec_from_own_annotation(
     return _spec_from_bare_annotation(cls, name, annotation)
 
 
+# ``TypeAdapter`` reads only a field's constraints. Given these model-field
+# arguments, Pydantic warns that they do nothing.
+_DEFAULT_ARGUMENTS = ("default", "default_factory", "validate_default")
+
+
+def _plain_default(value: Any) -> Any:
+    """Return the default a class attribute gives its annotation, or ``_UNSET``."""
+    if isinstance(value, FieldInfo):
+        return _UNSET if value.default is PydanticUndefined else value.default
+    if value is Ellipsis or _is_descriptor(value):
+        return _UNSET
+    return value
+
+
+def _names_a_string(annotation: Any) -> bool:
+    """Return whether the annotation holds a forward reference inside it."""
+    if isinstance(annotation, (str, ForwardRef)):
+        return True
+    origin = get_origin(annotation)
+    if origin is Literal:
+        return False
+    args = get_args(annotation)
+    if origin is Annotated:
+        args = args[:1]
+    return any(_names_a_string(arg) for arg in args)
+
+
+def _check_default(name: str, default: Any, annotation: Any, type_name: str) -> None:
+    """Raise when a field's default is mutable, callable, or fails the field's validation.
+
+    Raises:
+        IncorrectUsageError: The default is a ``list``, ``dict`` or ``set``, a
+            function or class, or a value that ``annotation`` rejects.
+    """
+    if isinstance(default, (list, dict, set)):
+        kind = next(k for k in (list, dict, set) if isinstance(default, k)).__name__
+        raise IncorrectUsageError(
+            f"Field `{name}` has the mutable default `{reprlib.repr(default)}`. "
+            f"Declare a function that builds a new {kind} for each instance, as "
+            f"in `{name}: {type_name} = field(default_factory={kind})`."
+        )
+    if callable(default):
+        raise IncorrectUsageError(
+            f"Field `{name}` has the default `{_callable_name(default)}`, a "
+            f"function or class. A default is a value and is never called. Pass "
+            f"the function as `field(default_factory={_callable_name(default)})`."
+        )
+    # A forward reference inside the annotation would resolve against this
+    # module. ``validate_default`` checks the default when an instance is built.
+    if _names_a_string(annotation):
+        return
+    try:
+        TypeAdapter(annotation).validate_python(default)
+    except (PydanticUserError, PydanticUndefinedAnnotation):
+        # Pydantic cannot build a validator for the annotation yet, for example
+        # when it names a class that is not fully defined. ``validate_default``
+        # checks the default when an instance is built.
+        return
+    except PydanticValidationError as exc:
+        reason = exc.errors()[0]["msg"]
+        raise IncorrectUsageError(
+            f"Field `{name}` has the default `{reprlib.repr(default)}`, which its "
+            f"type `{type_name}` rejects: {reason}. Pass a value of the field's "
+            f"type."
+        ) from exc
+
+
+def _check_defaults(
+    cls: type, annotations: Mapping[str, Any], field_meta: Mapping[str, FieldSpec]
+) -> None:
+    """Check the default of each field the class's own annotations declare.
+
+    A ``ClassVar``, a name that starts with ``_``, an annotation that does not
+    resolve and a field declared with a factory such as ``String()`` keep their
+    default unchecked. So does every field of a class the framework builds,
+    whose defaults are copies of a source element's.
+
+    Raises:
+        IncorrectUsageError: A default is mutable, callable, or fails the field's
+            validation.
+    """
+    namespace = vars(cls)
+    if namespace.get(FRAMEWORK_BUILT):
+        return
+    for name, annotation in annotations.items():
+        if (
+            name.startswith("_")
+            or annotation is _UNRESOLVED
+            or annotation is ClassVar
+            or get_origin(annotation) is ClassVar
+        ):
+            continue
+        spec = field_meta.get(name)
+        if spec is None:
+            default = _plain_default(namespace.get(name, _UNSET))
+            validated = annotation
+        elif spec._default_is_value:
+            default = spec.default
+            kwargs = spec.resolve_field_kwargs()
+            for argument in _DEFAULT_ARGUMENTS:
+                kwargs.pop(argument, None)
+            validated = _annotated(spec, kwargs)
+        else:
+            continue
+        if default is not _UNSET:
+            _check_default(name, default, validated, _type_name(annotation))
+
+
 def resolve_fieldspecs(cls: type) -> None:
     """Replace the field declarations on ``cls`` with Pydantic annotations.
 
@@ -1637,7 +1779,10 @@ def resolve_fieldspecs(cls: type) -> None:
             bounds on one side, or a ``pattern`` that does not compile. A
             transition map that is not a mapping from each state to a list of
             states, or a state in it that is not a member of the field's
-            Enum, or, on a ``Status`` field, the value of a member.
+            Enum, or, on a ``Status`` field, the value of a member. A field
+            declared by its annotation, bare or with ``field()``, has a
+            ``list``, ``dict`` or ``set`` default, a function or class as its
+            default, or a default that fails the field's validation.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
@@ -1647,6 +1792,7 @@ def resolve_fieldspecs(cls: type) -> None:
     field_meta = {**assigned, **annotated}
     for name, spec in field_meta.items():
         _check_transition_states(cls.__name__, name, spec)
+    _check_defaults(cls, evaluated, field_meta)
 
     resolved_annots = dict(own_annots)
     for name, spec in field_meta.items():

@@ -99,6 +99,52 @@ class TestFieldCall:
         assert "`default`" in message
         assert "`default_factory`" in message
 
+    @pytest.mark.parametrize(
+        ("factory", "parameter"),
+        [
+            pytest.param(lambda x: x, "x", id="positional"),
+            pytest.param(lambda *, k: 0, "k", id="keyword-only"),
+        ],
+    )
+    def test_field_refuses_a_factory_with_a_required_parameter(
+        self, factory, parameter
+    ):
+        with pytest.raises(IncorrectUsageError) as exc_info:
+            field(default_factory=factory)
+
+        assert f"`{parameter}`" in str(exc_info.value)
+
+    def test_a_factory_with_a_required_parameter_raises_in_the_class_body(self):
+        with pytest.raises(IncorrectUsageError, match="`x`"):
+
+            class Counter(BaseAggregate):
+                value: int = field(default_factory=lambda x: x)
+
+    @pytest.mark.parametrize(
+        "factory",
+        [
+            pytest.param(dict, id="builtin-without-signature"),
+            pytest.param(lambda *args: 0, id="var-positional"),
+            pytest.param(lambda **kwargs: 0, id="var-keyword"),
+            pytest.param(lambda x=1: x, id="parameter-with-default"),
+        ],
+    )
+    def test_field_accepts_a_factory_callable_with_no_arguments(
+        self, test_domain, factory
+    ):
+        class Holder(BaseAggregate):
+            value: dict | int = field(default_factory=factory)
+
+        test_domain.register(Holder)
+        test_domain.init(traverse=False)
+
+        assert Holder().value == factory()
+
+    def test_fieldspec_keeps_accepting_a_factory_with_a_required_parameter(self):
+        spec = FieldSpec(int, default_factory=lambda x: x)
+
+        assert spec.default_factory is not None
+
     def test_field_repr_shows_its_arguments(self):
         assert repr(field()) == "field()"
         assert repr(field(default=3)) == "field(default=3)"
@@ -199,19 +245,18 @@ class TestRequiredAndOptional:
         assert second.tags == []
         assert second.meta == {}
 
-    def test_callable_default_in_field_is_a_value_and_never_called(self):
+    def test_callable_default_in_field_raises_and_is_never_called(self):
         calls = []
 
         def make_name() -> str:
             calls.append(1)
             return "Ann"
 
-        class Customer(BaseAggregate):
-            name: str = field(default=make_name)
+        with pytest.raises(IncorrectUsageError, match="default_factory"):
 
-        with pytest.raises(ValidationError) as exc_info:
-            Customer()
-        assert "name" in _errors(exc_info)
+            class Customer(BaseAggregate):
+                name: str = field(default=make_name)
+
         assert calls == []
 
     def test_callable_default_in_a_factory_is_still_called(self, test_domain):
@@ -380,6 +425,24 @@ class TestGeneratedElements:
         fact_event_cls = Account._fact_event_cls
         assert "code" not in getattr(fact_event_cls, "__protean_field_meta__", {})
         assert fact_event_cls(id="1", code="").code == ""
+
+    def test_fact_event_with_an_outbox_takes_a_list_factory(self):
+        domain = Domain(name="Outbox")
+        domain.config["enable_outbox"] = True
+        domain.config["server"]["default_subscription_type"] = "stream"
+
+        @domain.aggregate(fact_events=True)
+        class Account:
+            tags: list[str] = field(default_factory=list)
+
+        with domain.domain_context():
+            domain.init(traverse=False)
+
+            first, second = Account(), Account()
+            first.tags.append("vip")
+
+            assert second.tags == []
+            assert Account._fact_event_cls(id="1").tags == []
 
     def test_value_object_from_entity_keeps_the_source_annotation(self, test_domain):
         class Order(BaseAggregate):
@@ -1048,18 +1111,11 @@ class TestOtherTypes:
         assert _meta(Holder)["values"].content_type is None
         assert Holder().values == []
 
-    def test_list_plain_default_is_copied_for_each_instance(self, test_domain):
-        class Holder(BaseAggregate):
-            tags: list[int] = [1]
+    def test_list_plain_default_raises(self):
+        with pytest.raises(IncorrectUsageError, match="default_factory"):
 
-        test_domain.register(Holder)
-        test_domain.init(traverse=False)
-
-        first, second = Holder(), Holder()
-
-        assert "tags" not in vars(Holder)
-        assert first.tags == second.tags == [1]
-        assert first.tags is not second.tags
+            class Holder(BaseAggregate):
+                tags: list[int] = [1]
 
     def test_dict_with_keys_other_than_str_builds_no_spec(self):
         class Holder(BaseAggregate):
@@ -1094,14 +1150,11 @@ class TestOtherTypes:
 
 
 class TestRepr:
-    def test_callable_value_default_shows_as_its_value(self):
-        def make_name() -> str:
-            return "Ann"
-
+    def test_value_default_shows_as_its_value(self):
         class Customer(BaseAggregate):
-            name: str = field(default=make_name)
+            name: str = field(default="Ann")
 
-        assert f"default={make_name!r}" in repr(_meta(Customer)["name"])
+        assert "default='Ann'" in repr(_meta(Customer)["name"])
 
     def test_callable_factory_default_shows_its_name(self):
         def next_number() -> int:

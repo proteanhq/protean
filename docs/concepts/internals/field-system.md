@@ -256,10 +256,19 @@ must provide their own default or factory.
 
 ### Mutable defaults
 
-Mutable defaults (`default=[]`, `default={}`) are detected and automatically
-converted to `default_factory`. `default=[]` becomes `default_factory=list`,
-`default={}` becomes `default_factory=dict`. This protects against Python's
-well-known mutable default argument bug.
+A field function such as `List(default=[])` takes a mutable default, and
+Protean converts it to `default_factory`. `default=[]` becomes
+`default_factory=list`, and `default={}` becomes `default_factory=dict`. Each
+instance then gets its own list or dict.
+
+A field declared by its annotation gets a check at class creation instead.
+Protean raises `IncorrectUsageError` for a `list`, `dict` or `set` default,
+for a function or class passed as the default, and for a default the
+annotation's type rejects. The check builds a Pydantic `TypeAdapter` for the
+annotation and validates the default with it. Protean skips the check for an
+annotation that names a class by a string, because that class can be declared
+later in the module. It also skips classes the framework builds, such as fact
+events, because their defaults copy the source element's defaults.
 
 ### `String()` with no arguments
 
