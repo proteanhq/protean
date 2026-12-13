@@ -73,14 +73,16 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   or a new one. An import of a `Base*` name from `protean.core` moves to
   `from protean import ...`. The import of the domain object goes when no other
   line uses it.
-- **The `ValueObject` field:** a module that imports the `ValueObject` field from
-  `protean.fields` or `protean.fields.embedded` imports it as
+- **The `ValueObject` field:** in a module where the rewrite adds the
+  `ValueObject` base, an import of the `ValueObject` field from
+  `protean.fields` or `protean.fields.embedded` becomes an import of
   `ValueObjectField`, so the name `ValueObject` stays free for the base.
 
 The command keeps every other line byte for byte, with two exceptions. It
 removes the blank lines before a deleted call when a blank line or the end of
 the file follows the call. It puts blank lines before an added `register()`
-line: two at module level and one inside a function.
+line: two at module level and one in an indented block, such as a function
+body.
 
 ## Where each class gets its domain
 
@@ -108,14 +110,15 @@ it was:
 
 - A class that gets options from more than one statement, such as a decorator
   with options and a `register()` call with options.
-- A decorator or call that unpacks its arguments with `*` or `**`.
+- A decorator or call that passes an argument by position, or unpacks its
+  arguments with `*` or `**`.
 - A `register()` call with options on a class declared in another module.
 - A decorator that names a domain other than the one whose folder holds the
   module.
 - The classes of two domain files in one folder, when neither calls
   `init(traverse=False)`.
 - The classes of a `Domain(...)` whose `root_path` is set to a value other
-  than `__file__`.
+  than `__file__` or `None`.
 - A decorated class inside a function in a domain's folder.
 - A `Base*` name reached through an attribute, such as
   `protean.core.aggregate.BaseAggregate`.
@@ -125,7 +128,8 @@ it was:
 
 The command reads the `.py` files under `<path>`. It skips the folders that
 `domain.init()` skips: `__pycache__`, a dot folder such as `.venv`, a folder
-that holds `pyvenv.cfg` and a symlinked folder. It also skips `site-packages`
+that holds `pyvenv.cfg`, `alembic.ini` or `script.py.mako`, and a symlinked
+folder. It also skips `site-packages`
 and a symlinked file.
 
 ## Output
@@ -137,7 +141,7 @@ count:
 ```text
 rewrote shop/orders.py
 rewrote shop/payments.py
-shop/refunds.py:6: OLD_DECORATOR Left unchanged: the call unpacks its arguments with `*` or `**`. Write each option as a keyword on the class statement of Refund.
+shop/refunds.py:6: OLD_DECORATOR Left unchanged: the call passes an argument by position or unpacks its arguments with `*` or `**`. Write each option as a keyword on the class statement of Refund.
 2 file(s) rewritten, 1 form(s) left unchanged
 ```
 
@@ -149,8 +153,9 @@ form is an entry with `level` set to `warning`, `element` set to
 `<file>:<line>`, the old text in `detail` and the fix in `remediation`. The
 readiness findings follow in the same list.
 
-When the domain given with `--domain` fails to load and the tree holds an old
-form, the command prints the old forms and a note on stderr, and exits `1`. An
+When the domain given with `--domain` fails to load, to initialize or to run
+its checks and the tree holds an old form, the command prints the old forms and
+a note on stderr, and exits `1`. An
 old form can be the reason the domain fails to load.
 
 | Code | Title |
@@ -169,7 +174,7 @@ old form can be the reason the domain fails to load.
 |-----------|---------|
 | `0` | Nothing left to change: no old form, no form left unchanged, and only advisory (`info`) readiness findings. |
 | `1` | An old form under `--check`, a form the rewrite left unchanged, or a `warning` readiness finding, including `CHECK_FAILED`. |
-| `2` | A usage or environment error: a missing path, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, a domain that does not load when the tree holds no old form, an error while the domain initializes, or an error outside a single check. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
+| `2` | A usage or environment error: a missing path, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
 
 `--format json` prints the findings as a plain JSON list. It does not use the
 [result envelope](conventions.md#the-result-envelope).

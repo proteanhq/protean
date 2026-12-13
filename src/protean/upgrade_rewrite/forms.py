@@ -285,7 +285,8 @@ def left_several(name: str) -> str:
 
 def left_unpacked(name: str) -> str:
     return (
-        "Left unchanged: the call unpacks its arguments with `*` or `**`. Write "
+        "Left unchanged: the call passes an argument by position or unpacks its "
+        "arguments with `*` or `**`. Write "
         f"each option as a keyword on the class statement of {name}."
     )
 

@@ -117,8 +117,9 @@ def upgrade(
       0: nothing left to change, or info findings only
       1: an old form, a form left unchanged, a warning finding, or a check
          that could not complete (CHECK_FAILED)
-      2: usage or environment error, such as a bad option, a missing path or
-         a domain that does not load (message on stderr, stdout empty)
+      2: usage or environment error, such as a bad option, a missing path or,
+         when the tree holds no old form, a domain that does not load
+         (message on stderr, stdout empty)
     """
     _validate_mode(check, domain, format, opportunities, pinned_version)
     _validate_options(format or "rich", opportunities, pinned_version)

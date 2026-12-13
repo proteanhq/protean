@@ -624,7 +624,7 @@ class _Rewriter:
             self._add(codes.OLD_BASE_NAME, start, end, fix)
 
     def _attribute_findings(self, final: list[Edit]) -> None:
-        """List each ``protean.core.<module>.Base*`` attribute reference and leave it."""
+        """List each ``Base*`` name reached through an imported ``protean`` module, and leave it."""
         modules = self._protean_module_names()
         regions: dict[tuple[int, int], str] = {}
         for node in ast.walk(self.source.tree):

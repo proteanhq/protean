@@ -300,7 +300,17 @@ class TestFixtureRule:
         assert "class Order(Aggregate):" in (tree / "test_orders.py").read_text()
 
         done = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "."],
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-p",
+                "no:cacheprovider",
+                "-p",
+                "no:randomly",
+                ".",
+            ],
             cwd=tree,
             capture_output=True,
             check=False,
@@ -443,6 +453,7 @@ class TestLeftUnchanged:
         [
             ("twice.py", "Cart gets options from more than one statement"),
             ("unpacked.py", "unpacks its arguments with `*` or `**`"),
+            ("positional.py", "passes an argument by position"),
             ("elsewhere.py", "Order is declared in another module"),
             ("foreign.py", "`other` is not the domain whose folder holds"),
             ("local.py", "Declare Draft at module level."),

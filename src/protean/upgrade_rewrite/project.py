@@ -77,7 +77,7 @@ class Project:
         )
 
     def folder_domains(self, file: Path) -> list[DomainInfo]:
-        """Return the domains whose folder holds ``file``, nearest folder first.
+        """Return the domains of the deepest folder that holds ``file``.
 
         Two domains in the list mean two domain files share the folder.
         """
@@ -159,8 +159,7 @@ def python_files(target: Path) -> list[Path]:
     """Return the ``.py`` files under ``target`` that the command reads, sorted.
 
     The walk skips ``site-packages`` and every folder that ``domain.init()``
-    skips: ``__pycache__``, a dot folder, a folder that holds ``pyvenv.cfg``
-    and a symlinked folder. A symlinked file is skipped too.
+    skips, as ``folders.is_skipped`` defines them. A symlinked file is skipped too.
     """
     if target.is_file():
         return [target] if target.suffix == ".py" else []

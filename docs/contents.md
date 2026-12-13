@@ -189,7 +189,7 @@ in detail.
 
 - [CLI Overview](./reference/cli/index.md): The `protean` command-line interface for scaffolding and management.
 - [`protean check`](./reference/cli/check.md): Validate a domain and report architecture fitness diagnostics as rich, JSON, SARIF, or GitHub annotations.
-- [`protean upgrade`](./reference/cli/upgrade.md): Read-only diagnostic that reports the 0.16 upgrade actions for a domain (elements, config, infra) and generates the outbox migration SQL.
+- [`protean upgrade`](./reference/cli/upgrade.md): Rewrite the old element forms in place, or with `--check` list them and run a domain's upgrade-readiness checks.
 - [Domain Discovery](./reference/cli/project/discovery.md): Use `--domain` to load and initialize domains.
 - [`protean new`](./reference/cli/project/new.md): Initialize new projects.
 - [`protean shell`](./reference/cli/project/shell.md): Interactive shell with the domain pre-loaded.
