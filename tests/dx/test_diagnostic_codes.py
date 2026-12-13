@@ -184,7 +184,11 @@ def test_every_skill_in_the_reverse_index_exists():
 # edit to one family's declarations touches only that family's tables.
 _FAMILY_CODE_TEACHING_SKILLS = {
     "add-field": ["UNBOUNDED_INDEXED_STRING", "UNINDEXED_FILTER_PATH"],
-    "add-validation": ["AGGREGATE_NO_INVARIANTS", "VALUE_OBJECT_INVARIANT_FAILED"],
+    "add-validation": [
+        "AGGREGATE_NO_INVARIANTS",
+        "POST_INIT_NEVER_CALLED",
+        "VALUE_OBJECT_INVARIANT_FAILED",
+    ],
     "add-read-model": ["PROJECTION_WITHOUT_PROJECTOR", "UNSOURCED_PROJECTION_FIELD"],
     "add-saga-flow": ["PROCESS_MANAGER_UNCLOSED"],
     "audit-domain": [

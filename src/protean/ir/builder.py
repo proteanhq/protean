@@ -19,6 +19,8 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
+from pydantic import BaseModel
+
 from protean._deprecation import DEPRECATIONS
 from protean.core.aggregate import BaseAggregate
 from protean.core.index import Index, RawIndex
@@ -2439,6 +2441,7 @@ class IRBuilder:
         self._diagnose_unbounded_indexed_string(ir)
         self._diagnose_unindexed_filter_path(ir)
         self._diagnose_event_handler_foreign_event(ir)
+        self._diagnose_post_init_never_called()
         # Error-level rules, for a mix the framework refuses at run time.
         self._diagnose_es_append_mixed_with_database_write(ir)
         # Info-level rules, for design smells.
@@ -3512,6 +3515,51 @@ class IRBuilder:
                         f"Add upcasters covering the missing versions.",
                     )
                 )
+
+    def _diagnose_post_init_never_called(self) -> None:
+        """Report POST_INIT_NEVER_CALLED for an element that defines ``__post_init__``.
+
+        Every element built on a Pydantic model is in scope. Pydantic calls
+        ``model_post_init`` and never ``__post_init__``, so the method never
+        runs. The rule also reports a method the element inherits from a mixin
+        or a base class. It skips internal, auto-generated and abstract
+        elements, so an abstract base's method is reported on each concrete
+        element that inherits it.
+        """
+        for kind, cls in self._concrete_model_elements():
+            owner = next(
+                (base for base in cls.__mro__ if "__post_init__" in vars(base)),
+                None,
+            )
+            if owner is None:
+                continue
+            label = kind.replace("_", " ").capitalize()
+            source = "" if owner is cls else f", inherited from `{owner.__name__}`"
+            self._diagnostics.append(
+                build_diagnostic(
+                    DiagnosticCode.POST_INIT_NEVER_CALLED,
+                    element=fqn(cls),
+                    message=f"{label} `{cls.__name__}` defines `__post_init__`"
+                    f"{source}, which Protean never calls.",
+                )
+            )
+
+    def _concrete_model_elements(self) -> Iterator[tuple[str, type]]:
+        """Yield ``(kind, class)`` for each registered element built on a Pydantic model.
+
+        Internal, auto-generated and abstract elements are left out.
+        """
+        registry = self._domain._domain_registry
+        for kind, records in registry._elements.items():
+            for record in records.values():
+                cls = record.cls
+                if record.internal or record.auto_generated:
+                    continue
+                if not issubclass(cls, BaseModel):
+                    continue
+                if getattr(getattr(cls, "meta_", None), "abstract", False):
+                    continue
+                yield kind, cls
 
     def _abstract_aggregate_fqns(self) -> set[str]:
         """Return the FQNs of registered aggregates marked ``abstract``.

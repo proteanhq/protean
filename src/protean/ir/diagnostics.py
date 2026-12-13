@@ -64,6 +64,7 @@ class DiagnosticCode(StrEnum):
     INVARIANT_PRE_FAILED = "INVARIANT_PRE_FAILED"
     IR_STALE = "IR_STALE"
     LOW_POOL_SIZE = "LOW_POOL_SIZE"
+    POST_INIT_NEVER_CALLED = "POST_INIT_NEVER_CALLED"
     PROCESS_MANAGER_UNCLOSED = "PROCESS_MANAGER_UNCLOSED"
     PROJECTION_WITHOUT_PROJECTOR = "PROJECTION_WITHOUT_PROJECTOR"
     PROJECTOR_HANDLES_ORPHANED_EVENT = "PROJECTOR_HANDLES_ORPHANED_EVENT"
@@ -669,6 +670,23 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         fix=(
             "Raise the provider's `pool_size` to at least the production "
             "default for production workloads."
+        ),
+    ),
+    DiagnosticCode.POST_INIT_NEVER_CALLED: CodeMeta(
+        category="aggregate_design",
+        level="warning",
+        meaning="A domain element defines `__post_init__`.",
+        rationale=(
+            "Protean builds domain elements on Pydantic models, and Pydantic "
+            "never calls `__post_init__` on a model. The method and every check "
+            "in it never run, so invalid objects pass without an error."
+        ),
+        fix=(
+            "On an aggregate, entity or value object, move a validation rule "
+            "into an `@invariant.post` method. On a command, event, query, "
+            "projection or process manager, state the rule as a field option "
+            "such as `required` or `max_length`. Move other setup into a field "
+            "default or into the code that creates the element."
         ),
     ),
     DiagnosticCode.PROCESS_MANAGER_UNCLOSED: CodeMeta(

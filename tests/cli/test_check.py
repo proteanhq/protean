@@ -366,6 +366,8 @@ _LEVEL_INVALID_DOMAIN = "tests/support/domains/test34/domain34.py:domain"
 _LEVEL_ERROR_WITH_ERROR_DOMAIN = "tests/support/domains/test35/domain35.py:domain"
 # Domain with an error-level diagnostic and level="error"
 _ERROR_DIAGNOSTIC_DOMAIN = "tests/support/domains/test43/domain43.py:domain"
+# Domain with a value object that defines __post_init__
+_POST_INIT_DOMAIN = "tests/support/domains/test44/domain44.py:domain"
 # Domain with a malformed [lint].suppressions value
 _BAD_SUPPRESSIONS_DOMAIN = "tests/support/domains/test36/domain36.py:domain"
 # Domain with a malformed [lint] value (not a table at all)
@@ -414,6 +416,19 @@ class TestCheckLintLevelExitCode:
         assert envelope["data"]["errors"] == []
         codes = [d["code"] for d in envelope["diagnostics"] if d["level"] == "error"]
         assert codes == ["ES_APPEND_MIXED_WITH_DATABASE_WRITE"]
+
+    def test_post_init_on_a_value_object_is_a_warning(self):
+        result = runner.invoke(app, ["check", "-d", _POST_INIT_DOMAIN, "-f", "json"])
+        assert result.exit_code == 1
+        envelope = json.loads(result.output)
+        findings = [
+            d for d in envelope["diagnostics"] if d["code"] == "POST_INIT_NEVER_CALLED"
+        ]
+        assert [(d["level"], d["element"].rsplit(".", 1)[-1]) for d in findings] == [
+            ("warning", "EmailAddress")
+        ]
+        assert "`__post_init__`" in findings[0]["message"]
+        assert "MailEnvelope" not in result.output
 
     def test_malformed_suppressions_exits_with_clean_error(self):
         """A non-integer ``[lint].suppressions`` count fails before the IR build runs.
