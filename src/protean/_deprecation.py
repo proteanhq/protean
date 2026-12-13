@@ -289,9 +289,9 @@ class Deprecation:
 # ``tests/ir/test_deprecation_coverage_audit.py`` fails when a module calls
 # ``warn_deprecated`` or ``@deprecated`` directly. The one exception is an event
 # the user declares deprecated. Its removal version comes from the event's meta.
-# ``protean check`` reads this table. It confirms that a rule detects each
-# ``"check"`` entry. It also confirms that each ``"runtime"`` entry records a
-# reason.
+# The same audit test fails when an entry uses ``"check"`` detection, because
+# ``protean check`` holds no rule for one. :class:`Deprecation` raises
+# ``ValueError`` when a ``"runtime"`` entry records no reason.
 DEPRECATIONS: dict[str, Deprecation] = {
     entry.slug: entry
     for entry in (
