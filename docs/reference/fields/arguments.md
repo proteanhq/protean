@@ -245,7 +245,8 @@ type.
   `level: Priority`.
 - **A tuple or a set:** pass a list, as in `choices=["S", "M"]`.
 - **An empty list:** the field would accept no value.
-- **A `list`, `set` or `dict` annotation:** annotate the items with an Enum
+- **A `list`, `set` or `dict` annotation, or the free-form
+  `dict[str, Any] | list[Any]`:** annotate the items with an Enum
   instead, as in `sizes: list[Size]`.
 
 ## `referenced_as`
