@@ -76,6 +76,12 @@ class Withdraw(BaseCommand):
     account_id = Identifier()
 
 
+class RenameCustomer(BaseCommand):
+    """Belongs to the state-based Customer."""
+
+    name = String(max_length=50)
+
+
 class DepositHandler(BaseCommandHandler):
     @handle(Deposit)
     def deposit(self, command):
@@ -124,6 +130,16 @@ class GlobalsImportMixHandler(BaseEventHandler):
         globals_current_domain.repository_for(Customer).add(Customer(name=event.name))
 
 
+class RepeatedWriteMixHandler(BaseEventHandler):
+    """Positive: adds Account twice and Customer once."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        current_domain.repository_for(Account).add(Account(name=event.name))
+        current_domain.repository_for(Account).add(Account(name=event.name))
+        current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
 class ReadsCustomerHandler(BaseEventHandler):
     """Negative: reads Customer and adds Account."""
 
@@ -165,6 +181,37 @@ class BranchedRepositoryHandler(BaseEventHandler):
         else:
             repo = current_domain.repository_for(Ledger)
         repo.add(Account(name=event.name))
+
+
+class NestedFunctionMixHandler(BaseEventHandler):
+    """Negative: the Customer write sits in a nested function."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        current_domain.repository_for(Account).add(Account(name=event.name))
+
+        def save_customer():
+            current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+        save_customer()
+
+
+class NonElementRepositoryHandler(BaseEventHandler):
+    """Negative: the second repository is for a class the domain does not register."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        current_domain.repository_for(Account).add(Account(name=event.name))
+        current_domain.repository_for(dict).add({})
+
+
+class CommandRepositoryHandler(BaseEventHandler):
+    """Negative: the second repository is for a command, which no database stores."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        current_domain.repository_for(Account).add(Account(name=event.name))
+        current_domain.repository_for(Deposit).add(Deposit(account_id=event.account_id))
 
 
 # Subscribers. A test registers each with ``stream=`` and, where it says so,
@@ -235,3 +282,24 @@ class ProcessesCommandFromPayload(BaseSubscriber):
 
     def __call__(self, payload):
         current_domain.process(payload)
+
+
+class ProcessesNonElement(BaseSubscriber):
+    """Negative: the processed object is a class the domain does not register."""
+
+    def __call__(self, payload):
+        current_domain.process(str(payload["id"]))
+
+
+class ProcessesEvent(BaseSubscriber):
+    """Negative: the processed object is an event, not a command."""
+
+    def __call__(self, payload):
+        current_domain.process(AccountOpened(account_id=payload["id"]))
+
+
+class ProcessesStateBasedCommand(BaseSubscriber):
+    """Negative: the command belongs to the state-based Customer."""
+
+    def __call__(self, payload):
+        current_domain.process(RenameCustomer(name=payload["name"]))

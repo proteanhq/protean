@@ -2439,7 +2439,7 @@ class IRBuilder:
         self._diagnose_unindexed_filter_path(ir)
         self._diagnose_event_handler_foreign_event(ir)
         # Error-level rules, for a mix the framework refuses at run time.
-        self._diagnose_es_append_mixed_with_database_write()
+        self._diagnose_es_append_mixed_with_database_write(ir)
         # Info-level rules, for design smells.
         self._diagnose_handler_persists_and_calls_out(ir)
         self._diagnose_unraised_event(ir)
@@ -3674,11 +3674,9 @@ class IRBuilder:
         commits on its own connection.
         """
         store = self._domain.config.get("event_store", {})
-        if not isinstance(store, dict):
-            return True
         return not (store.get("provider") == "sql" and not store.get("database_uri"))
 
-    def _diagnose_es_append_mixed_with_database_write(self) -> None:
+    def _diagnose_es_append_mixed_with_database_write(self, ir: dict[str, Any]) -> None:
         """Report ES_APPEND_MIXED_WITH_DATABASE_WRITE for a mix the commit refuses.
 
         The rule runs only when the event store commits on its own connection.

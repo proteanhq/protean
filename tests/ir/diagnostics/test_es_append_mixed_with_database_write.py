@@ -3,6 +3,7 @@
 import pytest
 
 from protean import Domain
+from protean.ir.builder import IRBuilder
 from protean.ir.diagnostics import REGISTRY, DiagnosticCode
 from protean.utils import fqn
 from tests.ir.support import es_mixed_write_domain as mod
@@ -35,6 +36,7 @@ def _domain(
     domain.register(mod.OpenAccount, part_of=mod.Account)
     domain.register(mod.Deposit, part_of=mod.Account)
     domain.register(mod.Withdraw, part_of=mod.Account)
+    domain.register(mod.RenameCustomer, part_of=mod.Customer)
     domain.register(mod.DepositHandler, part_of=mod.Account)
     for handler in handlers:
         domain.register(handler, part_of=mod.Account)
@@ -71,8 +73,12 @@ class TestHandlerMix:
 
     @pytest.mark.parametrize(
         "handler",
-        [mod.NamedRepositoryMixHandler, mod.GlobalsImportMixHandler],
-        ids=["repo-local-name", "protean-utils-globals-import"],
+        [
+            mod.NamedRepositoryMixHandler,
+            mod.GlobalsImportMixHandler,
+            mod.RepeatedWriteMixHandler,
+        ],
+        ids=["repo-local-name", "protean-utils-globals-import", "repeated-write"],
     )
     def test_other_spellings_of_the_mix_are_reported(self, handler):
         findings = _findings(
@@ -100,12 +106,18 @@ class TestHandlerMix:
             mod.TwoEventSourcedHandler,
             mod.HelperMixHandler,
             mod.BranchedRepositoryHandler,
+            mod.NestedFunctionMixHandler,
+            mod.NonElementRepositoryHandler,
+            mod.CommandRepositoryHandler,
         ],
         ids=[
             "read-is-no-write",
             "two-event-sourced",
             "write-in-helper",
             "two-reaching-definitions",
+            "write-in-nested-function",
+            "unregistered-repository-class",
+            "command-repository",
         ],
     )
     def test_no_report(self, handler):
@@ -228,6 +240,9 @@ class TestIdempotentSubscriber:
             (mod.ProcessesDepositThroughAttribute, "sync", True),
             (mod.ProcessesUnhandledCommand, "sync", True),
             (mod.ProcessesCommandFromPayload, "sync", True),
+            (mod.ProcessesNonElement, "sync", True),
+            (mod.ProcessesEvent, "sync", True),
+            (mod.ProcessesStateBasedCommand, "sync", True),
         ],
         ids=[
             "async-config-no-argument",
@@ -238,6 +253,9 @@ class TestIdempotentSubscriber:
             "domain-on-self",
             "no-command-handler",
             "unresolved-command",
+            "unregistered-class",
+            "event-not-command",
+            "state-based-command",
         ],
     )
     def test_no_report(self, subscriber, command_processing, idempotent):
@@ -257,3 +275,24 @@ def test_the_code_is_an_error_level_lint():
     assert meta.category == "persistence"
     assert meta.kind == "lint"
     assert "idempotency_key" in meta.fix
+
+
+def test_the_view_results_name_the_method_and_element_in_repr():
+    domain = _domain(
+        "ViewRepr",
+        handlers=(mod.InlineMixHandler,),
+        subscribers=(mod.ProcessesDeposit,),
+    )
+    domain.init(traverse=False)
+    view = IRBuilder(domain).view
+
+    writes = view.repository_writes(mod.InlineMixHandler)
+    calls = view.process_calls(mod.ProcessesDeposit)
+
+    assert [repr(write) for write in writes] == [
+        f"<RepositoryWrite open_account {fqn(mod.Account)}>",
+        f"<RepositoryWrite open_account {fqn(mod.Customer)}>",
+    ]
+    assert [repr(call) for call in calls] == [
+        f"<ProcessCall __call__ {fqn(mod.Deposit)}>"
+    ]

@@ -163,11 +163,13 @@ class BehavioralView:
       with no source, the queries return empty methods, empty facts and an empty
       :class:`MethodFlow`. They never raise. The view's own code does no IO and
       no lookup that could raise.
-    - Deterministic. The view adds no ordering of its own. Each query keeps the
-      order of its layer. Methods and facts come in name order. Facts within a
-      method come in ``(line, col)`` order. :meth:`filter_call_sites` returns
-      methods in name order and the call sites within a method in source order.
-      :meth:`repository_writes` and :meth:`process_calls` keep the same order.
+    - Deterministic. A query that delegates to a layer keeps that layer's order.
+      Methods and facts come in name order. Facts within a method come in
+      ``(line, col)`` order. :meth:`filter_call_sites` returns methods in name
+      order and the call sites within a method in source order.
+      :meth:`repository_writes` and :meth:`process_calls` read the method
+      bodies themselves. They return methods in name order and sort the calls
+      within a method into ``(line, col)`` order.
     - Read-only. The view returns nodes and facts that belong to the provider's
       cached trees and the layers' caches. A rule must treat them as immutable,
       as it must with the layers directly.
