@@ -2751,11 +2751,11 @@ types = [
 
 [package.metadata]
 requires-dist = [
-    { name = "alembic", marker = "extra == 'mssql'", specifier = ">=1.13.0" },
-    { name = "alembic", marker = "extra == 'mysql'", specifier = ">=1.13.0" },
-    { name = "alembic", marker = "extra == 'postgresql'", specifier = ">=1.13.0" },
-    { name = "alembic", marker = "extra == 'postgresql-psycopg2'", specifier = ">=1.13.0" },
-    { name = "alembic", marker = "extra == 'sqlite'", specifier = ">=1.13.0" },
+    { name = "alembic", marker = "extra == 'mssql'", specifier = ">=1.18.0" },
+    { name = "alembic", marker = "extra == 'mysql'", specifier = ">=1.18.0" },
+    { name = "alembic", marker = "extra == 'postgresql'", specifier = ">=1.18.0" },
+    { name = "alembic", marker = "extra == 'postgresql-psycopg2'", specifier = ">=1.18.0" },
+    { name = "alembic", marker = "extra == 'sqlite'", specifier = ">=1.18.0" },
     { name = "bleach", specifier = ">=6.1.0" },
     { name = "cffi", marker = "platform_python_implementation != 'PyPy' and extra == 'mysql'", specifier = ">=2.0.0" },
     { name = "copier", marker = "extra == 'scaffold'", specifier = ">=9.4.0,<10" },
