@@ -257,7 +257,7 @@ protean-dynamodb/
 name = "protean-dynamodb"
 version = "0.1.0"
 description = "DynamoDB database adapter for Protean"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "protean>=0.15",
     "boto3>=1.28",

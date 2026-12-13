@@ -2,11 +2,10 @@
 
 from functools import lru_cache
 from types import NoneType
-from typing import TYPE_CHECKING, Any, get_args
+from typing import TYPE_CHECKING, Any, get_args, override
 
 from pydantic import GetCoreSchemaHandler
 from pydantic_core import CoreSchema, core_schema
-from typing_extensions import override
 
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Field

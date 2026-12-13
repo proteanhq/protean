@@ -9,9 +9,7 @@ import warnings
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from functools import partial
-from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, cast, override
 
 if TYPE_CHECKING:
     from protean import Domain, UnitOfWork
@@ -19,7 +17,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_T = TypeVar("_T")
 
 # Non-dunder names that test tools probe on module globals during collection.
 _TOOL_PROBES = frozenset({"_mock_name"})
@@ -57,7 +54,7 @@ class _NoDomainContextError(AttributeError):
         return (type(self), (str(self.name),))
 
 
-class _ContextStack(Generic[_T]):
+class _ContextStack[T]:
     """Keep a ``push`` and ``pop`` stack for each execution context.
 
     The domain and Unit of Work context stacks use it. Each OS thread or asyncio
@@ -70,18 +67,18 @@ class _ContextStack(Generic[_T]):
     """
 
     def __init__(self, name: str) -> None:
-        self._var: contextvars.ContextVar[list[_T]] = contextvars.ContextVar(name)
+        self._var: contextvars.ContextVar[list[T]] = contextvars.ContextVar(name)
 
     @property
-    def top(self) -> _T | None:
+    def top(self) -> T | None:
         stack = self._var.get([])
         return stack[-1] if stack else None
 
-    def push(self, obj: _T) -> None:
+    def push(self, obj: T) -> None:
         stack = self._var.get([])
         self._var.set([*stack, obj])
 
-    def pop(self) -> _T | None:
+    def pop(self) -> T | None:
         stack = self._var.get([])
         if not stack:
             return None
@@ -89,7 +86,7 @@ class _ContextStack(Generic[_T]):
         return stack[-1]
 
 
-class _ContextLocalProxy(Generic[_T]):
+class _ContextLocalProxy[T]:
     """Look up the wrapped object on every access and pass the operation to it.
 
     When a lookup returns an object, attribute get/set/delete, containment,
@@ -115,14 +112,14 @@ class _ContextLocalProxy(Generic[_T]):
             names and of ``_mock_name`` raise a plain ``AttributeError`` instead.
     """
 
-    _lookup: Callable[[], _T | None]
-    _quiet_lookup: Callable[[], _T | None]
+    _lookup: Callable[[], T | None]
+    _quiet_lookup: Callable[[], T | None]
     _missing_error: Callable[[str], AttributeError]
 
     def __init__(
         self,
-        lookup: Callable[[], _T | None],
-        quiet_lookup: Callable[[], _T | None] | None = None,
+        lookup: Callable[[], T | None],
+        quiet_lookup: Callable[[], T | None] | None = None,
         *,
         missing_error: Callable[[str], AttributeError] = AttributeError,
     ) -> None:
@@ -132,10 +129,10 @@ class _ContextLocalProxy(Generic[_T]):
         )
         object.__setattr__(self, "_missing_error", missing_error)
 
-    def _get_current_object(self) -> _T | None:
+    def _get_current_object(self) -> T | None:
         return self._lookup()
 
-    def _get_object_or_raise(self, name: str) -> _T:
+    def _get_object_or_raise(self, name: str) -> T:
         obj = self._get_current_object()
         if obj is None:
             raise self._missing_error(name)

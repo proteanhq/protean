@@ -9,9 +9,7 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Concatenate, ParamSpec, TypeVar
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, Concatenate, override
 
 from protean.infra.registry import brokers
 from protean.port.broker import (
@@ -49,17 +47,14 @@ MESSAGE_TIMEOUT = 300.0
 ENABLE_DLQ = True
 OPERATION_STATE_TTL_MAX = 60.0
 
-_P = ParamSpec("_P")
-_R = TypeVar("_R")
 
-
-def _locked(
-    method: Callable[Concatenate["InlineBroker", _P], _R],
-) -> Callable[Concatenate["InlineBroker", _P], _R]:
+def _locked[**P, R](
+    method: Callable[Concatenate["InlineBroker", P], R],
+) -> Callable[Concatenate["InlineBroker", P], R]:
     """Run ``method`` while holding the broker's lock."""
 
     @functools.wraps(method)
-    def wrapper(self: "InlineBroker", /, *args: _P.args, **kwargs: _P.kwargs) -> _R:
+    def wrapper(self: "InlineBroker", /, *args: P.args, **kwargs: P.kwargs) -> R:
         with self._lock:
             return method(self, *args, **kwargs)
 

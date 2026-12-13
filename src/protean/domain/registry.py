@@ -3,10 +3,9 @@
 import logging
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, cast, override
 
 import inflection
-from typing_extensions import override
 
 from protean.exceptions import NotSupportedError
 from protean.utils import DomainObjects, _fully_qualified_name

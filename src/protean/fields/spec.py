@@ -22,12 +22,12 @@ from typing import (
     ForwardRef,
     Literal,
     TypeGuard,
-    TypeVar,
     Union,
     final,
     get_args,
     get_origin,
     overload,
+    override,
 )
 from uuid import uuid4
 
@@ -36,7 +36,6 @@ from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticCustomError
-from typing_extensions import override
 
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.exceptions import ValidationError as ProteanValidationError
@@ -941,14 +940,11 @@ class _FieldDeclaration:
         return f"field({', '.join(parts)})"
 
 
-_T = TypeVar("_T")
-
-
-# The declared annotation fixes ``_T``, so a type checker reports a state of
+# The declared annotation fixes ``T``, so a type checker reports a state of
 # another type in the map. No other overload takes ``transitions``: a checker
 # that finds no match for the typed map would fall through to it in silence.
 @overload
-def field(
+def field[T](
     *,
     default: Any = _UNSET,
     default_factory: Callable[[], Any] | None = None,
@@ -968,8 +964,8 @@ def field(
     description: str = "",
     deprecated: str | dict[str, Any] | None = None,
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
-    transitions: Mapping[_T, Sequence[_T]] | None,
-) -> _T: ...  # pragma: no cover
+    transitions: Mapping[T, Sequence[T]] | None,
+) -> T: ...  # pragma: no cover
 
 
 @overload

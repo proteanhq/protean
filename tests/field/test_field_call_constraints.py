@@ -191,7 +191,8 @@ _MISFITS = [
 _FITS = [
     pytest.param(keyword, tp, optional, id=f"{keyword}-{tp.__name__}-{optional}")
     for keyword, (_, fits) in _RULES.items()
-    for tp in fits
+    for tp in _TYPES
+    if tp in fits
     for optional in (False, True)
 ]
 

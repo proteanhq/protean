@@ -95,9 +95,7 @@ import ast
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import partial
-from typing import TYPE_CHECKING
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, override
 
 from protean.ir.analysis.element_index import ElementIndex, FunctionNode
 from protean.ir.analysis.source_provider import SourceProvider

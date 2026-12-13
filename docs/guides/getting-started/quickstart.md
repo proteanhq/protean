@@ -7,7 +7,7 @@ post back. Everything runs in-memory, with no infrastructure to set up.
 
 ## Prerequisites
 
-- Python 3.11+
+- Python 3.12+
 - Protean installed ([Installation](./installation.md))
 
 ## Create a domain

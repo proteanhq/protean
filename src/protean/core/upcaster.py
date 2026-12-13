@@ -2,9 +2,7 @@
 
 import logging
 from abc import abstractmethod
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, override
 
 from protean.core.event import BaseEvent
 from protean.exceptions import IncorrectUsageError, NotSupportedError
@@ -82,10 +80,9 @@ class BaseUpcaster(Element, OptionsMixin):
         ...
 
 
-_T = TypeVar("_T", bound=OptionsMixin)
-
-
-def upcaster_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def upcaster_factory[T: OptionsMixin](
+    element_cls: type[T], domain: Any, **opts: Any
+) -> type[T]:
     """Build an upcaster class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseUpcaster, **opts)
 

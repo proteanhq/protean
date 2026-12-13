@@ -1,9 +1,9 @@
 """The read-only view that queries a projection."""
 
 import logging
-from typing import TYPE_CHECKING, Any, Generic, cast
+from typing import TYPE_CHECKING, Any, Generic, cast, override
 
-from typing_extensions import TypeVar, override
+from typing_extensions import TypeVar
 
 from protean.core.queryset import ReadOnlyQuerySet
 from protean.exceptions import NotSupportedError, ObjectNotFoundError

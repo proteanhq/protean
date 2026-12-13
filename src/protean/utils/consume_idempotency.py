@@ -18,7 +18,7 @@ import weakref
 from collections.abc import Callable
 from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, TypeVar, cast
+from typing import Annotated, Any, cast
 
 from pydantic import Field
 from pydantic_core import to_json
@@ -38,7 +38,6 @@ logger = logging.getLogger(__name__)
 
 MESSAGE_ID_MAX_LENGTH = 255
 
-T = TypeVar("T")
 
 # The marker repositories of the idempotent handlers whose calls run, outermost
 # first. A handler called inside one with the same repository, at any depth,
@@ -245,7 +244,7 @@ def extract_payload_message_id(message: dict[str, Any]) -> str | None:
     return None
 
 
-def run_once(
+def run_once[T](
     repo: ProcessedMessageRepository,
     message_id: str,
     handler_id: str,

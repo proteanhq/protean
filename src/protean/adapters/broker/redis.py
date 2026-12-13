@@ -11,10 +11,10 @@ from typing import (
     Any,
     Literal,
     overload,
+    override,
 )
 
 import redis
-from typing_extensions import override
 
 from protean.infra.broker import is_connection_error
 from protean.infra.registry import brokers

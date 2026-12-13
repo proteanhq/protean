@@ -2,9 +2,7 @@
 
 from abc import abstractmethod
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from protean.core.queryset import Record
 from protean.exceptions import IncorrectUsageError, NotSupportedError
@@ -279,10 +277,9 @@ def check_database_model_fields(model_cls: type[BaseDatabaseModel]) -> None:
         )
 
 
-_T = TypeVar("_T")
-
-
-def database_model_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def database_model_factory[T](
+    element_cls: type[T], domain: Any, **opts: Any
+) -> type[T]:
     """Build a database model class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseDatabaseModel, **opts)
 

@@ -2,7 +2,7 @@
 name: add-field
 description: Add fields to Protean domain elements (aggregates, entities, value objects). Guides you through selecting the right field type, configuring validations, and placing fields correctly. Use when the user asks to "add a field", "add an attribute", "add a property", "I need to store [data]", "add a new field to [aggregate/entity]", or describes data that needs to be tracked. Covers simple fields, association fields (HasOne, HasMany, ValueObject), field validation, custom validators, and choosing between field types for different use cases.
 license: Apache-2.0
-compatibility: "Requires Python 3.11+, protean framework"
+compatibility: "Requires Python 3.12+, protean framework"
 metadata:
   author: proteanhq
   version: "0.1"

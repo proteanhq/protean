@@ -4,9 +4,7 @@ import logging
 import sys
 from collections.abc import Iterator
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Protocol, Self, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, Protocol, Self, cast, override
 
 from protean.utils.globals import _domain_context_stack
 

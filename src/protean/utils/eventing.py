@@ -17,12 +17,12 @@ from typing import (
     Self,
     Union,
     cast,
+    override,
 )
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 from pydantic import Field as PydanticField
-from typing_extensions import override
 
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import (

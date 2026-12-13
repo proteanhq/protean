@@ -1,8 +1,6 @@
 """The query handler base class and the factory that registers a query handler."""
 
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, override
 
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _check_part_of_kind, _derive_element_class
@@ -70,10 +68,9 @@ class BaseQueryHandler(Element, HandlerMixin, OptionsMixin):
         return super().__new__(cls)
 
 
-_T = TypeVar("_T", bound=BaseQueryHandler)
-
-
-def query_handler_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def query_handler_factory[T: BaseQueryHandler](
+    element_cls: type[T], domain: Any, **opts: Any
+) -> type[T]:
     """Build a query handler class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseQueryHandler, **opts)
 
