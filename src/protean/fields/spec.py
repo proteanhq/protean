@@ -779,9 +779,10 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     # A datetime value is held UTC-aware, a naive one read as UTC. The
     # before-validator parses a string and runs ahead of a ``choices`` field's
     # ``Literal`` check. On a field without choices, the after-validator
-    # converts a value Pydantic parses itself, such as a timestamp. Choices
-    # that are not datetimes, such as ISO strings, get no parse, so a string
-    # value still matches them.
+    # converts a value Pydantic parses itself, such as a timestamp. Class
+    # creation refuses a choice that is not a datetime. A spec resolved outside
+    # a class keeps such choices, such as ISO strings, and gets no parse, so a
+    # string value still matches them.
     if spec.python_type is _dt.datetime:
         if spec.choices is None or all(
             isinstance(choice, _dt.datetime)
@@ -1198,8 +1199,9 @@ _NUMERIC_TYPES: tuple[type, ...] = (int, float, decimal.Decimal)
 
 # The annotated types each ``field()`` rule keyword fits, compared exactly.
 # ``transitions`` is missing here because it fits any Enum class, which
-# ``_check_options_fit`` checks. Any other keyword missing here and from
-# ``_LENGTH_KEYWORDS`` fits any type.
+# ``_check_options_fit`` checks. Any other keyword missing here, from
+# ``_LENGTH_KEYWORDS`` and from the collection types ``_check_choices_form``
+# refuses for ``choices`` fits any type.
 _KEYWORD_FITS: dict[str, tuple[type, ...]] = {
     "pattern": (str,),
     "sanitize": (str,),
@@ -1244,9 +1246,9 @@ def _check_options_fit(
         IncorrectUsageError: A rule keyword does not fit the type, a bound is
             a ``bool``, an inclusive and an exclusive bound limit the same
             side, ``pattern`` is not a string, does not compile or opens
-            with a global flag, ``choices`` is not a non-empty list or is set
-            on a ``list``, ``set`` or ``dict`` field, or
-            ``transitions`` is set and the type is not an Enum class.
+            with a global flag, ``choices`` has a form ``_check_choices_form``
+            refuses, or ``transitions`` is set and the type is not an Enum
+            class.
     """
     python_type = _split_optional(annotation)[0]
     _check_keyword_types(owner, name, options, annotation, python_type)
