@@ -1675,8 +1675,9 @@ def _spec_from_declaration(
             bound is a ``bool``, two bounds limit one side, ``pattern`` is
             not a string, does not compile or opens with a global flag, or
             ``choices`` is not a non-empty list or is set on a ``list``,
-            ``set`` or ``dict`` field.
-            ``transitions`` is set and the annotation is not an Enum class.
+            ``set`` or ``dict`` field or a union of ``list`` and ``dict``
+            types. ``transitions`` is set and the annotation is not an Enum
+            class.
     """
     if annotation is _UNSET:
         raise IncorrectUsageError(
