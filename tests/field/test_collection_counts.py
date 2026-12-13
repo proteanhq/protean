@@ -1,0 +1,191 @@
+"""``max_length`` and ``min_length`` count the items of a collection field."""
+
+import datetime
+import enum
+from pathlib import Path
+from typing import Any
+
+import pytest
+from jsonschema import validate
+
+from protean import Aggregate
+from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.fields import Dict, List, String, field
+from protean.ir import load_schema
+from protean.ir.builder import IRBuilder
+from protean.ir.generators.schema import generate_element_schema
+from protean.utils import fqn
+
+_REPO = Path(__file__).resolve().parents[2]
+
+
+class Size(enum.Enum):
+    S = "S"
+    M = "M"
+
+
+class Basket(Aggregate):
+    tags: list[str] = field(max_length=2, min_length=1)
+    codes: set[str] | None = field(max_length=2)
+    stock: dict[str, int] | None = field(max_length=1)
+    payload: dict[str, Any] | list[Any] | None = field(max_length=1)
+    labels: list[str] | None = None
+    legacy_map = Dict(max_length=1)
+    legacy_names = List(content_type=String(max_length=10), max_length=2)
+
+
+@pytest.fixture
+def basket(test_domain):
+    test_domain.register(Basket)
+    test_domain.init(traverse=False)
+    return Basket
+
+
+def _build(cls, **overrides):
+    values = {"tags": ["a"], "codes": None, "stock": None, "payload": None}
+    return cls(**{**values, **overrides})
+
+
+def _schema_of(prop: dict) -> dict:
+    """Return the non-null branch of an optional property."""
+    if "anyOf" in prop:
+        return next(s for s in prop["anyOf"] if s.get("type") != "null")
+    return prop
+
+
+class TestCountsBoundTheValue:
+    @pytest.mark.parametrize(
+        ("name", "at_limit", "over_limit"),
+        [
+            ("tags", ["a", "b"], ["a", "b", "c"]),
+            ("codes", {"a", "b"}, {"a", "b", "c"}),
+            ("stock", {"a": 1}, {"a": 1, "b": 2}),
+            ("payload", {"a": 1}, {"a": 1, "b": 2}),
+            ("payload", [1], [1, 2]),
+            ("legacy_map", {"a": 1}, {"a": 1, "b": 2}),
+            ("legacy_map", [1], [1, 2]),
+            ("legacy_names", ["a", "b"], ["a", "b", "c"]),
+        ],
+    )
+    def test_a_value_at_the_limit_builds_and_one_over_fails(
+        self, basket, name, at_limit, over_limit
+    ):
+        assert getattr(_build(basket, **{name: at_limit}), name) == at_limit
+
+        with pytest.raises(ValidationError) as exc:
+            _build(basket, **{name: over_limit})
+
+        assert list(exc.value.messages) == [name]
+
+    def test_a_value_under_min_length_fails(self, basket):
+        with pytest.raises(ValidationError) as exc:
+            _build(basket, tags=[])
+
+        assert list(exc.value.messages) == ["tags"]
+
+    def test_a_required_list_without_min_length_accepts_an_empty_list(
+        self, test_domain
+    ):
+        class Shelf(Aggregate):
+            items: list[str]
+
+        test_domain.register(Shelf)
+        test_domain.init(traverse=False)
+
+        assert Shelf(items=[]).items == []
+
+
+class TestCountsInTheIR:
+    @pytest.fixture
+    def element(self, basket, test_domain):
+        ir = IRBuilder(test_domain).build()
+        return ir["clusters"][fqn(Basket)]["aggregate"]
+
+    def test_the_ir_entry_holds_the_counts(self, element):
+        fields = element["fields"]
+        assert fields["tags"]["max_length"] == 2
+        assert fields["tags"]["min_length"] == 1
+        assert fields["stock"]["max_length"] == 1
+        assert fields["payload"]["max_length"] == 1
+        assert fields["legacy_map"]["max_length"] == 1
+        assert fields["legacy_names"]["max_length"] == 2
+
+    def test_a_list_without_counts_has_no_count_keys(self, element):
+        assert "max_length" not in element["fields"]["labels"]
+        assert "min_length" not in element["fields"]["labels"]
+
+    def test_the_ir_validates_against_the_schema(self, basket, test_domain):
+        validate(IRBuilder(test_domain).build(), load_schema())
+
+    @pytest.mark.parametrize("definition", ["field_list", "field_dict"])
+    def test_the_schema_lists_the_count_keys(self, definition):
+        properties = load_schema()["$defs"][definition]["properties"]
+        assert properties["max_length"]["type"] == "integer"
+        assert properties["min_length"]["type"] == "integer"
+
+    def test_the_two_schema_copies_are_identical(self):
+        packaged = _REPO / "src/protean/ir/schema/v0.4.0/schema.json"
+        published = _REPO / "docs/assets/ir/v0.4.0/schema.json"
+        assert packaged.read_bytes() == published.read_bytes()
+
+
+class TestCountsInTheJsonSchema:
+    @pytest.fixture
+    def properties(self, basket, test_domain):
+        ir = IRBuilder(test_domain).build()
+        element = ir["clusters"][fqn(Basket)]["aggregate"]
+        return generate_element_schema(element)["properties"]
+
+    def test_a_list_writes_max_and_min_items(self, properties):
+        assert properties["tags"]["maxItems"] == 2
+        assert properties["tags"]["minItems"] == 1
+
+    def test_a_dict_writes_max_properties(self, properties):
+        stock = _schema_of(properties["stock"])
+        assert stock["maxProperties"] == 1
+        assert "minProperties" not in stock
+
+    def test_a_list_without_counts_writes_no_item_keys(self, properties):
+        labels = _schema_of(properties["labels"])
+        assert labels["type"] == "array"
+        assert "maxItems" not in labels
+        assert "minItems" not in labels
+
+
+class TestCountsFitCheck:
+    @pytest.mark.parametrize(
+        "annotation",
+        [int, bool, Size, datetime.date],
+        ids=["int", "bool", "enum", "date"],
+    )
+    @pytest.mark.parametrize("keyword", ["max_length", "min_length"])
+    def test_a_count_on_a_scalar_type_raises(self, annotation, keyword):
+        with pytest.raises(IncorrectUsageError) as exc:
+            type(
+                "Widget",
+                (Aggregate,),
+                {
+                    "__module__": __name__,
+                    "__annotations__": {"amount": annotation},
+                    "amount": field(**{keyword: 1}),
+                },
+            )
+
+        message = str(exc.value)
+        assert "`amount`" in message
+        assert f"`{keyword}`" in message
+
+    def test_a_count_fits_an_optional_list_and_the_free_form_union(self):
+        class Holder(Aggregate):
+            tags: list[str] | None = field(max_length=3)
+            blob: dict[str, Any] | list[Any] | None = field(min_length=1)
+
+        meta = Holder.__protean_field_meta__
+        assert meta["tags"].max_length == 3
+        assert meta["blob"].min_length == 1
+
+    def test_pattern_still_refuses_a_list(self):
+        with pytest.raises(IncorrectUsageError, match="`tags`"):
+
+            class Holder(Aggregate):
+                tags: list[str] = field(pattern=r"\w+")

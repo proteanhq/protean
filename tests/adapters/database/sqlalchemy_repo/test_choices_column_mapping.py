@@ -72,9 +72,6 @@ class Graded(Aggregate):
     grade: Integer(choices=Grade)
     stage: StatusField(Grade)
     named_stage: StatusField(Status, max_length=10)
-    mixed: String(max_length=20, choices=["a", 1])
-    bool_and_int: String(max_length=20, choices=[True, 1])
-    mixed_enum: String(max_length=20, choices=MixedEnum)
     # The split spelling of Literal[1, "a"], which must map the same way.
     literal_union: typing.Literal[1] | typing.Literal["a"] | None = None  # noqa: PYI030
     literal_or_str: typing.Literal[1] | str | None = None
@@ -200,18 +197,30 @@ class TestResolvedType:
 
     @pytest.mark.parametrize(
         "attribute",
-        ["mixed", "bool_and_int", "mixed_enum", "literal_union", "literal_or_str"],
+        ["literal_union", "literal_or_str"],
     )
     def test_choices_of_mixed_types_stay_unresolved(self, attribute):
-        """The check compares exact types, so ``[True, 1]`` is mixed.
-
-        ``isinstance`` counts ``True`` as an ``int``. A union whose first member
-        is a ``Literal`` is mixed too.
-        """
+        """A union whose first member is a ``Literal`` is mixed."""
         assert _resolve_python_type(attributes(Graded)[attribute]) is None
 
     def test_choices_of_an_unmapped_type_stay_unresolved(self):
         assert _resolve_python_type(attributes(Graded)["byte_code"]) is None
+
+
+class TestMixedTypeChoices:
+    @pytest.mark.parametrize(
+        ("choices", "culprit"),
+        [(["a", 1], "1"), ([True, 1], "True"), (MixedEnum, "1")],
+        ids=["mixed", "bool_and_int", "mixed_enum"],
+    )
+    def test_a_choice_of_another_type_fails_at_class_creation(self, choices, culprit):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Mixed(Aggregate):
+                code: String(max_length=20, choices=choices)
+
+        assert "`code`" in str(exc.value)
+        assert f"choice {culprit}," in str(exc.value)
 
 
 class TestColumnDdl:
@@ -260,7 +269,7 @@ class TestColumnDdl:
 
     @pytest.mark.parametrize(
         "attribute",
-        ["mixed", "bool_and_int", "mixed_enum", "literal_union", "literal_or_str"],
+        ["literal_union", "literal_or_str"],
     )
     def test_mixed_choices_keep_an_unsized_string_column(self, attribute):
         table, _ = table_and_engine(Graded, "sqlite")

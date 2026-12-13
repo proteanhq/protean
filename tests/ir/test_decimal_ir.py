@@ -368,7 +368,7 @@ class TestCheckMatchesTheIR:
     @pytest.mark.parametrize(
         ("fields", "expected"),
         [
-            (lambda: {"x": Float(choices=(1, 2), max_value=_D("1E+400"))}, 10**400),
+            (lambda: {"x": Integer(choices=(1, 2), max_value=_D("1E+400"))}, 10**400),
             (
                 lambda: {"x": Custom(Literal[1, 2], max_value=_D("1E+400"))},
                 10**400,

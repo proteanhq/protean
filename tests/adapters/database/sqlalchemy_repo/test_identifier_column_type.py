@@ -13,7 +13,7 @@ from protean.adapters.database.sqlalchemy import (
     _link_column_type,
 )
 from protean.domain import Domain
-from protean.exceptions import ConfigurationError
+from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import Auto, Integer, Reference, String
 from protean.utils.reflection import attributes, fields
 
@@ -25,10 +25,6 @@ DOMAIN_COLUMNS = {"string": sa_types.String, "integer": _IntegerIdentity, "uuid"
 class Code(Enum):
     LETTER = "a"
     NUMBER = 1
-
-
-class Badge(Aggregate):
-    code: String(identifier=True, choices=Code)
 
 
 class Loan(Entity):
@@ -48,7 +44,13 @@ class Tally(Aggregate):
 
 
 def test_an_identifier_with_choices_of_mixed_types_gets_a_string_column():
-    assert _identifier_column_type(fields(Badge)["code"]) is sa_types.String
+    with pytest.raises(IncorrectUsageError) as exc:
+
+        class Badge(Aggregate):
+            code: String(identifier=True, choices=Code)
+
+    assert "`code`" in str(exc.value)
+    assert "choice 1," in str(exc.value)
 
 
 @pytest.mark.parametrize("identity_type", DOMAIN_COLUMNS)

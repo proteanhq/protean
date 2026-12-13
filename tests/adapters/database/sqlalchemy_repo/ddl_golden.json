@@ -36,7 +36,7 @@
   "mariadb/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOL, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME(6), \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tmixed TEXT, \n\tbool_and_int TEXT, \n\tmixed_enum TEXT, \n\tliteral_union TEXT, \n\tliteral_or_str TEXT, \n\tbyte_code TEXT, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOL, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME(6), \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tliteral_union TEXT, \n\tliteral_or_str TEXT, \n\tbyte_code TEXT, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -506,7 +506,7 @@
   "mssql/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.graded (\n\tstatus VARCHAR(20) NULL, \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20) NULL, \n\tlevel INTEGER NULL, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT NULL, \n\tflag BIT NULL, \n\tprice NUMERIC(5, 2) NULL, \n\tday DATETIME NULL, \n\tmoment DATETIME2 NULL, \n\tgrade INTEGER NULL, \n\tstage INTEGER NULL, \n\tnamed_stage VARCHAR(10) NULL, \n\tmixed VARCHAR(max) NULL, \n\tbool_and_int VARCHAR(max) NULL, \n\tmixed_enum VARCHAR(max) NULL, \n\tliteral_union VARCHAR(max) NULL, \n\tliteral_or_str VARCHAR(max) NULL, \n\tbyte_code VARCHAR(max) NULL, \n\tint_or_literal INTEGER NULL, \n\tlist_or_literal NVARCHAR(max) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.graded (\n\tstatus VARCHAR(20) NULL, \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20) NULL, \n\tlevel INTEGER NULL, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT NULL, \n\tflag BIT NULL, \n\tprice NUMERIC(5, 2) NULL, \n\tday DATETIME NULL, \n\tmoment DATETIME2 NULL, \n\tgrade INTEGER NULL, \n\tstage INTEGER NULL, \n\tnamed_stage VARCHAR(10) NULL, \n\tliteral_union VARCHAR(max) NULL, \n\tliteral_or_str VARCHAR(max) NULL, \n\tbyte_code VARCHAR(max) NULL, \n\tint_or_literal INTEGER NULL, \n\tlist_or_literal NVARCHAR(max) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -982,7 +982,7 @@
   "mysql/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOL, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME(6), \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tmixed TEXT, \n\tbool_and_int TEXT, \n\tmixed_enum TEXT, \n\tliteral_union TEXT, \n\tliteral_or_str TEXT, \n\tbyte_code TEXT, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOL, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME(6), \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tliteral_union TEXT, \n\tliteral_or_str TEXT, \n\tbyte_code TEXT, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1453,7 +1453,7 @@
   "postgresql/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment TIMESTAMP WITHOUT TIME ZONE, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tmixed VARCHAR, \n\tbool_and_int VARCHAR, \n\tmixed_enum VARCHAR, \n\tliteral_union VARCHAR, \n\tliteral_or_str VARCHAR, \n\tbyte_code VARCHAR, \n\tint_or_literal INTEGER, \n\tlist_or_literal INTEGER[], \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment TIMESTAMP WITHOUT TIME ZONE, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tliteral_union VARCHAR, \n\tliteral_or_str VARCHAR, \n\tbyte_code VARCHAR, \n\tint_or_literal INTEGER, \n\tlist_or_literal INTEGER[], \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1927,7 +1927,7 @@
   "sqlite/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tmixed VARCHAR, \n\tbool_and_int VARCHAR, \n\tmixed_enum VARCHAR, \n\tliteral_union VARCHAR, \n\tliteral_or_str VARCHAR, \n\tbyte_code VARCHAR, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tliteral_union VARCHAR, \n\tliteral_or_str VARCHAR, \n\tbyte_code VARCHAR, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
