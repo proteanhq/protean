@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 
-> Superseded in part by [ADR-0051](0051-declare-an-element-with-a-class-statement.md): `add` writes the generated base as `class <Name>Base(BaseAggregate, abstract=True)`.
+> Superseded in part by [ADR-0051](0051-declare-an-element-with-a-class-statement.md): `add` writes the generated base as `class <Name>Base(Aggregate, abstract=True)`, with `Aggregate` imported from `protean`.
 
 **Date:** August 2026
 

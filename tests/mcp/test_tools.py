@@ -5,6 +5,7 @@ tests run them on a real fixture domain and on a scaffolded temporary project,
 which are the same paths the server takes.
 """
 
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -254,6 +255,24 @@ class TestScaffold:
         assert result["preview"]
         assert result["plan"]["operations"]
         assert not (project / "src" / "myproj" / "order").exists()
+
+    def test_preview_writes_the_class_form_with_no_decorator(self, tmp_path):
+        project = _write_project(tmp_path / "proj")
+
+        result = tools.scaffold("aggregate", "Order", project=str(project))
+
+        contents = [
+            op["content"]
+            for op in result["plan"]["operations"]
+            if op["kind"] == "create"
+        ]
+        assert contents
+        for content in contents:
+            assert re.search(r"^@\w+\.", content, re.MULTILINE) is None
+            assert (
+                re.search(r"\bBase(Aggregate|Command|Event|Projection)\b", content)
+                is None
+            )
 
     def test_preview_defaults_the_project_to_the_working_directory(
         self, tmp_path, monkeypatch

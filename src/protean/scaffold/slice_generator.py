@@ -8,10 +8,7 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
+from protean import Aggregate, Command, Event, Projection
 from protean.scaffold.change_plan import (
     OWNERSHIP_GENERATED,
     OWNERSHIP_HAND_OWNED,
@@ -51,13 +48,16 @@ _BASE_ANNOTATION: dict[str, str] = {
 # needs the shadowed member: an aggregate field named ``raise_`` leaves the generated
 # create factory unable to raise its event.
 _BASE_CLASSES: dict[str, type] = {
-    "aggregate": BaseAggregate,
-    "command": BaseCommand,
-    "event": BaseEvent,
-    "projection": BaseProjection,
+    "aggregate": Aggregate,
+    "command": Command,
+    "event": Event,
+    "projection": Projection,
 }
 
-# The renderers emit a nested options class of this name, so no field may take it.
+# Protean refuses any class attribute of this name as an inner options class. The
+# generated annotation binds no attribute, but the field fails at class creation
+# once a developer writes it as an assignment (``Meta = String()``) or gives it a
+# default.
 _OPTIONS_CLASS = "Meta"
 
 # The generated aggregate base binds the create factory and its first parameter. A
@@ -78,6 +78,10 @@ _AGGREGATE_BASE_LOCALS = frozenset({"cls"})
 # other locals are parameters. They are bound before the slug line reads them, so a
 # slug may take those names.
 _HANDLER_LOCAL = "repo"
+
+# The generated handler and projector import the active domain under this name and
+# read it inside their methods.
+_DOMAIN_PROXY = "current_domain"
 
 
 # Each IR field ``type`` pairs with exactly one ``kind`` (ADR-0041). The generator
@@ -374,9 +378,7 @@ def _projector_from_mapping(data: object) -> SliceProjector:
     )
 
 
-def generate_slice_plan(
-    fragment: SliceFragment, package: str, domain_var: str
-) -> ChangePlan:
+def generate_slice_plan(fragment: SliceFragment, package: str) -> ChangePlan:
     """Promote *fragment* to a create-only :class:`ChangePlan` for one slice.
 
     The slice holds the aggregate, its create command, its created event, the command
@@ -396,7 +398,6 @@ def generate_slice_plan(
         fragment: The slice-shaped IR fragment, from a parsed event model or from
             ``protean add``.
         package: The project's import-root package.
-        domain_var: The variable the composition root binds the ``Domain`` to.
 
     Returns:
         A plan of :class:`CreateFileOperation` entries under
@@ -441,7 +442,7 @@ def generate_slice_plan(
     # An empty override fails validation instead of asking for a derived slug,
     # because the slug goes into paths, locals and field names.
     slug = _slug_for(name) if fragment.slug is None else fragment.slug
-    _validate(fragment, slug, package, domain_var)
+    _validate(fragment, slug, package)
 
     projection = fragment.projection or _derive_projection(fragment.event, name, slug)
     projector = fragment.projector or _derive_projector(
@@ -457,36 +458,32 @@ def generate_slice_plan(
         ),
         (
             "aggregate.py",
-            _render_aggregate(name, package, domain_var),
+            _render_aggregate(name),
             OWNERSHIP_HAND_OWNED,
         ),
         (
             "commands.py",
-            _render_commands(name, slug, package, domain_var, fragment.command),
+            _render_commands(name, slug, fragment.command),
             OWNERSHIP_HAND_OWNED,
         ),
         (
             "events.py",
-            _render_events(name, slug, package, domain_var, fragment.event),
+            _render_events(name, slug, fragment.event),
             OWNERSHIP_HAND_OWNED,
         ),
         (
             "command_handlers.py",
-            _render_command_handlers(
-                name, slug, package, domain_var, fragment.aggregate, fragment.command
-            ),
+            _render_command_handlers(name, slug, fragment.aggregate, fragment.command),
             OWNERSHIP_HAND_OWNED,
         ),
         (
             "projection.py",
-            _render_projection(name, slug, package, domain_var, projection),
+            _render_projection(name, slug, projection),
             OWNERSHIP_HAND_OWNED,
         ),
         (
             "projectors.py",
-            _render_projectors(
-                name, slug, package, domain_var, projection, projector, fragment.event
-            ),
+            _render_projectors(name, slug, projection, projector, fragment.event),
             OWNERSHIP_HAND_OWNED,
         ),
     )
@@ -612,18 +609,12 @@ def _carries_aggregate_id(ir_field: IRField) -> bool:
     return ir_field.max_length is None or ir_field.max_length >= _IDENTITY_LENGTH
 
 
-def _validate(
-    fragment: SliceFragment, slug: str, package: str, domain_var: str
-) -> None:
+def _validate(fragment: SliceFragment, slug: str, package: str) -> None:
     """Reject a fragment that would render code that does not compile or verify."""
     id_name = f"{slug}_id"
 
     _validate_package(package)
-    # The slug check puts the domain variable in a set, and a non-string one can be
-    # unhashable, so its type is checked first. ``_validate_domain_var`` checks the
-    # name itself once the modules are known.
-    _check_string(domain_var, "This project's domain variable")
-    _validate_slug(fragment, slug, domain_var)
+    _validate_slug(fragment, slug)
 
     elements = _slice_elements(fragment)
     for role, element, label in _field_checks(fragment, elements):
@@ -637,8 +628,7 @@ def _validate(
         )
 
     modules = _generated_modules(fragment, slug)
-    _validate_domain_var(domain_var, modules)
-    _validate_names(fragment, elements, domain_var, modules, slug)
+    _validate_names(fragment, elements, modules, slug)
 
     _validate_aggregate_id(fragment, slug, id_name)
     _validate_event_id(fragment, id_name)
@@ -646,7 +636,7 @@ def _validate(
     _validate_read_side(fragment, id_name)
 
 
-def _validate_slug(fragment: SliceFragment, slug: str, domain_var: str) -> None:
+def _validate_slug(fragment: SliceFragment, slug: str) -> None:
     """Reject a slug that is not a name or that collides with a handler binding."""
     slug_label = (
         "The slug supplied for the aggregate"
@@ -662,12 +652,12 @@ def _validate_slug(fragment: SliceFragment, slug: str, domain_var: str) -> None:
             "so the read resolves to the local. Give the aggregate its class name "
             f"({''.join(word[:1].upper() + word[1:] for word in split_words(fragment.aggregate.name))!r})."
         )
-    if slug in {_HANDLER_LOCAL, domain_var}:
+    if slug in {_HANDLER_LOCAL, _DOMAIN_PROXY}:
         raise SliceGeneratorError(
             f"The aggregate name {fragment.aggregate.name!r} derives the slug "
             f"{slug!r}, which the generated command handler already binds: it holds "
             f"the repository in {_HANDLER_LOCAL!r} and reaches the domain through "
-            f"{domain_var!r}. The handler would then call the wrong object. Choose "
+            f"{_DOMAIN_PROXY!r}. The handler would then call the wrong object. Choose "
             "another aggregate name."
         )
 
@@ -691,7 +681,7 @@ def _field_checks(
     The label is what the error message calls the element. When the fragment omits
     its read side, the derived projection mirrors the event's fields. The event's
     field names then have to avoid the projection's reserved names as well.
-    ``state_`` is free on an event and a member of ``BaseProjection``.
+    ``state_`` is free on an event and a member of ``Projection``.
     """
     checks = [(role, element, f"generated {role}") for role, element in elements]
     if fragment.projection is None:
@@ -961,13 +951,11 @@ class _GeneratedModule:
             builtins it reads by bare name.
         classes: The slice's classes the module defines or imports, each as
             ``(role, name)``. The role is what the error messages call the class.
-        imports_domain: Whether the module imports the project's domain variable.
     """
 
     filename: str
     imported: frozenset[str]
     classes: tuple[tuple[str, str], ...]
-    imports_domain: bool
 
 
 def _field_level_names(fields: Mapping[str, IRField]) -> frozenset[str]:
@@ -1007,15 +995,12 @@ def _generated_modules(
     """Return the slice's modules and the names each one binds.
 
     A module-level binding replaces another binding of the same name only in its own
-    module, so the collision check runs per module. ``aggregate_base.py`` imports
-    ``BaseAggregate``. It is the one generated module that never imports the
-    project's domain. A project that binds its domain to ``BaseAggregate`` therefore
-    renders. An event of that name does not, because ``aggregate_base.py`` imports the
-    event as well.
+    module, so the collision check runs per module. ``commands.py`` imports
+    ``Command``, so a command of that name is refused. An aggregate named ``Command``
+    renders, because no module that carries the aggregate imports ``Command``.
 
     The names also depend on the fragment. A slice with no date field imports no
-    ``date``. A project that binds its domain to ``date`` then renders and must keep
-    working.
+    ``date``, so an event named ``date`` renders.
     """
     name = fragment.aggregate.name
     projection = fragment.projection or _derive_projection(fragment.event, name, slug)
@@ -1041,55 +1026,48 @@ def _generated_modules(
             # the create factory. ``from .events import classmethod`` would rebind
             # the name. ``@classmethod`` would then call the event class, and
             # importing the generated base would raise.
-            frozenset({"BaseAggregate", "Self", "classmethod"})
+            frozenset({"Aggregate", "Self", "classmethod"})
             | _field_level_names(fragment.aggregate.fields)
             | _create_parameter_names(fragment.aggregate.fields),
             (base_entry, event_entry),
-            imports_domain=False,
         ),
         _GeneratedModule(
             "aggregate.py",
             frozenset(),
             (aggregate_entry, base_entry),
-            imports_domain=True,
         ),
         _GeneratedModule(
             "commands.py",
-            _field_level_names(fragment.command.fields),
+            frozenset({"Command"}) | _field_level_names(fragment.command.fields),
             (command_entry,),
-            imports_domain=True,
         ),
         _GeneratedModule(
             "events.py",
-            _field_level_names(fragment.event.fields),
+            frozenset({"Event"}) | _field_level_names(fragment.event.fields),
             (event_entry,),
-            imports_domain=True,
         ),
         _GeneratedModule(
             "command_handlers.py",
             # The handler method annotates its return, the new aggregate's id, as
             # ``str``, though the module declares no fields.
-            frozenset({"handle", "str"}),
+            frozenset({"CommandHandler", _DOMAIN_PROXY, "handle", "str"}),
             (handler_entry, aggregate_entry, command_entry),
-            imports_domain=True,
         ),
         _GeneratedModule(
             "projection.py",
-            _field_level_names(projection.fields),
+            frozenset({"Projection"}) | _field_level_names(projection.fields),
             (projection_entry,),
-            imports_domain=True,
         ),
         _GeneratedModule(
             "projectors.py",
-            frozenset({"on"}),
+            frozenset({"Projector", _DOMAIN_PROXY, "on"}),
             (projector_entry, aggregate_entry, event_entry, projection_entry),
-            imports_domain=True,
         ),
     )
 
 
 def _check_public_name(value: object, what: str) -> None:
-    """Reject a class name or domain variable that the generated code cannot read.
+    """Reject a class name that the generated code cannot read.
 
     ``str.isidentifier`` accepts a double-underscore name. The generated code reads
     these names inside a class body. There Python mangles a ``__name`` reference to
@@ -1097,9 +1075,8 @@ def _check_public_name(value: object, what: str) -> None:
     any method that mentions it. An event named ``__class__`` therefore makes the
     create factory raise the enclosing aggregate class instead of the event.
 
-    A single leading underscore stays allowed. ``_domain = Domain(...)`` is an
-    ordinary private composition root. ``from pkg.domain import _domain`` with
-    ``@_domain.aggregate`` renders and runs.
+    A single leading underscore stays allowed. ``class _Order(Aggregate)`` renders
+    and runs.
     """
     name = _check_python_name(value, what)
     if name.startswith("__"):
@@ -1114,51 +1091,18 @@ def _check_public_name(value: object, what: str) -> None:
 def _validate_package(package: object) -> None:
     """Reject a package that is not one usable Python name.
 
-    The generator writes the slice under ``src/<package>/``. Every
-    ``from <package>.<module> import ...`` line in the generated modules starts with
-    the package. ``add`` takes the package from the single ``src/<package>/domain.py``
-    file it finds, and that value is always one name. A direct caller can pass
-    anything. A value such as ``../outside`` or ``a.b`` would plan files outside the
-    package and write an import that does not parse.
+    The generator writes the slice under ``src/<package>/``. ``add`` takes the
+    package from the single ``src/<package>/domain.py`` file it finds, and that value
+    is always one name. A direct caller can pass anything. A value such as
+    ``../outside`` would plan files outside the package, and ``a.b`` would plan a
+    folder that Python cannot import as a package.
     """
     _check_python_name(package, "This project's package")
-
-
-def _validate_domain_var(
-    domain_var: str, modules: tuple[_GeneratedModule, ...]
-) -> None:
-    """Reject a domain variable that a generated module would read as another name.
-
-    Most generated modules import the domain variable. The handler and projector read
-    it inside their methods. The domain variable can share a name with a local of
-    those methods, or with a name imported by a module that imports the domain. The
-    read then resolves to the local or to the other import. For example, when the
-    composition root binds ``repo = Domain(...)``, the generator writes
-    ``repo = repo.repository_for(...)``. That line raises ``UnboundLocalError``.
-    """
-    _check_public_name(domain_var, "This project's domain variable")
-    if domain_var in _HANDLER_LOCALS | _PROJECTOR_LOCALS:
-        raise SliceGeneratorError(
-            f"This project binds its domain to {domain_var!r}, which the generated "
-            "command handler and projector bind as a local or a parameter. The "
-            "generated code reads the domain by that name, so it would get the local "
-            "instead. Rename the domain variable in the composition root."
-        )
-    for module in modules:
-        if module.imports_domain and domain_var in module.imported:
-            raise SliceGeneratorError(
-                f"This project binds its domain to {domain_var!r}, which the "
-                f"generated {module.filename} already reads under that name, as an "
-                "import or as an annotation. Importing the domain would take "
-                "the name over in that module. Rename the domain variable in the "
-                "composition root."
-            )
 
 
 def _validate_names(
     fragment: SliceFragment,
     elements: list[tuple[str, SliceElement]],
-    domain_var: str,
     modules: tuple[_GeneratedModule, ...],
     slug: str,
 ) -> None:
@@ -1177,18 +1121,6 @@ def _validate_names(
         _check_public_name(fragment.projector.name, "The projector name")
 
     defined = _defined_class_names(fragment, elements)
-
-    # Each of the slice's classes is defined or imported in a module that also
-    # imports the domain. A class named like the domain variable therefore always
-    # collides.
-    for role, class_name in defined:
-        if class_name == domain_var:
-            raise SliceGeneratorError(
-                f"The slice's {role} is named {class_name!r}, which is also this "
-                "project's domain variable. The module that carries the class imports "
-                "the domain under that name, so one would take the name over from the "
-                "other. Rename it."
-            )
 
     _validate_import_collisions(modules)
     _validate_local_collisions(fragment, slug)
@@ -1232,8 +1164,7 @@ def _validate_import_collisions(modules: tuple[_GeneratedModule, ...]) -> None:
                     f"{module.filename} already reads under that name, as an "
                     "import, an annotation or a builtin. The class would take the "
                     "name over in that module, so the slice would inherit from, "
-                    "register against, be keyed on, be typed as, or be decorated "
-                    "with the wrong object. Rename it."
+                    "be keyed on, be typed as, or call the wrong object. Rename it."
                 )
 
 
@@ -1470,10 +1401,9 @@ def _render_init(name: str) -> str:
 def _render_aggregate_base(
     name: str, slug: str, aggregate: SliceElement, event: SliceElement
 ) -> str:
-    # The generated base class is an undecorated ``BaseAggregate`` subclass with
-    # ``abstract=True``, so ``init()`` registers nothing for it when discovery
-    # imports it. Only the decorated subclass in ``aggregate.py`` registers. A
-    # re-run of ``add`` refreshes this file.
+    # The generated base class is an ``Aggregate`` subclass with ``abstract=True``,
+    # so ``init()`` registers nothing for it when discovery imports it. Only the
+    # subclass in ``aggregate.py`` registers.
     agg_fields = aggregate.fields
     ordered_agg = _ordered_names(agg_fields, slug)
 
@@ -1497,7 +1427,7 @@ def _render_aggregate_base(
 
     third_party = ["from pydantic import Field"] if _uses_annotated(agg_fields) else []
 
-    protean_group = ["from protean.core.aggregate import BaseAggregate"]
+    protean_group = ["from protean import Aggregate"]
     protean_fields = _protean_field_names(agg_fields)
     if protean_fields:
         protean_group.append(f"from protean.fields import {', '.join(protean_fields)}")
@@ -1508,15 +1438,15 @@ def _render_aggregate_base(
 
     return f'''"""Generated base for the {name} aggregate.
 
-``protean add`` generates this file and refreshes it on every re-run, so do not
-edit it. Put your invariants and behavior in ``aggregate.py``, the hand-owned
-subclass a re-run never overwrites (the generation-gap seam, ADR-0035).
+``protean add`` generates this file and marks it as generated, so do not edit it.
+Put your invariants and behavior in ``aggregate.py``, the hand-owned subclass
+(the generation-gap seam, ADR-0035).
 """
 
 {imports}
 
 
-class {name}Base(BaseAggregate, abstract=True):
+{_class_statement(f"{name}Base", "Aggregate", "abstract=True")}
     """Generated structure and wiring for {name}. Edit the subclass, not this."""
 
 {field_lines}
@@ -1536,7 +1466,7 @@ class {name}Base(BaseAggregate, abstract=True):
 '''
 
 
-def _render_aggregate(name: str, package: str, domain_var: str) -> str:
+def _render_aggregate(name: str) -> str:
     # The hand-owned subclass is the registered aggregate. The developer writes
     # invariants and behaviour there. A re-run of ``add`` leaves this file
     # as it is, so those edits are safe. The class body is a docstring only, for the
@@ -1549,22 +1479,17 @@ generated structure and wiring sit in ``aggregate_base.py`` (the generation-gap
 seam, ADR-0035).
 """
 
-from {package}.domain import {domain_var}
-
 from .aggregate_base import {name}Base
 
 
-@{domain_var}.aggregate
-class {name}({name}Base):
+{_class_statement(name, f"{name}Base")}
     """The {name} aggregate root."""
 '''
 
 
-def _render_commands(
-    name: str, slug: str, package: str, domain_var: str, command: SliceElement
-) -> str:
+def _render_commands(name: str, slug: str, command: SliceElement) -> str:
     field_lines = _field_block(command.fields, slug)
-    imports = _message_imports(command.fields, package, domain_var)
+    imports = _message_imports(command.fields, "Command")
     # The grammar allows any command name. The renderer calls only the default
     # ``Create<Name>`` command a creation command.
     command_doc = (
@@ -1577,19 +1502,16 @@ def _render_commands(
 {imports}
 
 
-@{domain_var}.command(part_of="{name}")
-class {command.name}:
+{_class_statement(command.name, "Command", f'part_of="{name}"')}
     """{command_doc}"""
 
 {field_lines}
 '''
 
 
-def _render_events(
-    name: str, slug: str, package: str, domain_var: str, event: SliceElement
-) -> str:
+def _render_events(name: str, slug: str, event: SliceElement) -> str:
     field_lines = _field_block(event.fields, slug)
-    imports = _message_imports(event.fields, package, domain_var)
+    imports = _message_imports(event.fields, "Event")
     # The grammar allows any event name. The renderer calls only the default
     # ``<Name>Created`` event a creation event.
     event_doc = (
@@ -1602,17 +1524,14 @@ def _render_events(
 {imports}
 
 
-@{domain_var}.event(part_of="{name}")
-class {event.name}:
+{_class_statement(event.name, "Event", f'part_of="{name}"')}
     """{event_doc}"""
 
 {field_lines}
 '''
 
 
-def _message_imports(
-    fields: Mapping[str, IRField], package: str, domain_var: str
-) -> str:
+def _message_imports(fields: Mapping[str, IRField], base: str) -> str:
     stdlib: list[str] = []
     dt = _datetime_names(fields)
     if dt:
@@ -1622,28 +1541,17 @@ def _message_imports(
 
     third_party = ["from pydantic import Field"] if _uses_annotated(fields) else []
 
+    protean_group = [f"from protean import {base}"]
     protean_fields = _protean_field_names(fields)
-    protean_group = (
-        [f"from protean.fields import {', '.join(protean_fields)}"]
-        if protean_fields
-        else []
-    )
+    if protean_fields:
+        protean_group.append(f"from protean.fields import {', '.join(protean_fields)}")
 
-    return _join_groups(
-        [
-            stdlib,
-            third_party,
-            protean_group,
-            [f"from {package}.domain import {domain_var}"],
-        ]
-    )
+    return _join_groups([stdlib, third_party, protean_group])
 
 
 def _render_command_handlers(
     name: str,
     slug: str,
-    package: str,
-    domain_var: str,
     aggregate: SliceElement,
     command: SliceElement,
 ) -> str:
@@ -1670,16 +1578,13 @@ def _render_command_handlers(
     )
     return f'''"""Command handlers for the {name} aggregate."""
 
-from protean import handle
-
-from {package}.domain import {domain_var}
+from protean import CommandHandler, current_domain, handle
 
 from .aggregate import {name}
 from .commands import {command.name}
 
 
-@{domain_var}.command_handler(part_of="{name}")
-class {name}CommandHandler:
+{_class_statement(f"{name}CommandHandler", "CommandHandler", f'part_of="{name}"')}
     """Handle commands for the {name} aggregate."""
 
     @handle({command.name})
@@ -1691,38 +1596,32 @@ class {name}CommandHandler:
         """
         {slug} = {name}.create({create_args})
 
-        repo = {domain_var}.repository_for({name})
+        repo = current_domain.repository_for({name})
         repo.add({slug})
 
         return {slug}.id
 '''
 
 
-def _render_projection(
-    name: str, slug: str, package: str, domain_var: str, projection: SliceElement
-) -> str:
+def _render_projection(name: str, slug: str, projection: SliceElement) -> str:
     field_lines = _field_block(projection.fields, slug)
-    imports = _projection_imports(projection.fields, package, domain_var)
+    imports = _projection_imports(projection.fields)
     return f'''"""Read-model projection for the {name} aggregate."""
 
 {imports}
 
 
-@{domain_var}.projection
-class {projection.name}:
+{_class_statement(projection.name, "Projection")}
     """A read-optimized view of {name} aggregates."""
 
 {field_lines}
 '''
 
 
-def _projection_imports(
-    fields: Mapping[str, IRField], package: str, domain_var: str
-) -> str:
+def _projection_imports(fields: Mapping[str, IRField]) -> str:
     """Return the import block for a projection.
 
-    A projection always has an ``Identifier`` key. ``protean.fields`` and
-    ``pydantic`` therefore share one import group, with ``protean.fields`` first.
+    ``protean`` and ``pydantic`` share one import group, with ``protean`` first.
     ``protean add`` has always written this layout.
     """
     stdlib: list[str] = []
@@ -1732,23 +1631,38 @@ def _projection_imports(
     if _uses_annotated(fields):
         stdlib.append("from typing import Annotated")
 
-    middle: list[str] = []
+    middle = ["from protean import Projection"]
     protean_fields = _protean_field_names(fields)
     if protean_fields:
         middle.append(f"from protean.fields import {', '.join(protean_fields)}")
     if _uses_annotated(fields):
         middle.append("from pydantic import Field")
 
-    return _join_groups(
-        [stdlib, middle, [f"from {package}.domain import {domain_var}"]]
-    )
+    return _join_groups([stdlib, middle])
+
+
+def _class_statement(name: str, *bases: str) -> str:
+    """Return a class statement, wrapped when it is longer than 88 characters.
+
+    The statement stays on one line when it fits. Otherwise the bases and
+    keywords move to an indented line of their own, or to one line each when
+    that line is too long as well. ``ruff format`` wraps a header the same way.
+    It also splits a list argument too long for its line, and it measures
+    display width where this function counts characters.
+    """
+    one_line = f"class {name}({', '.join(bases)}):"
+    if len(one_line) <= 88:
+        return one_line
+    joined = f"    {', '.join(bases)}"
+    if len(joined) <= 88:
+        return f"class {name}(\n{joined}\n):"
+    exploded = "".join(f"    {base},\n" for base in bases)
+    return f"class {name}(\n{exploded}):"
 
 
 def _render_projectors(
     name: str,
     slug: str,
-    package: str,
-    domain_var: str,
     projection: SliceElement,
     projector: SliceProjector,
     event: SliceElement,
@@ -1774,17 +1688,14 @@ def _render_projectors(
     )
     return f'''"""Projector that keeps {projection.name} up to date."""
 
-from protean.core.projector import on
-
-from {package}.domain import {domain_var}
+from protean import Projector, current_domain, on
 
 from .aggregate import {name}
 from .events import {event.name}
 from .projection import {projection.name}
 
 
-@{domain_var}.projector(projector_for={projection.name}, aggregates=[{name}])
-class {projector.name}:
+{_class_statement(projector.name, "Projector", f"projector_for={projection.name}", f"aggregates=[{name}]")}
     """Update the {projection.name} projection from {name} events."""
 
     @on({event.name})
@@ -1794,6 +1705,6 @@ class {projector.name}:
 {summary_args}
         )
 
-        repo = {domain_var}.repository_for({projection.name})
+        repo = current_domain.repository_for({projection.name})
         repo.add(summary)
 '''
