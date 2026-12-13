@@ -216,13 +216,26 @@ domain or service that reads the same store, and a subscription registered
 after the prune, read the kept events and never see the deleted ones. They
 raise no error.
 
-The `position-*`, `recovery-*` and `failed-*` streams that record each
-subscription's progress have no snapshot, so the command keeps them whole.
-Trimming those streams is separate work
-([#2148](https://github.com/proteanhq/protean/issues/2148)).
+The command also trims the streams that record each subscription's progress.
+It keeps the newest message of each subscription's `position-*` and
+`recovery-checkpoint-*` stream and deletes the rest. A subscription reads only
+the newest message of these streams. After the trim it restarts at the same
+position and rebuilds the same set of unresolved failed positions. A message
+that a subscription writes during the trim stays.
+
+The trim has these limits:
+
+- The command takes each stream's full name from a subscription the loaded
+  domain registers. A stream of a subscription the domain no longer registers
+  stays whole. An aggregate stream whose category is `position` gets only the
+  event rules above.
+- The `failed-*` streams stay whole. The dead-letter queue commands read every
+  record in them.
+- A run with `--category` or `--stream` deletes events only, and trims no
+  subscription stream.
 
 Before it deletes, the command prints the events it would delete per category
-and asks for confirmation:
+and the subscription records it would delete. It then asks for confirmation:
 
 ```console
 $ protean eventstore prune --domain=shop.py
@@ -231,10 +244,12 @@ Events to delete:
 Total: 33
 Once these events are deleted, a load that needs one of them raises ObjectNotFoundError, such as an at_version or as_of before the stream's snapshot.
 A $all subscription that reads from before these events waits gap_timeout_seconds at each deleted position.
-Delete these events? [y/N]: y
+Subscription records to delete: 12
+Delete these events and records? [y/N]: y
 Deleted events:
   shop::order: 33
 Total: 33
+Deleted subscription records: 12
 ```
 
 The command applies the rules again when it deletes, so it also deletes the
@@ -279,8 +294,9 @@ position per wait, so at the default 100,000 deleted events hold it for about
 6 days.
 
 `protean eventstore verify` reports a `position_gap` for each run of missing
-positions in a pruned stream and exits 1. A stream that keeps a Failed event
-between deleted events gets more than one.
+positions in a pruned stream and in each trimmed subscription stream, and
+exits 1. A stream that keeps a Failed event between deleted events gets more
+than one.
 
 **Options**
 
