@@ -380,6 +380,8 @@ var DomainDetail = (function () {
     if (field.min_length != null) parts.push('min:' + field.min_length);
     if (field.max_value != null) parts.push('<=' + field.max_value);
     if (field.min_value != null) parts.push('>=' + field.min_value);
+    if (field.less_than != null) parts.push('<' + field.less_than);
+    if (field.greater_than != null) parts.push('>' + field.greater_than);
     if (field.choices && field.choices.length > 0) {
       parts.push('choices:' + field.choices.length);
     }

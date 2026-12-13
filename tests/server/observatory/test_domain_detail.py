@@ -43,6 +43,8 @@ class TestDomainDetailJS:
             pytest.param("dv-detail-backdrop", id="backdrop-click-handler"),
             pytest.param("dv-section-toggle", id="accordion-toggle"),
             pytest.param("dv-open", id="accordion-open-class"),
+            pytest.param("'<' + field.less_than", id="less-than-bound"),
+            pytest.param("'>' + field.greater_than", id="greater-than-bound"),
         ],
     )
     def test_module_contains(self, client, fragment):

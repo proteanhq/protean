@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from protean.ir.generators.catalog import (
@@ -212,6 +214,40 @@ class TestConstraintsSummary:
         result = _constraints_summary(_field(max_length=100, min_value=1))
         assert "max_length=100" in result
         assert "min_value=1" in result
+
+    def test_exclusive_bounds(self):
+        f = _field("standard", "Integer")
+        f["less_than"] = 10
+        f["greater_than"] = 0
+        result = _constraints_summary(f)
+        assert "less_than=10" in result
+        assert "greater_than=0" in result
+
+    def test_pattern(self):
+        f = _field()
+        f["pattern"] = "[A-Z]+"
+        assert "pattern=[A-Z]+" in _constraints_summary(f)
+
+    def test_an_undeclared_key_is_left_out(self):
+        result = _constraints_summary(_field(max_length=5))
+        for key in ("less_than", "greater_than", "pattern"):
+            assert key not in result
+
+
+class TestPipeInATableCell:
+    def test_a_pipe_in_a_pattern_is_escaped(self):
+        f = _field()
+        f["pattern"] = "A|B"
+        row = next(line for line in _render_field_table({"code": f}) if "code" in line)
+        assert r"pattern=A\|B" in row
+        # Four columns give five unescaped pipes.
+        assert len(re.findall(r"(?<!\\)\|", row)) == 5
+
+    def test_a_pipe_in_a_choice_is_escaped(self):
+        f = _field(choices=["x|y", "z"])
+        row = next(line for line in _render_field_table({"kind": f}) if "kind" in line)
+        assert r"x\|y" in row
+        assert len(re.findall(r"(?<!\\)\|", row)) == 5
 
 
 class TestEventRendering:
