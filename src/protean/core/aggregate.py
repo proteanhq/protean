@@ -1119,10 +1119,13 @@ def _check_status_transition(
 
     An unchanged value, or a start of ``None``, passes.
     """
+    if start_value is None:
+        return
+
     start = start_value.value if isinstance(start_value, Enum) else start_value
     end = end_value.value if isinstance(end_value, Enum) else end_value
 
-    if start == end or start is None:
+    if start == end:
         return
 
     if start not in transitions:

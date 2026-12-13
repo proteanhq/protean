@@ -28,6 +28,11 @@ class Level(Enum):
     HIGH = 3
 
 
+class Stage(Enum):
+    INITIAL = None
+    STARTED = "STARTED"
+
+
 TRANSITIONS = {
     OrderStatus.DRAFT: [OrderStatus.PLACED],
     OrderStatus.PLACED: [OrderStatus.CONFIRMED],
@@ -170,6 +175,35 @@ class TestEmptyMap:
         with pytest.raises(ValidationError) as exc:
             order.status = "CONFIRMED"
         assert "'DRAFT' is a terminal state" in _messages(exc, "status")
+
+
+class TestMemberWithNoneValue:
+    """A member whose value is ``None`` is a set state, unlike a field with no value."""
+
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        @test_domain.aggregate
+        class Job:
+            stage: Stage = field(default=Stage.INITIAL, transitions={})
+
+        self.Job = Job
+        test_domain.init(traverse=False)
+
+    def test_direct_move_out_of_a_terminal_state_raises(self):
+        job = self.Job()
+        with pytest.raises(ValidationError) as exc:
+            job.stage = Stage.STARTED
+        assert "'None' is a terminal state" in _messages(exc, "stage")
+
+    def test_atomic_move_out_of_a_terminal_state_raises(self):
+        job = self.Job()
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(job):
+                job.stage = Stage.STARTED
+        assert "'None' is a terminal state" in _messages(exc, "stage")
+
+    def test_can_transition_to_refuses_the_move(self):
+        assert self.Job().can_transition_to("stage", Stage.STARTED) is False
 
 
 class TestOptionalField:
@@ -426,6 +460,32 @@ class TestStatusMembership:
                 )
 
         assert "`PaymentStatus.PLACED`" in str(exc.value)
+
+    def test_iterator_target_from_another_enum_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Order(BaseAggregate):
+                status = Status(
+                    OrderStatus,
+                    transitions={OrderStatus.DRAFT: iter([PaymentStatus.PLACED])},
+                )
+
+        assert "`PaymentStatus.PLACED`" in str(exc.value)
+
+    def test_iterator_targets_are_enforced(self, test_domain):
+        @test_domain.aggregate
+        class Order:
+            status: OrderStatus = field(
+                default=OrderStatus.DRAFT,
+                transitions={OrderStatus.DRAFT: iter([OrderStatus.PLACED])},
+            )
+
+        test_domain.init(traverse=False)
+
+        order = Order()
+        order.status = OrderStatus.PLACED
+        with pytest.raises(ValidationError):
+            order.status = OrderStatus.CONFIRMED
 
     def test_value_outside_the_enum_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:

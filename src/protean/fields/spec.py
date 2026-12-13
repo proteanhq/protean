@@ -234,11 +234,14 @@ class FieldSpec:
         self.error_messages = error_messages
         # ``_check_transition_states`` names the field when it refuses a map of
         # the wrong shape, so a malformed map is left unnormalized here.
-        self.transitions = (
-            self._normalize_transitions(transitions)
-            if transitions is not None and _transitions_shape_error(transitions) is None
-            else None
-        )
+        self.transitions = None
+        if transitions is not None and _transitions_shape_error(transitions) is None:
+            # Normalizing exhausts an iterator of targets, so both the normalized
+            # map and the state check read one list per source.
+            transitions = {
+                source: list(targets) for source, targets in transitions.items()
+            }
+            self.transitions = self._normalize_transitions(transitions)
         # The normalized map no longer tells a member of the field's Enum from a
         # member of another Enum with an equal value, so ``resolve_fieldspecs``
         # checks each state against this one.

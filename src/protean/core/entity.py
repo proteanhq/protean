@@ -841,13 +841,13 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             return True
 
         current_value = getattr(self, field_name, None)
+        if current_value is None:
+            return True
+
         target = target_value.value if isinstance(target_value, Enum) else target_value
         current = (
             current_value.value if isinstance(current_value, Enum) else current_value
         )
-
-        if current is None:
-            return True
 
         if current not in transitions:
             return False
@@ -1939,11 +1939,13 @@ def check_status_assignment(
         return
     transitions = field_obj.transitions
 
+    # An Enum member whose value is ``None`` is a set state, so the check reads
+    # the field before unwrapping the member.
+    if current_value is None:
+        return
+
     target = new_value.value if isinstance(new_value, Enum) else new_value
     current = current_value.value if isinstance(current_value, Enum) else current_value
-
-    if current is None:
-        return
 
     if current not in transitions:
         raise ValidationError(
