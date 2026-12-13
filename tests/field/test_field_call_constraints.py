@@ -2,11 +2,13 @@
 
 import decimal
 import enum
+from typing import Optional
 
 import pytest
 
 from protean import Domain
 from protean.core.aggregate import BaseAggregate
+from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Integer, field
 from protean.fields.resolved import ResolvedField
@@ -437,3 +439,68 @@ class TestSanitize:
                 Profile(bio="<script>x</script>").bio
                 == "&lt;script&gt;x&lt;/script&gt;"
             )
+
+
+class TestValueObjectRefusesIdentity:
+    @pytest.mark.parametrize("keyword", ["unique", "identifier"])
+    def test_a_subclass_refuses_the_keyword(self, keyword):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Money(BaseValueObject):
+                currency: str = field(**{keyword: True})
+
+        assert str(exc.value) == (
+            f"Value Objects cannot contain fields marked '{keyword}' (field 'currency')"
+        )
+
+    @pytest.mark.parametrize("keyword", ["unique", "identifier"])
+    def test_the_decorator_refuses_the_keyword(self, test_domain, keyword):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @test_domain.value_object
+            class Money:
+                currency: str = field(**{keyword: True})
+
+        assert str(exc.value) == (
+            f"Value Objects cannot contain fields marked '{keyword}' (field 'currency')"
+        )
+
+    def test_a_field_without_them_builds(self):
+        class Money(BaseValueObject):
+            currency: str = field(max_length=3)
+
+        assert Money(currency="USD").currency == "USD"
+
+
+class TestBoolBound:
+    @pytest.mark.parametrize(
+        "keyword", ["min_value", "max_value", "greater_than", "less_than"]
+    )
+    def test_a_bool_bound_raises(self, keyword):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(count=(int, field(**{keyword: True})))
+
+        assert str(exc.value) == (
+            f"Field `count` of `Product` declares `{keyword}` as `True`. A bound "
+            f"takes a number."
+        )
+
+
+class TestQuotedType:
+    def test_a_rule_on_a_quoted_type_raises_naming_it(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Product(BaseAggregate):
+                code: Optional["str"] = field(max_length=3, default=None)
+
+        assert str(exc.value) == (
+            "Field `code` of `Product` declares `max_length`, and its annotation "
+            "holds the quoted type `'str'`. Write the type without quotes, so "
+            "`max_length` can be checked against it."
+        )
+
+    def test_a_keyword_that_fits_any_type_builds(self):
+        class Product(BaseAggregate):
+            code: Optional["str"] = field(description="Code", default=None)
+
+        assert Product.__protean_field_meta__["code"].description == "Code"

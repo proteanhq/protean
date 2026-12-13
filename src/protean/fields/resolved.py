@@ -277,8 +277,8 @@ def _check_bounds(field: "ResolvedField", metadata: list[Any]) -> None:
     ``FieldSpec``, so the bound is checked here.
     """
     # ``_read_constraint_metadata`` keeps the last bound of each kind, so this
-    # reads every entry: a second ``Ge(inf)`` after ``Ge(0)`` still rejects
-    # every value.
+    # reads every entry: in ``Ge(inf)`` followed by ``Ge(0)``, the kept bound is
+    # 0, and the ``Ge(inf)`` still rejects every value.
     bounds = [
         (name, getattr(m, attr))
         for m in metadata

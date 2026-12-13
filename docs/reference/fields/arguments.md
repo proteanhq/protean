@@ -305,7 +305,7 @@ for the strategies behind it.
 checks that each keyword fits the annotated type. It removes `| None` from the
 annotation first and then compares the type exactly. A keyword that does not
 fit raises `IncorrectUsageError`, and the message names the class, the field,
-the keyword and the type:
+the keyword and the type. Each keyword in `Product` fits its type:
 
 ```python
 # fragment
@@ -326,7 +326,9 @@ class Product(BaseAggregate):
 The exact comparison refuses a subclass. A `bool` field takes no value bound,
 because `bool` subclasses `int`. An Enum that subclasses `str` takes no
 `max_length`. Protean runs the fit check on `field()` only. The field
-functions, such as `Integer()`, keep their own arguments.
+functions, such as `Integer()`, keep their own arguments. A field function
+raises `IncorrectUsageError` for `greater_than` or `less_than` on a type other
+than `int`, `float` or `Decimal`, and for `pattern` outside `String()`.
 
 `field()` accepts no other keyword. A Pydantic name such as `max_digits` raises
 `TypeError`.
@@ -384,7 +386,9 @@ string before the check runs, because it also gets `min_length=1`. On an
 optional field, an empty string goes through the check. When
 the field sanitizes its value, the check runs on the sanitized value. A
 `pattern` that is not a string, such as a compiled `re.Pattern`, or that does
-not compile, raises `IncorrectUsageError` when Protean creates the class.
+not compile, raises `IncorrectUsageError` when Protean creates the class. So
+does a `pattern` that opens with a global flag such as `(?i)`, because the
+anchored JSON Schema form cannot hold the flag.
 
 The IR records the pattern as declared. The generated JSON Schema anchors it as
 `^(?:<pattern>)$`, so a JSON Schema validator also matches the whole value.
@@ -394,7 +398,8 @@ passes a value with a match anywhere in it.
 
 ### `sanitize`
 
-Escapes HTML markup in a `str` value. Left unset, the domain's
+Cleans HTML markup in a `str` value: Protean escapes each tag outside its
+allowed list, such as `<script>`, and keeps allowed tags such as `<b>`. Left unset, the domain's
 [`[field_defaults] sanitize`](../configuration/index.md#field_defaults) setting
 decides. `sanitize=False` turns sanitizing off for the field even when the
 domain turns it on. See [`String`](./simple-fields.md#string) for how

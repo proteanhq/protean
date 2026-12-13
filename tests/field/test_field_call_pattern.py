@@ -100,6 +100,19 @@ class TestPatternAtClassCreation:
         assert "`sku`" in message
         assert "`pattern`" in message
 
+    def test_a_leading_global_flag_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Product(BaseAggregate):
+                sku: str = field(pattern="(?i)abc")
+
+        message = str(exc.value)
+        assert message.startswith(
+            "Field `sku` declares `pattern` as '(?i)abc', which does not "
+            "compile inside an anchor"
+        )
+        assert message.endswith("Write the rule without a global flag such as `(?i)`.")
+
     def test_the_spec_and_resolved_field_carry_the_text(self, product):
         assert product.__protean_field_meta__["sku"].pattern == SKU
         assert product.__container_fields__["sku"].pattern == SKU

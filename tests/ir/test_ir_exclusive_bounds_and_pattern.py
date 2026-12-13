@@ -19,6 +19,7 @@ class Product(BaseAggregate):
     count: int = field(less_than=10)
     unit_price: Decimal = field(greater_than=Decimal(0))
     weight: float = field(greater_than=0.5)
+    price_cap: Decimal = field(less_than=Decimal("9.50"))
     sku: str = field(pattern=SKU)
     name: str = field(max_length=50)
 
@@ -56,6 +57,10 @@ class TestIRCarriesTheNewKeys:
     def test_a_decimal_bound_is_a_decimal_string(self, fields):
         assert fields["unit_price"]["greater_than"] == "0"
         assert "min_value" not in fields["unit_price"]
+
+    def test_a_decimal_less_than_is_a_decimal_string(self, fields):
+        assert fields["price_cap"]["less_than"] == "9.50"
+        assert "max_value" not in fields["price_cap"]
 
     def test_a_float_bound_is_a_number(self, fields):
         assert fields["weight"]["greater_than"] == 0.5

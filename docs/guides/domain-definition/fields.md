@@ -27,7 +27,7 @@ styles are interchangeable and can be mixed freely. A third escape hatch lets
 you use raw Pydantic annotations when you need more control.
 
 A field can state its type as a plain Python annotation. `field()` sets its
-default and its rules, such as `max_length`:
+default:
 
 ```python
 --8<-- "guides/domain-definition/fields/defining-fields/006.py:full"
@@ -35,6 +35,8 @@ default and its rules, such as `max_length`:
 
 `name` and `born_on` are required. `nickname` and `loyalty_points` take their
 defaults, and `default_factory=list` gives each `Customer` its own list.
+`field()` also takes rule keywords, such as `max_length`. See
+[Rule keywords on `field()`](../../reference/fields/arguments.md#rule-keywords-on-field).
 
 See [Defining Fields](../../reference/fields/defining-fields.md) for the
 differences between styles and the types a plain annotation covers.

@@ -19,6 +19,7 @@ from typing import (
     Annotated,
     Any,
     ClassVar,
+    ForwardRef,
     Literal,
     Union,
     final,
@@ -282,6 +283,7 @@ class FieldSpec:
                     }
                 )
 
+        _check_new_rules(self)
         _check_bounds(self)
 
     def resolve_type(self) -> Any:
@@ -421,6 +423,42 @@ def _callable_name(fn: Callable[..., Any]) -> str:
 
 
 _BOUND_NAMES = ("min_value", "max_value", "greater_than", "less_than")
+
+
+def _check_new_rules(spec: FieldSpec) -> None:
+    """Raise when ``greater_than``, ``less_than`` or ``pattern`` does not fit the spec.
+
+    Raises:
+        IncorrectUsageError: An exclusive bound is set on a type other than
+            ``int``, ``float`` or ``Decimal``, it shares a side with
+            ``min_value`` or ``max_value``, or ``pattern`` is set on a field
+            other than ``String``, is not a string or does not compile.
+    """
+    factory = _factory_name(spec)
+    for exclusive in ("greater_than", "less_than"):
+        if getattr(spec, exclusive) is not None and not any(
+            spec.python_type is tp for tp in _NUMERIC_TYPES
+        ):
+            raise IncorrectUsageError(
+                f"`{factory}` declares `{exclusive}`, which fits only `Integer`, "
+                f"`Float` and `Decimal`."
+            )
+    for inclusive, exclusive in _ONE_SIDE_BOUNDS:
+        if (
+            getattr(spec, inclusive) is not None
+            and getattr(spec, exclusive) is not None
+        ):
+            raise IncorrectUsageError(
+                f"`{factory}` declares both `{inclusive}` and `{exclusive}`, which "
+                f"bound the same side of the value. Keep one."
+            )
+    if spec.pattern is None:
+        return
+    if factory != "String":
+        raise IncorrectUsageError(
+            f"`{factory}` declares `pattern`, which fits only `String`."
+        )
+    _check_pattern(f"`{factory}`", spec.pattern)
 
 
 def _check_bounds(spec: FieldSpec) -> None:
@@ -579,9 +617,9 @@ def _add_protean_metadata(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
         json_extra["_deprecated"] = spec.deprecated
     if spec.renamed_from is not None:
         json_extra["_renamed_from"] = spec.renamed_from
-    # ``ResolvedField`` reads the pattern back for the IR. The key is private
-    # because Pydantic's JSON Schema would publish it as a ``pattern``, which
-    # a JSON Schema reader matches anywhere in the value.
+    # ``ResolvedField`` reads the pattern back for the IR. The key is
+    # ``_pattern``, so ``model_json_schema()`` publishes no ``pattern``
+    # keyword, which a JSON Schema reader matches anywhere in the value.
     if spec.pattern is not None and _is_plain_str(spec.python_type):
         json_extra["_pattern"] = spec.pattern
 
@@ -677,7 +715,7 @@ def _make_protean_validators_runner(
 
 
 def _make_pattern_check(validator: PatternValidator) -> Callable[[Any], Any]:
-    def _check_pattern(v: Any) -> Any:
+    def _match_pattern(v: Any) -> Any:
         # An empty string is checked like any other value. Only ``None`` skips.
         if v is None:
             return v
@@ -687,7 +725,7 @@ def _make_pattern_check(validator: PatternValidator) -> Callable[[Any], Any]:
             raise _FieldValidatorError(e.messages, e.codes) from e
         return v
 
-    return _check_pattern
+    return _match_pattern
 
 
 _FACTORY_NAMES: dict[tuple[type, str], str] = {
@@ -864,10 +902,11 @@ def field(
         unique: Whether the value must be unique in the repository.
         identifier: Whether the field is the element's identity. The element
             then gets no added ``id`` field.
-        sanitize: Whether to escape HTML markup in the value. Left unset, the
-            domain's ``[field_defaults] sanitize`` setting decides.
+        sanitize: Whether to clean HTML markup in the value: tags outside the
+            allowed list are escaped. Left unset, the domain's
+            ``[field_defaults] sanitize`` setting decides.
         validators: Callables that check the value. A validator fails by raising
-            ``ValidationError``.
+            ``ValidationError`` or ``ValueError``.
         description: A description of the field.
         deprecated: Marks the field as deprecated. Either a version string, or a
             dict with a ``since`` key and an optional ``removal`` key.
@@ -876,10 +915,11 @@ def field(
     Raises:
         IncorrectUsageError: Both ``default`` and ``default_factory`` are passed,
             or ``default_factory`` is not callable. When the class is created: a
-            rule keyword does not fit the annotated type, ``min_value`` and
-            ``greater_than`` are both set, ``max_value`` and ``less_than`` are
-            both set, or ``pattern`` is not a string or not a valid regular
-            expression.
+            rule keyword does not fit the annotated type, a bound is a ``bool``,
+            ``min_value`` and ``greater_than`` are both set, ``max_value`` and
+            ``less_than`` are both set, or ``pattern`` is not a string, not a
+            valid regular expression or opens with a global flag such as
+            ``(?i)``.
         ValidationError: When the class is created: a value bound is NaN,
             infinite or too large for the IR to write.
     """
@@ -935,12 +975,20 @@ def _check_options_fit(
     """Raise when a ``field()`` option does not fit the field's annotated type.
 
     Raises:
-        IncorrectUsageError: A rule keyword does not fit the type, two bounds
-            limit one side, or ``pattern`` is not a string or does not compile.
+        IncorrectUsageError: A rule keyword does not fit the type, a bound is
+            a ``bool``, two bounds limit one side, or ``pattern`` is not a
+            string, does not compile or opens with a global flag.
     """
     python_type = _split_optional(annotation)[0]
     for keyword in options:
         fits = _KEYWORD_FITS.get(keyword)
+        if fits is not None and isinstance(python_type, ForwardRef):
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` declares `{keyword}`, and its "
+                f"annotation holds the quoted type "
+                f"`{python_type.__forward_arg__!r}`. Write the type without "
+                f"quotes, so `{keyword}` can be checked against it."
+            )
         # ``is``, not ``issubclass``: ``bool`` subclasses ``int``, and a
         # ``str`` Enum subclasses ``str``.
         if fits is not None and not any(python_type is tp for tp in fits):
@@ -950,6 +998,12 @@ def _check_options_fit(
                 f"annotation is `{_type_name(annotation)}`. `{keyword}` fits "
                 f"only {allowed}."
             )
+    for bound in _BOUND_NAMES:
+        if isinstance(options.get(bound), bool):
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` declares `{bound}` as "
+                f"`{options[bound]}`. A bound takes a number."
+            )
     for inclusive, exclusive in _ONE_SIDE_BOUNDS:
         if inclusive in options and exclusive in options:
             raise IncorrectUsageError(
@@ -957,21 +1011,32 @@ def _check_options_fit(
                 f"`{exclusive}`, which bound the same side of the value. Keep one."
             )
     if "pattern" in options:
-        _check_pattern(name, options["pattern"])
+        _check_pattern(f"Field `{name}`", options["pattern"])
 
 
-def _check_pattern(name: str, pattern: Any) -> None:
+def _check_pattern(declarer: str, pattern: Any) -> None:
     if not isinstance(pattern, str):
         raise IncorrectUsageError(
-            f"Field `{name}` declares `pattern` as {pattern!r}. `pattern` takes "
+            f"{declarer} declares `pattern` as {pattern!r}. `pattern` takes "
             f"the regular expression as a string."
         )
     try:
         re.compile(pattern)
     except re.error as exc:
         raise IncorrectUsageError(
-            f"Field `{name}` declares `pattern` as {pattern!r}, which is not a "
+            f"{declarer} declares `pattern` as {pattern!r}, which is not a "
             f"valid regular expression: {exc}."
+        ) from exc
+    # The JSON Schema writes the pattern as ``^(?:<pattern>)$``. A global flag
+    # such as ``(?i)`` must open the expression, so inside the group it fails
+    # to compile.
+    try:
+        re.compile(f"^(?:{pattern})$")
+    except re.error as exc:
+        raise IncorrectUsageError(
+            f"{declarer} declares `pattern` as {pattern!r}, which does not "
+            f"compile inside an anchor: {exc}. Write the rule without a global "
+            f"flag such as `(?i)`."
         ) from exc
 
 
@@ -1144,7 +1209,9 @@ def _spec_from_declaration(
         IncorrectUsageError: The field has no annotation, its annotation does not
             resolve or names a value object, entity or aggregate, the default is
             ``None`` and the annotation does not accept ``None``, the field
-            takes no ``field()``, or an option does not fit the annotated type.
+            takes no ``field()``, an option does not fit the annotated type, a
+            bound is a ``bool``, two bounds limit one side, or ``pattern`` is
+            not a string, does not compile or opens with a global flag.
     """
     if annotation is _UNSET:
         raise IncorrectUsageError(

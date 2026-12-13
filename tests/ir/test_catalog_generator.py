@@ -4,6 +4,10 @@ import re
 
 import pytest
 
+from protean.core.aggregate import BaseAggregate
+from protean.core.event import BaseEvent
+from protean.fields import field
+from protean.ir.builder import IRBuilder
 from protean.ir.generators.catalog import (
     _constraints_summary,
     _render_field_table,
@@ -248,6 +252,25 @@ class TestPipeInATableCell:
         row = next(line for line in _render_field_table({"kind": f}) if "kind" in line)
         assert r"x\|y" in row
         assert len(re.findall(r"(?<!\\)\|", row)) == 5
+
+
+class TestCatalogOfADomain:
+    def test_an_event_row_shows_the_bound_and_the_escaped_pattern(self, test_domain):
+        class Order(BaseAggregate):
+            name: str = field(max_length=50)
+
+        class OrderPlaced(BaseEvent):
+            count: int = field(less_than=10)
+            code: str = field(pattern="A|B|C")
+
+        test_domain.register(Order)
+        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.init(traverse=False)
+
+        lines = generate_catalog(IRBuilder(test_domain).build()).splitlines()
+
+        assert "| count | Integer | Yes | less_than=10 |" in lines
+        assert r"| code | String | Yes | min_length=1, pattern=A\|B\|C |" in lines
 
 
 class TestEventRendering:

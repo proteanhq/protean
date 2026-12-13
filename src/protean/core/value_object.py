@@ -190,15 +190,19 @@ def _value_hashed_field_names(model_schema: Mapping[str, Any]) -> frozenset[str]
     )
 
 
-def _validate_vo_fieldspec(name: str, value: FieldSpec) -> None:
-    if value.unique:
+def _refuse_vo_identity(name: str, unique: bool, identifier: bool) -> None:
+    if unique:
         raise IncorrectUsageError(
             f"Value Objects cannot contain fields marked 'unique' (field '{name}')"
         )
-    if value.identifier:
+    if identifier:
         raise IncorrectUsageError(
             f"Value Objects cannot contain fields marked 'identifier' (field '{name}')"
         )
+
+
+def _validate_vo_fieldspec(name: str, value: FieldSpec) -> None:
+    _refuse_vo_identity(name, value.unique, value.identifier)
     if getattr(value, "transitions", None) is not None:
         raise IncorrectUsageError(
             f"Value Objects are immutable and cannot have status "
@@ -210,6 +214,12 @@ def _reject_vo_field_constraints(cls: type) -> None:
     for name, value in list(vars(cls).items()):
         if isinstance(value, FieldSpec):
             _validate_vo_fieldspec(name, value)
+        elif isinstance(value, _FieldDeclaration):
+            _refuse_vo_identity(
+                name,
+                bool(value.options.get("unique")),
+                bool(value.options.get("identifier")),
+            )
         elif isinstance(value, (HasOne, HasMany, Reference)):
             raise IncorrectUsageError(
                 f"Value Objects cannot have associations. "
