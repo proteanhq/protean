@@ -153,7 +153,9 @@ the reason.
 
 For multi-field uniqueness, conditional (partial) uniqueness, or non-unique
 indexes that speed up queries, declare an
-[index on the aggregate](indexes.md) instead.
+[index on the aggregate](indexes.md) instead. An event-sourced aggregate
+accepts only a non-unique index. See
+[Indexes on event-sourced aggregates](indexes.md#indexes-on-event-sourced-aggregates).
 
 ---
 
