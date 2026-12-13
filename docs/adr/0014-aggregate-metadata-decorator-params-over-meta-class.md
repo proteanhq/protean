@@ -17,7 +17,7 @@ removed it some time ago in favor of decorator parameters. The current
 convention is:
 
 ```python
-@domain.aggregate(part_of=..., event_sourced=True, fact_events=True)
+@domain.aggregate(event_sourced=True, fact_events=True)
 class Order:
     ...
 ```
@@ -55,7 +55,7 @@ tuning belongs on `@domain.model` via `Index.from_sql(dialect=..., ddl=...)`,
 which keeps the aggregate clean and the storage concern in the adapter layer.
 
 We revisit the convention only if **four or more** orthogonal aggregate-level
-metadata concerns accumulate (today there are a handful: `provider`,
+metadata concerns accumulate (today there are a handful: `database`,
 `event_sourced`, `fact_events`, `indexes`, plus internal options). At that
 point a `Meta` block may be worth adding. That change would migrate *all*
 options to the `Meta` block at once, so metadata is never split across two
