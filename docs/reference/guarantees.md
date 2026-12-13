@@ -275,9 +275,10 @@ handler. Each stored message is sent at least once while Protean still
 redelivers the message that triggered it. Three cases leave the stored
 messages unsent:
 
-- **Retries run out**: A broker subscription moves the message to the
-  dead-letter queue after `max_retries` attempts, or discards it when the
-  dead-letter queue is off.
+- **Retries run out**: After `max_retries` attempts, a broker or stream
+  subscription moves the message to the dead-letter queue, or discards it
+  when the dead-letter queue is off. An event-store subscription with
+  recovery on records the message as exhausted and stops retrying it.
 - **Recovery is off**: An event-store subscription with
   `enable_recovery=False` moves past the failed message.
 - **Cleanup runs**: `protean idempotency cleanup` deletes a marker older than
