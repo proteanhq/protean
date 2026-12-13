@@ -218,8 +218,11 @@ raise no error.
 
 The command also trims the `position-*` and `recovery-checkpoint-*` streams of
 each registered event-store subscription. These messages are the subscription
-records. A subscription reads only the newest message of these streams. The
-trim deletes a subscription record when both rules below allow it:
+records. A subscription reads only the newest message of these streams. When
+the status check of a subscription raises an error, the command leaves that
+subscription's `position-*` stream whole and still trims its
+`recovery-checkpoint-*` stream. The trim deletes a subscription record when
+both rules below allow it:
 
 1. The record is not its stream's newest message. After the trim the
    subscription restarts at the same position and rebuilds the same set of
