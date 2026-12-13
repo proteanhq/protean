@@ -197,8 +197,8 @@ message. The redelivery found the marker and skipped the consumer.
    message of the same commit went out.
 
 **Consequences:** The marker table gains a nullable `unsent_messages` column.
-The stored messages go out only on a redelivery. A message that moves to the
-dead-letter queue, a message an event-store subscription with recovery off
-skips, and a marker the cleanup deletes all leave their stored messages unsent.
+The stored messages go out only on a redelivery. Once a subscription stops
+redelivering the message, or the cleanup deletes the marker, the stored
+messages stay unsent.
 A projection rebuild deletes the projector's markers with the messages they
 hold.
