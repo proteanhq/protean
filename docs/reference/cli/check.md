@@ -65,7 +65,7 @@ driven by the **unfiltered** counts and gated by the `[lint].level` config key
 | Exit code | Meaning |
 |-----------|---------|
 | `0` | Nothing at or above the configured floor. |
-| `1` | A findings failure: validator errors, an IR-build error, or a warning/info at or above the floor. The severity detail is in the envelope, not the code. |
+| `1` | A findings failure: validator errors, an IR-build error, an `error` diagnostic, or a warning/info at or above the floor. The severity detail is in the envelope, not the code. |
 | `2` | A usage or environment error: a bad `--domain`, `--level`, or `--format`; a domain that will not load; or a malformed `[lint]` config. |
 
 The single findings-failure code (`1`) replaced an earlier split (errors `1`,
@@ -76,7 +76,7 @@ previously `1`, are usage errors (`2`).
 
 | `[lint].level` | Gates on |
 |----------------|----------|
-| `error` | Errors only (warnings and infos never gate). |
+| `error` | Errors only, validator errors and `error` diagnostics alike (warnings and infos never gate). |
 | `warn` (default) | Errors and warnings. |
 | `info` | Errors, warnings, and infos. |
 
@@ -133,7 +133,7 @@ check report under `data`, and the diagnostics list at the top level.
 | `domain` | str | The domain name. |
 | `status` | str | Fine-grained status: `pass`, `info`, `warn`, or `fail`. |
 | `errors` | list | Fatal errors. Each has `code` and `message`. Holds validator errors when the domain is malformed, or one IR-build error (`element` `to_ir`, `level` `error`, the exception class name as `code`) when the domain is valid but its IR cannot be built. Empty when neither happens; when non-empty, `diagnostics` is empty. |
-| `counts` | object | `{errors, warnings, infos}` tallies. |
+| `counts` | object | `{errors, warnings, infos}` tallies. `errors` counts the `errors` entries and the `error` diagnostics. |
 
 On a usage/environment error (`status: "error"`, exit 2) `data` carries a single
 `error` message instead of the report, and `diagnostics` is empty.
@@ -146,7 +146,7 @@ On a usage/environment error (`status: "error"`, exit 2) `data` carries a single
 | `code` | str | The rule code (e.g. `CROSS_AGGREGATE_REFERENCE`). See the [catalog](../fitness-functions.md). |
 | `element` | str | Fully-qualified name of the offending element. |
 | `field` | str | The offending field, on field-scoped rules only. |
-| `level` | str | `warning` or `info`. |
+| `level` | str | `error`, `warning` or `info`. |
 | `message` | str | Human-readable description of this specific finding. |
 | `rule` | object | Rule metadata: `rationale` (why the rule exists) and `fix` (suggested remediation). |
 | `suggestion` | str | Remediation text. Currently equals `rule.fix`; reserved for AI-populated, context-aware text in a future release. |

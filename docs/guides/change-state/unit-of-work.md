@@ -258,6 +258,9 @@ other database writes: aggregate `Customer`. ...
 ```
 
 Commit each change in its own UoW, and connect the two with a domain event.
+`protean check` reports a handler method that adds an event-sourced aggregate
+and a state-based aggregate or a projection as
+[`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](../../reference/fitness-functions.md#es-append-mixed-with-database-write).
 Reads and writes made through `outside_uow()` do not count, unless the
 aggregate written that way raised events. The UoW would append those events
 beside the event-sourced ones, so the commit refuses it too. A SQL event store

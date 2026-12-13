@@ -364,6 +364,8 @@ _LEVEL_INFO_DOMAIN = "tests/support/domains/test33/domain33.py:domain"
 _LEVEL_INVALID_DOMAIN = "tests/support/domains/test34/domain34.py:domain"
 # Domain with a structural error AND level="error" (error floor invariant)
 _LEVEL_ERROR_WITH_ERROR_DOMAIN = "tests/support/domains/test35/domain35.py:domain"
+# Domain with an error-level diagnostic and level="error"
+_ERROR_DIAGNOSTIC_DOMAIN = "tests/support/domains/test43/domain43.py:domain"
 # Domain with a malformed [lint].suppressions value
 _BAD_SUPPRESSIONS_DOMAIN = "tests/support/domains/test36/domain36.py:domain"
 # Domain with a malformed [lint] value (not a table at all)
@@ -389,6 +391,25 @@ class TestCheckLintLevelExitCode:
     def test_level_error_still_gates_errors(self):
         result = runner.invoke(app, ["check", "-d", _LEVEL_ERROR_WITH_ERROR_DOMAIN])
         assert result.exit_code == 1
+
+    def test_level_error_gates_an_error_level_diagnostic(self):
+        result = runner.invoke(app, ["check", "-d", _ERROR_DIAGNOSTIC_DOMAIN])
+        assert result.exit_code == 1
+        output = result.output.replace("\n", "")
+        assert "ES_APPEND_MIXED_WITH_DATABASE_WRITE" in output
+        assert "AccountCommandHandler" in output
+
+    def test_error_level_diagnostic_counts_as_an_error_in_json(self):
+        result = runner.invoke(
+            app, ["check", "-d", _ERROR_DIAGNOSTIC_DOMAIN, "-f", "json"]
+        )
+        assert result.exit_code == 1
+        envelope = json.loads(result.output)
+        assert envelope["data"]["counts"]["errors"] == 1
+        assert envelope["data"]["status"] == "fail"
+        assert envelope["data"]["errors"] == []
+        codes = [d["code"] for d in envelope["diagnostics"] if d["level"] == "error"]
+        assert codes == ["ES_APPEND_MIXED_WITH_DATABASE_WRITE"]
 
     def test_malformed_suppressions_exits_with_clean_error(self):
         """A non-integer ``[lint].suppressions`` count fails before the IR build runs.

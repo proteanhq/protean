@@ -137,12 +137,13 @@ def validate(domain: str | None = None) -> ValidateResult:
 
     The tool runs the same [`Domain.check`][protean.domain.Domain.check] as
     ``check`` and keeps the fields an agent needs for a go / no-go decision.
-    ``valid`` is ``True`` when there are no errors.
+    ``valid`` is ``True`` when ``counts["errors"]`` is 0. That count also
+    holds error-level diagnostics, which ``errors`` does not list.
     """
     report = check(domain)
     return {
         "domain": report["domain"],
-        "valid": not report["errors"],
+        "valid": report["counts"]["errors"] == 0,
         "status": report["status"],
         "errors": report["errors"],
         "counts": report["counts"],

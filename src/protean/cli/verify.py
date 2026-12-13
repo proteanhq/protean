@@ -639,7 +639,9 @@ def _render_check_detail(check: dict[str, Any]) -> None:
         print(f"    [red]✗ {escape(err['message'])}[/red]")
     for diag in check.get("diagnostics", []):
         level = diag.get("level", "info")
-        marker = "[yellow]![/yellow]" if level == "warning" else "[cyan]·[/cyan]"
+        marker = {"error": "[red]✗[/red]", "warning": "[yellow]![/yellow]"}.get(
+            level, "[cyan]·[/cyan]"
+        )
         code = diag.get("code", "")
         prefix = f"[dim]{escape(code)}:[/dim] " if code else ""
         print(f"    {marker} {prefix}{escape(diag['message'])}")

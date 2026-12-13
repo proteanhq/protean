@@ -19,11 +19,16 @@ is what the tool emits.
 
 | Level | Meaning |
 |-------|---------|
+| `error` | Code that fails at runtime. Fails `protean check` with exit `1` at every `[lint].level`. |
 | `warning` | A likely design problem worth addressing. Gates CI at the default `[lint].level = "warn"` floor. |
 | `info` | An advisory observation. Never gates CI unless `[lint].level = "info"`. |
 
-Validator **errors** (malformed domains that cannot build an IR) are a
-separate, always-fatal class and are not listed here. They always exit `1`.
+An `error` diagnostic counts in the report's `counts.errors`, so the report's
+`status` is `fail`. `suppress_checks` and `[lint.suppressions]` silence it like
+any other code.
+
+Validator **errors** (malformed domains that cannot build an IR) are a second
+fatal class. They are not listed here, and they always exit `1`.
 
 The coded exceptions raised at init and by runtime accessors (the `kind =
 "raise"` codes) are catalogued separately in
@@ -469,6 +474,48 @@ process or capability rather than an entity.
 ---
 
 ## Persistence
+
+### ES_APPEND_MIXED_WITH_DATABASE_WRITE { #es-append-mixed-with-database-write }
+
+| | |
+|---|---|
+| **Category** | `persistence` |
+| **Level** | `error` |
+
+**Why.** The memory event store, Message DB and a SQL event store with its own
+`database_uri` commit an append on a connection of their own. A Unit of Work
+that appends an event-sourced aggregate's events and also writes to a database
+cannot commit both together. The Unit of Work refuses the mix at commit and
+raises `IncorrectUsageError`. The check reports the handler before it runs.
+
+The rule reports two shapes:
+
+1. A command handler, event handler, projector or process manager method that
+   calls `add` on the repository of an event-sourced aggregate and on the
+   repository of a state-based aggregate or a projection.
+2. A subscriber registered with `idempotent=True` that calls
+   `current_domain.process(...)` synchronously with a command of an
+   event-sourced aggregate that a command handler handles. The subscriber's
+   idempotency marker is the database write. A call is synchronous when it
+   passes `asynchronous=False`, or passes no `asynchronous` argument while
+   `command_processing` is `"sync"`.
+
+A SQL event store with no `database_uri` shares the default database's
+transaction, so the rule reports nothing for it.
+
+**Fix.** In a handler, keep one aggregate per Unit of Work. Have the
+event-sourced aggregate raise an event, and change the state-based aggregate
+or the projection in a handler of that event. In a subscriber, drop
+`idempotent=True` and pass the broker message's id as the command's
+`idempotency_key`.
+
+The rule reads one method body at a time. It resolves a repository from
+`current_domain.repository_for(X)`, called inline or bound to a local name
+with one assignment that reaches the call. It resolves a command the same way
+from its construction. It does not follow a write delegated to a helper
+method, a repository held on `self`, a name with two reaching assignments, or
+an `asynchronous` argument that is not a literal `True` or `False`. A clean
+report is not proof that the Unit of Work commits.
 
 ### HANDLER_PERSISTS_AND_CALLS_OUT { #handler-persists-and-calls-out }
 
