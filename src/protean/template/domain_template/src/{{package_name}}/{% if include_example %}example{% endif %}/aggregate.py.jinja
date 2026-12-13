@@ -3,15 +3,13 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
+from protean import Aggregate
 from pydantic import Field
-
-from {{ package_name }}.domain import {{ domain_name }}
 
 from .events import ExampleCreated
 
 
-@{{ domain_name }}.aggregate
-class Example:
+class Example(Aggregate):
     """Example aggregate root.
 
     This is a sample aggregate to demonstrate the project structure.

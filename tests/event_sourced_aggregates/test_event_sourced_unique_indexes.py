@@ -1,0 +1,267 @@
+import pytest
+
+from protean import Index
+from protean.core.aggregate import BaseAggregate, apply
+from protean.core.entity import BaseEntity
+from protean.core.event import BaseEvent
+from protean.exceptions import IncorrectUsageError
+from protean.fields import HasMany, HasOne, Identifier, String
+
+
+class Opened(BaseEvent):
+    account_id = Identifier(required=True)
+
+
+def _register_account(test_domain, **opts):
+    class Account(BaseAggregate):
+        email = String(max_length=50)
+        phone = String(max_length=20)
+
+        @apply
+        def opened(self, event: Opened) -> None:
+            self.id = event.account_id
+
+    test_domain.register(Account, **opts)
+    test_domain.register(Opened, part_of=Account)
+    return Account
+
+
+class TestUniqueIndexOnEventSourcedAggregate:
+    def test_unique_index_raises_at_init(self, test_domain):
+        _register_account(
+            test_domain, event_sourced=True, indexes=[Index("email", unique=True)]
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        message = str(exc.value)
+        assert "`Account` declares `Index('email', unique=True)`" in message
+        assert "but `Account` is event-sourced" in message
+        assert "cannot check a value across aggregates" in message
+
+    def test_unique_index_after_non_unique_index_raises_at_init(self, test_domain):
+        _register_account(
+            test_domain,
+            event_sourced=True,
+            indexes=[Index("email"), Index("phone", unique=True)],
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`Account` declares `Index('phone', unique=True)`" in str(exc.value)
+
+    def test_unique_index_on_abstract_aggregate_raises_at_init(self, test_domain):
+        _register_account(
+            test_domain,
+            event_sourced=True,
+            abstract=True,
+            indexes=[Index("email", unique=True)],
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`Account` declares `Index('email', unique=True)`" in str(exc.value)
+
+    def test_raw_index_initializes(self, test_domain):
+        raw = Index.from_sql(
+            "postgresql", "CREATE UNIQUE INDEX account_email ON account (email)"
+        )
+        Account = _register_account(test_domain, event_sourced=True, indexes=[raw])
+
+        test_domain.init(traverse=False)
+
+        assert Account.meta_.indexes == [raw]
+
+    def test_check_reports_malformed_indexes_without_crashing(self, test_domain):
+        _register_account(
+            test_domain, event_sourced=True, indexes=Index("email", unique=True)
+        )
+
+        result = test_domain.check(traverse=False)
+
+        assert result["status"] == "fail"
+        elements = [error["element"] for error in result["errors"]]
+        assert elements.count("_validate_indexes") == 1
+        assert "_validate_event_sourced_unique_indexes" not in elements
+
+    def test_composite_unique_index_names_every_field(self, test_domain):
+        _register_account(
+            test_domain,
+            event_sourced=True,
+            indexes=[Index("email", "phone", unique=True)],
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`Index('email', 'phone', unique=True)`" in str(exc.value)
+
+    def test_unique_index_via_decorator_raises_at_init(self, test_domain):
+        @test_domain.aggregate(
+            event_sourced=True, indexes=[Index("email", unique=True)]
+        )
+        class Account(BaseAggregate):
+            email = String(max_length=50)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`Account` declares `Index('email', unique=True)`" in str(exc.value)
+
+    def test_check_reports_unique_index_once(self, test_domain):
+        _register_account(
+            test_domain, event_sourced=True, indexes=[Index("email", unique=True)]
+        )
+
+        result = test_domain.check(traverse=False)
+
+        assert result["status"] == "fail"
+        errors = [
+            error
+            for error in result["errors"]
+            if error["element"] == "_validate_event_sourced_unique_indexes"
+        ]
+        assert len(errors) == 1
+        assert errors[0]["code"] == "IncorrectUsageError"
+        assert (
+            "`Account` declares `Index('email', unique=True)`" in (errors[0]["message"])
+        )
+
+    def test_non_unique_index_initializes(self, test_domain):
+        Account = _register_account(
+            test_domain, event_sourced=True, indexes=[Index("email")]
+        )
+
+        test_domain.init(traverse=False)
+
+        assert Account.meta_.indexes == [Index("email")]
+
+    def test_unique_index_on_non_event_sourced_aggregate_initializes(self, test_domain):
+        @test_domain.aggregate(indexes=[Index("email", unique=True)])
+        class Customer(BaseAggregate):
+            email = String(max_length=50)
+
+        test_domain.init(traverse=False)
+
+        assert Customer.meta_.indexes == [Index("email", unique=True)]
+
+    def test_unknown_field_reports_before_unique_index(self, test_domain):
+        _register_account(
+            test_domain, event_sourced=True, indexes=[Index("missing", unique=True)]
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "missing" in str(exc.value)
+        assert "event-sourced" not in str(exc.value)
+
+
+class TestUniqueIndexOnEntityOfEventSourcedAggregate:
+    def test_unique_index_on_entity_raises_at_init(self, test_domain):
+        @test_domain.aggregate(event_sourced=True)
+        class Account(BaseAggregate):
+            emails = HasMany("Email")
+
+        @test_domain.entity(part_of=Account, indexes=[Index("address", unique=True)])
+        class Email(BaseEntity):
+            address = String(max_length=50)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        message = str(exc.value)
+        assert "`Email` declares `Index('address', unique=True)`" in message
+        assert "`Email` belongs to the event-sourced aggregate `Account`" in message
+
+    def test_check_reports_unique_index_on_entity_once(self, test_domain):
+        @test_domain.aggregate(event_sourced=True)
+        class Account(BaseAggregate):
+            emails = HasMany("Email")
+
+        @test_domain.entity(part_of=Account, indexes=[Index("address", unique=True)])
+        class Email(BaseEntity):
+            address = String(max_length=50)
+
+        result = test_domain.check(traverse=False)
+
+        assert result["status"] == "fail"
+        errors = [
+            error
+            for error in result["errors"]
+            if error["element"] == "_validate_event_sourced_unique_indexes"
+        ]
+        assert len(errors) == 1
+        assert (
+            "`Email` belongs to the event-sourced aggregate `Account`"
+            in (errors[0]["message"])
+        )
+
+    def test_unique_index_on_abstract_entity_raises_at_init(self, test_domain):
+        @test_domain.aggregate(event_sourced=True)
+        class Account(BaseAggregate):
+            email = String(max_length=50)
+
+        @test_domain.entity(
+            part_of=Account, abstract=True, indexes=[Index("address", unique=True)]
+        )
+        class Email(BaseEntity):
+            address = String(max_length=50)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`Email` belongs to the event-sourced aggregate `Account`" in str(
+            exc.value
+        )
+
+    def test_unique_index_on_nested_entity_raises_at_init(self, test_domain):
+        @test_domain.aggregate(event_sourced=True)
+        class Account(BaseAggregate):
+            profile = HasOne("Profile")
+
+        @test_domain.entity(part_of=Account)
+        class Profile(BaseEntity):
+            emails = HasMany("Email")
+
+        @test_domain.entity(part_of=Profile, indexes=[Index("address", unique=True)])
+        class Email(BaseEntity):
+            address = String(max_length=50)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`Email` belongs to the event-sourced aggregate `Account`" in str(
+            exc.value
+        )
+
+    def test_non_unique_index_on_entity_initializes(self, test_domain):
+        @test_domain.aggregate(event_sourced=True)
+        class Account(BaseAggregate):
+            emails = HasMany("Email")
+
+        @test_domain.entity(part_of=Account, indexes=[Index("address")])
+        class Email(BaseEntity):
+            address = String(max_length=50)
+
+        test_domain.init(traverse=False)
+
+        assert Email.meta_.indexes == [Index("address")]
+
+    def test_unique_index_on_entity_of_non_event_sourced_aggregate_initializes(
+        self, test_domain
+    ):
+        @test_domain.aggregate
+        class Customer(BaseAggregate):
+            emails = HasMany("Email")
+
+        @test_domain.entity(part_of=Customer, indexes=[Index("address", unique=True)])
+        class Email(BaseEntity):
+            address = String(max_length=50)
+
+        test_domain.init(traverse=False)
+
+        assert Email.meta_.indexes == [Index("address", unique=True)]

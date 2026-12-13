@@ -1,8 +1,7 @@
 """Command handlers for the Example aggregate."""
 
-from protean import handle
+from protean import CommandHandler, current_domain, handle
 
-from {{ package_name }}.domain import {{ domain_name }}
 from {{ package_name }}.shared.logging import get_logger
 
 from .aggregate import Example
@@ -11,8 +10,7 @@ from .commands import CreateExample
 logger = get_logger(__name__)
 
 
-@{{ domain_name }}.command_handler(part_of="Example")
-class ExampleCommandHandler:
+class ExampleCommandHandler(CommandHandler, part_of="Example"):
     """Handle commands for the Example aggregate."""
 
     @handle(CreateExample)
@@ -31,7 +29,7 @@ class ExampleCommandHandler:
         )
 
         # Save the aggregate
-        repo = {{ domain_name }}.repository_for(Example)
+        repo = current_domain.repository_for(Example)
         repo.add(example)
 
         logger.info("Example created successfully", example_id=str(example.id), name=example.name)

@@ -183,6 +183,46 @@ def validate_indexes(element_cls: type) -> None:
         _validate_index_fields(element_cls, index, known)
 
 
+def refuse_unique_indexes_under_event_sourcing(
+    element_cls: type, aggregate_cls: type
+) -> None:
+    """Reject a unique :class:`Index` on ``element_cls``.
+
+    ``aggregate_cls`` is the event-sourced aggregate whose cluster holds
+    ``element_cls``. Pass the aggregate as both arguments to check the
+    aggregate's own indexes. A non-unique :class:`Index`, a
+    :class:`RawIndex` and an ``indexes`` option that is not a list or tuple
+    pass, because :func:`validate_indexes` reports a malformed option.
+
+    Raises:
+        IncorrectUsageError: When an :class:`Index` declares ``unique=True``.
+    """
+    indexes = getattr(getattr(element_cls, "meta_", None), "indexes", ()) or ()
+    # validate_indexes reports a malformed option. Returning here keeps
+    # Domain.check(), which runs both, from crashing on it.
+    if not isinstance(indexes, (list, tuple)):
+        return
+
+    for index in indexes:
+        if not isinstance(index, Index) or not index.unique:
+            continue
+
+        if element_cls is aggregate_cls:
+            owner = f"`{aggregate_cls.__name__}` is event-sourced"
+        else:
+            owner = (
+                f"`{element_cls.__name__}` belongs to the event-sourced "
+                f"aggregate `{aggregate_cls.__name__}`"
+            )
+        declared = ", ".join(repr(name) for name in index.fields)
+        raise IncorrectUsageError(
+            f"`{element_cls.__name__}` declares `Index({declared}, unique=True)`, "
+            f"but {owner}. The event store keeps one stream per aggregate and "
+            f"cannot check a value across aggregates, so remove `unique=True` "
+            f"from the index."
+        )
+
+
 def _validate_raw_index(element_cls: type, index: RawIndex) -> None:
     if index.dialect not in RENDERED_INDEX_DIALECTS:
         identifier = index.name or index.ddl

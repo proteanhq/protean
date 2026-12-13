@@ -1,16 +1,13 @@
 """Projector for updating ExampleSummary projection."""
 
-from protean.core.projector import on
-
-from {{ package_name }}.domain import {{ domain_name }}
+from protean import Projector, current_domain, on
 
 from .aggregate import Example
 from .events import ExampleCreated
 from .projection import ExampleSummary
 
 
-@{{ domain_name }}.projector(projector_for=ExampleSummary, aggregates=[Example])
-class ExampleProjector:
+class ExampleProjector(Projector, projector_for=ExampleSummary, aggregates=[Example]):
     """Update ExampleSummary projection based on Example events."""
 
     @on(ExampleCreated)
@@ -24,5 +21,5 @@ class ExampleProjector:
             created_at=event.created_at,
         )
 
-        repo = {{ domain_name }}.repository_for(ExampleSummary)
+        repo = current_domain.repository_for(ExampleSummary)
         repo.add(projection)

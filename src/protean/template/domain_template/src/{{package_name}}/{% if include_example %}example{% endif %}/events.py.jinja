@@ -3,13 +3,11 @@
 from datetime import datetime
 from typing import Annotated
 
+from protean import Event
 from pydantic import Field
 
-from {{ package_name }}.domain import {{ domain_name }}
 
-
-@{{ domain_name }}.event(part_of="Example")
-class ExampleCreated:
+class ExampleCreated(Event, part_of="Example"):
     """Event emitted when an Example is created."""
 
     example_id: str
