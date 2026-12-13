@@ -1,5 +1,6 @@
 """A ``DateTime`` field holds every value as a UTC-aware datetime, a naive one read as UTC."""
 
+from collections import deque
 from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from enum import Enum, StrEnum
 
@@ -251,6 +252,26 @@ class TestListValues:
 
         assert picked == [NINE_UTC, NINE_UTC]
         assert [item.tzinfo for item in picked] == [UTC, UTC]
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            pytest.param(lambda: deque([NAIVE_NINE, ELEVEN_PLUS_TWO]), id="deque"),
+            pytest.param(lambda: {NAIVE_NINE}, id="set"),
+            pytest.param(lambda: (d for d in [NAIVE_NINE]), id="generator"),
+        ],
+    )
+    def test_iterable_elements_with_choices_compare_as_utc(self, value):
+        picked = _meeting(picked=value()).picked
+
+        assert set(picked) == {NINE_UTC}
+        assert {item.tzinfo for item in picked} == {UTC}
+
+    def test_nested_deque_elements_with_choices_compare_as_utc(self):
+        picked_weeks = _meeting(picked_weeks=[deque([NAIVE_NINE])]).picked_weeks
+
+        assert picked_weeks == [[NINE_UTC]]
+        assert picked_weeks[0][0].tzinfo is UTC
 
     def test_nested_timestamps_are_held_with_stdlib_utc(self):
         weeks = _meeting(weeks=[[0]]).weeks

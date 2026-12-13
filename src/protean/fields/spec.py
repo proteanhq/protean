@@ -469,18 +469,26 @@ def _parse_utc_datetime(v: Any) -> Any:
 
 
 def _parse_utc_datetime_each(v: Any) -> Any:
-    """Apply :func:`_parse_utc_datetime` to each item in a list or tuple, nested or not.
+    """Apply :func:`_parse_utc_datetime` to each item of a list, nested or not.
 
-    A tuple is returned as a list. Any other value is returned unchanged.
+    Every iterable Pydantic accepts as a list is parsed, including a tuple, a
+    set, a deque and a generator, and is returned as a list. Any other value is
+    returned unchanged.
     """
-    if not isinstance(v, (list, tuple)):
+    if not _is_list_input(v):
         return v
     return [
         _parse_utc_datetime_each(item)
-        if isinstance(item, (list, tuple))
+        if _is_list_input(item)
         else _parse_utc_datetime(item)
         for item in v
     ]
+
+
+def _is_list_input(v: Any) -> bool:
+    return isinstance(v, Iterable) and not isinstance(
+        v, (str, bytes, bytearray, Mapping)
+    )
 
 
 def _is_plain_str(python_type: Any) -> bool:
@@ -1238,7 +1246,7 @@ def _reject_bool_each(v: Any, depth: int = 1) -> Any:
     iterable Pydantic accepts as a list is returned unchanged, so Pydantic
     reports it as it did before.
     """
-    if isinstance(v, (str, bytes, bytearray, Mapping)) or not isinstance(v, Iterable):
+    if not _is_list_input(v):
         return v
     # Walking a one-shot iterator consumes it, so Pydantic gets the list instead.
     items = list(v) if isinstance(v, Iterator) else v
