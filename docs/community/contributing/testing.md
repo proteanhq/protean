@@ -18,6 +18,7 @@ Options:
 - `-n, --workers TEXT`: Worker processes for the core suite in `CORE` and `PR`, and for the tests that need no service in `FULL` and `COVERAGE`. The value is a number, `auto`, or `logical` (the default, one per logical CPU). `0` runs them in one process. You can also set it with the `PROTEAN_TEST_WORKERS` environment variable.
 - `-a, --adapter TEXT`: `PR` only. An adapter, or a group of adapters, from `tests/adapters.toml` to run. Repeat it for more. Without it, `PR` runs the adapters every pull request runs; with it, only the ones you name.
 - `--no-core`, `--no-adapters`: `PR` only. Skip the core suite, or the adapter suites (not both).
+- `--no-coverage`: `FULL` only. Run the suites without measuring coverage, and write no coverage data or report.
 
 Categories:
 
@@ -47,7 +48,7 @@ protean test -c DATABASE
 
 The port conformance suites live in `tests/conformance/<port>/` (see [Adapter Conformance Testing](../../reference/testing/conformance.md)). The core run collects `tests/`, so it runs each suite once on the port's default adapter: `inline` for `broker`, `memory` for the other three. That covers `CORE`, `PR` with or without `--no-adapters`, and the in-memory pass of `FULL` and `COVERAGE`. No category adds a second run on a default adapter.
 
-An entry in `tests/adapters.toml` names the other adapters with its `conformance` key. Each item is a `"<port>:<adapter>"` pair, or a `{ port, adapter, config }` table whose `config` the run passes as `--adapter-config`. For each item, `protean test` runs pytest over `tests/conformance/<port>/` with `--port <port> --adapter <adapter>`, under coverage:
+An entry in `tests/adapters.toml` names the other adapters with its `conformance` key. Each item is a `"<port>:<adapter>"` pair, or a `{ port, adapter, config }` table whose `config` the run passes as `--adapter-config`. For each item, `protean test` runs pytest over `tests/conformance/<port>/` with `--port <port> --adapter <adapter>`, under coverage unless `FULL` runs with `--no-coverage`:
 
 - in the entry's leg, such as `protean test -c PR --no-core -a message-db`. An entry whose lane is `core` or `off` has no leg.
 - in `protean test -c FULL` and `protean test -c COVERAGE`, unless the entry's lane is `off`.
@@ -720,6 +721,8 @@ When you run the full test suite with `protean test -c FULL` (or the pull reques
 1. Each test run generates a `.coverage` file
 2. The `coverage combine` command merges these files
 3. The `coverage report` command generates a summary
+
+`protean test -c FULL --no-coverage` skips all three steps.
 
 You can also view coverage diffs and look for lines missing coverage with the `protean test -c COVERAGE`. The command generates an HTML report that visually represents the coverage data, making it easy to identify untested code paths.
 
