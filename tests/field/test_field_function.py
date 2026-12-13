@@ -309,7 +309,8 @@ class TestValidationMatchesTheFactories:
 
         assert type(bare.tzinfo) is datetime.timezone
         assert bare == factory
-        assert bare.utcoffset() == datetime.timedelta(hours=5, minutes=30)
+        assert bare == datetime.datetime(2026, 1, 1, 6, 30, tzinfo=datetime.UTC)
+        assert bare.utcoffset() == datetime.timedelta(0)
 
     @pytest.mark.no_test_domain
     def test_bare_str_sanitizes_under_the_domain_default(self):
@@ -407,7 +408,10 @@ class TestEachType:
             (bool, True),
             (decimal.Decimal, decimal.Decimal("1.50")),
             (datetime.date, datetime.date(2026, 1, 1)),
-            (datetime.datetime, datetime.datetime(2026, 1, 1, 12, 0)),
+            (
+                datetime.datetime,
+                datetime.datetime(2026, 1, 1, 12, 0, tzinfo=datetime.UTC),
+            ),
             (list[int], [1, 2]),
             (dict[str, int], {"a": 1}),
         ],

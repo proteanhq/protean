@@ -26,8 +26,8 @@ You can also assign fields as class attributes (`name = String(...)`). The two
 styles are interchangeable and can be mixed freely. A third escape hatch lets
 you use raw Pydantic annotations when you need more control.
 
-A field with no option beyond a required flag and a default can state its type
-as a plain Python annotation. `field()` sets its default:
+A field can state its type as a plain Python annotation. `field()` sets its
+default:
 
 ```python
 --8<-- "guides/domain-definition/fields/defining-fields/006.py:full"
@@ -35,6 +35,8 @@ as a plain Python annotation. `field()` sets its default:
 
 `name` and `born_on` are required. `nickname` and `loyalty_points` take their
 defaults, and `default_factory=list` gives each `Customer` its own list.
+`field()` also takes rule keywords, such as `max_length`. See
+[Rule keywords on `field()`](../../reference/fields/arguments.md#rule-keywords-on-field).
 
 See [Defining Fields](../../reference/fields/defining-fields.md) for the
 differences between styles and the types a plain annotation covers.
@@ -259,6 +261,7 @@ key columns that `HasMany` and `Reference` create behind the scenes.
 | `ValidationError` | A `unique` field collides with an existing record at persistence time. |
 | `IncorrectUsageError` | A value object field is marked `unique=True` or `identifier=True`, value objects have no concept of identity. |
 | `IncorrectUsageError` | A `field()` call has no type annotation, an annotation that does not resolve, or an annotation that takes no `field()`, such as a value object class. The message names the field. See [Defining Fields](../../reference/fields/defining-fields.md#plain-type-style). |
+| `IncorrectUsageError` | A `field()` rule keyword does not fit the annotated type, such as `max_value` on a `bool`. A field also raises it for `min_value` with `greater_than`, `max_value` with `less_than`, or a `pattern` that does not compile. See [Rule keywords on `field()`](../../reference/fields/arguments.md#rule-keywords-on-field). |
 
 ---
 

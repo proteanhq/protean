@@ -96,6 +96,10 @@ def _scalar_schema(field: dict[str, Any], ir_type: str) -> dict[str, Any]:
         base["maxLength"] = field["max_length"]
     if field.get("min_length") is not None:
         base["minLength"] = field["min_length"]
+    if field.get("pattern") is not None:
+        # A JSON Schema ``pattern`` matches anywhere in the value, and the field
+        # requires the whole value to match.
+        base["pattern"] = f"^(?:{field['pattern']})$"
     _add_numeric_constraints(base, field, ir_type)
     if field.get("choices"):
         base["enum"] = field["choices"]
@@ -108,8 +112,9 @@ def _add_numeric_constraints(
 ) -> None:
     """Add a field's bounds, or a Decimal's precision and scale, to ``base``."""
     if ir_type == "Decimal":
-        # JSON Schema ``minimum`` and ``maximum`` apply only to numbers, and a
-        # Decimal is published as a string, so its bounds are left out.
+        # JSON Schema ``minimum``, ``maximum`` and their exclusive forms apply
+        # only to numbers, and a Decimal is published as a string, so its bounds
+        # are left out.
         if field.get("precision") is not None:
             base["x-precision"] = field["precision"]
         if field.get("scale") is not None:
@@ -119,6 +124,10 @@ def _add_numeric_constraints(
             base["maximum"] = field["max_value"]
         if field.get("min_value") is not None:
             base["minimum"] = field["min_value"]
+        if field.get("less_than") is not None:
+            base["exclusiveMaximum"] = field["less_than"]
+        if field.get("greater_than") is not None:
+            base["exclusiveMinimum"] = field["greater_than"]
 
 
 def _wrap_optional(schema: dict[str, Any]) -> dict[str, Any]:

@@ -29,7 +29,7 @@ from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject
 from protean.fields.resolved import ResolvedField
-from protean.fields.spec import _UNSET
+from protean.fields.spec import _UNSET, _choice_values
 from protean.ir import SCHEMA_URL, SCHEMA_VERSION
 from protean.ir.analysis import (
     RAISE_METHOD,
@@ -864,7 +864,7 @@ class IRBuilder:
             entry["auto_generated"] = True
 
     def _add_bounds(self, field: Any, entry: dict[str, Any]) -> None:
-        """Add the sparse length, value, precision and scale bounds."""
+        """Add the sparse length, value, exclusive, precision and scale bounds, and the pattern."""
         if field.max_length is not None:
             entry["max_length"] = field.max_length
         if field.min_length is not None:
@@ -873,6 +873,12 @@ class IRBuilder:
             entry["min_value"] = self._ir_bound(field.min_value, entry["type"])
         if field.max_value is not None:
             entry["max_value"] = self._ir_bound(field.max_value, entry["type"])
+        if field.greater_than is not None:
+            entry["greater_than"] = self._ir_bound(field.greater_than, entry["type"])
+        if field.less_than is not None:
+            entry["less_than"] = self._ir_bound(field.less_than, entry["type"])
+        if field.pattern is not None:
+            entry["pattern"] = field.pattern
         # Only a Decimal field's spec carries precision and scale.
         if field.precision is not None:
             entry["precision"] = field.precision
@@ -899,7 +905,9 @@ class IRBuilder:
     ) -> None:
         """Add choices, transitions and deprecation markers."""
         if spec is not None and getattr(spec, "choices", None) is not None:
-            entry["choices"] = IRBuilder._choices_list(field, spec.choices)
+            entry["choices"] = IRBuilder._choices_list(
+                field, _choice_values(spec.choices, spec.python_type)
+            )
 
         if getattr(field, "transitions", None) is not None:
             entry["transitions"] = field.transitions
@@ -915,7 +923,7 @@ class IRBuilder:
             entry["deprecated_pickled"] = True
 
     @staticmethod
-    def _choices_list(field: Any, choices: Any) -> list[Any]:
+    def _choices_list(field: Any, choices: tuple[Any, ...]) -> list[Any]:
         """Return a field's choices as a list of JSON values sorted by value.
 
         Values that compare with each other sort by value, and equal values of
@@ -926,11 +934,7 @@ class IRBuilder:
         does: a ``decimal.Decimal`` becomes a decimal string and a date or
         datetime an ISO 8601 string.
         """
-        if isinstance(choices, type) and issubclass(choices, Enum):
-            values = [item.value for item in choices]
-        else:
-            values = list(choices)
-        values = [IRBuilder._orderable_choice(value) for value in values]
+        values = [IRBuilder._orderable_choice(value) for value in choices]
 
         def type_name(value: Any) -> str:
             return type(value).__name__
@@ -988,7 +992,7 @@ class IRBuilder:
 
     @staticmethod
     def _ir_bound(value: Any, ir_type: str) -> Any:
-        """Return a JSON-encodable form of a ``min_value`` / ``max_value`` bound."""
+        """Return a JSON-encodable form of a value bound, inclusive or exclusive."""
         return ir_mapping.ir_bound(value, ir_type)
 
     @staticmethod
@@ -3007,7 +3011,7 @@ class IRBuilder:
         ``@on`` handlers. A delete does not count. A write on a handler's
         parameter or a helper's receiver does not count either. The rule emits
         nothing for a projection that is ``externally_populated``, or that is
-        constructed with a ``**kwargs`` splat or a positional template. It also
+        constructed with a ``**kwargs`` splat or a positional argument. It also
         emits nothing when the projectors show no write to any of the fields.
         The ``identity_field`` is never reported.
         """
@@ -3043,7 +3047,7 @@ class IRBuilder:
         """Return the projection fields its projectors write, and a dynamic flag.
 
         The flag is ``True`` when any projector method builds the projection
-        from a ``**kwargs`` splat or a positional template.
+        from a ``**kwargs`` splat or a positional argument.
         """
         written: set[str] = set()
         dynamic = False

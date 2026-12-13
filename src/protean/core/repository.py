@@ -190,7 +190,7 @@ class BaseRepository(Element, OptionsMixin):
             from protean.utils.query import Q
 
             def overdue_orders() -> Q:
-                return Q(status="pending", due_date__lt=datetime.now())
+                return Q(status="pending", due_date__lt=datetime.now(UTC))
 
             results = repo.find(overdue_orders())
             results = repo.find(overdue_orders() & Q(total__gte=5000))

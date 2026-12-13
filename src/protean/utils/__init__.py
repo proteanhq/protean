@@ -19,6 +19,7 @@ from typing import (
     Annotated,
     Any,
     ClassVar,
+    NoReturn,
     Protocol,
     cast,
     get_args,
@@ -104,17 +105,38 @@ OptionalStdlibDatetime = Annotated[datetime | None, AfterValidator(_stdlib_timez
 """A nullable ``datetime`` field type whose parsed values carry a stdlib ``timezone``."""
 
 
-def _stdlib_timezone_each(v: list[Any] | None) -> list[Any] | None:
-    """Apply :func:`_stdlib_timezone` to each datetime in a list, nested or not.
+def _utc_datetime(v: Any) -> Any:
+    """Return a datetime as UTC-aware, reading a naive one as UTC.
 
-    ``None`` is returned unchanged.
+    An aware datetime is converted to UTC, which also replaces pydantic-core's
+    ``TzInfo`` with ``datetime.UTC``. Any other value is returned unchanged.
+
+    Raises:
+        ValueError: The value falls outside the ``datetime`` range once
+            converted to UTC.
     """
-    if v is None:
-        return None
+    if not isinstance(v, datetime):
+        return v
+    # A tzinfo whose ``utcoffset()`` is ``None`` also makes a naive datetime.
+    if v.utcoffset() is None:
+        return v.replace(tzinfo=UTC)
+    try:
+        return v.astimezone(UTC)
+    except OverflowError:
+        raise ValueError(
+            f"{v.isoformat()} is outside the supported datetime range in UTC"
+        ) from None
+
+
+def _utc_datetime_each(v: Any) -> Any:
+    """Apply :func:`_utc_datetime` to each datetime in a list, nested or not.
+
+    A value that is not a list is returned unchanged.
+    """
+    if not isinstance(v, list):
+        return v
     return [
-        _stdlib_timezone_each(item)
-        if isinstance(item, list)
-        else _stdlib_timezone(item)
+        _utc_datetime_each(item) if isinstance(item, list) else _utc_datetime(item)
         for item in v
     ]
 
@@ -198,16 +220,24 @@ def _convert_str_values_to_list(value: Any) -> list[Any]:
         return list(value)
 
 
+def _refuse_positional(cls: type) -> NoReturn:
+    """Raise ``TypeError`` naming ``cls`` and the keyword merge form."""
+    raise TypeError(
+        f"{cls.__name__} takes keyword arguments only. "
+        f"Build it from a dict of values as {cls.__name__}(**(template | {{...}}))."
+    )
+
+
 def _ensure_template_dict(template: object) -> None:
     """Raise ``TypeError`` if ``template`` is not a dict.
 
-    Data-carrying elements accept dicts as positional arguments. Each one is a
-    template of common values, merged in order.
+    The update path (``_update_data`` and ``DAO.update``) accepts dicts of
+    changes as positional arguments.
     """
     if not isinstance(template, dict):
         raise TypeError(
             f"Positional argument {template} passed must be a dict. "
-            f"This argument serves as a template for loading common values."
+            f"This argument holds the changes to apply."
         )
 
 
@@ -528,12 +558,17 @@ def _namespace_declares_identifier(
 
     The check skips names that start with an underscore.
     """
-    from protean.fields.spec import FieldSpec  # noqa: PLC0415
+    from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
 
     public_values = _public_items(new_dict)
     public_annots = _public_items(annots)
 
     if any(isinstance(v, FieldSpec) and v.identifier for _, v in public_values):
+        return True
+    if any(
+        isinstance(v, _FieldDeclaration) and v.options.get("identifier")
+        for _, v in public_values
+    ):
         return True
     if any(isinstance(a, FieldSpec) and a.identifier for _, a in public_annots):
         return True

@@ -43,7 +43,7 @@ class TestDateTimeIsoFormat:
     def test_naive_datetime_uses_iso_separator(self):
         dt = datetime(2020, 1, 2, 3, 4, 5, 123456)
         serialized = Scalars(a_datetime=dt).to_dict()["a_datetime"]
-        assert serialized == dt.isoformat()
+        assert serialized == "2020-01-02T03:04:05.123456+00:00"
         assert "T" in serialized and " " not in serialized
 
     def test_aware_datetime_roundtrips(self):

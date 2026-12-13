@@ -171,14 +171,14 @@ def test_refund_after_window_is_rejected_and_order_is_unchanged(refunds):
 
 
 def test_refund_window_accepts_a_naive_delivery_time(refunds):
-    # SQLite stores no time zone, so a reloaded order holds a datetime without one.
+    # The DateTime field reads a naive value as UTC.
     order = refunds.Order(
         customer_id="cust-1",
         status="delivered",
         total=100.0,
         delivered_at=datetime.now(UTC).replace(tzinfo=None) - timedelta(days=3),
     )
-    assert order.delivered_at.tzinfo is None
+    assert order.delivered_at.tzinfo is UTC
 
     order.request_refund(reason="Damaged")
 

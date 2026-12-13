@@ -166,6 +166,11 @@ class UnitOfWork:
         # ``run_after_commit``). A rollback discards it.
         self._after_commit: list[Callable[[], None]] = []
 
+        # Work that must happen only once this transaction has committed and
+        # sent every message it queued. A failed send skips it, and a rollback
+        # discards it.
+        self._after_publish: list[Callable[[], None]] = []
+
         # Writes that must join this transaction at commit, after the
         # aggregate events go to the event store and before the outbox rows
         # are saved.
@@ -535,6 +540,16 @@ class UnitOfWork:
             except Exception:
                 logger.exception("uow.after_commit_callback_failed")
 
+    def _run_after_publish(self) -> None:
+        """Run every after-publish callback, logging each ``Exception`` it raises."""
+        for callback in self._after_publish:
+            # The messages are already sent. Failing the commit would only skip
+            # the event dispatch and the deferred commands.
+            try:
+                callback()
+            except Exception:
+                logger.exception("uow.after_publish_callback_failed")
+
     def _do_commit(self, span: Any, events_outside: bool) -> None:
         all_events = self._gather_events()
 
@@ -660,12 +675,16 @@ class UnitOfWork:
         """Run the work that follows a durable commit.
 
         The after-commit callbacks run first, then the broker publishing, the
-        event dispatch under sync event processing, and the deferred commands.
+        after-publish callbacks, the event dispatch under sync event
+        processing, and the deferred commands.
+
+        A publish failure skips the after-publish callbacks and the event
+        dispatch.
 
         Raises:
             TransactionError: If an event handler or a deferred command failed.
             Exception: A publish failure, unchanged, when no deferred command
-                failed. The events are not dispatched.
+                failed.
         """
         self._run_after_commit()
         try:
@@ -681,6 +700,7 @@ class UnitOfWork:
                 )
             raise
 
+        self._run_after_publish()
         self._run_post_commit_handlers(span, all_events)
 
     def _publish_messages(self) -> None:
@@ -810,6 +830,7 @@ class UnitOfWork:
         self._saved = set()
         self._written = defaultdict(set)
         self._after_commit = []
+        self._after_publish = []
         self._before_commit = []
         self._deferred_commands = []
         self._pending_idempotency_results = {}

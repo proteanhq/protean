@@ -282,7 +282,7 @@ class TestRefund:
         with test_domain.domain_context():
             # Create and persist an order
             repo = test_domain.repository_for(Order)
-            order = Order(status="delivered", total=100.0, delivered_at=datetime.now())
+            order = Order(status="delivered", total=100.0, delivered_at=datetime.now(UTC))
             repo.add(order)
 
             # Build command

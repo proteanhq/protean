@@ -55,8 +55,9 @@ or `float` field refuses `True` and `False`.
 A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so
 `name: str` accepts a value that `name: String(required=True)` refuses.
 
-A plain type carries no option such as `max_length`, `min_value` or
-`choices`. Use a field function for a field that needs one.
+`field()` sets the rules of a plain type, such as `max_length` and
+`min_value`. It takes no `choices`. Use a field function for a field that
+needs an option `field()` does not take.
 
 A field is required unless it has a default:
 
@@ -69,7 +70,7 @@ A field is required unless it has a default:
   `None` in `notes` fails there. Declare `notes: str | None = None` to store
   `None`.
 
-`field()` takes two keyword arguments:
+`field()` takes two keyword arguments for the default:
 
 | Argument | Meaning |
 |---|---|
@@ -79,6 +80,11 @@ A field is required unless it has a default:
 A field takes at most one of the two arguments. Passing both raises
 `IncorrectUsageError`. `tags: list[str] = field(default_factory=list)` gives
 each `Customer` its own list.
+
+`field()` also takes rule keywords, such as `max_length`, `greater_than` and
+`pattern`. Each keyword fits some annotated types. See
+[Rule keywords on `field()`](./arguments.md#rule-keywords-on-field) for the
+keywords and the types each one fits.
 
 Protean raises `IncorrectUsageError` when `field()` sits on:
 
@@ -136,7 +142,7 @@ for their style.
 |---|---|---|
 | **Annotation** | Most fields, clean, declarative, and modern | `name: String(max_length=100)` |
 | **Assignment** | Teams familiar with Django-style models | `name = String(max_length=100)` |
-| **Plain type** | Fields with no option beyond a required flag and a default | `name: str = field()` |
+| **Plain type** | Fields whose rules `field()` takes | `name: str = field(max_length=100)` |
 | **Raw Pydantic** | Advanced cases needing direct Pydantic control | `metadata: Annotated[dict, Field(...)]` |
 
 **Recommendation:** Use annotation style as your default. It reads as a

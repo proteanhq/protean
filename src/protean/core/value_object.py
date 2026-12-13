@@ -48,7 +48,7 @@ from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
     _derive_element_class,
-    _ensure_template_dict,
+    _refuse_positional,
 )
 from protean.utils.class_form import (
     FRAMEWORK_BUILT,
@@ -189,15 +189,19 @@ def _value_hashed_field_names(model_schema: Mapping[str, Any]) -> frozenset[str]
     )
 
 
-def _validate_vo_fieldspec(name: str, value: FieldSpec) -> None:
-    if value.unique:
+def _refuse_vo_identity(name: str, unique: bool, identifier: bool) -> None:
+    if unique:
         raise IncorrectUsageError(
             f"Value Objects cannot contain fields marked 'unique' (field '{name}')"
         )
-    if value.identifier:
+    if identifier:
         raise IncorrectUsageError(
             f"Value Objects cannot contain fields marked 'identifier' (field '{name}')"
         )
+
+
+def _validate_vo_fieldspec(name: str, value: FieldSpec) -> None:
+    _refuse_vo_identity(name, value.unique, value.identifier)
     if getattr(value, "transitions", None) is not None:
         raise IncorrectUsageError(
             f"Value Objects are immutable and cannot have status "
@@ -209,6 +213,12 @@ def _reject_vo_field_constraints(cls: type) -> None:
     for name, value in list(vars(cls).items()):
         if isinstance(value, FieldSpec):
             _validate_vo_fieldspec(name, value)
+        elif isinstance(value, _FieldDeclaration):
+            _refuse_vo_identity(
+                name,
+                bool(value.options.get("unique")),
+                bool(value.options.get("identifier")),
+            )
         elif isinstance(value, (HasOne, HasMany, Reference)):
             raise IncorrectUsageError(
                 f"Value Objects cannot have associations. "
@@ -263,8 +273,11 @@ class BaseValueObject(
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this value object. |
 
     Args:
-        *args: Dicts of field values. Keyword arguments override their values.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values.
+
+    Raises:
+        TypeError: A positional argument is passed.
     """
 
     element_type: ClassVar[str] = DomainObjects.VALUE_OBJECT
@@ -435,12 +448,7 @@ class BaseValueObject(
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
-            merged: dict[str, Any] = {}
-            for template in args:
-                _ensure_template_dict(template)
-                merged.update(template)
-            merged.update(kwargs)
-            kwargs = merged
+            _refuse_positional(type(self))
         try:
             super().__init__(**kwargs)
         except PydanticValidationError as e:

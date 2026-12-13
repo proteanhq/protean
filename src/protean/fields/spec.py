@@ -8,6 +8,7 @@ import inspect
 import json
 import math
 import operator
+import re
 import reprlib
 import sys
 import types
@@ -18,6 +19,7 @@ from typing import (
     Annotated,
     Any,
     ClassVar,
+    ForwardRef,
     Literal,
     Union,
     final,
@@ -27,8 +29,9 @@ from typing import (
 )
 from uuid import uuid4
 
-from pydantic import AfterValidator, BeforeValidator
+from pydantic import AfterValidator, BeforeValidator, TypeAdapter
 from pydantic import Field as PydanticField
+from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticCustomError
 
@@ -41,6 +44,7 @@ from protean.fields.base import (
     _FieldValidatorError,
     normalize_field_renamed_from,
 )
+from protean.fields.validators import PatternValidator
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
     FALSY_FLAG_SPELLINGS,
@@ -48,8 +52,8 @@ from protean.utils import (
     DomainObjects,
     _generate_identity,
     _normalize_deprecated,
-    _stdlib_timezone,
-    _stdlib_timezone_each,
+    _utc_datetime,
+    _utc_datetime_each,
 )
 from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.globals import current_domain
@@ -108,6 +112,10 @@ class FieldSpec:
         min_length: The fewest characters a string allows.
         max_value: The highest value allowed.
         min_value: The lowest value allowed.
+        greater_than: A value the field's value must be greater than. The
+            bound itself fails.
+        less_than: A value the field's value must be less than. The bound
+            itself fails.
         precision: The total number of digits of a ``Decimal``.
         scale: The number of digits after the decimal point of a ``Decimal``.
         content_type: The item type of a ``List``, or the value type of a ``Dict``.
@@ -128,11 +136,15 @@ class FieldSpec:
         renamed_from: An old name, or a list of old names, for the field. A stored
             payload that uses an old name loads into this field. No upcaster is
             needed.
+        pattern: For a string field: a regular expression the whole value must
+            match. The check runs after ``sanitize``, and a ``None`` value skips
+            it.
 
     Raises:
         ValidationError: ``auto_now`` or ``auto_now_add`` is set on a field that is
             not a date or datetime, both are set, or the field is also required.
-            ``min_value`` or ``max_value`` is NaN or infinite, a
+            ``min_value``, ``max_value``, ``greater_than`` or ``less_than`` is
+            NaN or infinite, a
             ``decimal.Decimal`` or numeric string too large for a float where
             the IR writes it as one, or an integer with more digits than Python
             writes as text.
@@ -187,6 +199,9 @@ class FieldSpec:
         transitions: dict[Any, Any] | None = None,
         deprecated: str | dict[str, Any] | None = None,
         renamed_from: str | list[str] | tuple[str, ...] | None = None,
+        greater_than: float | decimal.Decimal | None = None,
+        less_than: float | decimal.Decimal | None = None,
+        pattern: str | None = None,
     ) -> None:
         self.python_type = python_type
         self.field_kind = field_kind
@@ -196,13 +211,16 @@ class FieldSpec:
         self.default_factory = default_factory
         self.identifier = identifier
         self.unique = unique
-        self.choices = choices
+        self.choices = _utc_datetime_choices(python_type, choices)
         self.description = description
         self.referenced_as = referenced_as
         self.max_length = max_length
         self.min_length = min_length
         self.max_value = max_value
         self.min_value = min_value
+        self.greater_than = greater_than
+        self.less_than = less_than
+        self.pattern = pattern
         self.precision = precision
         self.scale = scale
         self.content_type = content_type
@@ -266,6 +284,7 @@ class FieldSpec:
                     }
                 )
 
+        _check_new_rules(self)
         _check_bounds(self)
 
     def resolve_type(self) -> Any:
@@ -281,7 +300,7 @@ class FieldSpec:
         resolved: Any = self.python_type
 
         if self.choices is not None:
-            resolved = Literal[_choice_values(self.choices)]
+            resolved = Literal[_choice_values(self.choices, self.python_type)]
 
         # Pydantic needs a custom type's validators and serializers to parse it.
         custom_metadata = getattr(self, "_custom_metadata", ())
@@ -325,7 +344,8 @@ class FieldSpec:
         """Return the field as ``Annotated[type, Field(...)]``.
 
         The field's ``validators`` run in an ``AfterValidator``. An explicit
-        ``sanitize=True`` adds a sanitizing ``AfterValidator``. A String or Text
+        ``sanitize=True`` adds a sanitizing ``AfterValidator``, and ``pattern``
+        adds an ``AfterValidator`` that runs after it. A String or Text
         field that leaves ``sanitize`` unset gets one too. The domain's
         ``[field_defaults] sanitize`` setting is known only at validation time, so
         the unset field cannot decide at build time whether it sanitizes. Its
@@ -341,6 +361,11 @@ class FieldSpec:
         sanitize_validator = _sanitize_after_validator(self)
         if sanitize_validator is not None:
             extra_validators.append(sanitize_validator)
+
+        if self.pattern is not None and _is_plain_str(self.python_type):
+            extra_validators.append(
+                AfterValidator(_make_pattern_check(PatternValidator(self.pattern)))
+            )
 
         if self.validators:
             extra_validators.append(
@@ -398,17 +423,56 @@ def _callable_name(fn: Callable[..., Any]) -> str:
     return getattr(fn, "__name__", repr(fn))
 
 
+_BOUND_NAMES = ("min_value", "max_value", "greater_than", "less_than")
+
+
+def _check_new_rules(spec: FieldSpec) -> None:
+    """Raise when ``greater_than``, ``less_than`` or ``pattern`` does not fit the spec.
+
+    Raises:
+        IncorrectUsageError: An exclusive bound is set on a type other than
+            ``int``, ``float`` or ``Decimal``, it shares a side with
+            ``min_value`` or ``max_value``, or ``pattern`` is set on a field
+            other than ``String``, is not a string or does not compile.
+    """
+    factory = _factory_name(spec)
+    for exclusive in ("greater_than", "less_than"):
+        if getattr(spec, exclusive) is not None and not any(
+            spec.python_type is tp for tp in _NUMERIC_TYPES
+        ):
+            raise IncorrectUsageError(
+                f"`{factory}` declares `{exclusive}`, which fits only `Integer`, "
+                f"`Float` and `Decimal`."
+            )
+    for inclusive, exclusive in _ONE_SIDE_BOUNDS:
+        if (
+            getattr(spec, inclusive) is not None
+            and getattr(spec, exclusive) is not None
+        ):
+            raise IncorrectUsageError(
+                f"`{factory}` declares both `{inclusive}` and `{exclusive}`, which "
+                f"bound the same side of the value. Keep one."
+            )
+    if spec.pattern is None:
+        return
+    if factory != "String":
+        raise IncorrectUsageError(
+            f"`{factory}` declares `pattern`, which fits only `String`."
+        )
+    _check_pattern(f"`{factory}`", spec.pattern)
+
+
 def _check_bounds(spec: FieldSpec) -> None:
     """Raise ``ValidationError`` keyed on a bound the IR cannot write as JSON."""
-    if spec.min_value is None and spec.max_value is None:
+    if all(getattr(spec, name) is None for name in _BOUND_NAMES):
         return
     python_type: Any = spec.python_type
     if spec.choices is not None:
-        python_type = Literal[_choice_values(spec.choices)]
+        python_type = Literal[_choice_values(spec.choices, spec.python_type)]
     ir_type = ir_mapping.resolve_type_name(
         ir_mapping.unwrap_type(python_type), spec.field_kind
     )
-    for name in ("min_value", "max_value"):
+    for name in _BOUND_NAMES:
         bound = getattr(spec, name)
         if bound is not None:
             problem = ir_mapping.bound_problem(bound, ir_type)
@@ -416,10 +480,78 @@ def _check_bounds(spec: FieldSpec) -> None:
                 raise ProteanValidationError({name: [problem]})
 
 
-def _choice_values(choices: type[Enum] | Iterable[Any]) -> tuple[Any, ...]:
+def _choice_values(
+    choices: type[Enum] | Iterable[Any], python_type: Any
+) -> tuple[Any, ...]:
     if isinstance(choices, type) and issubclass(choices, Enum):
-        return tuple(item.value for item in choices)
+        values = tuple(item.value for item in choices)
+        # An Enum class cannot be rewritten at declaration, so its datetime
+        # values become UTC-aware here.
+        if python_type is _dt.datetime:
+            return tuple(_utc_datetime(value) for value in values)
+        return values
     return tuple(choices)
+
+
+def _utc_datetime_choices(python_type: Any, choices: Any) -> Any:
+    """Return a datetime field's choices with each choice UTC-aware.
+
+    A naive choice is read as UTC. A list, tuple or set keeps its type, and any
+    other iterable, such as a dict or a generator, becomes a tuple of its items.
+    An ``Enum`` class, and the choices of any other field, are returned
+    unchanged.
+    """
+    if (
+        python_type is not _dt.datetime
+        or choices is None
+        or (isinstance(choices, type) and issubclass(choices, Enum))
+    ):
+        return choices
+    if isinstance(choices, (list, tuple, set, frozenset)):
+        return type(choices)(_utc_datetime(choice) for choice in choices)
+    return tuple(_utc_datetime(choice) for choice in choices)
+
+
+_DATETIME_ADAPTER: TypeAdapter[_dt.datetime] = TypeAdapter(_dt.datetime)
+
+
+def _parse_utc_datetime(v: Any) -> Any:
+    """Return a string or datetime as a UTC-aware datetime, before the type check.
+
+    A ``choices`` field checks the value against a ``Literal`` of UTC-aware
+    datetimes, so a string and a naive or offset datetime must become UTC-aware
+    first. A string that does not parse is returned unchanged, and the type
+    check reports it.
+    """
+    if isinstance(v, str):
+        try:
+            v = _DATETIME_ADAPTER.validate_python(v)
+        except PydanticValidationError:
+            return v
+    return _utc_datetime(v)
+
+
+def _parse_utc_datetime_each(v: Any) -> Any:
+    """Apply :func:`_parse_utc_datetime` to each item of a list, nested or not.
+
+    Every iterable Pydantic accepts as a list is parsed, including a tuple, a
+    set, a deque and a generator, and is returned as a list. Any other value is
+    returned unchanged.
+    """
+    if not _is_list_input(v):
+        return v
+    return [
+        _parse_utc_datetime_each(item)
+        if _is_list_input(item)
+        else _parse_utc_datetime(item)
+        for item in v
+    ]
+
+
+def _is_list_input(v: Any) -> bool:
+    return isinstance(v, Iterable) and not isinstance(
+        v, (str, bytes, bytearray, Mapping)
+    )
 
 
 def _is_plain_str(python_type: Any) -> bool:
@@ -449,6 +581,10 @@ def _add_length_and_value_bounds(spec: FieldSpec, kwargs: dict[str, Any]) -> Non
         kwargs["le"] = spec.max_value
     if spec.min_value is not None:
         kwargs["ge"] = spec.min_value
+    if spec.less_than is not None:
+        kwargs["lt"] = spec.less_than
+    if spec.greater_than is not None:
+        kwargs["gt"] = spec.greater_than
 
 
 def _add_decimal_precision(
@@ -550,6 +686,11 @@ def _add_protean_metadata(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
         json_extra["_deprecated"] = spec.deprecated
     if spec.renamed_from is not None:
         json_extra["_renamed_from"] = spec.renamed_from
+    # ``ResolvedField`` reads the pattern back for the IR. The key is
+    # ``_pattern``, so ``model_json_schema()`` publishes no ``pattern``
+    # keyword, which a JSON Schema reader matches anywhere in the value.
+    if spec.pattern is not None and _is_plain_str(spec.python_type):
+        json_extra["_pattern"] = spec.pattern
 
 
 def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
@@ -563,12 +704,24 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     ):
         validators.append(BeforeValidator(_coerce_to_str))
 
+    # A datetime value is held UTC-aware, a naive one read as UTC. The
+    # before-validator parses a string and runs ahead of a ``choices`` field's
+    # ``Literal`` check. On a field without choices, the after-validator
+    # converts a value Pydantic parses itself, such as a timestamp. Choices
+    # that are not datetimes, such as ISO strings, get no parse, so a string
+    # value still matches them.
     if spec.python_type is _dt.datetime:
-        validators.append(AfterValidator(_stdlib_timezone))
+        if spec.choices is None or all(
+            isinstance(choice, _dt.datetime)
+            for choice in _choice_values(spec.choices, spec.python_type)
+        ):
+            validators.append(BeforeValidator(_parse_utc_datetime))
+        validators.append(AfterValidator(_utc_datetime))
     elif _is_datetime_list(spec.python_type):
-        # The validator goes on the list, because adapters and the IR read the
+        # The validators go on the list, because adapters and the IR read the
         # element type and expect a plain ``datetime``.
-        validators.append(AfterValidator(_stdlib_timezone_each))
+        validators.append(BeforeValidator(_parse_utc_datetime_each))
+        validators.append(AfterValidator(_utc_datetime_each))
 
     # Before, not after: Pydantic's lax mode has already turned a bool into
     # ``1`` or ``1.0`` by the time an after-validator sees it.
@@ -642,6 +795,20 @@ def _make_protean_validators_runner(
     return _run_protean_validators
 
 
+def _make_pattern_check(validator: PatternValidator) -> Callable[[Any], Any]:
+    def _match_pattern(v: Any) -> Any:
+        # An empty string is checked like any other value. Only ``None`` skips.
+        if v is None:
+            return v
+        try:
+            validator(v)
+        except ProteanValidationError as e:
+            raise _FieldValidatorError(e.messages, e.codes) from e
+        return v
+
+    return _match_pattern
+
+
 _FACTORY_NAMES: dict[tuple[type, str], str] = {
     (str, "standard"): "String",
     (str, "text"): "Text",
@@ -687,14 +854,27 @@ def _repr_declared_parts(spec: FieldSpec) -> list[str]:
             parts.append(f"default={spec.default!r}")
     if spec.default_factory is not None:
         parts.append(f"default_factory={_callable_name(spec.default_factory)}")
-    if spec.max_length is not None:
-        parts.append(f"max_length={spec.max_length}")
-    if spec.min_length is not None:
-        parts.append(f"min_length={spec.min_length}")
-    if spec.max_value is not None:
-        parts.append(f"max_value={spec.max_value}")
-    if spec.min_value is not None:
-        parts.append(f"min_value={spec.min_value}")
+    return parts + _repr_limit_parts(spec)
+
+
+_REPR_LIMIT_NAMES = (
+    "max_length",
+    "min_length",
+    "max_value",
+    "min_value",
+    "less_than",
+    "greater_than",
+)
+
+
+def _repr_limit_parts(spec: FieldSpec) -> list[str]:
+    parts = [
+        f"{name}={getattr(spec, name)}"
+        for name in _REPR_LIMIT_NAMES
+        if getattr(spec, name) is not None
+    ]
+    if spec.pattern is not None:
+        parts.append(f"pattern={spec.pattern!r}")
     return parts
 
 
@@ -715,13 +895,22 @@ def _repr_factory_parts(spec: FieldSpec, factory_name: str) -> list[str]:
 
 @final
 class _FieldDeclaration:
-    """Hold the arguments of a ``field()`` call until its class is built."""
+    """Hold the arguments of a ``field()`` call until its class is built.
 
-    __slots__ = ("default", "default_factory")
+    ``options`` holds the ``FieldSpec`` options the call sets, by keyword.
+    """
 
-    def __init__(self, default: Any, default_factory: Callable[[], Any] | None) -> None:
+    __slots__ = ("default", "default_factory", "options")
+
+    def __init__(
+        self,
+        default: Any,
+        default_factory: Callable[[], Any] | None,
+        options: Mapping[str, Any] | None = None,
+    ) -> None:
         self.default = default
         self.default_factory = default_factory
+        self.options: dict[str, Any] = dict(options or {})
 
     @override
     def __repr__(self) -> str:
@@ -730,11 +919,35 @@ class _FieldDeclaration:
             parts.append(f"default={self.default!r}")
         if self.default_factory is not None:
             parts.append(f"default_factory={_callable_name(self.default_factory)}")
+        for keyword, value in self.options.items():
+            if keyword == "validators":
+                names = ", ".join(_callable_name(fn) for fn in value)
+                parts.append(f"validators=[{names}]")
+            else:
+                parts.append(f"{keyword}={value!r}")
         return f"field({', '.join(parts)})"
 
 
 def field(
-    *, default: Any = _UNSET, default_factory: Callable[[], Any] | None = None
+    *,
+    default: Any = _UNSET,
+    default_factory: Callable[[], Any] | None = None,
+    max_length: int | None = None,
+    min_length: int | None = None,
+    min_value: float | decimal.Decimal | None = None,
+    max_value: float | decimal.Decimal | None = None,
+    greater_than: float | decimal.Decimal | None = None,
+    less_than: float | decimal.Decimal | None = None,
+    precision: int | None = None,
+    scale: int | None = None,
+    pattern: str | None = None,
+    unique: bool = False,
+    identifier: bool = False,
+    sanitize: bool | None = None,
+    validators: Iterable[Callable[..., Any]] = (),
+    description: str = "",
+    deprecated: str | dict[str, Any] | None = None,
+    renamed_from: str | list[str] | tuple[str, ...] | None = None,
 ) -> Any:
     """Declare the rules of a field whose annotation states its type.
 
@@ -743,18 +956,169 @@ def field(
     A field with no ``default`` and no ``default_factory`` is required, also when
     its annotation accepts ``None``.
 
+    Each rule keyword fits some annotated types, checked after ``| None`` is
+    removed and with the type compared exactly. ``max_length``, ``min_length``,
+    ``pattern`` and ``sanitize`` fit ``str``. ``min_value``, ``max_value``,
+    ``greater_than`` and ``less_than`` fit ``int``, ``float`` and ``Decimal``.
+    ``precision`` and ``scale`` fit ``Decimal``. The other keywords fit any type.
+    So ``bool`` takes no value bound, and an Enum takes no length bound.
+
     Args:
         default: The field's value when the caller passes none. A callable is
             stored as the value and never called.
         default_factory: A function of no arguments. Each instance that gets no
             value gets the function's return value.
+        max_length: The most characters the value allows.
+        min_length: The fewest characters the value allows.
+        min_value: The lowest value allowed.
+        max_value: The highest value allowed.
+        greater_than: A value the field's value must be greater than.
+        less_than: A value the field's value must be less than.
+        precision: The total number of digits of a ``Decimal``.
+        scale: The number of digits after the decimal point of a ``Decimal``.
+        pattern: A regular expression, as a string, that the whole value must
+            match. The check runs after ``sanitize``. A ``None`` value skips it,
+            and an empty string is checked. A value that does not match raises
+            ``ValidationError`` with ``String should match pattern '<pattern>'``.
+        unique: Whether the value must be unique in the repository.
+        identifier: Whether the field is the element's identity. The element
+            then gets no added ``id`` field.
+        sanitize: Whether to clean HTML markup in the value: tags outside the
+            allowed list are escaped. Left unset, the domain's
+            ``[field_defaults] sanitize`` setting decides.
+        validators: Callables that check the value. A validator fails by raising
+            ``ValidationError`` or ``ValueError``.
+        description: A description of the field.
+        deprecated: Marks the field as deprecated. Either a version string, or a
+            dict with a ``since`` key and an optional ``removal`` key.
+        renamed_from: An old name, or a list of old names, for the field.
 
     Raises:
         IncorrectUsageError: Both ``default`` and ``default_factory`` are passed,
-            or ``default_factory`` is not callable.
+            or ``default_factory`` is not callable. When the class is created: a
+            rule keyword does not fit the annotated type, a bound is a ``bool``,
+            ``min_value`` and ``greater_than`` are both set, ``max_value`` and
+            ``less_than`` are both set, or ``pattern`` is not a string, not a
+            valid regular expression or opens with a global flag such as
+            ``(?i)``.
+        ValidationError: When the class is created: a value bound is NaN,
+            infinite or too large for the IR to write.
     """
     _check_one_default(default, default_factory)
-    return _FieldDeclaration(default, default_factory)
+    declared: dict[str, Any] = {
+        "max_length": max_length,
+        "min_length": min_length,
+        "min_value": min_value,
+        "max_value": max_value,
+        "greater_than": greater_than,
+        "less_than": less_than,
+        "precision": precision,
+        "scale": scale,
+        "pattern": pattern,
+        "unique": unique or None,
+        "identifier": identifier or None,
+        "sanitize": sanitize,
+        "validators": list(validators) or None,
+        "description": description or None,
+        "deprecated": deprecated,
+        "renamed_from": renamed_from,
+    }
+    options = {
+        keyword: value for keyword, value in declared.items() if value is not None
+    }
+    return _FieldDeclaration(default, default_factory, options)
+
+
+_NUMERIC_TYPES: tuple[type, ...] = (int, float, decimal.Decimal)
+
+# The annotated types each ``field()`` rule keyword fits. A keyword missing here
+# fits any type.
+_KEYWORD_FITS: dict[str, tuple[type, ...]] = {
+    "max_length": (str,),
+    "min_length": (str,),
+    "pattern": (str,),
+    "sanitize": (str,),
+    "min_value": _NUMERIC_TYPES,
+    "max_value": _NUMERIC_TYPES,
+    "greater_than": _NUMERIC_TYPES,
+    "less_than": _NUMERIC_TYPES,
+    "precision": (decimal.Decimal,),
+    "scale": (decimal.Decimal,),
+}
+
+# Two keywords that each bound the same side of the value.
+_ONE_SIDE_BOUNDS = (("min_value", "greater_than"), ("max_value", "less_than"))
+
+
+def _check_options_fit(
+    owner: str, name: str, options: Mapping[str, Any], annotation: Any
+) -> None:
+    """Raise when a ``field()`` option does not fit the field's annotated type.
+
+    Raises:
+        IncorrectUsageError: A rule keyword does not fit the type, a bound is
+            a ``bool``, two bounds limit one side, or ``pattern`` is not a
+            string, does not compile or opens with a global flag.
+    """
+    python_type = _split_optional(annotation)[0]
+    for keyword in options:
+        fits = _KEYWORD_FITS.get(keyword)
+        if fits is not None and isinstance(python_type, ForwardRef):
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` declares `{keyword}`, and its "
+                f"annotation holds the quoted type "
+                f"`{python_type.__forward_arg__!r}`. Write the type without "
+                f"quotes, so `{keyword}` can be checked against it."
+            )
+        # ``is``, not ``issubclass``: ``bool`` subclasses ``int``, and a
+        # ``str`` Enum subclasses ``str``.
+        if fits is not None and not any(python_type is tp for tp in fits):
+            allowed = ", ".join(f"`{tp.__name__}`" for tp in fits)
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` declares `{keyword}`, and its "
+                f"annotation is `{_type_name(annotation)}`. `{keyword}` fits "
+                f"only {allowed}."
+            )
+    for bound in _BOUND_NAMES:
+        if isinstance(options.get(bound), bool):
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` declares `{bound}` as "
+                f"`{options[bound]}`. A bound takes a number."
+            )
+    for inclusive, exclusive in _ONE_SIDE_BOUNDS:
+        if inclusive in options and exclusive in options:
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` declares both `{inclusive}` and "
+                f"`{exclusive}`, which bound the same side of the value. Keep one."
+            )
+    if "pattern" in options:
+        _check_pattern(f"Field `{name}`", options["pattern"])
+
+
+def _check_pattern(declarer: str, pattern: Any) -> None:
+    if not isinstance(pattern, str):
+        raise IncorrectUsageError(
+            f"{declarer} declares `pattern` as {pattern!r}. `pattern` takes "
+            f"the regular expression as a string."
+        )
+    try:
+        re.compile(pattern)
+    except re.error as exc:
+        raise IncorrectUsageError(
+            f"{declarer} declares `pattern` as {pattern!r}, which is not a "
+            f"valid regular expression: {exc}."
+        ) from exc
+    # The JSON Schema writes the pattern as ``^(?:<pattern>)$``. A global flag
+    # such as ``(?i)`` must open the expression, so inside the group it fails
+    # to compile.
+    try:
+        re.compile(f"^(?:{pattern})$")
+    except re.error as exc:
+        raise IncorrectUsageError(
+            f"{declarer} declares `pattern` as {pattern!r}, which does not "
+            f"compile inside an anchor: {exc}. Write the rule without a global "
+            f"flag such as `(?i)`."
+        ) from exc
 
 
 # A bare annotation of one of these types, alone, in a ``list`` or as the value
@@ -863,9 +1227,12 @@ def _is_descriptor(value: Any) -> bool:
 
 
 def _spec_from_annotation(
-    annotation: Any, default: Any, default_factory: Callable[[], Any] | None
+    annotation: Any,
+    default: Any,
+    default_factory: Callable[[], Any] | None,
+    options: Mapping[str, Any] | None = None,
 ) -> FieldSpec:
-    """Build the spec an annotation and its default declare."""
+    """Build the spec an annotation, its default and its ``field()`` options declare."""
     python_type, accepts_none = _split_optional(annotation)
     if default is None and accepts_none:
         # ``T | None = None`` is an optional field, the same spec as ``String()``.
@@ -882,6 +1249,7 @@ def _spec_from_annotation(
         content_type=next(iter(get_args(python_type)), None)
         if get_origin(python_type) is list
         else None,
+        **(options or {}),
     )
     spec._default_is_value = True
     spec._accepts_none = accepts_none
@@ -912,15 +1280,19 @@ def _spec_from_bare_annotation(
 
 
 def _spec_from_declaration(
-    name: str, declaration: _FieldDeclaration, annotation: Any
+    owner: str, name: str, declaration: _FieldDeclaration, annotation: Any
 ) -> FieldSpec:
     """Return the spec a ``field()`` call and its annotation declare.
+
+    ``owner`` is the name of the class that declares the field.
 
     Raises:
         IncorrectUsageError: The field has no annotation, its annotation does not
             resolve or names a value object, entity or aggregate, the default is
-            ``None`` and the annotation does not accept ``None``, or the field
-            takes no ``field()``.
+            ``None`` and the annotation does not accept ``None``, the field
+            takes no ``field()``, an option does not fit the annotated type, a
+            bound is a ``bool``, two bounds limit one side, or ``pattern`` is
+            not a string, does not compile or opens with a global flag.
     """
     if annotation is _UNSET:
         raise IncorrectUsageError(
@@ -969,8 +1341,12 @@ def _spec_from_declaration(
             f"`{_type_name(annotation)}` does not accept `None`. Annotate it as "
             f"`{_type_name(annotation)} | None`."
         )
+    _check_options_fit(owner, name, declaration.options, annotation)
     return _spec_from_annotation(
-        annotation, declaration.default, declaration.default_factory
+        annotation,
+        declaration.default,
+        declaration.default_factory,
+        declaration.options,
     )
 
 
@@ -1004,7 +1380,7 @@ def _specs_from_namespace(
             specs[name] = value
         elif isinstance(value, _FieldDeclaration):
             annotation = annotations.get(name, _UNSET)
-            specs[name] = _spec_from_declaration(name, value, annotation)
+            specs[name] = _spec_from_declaration(cls.__name__, name, value, annotation)
     return specs
 
 
@@ -1071,7 +1447,9 @@ def resolve_fieldspecs(cls: type) -> None:
             ``field()``: a ``ClassVar``, an ``Annotated[...]``, a field
             declaration such as ``String()``, a value object, entity or aggregate
             class, or a name that starts with ``_``. A ``field()`` default of
-            ``None`` on an annotation that does not accept ``None``.
+            ``None`` on an annotation that does not accept ``None``. A
+            ``field()`` keyword that does not fit the annotated type, two
+            bounds on one side, or a ``pattern`` that does not compile.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
@@ -1105,7 +1483,22 @@ def _is_datetime_list(tp: Any) -> bool:
     args = get_args(tp)
     if get_origin(tp) is not list or len(args) != 1:
         return False
-    return args[0] is _dt.datetime or _is_datetime_list(args[0])
+    element = args[0]
+    return (
+        element is _dt.datetime
+        or _is_datetime_literal(element)
+        or _is_datetime_list(element)
+    )
+
+
+def _is_datetime_literal(tp: Any) -> bool:
+    """Return whether ``tp`` is a ``Literal`` of datetimes, a ``DateTime`` element with ``choices``."""
+    args = get_args(tp)
+    return (
+        get_origin(tp) is Literal
+        and bool(args)
+        and all(isinstance(arg, _dt.datetime) for arg in args)
+    )
 
 
 def _numeric_list_depth(tp: Any) -> int:
@@ -1150,7 +1543,7 @@ def _reject_bool_each(v: Any, depth: int = 1) -> Any:
     iterable Pydantic accepts as a list is returned unchanged, so Pydantic
     reports it as it did before.
     """
-    if isinstance(v, (str, bytes, bytearray, Mapping)) or not isinstance(v, Iterable):
+    if not _is_list_input(v):
         return v
     # Walking a one-shot iterator consumes it, so Pydantic gets the list instead.
     items = list(v) if isinstance(v, Iterator) else v
