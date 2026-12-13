@@ -245,8 +245,8 @@ type.
   `level: Priority`.
 - **A tuple or a set:** pass a list, as in `choices=["S", "M"]`.
 - **An empty list:** the field would accept no value.
-- **A `list`, `set` or `dict` annotation, or the free-form
-  `dict[str, Any] | list[Any]`:** annotate the items with an Enum
+- **A `list`, `set` or `dict` annotation, or a union of `list` and `dict`
+  types such as `dict[str, Any] | list[Any]`:** annotate the items with an Enum
   instead, as in `sizes: list[Size]`.
 
 ## `referenced_as`
@@ -361,13 +361,13 @@ class Product(BaseAggregate):
 
 | Keyword | Annotated types it fits |
 |---|---|
-| `max_length`, `min_length` | `str`, `list`, `set`, `dict`, and the free-form <code>dict[str, Any] &#124; list[Any]</code> |
+| `max_length`, `min_length` | `str`, `list`, `set`, `dict`, and a union of `list` and `dict` types, such as <code>dict[str, Any] &#124; list[Any]</code> |
 | `pattern`, `sanitize` | `str` |
 | `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal` |
 | `precision`, `scale` | `Decimal` |
 | `transitions` | An Enum class |
 | `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from` | Any type |
-| [`choices`](#choices) | Any type except `list`, `set`, `dict` and the free-form <code>dict[str, Any] &#124; list[Any]</code> |
+| [`choices`](#choices) | Any type except `list`, `set`, `dict`, and a union of `list` and `dict` types, such as <code>dict[str, Any] &#124; list[Any]</code> |
 
 Protean compares the type exactly for each keyword with a listed type, so it
 refuses a subclass of that type. `transitions` fits any Enum class. A `bool`

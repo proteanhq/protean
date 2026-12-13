@@ -1086,14 +1086,14 @@ def field(
 
     Each rule keyword fits some annotated types, checked after ``| None`` is
     removed. ``max_length`` and ``min_length`` fit ``str``, ``list``, ``set``,
-    ``dict`` and ``dict[str, Any] | list[Any]``. ``pattern`` and ``sanitize``
-    fit ``str``. ``min_value``, ``max_value``, ``greater_than`` and
-    ``less_than`` fit ``int``, ``float`` and ``Decimal``. ``precision`` and
-    ``scale`` fit ``Decimal``. Protean compares the type exactly for these
-    keywords. ``choices`` fits any type but a ``list``, ``set``, ``dict`` or
-    ``dict[str, Any] | list[Any]``. ``transitions`` fits any Enum class. The
-    other keywords fit any type. So ``bool`` takes no value bound, and an Enum
-    takes no length bound.
+    ``dict`` and a union of ``list`` and ``dict`` types, such as
+    ``dict[str, Any] | list[Any]``. ``pattern`` and ``sanitize`` fit ``str``.
+    ``min_value``, ``max_value``, ``greater_than`` and ``less_than`` fit
+    ``int``, ``float`` and ``Decimal``. ``precision`` and ``scale`` fit
+    ``Decimal``. Protean compares the type exactly for these keywords.
+    ``choices`` fits any type but the collection types that ``max_length``
+    fits. ``transitions`` fits any Enum class. The other keywords fit any type.
+    So ``bool`` takes no value bound, and an Enum takes no length bound.
 
     Args:
         default: The field's value when the caller passes none. It is never
@@ -1155,13 +1155,13 @@ def field(
             ``less_than`` are both set, ``pattern`` is not a string, not a
             valid regular expression or opens with a global flag such as
             ``(?i)``, or ``choices`` is not a non-empty list, is set on a
-            ``list``, ``set``, ``dict`` or ``dict[str, Any] | list[Any]``
-            field, or holds a value of another type than the annotated type.
-            ``transitions`` is set and the annotation is not an Enum class,
-            alone or with ``| None``, the map is not a mapping from each state
-            to a list of states, or a state in the map is not a member of that
-            Enum. ``transitions`` is set on a value object, a command, an
-            event or a query.
+            ``list``, ``set`` or ``dict`` field or a union of ``list`` and
+            ``dict`` types, or holds a value of another type than the
+            annotated type. ``transitions`` is set and the annotation is not
+            an Enum class, alone or with ``| None``, the map is not a mapping
+            from each state to a list of states, or a state in the map is not
+            a member of that Enum. ``transitions`` is set on a value object, a
+            command, an event or a query.
         ValidationError: When the class is created: a value bound is NaN,
             infinite or too large for the IR to write.
     """
@@ -1314,7 +1314,8 @@ def _check_choices_form(owner: str, name: str, choices: Any, python_type: Any) -
     Raises:
         IncorrectUsageError: ``choices`` is an Enum class, a tuple, any other
             value that is not a list, or an empty list, or the field's type is
-            a ``list``, ``set``, ``dict`` or ``dict[str, Any] | list[Any]``.
+            a ``list``, ``set``, ``dict``, or a union of ``list`` and
+            ``dict`` types.
     """
     declarer = f"Field `{name}` of `{owner}`"
     if isinstance(choices, type) and issubclass(choices, Enum):
