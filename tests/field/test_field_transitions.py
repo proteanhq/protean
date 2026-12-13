@@ -7,7 +7,7 @@ import pytest
 from protean import atomic_change
 from protean.core.aggregate import BaseAggregate, apply
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, Identifier, Status, field
+from protean.fields import HasMany, Identifier, Status, String, field
 
 
 class OrderStatus(Enum):
@@ -357,6 +357,16 @@ class TestFieldFormChecksAtClassCreation:
 
         assert "Field `status` of `Order` declares `transitions`" in str(exc.value)
         assert "annotation is `str`" in str(exc.value)
+
+    def test_map_on_a_string_field_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Order(BaseAggregate):
+                status = String(transitions={"DRAFT": ["PLACED"]})
+
+        assert "Field `status` of `Order` declares `transitions` and has no Enum" in (
+            str(exc.value)
+        )
 
     def test_map_on_a_union_of_enums_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:

@@ -969,7 +969,7 @@ def field(
     deprecated: str | dict[str, Any] | None = None,
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
     transitions: Mapping[_T, Sequence[_T]] | None,
-) -> _T: ...
+) -> _T: ...  # pragma: no cover
 
 
 @overload
@@ -993,7 +993,7 @@ def field(
     description: str = "",
     deprecated: str | dict[str, Any] | None = None,
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
-) -> Any: ...
+) -> Any: ...  # pragma: no cover
 
 
 def field(
