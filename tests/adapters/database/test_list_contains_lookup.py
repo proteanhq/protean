@@ -30,6 +30,10 @@ class Palette(BaseValueObject):
     colors: list[str]
 
 
+class Swatch(BaseAggregate):
+    palette = ValueObject(Palette)
+
+
 class Board(BaseAggregate):
     palette = ValueObject(Palette)
     counts: list[int] | None = None
@@ -58,8 +62,9 @@ def domain(request, tmp_path):
     )
     try:
         domain.register(Item)
+        domain.register(Palette)
+        domain.register(Swatch)
         if request.param == "memory":
-            domain.register(Palette)
             domain.register(Board)
         domain.init(traverse=False)
 
@@ -124,6 +129,17 @@ class TestContainsMatchesEveryItem:
         assert _names(items) == ["John Doe"]
 
 
+@pytest.mark.parametrize("domain", ARRAY_PROVIDERS, indirect=True)
+def test_value_object_list_matches_every_item(domain):
+    repo = domain.repository_for(Swatch)
+    repo.add(Swatch(palette=Palette(colors=["red", "blue"])))
+    repo.add(Swatch(palette=Palette(colors=["red"])))
+
+    items = repo.query.filter(palette_colors__contains=["red", "blue"]).all().items
+
+    assert [swatch.palette.colors for swatch in items] == [["red", "blue"]]
+
+
 SCALAR_CRITERIA = [
     pytest.param(lambda q: q.filter(tags__contains="a"), id="filter-keyword"),
     pytest.param(lambda q: q.exclude(tags__contains="a"), id="exclude-keyword"),
@@ -183,6 +199,17 @@ def test_element_lookup_on_a_json_list_raises(repo, criteria, lookup, attribute)
         match=f"Lookup `{lookup}` on `{attribute}` is not supported",
     ):
         repo.query.filter(**criteria).all()
+
+
+@pytest.mark.parametrize("domain", JSON_LIST_PROVIDERS, indirect=True)
+def test_element_lookup_on_a_json_value_object_list_raises(domain):
+    query = domain.repository_for(Swatch).query
+
+    with pytest.raises(
+        NotImplementedError,
+        match="Lookup `contains` on `palette_colors` is not supported",
+    ):
+        query.filter(palette_colors__contains=["red"]).all()
 
 
 @pytest.mark.parametrize(

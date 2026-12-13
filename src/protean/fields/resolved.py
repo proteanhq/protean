@@ -310,8 +310,9 @@ def is_free_form_list(field: Any) -> bool:
 def is_list_field(field: Any) -> bool:
     """Return ``True`` when ``field`` is a list, typed or free-form.
 
-    ``list[str]`` and ``list[str] | None`` are lists. A field that is not a
-    ``ResolvedField`` returns ``False``.
+    ``list[str]`` and ``list[str] | None`` are lists. A union of a list with
+    another type, such as ``list[str] | dict[str, Any]``, is not a list. A field
+    that is not a ``ResolvedField`` returns ``False``.
     """
     if not isinstance(field, ResolvedField):
         return False

@@ -7,7 +7,11 @@ from unittest.mock import MagicMock
 import pytest
 
 from protean.exceptions import ValidationError
-from protean.fields.resolved import ResolvedField, convert_pydantic_errors
+from protean.fields.resolved import (
+    ResolvedField,
+    convert_pydantic_errors,
+    is_list_field,
+)
 
 
 class TestResolvedFieldNonDictExtra:
@@ -400,6 +404,20 @@ class TestResolvedFieldGetAttributeName:
 
         rf = ResolvedField("name", field_info, str)
         assert rf.get_attribute_name() == "name"
+
+
+class TestIsListField:
+    @pytest.mark.parametrize("python_type", [list, list[str], list[str] | None])
+    def test_list_types_are_lists(self, python_type):
+        assert is_list_field(ResolvedField("f", None, python_type)) is True
+
+    @pytest.mark.parametrize("python_type", [str, list[str] | dict[str, int]])
+    def test_other_types_are_not_lists(self, python_type):
+        assert is_list_field(ResolvedField("f", None, python_type)) is False
+
+    @pytest.mark.parametrize("field", [None, ["a"]])
+    def test_a_value_that_is_not_a_resolved_field_is_not_a_list(self, field):
+        assert is_list_field(field) is False
 
 
 class TestConvertPydanticErrors:
