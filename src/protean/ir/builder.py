@@ -2409,7 +2409,7 @@ class IRBuilder:
         return {"events": sorted(published_events, key=lambda e: e.get("type", ""))}
 
     def _collect_diagnostics(self, ir: dict[str, Any]) -> None:
-        """Collect diagnostic warnings and info findings from the built IR."""
+        """Collect the diagnostic findings of every level from the built IR."""
         # Every rule below reads ``self._domain.config.get("lint", {})``, so a
         # malformed non-table ``[lint]`` fails here with a clear error. Otherwise
         # it raises a bare AttributeError from whichever rule reads it first.
