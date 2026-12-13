@@ -49,6 +49,7 @@ from protean.port.database import element_database
 from protean.utils import (
     _DEPRECATED_PLUMBING,
     DomainObjects,
+    Processing,
     _callable_qualname,
     fqn,
 )
@@ -3673,7 +3674,11 @@ class IRBuilder:
         Work's transaction. Every other store, a third-party one included,
         commits on its own connection.
         """
-        store = self._domain.config.get("event_store", {})
+        store = self._domain.config.get("event_store")
+        if not isinstance(store, dict):
+            # A non-table value names no provider. Skip this rule so that the
+            # check still reports the other rules.
+            return False
         return not (store.get("provider") == "sql" and not store.get("database_uri"))
 
     def _diagnose_es_append_mixed_with_database_write(self, ir: dict[str, Any]) -> None:
@@ -3740,14 +3745,17 @@ class IRBuilder:
         for method_name, (sourced, stored) in by_method.items():
             if not sourced or not stored:
                 continue
+            appended = ", ".join(
+                f"`{writable[element].__name__}`" for element in sourced
+            )
+            written = ", ".join(f"`{writable[element].__name__}`" for element in stored)
             self._diagnostics.append(
                 build_diagnostic(
                     DiagnosticCode.ES_APPEND_MIXED_WITH_DATABASE_WRITE,
                     element=element_fqn,
                     message=f"Handler `{cls.__name__}` method `{method_name}` "
-                    f"adds event-sourced `{writable[sourced[0]].__name__}` and "
-                    f"writes `{writable[stored[0]].__name__}` to a database in "
-                    f"one Unit of Work. The event store commits on its own "
+                    f"adds event-sourced {appended} and writes {written} to a "
+                    f"database in one Unit of Work. The event store commits on its own "
                     f"connection, so the commit refuses the mix. Keep one "
                     f"aggregate per Unit of Work.",
                 )
@@ -3757,7 +3765,12 @@ class IRBuilder:
         self, element_fqn: str, cls: type
     ) -> None:
         """Report each synchronous ``process()`` of an event-sourced command."""
-        sync_config = self._domain.config.get("command_processing") == "sync"
+        # The runtime treats every value other than "async" as synchronous.
+        sync_config = (
+            self._domain.config.get("command_processing", Processing.ASYNC.value)
+            != Processing.ASYNC.value
+        )
+        reported: set[tuple[str, str]] = set()
         for call in self.view.process_calls(cls):
             synchronous = call.asynchronous is AsynchronousArgument.FALSE or (
                 call.asynchronous is AsynchronousArgument.ABSENT and sync_config
@@ -3765,8 +3778,9 @@ class IRBuilder:
             if not synchronous:
                 continue
             command = self._handled_event_sourced_command(call.command_fqn)
-            if command is None:
+            if command is None or (call.method_name, call.command_fqn) in reported:
                 continue
+            reported.add((call.method_name, call.command_fqn))
             self._diagnostics.append(
                 build_diagnostic(
                     DiagnosticCode.ES_APPEND_MIXED_WITH_DATABASE_WRITE,
@@ -3778,7 +3792,8 @@ class IRBuilder:
                     f"event-sourced aggregate handles the command. The event "
                     f"store commits on its own connection, so the commit "
                     f"refuses the mix. Drop `idempotent=True` and pass the "
-                    f"broker message's id as the command's `idempotency_key`.",
+                    f"subscriber's name and the broker message's id as the "
+                    f"command's `idempotency_key`.",
                 )
             )
 

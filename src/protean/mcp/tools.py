@@ -133,7 +133,7 @@ def check(domain: str | None = None) -> dict[str, Any]:
 
 
 def validate(domain: str | None = None) -> ValidateResult:
-    """Answer whether the domain loads and passes validation.
+    """Answer whether the domain loads and has no error-level finding.
 
     The tool runs the same [`Domain.check`][protean.domain.Domain.check] as
     ``check`` and keeps the fields an agent needs for a go / no-go decision.

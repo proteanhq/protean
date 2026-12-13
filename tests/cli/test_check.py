@@ -398,6 +398,10 @@ class TestCheckLintLevelExitCode:
         output = result.output.replace("\n", "")
         assert "ES_APPEND_MIXED_WITH_DATABASE_WRITE" in output
         assert "AccountCommandHandler" in output
+        # The diagnostic prints in the errors block, ahead of any warnings.
+        code_at = output.index("ES_APPEND_MIXED_WITH_DATABASE_WRITE")
+        assert output.index("Errors (1):") < code_at
+        assert "Warnings" not in output[:code_at]
 
     def test_error_level_diagnostic_counts_as_an_error_in_json(self):
         result = runner.invoke(

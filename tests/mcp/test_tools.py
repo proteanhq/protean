@@ -63,6 +63,14 @@ class TestReadTools:
         assert result["errors"] == []
         assert result["counts"]["errors"] == 0
 
+    def test_validate_reports_an_error_level_diagnostic_invalid(self):
+        result = tools.validate("tests/support/domains/test43/domain43.py:domain")
+        assert result["valid"] is False
+        assert result["status"] == "fail"
+        # The diagnostic is no validator error, so ``errors`` stays empty.
+        assert result["errors"] == []
+        assert result["counts"]["errors"] == 1
+
     def test_introspect_returns_the_ir(self):
         ir = tools.introspect(CLEAN_DOMAIN)
         # The IR describes the domain topology under these keys, which stay fixed.

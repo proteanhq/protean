@@ -194,8 +194,8 @@ event store commits on its own connection, the commit refuses the mix and raises
 `IncorrectUsageError`. `check` reports this as `ES_APPEND_MIXED_WITH_DATABASE_WRITE`,
 an error that fails the check at every `[lint].level`.
 
-Instead: drop `idempotent=True` and pass the broker message's id as the command's
-`idempotency_key`.
+Instead: drop `idempotent=True` and pass the subscriber's name and the broker
+message's id as the command's `idempotency_key`.
 
 ## Detailed references
 

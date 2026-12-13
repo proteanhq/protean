@@ -103,8 +103,10 @@ class RepositoryWrite:
 class AsynchronousArgument(StrEnum):
     """What a ``process()`` call passes for ``asynchronous``.
 
-    Only a literal ``True`` or ``False`` counts as a value. Any other expression
-    is :attr:`UNKNOWN`, because the analysis cannot tell what it holds.
+    Only a literal ``True`` or ``False`` counts as a value. A literal ``None``
+    is :attr:`ABSENT`, because ``process()`` then reads ``command_processing``
+    as it does when the argument is left out. Any other expression is
+    :attr:`UNKNOWN`, because the analysis cannot tell what it holds.
     """
 
     TRUE = "TRUE"
@@ -159,10 +161,12 @@ class BehavioralView:
 
     Every query keeps these contracts:
 
-    - Fail open. Every query delegates to a layer that fails open. For an element
-      with no source, the queries return empty methods, empty facts and an empty
-      :class:`MethodFlow`. They never raise. The view's own code does no IO and
-      no lookup that could raise.
+    - Fail open. For an element with no source, the queries return empty
+      methods, empty facts, empty call lists and an empty :class:`MethodFlow`.
+      They never raise. Most queries delegate to a layer that fails open.
+      :meth:`repository_writes` and :meth:`process_calls` also walk the method
+      AST in the view. They read a file path only through the provider's
+      ``origin``, which fails open too.
     - Deterministic. A query that delegates to a layer keeps that layer's order.
       Methods and facts come in name order. Facts within a method come in
       ``(line, col)`` order. :meth:`filter_call_sites` returns methods in name
@@ -409,4 +413,6 @@ def _asynchronous_argument(call: ast.Call) -> AsynchronousArgument:
         return AsynchronousArgument.TRUE
     if isinstance(value, ast.Constant) and value.value is False:
         return AsynchronousArgument.FALSE
+    if isinstance(value, ast.Constant) and value.value is None:
+        return AsynchronousArgument.ABSENT
     return AsynchronousArgument.UNKNOWN

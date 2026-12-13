@@ -14,7 +14,9 @@ from protean.core.command import BaseCommand
 from protean.core.command_handler import BaseCommandHandler
 from protean.core.event import BaseEvent
 from protean.core.event_handler import BaseEventHandler
+from protean.core.process_manager import BaseProcessManager
 from protean.core.projection import BaseProjection
+from protean.core.projector import BaseProjector
 from protean.core.subscriber import BaseSubscriber
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain as globals_current_domain
@@ -82,9 +84,24 @@ class RenameCustomer(BaseCommand):
     name = String(max_length=50)
 
 
+class NotRegistered:
+    """A plain class that no test domain registers."""
+
+    def __init__(self, account_id):
+        self.account_id = account_id
+
+
 class DepositHandler(BaseCommandHandler):
     @handle(Deposit)
     def deposit(self, command):
+        pass
+
+
+class RenameCustomerHandler(BaseCommandHandler):
+    """Handles RenameCustomer on the state-based Customer's stream."""
+
+    @handle(RenameCustomer)
+    def rename(self, command):
         pass
 
 
@@ -136,6 +153,39 @@ class RepeatedWriteMixHandler(BaseEventHandler):
     @handle(AccountOpened)
     def on_opened(self, event):
         current_domain.repository_for(Account).add(Account(name=event.name))
+        current_domain.repository_for(Account).add(Account(name=event.name))
+        current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class SeveralWritesMixHandler(BaseEventHandler):
+    """Positive: adds two event-sourced and two database-written elements."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        current_domain.repository_for(Account).add(Account(name=event.name))
+        current_domain.repository_for(Customer).add(Customer(name=event.name))
+        current_domain.repository_for(Ledger).add(Ledger(name=event.name))
+        summaries = current_domain.repository_for(AccountSummary)
+        summaries.add(AccountSummary(account_id=event.account_id, name=event.name))
+
+
+class MixingProjector(BaseProjector):
+    """Positive: a projector that adds Account and Customer."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        current_domain.repository_for(Account).add(Account(name=event.name))
+        current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class MixingProcessManager(BaseProcessManager):
+    """Positive: a process manager method that adds Account and Customer."""
+
+    account_id = Identifier()
+
+    @handle(AccountOpened, start=True, correlate="account_id")
+    def on_opened(self, event):
+        self.account_id = event.account_id
         current_domain.repository_for(Account).add(Account(name=event.name))
         current_domain.repository_for(Customer).add(Customer(name=event.name))
 
@@ -243,6 +293,19 @@ class ProcessesDepositSynchronouslyByPosition(BaseSubscriber):
         protean.current_domain.process(Deposit(account_id=payload["id"]), False)
 
 
+class ProcessesDepositWithNone(BaseSubscriber):
+    """Passes ``asynchronous=None``, which reads ``command_processing``."""
+
+    def __call__(self, payload):
+        current_domain.process(Deposit(account_id=payload["id"]), asynchronous=None)
+
+
+class ProcessesDepositTwice(BaseSubscriber):
+    def __call__(self, payload):
+        current_domain.process(Deposit(account_id=payload["id"]))
+        current_domain.process(Deposit(account_id=payload["other_id"]))
+
+
 class ProcessesDepositAsynchronously(BaseSubscriber):
     def __call__(self, payload):
         current_domain.process(Deposit(account_id=payload["id"]), asynchronous=True)
@@ -288,7 +351,7 @@ class ProcessesNonElement(BaseSubscriber):
     """Negative: the processed object is a class the domain does not register."""
 
     def __call__(self, payload):
-        current_domain.process(str(payload["id"]))
+        current_domain.process(NotRegistered(payload["id"]))
 
 
 class ProcessesEvent(BaseSubscriber):

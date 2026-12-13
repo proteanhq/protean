@@ -493,8 +493,8 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
             "In a handler, keep one aggregate per Unit of Work: change the "
             "state-based aggregate or the projection in a handler of the event "
             "the event-sourced aggregate raises. In a subscriber, drop "
-            "`idempotent=True` and pass the broker message's id as the "
-            "command's `idempotency_key`."
+            "`idempotent=True` and pass the subscriber's name and the broker "
+            "message's id as the command's `idempotency_key`."
         ),
     ),
     DiagnosticCode.ES_EVENT_MISSING_APPLY: CodeMeta(

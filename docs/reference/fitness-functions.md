@@ -497,25 +497,39 @@ The rule reports two shapes:
    `current_domain.process(...)` synchronously with a command of an
    event-sourced aggregate that a command handler handles. The subscriber's
    idempotency marker is the database write. A call is synchronous when it
-   passes `asynchronous=False`, or passes no `asynchronous` argument while
-   `command_processing` is `"sync"`.
+   passes `asynchronous=False`, or passes no `asynchronous` argument or
+   `asynchronous=None` while `command_processing` is `"sync"`.
 
 A SQL event store with no `database_uri` shares the default database's
 transaction, so the rule reports nothing for it.
 
+The rule reports an `add` of an event-sourced aggregate whether or not the
+aggregate raised events. The Unit of Work refuses the commit only when that
+aggregate has events to append.
+
+In the subscriber shape, the rule reads the aggregate that the command belongs
+to. It does not read what the command handler writes. A command handler that
+writes only state-based aggregates for a command of an event-sourced aggregate
+is still reported. A command of a state-based aggregate whose handler adds an
+event-sourced aggregate is not reported.
+
 **Fix.** In a handler, keep one aggregate per Unit of Work. Have the
 event-sourced aggregate raise an event, and change the state-based aggregate
 or the projection in a handler of that event. In a subscriber, drop
-`idempotent=True` and pass the broker message's id as the command's
-`idempotency_key`.
+`idempotent=True` and pass the subscriber's name and the broker message's id as
+the command's `idempotency_key`.
 
 The rule reads one method body at a time. It resolves a repository from
 `current_domain.repository_for(X)`, called inline or bound to a local name
 with one assignment that reaches the call. It resolves a command the same way
-from its construction. It does not follow a write delegated to a helper
+from its construction. It reports only the two shapes above, and only a call
+written in that form. It reports no other spelling, such as a write in a helper
 method, a repository held on `self`, a name with two reaching assignments, or
-an `asynchronous` argument that is not a literal `True` or `False`. A clean
-report is not proof that the Unit of Work commits.
+an `asynchronous` argument that is not a literal `True`, `False` or `None`. It
+also reports no other idempotent handler, such as an idempotent subscriber that
+calls `add` on an event-sourced aggregate's repository or an idempotent
+projector that processes a command synchronously. The Unit of Work still
+refuses each of these mixes at commit.
 
 ### HANDLER_PERSISTS_AND_CALLS_OUT { #handler-persists-and-calls-out }
 

@@ -93,7 +93,7 @@ command that sets no explicit exit code already conforms.
 | Exit code | Meaning |
 |-----------|---------|
 | `0` | Nothing at or above the configured `[lint].level` floor. |
-| `1` | A findings failure: validator errors, an IR-build error, or a warning/info at or above the floor. |
+| `1` | A findings failure: validator errors, an IR-build error, an `error` diagnostic at any floor, or a warning/info at or above the floor. |
 | `2` | Usage/environment: a bad `--domain`, `--level`, or `--format`; a domain that will not load; a malformed `[lint]` config. |
 
 **`protean verify`** (it gives each stage a fixed code from `3` up, in addition
