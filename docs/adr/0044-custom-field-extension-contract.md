@@ -61,6 +61,9 @@ instantiates `FieldSpec`. `Custom` ships **Stable**.
 `FieldSpec` stays **Internal**. The `base.py` `Field` descriptor engine (association
 fields, `Nested`, `Method`) stays **Provisional** and out of scope, unchanged.
 
+> **Update for 0.19.0.** Protean 0.19.0 removed `Nested` and `Method`. The
+> association and value object fields still use the `Field` engine.
+
 An adapter reads serialized values through `ResolvedField.as_dict`, which is
 the serialization boundary. The adapter does not use the Pydantic serializer.
 `as_dict` calls a value's `to_dict()` when it has one, so the contract asks the
