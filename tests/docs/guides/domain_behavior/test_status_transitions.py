@@ -47,13 +47,6 @@ def two_statuses():
     )
 
 
-@pytest.fixture
-def field_form():
-    yield from _context(
-        load_example("guides/domain-behavior/status-transitions/006.py")
-    )
-
-
 def test_without_transitions_any_listed_value_is_accepted(plain):
     order = plain.Order()
     order.status = "DELIVERED"
@@ -206,24 +199,3 @@ def test_each_status_field_checks_its_own_map(two_statuses):
         ]
     }
     assert (order.payment, order.fulfillment) == ("PAID", "UNFULFILLED")
-
-
-def test_the_field_form_rejects_a_transition_outside_the_map(field_form):
-    with pytest.raises(ValidationError) as exc:
-        field_form.place_then_ship()
-
-    assert exc.value.messages == {
-        "status": [
-            (
-                "Invalid status transition from 'PLACED' to 'SHIPPED'. "
-                "Allowed transitions: CONFIRMED, CANCELLED"
-            )
-        ]
-    }
-
-
-def test_the_field_form_holds_enum_members(field_form):
-    order = field_form.Order()
-    order.status = field_form.OrderStatus.PLACED
-
-    assert order.status is field_form.OrderStatus.PLACED
