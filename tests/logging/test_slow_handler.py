@@ -8,6 +8,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.command import BaseCommand
 from protean.core.command_handler import BaseCommandHandler
 from protean.fields import Identifier, String
+from protean.utils.logging import _get_slow_handler_threshold
 from protean.utils.mixins import handle
 
 
@@ -95,23 +96,11 @@ class TestFastHandlerNoSlowWarning:
 
 
 class TestThresholdDefaultIs500ms:
-    @pytest.fixture(autouse=True)
-    def register_elements(self, test_domain):
-        # The fixture leaves the threshold at its 500 ms default.
-        test_domain.register(Item)
-        test_domain.register(CreateItem, part_of=Item)
-        test_domain.register(FastHandler, part_of=Item)
-        test_domain.init(traverse=False)
+    def test_threshold_default_is_500ms(self, test_domain):
+        # The test_domain fixture sets the threshold to 0. Remove it to read the default.
+        test_domain.config["logging"].pop("slow_handler_threshold_ms")
 
-    def test_threshold_default_is_500ms(self, test_domain, caplog):
-        with caplog.at_level(logging.DEBUG, logger="protean.access"):
-            test_domain.process(
-                CreateItem(item_id=str(uuid4()), name="Default Threshold")
-            )
-
-        access_recs = _access_records(caplog)
-        assert len(access_recs) >= 1
-        assert access_recs[0].status == "ok"
+        assert _get_slow_handler_threshold() == 500
 
 
 class TestThresholdZeroDisablesSlowDetection:
