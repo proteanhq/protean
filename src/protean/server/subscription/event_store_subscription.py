@@ -1160,8 +1160,8 @@ class EventStoreSubscription(BaseSubscription):
 
         Each checkpoint is a new record in the append-only checkpoint stream. Startup
         reads only the last record, via ``get_last_stream_message``. Earlier records
-        do no harm. On the ``sql`` event store, ``protean eventstore prune`` deletes
-        them.
+        do no harm. On the ``sql`` event store, an unscoped ``protean eventstore
+        prune`` deletes the earlier records that every ``$all`` subscription has read.
 
         Args:
             watermark: The per-stream position to start reading from on next rebuild.

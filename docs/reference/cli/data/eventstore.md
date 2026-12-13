@@ -216,23 +216,30 @@ domain or service that reads the same store, and a subscription registered
 after the prune, read the kept events and never see the deleted ones. They
 raise no error.
 
-The command also trims the streams that record each subscription's progress.
-It keeps the newest message of each subscription's `position-*` and
-`recovery-checkpoint-*` stream and deletes the rest. A subscription reads only
-the newest message of these streams. After the trim it restarts at the same
-position and rebuilds the same set of unresolved failed positions. A message
-that a subscription writes during the trim stays.
+The command also trims the `position-*` and `recovery-checkpoint-*` streams of
+each registered event-store subscription. These messages are the subscription
+records. A subscription reads only the newest message of these streams. The
+trim deletes a subscription record when both rules below allow it:
 
-The trim has these limits:
+1. The record is not its stream's newest message. After the trim the
+   subscription restarts at the same position and rebuilds the same set of
+   unresolved failed positions. A message that a subscription writes during the
+   trim stays.
+2. Every subscription on `$all` has stored a read position at or past the
+   record's `global_position`. A `$all` subscription reads these records too,
+   and waits at each deleted position it has not read. A `$all` subscription
+   whose position is missing or unreadable keeps every record.
 
-- The command takes each stream's full name from a subscription the loaded
-  domain registers. A stream of a subscription the domain no longer registers
-  stays whole. An aggregate stream whose category is `position` gets only the
-  event rules above.
-- The `failed-*` streams stay whole. The dead-letter queue commands read every
-  record in them.
-- A run with `--category` or `--stream` deletes events only, and trims no
-  subscription stream.
+The trim leaves these streams whole:
+
+- A stream of a subscription the domain no longer registers. The command takes
+  each stream's full name from a subscription the loaded domain registers, so
+  an aggregate stream whose category is `position` gets only the event rules
+  above.
+- The `failed-*` streams. The dead-letter queue commands read every record in
+  them.
+- Every subscription stream on a run with `--category` or `--stream`. That run
+  deletes events only.
 
 Before it deletes, the command prints the events it would delete per category
 and the subscription records it would delete. It then asks for confirmation:
@@ -244,7 +251,7 @@ Events to delete:
 Total: 33
 Subscription records to delete: 12
 Once these events are deleted, a load that needs one of them raises ObjectNotFoundError, such as an at_version or as_of before the stream's snapshot.
-A $all subscription that reads from before these events waits gap_timeout_seconds at each deleted position.
+A $all subscription that reads from before the deleted messages waits gap_timeout_seconds at each deleted position.
 Delete these events and records? [y/N]: y
 Deleted events:
   shop::order: 33
@@ -289,9 +296,10 @@ A later `protean projection rebuild` replays only the events the store keeps,
 so the rebuilt projection holds only the state those events build. A `$all`
 subscription that starts after a prune, as a new handler or after a position
 reset, waits `gap_timeout_seconds` (5 by default) at each deleted global
-position and then logs "Abandoning gap" for it. It steps over one deleted
-position per wait, so at the default 100,000 deleted events hold it for about
-6 days.
+position and then logs "Abandoning gap" for it. A deleted event and a deleted
+subscription record each leave one such position. The subscription steps over
+one deleted position per wait, so at the default 100,000 deleted positions hold
+it for about 6 days.
 
 `protean eventstore verify` reports a `position_gap` for each run of missing
 positions in a pruned stream and in each trimmed subscription stream, and

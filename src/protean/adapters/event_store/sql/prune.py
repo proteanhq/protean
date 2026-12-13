@@ -1,6 +1,7 @@
 """Delete the events of a SQL event store that snapshots cover and every subscription read.
 
-Also trims the streams that record a subscription's progress to their newest message.
+Also trims a subscription's position and recovery-checkpoint streams to their newest
+message.
 """
 
 from __future__ import annotations
@@ -169,13 +170,18 @@ def _delete(store: SqlEventStore, global_positions: list[int]) -> None:
 
 
 def trim_streams(
-    store: SqlEventStore, *, streams: Collection[str], dry_run: bool
+    store: SqlEventStore,
+    *,
+    streams: Collection[str],
+    dry_run: bool,
+    read_limit: int | None = None,
 ) -> int:
     """Delete every message of each of ``streams`` except its newest, and count them.
 
     The newest message is the one with the stream's highest ``position``. A
-    message written to a stream during the trim stays. Each stream's delete
-    commits in its own transaction, outside any Unit of Work.
+    message written to a stream during the trim stays. With ``read_limit``, a
+    message whose ``global_position`` is above it also stays. Each stream's
+    delete commits in its own transaction, outside any Unit of Work.
 
     Returns:
         The number of messages deleted, or with ``dry_run`` the number a real
@@ -190,6 +196,8 @@ def trim_streams(
             .scalar_subquery()
         )
         older = (messages.c.stream_name == stream_name) & (messages.c.position < newest)
+        if read_limit is not None:
+            older &= messages.c.global_position <= read_limit
         if dry_run:
             with store._engine.connect() as conn:
                 total += conn.execute(

@@ -11,7 +11,7 @@ from sqlalchemy import event
 from protean import Domain
 from protean.adapters.event_store.sql import prune as prune_module
 from protean.adapters.event_store.sql.prune import prune_events, trim_streams
-from protean.adapters.event_store.sql.store import SqlEventStore
+from protean.adapters.event_store.sql.store import SqlEventStore, _Append
 from protean.core.aggregate import BaseAggregate, apply
 from protean.core.event import BaseEvent
 from protean.core.unit_of_work import UnitOfWork
@@ -327,6 +327,70 @@ class TestTrimStreams:
         )
 
         assert stream_positions(store, "position-handler-user") == [3]
+
+    def test_a_message_written_during_the_delete_stays(self, store):
+        write_events(store, "position-handler-user", 3)
+        written: list[int] = []
+
+        def write_before_the_delete(conn, cursor, statement, *args):
+            if statement.lstrip().upper().startswith("DELETE") and not written:
+                # The write runs in the trim's own transaction, after any read
+                # the trim made and before its delete statement.
+                written.append(
+                    store._insert(
+                        conn,
+                        _Append("position-handler-user", "Read", {}, None, None),
+                    )
+                )
+
+        event.listen(
+            store._write_engine, "before_cursor_execute", write_before_the_delete
+        )
+        try:
+            trim_streams(store, streams=["position-handler-user"], dry_run=False)
+        finally:
+            event.remove(
+                store._write_engine, "before_cursor_execute", write_before_the_delete
+            )
+
+        assert written == [3]
+        assert stream_positions(store, "position-handler-user") == [3]
+
+    def test_a_message_past_the_read_limit_stays(self, store):
+        read = write_events(store, "position-handler-user", 5)[2]
+
+        assert (
+            trim_streams(
+                store,
+                streams=["position-handler-user"],
+                read_limit=read,
+                dry_run=True,
+            )
+            == 3
+        )
+        assert (
+            trim_streams(
+                store,
+                streams=["position-handler-user"],
+                read_limit=read,
+                dry_run=False,
+            )
+            == 3
+        )
+
+        assert stream_positions(store, "position-handler-user") == [3, 4]
+
+    def test_the_newest_message_stays_below_the_read_limit(self, store):
+        write_events(store, "position-handler-user", 3)
+
+        trim_streams(
+            store,
+            streams=["position-handler-user"],
+            read_limit=READ_ALL,
+            dry_run=False,
+        )
+
+        assert stream_positions(store, "position-handler-user") == [2]
 
     def test_the_next_write_keeps_its_expected_version(self, store):
         write_events(store, "position-handler-user", 5)

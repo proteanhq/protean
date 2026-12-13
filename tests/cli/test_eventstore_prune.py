@@ -355,8 +355,8 @@ class TestConfirmation:
             "Once these events are deleted, a load that needs one of them raises "
             "ObjectNotFoundError, such as an at_version or as_of before the "
             "stream's snapshot. "
-            "A $all subscription that reads from before these events waits "
-            "gap_timeout_seconds at each deleted position. "
+            "A $all subscription that reads from before the deleted messages "
+            "waits gap_timeout_seconds at each deleted position. "
             f"Deleted events: {category}: 6 Total: 6"
         )
         assert stream_positions(domain, user_stream()) == [6, 7, 8, 9]
@@ -777,6 +777,18 @@ def subscription_streams(domain: Domain) -> tuple[str, str]:
     return found.position_stream, found.recovery_checkpoint_stream
 
 
+def named_status(
+    domain: Domain, handler_cls: type[BaseEventHandler]
+) -> SubscriptionStatus:
+    """Return the subscription status of ``handler_cls``."""
+    [found] = [
+        status
+        for status in collect_subscription_statuses(domain)
+        if status.handler_name == handler_cls.__name__
+    ]
+    return found
+
+
 def store_positions(
     domain: Domain, handler_cls: type[BaseEventHandler], positions: range
 ) -> None:
@@ -833,6 +845,8 @@ class TestSubscriptionRecords:
         assert output(result) == (
             "Events to delete: Total: 0 "
             "Subscription records to delete: 24 "
+            "A $all subscription that reads from before the deleted messages "
+            "waits gap_timeout_seconds at each deleted position. "
             "Deleted events: Total: 0 "
             "Deleted subscription records: 24"
         )
@@ -862,7 +876,7 @@ class TestSubscriptionRecords:
         after = reconstruct_unresolved(
             domain.event_store, recovery_stream, failed_stream
         )
-        assert after[:2] == before[:2]
+        assert after == before
         assert not checkpoint_ahead_of_failed_stream(
             domain.event_store, recovery_stream, failed_stream
         )
@@ -983,6 +997,51 @@ class TestSubscriptionRecords:
         assert "Once these events are deleted" not in result.output
         assert "Deleted subscription records" not in result.output
         assert stream_positions(domain, position_stream) == [0, 1, 2]
+
+    def test_answering_yes_deletes_the_records(self, make_domain):
+        domain = make_domain(Listener)
+        store_positions(domain, Listener, range(1, 4))
+        position_stream, _ = subscription_streams(domain)
+
+        result = _invoke(domain, input="y\n")
+
+        assert result.exit_code == 0, result.output
+        assert "Deleted subscription records: 2" in output(result)
+        assert stream_positions(domain, position_stream) == [2]
+
+    def test_an_all_subscription_keeps_the_records_it_has_not_read(self, make_domain):
+        domain = make_domain(Listener, (AllListener, {"stream_category": "$all"}))
+        store_positions(domain, Listener, range(1, 6))
+        position_stream = named_status(domain, Listener).position_stream
+        assert position_stream is not None
+        store_position(
+            domain,
+            AllListener,
+            global_position(domain, position_stream, 2),
+            stream_category="$all",
+        )
+
+        result = _invoke(domain, "--yes")
+
+        assert result.exit_code == 0, result.output
+        assert "Deleted subscription records: 3" in output(result)
+        assert stream_positions(domain, position_stream) == [3, 4]
+
+    def test_an_all_subscription_with_no_stored_position_keeps_every_record(
+        self, make_domain
+    ):
+        domain = make_domain(Listener, (AllListener, {"stream_category": "$all"}))
+        store_positions(domain, Listener, range(1, 6))
+        position_stream = named_status(domain, Listener).position_stream
+        assert position_stream is not None
+
+        result = _invoke(domain, "--yes")
+
+        assert result.exit_code == 0, result.output
+        assert output(result) == (
+            "Events to delete: Total: 0 Subscription records to delete: 0"
+        )
+        assert stream_positions(domain, position_stream) == [0, 1, 2, 3, 4]
 
     def test_verify_reports_a_gap_in_a_trimmed_stream(self, make_domain):
         domain = make_domain(Listener)
