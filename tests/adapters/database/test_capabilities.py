@@ -1,7 +1,8 @@
 import pytest
 
+from protean.infra.database import Database
 from protean.port.dao import REQUIRED_LOOKUPS
-from protean.port.database import BaseDatabase, DatabaseCapabilities
+from protean.port.database import DatabaseCapabilities
 from tests.shared import provider_adapter
 
 
@@ -427,9 +428,9 @@ class TestProviderDeclaredCapabilities:
 class TestProviderCapabilityChecks:
     """Check a configured provider's capabilities with ``in`` and ``&``."""
 
-    def test_base_provider_has_no_capability_helpers(self):
+    def test_the_service_has_no_capability_helpers(self):
         for name in ("has_capability", "has_all_capabilities", "has_any_capability"):
-            assert not hasattr(BaseDatabase, name), name
+            assert not hasattr(Database, name), name
 
     def test_every_provider_has_basic_storage(self, test_domain):
         provider = test_domain.databases["default"]
@@ -472,8 +473,8 @@ class TestRequiredLookups:
         }
         assert expected == REQUIRED_LOOKUPS
 
-    def test_base_provider_no_longer_carries_the_constant(self):
-        assert not hasattr(BaseDatabase, "REQUIRED_LOOKUPS")
+    def test_the_service_does_not_carry_the_constant(self):
+        assert not hasattr(Database, "REQUIRED_LOOKUPS")
 
     def test_memory_provider_has_all_required_lookups(self):
         from protean.adapters.database.memory import MemoryDatabase
@@ -511,20 +512,21 @@ class TestSchemaMigrationsCapability:
         from protean.adapters.database.memory import MemoryDatabase
         from protean.domain import Domain
         from protean.exceptions import NotSupportedError
+        from protean.infra.database import Database
 
         domain = Domain(name="Memory migrations")
-        provider = MemoryDatabase("default", domain, {"provider": "memory"})
+        adapter = MemoryDatabase("default", domain, {"provider": "memory"})
+        provider = Database(domain, "default", adapter)
 
         with pytest.raises(NotSupportedError, match="does not support schema"):
             provider.schema_migrator(tmp_path / "migrations")
         assert not (tmp_path / "migrations").exists()
 
-    def test_base_method_raises_when_flag_is_declared_but_not_implemented(
-        self, tmp_path
-    ):
+    def test_declaring_the_flag_without_the_port_is_refused(self):
         from protean.adapters.database.memory import MemoryDatabase
         from protean.domain import Domain
-        from protean.exceptions import NotSupportedError
+        from protean.exceptions import ConfigurationError
+        from protean.infra.database import Database
 
         class DeclaresOnly(MemoryDatabase):
             @property
@@ -535,8 +537,9 @@ class TestSchemaMigrationsCapability:
                 )
 
         domain = Domain(name="Declares only")
-        provider = DeclaresOnly("default", domain, {"provider": "memory"})
+        adapter = DeclaresOnly("default", domain, {"provider": "memory"})
 
-        with pytest.raises(NotSupportedError, match="does not implement schema"):
-            provider.schema_migrator(tmp_path / "migrations")
-        assert not (tmp_path / "migrations").exists()
+        with pytest.raises(
+            ConfigurationError, match="does not subclass SchemaMigrationDatabasePort"
+        ):
+            Database(domain, "default", adapter)

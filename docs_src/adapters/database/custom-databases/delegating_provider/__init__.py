@@ -8,14 +8,14 @@ from protean.adapters.database.memory import MemoryDatabase
 from protean.fields import String
 from protean.infra.registry import databases
 from protean.port.database import (
-    BaseDatabase,
     DatabaseCapabilities,
     DatabaseHealth,
     RawQueryDatabasePort,
 )
+from protean.utils.query import RegisterLookupMixin
 
 
-class DelegatingDatabase(BaseDatabase, RawQueryDatabasePort):
+class DelegatingDatabase(RegisterLookupMixin, RawQueryDatabasePort):
     """A provider that hands every operation to an in-memory MemoryDatabase.
 
     Replace the delegate calls with calls to your database client.
@@ -25,7 +25,9 @@ class DelegatingDatabase(BaseDatabase, RawQueryDatabasePort):
     database_type = "delegating_memory"
 
     def __init__(self, name: str, domain: Domain, config: Mapping[str, Any]) -> None:
-        super().__init__(name, domain, config)
+        self.name = name
+        self.domain = domain
+        self.config = config
         # Initialize your database client here
         self._delegate = MemoryDatabase(name, domain, config)
 

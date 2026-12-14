@@ -49,15 +49,15 @@ Session end:     drop schema for all providers
 
 ## How Protean Supports This
 
-Every Protean adapter exposes lifecycle methods designed for exactly this separation:
+The domain and its databases, brokers and event store have lifecycle methods for this separation:
 
-### Database Providers (`domain.databases`)
+### Databases
 
 | Method | Purpose |
 |--------|---------|
-| `provider.create_schema()` | Create tables, indexes, and constraints for all registered aggregates, entities, and projections |
-| `provider.drop_schema()` | Drop all tables and schema objects |
-| `provider.clear()` | Truncate all tables, preserving schema |
+| `domain.setup_database()` | Create tables, indexes, and constraints for all registered aggregates, entities, and projections in every managed database, and the event store's tables when the event store declares `SCHEMA_MANAGEMENT` |
+| `domain.drop_database()` | Drop all tables and schema objects in every managed database, and the event store's tables when the event store declares `SCHEMA_MANAGEMENT` |
+| `provider.clear()`, for each `provider` in `domain.databases.values()` | Truncate all tables, preserving schema |
 
 ### Brokers (`domain.brokers`)
 
@@ -350,11 +350,9 @@ after the integration tests keep the integration fixture's database setting.
 def setup_database():
     domain.init()
     with domain.domain_context():
-        for provider in domain.databases.values():
-            provider.create_schema()
+        domain.setup_database()
         yield
-        for provider in domain.databases.values():
-            provider.drop_schema()
+        domain.drop_database()
 
 # Tests leak data into each other:
 def test_create_order():
@@ -378,11 +376,9 @@ Fix: use `DomainFixture.domain_context()`, which resets all data automatically. 
 def setup_database():
     domain.init()
     with domain.domain_context():
-        for provider in domain.databases.values():
-            provider.create_schema()
+        domain.setup_database()
         yield
-        for provider in domain.databases.values():
-            provider.drop_schema()
+        domain.drop_database()
 ```
 
 A fixture that recreates the schema per test is correct but slow. If you have 500 tests, you create and drop the entire schema 500 times. Use `DomainFixture` (which is session-scoped) or move schema operations to `scope="session"` and use `provider.clear()` per test instead.

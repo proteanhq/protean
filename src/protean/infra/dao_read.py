@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 from protean.core.entity import BaseEntity
 from protean.exceptions import (
-    NotSupportedError,
     ObjectNotFoundError,
     TooManyObjectsError,
 )
@@ -97,12 +96,7 @@ def raw(dao: DAO, query: Any, data: Any = None) -> ResultSet:
     Raises:
         NotSupportedError: The provider does not declare ``RAW_QUERIES``.
     """
-    provider = dao.provider
-    if DatabaseCapabilities.RAW_QUERIES not in provider.capabilities:
-        raise NotSupportedError(
-            f"Provider '{provider.name}' ({provider.__class__.__name__}) "
-            "does not support raw queries"
-        )
+    dao.provider._require(DatabaseCapabilities.RAW_QUERIES, "raw queries")
 
     with dao.session_scope() as session:
         results = cast(RawQueryDAOPort, dao._adapter).raw(session, query, data)

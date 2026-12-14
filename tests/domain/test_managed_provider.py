@@ -14,7 +14,7 @@ class TestProviderManagedFlag:
 
         with domain.domain_context():
             provider = domain.databases["default"]
-            assert provider.managed is True
+            assert provider._managed is True
 
     @pytest.mark.no_test_domain
     def test_managed_false_from_config(self):
@@ -26,8 +26,8 @@ class TestProviderManagedFlag:
         domain.init(traverse=False)
 
         with domain.domain_context():
-            assert domain.databases["default"].managed is True
-            assert domain.databases["unmanaged"].managed is False
+            assert domain.databases["default"]._managed is True
+            assert domain.databases["unmanaged"]._managed is False
 
     @pytest.mark.no_test_domain
     def test_managed_true_explicit(self):
@@ -39,7 +39,7 @@ class TestProviderManagedFlag:
         domain.init(traverse=False)
 
         with domain.domain_context():
-            assert domain.databases["explicit"].managed is True
+            assert domain.databases["explicit"]._managed is True
 
 
 class TestSetupDatabaseSkipsUnmanaged:

@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from protean.adapters.database.memory import MemoryDatabase
+from protean.port.database import DatabaseCapabilities
 from tests.support.migrations import (
     PRODUCT,
     PRODUCT_WITH_PRICE,
@@ -411,6 +413,52 @@ class TestTheCommandsCheckTheProvider:
         assert result.exit_code != 0
         assert "Provider 'default' (memory)" in result.output
         assert "SCHEMA_MIGRATIONS" in result.output
+        assert project.versions() == []
+
+    @pytest.mark.parametrize(
+        "command",
+        [("migrate", "-m", "initial"), ("upgrade",), ("downgrade", "-1")],
+    )
+    def test_a_flag_without_its_port_is_reported(self, project, command, monkeypatch):
+        project.write(PRODUCT)
+        project.run_ok("init")
+        project.databases = {"default": {"provider": "memory"}}
+        project.write(PRODUCT)
+        monkeypatch.setattr(
+            MemoryDatabase,
+            "capabilities",
+            property(
+                lambda self: (
+                    DatabaseCapabilities.IN_MEMORY
+                    | DatabaseCapabilities.SCHEMA_MIGRATIONS
+                )
+            ),
+        )
+
+        result = project.run(*command)
+
+        assert result.exit_code != 0
+        assert "Error: " in result.output
+        assert "does not subclass SchemaMigrationDatabasePort" in plain(result.output)
+        assert "Traceback" not in result.output
+        assert project.versions() == []
+
+    @pytest.mark.parametrize(
+        "command",
+        [("migrate", "-m", "initial"), ("upgrade",), ("downgrade", "-1")],
+    )
+    def test_an_unknown_provider_type_is_reported(self, project, command):
+        project.write(PRODUCT)
+        project.run_ok("init")
+        project.databases = {"default": {"provider": "no_such_provider"}}
+        project.write(PRODUCT)
+
+        result = project.run(*command)
+
+        assert result.exit_code != 0
+        assert "Error: " in result.output
+        assert "no_such_provider" in plain(result.output)
+        assert "Traceback" not in result.output
         assert project.versions() == []
 
     @pytest.mark.parametrize(

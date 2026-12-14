@@ -387,7 +387,7 @@ class TestDAOLookups:
 
         assert str(exc_info.value) == (
             f"Lookup 'nosuch' is not registered on provider 'default' "
-            f"({type(provider).__name__})"
+            f"({type(provider._adapter).__name__})"
         )
 
     def test_unknown_lookup_fails_when_filter_is_called(self, test_domain):

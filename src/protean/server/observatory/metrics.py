@@ -161,8 +161,7 @@ def _append_provider_pool_stats(
             for name, provider in providers._databases.items():
                 pool = provider.health().pool
                 if pool:
-                    db_type = getattr(provider, "database_type", "unknown")
-                    results.append((name, db_type, pool))
+                    results.append((name, provider._database_type, pool))
 
 
 def _collect_broker_pool_stats(

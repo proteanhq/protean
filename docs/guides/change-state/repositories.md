@@ -23,7 +23,7 @@ Every aggregate gets a default repository. You access it with
 In [1]: repo = domain.repository_for(Person)
 
 In [2]: repo
-Out[2]: <protean.adapters.database.PersonRepository object at 0x104f3a1d0>
+Out[2]: <protean.infra.database.PersonRepository object at 0x104f3a1d0>
 ```
 
 The default repository provides these methods:

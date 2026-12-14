@@ -142,10 +142,10 @@ class TestProviderOwnsAnEntityBeforeInit:
         self.item_cls = Item
 
     def test_the_aggregate_provider_owns_the_entity(self, test_domain):
-        assert test_domain.databases["other"].owns(self.item_cls) is True
+        assert test_domain.databases["other"]._owns(self.item_cls) is True
 
     def test_another_provider_does_not_own_the_entity(self, test_domain):
-        assert test_domain.databases["default"].owns(self.item_cls) is False
+        assert test_domain.databases["default"]._owns(self.item_cls) is False
 
     def test_an_unresolved_part_of_is_refused(self, test_domain):
         @test_domain.entity(part_of="Missing")
@@ -153,7 +153,7 @@ class TestProviderOwnsAnEntityBeforeInit:
             name: String()
 
         with pytest.raises(ConfigurationError) as exc:
-            test_domain.databases["default"].owns(Orphan)
+            test_domain.databases["default"]._owns(Orphan)
 
         assert exc.value.args[0] == (
             "`Orphan` takes its database from `Missing`, which is not resolved "
@@ -173,8 +173,8 @@ class TestProviderOwnsAnEntityBeforeInit:
         class Placed:
             name: String()
 
-        assert test_domain.databases["other"].owns(Placed) is False
-        assert test_domain.databases["default"].owns(Placed) is False
+        assert test_domain.databases["other"]._owns(Placed) is False
+        assert test_domain.databases["default"]._owns(Placed) is False
 
 
 class TestEntityRefusesTheDatabaseOption:

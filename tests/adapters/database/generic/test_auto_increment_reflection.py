@@ -137,7 +137,7 @@ class TestAutoIncrementReflection:
     def test_no_flush_forced_without_a_pending_auto_field(
         self, test_domain, monkeypatch
     ):
-        provider = test_domain.repository_for(Memo)._dao.provider
+        provider = test_domain.repository_for(Memo)._dao.provider._adapter
         flush_calls = {"count": 0}
         original_flush = type(provider).flush
 

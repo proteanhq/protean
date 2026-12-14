@@ -5,6 +5,8 @@ from protean.adapters.database.memory import MemorySession
 from protean.core.aggregate import BaseAggregate
 from protean.fields import Integer, String
 from protean.infra.dao import DAO
+from protean.infra.database import Database
+from protean.port.database import DatabaseCapabilities
 
 
 class StandaloneTestEntity(BaseAggregate):
@@ -48,6 +50,12 @@ class RecordingProvider:
     def __getattr__(self, name):
         return getattr(self._provider, name)
 
+    @property
+    def capabilities(self):
+        # The wrapper does not subclass ``RawQueryDatabasePort``, so it drops
+        # the flag that needs that port.
+        return self._provider.capabilities & ~DatabaseCapabilities.RAW_QUERIES
+
     def new_session(self):
         session = RecordingSession(self._provider, self.events, self.fail_commit)
         self.sessions.append(session)
@@ -62,9 +70,10 @@ class RecordingProvider:
 
 def _recording_dao(test_domain, fail_commit=False):
     repo = test_domain.repository_for(StandaloneTestEntity)
-    provider = RecordingProvider(repo._provider, fail_commit=fail_commit)
-    adapter = repo._provider.dao_for(StandaloneTestEntity, repo._database_model)
-    return DAO(test_domain, provider, adapter), provider
+    provider = RecordingProvider(repo._provider._adapter, fail_commit=fail_commit)
+    adapter = repo._provider._dao_for(StandaloneTestEntity, repo._database_model)
+    database = Database(test_domain, repo._provider.name, provider)
+    return DAO(test_domain, database, adapter), provider
 
 
 class TestIsStandalone:

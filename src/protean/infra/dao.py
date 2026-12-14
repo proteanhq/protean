@@ -31,6 +31,7 @@ from protean.utils.reflection import id_field
 
 if TYPE_CHECKING:
     from protean.domain import Domain
+    from protean.infra.database import Database
     from protean.port.database import SessionProtocol
 
 # Kept under SQLite's default limit of 999 bound parameters per statement.
@@ -41,7 +42,7 @@ def _uses_adapter_operation(dao: DAO, flag: DatabaseCapabilities) -> bool:
     return flag in dao.provider.capabilities
 
 
-def _check_flag_ports(provider: Any, adapter: DAOPort) -> None:
+def _check_flag_ports(provider: Database, adapter: DAOPort) -> None:
     """Raise unless ``adapter`` subclasses the port of each flag ``provider`` declares.
 
     An adapter may implement a port whose flag its provider does not declare.
@@ -346,7 +347,7 @@ class DAO:
             subclass.
     """
 
-    def __init__(self, domain: Domain, provider: Any, adapter: DAOPort) -> None:
+    def __init__(self, domain: Domain, provider: Database, adapter: DAOPort) -> None:
         _check_flag_ports(provider, adapter)
 
         self.domain = domain
@@ -379,22 +380,22 @@ class DAO:
         it yields the Unit of Work's session for the provider and ends
         nothing: the Unit of Work commits or rolls it back.
 
-        Otherwise it yields ``provider.new_session()``. When the block exits
-        normally, it commits the session through ``provider.commit``. When the
+        Otherwise it yields a new session from the provider. When the block
+        exits normally, it commits the session through the provider. When the
         block or the commit raises an ``Exception``, it rolls the session back
-        through ``provider.rollback`` and re-raises. It always closes the
+        through the provider and re-raises. It always closes the
         session.
         """
         if not self.is_standalone:
             yield current_uow.get_session(self.provider.name)
             return
 
-        session = self.provider.new_session()
+        session = self.provider._new_session()
         try:
             yield session
-            self.provider.commit(session)
+            self.provider._commit(session)
         except Exception:  # any failure rolls back, then re-raises
-            self.provider.rollback(session)
+            self.provider._rollback(session)
             raise
         finally:
             session.close()
@@ -428,7 +429,7 @@ class DAO:
                 conflict.
         """
         with self.session_scope() as session:
-            self.provider.flush(session)
+            self.provider._flush(session)
 
     def track(self, entity: BaseEntity) -> BaseEntity:
         """Return the instance that a load by this DAO returns for ``entity``.

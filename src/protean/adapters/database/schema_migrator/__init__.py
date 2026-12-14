@@ -26,7 +26,7 @@ from protean.utils.domain_discovery import derive_domain
 if TYPE_CHECKING:
     from protean.adapters.database.sqlalchemy import SADatabase
     from protean.domain import Domain
-    from protean.port.database import BaseDatabase
+    from protean.infra.database import Database
 
 __all__ = [
     "CHECK_ATTRIBUTE",
@@ -191,7 +191,7 @@ def _migrations_provider_name(directory: Path) -> str:
     return name
 
 
-def migration_provider(domain: Domain, provider_name: str) -> BaseDatabase:
+def migration_provider(domain: Domain, provider_name: str) -> Database:
     """Return the provider of ``domain`` that migrations run against.
 
     Raises:
@@ -220,12 +220,12 @@ def migration_provider(domain: Domain, provider_name: str) -> BaseDatabase:
             else "No configured provider declares it."
         )
         raise ConfigurationError(
-            f"Provider '{provider_name}' ({provider.database_type}) does not "
+            f"Provider '{provider_name}' ({provider._database_type}) does not "
             "support schema migrations. Migration commands need a provider "
             f"that declares SCHEMA_MIGRATIONS. {alternatives}"
         )
 
-    if not provider.managed:
+    if not provider._managed:
         raise ConfigurationError(
             f"Provider '{provider_name}' has managed = false, so Protean does not "
             "change its schema. Set managed = true to use migrations."
@@ -349,7 +349,7 @@ def _provider_from_ini(config: Any, offline: bool) -> SADatabase:
     # derive_domain does not return None here.
     domain = cast("Domain", domain)
     domain._init(connect=not offline)
-    return cast("SADatabase", migration_provider(domain, provider_name))
+    return cast("SADatabase", migration_provider(domain, provider_name)._adapter)
 
 
 def _run(context: Any, provider: SADatabase) -> None:

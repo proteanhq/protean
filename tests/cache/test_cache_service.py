@@ -373,6 +373,11 @@ class ClosingTTLWithoutGetTTL(TTLWithoutGetTTL):
         ClosingKeyValueCache.closed.append(self.name)
 
 
+class FailingConstructorCache(KeyValueCache):
+    def __init__(self, name, domain, conn_info):
+        raise ValueError("bad cache config")
+
+
 @pytest.mark.no_test_domain
 class TestAFailedCapabilityCheckClosesTheAdapters:
     @pytest.fixture(autouse=True)
@@ -381,10 +386,11 @@ class TestAFailedCapabilityCheckClosesTheAdapters:
         for name, cls in (
             ("closing", ClosingKeyValueCache),
             ("closing_invalid", ClosingTTLWithoutGetTTL),
+            ("failing_constructor", FailingConstructorCache),
         ):
             cache_registry.register(name, f"{cls.__module__}.{cls.__qualname__}")
         yield
-        for name in ("closing", "closing_invalid"):
+        for name in ("closing", "closing_invalid", "failing_constructor"):
             cache_registry._paths.pop(name, None)
 
     def test_the_failed_adapter_and_the_caches_built_before_it_are_closed(self):
@@ -398,6 +404,31 @@ class TestAFailedCapabilityCheckClosesTheAdapters:
             domain.init(traverse=False)
 
         assert sorted(ClosingKeyValueCache.closed) == ["broken", "default"]
+
+    def test_a_failing_adapter_constructor_closes_the_caches_built_before_it(self):
+        domain = Domain(name="Test")
+        domain.config["caches"] = {
+            "default": {"provider": "closing"},
+            "broken": {"provider": "failing_constructor"},
+        }
+
+        with pytest.raises(ValueError, match="bad cache config"):
+            domain.init(traverse=False)
+
+        assert ClosingKeyValueCache.closed == ["default"]
+
+    def test_a_refused_reinit_leaves_no_closed_cache_behind(self):
+        domain = Domain(name="Test")
+        domain.config["caches"] = {"default": {"provider": "closing"}}
+        domain.init(traverse=False)
+        domain.config["caches"]["broken"] = {"provider": "closing_invalid"}
+
+        with pytest.raises(ConfigurationError, match="Cache 'broken'"):
+            domain.init(traverse=False)
+
+        assert list(domain.caches) == []
+        domain.close()
+        assert sorted(ClosingKeyValueCache.closed) == ["broken", "default", "default"]
 
 
 @pytest.mark.no_test_domain

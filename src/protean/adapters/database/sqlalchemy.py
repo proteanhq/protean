@@ -82,6 +82,7 @@ from protean.fields.resolved import (
 )
 from protean.fields.spec import _UNSET, FieldSpec
 from protean.infra.dao_write import _unique_key_criteria
+from protean.infra.database import owns
 from protean.infra.registry import databases
 from protean.port.dao import (
     BoundedDeletePort,
@@ -94,12 +95,12 @@ from protean.port.dao import (
     RawQueryDAOPort,
 )
 from protean.port.database import (
-    BaseDatabase,
     DatabaseCapabilities,
     DatabaseHealth,
     DatabaseModelPort,
     DatabasePort,
     RawQueryDatabasePort,
+    SchemaMigrationDatabasePort,
     SchemaMigrator,
     SessionProtocol,
 )
@@ -115,7 +116,7 @@ from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.container import Options
 from protean.utils.globals import _domain_context_stack, current_domain, current_uow
 from protean.utils.logging import get_logging_config_value
-from protean.utils.query import F, Q, split_lookup_key
+from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
 from protean.utils.reflection import attributes, fields, id_field
 
 if TYPE_CHECKING:
@@ -488,7 +489,7 @@ def _link_target_id_field(field_obj: _ReferenceField) -> ResolvedField | None:
 
 
 def _checked_identity_field(
-    element_cls: typing.Any, provider: BaseDatabase
+    element_cls: typing.Any, provider: "SADatabase"
 ) -> typing.Any:
     """Return the identifier field ``_refuse_unstorable_identity`` checks, or ``None``.
 
@@ -552,7 +553,7 @@ def _declared_identity_settings(
 
 
 def _refuse_unstorable_identity(
-    element_cls: typing.Any, provider: BaseDatabase
+    element_cls: typing.Any, provider: "SADatabase"
 ) -> None:
     """Refuse an identity this SQL provider cannot store.
 
@@ -3545,7 +3546,9 @@ def queue_pool_stats(engine: Engine) -> PoolStats | None:
 _COPIED_TABLE = "protean_copied_table"
 
 
-class SADatabase(BaseDatabase, RawQueryDatabasePort):
+class SADatabase(
+    RegisterLookupMixin, RawQueryDatabasePort, SchemaMigrationDatabasePort
+):
     """Base database adapter for the SQLAlchemy dialects."""
 
     # ``__init__`` sets these. The declarations let type checkers see the
@@ -3564,7 +3567,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         return DatabaseCapabilities.RELATIONAL | DatabaseCapabilities.SCHEMA_MIGRATIONS
 
     @override
-    def _schema_migrator(self, directory: pathlib.Path) -> SchemaMigrator:
+    def schema_migrator(self, directory: pathlib.Path) -> SchemaMigrator:
         """Return the Alembic schema migrator that keeps its history in ``directory``.
 
         Raises:
@@ -3588,6 +3591,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         return AlembicSchemaMigrator(directory, self)
 
     @property
+    @override
     def metadata(self) -> MetaData:
         """The SQLAlchemy ``MetaData`` holding every table this provider owns.
 
@@ -3668,7 +3672,8 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
             record.cls
             for element_type in ("AGGREGATE", "ENTITY", "PROJECTION")
             for record in elements.get(element_type, {}).values()
-            if not record.cls.meta_.abstract and self.owns(record.cls)
+            if not record.cls.meta_.abstract
+            and owns(self.domain, self.name, record.cls)
         ]
 
     def _register_table(self, element_cls: type) -> None:
@@ -3742,7 +3747,9 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
     def __init__(
         self, name: str, domain: "Domain", config: Mapping[str, typing.Any]
     ) -> None:
-        super().__init__(name, domain, config)
+        self.name = name
+        self.domain = domain
+        self.config = config
 
         self._null_sort_indexes = _null_sort_indexes_setting(name, config)
 

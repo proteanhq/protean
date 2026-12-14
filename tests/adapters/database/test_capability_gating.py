@@ -6,7 +6,8 @@ import pytest
 from protean.core.aggregate import BaseAggregate
 from protean.exceptions import NotSupportedError
 from protean.fields import Integer, String
-from protean.port.database import BaseDatabase, DatabaseCapabilities, DatabasePort
+from protean.infra.database import Database
+from protean.port.database import DatabaseCapabilities, DatabasePort
 from tests.shared import provider_adapter
 
 
@@ -70,7 +71,7 @@ class TestRawQueryCapabilityGating:
 class TestRawQueryErrorMessage:
     def test_error_includes_provider_details(self):
 
-        class NoRawProvider(BaseDatabase, DatabasePort):
+        class NoRawProvider(DatabasePort):
             @property
             def capabilities(self) -> DatabaseCapabilities:
                 return DatabaseCapabilities.BASIC_STORAGE
@@ -87,8 +88,12 @@ class TestRawQueryErrorMessage:
             def commit(self, session): ...
             def rollback(self, session): ...
             def model_for(self, entity_cls, model_cls=None): ...
+            def get_lookup(self, lookup_name): ...
+            def get_lookups(self): ...
 
-        provider = NoRawProvider("analytics", None, {})
+        adapter = NoRawProvider("analytics", None, {})
+        adapter.config = {}
+        provider = Database(None, "analytics", adapter)
 
         with pytest.raises(NotSupportedError) as exc_info:
             provider.raw("SELECT 1")
@@ -97,10 +102,6 @@ class TestRawQueryErrorMessage:
         assert "analytics" in msg
         assert "NoRawProvider" in msg
         assert "does not support raw queries" in msg
-
-    def test_raw_is_not_abstract_on_the_base_provider(self):
-        """``BaseDatabase.raw`` is concrete: it raises for a provider without raw queries."""
-        assert "raw" not in BaseDatabase.__abstractmethods__
 
 
 class TestTransactionCapabilityWarnings:

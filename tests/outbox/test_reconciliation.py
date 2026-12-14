@@ -503,11 +503,11 @@ class TestReconcileBesideALiveWriter:
         # Deleting the rows stands in for the crash window.
         outbox_repo._dao.delete_all()
 
-        provider = provider_adapter(domain, "default")
+        provider = domain.databases["default"]
         live_dao = DAO(
             domain,
             provider,
-            provider.dao_for(Outbox, outbox_repo._database_model),
+            provider._dao_for(Outbox, outbox_repo._database_model),
         )
         live_rows = []
         real_rebuilt_partition_key = outbox_module._rebuilt_partition_key
@@ -2068,11 +2068,11 @@ class TestOverlappingSweepsInMemory:
         with domain.domain_context():
             outbox_repo = domain._get_outbox_repo("default")
             outbox_cls = outbox_repo._dao.entity_cls
-            provider = provider_adapter(domain, "default")
+            provider = domain.databases["default"]
             sweep_dao = DAO(
                 domain,
                 provider,
-                provider.dao_for(outbox_cls, outbox_repo._database_model),
+                provider._dao_for(outbox_cls, outbox_repo._database_model),
             )
             real_commit = MemorySession.commit
             sweep_rows = []

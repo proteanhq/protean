@@ -83,7 +83,7 @@ class TestPublicWriteMethods:
 
     def test_flush_flushes_the_unit_of_work_session(self, dao, monkeypatch):
         flushed = []
-        monkeypatch.setattr(dao.provider, "flush", flushed.append)
+        monkeypatch.setattr(dao.provider._adapter, "flush", flushed.append)
 
         with UnitOfWork():
             dao.flush()

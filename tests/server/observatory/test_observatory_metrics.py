@@ -13,8 +13,9 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
+from protean.infra.database import Database
 from protean.port.broker import BrokerHealth
-from protean.port.database import DatabaseHealth
+from protean.port.database import DatabaseCapabilities, DatabaseHealth
 from protean.server.observatory import Observatory, metrics
 from protean.server.observatory.metrics import _scrape_cache, _ScrapeCache
 from tests.shared import provider_adapter
@@ -805,13 +806,19 @@ def test_pool_stats_keep_the_rows_before_a_provider_that_raises(
     provider = provider_adapter(test_domain, "default")
     monkeypatch.setattr(provider, "health", lambda: DatabaseHealth(pool={"size": 5}))
     analytics = SimpleNamespace(
-        database_type="SQLITE", health=lambda: DatabaseHealth(pool={"size": 2})
+        database_type="SQLITE",
+        capabilities=DatabaseCapabilities.BASIC_STORAGE,
+        config={},
+        health=lambda: DatabaseHealth(pool={"size": 2}),
     )
+    broken = _RaisingPoolAdapter()
+    broken.capabilities = DatabaseCapabilities.BASIC_STORAGE
+    broken.config = {}
 
     with _extra_entries(
         test_domain.databases._databases,
-        analytics=analytics,
-        broken=_RaisingPoolAdapter(),
+        analytics=Database(test_domain, "analytics", analytics),
+        broken=Database(test_domain, "broken", broken),
     ):
         collected = metrics._collect_pool_stats([test_domain])
 

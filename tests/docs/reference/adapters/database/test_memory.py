@@ -43,7 +43,7 @@ def test_configuration_shown_builds_a_memory_provider(path, tmp_path):
     domain = domain_from_config(path, tmp_path)
     domain.init(traverse=False)
 
-    assert type(domain.databases["default"]) is MemoryDatabase
+    assert type(provider_adapter(domain, "default")) is MemoryDatabase
 
 
 @pytest.mark.parametrize(

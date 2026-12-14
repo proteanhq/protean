@@ -414,7 +414,9 @@ class TestConformancePluginIntegration:
         )
         # Memory lacks NATIVE_JSON, so every test skips and none runs
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "lacks required capability: native_json" in result.stdout
+        assert (
+            "(MemoryDatabase) lacks required capability: native_json" in result.stdout
+        )
         assert "passed" not in result.stdout
         assert "failed" not in result.stdout
 
@@ -463,7 +465,10 @@ def db_config():
             tmp_path, conftest, "test_transactions.py", ["-m", "transactional"]
         )
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "lacks transaction support (real or simulated)" in result.stdout
+        assert (
+            "(NoTransactionsProvider) lacks transaction support (real or simulated)"
+            in result.stdout
+        )
         assert "passed" not in result.stdout
         assert "failed" not in result.stdout
 
@@ -498,7 +503,10 @@ def db_config():
             tmp_path, conftest, "test_crud.py", ["-m", "basic_storage"]
         )
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "lacks required capability: basic_storage" in result.stdout
+        assert (
+            "(PartialStorageProvider) lacks required capability: basic_storage"
+            in result.stdout
+        )
         assert "passed" not in result.stdout
         assert "failed" not in result.stdout
 

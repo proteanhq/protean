@@ -31,7 +31,7 @@ from protean.utils.eventing import (
     Metadata,
 )
 from protean.utils.globals import current_domain
-from tests.shared import FrozenClock
+from tests.shared import FrozenClock, provider_adapter
 
 
 class Product(BaseAggregate):
@@ -289,7 +289,7 @@ class TestConsumeIdempotencyRelational:
         # The ``--sqlite`` option only enables this test. The ``--db`` option sets
         # the active provider. The in-memory provider enforces no unique index,
         # so it would accept the duplicate insert.
-        if type(test_domain.databases["default"]).__name__ == "MemoryDatabase":
+        if type(provider_adapter(test_domain)).__name__ == "MemoryDatabase":
             pytest.skip("unique index is enforced only by relational providers")
 
         _register(test_domain, idempotent=True)

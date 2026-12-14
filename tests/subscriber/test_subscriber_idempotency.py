@@ -236,6 +236,16 @@ class TestProviderValidation:
         assert "`legacy`" in str(exc.value)
         assert "not managed" in str(exc.value)
 
+    def test_init_accepts_a_managed_provider(self, test_domain):
+        test_domain.config["databases"]["other"] = {"provider": "memory"}
+        test_domain.register(
+            AuditReceipt, stream=STREAM, idempotent=True, database="other"
+        )
+
+        test_domain.init(traverse=False)
+
+        assert test_domain.databases["other"]._managed is True
+
     def test_init_ignores_the_provider_of_a_non_idempotent_subscriber(
         self, test_domain
     ):

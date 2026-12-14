@@ -151,7 +151,7 @@ def test_an_aggregate_without_a_custom_repository_gets_the_default(
 
     assert isinstance(repo, BaseRepository)
     assert type(repo).__name__ == "PersonRepository"
-    assert type(repo).__module__ == "protean.adapters.database"
+    assert type(repo).__module__ == "protean.infra.database"
 
 
 def test_the_default_repository_gets_what_add_stored(default_repository):

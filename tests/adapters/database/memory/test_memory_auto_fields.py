@@ -150,7 +150,7 @@ def test_auto_field_not_overwritten_when_already_set(test_domain):
     model_dict = dao.database_model_cls.from_entity(entity)
     model_dict["sequence"] = 999
 
-    session = dao.provider.new_session()
+    session = dao.provider._adapter.new_session()
     updated_model = dao._adapter._set_auto_fields(session, model_dict)
 
     assert updated_model["sequence"] == 999
@@ -188,7 +188,7 @@ def test_auto_field_counters_are_per_schema(test_domain):
 
 def test_set_auto_fields_starts_an_unused_counter_at_one(test_domain):
     dao = test_domain.repository_for(AutoEntity)._dao
-    conn = dao.provider.new_session()
+    conn = dao.provider._adapter.new_session()
     counter_key = f"{dao.schema_name}_sequence"
     assert conn._db["counters"][counter_key] == 0
 
@@ -337,7 +337,7 @@ def test_explicit_number_below_the_counter_leaves_it_unchanged(test_domain):
 
 def test_boolean_in_an_auto_field_leaves_the_counter_unchanged(test_domain):
     dao = test_domain.repository_for(AutoEntity)._dao
-    conn = dao.provider.new_session()
+    conn = dao.provider._adapter.new_session()
     counter_key = f"{dao.schema_name}_sequence"
 
     model_dict = dao.database_model_cls.from_entity(AutoEntity(name="Flag"))
@@ -371,7 +371,7 @@ def test_auto_field_with_referenced_as_skips_an_explicit_number(test_domain):
     }
 
     dao = repo._dao
-    stored = dao.provider._databases[dao.schema_name].values()
+    stored = dao.provider._adapter._databases[dao.schema_name].values()
     assert all("seq" not in record for record in stored)
 
 
@@ -389,5 +389,5 @@ def test_auto_identifier_with_referenced_as_is_stored_and_updated(test_domain):
 
     assert repo.get(1).name == "renamed"
     dao = repo._dao
-    stored = dao.provider._databases[dao.schema_name]
+    stored = dao.provider._adapter._databases[dao.schema_name]
     assert sorted(record["tno"] for record in stored.values()) == [1, 2]

@@ -36,7 +36,7 @@ class TestSqliteFExpression:
     def test_emitted_sql_references_the_column_not_a_bind_param(self, f_domain):
         dao = f_domain.repository_for(FJob)._dao
         expression = dao._adapter._build_filters(Q(retry_count__lt=F("max_retries")))
-        sql = str(expression.compile(dialect=dao.provider._engine.dialect))
+        sql = str(expression.compile(dialect=dao.provider._adapter._engine.dialect))
 
         assert "retry_count" in sql
         assert "max_retries" in sql
