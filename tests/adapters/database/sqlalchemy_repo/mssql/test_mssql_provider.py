@@ -7,4 +7,4 @@ class TestMssqlDatabase:
 
     def test_provider_type_is_mssql(self, test_domain):
         provider = test_domain.databases["default"]
-        assert isinstance(provider, MssqlDatabase)
+        assert isinstance(provider._adapter, MssqlDatabase)

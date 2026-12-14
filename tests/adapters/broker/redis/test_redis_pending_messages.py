@@ -13,6 +13,135 @@ def redis_broker(test_domain):
     return broker
 
 
+def _publish(broker, stream, count, prefix):
+    return [
+        broker.publish(stream, {"data": f"{prefix}_{i}", "index": i})
+        for i in range(count)
+    ]
+
+
+def _times_delivered(broker, stream, consumer_group):
+    """Return each pending entry's delivery count, from the extended XPENDING form."""
+    entries = broker._adapter._client.xpending_range(
+        stream, consumer_group, min="-", max="+", count=1000
+    )
+    return {
+        broker._adapter._decode_if_bytes(entry["message_id"]): entry["times_delivered"]
+        for entry in entries
+    }
+
+
+@pytest.mark.redis
+class TestRedisReadReturnsPendingFirst:
+    def test_pending_entries_come_before_new_entries(self, redis_broker):
+        stream = f"test_stream_{uuid4().hex[:8]}"
+        consumer_group = f"test_group_{uuid4().hex[:8]}"
+
+        pending_ids = _publish(redis_broker, stream, 3, "pending")
+        assert len(redis_broker.read(stream, consumer_group, 3)) == 3
+        new_ids = _publish(redis_broker, stream, 20, "new")
+
+        messages = redis_broker.read(stream, consumer_group, 10)
+
+        assert [msg[0] for msg in messages] == pending_ids + new_ids[:7]
+
+    def test_pending_entries_can_fill_the_whole_batch(self, redis_broker):
+        stream = f"test_stream_{uuid4().hex[:8]}"
+        consumer_group = f"test_group_{uuid4().hex[:8]}"
+
+        pending_ids = _publish(redis_broker, stream, 12, "pending")
+        assert len(redis_broker.read(stream, consumer_group, 12)) == 12
+        _publish(redis_broker, stream, 20, "new")
+
+        messages = redis_broker.read(stream, consumer_group, 10)
+
+        assert [msg[0] for msg in messages] == pending_ids[:10]
+
+    def test_a_read_adds_one_delivery_to_each_entry_it_returns(self, redis_broker):
+        stream = f"test_stream_{uuid4().hex[:8]}"
+        consumer_group = f"test_group_{uuid4().hex[:8]}"
+
+        pending_ids = _publish(redis_broker, stream, 3, "pending")
+        redis_broker.read(stream, consumer_group, 3)
+        new_ids = _publish(redis_broker, stream, 20, "new")
+
+        redis_broker.read(stream, consumer_group, 10)
+
+        expected = dict.fromkeys(pending_ids, 2)
+        expected.update(dict.fromkeys(new_ids[:7], 1))
+        assert _times_delivered(redis_broker, stream, consumer_group) == expected
+
+    def test_a_pending_entry_with_a_deleted_payload_is_left_out(self, redis_broker):
+        stream = f"test_stream_{uuid4().hex[:8]}"
+        consumer_group = f"test_group_{uuid4().hex[:8]}"
+
+        pending_ids = _publish(redis_broker, stream, 4, "pending")
+        redis_broker.read(stream, consumer_group, 4)
+        redis_broker._adapter._client.xdel(stream, pending_ids[1])
+        new_ids = _publish(redis_broker, stream, 5, "new")
+
+        messages = redis_broker.read(stream, consumer_group, 5)
+
+        expected = [pending_ids[0], *pending_ids[2:], *new_ids[:2]]
+        assert [msg[0] for msg in messages] == expected
+
+    def test_a_read_pages_past_deleted_entries_that_fill_the_first_page(
+        self, redis_broker
+    ):
+        stream = f"test_stream_{uuid4().hex[:8]}"
+        consumer_group = f"test_group_{uuid4().hex[:8]}"
+
+        pending_ids = _publish(redis_broker, stream, 4, "pending")
+        redis_broker.read(stream, consumer_group, 4)
+        redis_broker._adapter._client.xdel(stream, pending_ids[0], pending_ids[1])
+        _publish(redis_broker, stream, 2, "new")
+
+        messages = redis_broker.read(stream, consumer_group, 2)
+
+        assert [msg[0] for msg in messages] == pending_ids[2:]
+
+    def test_a_paged_read_adds_a_delivery_only_to_entries_it_returns(
+        self, redis_broker
+    ):
+        stream = f"test_stream_{uuid4().hex[:8]}"
+        consumer_group = f"test_group_{uuid4().hex[:8]}"
+
+        pending_ids = _publish(redis_broker, stream, 8, "pending")
+        redis_broker.read(stream, consumer_group, 8)
+        redis_broker._adapter._client.xdel(stream, pending_ids[0])
+
+        messages = redis_broker.read(stream, consumer_group, 4)
+
+        assert [msg[0] for msg in messages] == pending_ids[1:5]
+        # The deleted entry is acked, so it leaves the pending list.
+        expected = dict.fromkeys(pending_ids[1:5], 2)
+        expected.update(dict.fromkeys(pending_ids[5:], 1))
+        assert _times_delivered(redis_broker, stream, consumer_group) == expected
+
+    @pytest.mark.parametrize(
+        "payload",
+        ["1" * 5000, "[" * 100_000 + "]" * 100_000, "[1, 2]"],
+        ids=["int-over-digit-limit", "deep-nesting", "not-an-object"],
+    )
+    def test_a_payload_json_cannot_load_does_not_block_later_reads(
+        self, redis_broker, payload
+    ):
+        stream = f"test_stream_{uuid4().hex[:8]}"
+        consumer_group = f"test_group_{uuid4().hex[:8]}"
+
+        poison_id = redis_broker._adapter._decode_if_bytes(
+            redis_broker._adapter._client.xadd(stream, {"data": payload})
+        )
+        new_ids = _publish(redis_broker, stream, 2, "new")
+
+        first = redis_broker.read(stream, consumer_group, 1)
+        second = redis_broker.read(stream, consumer_group, 3)
+
+        assert first == [(poison_id, {})]
+        assert [msg[0] for msg in second] == [poison_id, *new_ids]
+        assert second[0][1] == {}
+
+
 @pytest.mark.redis
 class TestRedisPendingMessages:
     def test_read_returns_pending_before_new_messages(self, redis_broker):
@@ -217,36 +346,20 @@ class TestRedisPendingMessages:
         stream = f"test_stream_{uuid4().hex[:8]}"
         consumer_group = f"test_group_{uuid4().hex[:8]}"
 
-        published_msgs = []
-        published_ids = []
-        for i in range(10):
-            msg = {"data": f"batch_{i}", "index": i}
-            msg_id = redis_broker.publish(stream, msg)
-            published_msgs.append(msg)
-            published_ids.append(msg_id)
+        published_ids = _publish(redis_broker, stream, 10, "batch")
 
         batch1 = redis_broker.read(stream, consumer_group, 5)
-        assert len(batch1) == 5
-        batch1_ids = {msg[0] for msg in batch1}
+        assert [msg[0] for msg in batch1] == published_ids[:5]
 
-        # read returns new messages before pending ones.
+        # read returns pending messages before new ones.
         batch2 = redis_broker.read(stream, consumer_group, 3)
-        if len(batch2) > 0:
-            batch2_ids = {msg[0] for msg in batch2}
-            assert len(batch2_ids.intersection(batch1_ids)) == 0
-            assert all(msg[1]["index"] >= 5 for msg in batch2)
+        assert [msg[0] for msg in batch2] == published_ids[:3]
 
         for msg_id, _ in batch1:
             redis_broker.ack(stream, msg_id, consumer_group)
-        for msg_id, _ in batch2:
-            redis_broker.ack(stream, msg_id, consumer_group)
 
         batch3 = redis_broker.read(stream, consumer_group, 3)
-        assert len(batch3) == 2
-        batch3_ids = {msg[0] for msg in batch3}
-        acked_ids = batch1_ids.union({msg[0] for msg in batch2})
-        assert len(batch3_ids.intersection(acked_ids)) == 0
-        assert all(msg[1]["index"] >= 8 for msg in batch3)
+        assert [msg[0] for msg in batch3] == published_ids[5:8]
 
     def test_pending_message_with_specific_consumer(self, redis_broker, test_domain):
         stream = f"test_stream_{uuid4().hex[:8]}"

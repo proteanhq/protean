@@ -5,8 +5,8 @@ The contract requires ``KeyError`` for a missing or uninitialised key.
 
 import pytest
 
-from protean.adapters.database import Databases
 from protean.infra.cache import Caches
+from protean.infra.database import Databases
 
 
 def test_caches_getitem_raises_keyerror_when_uninitialized(test_domain):

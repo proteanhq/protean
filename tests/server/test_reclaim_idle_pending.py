@@ -449,6 +449,47 @@ class TestBrokerSubscription:
         assert list(second.retry_counts.values()) == [2]
         assert broker.get_connection().xlen(second.dlq_stream) == 0
 
+    async def test_handles_claimed_entries_while_new_ones_fill_a_batch(self, domain):
+        broker = domain.brokers["default"]
+        engine = Engine(domain, test_mode=True)
+        first = BrokerSubscription(engine, broker, "labels", LabelPrinter)
+        broker.publish("labels", {"label": "x"})
+        broker.publish("labels", {"label": "y"})
+        _leave_pending(domain, "labels", first.subscriber_name, 2)
+        for i in range(10):
+            broker.publish("labels", {"label": f"new-{i}"})
+
+        second = BrokerSubscription(engine, broker, "labels", LabelPrinter)
+        assert second.messages_per_tick == 10
+        await _start(second)
+        await second.process_batch(await second.get_next_batch_of_messages())
+
+        assert handled == ["x", "y"] + [f"new-{i}" for i in range(8)]
+        assert _pending_by_consumer(domain, "labels", second.subscriber_name) == {}
+
+    async def test_a_nacked_entry_comes_back_on_a_busy_stream(self, domain):
+        broker = domain.brokers["default"]
+        engine = Engine(domain, test_mode=True)
+        broker.publish("labels", {"label": "flaky"})
+        failing_labels.add("flaky")
+        subscription = BrokerSubscription(
+            engine, broker, "labels", LabelPrinter, max_retries=3, retry_delay_seconds=0
+        )
+        await subscription.process_batch(
+            await subscription.get_next_batch_of_messages()
+        )
+        assert list(subscription.retry_counts.values()) == [1]
+        failing_labels.clear()
+        for i in range(10):
+            broker.publish("labels", {"label": f"new-{i}"})
+
+        messages = await subscription.get_next_batch_of_messages()
+        expected = ["flaky"] + [f"new-{i}" for i in range(9)]
+        assert [payload["label"] for _, payload in messages] == expected
+        await subscription.process_batch(messages)
+
+        assert handled == expected
+
 
 class TestBrokerReclaim:
     def test_pages_through_more_entries_than_one_claim_returns(self, domain):

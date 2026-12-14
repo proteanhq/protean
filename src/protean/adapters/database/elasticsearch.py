@@ -56,10 +56,10 @@ from protean.fields.association import _ReferenceField
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import _ShadowField
 from protean.fields.resolved import ResolvedField
+from protean.infra.database import owns
 from protean.infra.registry import databases
 from protean.port.dao import BoundedDeletePort, DAOPort, LookupPort
 from protean.port.database import (
-    BaseDatabase,
     DatabaseCapabilities,
     DatabaseHealth,
     DatabaseModelPort,
@@ -74,7 +74,7 @@ from protean.utils.class_form import (
 )
 from protean.utils.container import Options
 from protean.utils.globals import current_uow
-from protean.utils.query import F, Q, split_lookup_key
+from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
 from protean.utils.reflection import attributes, id_field
 
 if typing.TYPE_CHECKING:
@@ -538,7 +538,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
     # Narrowed from ``type[DatabaseModelPort]``, so ``_index``, ``meta``,
     # ``get`` and ``_keyword_fields`` type-check.
     database_model_cls: type["ElasticsearchModel"]
-    # Narrowed from ``BaseDatabase``, so ``get_connection()`` returns the
+    # Narrowed from ``DatabasePort``, so ``get_connection()`` returns the
     # ``Elasticsearch`` client type.
     provider: "ESDatabase"
 
@@ -921,7 +921,7 @@ def _normalize_host(host: str, scheme: str) -> str:
     return f"{prefix}://{netloc}{slash}{path}"
 
 
-class ESDatabase(BaseDatabase, DatabasePort):
+class ESDatabase(RegisterLookupMixin, DatabasePort):
     """The database provider for Elasticsearch.
 
     Args:
@@ -947,7 +947,9 @@ class ESDatabase(BaseDatabase, DatabasePort):
     def __init__(
         self, name: str, domain: "Domain", config: TypingMapping[str, _Any]
     ) -> None:
-        super().__init__(name, domain, config)
+        self.name = name
+        self.domain = domain
+        self.config = config
 
         database_uri = config["database_uri"]
         if isinstance(database_uri, str):
@@ -1199,7 +1201,8 @@ class ESDatabase(BaseDatabase, DatabasePort):
             record.cls
             for element_type in ("AGGREGATE", "ENTITY", "PROJECTION")
             for record in elements.get(element_type, {}).values()
-            if not record.cls.meta_.abstract and self.owns(record.cls)
+            if not record.cls.meta_.abstract
+            and owns(self.domain, self.name, record.cls)
         ]
 
     @override

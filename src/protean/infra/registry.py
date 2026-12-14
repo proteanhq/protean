@@ -6,7 +6,7 @@ An adapter package registers a name with a dotted class path, usually from a
 ==================  ========================  ==========================
 Instance            Entry-point group         Port type
 ==================  ========================  ==========================
-``databases``       ``protean.databases``     ``BaseDatabase``
+``databases``       ``protean.databases``     ``DatabasePort``
 ``brokers``         ``protean.brokers``       ``BrokerPort``
 ``event_stores``    ``protean.event_stores``  ``EventStorePort``
 ``caches``          ``protean.caches``        ``CachePort``
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     # Runtime imports would cycle: the adapter modules import this one.
     from protean.port.broker import BrokerPort
     from protean.port.cache import CachePort
-    from protean.port.database import BaseDatabase
+    from protean.port.database import DatabasePort
     from protean.port.event_store import EventStorePort
 
 logger = logging.getLogger(__name__)
@@ -175,7 +175,7 @@ class AdapterRegistry[PortT]:
         self._paths.clear()
 
 
-def _check_required_lookups(name: str, provider_cls: type["BaseDatabase"]) -> None:
+def _check_required_lookups(name: str, provider_cls: type["DatabasePort"]) -> None:
     """Check that ``provider_cls`` registers every lookup in ``REQUIRED_LOOKUPS``.
 
     Raises:
@@ -204,7 +204,7 @@ def _check_required_lookups(name: str, provider_cls: type["BaseDatabase"]) -> No
         )
 
 
-databases: AdapterRegistry["BaseDatabase"] = AdapterRegistry(
+databases: AdapterRegistry["DatabasePort"] = AdapterRegistry(
     "protean.databases",
     "database provider",
     after_load=_check_required_lookups,

@@ -22,6 +22,9 @@ def test_successive_reads_continue_in_publish_order(broker):
         broker.publish(STREAM, {"n": n})
 
     first = broker.read(STREAM, GROUP, 3)
+    # A broker may return unacknowledged messages again on the next read.
+    for identifier, _ in first:
+        broker.ack(STREAM, identifier, GROUP)
     second = broker.read(STREAM, GROUP, 3)
 
     assert [message["n"] for _, message in first + second] == [0, 1, 2, 3, 4, 5]

@@ -547,6 +547,13 @@ def test_deserialize_message_with_unicode_decode_error(redis_broker):
 
 
 @pytest.mark.redis
+@pytest.mark.parametrize("data", [b"[1, 2]", b'"text"', b"42", b"null"])
+def test_deserialize_message_with_json_that_is_not_an_object(redis_broker, data):
+    result = redis_broker._adapter._deserialize_message({b"data": data})
+    assert result == {}
+
+
+@pytest.mark.redis
 def test_nack_with_unexpected_exception(redis_broker, monkeypatch):
     def mock_is_message_pending(*args, **kwargs):
         raise Exception("Unexpected error during pending check")

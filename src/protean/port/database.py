@@ -6,14 +6,15 @@ from abc import abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Flag, auto
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, override, runtime_checkable
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
 
-from protean.exceptions import ConfigurationError, NotSupportedError
+from protean.exceptions import ConfigurationError
 from protean.port.health import PoolStats
 from protean.utils import DomainObjects
-from protean.utils.query import RegisterLookupMixin
 
 if TYPE_CHECKING:
+    from sqlalchemy import MetaData
+
     from protean.core.database_model import BaseDatabaseModel
     from protean.core.entity import BaseEntity
     from protean.core.projection import BaseProjection
@@ -133,7 +134,7 @@ class SessionProtocol(Protocol):
 
 @runtime_checkable
 class SchemaMigrator(Protocol):
-    """The migrator that ``BaseDatabase.schema_migrator`` returns.
+    """The migrator that ``Database.schema_migrator`` returns.
 
     A schema migrator keeps a versioned history of one provider's schema in a
     folder on disk. The ``protean db`` migration commands call the migrator. The
@@ -239,7 +240,8 @@ class DatabasePort(Protocol):
     A provider holds one database's connection settings. It returns sessions
     and DAOs, builds the database model for each entity, and creates and drops
     the tables or indices the domain's elements need. An adapter subclasses
-    this protocol, or `RawQueryDatabasePort`, explicitly.
+    this protocol explicitly, or the sub-protocol of each capability flag it
+    declares: `RawQueryDatabasePort` or `SchemaMigrationDatabasePort`.
     """
 
     database_type: ClassVar[str]
@@ -398,6 +400,23 @@ class RawQueryDatabasePort(DatabasePort, Protocol):
         """Run `query` on the provider's connection and return the result unchanged."""
 
 
+class SchemaMigrationDatabasePort(DatabasePort, Protocol):
+    """The protocol of a provider that keeps a versioned schema history.
+
+    A provider that declares `DatabaseCapabilities.SCHEMA_MIGRATIONS`
+    subclasses this protocol and implements its members.
+    """
+
+    @property
+    @abstractmethod
+    def metadata(self) -> "MetaData":
+        """The SQLAlchemy `MetaData` holding every table the provider owns."""
+
+    @abstractmethod
+    def schema_migrator(self, directory: pathlib.Path) -> SchemaMigrator:
+        """Return the schema migrator that keeps its history in `directory`."""
+
+
 def element_database(element_cls: type[Any]) -> str | None:
     """Return the name of the database that persists ``element_cls``.
 
@@ -434,115 +453,3 @@ def element_database(element_cls: type[Any]) -> str | None:
             return None
     database: str | None = owner.meta_.database
     return database
-
-
-class BaseDatabase(RegisterLookupMixin, DatabasePort):
-    """The base class of the built-in database providers.
-
-    A provider lists this class first among its bases. The second base is
-    `DatabasePort`, or `RawQueryDatabasePort` for a provider that declares
-    `DatabaseCapabilities.RAW_QUERIES`.
-    It sets `database_type`, implements the Port's abstract members, and
-    registers every lookup in `protean.port.dao.REQUIRED_LOOKUPS`.
-
-    The Custom Database Adapters guide shows how to build an adapter.
-    """
-
-    @override
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        """Raise `TypeError` if a `RawQueryDatabasePort` subclass defines no `raw` itself."""
-        super().__init_subclass__(**kwargs)
-        # `BaseDatabase.raw` satisfies the Port's abstract `raw` in the MRO, so
-        # without this check such a provider builds and fails at call time.
-        if RawQueryDatabasePort in cls.__mro__ and cls.raw is BaseDatabase.raw:
-            raise TypeError(
-                f"{cls.__name__} subclasses RawQueryDatabasePort but does not "
-                "implement raw"
-            )
-
-    def __init__(self, name: str, domain: "Domain", config: Mapping[str, Any]) -> None:
-        self.name = name
-        self.domain = domain
-        self.config = config
-        self.managed = config.get("managed", True)
-
-    def raw(self, query: Any, data: Any = None) -> Any:
-        """Raise `NotSupportedError` naming the provider.
-
-        A provider that declares `DatabaseCapabilities.RAW_QUERIES` overrides
-        this with its own `raw`.
-        """
-        raise NotSupportedError(
-            f"Provider '{self.name}' ({self.__class__.__name__}) "
-            "does not support raw queries"
-        )
-
-    def schema_migrator(self, directory: pathlib.Path) -> SchemaMigrator:
-        """Return the schema migrator that keeps its history in ``directory``.
-
-        Raises:
-            NotSupportedError: The provider does not declare ``SCHEMA_MIGRATIONS``.
-        """
-        if DatabaseCapabilities.SCHEMA_MIGRATIONS not in self.capabilities:
-            raise NotSupportedError(
-                f"Provider '{self.name}' ({self.__class__.__name__}) "
-                "does not support schema migrations"
-            )
-        return self._schema_migrator(directory)
-
-    def _schema_migrator(self, directory: pathlib.Path) -> SchemaMigrator:
-        """Build the schema migrator for ``directory``.
-
-        An adapter that declares ``SCHEMA_MIGRATIONS`` overrides this method.
-        """
-        raise NotSupportedError(
-            f"Provider '{self.name}' ({self.__class__.__name__}) "
-            "does not implement schema migrations"
-        )
-
-    def owns(self, element_cls: type[Any]) -> bool:
-        """Return whether the provider holds a table or index for ``element_cls``.
-
-        It returns ``False`` for:
-
-        - **Event-sourced aggregates**: They persist to the event store.
-        - **Entities of event-sourced aggregates** (at any nesting depth): They
-          follow their root aggregate into the event store.
-        - **Cache-backed elements**, such as ``@domain.projection(cache=...)``:
-          They persist to a cache adapter and carry ``meta_.database is None``.
-        - **Elements owned by a different provider**: In multi-provider domains,
-          each provider materializes only the elements configured to it.
-
-        The provider match works before ``domain.init()``. The event-sourced
-        check for an entity needs ``domain.init()``, which sets
-        ``meta_.aggregate_cluster``.
-
-        Raises:
-            ConfigurationError: ``element_cls`` names a provider that is not
-                configured, or ``element_database`` refuses its ``part_of``
-                chain.
-        """
-        meta = element_cls.meta_
-
-        # An entity's ``aggregate_cluster`` is its root aggregate, and an
-        # aggregate is its own cluster. A projection has no cluster, so the
-        # element stands in for one.
-        cluster = getattr(meta, "aggregate_cluster", None) or element_cls
-        if getattr(cluster.meta_, "is_event_sourced", False):
-            return False
-
-        provider_name = element_database(element_cls)
-        if provider_name is None:
-            return False
-
-        # An unknown provider name is a misconfiguration. Raising here keeps the
-        # element from being skipped without notice.
-        if provider_name not in self.domain.databases:
-            raise ConfigurationError(
-                f"{element_cls.__name__} references provider '{provider_name}', "
-                f"but no provider is configured with that name"
-            )
-
-        # Provider names are the unique keys of the provider registry, so equal
-        # names mean the same provider.
-        return bool(provider_name == self.name)

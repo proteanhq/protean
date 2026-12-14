@@ -91,6 +91,9 @@ This includes:
 - **Message acknowledgment** (ACK/NACK) for reliable delivery
 - **At-least-once delivery** guarantees
 - **Message ordering** preservation within streams
+- **Pending messages first**: `read()` returns this consumer's pending
+  messages before new ones, oldest first. A nacked message comes back ahead
+  of every new message. Pending messages can fill a whole batch.
 - **Dead letter queue management**: List, inspect, replay, and purge failed messages via
   [`protean dlq`](../../cli/data/dlq.md) CLI or the
   [Observatory dashboard](../../server/observability.md)

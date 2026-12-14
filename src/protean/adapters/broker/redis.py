@@ -2,7 +2,10 @@
 
 import json
 import logging
+import os
 import re
+import secrets
+import socket
 import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -316,7 +319,14 @@ class RedisBroker(
         }
         self.redis_instance: redis.Redis[Any] | None = None
         self._connect()
-        self._consumer_name = f"consumer-{int(time.time() * 1000)}"
+        # The random suffix keeps two brokers from sharing a consumer and each
+        # other's pending entries. The name takes the subscription's
+        # {ClassName}-{hostname}-{pid}-{random_hex} shape, so the Observatory
+        # files this consumer under the worker that runs it.
+        self._consumer_name = (
+            f"{type(self).__name__}-{socket.gethostname()}-{os.getpid()}"
+            f"-{secrets.token_hex(4)}"
+        )
         self._created_groups_set: set[str] = set()
         self._group_creation_times: dict[str, float] = {}
         # Recently published streams, oldest first, as the keys of an ordered dict.
@@ -452,18 +462,30 @@ class RedisBroker(
         return []
 
     def _deserialize_message(self, fields: dict[Any, Any]) -> dict[str, Any]:
-        """Return the JSON message in the ``data`` field, or ``{}`` when it is missing or invalid."""
+        """Return the JSON object in the ``data`` field, or ``{}`` when it is missing, invalid or not an object."""
         data_field = self._extract_data_field(fields)
         if data_field is None:
             return {}
 
         try:
             data_str = self._decode_if_bytes(data_field)
-            result: dict[str, Any] = json.loads(data_str)
-            return result
-        except (json.JSONDecodeError, UnicodeDecodeError):
+            result = json.loads(data_str)
+        except (ValueError, RecursionError):
+            # ValueError covers JSONDecodeError, UnicodeDecodeError and the
+            # int-digit limit. RecursionError comes from deep nesting, but only
+            # when the C stack is too small for it, so it depends on the
+            # machine. An entry that raised here would stay pending and fail
+            # every later read.
             logger.exception("broker.redis.deserialize_failed")
             return {}
+
+        if not isinstance(result, dict):
+            logger.error(
+                "broker.redis.deserialize_not_an_object",
+                extra={"json_type": type(result).__name__},
+            )
+            return {}
+        return result
 
     def _extract_data_field(self, fields: dict[Any, Any]) -> Any:
         for key, value in fields.items():
@@ -498,8 +520,16 @@ class RedisBroker(
     ) -> list[BrokerMessage]:
         """Read up to ``limit`` messages for ``consumer_group``.
 
-        Reads new messages first. Unless ``new_messages`` is set, it then fills
-        the rest of ``limit`` with this consumer's pending messages.
+        Returns this consumer's pending messages first, in ID order, and fills
+        the rest of ``limit`` with new messages. Pending messages can fill the
+        whole batch. A pending entry whose payload was deleted is left out,
+        does not count toward ``limit``, and is acknowledged, because no
+        handler can process it. With ``new_messages`` set, returns only new
+        messages.
+
+        Without ``new_messages``, a ``redis.ResponseError`` is logged, and the
+        messages read before it are returned. Other Redis errors, such as a
+        lost connection, propagate.
         """
         if new_messages:
             return self._read_new_messages(stream, consumer_group, limit)
@@ -508,78 +538,71 @@ class RedisBroker(
 
         messages: list[BrokerMessage] = []
         try:
-            response = self._client.xreadgroup(
-                consumer_group,
-                self._consumer_name,
-                {stream: NEW_MESSAGES_MARK},
-                count=limit,
-            )
-
-            if response and response[0][1]:
-                for message_id, fields in response[0][1]:
-                    if fields:
-                        redis_id_str = self._decode_if_bytes(message_id)
-                        message = self._deserialize_message(fields)
-                        messages.append(BrokerMessage(redis_id_str, message))
-
+            self._read_own_pending(stream, consumer_group, messages, limit)
             if len(messages) < limit:
-                self._read_older_pending(stream, consumer_group, messages, limit)
+                response = self._client.xreadgroup(
+                    consumer_group,
+                    self._consumer_name,
+                    {stream: NEW_MESSAGES_MARK},
+                    count=limit - len(messages),
+                )
+                self._append_entries(response, messages)
 
         except redis.ResponseError:
             logger.exception("broker.redis.read_failed")
 
-        return messages[:limit]
+        return messages
 
-    def _read_older_pending(
+    def _read_own_pending(
         self,
         stream: str,
         consumer_group: str,
         messages: list[BrokerMessage],
         limit: int,
     ) -> None:
-        """Append this consumer's older pending entries to *messages*, up to *limit* in all.
+        """Append this consumer's pending entries to *messages*, up to *limit* in all.
 
-        Entries already in *messages* are left out.
+        Each read adds one delivery to every entry it returns. Acknowledges
+        each entry whose payload was deleted.
 
         Raises:
             redis.ResponseError: When a Redis call fails.
         """
-        remaining = limit - len(messages)
-        if messages:
-            # A pending read from "0" returns this consumer's entries in id
-            # order, the ones just read last. Reading them again adds a
-            # delivery to each, and a subscription that claims them on restart
-            # counts deliveries as failed attempts. So read only the older
-            # pending entries.
-            remaining = len(
-                self._client.xpending_range(
-                    stream,
-                    consumer_group,
-                    min="-",
-                    max="(" + messages[0][0],
-                    count=remaining,
-                    consumername=self._consumer_name,
-                )
+        start_id = "0"
+        while len(messages) < limit:
+            count = limit - len(messages)
+            response = self._client.xreadgroup(
+                consumer_group, self._consumer_name, {stream: start_id}, count=count
             )
-        if not remaining:
-            return
+            entries = response[0][1] if response else []
+            self._append_entries(response, messages)
+            deleted_ids = [entry_id for entry_id, fields in entries if not fields]
+            if deleted_ids:
+                # redis-stubs leaves xack untyped.
+                self._client.xack(  # type: ignore[no-untyped-call]
+                    stream, consumer_group, *deleted_ids
+                )
+            # An entry with a deleted payload takes a slot in the page and adds
+            # no message, so after a full page the loop reads the next page
+            # from the last entry's ID. Redis returns only the pending entries
+            # with an ID greater than start_id.
+            if len(entries) < count:
+                return
+            start_id = self._decode_if_bytes(entries[-1][0])
 
-        response = self._client.xreadgroup(
-            consumer_group, self._consumer_name, {stream: "0"}, count=remaining
-        )
+    def _append_entries(self, response: Any, messages: list[BrokerMessage]) -> None:
+        """Append the entries of an XREADGROUP reply that still hold a payload."""
         if not (response and response[0][1]):
             return
 
-        seen_ids = {msg[0] for msg in messages}
         for message_id, fields in response[0][1]:
             if fields:
-                redis_id_str = self._decode_if_bytes(message_id)
-                if redis_id_str not in seen_ids:
-                    message = self._deserialize_message(fields)
-                    messages.append(BrokerMessage(redis_id_str, message))
-                    seen_ids.add(redis_id_str)
-                    if len(messages) >= limit:
-                        break
+                messages.append(
+                    BrokerMessage(
+                        self._decode_if_bytes(message_id),
+                        self._deserialize_message(fields),
+                    )
+                )
 
     @override
     def read_blocking(

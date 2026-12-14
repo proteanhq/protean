@@ -12,7 +12,7 @@ from protean.infra.registry import brokers, caches, databases, event_stores
 from protean.port.broker import BrokerPort
 from protean.port.cache import CachePort
 from protean.port.dao import REQUIRED_LOOKUPS, LookupPort
-from protean.port.database import BaseDatabase
+from protean.port.database import DatabasePort
 from protean.port.event_store import EventStorePort
 
 
@@ -32,7 +32,7 @@ class CustomCache(MemoryCache):
     pass
 
 
-class IncompleteDatabase(BaseDatabase):
+class IncompleteDatabase(DatabasePort):
     pass
 
 

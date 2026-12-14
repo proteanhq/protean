@@ -430,9 +430,9 @@ class Cache:
 def _close_quietly(name: str, adapter: CachePort) -> None:
     try:
         adapter.close()
-    # Cleanup on the way to re-raising a validation error: a failure here is
-    # logged and must not replace that error. An adapter written for the
-    # earlier cache base class may have no `close`, which lands here too.
+    # Cleanup on the way to re-raising an error: a failure here is logged and
+    # must not replace that error. An adapter written for the earlier cache
+    # base class may have no `close`, which lands here too.
     except Exception:
         logger.exception("Error closing cache '%s'", name)
 
@@ -486,11 +486,15 @@ class Caches(MutableMapping[str, Cache]):
 
         Raises:
             ConfigurationError: The config has caches and no `default` cache,
-                names an unregistered provider, or holds a cache that fails the
-                `Cache` checks. Every adapter built so far is closed first.
+                names a provider class the registry cannot load, or holds a
+                cache that fails the `Cache` checks. On this or any other
+                error, every adapter built so far is closed first.
         """
-        # A second `domain.init()` call would otherwise leak the open connections.
+        # A second `domain.init()` call would otherwise leak the open
+        # connections. The closed caches are dropped, so a refused init leaves
+        # none behind.
         self.close()
+        self._caches = None
 
         configured_caches = self.domain.config["caches"]
         cache_objects: dict[str, Cache] = {}
@@ -500,19 +504,32 @@ class Caches(MutableMapping[str, Cache]):
                 raise ConfigurationError("You must define a 'default' provider")
 
             for cache_name, config in configured_caches.items():
-                cache_cls = cache_registry.get(config["provider"])
-                adapter = cache_cls(cache_name, self.domain, config)
                 try:
-                    cache_objects[cache_name] = Cache(adapter)
-                except ConfigurationError:
-                    # The failed adapter and the caches built before it never
-                    # reach `self._caches`, so `close()` would not see them.
-                    _close_quietly(cache_name, adapter)
+                    cache_objects[cache_name] = self._build_cache(cache_name, config)
+                except Exception:
+                    # The caches built before the failure never reach
+                    # `self._caches`, so `close()` would not see them.
                     for built_name, built in cache_objects.items():
                         _close_quietly(built_name, built._adapter)
                     raise
 
         self._caches = cache_objects
+
+    def _build_cache(self, cache_name: str, config: dict[str, Any]) -> Cache:
+        """Build the `Cache` for one configured cache.
+
+        Raises:
+            ConfigurationError: The registry cannot load the provider class, or
+                the adapter fails the `Cache` checks. On this or any other
+                error after the adapter is built, the adapter is closed first.
+        """
+        cache_cls = cache_registry.get(config["provider"])
+        adapter = cache_cls(cache_name, self.domain, config)
+        try:
+            return Cache(adapter)
+        except Exception:
+            _close_quietly(cache_name, adapter)
+            raise
 
     def get_connection(self, provider_name: str = "default") -> object:
         """Return the native client of the cache named `provider_name`."""

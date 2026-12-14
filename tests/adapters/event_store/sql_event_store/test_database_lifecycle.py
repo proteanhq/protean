@@ -88,11 +88,14 @@ def test_drop_database_drops_the_event_store_before_the_databases(
     calls = []
     store = domain.event_store._adapter
     provider = domain.databases["default"]
-    for name, target in (("event store", store), ("default", provider)):
-        original = target.drop_schema
+    for name, target, method in (
+        ("event store", store, "drop_schema"),
+        ("default", provider, "_drop_schema"),
+    ):
+        original = getattr(target, method)
         monkeypatch.setattr(
             target,
-            "drop_schema",
+            method,
             lambda name=name, original=original: (calls.append(name), original()),
         )
 

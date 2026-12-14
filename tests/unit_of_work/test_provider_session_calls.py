@@ -85,7 +85,7 @@ def test_a_rollback_rolls_back_each_session_once_through_its_provider(
 def test_the_memory_provider_flush_reaches_the_session_flush(test_domain):
     test_domain.register(Ledger)
     test_domain.init(traverse=False)
-    provider = test_domain.repository_for(Ledger)._dao.provider
+    provider = test_domain.repository_for(Ledger)._dao.provider._adapter
     session = provider.get_session()
 
     provider.flush(session)

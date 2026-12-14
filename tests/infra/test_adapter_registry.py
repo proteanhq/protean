@@ -24,7 +24,7 @@ from protean.infra.registry import (
 from protean.port.broker import BrokerPort
 from protean.port.cache import CachePort
 from protean.port.dao import REQUIRED_LOOKUPS
-from protean.port.database import BaseDatabase
+from protean.port.database import DatabasePort
 from protean.port.event_store import EventStorePort
 from tests.infra.adapters import (
     PROVIDERS_WITHOUT_LOOKUP,
@@ -59,11 +59,11 @@ PORTS = [
         databases,
         "protean.databases",
         "database provider",
-        BaseDatabase,
+        DatabasePort,
         MemoryDatabase,
         CustomDatabase,
         lambda name: {"databases": {"default": {"provider": name}}},
-        lambda domain: domain.databases["default"],
+        lambda domain: domain.databases["default"]._adapter,
     ),
     Port(
         brokers,

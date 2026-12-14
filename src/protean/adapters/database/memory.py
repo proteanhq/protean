@@ -30,7 +30,6 @@ from protean.port.dao import (
     RawQueryDAOPort,
 )
 from protean.port.database import (
-    BaseDatabase,
     DatabaseCapabilities,
     DatabaseHealth,
     DatabaseModelPort,
@@ -47,7 +46,7 @@ from protean.utils import (
 from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.container import Options
 from protean.utils.globals import current_uow
-from protean.utils.query import F, Q, split_lookup_key
+from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
 from protean.utils.reflection import fields, id_field
 
 if TYPE_CHECKING:
@@ -530,7 +529,7 @@ class MemorySession:
         self._release_flush_hold()
 
 
-class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
+class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
     """Database adapter that keeps data in memory, in Python dicts."""
 
     database_type = "memory"
@@ -558,7 +557,9 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
     def __init__(
         self, name: str, domain: "Domain", config: Mapping[str, typing.Any]
     ) -> None:
-        super().__init__(name, domain, config)
+        self.name = name
+        self.domain = domain
+        self.config = config
 
         self._databases: dict[str, dict[typing.Any, typing.Any]] = defaultdict(dict)
         # A claim holds the lock and then commits its own session. That commit

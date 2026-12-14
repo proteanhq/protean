@@ -22,7 +22,7 @@ from protean.adapters.database.memory import MemoryDatabase
 from protean.exceptions import ObjectNotFoundError
 from protean.infra.registry import databases
 from protean.port.dao import REQUIRED_LOOKUPS
-from protean.port.database import BaseDatabase
+from protean.port.database import DatabasePort
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -32,7 +32,7 @@ def test_page_lists_every_abstract_method():
     section = page.split("### 1. Provider")[1].split("### 2.")[0]
     listed = set(re.findall(r"^\| `(\w+)", section, flags=re.MULTILINE))
 
-    assert listed == BaseDatabase.__abstractmethods__
+    assert listed == DatabasePort.__abstractmethods__
 
 
 def test_registry_accepts_the_delegating_provider():

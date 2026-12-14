@@ -74,7 +74,7 @@ class InfrastructureManager:
             return
 
         for provider_name, provider in domain.databases._databases.items():
-            if not provider.managed:
+            if not provider._managed:
                 continue
             try:
                 new_cls = clone_class(
@@ -166,9 +166,9 @@ class InfrastructureManager:
         tables too, even in a database with ``managed = false``.
         """
         for provider in self._domain.databases.values():
-            if not provider.managed:
+            if not provider._managed:
                 continue
-            provider.create_schema()
+            provider._create_schema()
         store = self._schema_managing_event_store()
         if store is not None:
             store.create_schema()
@@ -198,9 +198,9 @@ class InfrastructureManager:
                 "in your domain configuration."
             )
         for provider in self._domain.databases.values():
-            if not provider.managed:
+            if not provider._managed:
                 continue
-            provider.create_schema()
+            provider._create_schema()
 
     def truncate_database(self) -> None:
         """Delete all rows from every table without dropping the tables.
@@ -216,7 +216,7 @@ class InfrastructureManager:
         self.setup_database()
 
         for provider in domain.databases.values():
-            if not provider.managed:
+            if not provider._managed:
                 continue
             provider.clear()
 
@@ -233,6 +233,6 @@ class InfrastructureManager:
         if store is not None:
             store.drop_schema()
         for provider in self._domain.databases.values():
-            if not provider.managed:
+            if not provider._managed:
                 continue
-            provider.drop_schema()
+            provider._drop_schema()

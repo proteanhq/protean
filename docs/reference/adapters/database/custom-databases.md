@@ -17,15 +17,26 @@ All database adapters are built from five components that work together:
 
 ### 1. Provider
 
-**Extends**: `protean.port.database.BaseDatabase`, and implements
+**Extends**: `protean.utils.query.RegisterLookupMixin`, and implements
 `protean.port.database.DatabasePort`
 
 The Provider is the central coordinator. It manages connections, sessions, and
-the database lifecycle. List `BaseDatabase` first in the class bases, then the
-port the provider implements. `DatabasePort` declares the members every
-provider has. `RawQueryDatabasePort` adds `raw()`, and a provider that declares
-`DatabaseCapabilities.RAW_QUERIES` implements it. You implement the abstract
-methods and the `capabilities` property listed in the table below.
+the database lifecycle. List `RegisterLookupMixin` first in the class bases,
+then the port the provider implements. The constructor takes
+`(name, domain, config)` and sets the `name`, `domain` and `config` attributes.
+
+`DatabasePort` declares the members every provider has. Two sub-protocols add
+members for a capability flag:
+
+- `RawQueryDatabasePort` adds `raw(query, data=None)`, for `RAW_QUERIES`.
+- `SchemaMigrationDatabasePort` adds `metadata` and
+  `schema_migrator(directory)`, for `SCHEMA_MIGRATIONS`.
+
+A provider that declares the flag subclasses the port. `Domain.init()` raises
+`ConfigurationError` for a provider that declares one of these flags and does
+not subclass its port. You implement the abstract methods
+and the `capabilities` property listed in the table below, except
+`get_lookup()` and `get_lookups()`.
 
 The provider class also sets a `database_type` attribute to the database's
 name. Protean reads it when it picks a custom repository or database model
@@ -45,6 +56,8 @@ repository fails with an `AttributeError`.
 | `dao_for(entity_cls, model_cls)` | Return the adapter DAO for a given entity |
 | `model_for(entity_cls, model_cls=None)` | Build a database model, or decorate `model_cls` when given |
 | `clear()` | Delete all data (used in tests) |
+| `get_lookup(lookup_name)` | Return the lookup class registered under `lookup_name` |
+| `get_lookups()` | Return the lookups the provider registers, keyed by name |
 
 The port gives four members a default that does nothing. Override them when
 the database needs the work:
@@ -56,14 +69,19 @@ the database needs the work:
 - `drop_schema()` drops all storage structures.
 
 A provider that implements `RawQueryDatabasePort` also implements
-`raw(query, data=None)`, which runs a native query. On a provider without its
-own `raw()`, the `BaseDatabase` version raises `NotSupportedError`.
+`raw(query, data=None)`, which runs a native query.
 
-`DatabasePort` also declares the class method `get_lookups()`, which returns
-the lookups the provider registers. `BaseDatabase` gets it from
-`RegisterLookupMixin`, so a provider that subclasses `BaseDatabase` does not
-define it. A provider that implements `DatabasePort` without `BaseDatabase`
-defines it.
+`RegisterLookupMixin` implements `get_lookup()` and `get_lookups()`, so a
+provider that subclasses it does not define them.
+
+Protean wraps each provider in a `Database` service, and
+`domain.databases[name]` returns that service. Application code reaches the
+database through the service's `config`, `capabilities`, `get_connection()`,
+`ping()`, `health()`, `clear()` and, on a provider that declares the flags,
+`raw()`, `metadata` and `schema_migrator()`. `raw()` raises
+`NotSupportedError` when the provider does not declare `RAW_QUERIES`.
+`metadata` and `schema_migrator()` raise it when the provider does not declare
+`SCHEMA_MIGRATIONS`.
 
 ### 2. DAO (Data Access Object)
 
@@ -297,11 +315,11 @@ def register():
 
 import boto3
 from protean.port.database import (
-    BaseDatabase,
     DatabaseCapabilities,
     DatabaseHealth,
     DatabasePort,
 )
+from protean.utils.query import RegisterLookupMixin
 
 
 class DynamoDBSession:
@@ -321,13 +339,15 @@ class DynamoDBSession:
         pass
 
 
-class DynamoDBDatabase(BaseDatabase, DatabasePort):
+class DynamoDBDatabase(RegisterLookupMixin, DatabasePort):
     """DynamoDB database provider for Protean."""
 
     database_type = "dynamodb"
 
     def __init__(self, name, domain, config):
-        super().__init__(name, domain, config)
+        self.name = name
+        self.domain = domain
+        self.config = config
 
         self._client = boto3.resource(
             "dynamodb",
@@ -584,9 +604,12 @@ def capabilities(self) -> DatabaseCapabilities:
     return DatabaseCapabilities.RELATIONAL | DatabaseCapabilities.SCHEMA_MIGRATIONS
 ```
 
-An adapter that declares the flag also overrides `_schema_migrator(directory)`.
-It returns an object that satisfies the `SchemaMigrator` protocol from
-`protean.port.database`. The protocol has five methods:
+An adapter that declares the flag also subclasses
+`SchemaMigrationDatabasePort`. It implements the `metadata` property, which
+returns the SQLAlchemy `MetaData` that holds the domain's tables. It also
+implements `schema_migrator(directory)`, which returns an object that satisfies
+the `SchemaMigrator` protocol from `protean.port.database`. The protocol has
+five methods:
 
 - `init(domain_path)` creates the migrations folder in `directory`. It raises
   `ConfigurationError` when the folder exists and is not empty.
@@ -605,11 +628,9 @@ With `sql=True`, `upgrade` and `downgrade` print the SQL and do not connect.
 Each method raises `ConfigurationError` when the migration tool reports an
 error.
 
-Callers use `provider.schema_migrator(directory)`. It raises
-`NotSupportedError` when the provider does not declare the flag. An adapter
-that declares the flag and does not override `_schema_migrator` gets the
-`BaseDatabase` version, which raises the same error. An adapter that leaves
-the flag out needs neither method. The conformance suite does not check
+Callers use `domain.databases[name].schema_migrator(directory)`. The service
+raises `NotSupportedError` when the provider does not declare the flag. An
+adapter that leaves the flag out needs neither member. The conformance suite does not check
 `SCHEMA_MIGRATIONS`, so test the migrator in the adapter's own tests.
 
 ## Testing Your Adapter

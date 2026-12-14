@@ -26,6 +26,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
+from protean.exceptions import ConfigurationError
 from protean.utils.globals import current_domain
 
 if TYPE_CHECKING:
@@ -106,7 +107,30 @@ def _resolve_engine(engine: "Engine | None") -> "Engine | None":
         return None
 
     default = providers.get("default")
-    return getattr(default, "_engine", None) if default is not None else None
+    return _sqlalchemy_engine(default._adapter) if default is not None else None
+
+
+def _sqlalchemy_engine(adapter: object) -> "Engine | None":
+    """Return the engine of a SQLAlchemy adapter, or None for any other adapter.
+
+    Raises:
+        ConfigurationError: The adapter is a SQLAlchemy adapter with no engine.
+    """
+    try:
+        from protean.adapters.database.sqlalchemy import SADatabase  # noqa: PLC0415
+    except ImportError:
+        # ``sqlalchemy`` is optional. Without it, no adapter has an engine.
+        return None
+
+    if not isinstance(adapter, SADatabase):
+        return None
+    engine: Engine | None = getattr(adapter, "_engine", None)
+    if engine is None:
+        raise ConfigurationError(
+            f"Database provider '{adapter.name}' has no SQLAlchemy engine to "
+            f"observe queries on."
+        )
+    return engine
 
 
 @contextmanager

@@ -1368,7 +1368,7 @@ def _outbox_provider_names(domain: Any) -> list[str]:
     return [
         name
         for name, provider in domain.databases.items()
-        if getattr(provider, "managed", True) and name in used
+        if provider._managed and name in used
     ]
 
 

@@ -222,7 +222,7 @@ def test_databases_and_provider_on_an_aggregate(load_toml, tmp_path, monkeypatch
     domain.init(traverse=False)
     with domain.domain_context():
         provider = domain.databases["sqlite"]
-        assert isinstance(provider, SqliteDatabase)
+        assert isinstance(provider._adapter, SqliteDatabase)
         assert domain.repository_for(example.User)._provider is provider
 
 

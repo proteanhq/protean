@@ -13,8 +13,7 @@ import pytest
 import sqlalchemy
 
 from protean.adapters.database.memory import MemoryDatabase
-from protean.adapters.database.sqlalchemy import SADatabase
-from protean.port.database import BaseDatabase
+from protean.port.database import DatabaseCapabilities
 from tests.support.migrations import (
     MigrationsProject,
     block_alembic,
@@ -490,16 +489,27 @@ class TestCheckEnvironmentErrors:
         assert "did not run Protean's migration environment" in one_line(result.stderr)
         assert result.stdout == ""
 
-    def test_a_provider_that_does_not_implement_migrations(self, project, monkeypatch):
+    def test_a_provider_that_declares_migrations_without_the_port(
+        self, project, monkeypatch
+    ):
         start_at_head(project, MODELS / "order.py")
-        # An adapter that declares SCHEMA_MIGRATIONS and keeps the default
-        # ``_schema_migrator``.
+        project.databases = {"default": {"provider": "memory"}}
+        project.copy_model(MODELS / "order.py")
         monkeypatch.setattr(
-            SADatabase, "_schema_migrator", BaseDatabase._schema_migrator
+            MemoryDatabase,
+            "capabilities",
+            property(
+                lambda self: (
+                    DatabaseCapabilities.IN_MEMORY
+                    | DatabaseCapabilities.SCHEMA_MIGRATIONS
+                )
+            ),
         )
 
         result = project.run("check")
 
         assert result.exit_code == 2, result.output
-        assert "does not implement schema migrations" in one_line(result.stderr)
+        assert "does not subclass SchemaMigrationDatabasePort" in one_line(
+            result.stderr
+        )
         assert result.stdout == ""

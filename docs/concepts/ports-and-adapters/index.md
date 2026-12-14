@@ -71,8 +71,10 @@ connections the application needs. It also implements the behavior
 specific to its database, such as connection pooling, transaction management,
 and query optimization.
 
-To add a new provider, subclass `BaseDatabase` first, then `DatabasePort`, and
-implement the Port's members for your database technology.
+To add a new provider, subclass `RegisterLookupMixin` first, then
+`DatabasePort`, and implement the Port's members for your database technology.
+Protean wraps the provider in the `Database` service, and
+`domain.databases[name]` returns that service.
 
 ### Data Access Object (DAO)
 

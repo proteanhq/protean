@@ -1,12 +1,17 @@
 # DatabasePort
 
 The database Ports are the contract a database adapter implements.
-Every database adapter implements `DatabasePort`. `RawQueryDatabasePort` adds
-`raw()`, and an adapter that declares `DatabaseCapabilities.RAW_QUERIES` implements it.
+Every database adapter implements `DatabasePort`. Two sub-protocols add members
+for a capability flag:
 
-A database adapter class subclasses `BaseDatabase` first, then the Port it
-implements. `BaseDatabase` holds the lookup registry, the schema migrator and the
-`managed` flag.
+- `RawQueryDatabasePort` adds `raw()`. An adapter that declares
+  `DatabaseCapabilities.RAW_QUERIES` implements it.
+- `SchemaMigrationDatabasePort` adds `metadata` and `schema_migrator()`. An
+  adapter that declares `DatabaseCapabilities.SCHEMA_MIGRATIONS` implements it.
+
+Protean wraps each adapter in the `Database` service, and
+`domain.databases[name]` returns the service. The service refuses an adapter
+that declares one of the two flags without subclassing its sub-protocol.
 
 See [Database Adapters](../../reference/adapters/database/index.md) for
 concrete adapter configuration, and
@@ -23,15 +28,21 @@ to write one.
     options:
       show_root_heading: false
 
+## SchemaMigrationDatabasePort
+
+::: protean.port.database.SchemaMigrationDatabasePort
+    options:
+      show_root_heading: false
+
 ## DatabaseHealth
 
 ::: protean.port.database.DatabaseHealth
     options:
       show_root_heading: false
 
-## BaseDatabase
+## Database
 
-::: protean.port.database.BaseDatabase
+::: protean.infra.database.Database
     options:
       show_root_heading: false
 

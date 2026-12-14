@@ -1,10 +1,9 @@
 """Check that tests read database adapter members only through ``provider_adapter``.
 
-``domain.databases[name]`` is changing from the adapter itself to a provider
-service that holds the adapter. The service has a short list of members. A test
-that reads or assigns another member (``_engine``, ``_metadata``, ``dao_for`` and
-the like) gets the adapter from ``tests.shared.provider_adapter``. When the
-container changes, a maintainer edits only that helper.
+``domain.databases[name]`` returns a ``Database`` service that holds the
+adapter. A test that reads or assigns a member the service does not have
+(``_engine``, ``_metadata``, ``dao_for`` and the like) gets the adapter from
+``tests.shared.provider_adapter``.
 
 A line-based grep cannot check this, because most tests bind the provider to a
 name first (``provider = test_domain.databases["default"]``) and read members off
@@ -26,27 +25,17 @@ from pathlib import Path
 
 import pytest
 
+from protean.infra.database import Database
+
 pytestmark = pytest.mark.no_test_domain
 
 TESTS_ROOT = Path(__file__).resolve().parent
 
-# The members the provider service keeps, plus ``managed`` and ``owns``. The
-# service does not keep those two, but the framework reads them for now. Every
-# other member belongs to the adapter.
+# The members of the provider service. Every other member belongs to the
+# adapter. ``__init__`` sets the last three.
 ALLOWED = frozenset(
-    {
-        "name",
-        "config",
-        "capabilities",
-        "raw",
-        "ping",
-        "health",
-        "get_connection",
-        "clear",
-        "managed",
-        "owns",
-        "_adapter",
-    }
+    {member for member in vars(Database) if not member.startswith("__")}
+    | {"name", "_adapter", "_managed"}
 )
 
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
@@ -54,8 +43,9 @@ _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 _REFLECTION_BUILTINS = frozenset({"getattr", "setattr", "delattr", "hasattr"})
 # ``patch.object``, ``monkeypatch.setattr`` and ``monkeypatch.delattr``.
 _REFLECTION_METHODS = frozenset({"object", "setattr", "delattr"})
-# Calls that may take the provider itself, because they read no member off it.
-_SAFE_CALLEES = frozenset({"isinstance", "type", "id", "provider_adapter"})
+# Calls that may take the provider itself. ``DAO`` takes the service, and the
+# others read no member off it.
+_SAFE_CALLEES = frozenset({"isinstance", "type", "id", "provider_adapter", "DAO"})
 
 
 def _is_container(node: ast.AST) -> bool:
@@ -477,6 +467,8 @@ def _members(source: str) -> list[str]:
             'def test(d):\n    p = d.databases["x"]\n    patch.object(p, "model_for")\n',
             "model_for",
         ),
+        ('def test(d):\n    d.databases["default"].managed\n', "managed"),
+        ('def test(d):\n    d.databases["default"].owns(X)\n', "owns"),
         ('lambda d: d.databases["default"].dao_for(X)\n', "dao_for"),
         ('p = d.databases["default"]\np._engine\n', "_engine"),
         ('setattr(d.databases["x"], "_engine", 1)\n', "_engine"),
@@ -512,7 +504,7 @@ def test_guard_flags_adapter_member(source, member):
     [
         'def test(d):\n    d.databases["default"].ping()\n',
         'def test(d):\n    d.databases["default"]._adapter._engine\n',
-        'def test(d):\n    p = d.databases["default"]\n    p.health(); p.managed; p.owns\n',
+        'def test(d):\n    p = d.databases["default"]\n    p.health(); p._managed; p._owns\n',
         "def test(d):\n    for p in d.databases.values():\n        p.ping = None\n",
         'def test(d):\n    getattr(d.databases["default"], "capabilities")\n',
         'def test():\n    registry.databases.get("sqlite")(n, d, c).dao_for\n',

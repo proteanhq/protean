@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from protean.adapters.database.sqlalchemy import SqliteDatabase
+from protean.adapters.database.memory import MemoryDatabase
 from protean.cli import app
-from protean.port.database import BaseDatabase
+from protean.port.database import DatabaseCapabilities
 from tests.support.migrations import block_alembic, write_domain_toml
 
 pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
@@ -313,15 +313,22 @@ class TestInitRefuses:
     def test_provider_that_declares_the_flag_without_a_migrator(
         self, project, monkeypatch
     ):
-        write_domain(project, {"default": sqlite(project / "shop.db")})
+        write_domain(project, {"default": {"provider": "memory"}})
         monkeypatch.setattr(
-            SqliteDatabase, "_schema_migrator", BaseDatabase._schema_migrator
+            MemoryDatabase,
+            "capabilities",
+            property(
+                lambda self: (
+                    DatabaseCapabilities.IN_MEMORY
+                    | DatabaseCapabilities.SCHEMA_MIGRATIONS
+                )
+            ),
         )
 
         result = runner.invoke(app, ["db", "init", "--domain", "domain.py"])
 
         assert result.exit_code != 0
-        assert "does not implement schema migrations" in result.output
+        assert "does not subclass SchemaMigrationDatabasePort" in result.output
         assert "Traceback" not in result.output
         assert not (project / "migrations").exists()
 

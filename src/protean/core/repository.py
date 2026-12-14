@@ -17,7 +17,7 @@ from protean.fields import HasMany, HasOne
 from protean.fields.tempdata import HasManyChanges, HasOneChanges
 from protean.infra.dao import DAO
 from protean.ir.diagnostics import DiagnosticCode
-from protean.port.database import BaseDatabase, DatabaseModelPort
+from protean.port.database import DatabaseModelPort
 from protean.utils import (
     DomainObjects,
     _derive_element_class,
@@ -36,6 +36,7 @@ from protean.utils.telemetry import set_span_error
 if TYPE_CHECKING:
     from protean.core.queryset import QuerySet, ResultSet
     from protean.domain import Domain
+    from protean.infra.database import Database
 
 logger = logging.getLogger(__name__)
 
@@ -94,7 +95,7 @@ class BaseRepository(Element, OptionsMixin):
             raise NotSupportedError("BaseRepository cannot be instantiated")
         return super().__new__(cls)
 
-    def __init__(self, domain: "Domain", provider: BaseDatabase) -> None:
+    def __init__(self, domain: "Domain", provider: "Database") -> None:
         self._domain = domain
         self._provider = provider
 
@@ -108,11 +109,11 @@ class BaseRepository(Element, OptionsMixin):
         entity_models = self._domain._database_models.get(
             _fully_qualified_name(self.meta_.part_of), {}
         )
-        database_type = self._provider.database_type
+        database_type = self._provider._database_type
         custom_model_cls = entity_models.get(database_type) or entity_models.get(None)
 
         # The provider decorates a custom model, or builds one when there is none.
-        return self._provider.model_for(self.meta_.part_of, custom_model_cls)
+        return self._provider._model_for(self.meta_.part_of, custom_model_cls)
 
     @property
     @lru_cache
@@ -125,7 +126,7 @@ class BaseRepository(Element, OptionsMixin):
         """
         # The domain-level model keeps an explicitly registered database model
         # in use.
-        adapter = self._provider.dao_for(self.meta_.part_of, self._database_model)
+        adapter = self._provider._dao_for(self.meta_.part_of, self._database_model)
         return DAO(self._domain, self._provider, adapter)
 
     def _delete_in_batches(self, criteria: Q, batch_size: int) -> int:

@@ -8,9 +8,14 @@ from protean.adapters.broker.redis import RedisBroker
 from protean.adapters.broker.redis_pubsub import RedisPubSubBroker
 from protean.infra.broker import Broker
 from protean.infra.cache import Cache
+from protean.infra.database import Database
 from protean.port.broker import BrokerCapabilities, BrokerMessage, BrokerPort
 from protean.port.cache import CachePatternPort, CachePort, CacheTTLPort
-from protean.port.database import BaseDatabase, DatabasePort, RawQueryDatabasePort
+from protean.port.database import (
+    DatabasePort,
+    RawQueryDatabasePort,
+    SchemaMigrationDatabasePort,
+)
 
 
 class TestCacheParameterConsistency:
@@ -139,7 +144,7 @@ class TestBrokerPortTypeHints:
 
 PROVIDER_PORT_MEMBERS = sorted(
     (port.__name__, name)
-    for port in (DatabasePort, RawQueryDatabasePort)
+    for port in (DatabasePort, RawQueryDatabasePort, SchemaMigrationDatabasePort)
     for name in port.__abstractmethods__
 )
 
@@ -147,13 +152,18 @@ PROVIDER_PORT_MEMBERS = sorted(
 class TestDatabasePortTypeHints:
     def test_every_provider_port_declares_abstract_members(self):
         ports = {port for port, _name in PROVIDER_PORT_MEMBERS}
-        assert ports == {"DatabasePort", "RawQueryDatabasePort"}
+        assert ports == {
+            "DatabasePort",
+            "RawQueryDatabasePort",
+            "SchemaMigrationDatabasePort",
+        }
 
     @pytest.mark.parametrize(("port_name", "member"), PROVIDER_PORT_MEMBERS)
     def test_member_has_return_type(self, port_name, member):
         port = {
             "DatabasePort": DatabasePort,
             "RawQueryDatabasePort": RawQueryDatabasePort,
+            "SchemaMigrationDatabasePort": SchemaMigrationDatabasePort,
         }[port_name]
         attribute = getattr(port, member)
         function = attribute.fget if isinstance(attribute, property) else attribute
@@ -165,6 +175,6 @@ class TestDatabasePortTypeHints:
     def test_optional_member_has_return_type(self, member):
         assert "return" in getattr(DatabasePort, member).__annotations__
 
-    def test_base_provider_raw_has_return_type(self):
-        hints = get_type_hints(BaseDatabase.raw)
+    def test_service_raw_has_return_type(self):
+        hints = get_type_hints(Database.raw)
         assert "return" in hints

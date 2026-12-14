@@ -345,13 +345,13 @@ def _skip_unless_declared(dao, flag: DatabaseCapabilities) -> None:
 
 def _skip_unless_postgresql(test_domain) -> None:
     dao = test_domain.repository_for(KeyedJob)._dao
-    if dao.provider._engine.dialect.name != "postgresql":
+    if dao.provider._adapter._engine.dialect.name != "postgresql":
         pytest.skip("the single-statement claim is PostgreSQL only")
 
 
 def _skip_if_postgresql(test_domain) -> None:
     dao = test_domain.repository_for(KeyedJob)._dao
-    engine = getattr(getattr(dao, "provider", None), "_engine", None)
+    engine = getattr(dao.provider._adapter, "_engine", None)
     if engine is not None and engine.dialect.name == "postgresql":
         pytest.skip("PostgreSQL claims in one statement, with no guarded update")
 
@@ -557,7 +557,7 @@ class TestClaimHoldBack:
         # SQL Server allows 2,100 bound parameters in one statement, so a claim
         # that binds one per row fails on a large batch.
         dao = test_domain.repository_for(KeyedJob)._dao
-        engine = getattr(getattr(dao, "provider", None), "_engine", None)
+        engine = getattr(dao.provider._adapter, "_engine", None)
         if engine is None:
             pytest.skip("only a SQL adapter binds parameters")
         # SQLAlchemy is an optional extra, absent when only memory is tested.
@@ -929,7 +929,7 @@ class TestClaimHoldBackUnderContention:
         dao = test_domain.repository_for(KeyedJob)._dao
 
         # Worker 1 locks "a" in an open transaction on its own connection.
-        engine = dao.provider._engine
+        engine = dao.provider._adapter._engine
         with engine.connect() as conn:
             with conn.begin():
                 table = dao.database_model_cls.__table__
