@@ -92,9 +92,11 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   docstring, after a blank line. In a module with neither, it opens the module,
   followed by the blank lines that ruff's formatter puts after an import. An
   import of a `Base*` name from any `protean` submodule, such as
-  `protean.core.aggregate`, moves to `from protean import ...`. The command deletes the import of the domain
-  object when the rewrite removed its last use and the module's `__all__` does
-  not list it.
+  `protean.core.aggregate`, moves to `from protean import ...`. The command deletes a module-level `from`
+  import of the domain object when the module it names binds the domain with
+  `Domain(...)`, the rewrite removed the last use of the name, and the module's
+  `__all__` does not list it. An import of a name that the module re-exports
+  from another module stays.
 - **The `ValueObject` field:** in a module where the rewrite adds the
   `ValueObject` base, an import of the `ValueObject` field from
   `protean.fields` or `protean.fields.embedded` becomes an import of
@@ -142,7 +144,9 @@ project root.
 A call or decorator on a receiver that traces to no domain file is an old form
 only when the receiver can still name a domain. A name that `import x` binds
 cannot, as in `atexit.register(Cleanup)`. A name that a module-level statement
-such as `bus = Bus()` binds can only when one of its words is `domain`. The
+such as `bus = Bus()` binds can only when one of its words is `domain`. A word
+is a letter followed by lowercase letters and digits, so `test_domain` and
+`shopDomain` hold the word and `DOMAIN` does not. The
 same rule holds for a name that a `from` import brings from a project module
 that binds it that way, for a dotted name, and for another expression such as
 `get_domain()`. A function argument such as a `test_domain` fixture can name a
@@ -221,9 +225,10 @@ form is an entry with `level` set to `warning`, `element` set to
 findings follow in the same list.
 
 When the domain given with `--domain` fails to load, to initialize or to run
-its checks and the tree holds an old form, the command prints the old forms and
-a note on stderr, and exits `1`. An
-old form can be the reason the domain fails to load.
+its checks and the tree holds an old form or a file that does not read or
+parse, the command prints those lines and a note on stderr, and exits `1`. An
+old form, or a file Python cannot read or parse, can be the reason the domain
+fails to load.
 
 | Code | Title |
 |------|-------|
@@ -346,8 +351,9 @@ matched only when it comes from `sqlalchemy`. The middleware detector matches a
 `BaseHTTPMiddleware` subclass or a `dispatch` method. It also matches an
 `add_middleware` call that names something outside the framework's own
 middlewares and the standard Starlette and FastAPI ones. The queue-status
-detector reads a `status` or `state` field and needs at least two
-queue-vocabulary choices before it fires. Detector findings are advisory
+detector reads a call assigned to `state` or to a name that holds `status`, such
+as `order_status`, and needs at least two queue-vocabulary choices before it
+fires. Detector findings are advisory
 (`info`) and do not change the exit code. The one exception is `CHECK_FAILED`:
 if a detector cannot complete, that is a `warning`, and any warning exits `1`.
 

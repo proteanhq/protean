@@ -128,6 +128,9 @@ def upgrade(
     """
     _validate_mode(check, domain, format, opportunities, pinned_version)
     _validate_options(format or "rich", opportunities, pinned_version)
+    if path is None:
+        # Typer 0.16 passes None for a missing argument under Click 8.5.
+        emit_usage_error(as_json=False, message="Missing argument 'PATH'.")
     if not path.exists():
         emit_usage_error(as_json=False, message=f"Path not found: {path}")
     if path.is_file() and path.suffix != ".py":

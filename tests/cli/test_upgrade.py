@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -314,7 +315,9 @@ class TestUpgradeCheckExitCodes:
     def test_help_lists_the_three_exit_codes(self):
         result = runner.invoke(app, ["upgrade", "--help"])
         assert result.exit_code == 0
-        text = " ".join(result.stdout.split())
+        # CI forces color, and the help panel wraps at the terminal width.
+        plain = re.sub(r"\x1b\[[0-9;]*m|[\u2500-\u257f]", " ", result.stdout)
+        text = " ".join(plain.split())
         assert "0: nothing left to change, or info findings only" in text
         assert (
             "1: an old form, a form left unchanged, a file that does not read or "

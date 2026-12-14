@@ -32,7 +32,7 @@ COMPOUND = (
 
 @dataclass(frozen=True)
 class Edit:
-    """Replace the text between two character offsets with ``text``."""
+    """Replace the text from character offset ``start`` to ``end`` with ``text``."""
 
     start: int
     end: int
@@ -189,7 +189,7 @@ class SourceFile:
         """Return ``text[start:end]`` with every edit that lies inside it applied.
 
         Raises:
-            ValueError: When two edits overlap.
+            ValueError: When edits overlap.
         """
         end = len(self.text) if end is None else end
         inside = sorted(
@@ -200,9 +200,7 @@ class SourceFile:
         cursor = start
         for edit in inside:
             if edit.start < cursor:
-                raise ValueError(
-                    f"Two edits overlap at offset {edit.start} of {self.path}"
-                )
+                raise ValueError(f"Edits overlap at offset {edit.start} of {self.path}")
             parts.append(self.text[cursor : edit.start])
             parts.append(edit.text)
             cursor = edit.end

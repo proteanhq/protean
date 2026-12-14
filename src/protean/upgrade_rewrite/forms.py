@@ -272,7 +272,7 @@ class Placer:
 
     @staticmethod
     def left_shared() -> str:
-        """Return why the command leaves a form in a folder two domains share."""
+        """Return why the command leaves a form in a folder that domains share."""
         return (
             "Left unchanged: two domain files share one folder. Give each domain "
             "its own folder, or call `init(traverse=False)` in one of them."

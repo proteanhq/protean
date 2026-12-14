@@ -116,7 +116,7 @@ class _Rewriter:
         return self.base_renames + self.field_renames
 
     def _text(self, start: int, end: int) -> str:
-        """Return the source between two offsets with the name renames applied."""
+        """Return the source from ``start`` to ``end`` with the name renames applied."""
         return self.source.apply(self._renames(), start, end)
 
     def _node_text(self, node: ast.AST) -> str:

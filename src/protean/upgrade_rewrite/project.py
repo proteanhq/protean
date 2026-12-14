@@ -84,7 +84,7 @@ class Project:
     def folder_domains(self, file: Path) -> list[DomainInfo]:
         """Return the domains of the deepest folder that holds ``file``.
 
-        Two domains in the list mean two domain files share the folder.
+        More than one domain in the list means domain files share the folder.
         """
         directory = file.resolve().parent
         best: list[DomainInfo] = []
@@ -199,7 +199,12 @@ def _contains(root: Path, directory: Path) -> bool:
 
 
 def _skipped(path: Path) -> bool:
-    return path.name == "site-packages" or folders.is_skipped(path)
+    try:
+        return path.name == "site-packages" or folders.is_skipped(path)
+    except OSError:
+        # Before Python 3.14, ``is_file()`` raises in a folder it cannot search.
+        # The walk then lists the folder as unreadable.
+        return False
 
 
 def project_root(target: Path) -> Path:
@@ -249,8 +254,8 @@ def read_project(target: Path) -> Project:
     """Read the project around ``target`` and find its domain files.
 
     Each domain gets the status its own file settles. A call of
-    ``init(traverse=False)`` in another module, and two domains in one folder,
-    are for the caller to settle.
+    ``init(traverse=False)`` in another module, and a folder that holds more
+    than one domain, are for the caller to settle.
     """
     target = target.resolve()
     root = project_root(target)
