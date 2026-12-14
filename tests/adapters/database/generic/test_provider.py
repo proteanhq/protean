@@ -5,7 +5,7 @@ from protean.adapters.database.memory import MemoryDatabase, MemorySession
 from protean.core.aggregate import BaseAggregate
 from protean.exceptions import ConfigurationError
 from protean.fields import String
-from protean.infra.database import Databases
+from protean.infra.database import Database, Databases
 from protean.infra.registry import databases as database_registry
 from protean.port.database import DatabaseHealth
 from tests.shared import provider_adapter
@@ -259,7 +259,9 @@ class TestProvidersBeforeInit:
 class TestProvidersMapping:
     def test_a_provider_set_before_init_can_be_read_back(self):
         domain = Domain(name="Test")
-        provider = MemoryDatabase("extra", domain, {"provider": "memory"})
+        provider = Database(
+            domain, "extra", MemoryDatabase("extra", domain, {"provider": "memory"})
+        )
 
         domain.databases["extra"] = provider
 
@@ -267,6 +269,18 @@ class TestProvidersMapping:
         assert len(domain.databases) == 1
         assert "extra" in domain.databases
         assert list(domain.databases) == ["extra"]
+
+    def test_setting_a_bare_adapter_raises_type_error(self):
+        domain = Domain(name="Test")
+        adapter = MemoryDatabase("extra", domain, {"provider": "memory"})
+
+        with pytest.raises(TypeError) as exc:
+            domain.databases["extra"] = adapter
+
+        assert str(exc.value) == (
+            "Database provider 'extra' must be a Database, got MemoryDatabase"
+        )
+        assert "extra" not in domain.databases
 
     def test_reading_a_missing_provider_before_init_raises_key_error(self):
         domain = Domain(name="Test")

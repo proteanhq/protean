@@ -357,6 +357,16 @@ class Databases(collections.abc.MutableMapping[str, Database]):
 
     @override
     def __setitem__(self, key: str, value: Database) -> None:
+        """Store `value` under `key`.
+
+        Raises:
+            TypeError: `value` is not a `Database`, such as a bare adapter.
+        """
+        if not isinstance(value, Database):
+            raise TypeError(
+                f"Database provider '{key}' must be a Database, "
+                f"got {type(value).__name__}"
+            )
         if self._databases is None:
             self._databases = {}
 
