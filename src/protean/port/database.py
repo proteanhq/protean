@@ -240,7 +240,8 @@ class DatabasePort(Protocol):
     A provider holds one database's connection settings. It returns sessions
     and DAOs, builds the database model for each entity, and creates and drops
     the tables or indices the domain's elements need. An adapter subclasses
-    this protocol, or `RawQueryDatabasePort`, explicitly.
+    this protocol explicitly, or the sub-protocol of each capability flag it
+    declares: `RawQueryDatabasePort` or `SchemaMigrationDatabasePort`.
     """
 
     database_type: ClassVar[str]

@@ -15,9 +15,8 @@ domain.config["databases"]["elasticsearch"] = {
 # --8<-- [start:recreate_indexes]
 def recreate_indexes():
     with domain.domain_context():
-        provider = domain.databases["elasticsearch"]
-        provider.drop_schema()
-        provider.create_schema()
+        domain.drop_database()
+        domain.setup_database()
 
 
 # --8<-- [end:recreate_indexes]

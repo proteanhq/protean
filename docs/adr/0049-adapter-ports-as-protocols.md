@@ -138,13 +138,11 @@ supports `in`, so the helpers were a second way to write the same check.
 
 ### 6. Containers return services
 
-- `domain.event_store` and `domain.caches[name]` return a service.
-  `domain.brokers[name]` and `domain.databases[name]` return the adapter until
-  the `Broker` and `Database` services are built, and then return the service.
+- `domain.event_store`, `domain.caches[name]`, `domain.brokers[name]` and
+  `domain.databases[name]` return a service.
 - Every service holds its adapter in the private attribute `_adapter`, typed
   with the Port.
-- The `EventStore` and `Cache` services exist. The `Broker`, `Database` and
-  `DAO` services are decided and not yet built.
+- The `EventStore`, `Cache`, `Broker`, `Database` and `DAO` services exist.
 - A domain has one event store, so `domain.event_store` is the `EventStore`
   service. Brokers, caches and databases keep their containers: `Brokers`,
   `Caches` and `Databases`.
