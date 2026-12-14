@@ -268,7 +268,7 @@ for you to review and run.
 | `POOL_DEFAULTS_CHANGED` | warning | Config | A PostgreSQL or MSSQL database with `pool_size` unset. 0.16 raised the SQLAlchemy pool defaults to `pool_size=5`, `max_overflow=10`. |
 | `HEALTH_PORT_BIND` | info | Config | `protean server` runs a health-check server on port 8080; 0.17 changed its default bind host to loopback (`127.0.0.1`), so probes are no longer reachable off-host unless you set `host = "0.0.0.0"`. |
 | `ELASTICSEARCH_SERVER_V8` | warning | Infra | An Elasticsearch provider; installs now default to the v8 client, which requires an Elasticsearch 8.x server. |
-| `OUTBOX_NEEDS_ALTER` | warning | Schema | A live `outbox` table outside SQLite with unbounded string columns; emits the exact backend `ALTER` to apply the new `VARCHAR(N)` bounds. |
+| `OUTBOX_NEEDS_ALTER` | warning | Schema | A live `outbox` table outside SQLite with a bounded column that is not a string, has no length or is longer than its bound; emits the exact backend `ALTER` to apply the new `VARCHAR(N)` bounds. |
 | `NESTED_UNIT_OF_WORK` | warning | Source | A `with UnitOfWork()` block opened inside another. After ADR-0027 it joins the outer transaction with no savepoints, so a nested rollback dooms the whole thing. |
 | `UNIT_OF_WORK_NESTING_REVIEW` | info | Source | No lexical nesting found, but nesting through a call cannot be seen statically. Reports how many blocks are worth walking. |
 | `IO_INSIDE_UNIT_OF_WORK` | warning | Source | An HTTP call, broker publish or email send inside a `with UnitOfWork()` block, which now holds database locks for the length of the call. |
