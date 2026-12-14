@@ -326,7 +326,7 @@ class _Rewriter:
 
     def _defined(self, name: str) -> bool:
         """Return whether the module binds ``name`` at module level other than by a ``from`` import."""
-        return any(name in _defines(s) for s in self.source.tree.body)
+        return name in self.scope.module_names or name in self.scope.modules
 
     def _rename_loads(
         self, name: str, new: str, within: ast.AST | None, into: list[Edit]
@@ -843,17 +843,6 @@ def _exported(tree: ast.Module) -> set[str]:
                 if isinstance(e, ast.Constant) and isinstance(e.value, str)
             )
     return names
-
-
-def _defines(statement: ast.stmt) -> set[str]:
-    """Return the names a module-level statement binds, other than by a ``from`` import."""
-    if isinstance(statement, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-        return {statement.name}
-    if isinstance(statement, ast.Import):
-        return {(a.asname or a.name).split(".")[0] for a in statement.names}
-    if isinstance(statement, ast.Assign):
-        return {t.id for t in statement.targets if isinstance(t, ast.Name)}
-    return set()
 
 
 def _sorts_before_protean(statement: ast.Import | ast.ImportFrom) -> bool:
