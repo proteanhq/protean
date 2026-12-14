@@ -257,9 +257,33 @@ def _outbox(domains: list[Domain]) -> JSONResponse:
     return JSONResponse(content=result)
 
 
+def _read_stream_infos(
+    redis_conn: "redis.Redis[Any]", stream_names: list[str]
+) -> list[dict[str, Any]]:
+    """Return the length and raw ``XINFO GROUPS`` entries of each readable stream.
+
+    A stream whose length cannot be read is left out. A stream whose groups
+    cannot be read has ``groups`` set to None.
+    """
+    infos: list[dict[str, Any]] = []
+    for name in stream_names:
+        try:
+            length = redis_conn.xlen(name)
+        except Exception:  # One unreadable stream must not fail the endpoint.
+            logger.debug("Could not read stream %s", name, exc_info=True)
+            continue
+        groups: list[Any] | None
+        try:
+            groups = _xinfo_groups(redis_conn, name)
+        except Exception:  # The stream keeps its length, without group data.
+            logger.debug("Could not read groups of stream %s", name, exc_info=True)
+            groups = None
+        infos.append({"name": name, "length": length, "groups": groups})
+    return infos
+
+
 def _count_stream(
-    redis_conn: "redis.Redis[Any]",
-    name: str,
+    info: dict[str, Any],
     message_counts: dict[str, int],
     consumer_groups: dict[str, dict[str, Any]] | None,
 ) -> None:
@@ -267,9 +291,10 @@ def _count_stream(
 
     When ``consumer_groups`` is given, each group is also recorded in it by name.
     """
+    name = info["name"]
     try:
-        message_counts["total_messages"] += redis_conn.xlen(name)
-        for g in _xinfo_groups(redis_conn, name):
+        message_counts["total_messages"] += info["length"]
+        for g in info["groups"] or []:
             if isinstance(g, dict):
                 # For /streams, the code reads the group name before the
                 # pending count. When the name fails to decode, this group and
@@ -288,27 +313,36 @@ def _count_stream(
         logger.debug("Could not read stream %s", name, exc_info=True)
 
 
-def _message_counts(
-    redis_conn: "redis.Redis[Any] | None",
-    stream_names: list[str],
-    consumer_groups: dict[str, dict[str, Any]] | None = None,
-) -> dict[str, int]:
-    """Return the message counts across ``stream_names``.
+def _build_message_counts(
+    stream_infos: list[dict[str, Any]], with_groups: bool
+) -> tuple[dict[str, int], dict[str, dict[str, Any]]]:
+    """Return the message counts across ``stream_infos`` and their consumer groups.
 
-    When ``consumer_groups`` is given, it is filled with every group read.
+    The consumer groups are empty unless ``with_groups`` is true.
     """
     message_counts = {"total_messages": 0, "in_flight": 0, "failed": 0, "dlq": 0}
-    if redis_conn is not None:
-        for name in stream_names:
-            _count_stream(redis_conn, name, message_counts, consumer_groups)
-    return message_counts
+    consumer_groups: dict[str, dict[str, Any]] = {}
+    for info in stream_infos:
+        _count_stream(info, message_counts, consumer_groups if with_groups else None)
+    return message_counts, consumer_groups
+
+
+def _read_streams(
+    domains: list[Domain],
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """Return the application stream names and their stream infos."""
+    redis_conn = _get_redis(domains)
+    if not redis_conn:
+        return [], []
+    stream_names = _discover_streams(redis_conn)
+    return stream_names, _read_stream_infos(redis_conn, stream_names)
 
 
 def _streams(domains: list[Domain]) -> JSONResponse:
-    redis_conn = _get_redis(domains)
-    stream_names = _discover_streams(redis_conn) if redis_conn else []
-    consumer_groups: dict[str, dict[str, Any]] = {}
-    message_counts = _message_counts(redis_conn, stream_names, consumer_groups)
+    stream_names, stream_infos = _read_streams(domains)
+    message_counts, consumer_groups = _build_message_counts(
+        stream_infos, with_groups=True
+    )
 
     return JSONResponse(
         content={
@@ -324,9 +358,8 @@ def _stats(domains: list[Domain]) -> JSONResponse:
     for domain in domains:
         outbox_data[domain.name] = _outbox_status(domain)
 
-    redis_conn = _get_redis(domains)
-    stream_names = _discover_streams(redis_conn) if redis_conn else []
-    message_counts = _message_counts(redis_conn, stream_names)
+    stream_names, stream_infos = _read_streams(domains)
+    message_counts, _ = _build_message_counts(stream_infos, with_groups=False)
 
     return JSONResponse(
         content={
@@ -350,48 +383,65 @@ def _consumer_row(
     }
 
 
-def _collect_group_consumers(
+def _read_stream_consumers(
     redis_conn: "redis.Redis[Any]",
     stream_name: str,
-    group: str,
-    rows: list[dict[str, Any]],
+    entries: list[tuple[str, str, list[Any]]],
 ) -> None:
-    """Append a row per consumer of one (stream, group) to ``rows``."""
-    try:
-        rows.extend(
-            _consumer_row(c, group, stream_name)
-            for c in _xinfo_consumers(redis_conn, stream_name, group)
-            if isinstance(c, dict)
-        )
-    except Exception:  # One unreadable group must not drop the others.
-        logger.debug(
-            "Could not read consumers of group %s on stream %s",
-            group,
-            stream_name,
-            exc_info=True,
-        )
-
-
-def _collect_stream_consumers(
-    redis_conn: "redis.Redis[Any]", stream_name: str, rows: list[dict[str, Any]]
-) -> None:
-    """Append a row per consumer of every group on one stream to ``rows``."""
+    """Append the raw ``XINFO CONSUMERS`` entries of each group on one stream."""
     try:
         for g in _xinfo_groups(redis_conn, stream_name):
             if not isinstance(g, dict):
                 continue
             gname = _xinfo_name(g)
-            if gname:
-                _collect_group_consumers(redis_conn, stream_name, str(gname), rows)
+            if not gname:
+                continue
+            try:
+                consumers = _xinfo_consumers(redis_conn, stream_name, str(gname))
+            except Exception:  # One unreadable group must not drop the others.
+                logger.debug(
+                    "Could not read consumers of group %s on stream %s",
+                    gname,
+                    stream_name,
+                    exc_info=True,
+                )
+                continue
+            entries.append((stream_name, str(gname), consumers))
     except Exception:  # One unreadable stream must not fail the endpoint.
         logger.debug("Could not read groups of stream %s", stream_name, exc_info=True)
 
 
-def _collect_consumers(redis_conn: "redis.Redis[Any]") -> list[dict[str, Any]]:
-    """Return a row per consumer across all streams and consumer groups."""
-    rows: list[dict[str, Any]] = []
+def _read_consumers(redis_conn: "redis.Redis[Any]") -> list[tuple[str, str, list[Any]]]:
+    """Return (stream, group, raw ``XINFO CONSUMERS`` entries) for every group read."""
+    entries: list[tuple[str, str, list[Any]]] = []
     for stream_name in _discover_streams(redis_conn):
-        _collect_stream_consumers(redis_conn, stream_name, rows)
+        _read_stream_consumers(redis_conn, stream_name, entries)
+    return entries
+
+
+def _build_consumer_rows(
+    entries: list[tuple[str, str, list[Any]]],
+) -> list[dict[str, Any]]:
+    """Return a row per consumer in ``entries``.
+
+    A consumer entry that fails to decode drops itself and the later consumers
+    of its group.
+    """
+    rows: list[dict[str, Any]] = []
+    for stream_name, group, consumers in entries:
+        try:
+            rows.extend(
+                _consumer_row(c, group, stream_name)
+                for c in consumers
+                if isinstance(c, dict)
+            )
+        except Exception:  # One unreadable group must not drop the others.
+            logger.debug(
+                "Could not read consumers of group %s on stream %s",
+                group,
+                stream_name,
+                exc_info=True,
+            )
     return rows
 
 
@@ -402,7 +452,7 @@ def _consumers(domains: list[Domain]) -> JSONResponse:
             {"consumers": [], "count": 0, "error": "Redis not available"}
         )
 
-    result = _collect_consumers(redis_conn)
+    result = _build_consumer_rows(_read_consumers(redis_conn))
     return JSONResponse(content={"consumers": result, "count": len(result)})
 
 
@@ -466,24 +516,28 @@ def _trace_worker_key(trace: dict[str, Any] | None) -> str | None:
     return f"{t_hostname}-{t_pid}"
 
 
+def _read_worker_traces(redis_conn: "redis.Redis[Any]", now_ms: int) -> list[Any]:
+    """Return the trace entries of the throughput window, or [] when the read fails."""
+    min_id = str(now_ms - _WORKER_THROUGHPUT_WINDOW_S * 1000)
+    try:
+        raw_entries: list[Any] = redis_conn.xrange(TRACE_STREAM, min=min_id)
+    except Exception:  # A failed trace read shows zero throughput.
+        logger.debug("Could not read traces for worker throughput", exc_info=True)
+        return []
+    return raw_entries
+
+
 def _worker_throughput(
-    redis_conn: "redis.Redis[Any]", worker_ids: list[str], now_ms: int
+    worker_ids: list[str], raw_entries: list[Any], now_ms: int
 ) -> dict[str, list[int]]:
     """Count each worker's completed handlers per bucket over the throughput window."""
     window_ms = _WORKER_THROUGHPUT_WINDOW_S * 1000
     bucket_ms = _WORKER_THROUGHPUT_BUCKET_S * 1000
     bucket_count = _WORKER_THROUGHPUT_WINDOW_S // _WORKER_THROUGHPUT_BUCKET_S
-    min_id = str(now_ms - window_ms)
 
     throughput: dict[str, list[int]] = {}
     for wid in worker_ids:
         throughput[wid] = [0] * bucket_count
-
-    try:
-        raw_entries = redis_conn.xrange(TRACE_STREAM, min=min_id)
-    except Exception:  # A failed trace read shows zero throughput.
-        logger.debug("Could not read traces for worker throughput", exc_info=True)
-        raw_entries = []
 
     for stream_id, fields in raw_entries:
         t_worker_id = _trace_worker_key(decode_trace(fields))
@@ -511,21 +565,15 @@ def _worker_status(total: int, min_idle_ms: float) -> str:
     return "offline"
 
 
-def _workers(domains: list[Domain]) -> JSONResponse:
-    redis_conn = _get_redis(domains)
-    if not redis_conn:
-        return _redis_unavailable(
-            {"workers": [], "count": 0, "error": "Redis not available"}
-        )
-
-    worker_map = _group_workers(_collect_consumers(redis_conn))
-
-    now_ms = int(time.time() * 1000)
-    bucket_count = _WORKER_THROUGHPUT_WINDOW_S // _WORKER_THROUGHPUT_BUCKET_S
-    throughput = _worker_throughput(redis_conn, list(worker_map), now_ms)
+def _build_workers(
+    consumer_rows: list[dict[str, Any]], raw_entries: list[Any], now_ms: int
+) -> dict[str, Any]:
+    """Return the ``/workers`` body from consumer rows and the window's trace entries."""
+    worker_map = _group_workers(consumer_rows)
+    throughput = _worker_throughput(list(worker_map), raw_entries, now_ms)
 
     for wid, w in worker_map.items():
-        counts = throughput.get(wid, [0] * bucket_count)
+        counts = throughput[wid]
         total = sum(counts)
         w["throughput"] = {
             "window_seconds": _WORKER_THROUGHPUT_WINDOW_S,
@@ -540,36 +588,45 @@ def _workers(domains: list[Domain]) -> JSONResponse:
         key=lambda w: (w["domain"], w["status"] != "active", w["hostname"]),
     )
 
-    return JSONResponse(
-        content={
-            "workers": workers_list,
-            "count": len(workers_list),
-            "timestamp": now_ms,
-        }
-    )
+    return {
+        "workers": workers_list,
+        "count": len(workers_list),
+        "timestamp": now_ms,
+    }
 
 
-def _add_outbox_depth(domains: list[Domain], result: dict[str, Any]) -> None:
+def _workers(domains: list[Domain]) -> JSONResponse:
+    redis_conn = _get_redis(domains)
+    if not redis_conn:
+        return _redis_unavailable(
+            {"workers": [], "count": 0, "error": "Redis not available"}
+        )
+
+    consumer_rows = _build_consumer_rows(_read_consumers(redis_conn))
+    now_ms = int(time.time() * 1000)
+    raw_entries = _read_worker_traces(redis_conn, now_ms)
+    return JSONResponse(content=_build_workers(consumer_rows, raw_entries, now_ms))
+
+
+def _add_outbox_depth(
+    outbox_statuses: list[tuple[str, dict[str, Any]]], result: dict[str, Any]
+) -> None:
     """Add each domain's outbox counts and pending total to ``result``."""
-    for domain in domains:
-        outbox_data = _outbox_status(domain)
+    for domain_name, outbox_data in outbox_statuses:
         if outbox_data.get("status") == "ok":
             counts = outbox_data["counts"]
-            result["outbox"][domain.name] = counts
+            result["outbox"][domain_name] = counts
             result["totals"]["outbox_pending"] += counts.get("pending", 0)
             result["totals"]["outbox_pending"] += counts.get("processing", 0)
 
 
 def _add_group_depths(
-    redis_conn: "redis.Redis[Any]",
-    stream_name: str,
-    stream_entry: dict[str, Any],
-    totals: dict[str, Any],
+    info: dict[str, Any], stream_entry: dict[str, Any], totals: dict[str, Any]
 ) -> int:
     """Add each group's pending and lag on one stream, and return the max lag."""
     max_lag = 0
     try:
-        for g in _xinfo_groups(redis_conn, stream_name):
+        for g in info["groups"] or []:
             if isinstance(g, dict):
                 gpending = _xinfo_count(g, "pending")
                 glag = _xinfo_count(g, "lag")
@@ -579,33 +636,23 @@ def _add_group_depths(
                 }
                 totals["consumer_pending"] += gpending
                 max_lag = max(max_lag, glag)
-    # The stream entry stays, without group data.
+    # The stream entry stays, with the groups read before the failure.
     except Exception:
-        logger.debug("Could not read groups of stream %s", stream_name, exc_info=True)
+        logger.debug("Could not read groups of stream %s", info["name"], exc_info=True)
     return max_lag
 
 
-def _add_stream_depth(
-    redis_conn: "redis.Redis[Any]", stream_name: str, result: dict[str, Any]
-) -> None:
-    """Add one stream's length, group lag and pending counts to ``result``."""
-    try:
-        stream_entry: dict[str, Any] = {
-            "length": redis_conn.xlen(stream_name),
-            "consumer_groups": {},
-        }
-        max_lag = _add_group_depths(
-            redis_conn, stream_name, stream_entry, result["totals"]
-        )
-        result["totals"]["stream_depth"] += max_lag
-        result["streams"][stream_name] = stream_entry
-    except Exception:  # One unreadable stream must not fail the endpoint.
-        logger.debug("Could not read stream %s", stream_name, exc_info=True)
+def _build_queue_depth(
+    outbox_statuses: list[tuple[str, dict[str, Any]]],
+    stream_infos: list[dict[str, Any]],
+    timestamp_ms: float,
+) -> dict[str, Any]:
+    """Return the ``/queue-depth`` body from outbox statuses and stream infos.
 
-
-def _queue_depth(domains: list[Domain]) -> JSONResponse:
+    ``outbox_statuses`` holds a (domain name, outbox status) pair per domain.
+    """
     result: dict[str, Any] = {
-        "timestamp": time.time() * 1000,
+        "timestamp": timestamp_ms,
         "outbox": {},
         "streams": {},
         "totals": {
@@ -615,17 +662,31 @@ def _queue_depth(domains: list[Domain]) -> JSONResponse:
         },
     }
 
-    _add_outbox_depth(domains, result)
+    _add_outbox_depth(outbox_statuses, result)
 
     # stream_depth sums each stream's largest group lag, which is the
     # unconsumed backlog. XLEN would also count consumed messages.
     # consumer_pending counts messages delivered and not yet acknowledged.
-    redis_conn = _get_redis(domains)
-    if redis_conn:
-        for stream_name in _discover_streams(redis_conn):
-            _add_stream_depth(redis_conn, stream_name, result)
+    for info in stream_infos:
+        stream_entry: dict[str, Any] = {
+            "length": info["length"],
+            "consumer_groups": {},
+        }
+        result["totals"]["stream_depth"] += _add_group_depths(
+            info, stream_entry, result["totals"]
+        )
+        result["streams"][info["name"]] = stream_entry
 
-    return JSONResponse(content=result)
+    return result
+
+
+def _queue_depth(domains: list[Domain]) -> JSONResponse:
+    timestamp_ms = time.time() * 1000
+    outbox_statuses = [(domain.name, _outbox_status(domain)) for domain in domains]
+    _, stream_infos = _read_streams(domains)
+    return JSONResponse(
+        content=_build_queue_depth(outbox_statuses, stream_infos, timestamp_ms)
+    )
 
 
 def _trace_matches(trace: dict[str, Any], filters: dict[str, str | None]) -> bool:
@@ -645,6 +706,29 @@ def _trace_fetch_count(count: int, message_id: str | None, has_filters: bool) ->
     else:
         fetch_count = count
     return min(fetch_count, 5000)
+
+
+def _build_traces(
+    raw_entries: list[Any], filters: dict[str, str | None], count: int
+) -> dict[str, Any]:
+    """Return the ``/traces`` body: the entries that match ``filters``, in input order.
+
+    The list stops at ``count`` traces unless ``filters`` holds a ``message_id``.
+    """
+    message_id = filters.get("message_id")
+    result: list[dict[str, Any]] = []
+    for stream_id, fields in raw_entries:
+        trace = decode_trace(fields)
+        if trace is None or not _trace_matches(trace, filters):
+            continue
+
+        trace["_stream_id"] = _decode_stream_id(stream_id)
+        result.append(trace)
+
+        if not message_id and len(result) >= count:
+            break
+
+    return {"traces": result, "count": len(result)}
 
 
 def _traces(
@@ -685,19 +769,7 @@ def _traces(
             status_code=500,
         )
 
-    result: list[dict[str, Any]] = []
-    for stream_id, fields in raw_entries:
-        trace = decode_trace(fields)
-        if trace is None or not _trace_matches(trace, filters):
-            continue
-
-        trace["_stream_id"] = _decode_stream_id(stream_id)
-        result.append(trace)
-
-        if not message_id and len(result) >= count:
-            break
-
-    return JSONResponse(content={"traces": result, "count": len(result)})
+    return JSONResponse(content=_build_traces(raw_entries, filters, count))
 
 
 def _invalid_window(window: str) -> JSONResponse:
@@ -782,6 +854,21 @@ def _overview_stats(
     }
 
 
+def _build_overview(raw_entries: list[Any], window: str, now_ms: int) -> dict[str, Any]:
+    """Return the ``/traces/overview`` body for the trace entries of ``window``."""
+    window_ms = _WINDOW_MS[window]
+    bucket_ms = _TIMELINE_BUCKET_MS[window]
+    buckets = _timeline_buckets(now_ms, window_ms, bucket_ms)
+    stats = _overview_stats(raw_entries, buckets, bucket_ms)
+
+    return {
+        "window": window,
+        **stats,
+        "bucket_ms": bucket_ms,
+        "buckets": sorted(buckets.values(), key=lambda b: b["time_ms"]),
+    }
+
+
 def _traces_overview(
     domains: list[Domain], cache: _OverviewCache, window: str
 ) -> JSONResponse:
@@ -800,7 +887,6 @@ def _traces_overview(
 
     now_ms = int(now * 1000)
     min_id = str(now_ms - window_ms)
-    bucket_ms = _TIMELINE_BUCKET_MS[window]
 
     try:
         raw_entries = redis_conn.xrange(TRACE_STREAM, min=min_id)
@@ -811,15 +897,7 @@ def _traces_overview(
         logger.exception("Error reading trace stream")
         return JSONResponse(content={"error": "Failed to read traces"}, status_code=500)
 
-    buckets = _timeline_buckets(now_ms, window_ms, bucket_ms)
-    stats = _overview_stats(raw_entries, buckets, bucket_ms)
-
-    result: dict[str, Any] = {
-        "window": window,
-        **stats,
-        "bucket_ms": bucket_ms,
-        "buckets": sorted(buckets.values(), key=lambda b: b["time_ms"]),
-    }
+    result = _build_overview(raw_entries, window, now_ms)
 
     # Stamped after the scan, so a slow scan keeps the full cache lifetime.
     cache[window] = (time.time(), result)
