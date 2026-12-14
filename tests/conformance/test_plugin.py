@@ -20,9 +20,11 @@ import pytest
 from protean.exceptions import ConfigurationError
 from protean.port.broker import BrokerCapabilities
 from protean.port.database import DatabaseCapabilities
+from tests.conformance.adapter_configs import provider_of
 from tests.conformance.conftest import (
     BUILTIN_ADAPTER_CONFIGS,
     CONFORMANCE_DIR,
+    REGISTRIES,
     missing_capability,
     parse_adapter_config,
     port_of,
@@ -262,7 +264,23 @@ class TestResolveAdapterConfig:
 
     def test_every_row_names_an_adapter_its_port_registers(self):
         for port, adapter in BUILTIN_ADAPTER_CONFIGS:
-            assert resolve_adapter_config(port, adapter, {})["provider"] == adapter
+            provider = resolve_adapter_config(port, adapter, {})["provider"]
+            assert provider == provider_of(port, adapter)
+            REGISTRIES[port].get(provider)
+
+    @pytest.mark.parametrize(
+        "target, provider",
+        [("postgresql_psycopg2", "postgresql"), ("mariadb", "mysql")],
+    )
+    def test_a_target_resolves_to_the_adapter_it_configures(self, target, provider):
+        config = resolve_adapter_config("database", target, {})
+
+        assert config["provider"] == provider
+        assert config == BUILTIN_ADAPTER_CONFIGS[("database", target)]
+
+    def test_an_unknown_database_name_raises_the_registry_error(self):
+        with pytest.raises(ConfigurationError, match="nosuch"):
+            resolve_adapter_config("database", "nosuch", {})
 
     def test_unknown_adapter_raises_the_registry_error(self):
         with pytest.raises(ConfigurationError) as exc_info:
@@ -778,3 +796,29 @@ class TestTheBrokerSuite:
         assert result.returncode == 0, result.stdout + result.stderr
         reasons = [reason for reason in outcomes(result).values() if reason != "passed"]
         assert reasons == ["inline does not declare BLOCKING_READ"] * 3
+
+
+class TestDatabaseSuiteFixture:
+    def test_only_a_database_suite_test_gets_the_db_fixture(self, suite):
+        shutil.copy(
+            CONFORMANCE_DIR / "database" / "conftest.py",
+            suite / "conformance" / "database" / "conftest.py",
+        )
+        (suite / "conformance" / "database" / "test_db_fixture.py").write_text(
+            "def test_gets_db(request):\n    assert 'db' in request.fixturenames\n"
+        )
+        (suite / "conformance" / "cache" / "test_no_db_fixture.py").write_text(
+            "def test_gets_no_db(request):\n"
+            "    assert 'db' not in request.fixturenames\n"
+        )
+
+        result = run(
+            suite,
+            "conformance/database/test_db_fixture.py",
+            "conformance/cache/test_no_db_fixture.py",
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        found = outcomes(result)
+        assert found["test_gets_db"] == "passed"
+        assert found["test_gets_no_db"] == "passed"

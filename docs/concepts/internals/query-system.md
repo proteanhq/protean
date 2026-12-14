@@ -372,7 +372,7 @@ unsupported lookup fails loudly and never silently returns wrong results.
 | `F()` column ref  | ✅     | ✅                | ❌            |
 
 On a scalar field, the twelve lookups above `any` work on every adapter. The
-cross-adapter conformance suites exercise them under `tests/adapters/database/generic/` and
+cross-adapter conformance suites exercise them under `tests/conformance/database/` and
 `tests/repository/`. The array lookups `any` and `overlap` match documents
 whose array field shares an element with the given values. SQLAlchemy maps them
 to native array operators (`= ANY(...)` and `&&`), so they need a backend with

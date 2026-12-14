@@ -9,7 +9,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.core.projection import BaseProjection
 from protean.core.subscriber import BaseSubscriber
-from protean.exceptions import ConfigurationError, NotSupportedError
+from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, Identifier, Integer, String
 from tests.shared import initialize_domain, provider_adapter
 
@@ -47,18 +47,6 @@ class TestESDatabase:
         # The host configuration (which may carry credentials) must not leak
         # into the error message.
         assert "imaginary" not in str(exc.value)
-
-    def test_elasticsearch_raw_query_raises_not_supported(self, test_domain):
-        provider = test_domain.databases["default"]
-
-        with pytest.raises(
-            NotSupportedError,
-            match=r"'default' \(ESDatabase\) does not support raw queries",
-        ):
-            provider.raw("SELECT * FROM person")
-
-        with pytest.raises(NotSupportedError, match="does not support raw queries"):
-            test_domain.repository_for(Person)._dao.query.raw("SELECT * FROM person")
 
     def test_keyword_fields_precomputed_for_constructed_model(self, test_domain):
         provider = provider_adapter(test_domain, "default")

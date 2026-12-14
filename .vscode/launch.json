@@ -97,8 +97,11 @@
             "module": "pytest",
             "justMyCode": false,
             "args": [
-                "tests/adapters/database/generic/test_persistence.py::TestConcurrency::test_expected_version_error_on_version_mismatch",
-                "--db=ELASTICSEARCH"
+                "tests/conformance/database/test_persistence.py::TestConcurrency::test_expected_version_error_on_version_mismatch",
+                "--port",
+                "database",
+                "--adapter",
+                "elasticsearch"
             ]
         },
         {
@@ -138,10 +141,11 @@
             "request": "launch",
             "module": "pytest",
             "args": [
-                "tests/adapters/database/generic/test_filtering.py::TestDAOLookups::test_comparisons_using_different_operators",
-                "-m",
-                "basic_storage",
-                "--db=MSSQL",
+                "tests/conformance/database/test_filtering.py::TestDAOLookups::test_comparisons_using_different_operators",
+                "--port",
+                "database",
+                "--adapter",
+                "mssql",
                 "-sv"
             ]
         },
@@ -151,10 +155,11 @@
             "request": "launch",
             "module": "pytest",
             "args": [
-                "tests/adapters/database/generic/test_filtering.py::TestDAOFilterFunctionality::test_filtering_of_database_records",
-                "-m",
-                "basic_storage",
-                "--db=ELASTICSEARCH",
+                "tests/conformance/database/test_filtering.py::TestDAOFilterFunctionality::test_filtering_of_database_records",
+                "--port",
+                "database",
+                "--adapter",
+                "elasticsearch",
                 "-sv"
             ]
         },
@@ -164,8 +169,11 @@
             "request": "launch",
             "module": "pytest",
             "args": [
-                "tests/adapters/database/generic/test_persistence.py::TestPersistenceViaRepository::test_that_aggregate_can_be_persisted_with_repository",
-                "--db=ELASTICSEARCH",
+                "tests/conformance/database/test_persistence.py::TestPersistenceViaRepository::test_that_aggregate_can_be_persisted_with_repository",
+                "--port",
+                "database",
+                "--adapter",
+                "elasticsearch",
                 "-sv"
             ]
         }

@@ -350,14 +350,72 @@ class TestCollectionModifyItems:
         assert not hasattr(item, "_database_required_capability")
 
 
+# Test files in the form the deprecated plugin selects: gated on its capability
+# markers. The repository's database suite gates on ``requires`` markers, which
+# the plugin does not read. They are strings because ``--strict-markers`` fails
+# the import of a module here that applies ``native_json``, which only the
+# plugin registers.
+_PERSON = """
+import pytest
+
+from protean.core.aggregate import BaseAggregate
+from protean.core.unit_of_work import UnitOfWork
+from protean.fields import Integer, String
+
+
+class Person(BaseAggregate):
+    first_name: String(max_length=50, required=True)
+    age: Integer(default=21)
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Person)
+    test_domain.init(traverse=False)
+"""
+
+PLUGIN_TEST_FILES = {
+    "test_crud.py": _PERSON
+    + """
+
+@pytest.mark.basic_storage
+class TestCrud:
+    def test_create_and_get(self, test_domain):
+        person = Person(first_name="John")
+        test_domain.repository_for(Person).add(person)
+        assert test_domain.repository_for(Person).get(person.id).first_name == "John"
+""",
+    "test_transactions.py": _PERSON
+    + """
+
+@pytest.mark.transactional
+class TestTransactions:
+    def test_commit(self, test_domain):
+        person = Person(first_name="John")
+        with UnitOfWork():
+            test_domain.repository_for(Person).add(person)
+        assert test_domain.repository_for(Person).get(person.id).first_name == "John"
+""",
+    "test_native_json.py": _PERSON
+    + """
+
+@pytest.mark.native_json
+class TestNativeJson:
+    def test_never_runs_on_memory(self, test_domain):
+        assert False
+""",
+}
+
+
 @pytest.mark.no_test_domain
 class TestConformancePluginIntegration:
     """Run the conformance plugin in a separate pytest process.
 
-    Each test copies one generic test file and a conftest that loads the plugin into
-    a temporary directory. It runs pytest there under an empty ini file. In this
-    repository, a generic file would load the repository's own conftest. That
-    conftest defines the same fixtures, and the plugin would never run.
+    Each test writes one file of ``PLUGIN_TEST_FILES`` and a conftest that loads
+    the plugin into a temporary directory. It runs pytest there under an empty
+    ini file. In this repository, the file would load the repository's own
+    conftest. That conftest defines the same fixtures, and the plugin would
+    never run.
     """
 
     def _run_pytest_subprocess(
@@ -367,11 +425,9 @@ class TestConformancePluginIntegration:
         test_file: str,
         extra_args: list[str],
     ) -> subprocess.CompletedProcess[str]:
-        from protean.testing import get_generic_test_dir
-
         (tmp_path / "conftest.py").write_text(conftest_content)
         (tmp_path / "pytest.ini").write_text("[pytest]\n")
-        shutil.copy(get_generic_test_dir() / test_file, tmp_path / test_file)
+        (tmp_path / test_file).write_text(PLUGIN_TEST_FILES[test_file])
 
         cmd = [
             sys.executable,

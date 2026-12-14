@@ -113,8 +113,11 @@ guarantee but blocks where PostgreSQL skips.
     relational commit, outside this transaction (ADR-0015). A `sql` event store
     that shares the `default` database is the exception: it writes the append
     on this session just before the commit, inside this transaction.
+    `tests/conformance/database/test_read_your_writes.py` pins these
+    guarantees on every database that declares `TRANSACTIONS`.
     `tests/adapters/database/sqlalchemy_repo/postgresql/test_postgresql_uow_atomicity_and_ryw.py`
-    and its MSSQL mirror pin these guarantees.
+    and its MSSQL mirror pin the checks that need a second connection while
+    the Unit of Work is open.
 
     On Memory each session works on a deep copy. At commit, under the
     per-provider lock, `MemorySession.commit` compares each aggregate's

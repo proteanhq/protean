@@ -26,7 +26,7 @@ from protean._deprecation import (
     DEPRECATIONS,
     Deprecation,
 )
-from protean.cli.test import _check_test_dir, _database_markers_for
+from protean.cli.test import _check_test_dir, _replace_deprecated_marker_names
 from protean.fields import Identifier, List, String
 from protean.integrations.pytest import adapter_conformance
 from protean.ir.builder import IRBuilder
@@ -325,11 +325,11 @@ def _trigger_adapter_conformance_plugin() -> None:
 
 
 def _trigger_test_adapter_marker_capabilities() -> None:
-    _database_markers_for("basic_storage")
+    _replace_deprecated_marker_names("database", "basic_storage")
 
 
 def _trigger_test_adapter_test_dir() -> None:
-    _check_test_dir("database", "tests/adapters/database/generic")
+    _check_test_dir("database", "tests/conformance/database")
 
 
 def _trigger_generate_proto_schemas() -> None:

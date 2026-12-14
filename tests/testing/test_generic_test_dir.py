@@ -21,10 +21,10 @@ class TestGetGenericTestDir:
         result = generic_test_dir()
         assert isinstance(result, Path)
         assert result.is_dir()
-        assert result.name == "generic"
+        assert result.name == "database"
 
     def test_returns_the_database_suite_folder(self):
-        assert generic_test_dir() == REPO_ROOT / "tests/adapters/database/generic"
+        assert generic_test_dir() == REPO_ROOT / "tests/conformance/database"
 
     def test_returned_path_contains_test_files(self):
         result = generic_test_dir()
@@ -37,7 +37,9 @@ class TestGetGenericTestDir:
 
     def test_raises_when_directory_not_found(self):
         with patch.object(Path, "is_dir", return_value=False):
-            with pytest.raises(FileNotFoundError, match="conformance tests not found"):
+            with pytest.raises(
+                FileNotFoundError, match="conformance suite was not found"
+            ):
                 generic_test_dir()
 
 

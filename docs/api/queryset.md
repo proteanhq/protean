@@ -61,22 +61,22 @@ a top-level export: `from protean import Q`.
 
 The [conformance test suite](../reference/testing/conformance.md) holds every
 built-in adapter to the same behaviour for these query-API primitives.
-Each primitive is gated by a capability tier: an adapter that declares a
-capability must pass every conformance test tagged with it. See
+Each primitive's tests require capability flags. An adapter that declares
+those flags must pass the tests. See
 [ADR-0023](../adr/0023-query-api-conformance-contract-and-capability-tiers.md)
 for the rationale.
 
-| Primitive | Capability tier | Adapters that must pass |
+| Primitive | Required flags | Adapters that must pass |
 |---|---|---|
-| `count()` | `basic_storage` | all (including Elasticsearch) |
-| `only()` projection | `basic_storage` | all |
-| `isnull` lookup | `basic_storage` | all |
-| `lt` / `lte` lookups | `basic_storage` | all |
-| `delete_top` bounded delete | `basic_storage` | all |
-| `F()` column comparison | `transactional` | in-memory + SQL |
-| `claim` correctness | `transactional` | in-memory + SQL |
-| `claim` no-double-claim (concurrent) | `atomic_transactions` | SQL only |
+| `count()` | `CRUD`, `FILTER` | all (including Elasticsearch) |
+| `only()` projection | `CRUD`, `FILTER`, `ORDERING` | all |
+| `isnull` lookup | `CRUD`, `FILTER` | all |
+| `lt` / `lte` lookups | `CRUD`, `FILTER` | all |
+| `delete_top` bounded delete | `CRUD`, `FILTER`, `BULK_OPERATIONS`, `ORDERING` | all |
+| `F()` column comparison | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` | in-memory + SQL |
+| `claim` correctness | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` | in-memory + SQL |
+| `claim` no-double-claim (concurrent) | `TRANSACTIONS` | SQL only |
 
-`F()` and `claim` are gated above `basic_storage` because Elasticsearch does not
+`F()` and `claim` need a transaction flag because Elasticsearch does not
 support them: it raises `NotImplementedError` for `F`-bearing predicates, and its
 document-versioning makes it unsuitable as a concurrent claim store.

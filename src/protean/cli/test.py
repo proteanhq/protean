@@ -29,7 +29,6 @@ from protean.cli.verify import _ANSI_RE, _SUMMARY_RE
 if TYPE_CHECKING:
     from protean.domain import Domain
     from protean.infra.registry import AdapterRegistry
-    from protean.port.database import DatabaseCapabilities
 
 REPORT_PATH = Path("diff_coverage_report.html")
 MAX_WORKERS = 3
@@ -82,6 +81,28 @@ TEST_CONFIGS = {
         "--mysql",
     ],
 }
+
+# The conformance target of each ``TEST_CONFIGS["databases"]`` value, for the
+# runs of ``-c DATABASE`` and ``-c FULL``.
+DATABASE_ADAPTERS = {
+    "MEMORY": "memory",
+    "POSTGRESQL": "postgresql",
+    # One provider, two drivers. psycopg 3 is the default, and this target
+    # keeps the psycopg2 fallback under the same suite.
+    "POSTGRESQL_PSYCOPG2": "postgresql_psycopg2",
+    "SQLITE": "sqlite",
+    "MSSQL": "mssql",
+    # One provider, two SQLAlchemy dialect names. Every dialect-sensitive
+    # branch in the adapter has to accept "mariadb" as well as "mysql".
+    "MYSQL": "mysql",
+    "MARIADB": "mariadb",
+    "ELASTICSEARCH": "elasticsearch",
+}
+
+# Tests outside tests/conformance/database/ that need a database service carry
+# one of these markers. One run on this database covers them.
+DATABASE_MARKER_EXPRESSION = "basic_storage or transactional"
+DATABASE_MARKER_RUN = "POSTGRESQL"
 
 # The adapter registry name of each ``TEST_CONFIGS["eventstores"]`` value, for
 # the conformance run of ``-c EVENTSTORE``.
@@ -155,54 +176,6 @@ class TestRunner:
         self._database_locks: dict[str, threading.Lock] = {}
         self._database_locks_guard = threading.Lock()
 
-        self.database_capabilities: dict[str, str] = {
-            "MEMORY": "IN_MEMORY",
-            "POSTGRESQL": "RELATIONAL_FULL",
-            # One provider, two drivers. psycopg 3 is the default, and the
-            # psycopg2 entry keeps the fallback driver under the same suite.
-            "POSTGRESQL_PSYCOPG2": "RELATIONAL_FULL",
-            "SQLITE": "RELATIONAL",
-            "MSSQL": "RELATIONAL_FULL",
-            # One provider, two SQLAlchemy dialect names. Both are in the
-            # matrix because every dialect-sensitive branch in the adapter has to
-            # accept "mariadb" as well as "mysql".
-            "MYSQL": "RELATIONAL_JSON",
-            "MARIADB": "RELATIONAL_JSON",
-            "ELASTICSEARCH": "DOCUMENT_STORE",
-        }
-
-        # Each capability set lists all of its markers. No set inherits from
-        # another.
-        self.database_capability_markers: dict[str, set[str]] = {
-            "IN_MEMORY": {"basic_storage", "transactional", "raw_queries"},
-            "DOCUMENT_STORE": {"basic_storage", "schema_management"},
-            "RELATIONAL": {
-                "basic_storage",
-                "transactional",
-                "atomic_transactions",
-                "raw_queries",
-                "schema_management",
-            },
-            # MySQL 8 has a real JSON type and no array type.
-            "RELATIONAL_JSON": {
-                "basic_storage",
-                "transactional",
-                "atomic_transactions",
-                "raw_queries",
-                "schema_management",
-                "native_json",
-            },
-            "RELATIONAL_FULL": {
-                "basic_storage",
-                "transactional",
-                "atomic_transactions",
-                "raw_queries",
-                "schema_management",
-                "native_json",
-                "native_array",
-            },
-        }
-
     def run_command(self, cmd: list[str]) -> int:
         """Run a command and return its exit code."""
         return subprocess.call(cmd)
@@ -266,20 +239,6 @@ class TestRunner:
                 html = html.replace("</head>", f"{STYLE_BLOCK}\n</head>")
                 path.write_text(html, encoding="utf-8")
 
-    def get_database_marker_expression(self, database: str) -> str:
-        """Return the marker expression of a database's capabilities.
-
-        Returns:
-            An expression such as ``'basic_storage or transactional or
-            raw_queries'`` with every capability marker the database supports,
-            or ``""`` for a database with no capability set.
-        """
-        capability = self.database_capabilities.get(database)
-        if not capability:
-            return ""
-        markers = self.database_capability_markers.get(capability, set())
-        return " or ".join(sorted(markers))
-
     def generate_test_suites(
         self, workers: str = DEFAULT_CORE_WORKERS
     ) -> list[TestSuite]:
@@ -307,21 +266,20 @@ class TestRunner:
         )
         suites.append(TestSuite(FULL_MATRIX_SERVICES, services_cmd))
 
-        for db in TEST_CONFIGS["databases"]:
-            marker_expression = self.get_database_marker_expression(db)
-            if marker_expression:
-                cmd = self.build_coverage_command(
-                    self.build_test_command(
-                        marker=marker_expression, extra_flags=[f"--db={db}"]
-                    )
-                )
-                suites.append(
-                    TestSuite(
-                        f"Database: {db}",
-                        cmd,
-                        shared_database=SHARED_DATABASES.get(db),
-                    )
-                )
+        suites.append(
+            TestSuite(
+                f"Database: {DATABASE_MARKER_RUN}",
+                self.build_coverage_command(self.build_database_marker_command()),
+                shared_database=SHARED_DATABASES.get(DATABASE_MARKER_RUN),
+            )
+        )
+        # The core part already runs the database suite on memory.
+        database_runs = [
+            ConformanceRun("database", DATABASE_ADAPTERS[db])
+            for db in TEST_CONFIGS["databases"]
+            if db != "MEMORY"
+        ]
+        suites.extend(conformance_suite(self, run) for run in database_runs)
 
         for store in ["MESSAGE_DB"]:
             cmd = self.build_coverage_command(
@@ -335,8 +293,25 @@ class TestRunner:
                 )
             )
 
-        suites.extend(build_full_conformance_suites(self))
+        # The manifest lists some of the database runs above.
+        names = {suite.name for suite in suites}
+        suites.extend(
+            suite
+            for suite in build_full_conformance_suites(self)
+            if suite.name not in names
+        )
         return suites
+
+    def build_database_marker_command(self) -> list[str]:
+        """Build the run of the tests outside the database suite that need a database.
+
+        They carry ``basic_storage`` or ``transactional``, and run on
+        ``DATABASE_MARKER_RUN``.
+        """
+        return self.build_test_command(
+            marker=DATABASE_MARKER_EXPRESSION,
+            extra_flags=[f"--db={DATABASE_MARKER_RUN}"],
+        )
 
     def _database_lock(self, database: str) -> threading.Lock:
         """Return the lock that serializes suites sharing ``database``."""
@@ -442,20 +417,23 @@ class TestRunner:
                 self.track_exit_code(self.run_command(cmd))
             self._run_event_store_conformance()
         elif category == "DATABASE":
-            for db in TEST_CONFIGS["databases"]:
-                marker_expression = self.get_database_marker_expression(db)
-                if marker_expression:
-                    db_capability = self.database_capabilities.get(db, "UNKNOWN")
-                    print(f"Running tests for DATABASE: {db} ({db_capability})…")
-                    cmd = self.build_test_command(
-                        marker=marker_expression,
-                        extra_flags=[f"--db={db}"],
-                    )
-                    self.track_exit_code(self.run_command(cmd))
+            self._run_database_conformance()
         elif category == "BROKER":
             self._run_broker_conformance()
 
         return self.exit_status
+
+    def _run_database_conformance(self) -> None:
+        """Run the database conformance suite on each database, memory included.
+
+        Then run the marked database tests outside the suite on PostgreSQL.
+        """
+        for db in TEST_CONFIGS["databases"]:
+            run = ConformanceRun("database", DATABASE_ADAPTERS[db])
+            print(f"Running tests for DATABASE: {run.name}…")
+            self.track_exit_code(self.run_command(conformance_run(self, run)))
+        print(f"Running tests for DATABASE: {DATABASE_MARKER_RUN}…")
+        self.track_exit_code(self.run_command(self.build_database_marker_command()))
 
     def _run_event_store_conformance(self) -> None:
         """Run the event-store conformance suite on each event store but memory.
@@ -568,7 +546,7 @@ class TestRunner:
             webbrowser.open(url)
 
 
-# The repo root, found from this file the same way GENERIC_TEST_DIR is.
+# The repo root of a source checkout, found from this file.
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 ADAPTER_MANIFEST = REPO_ROOT / "tests" / "adapters.toml"
 ADAPTER_LANES = ("core", "pr", "touched", "off")
@@ -933,7 +911,7 @@ def _check_conformance_pair(name: str, pair: object) -> None:
             f"registered in {group}, so the package metadata is missing; "
             "run `uv sync`"
         )
-    if adapter not in registered:
+    if _provider_of(port, adapter) not in registered:
         raise ValueError(
             f"Adapter '{name}' has conformance adapter '{adapter}', "
             f"which is not registered in {group}; use one of {sorted(registered)}"
@@ -957,14 +935,16 @@ def build_conformance_suites(
     for entry in adapters:
         for run in entry.conformance:
             runs.setdefault(run.name, run)
-    return [
-        TestSuite(
-            run.name,
-            runner.build_coverage_command(conformance_run(runner, run)),
-            shared_database=run.shared_database,
-        )
-        for run in runs.values()
-    ]
+    return [conformance_suite(runner, run) for run in runs.values()]
+
+
+def conformance_suite(runner: TestRunner, run: ConformanceRun) -> TestSuite:
+    """Build the coverage-wrapped suite of one conformance run."""
+    return TestSuite(
+        run.name,
+        runner.build_coverage_command(conformance_run(runner, run)),
+        shared_database=run.shared_database,
+    )
 
 
 def build_full_conformance_suites(runner: TestRunner) -> list[TestSuite]:
@@ -1007,8 +987,8 @@ def build_adapter_suites(
     """Build the coverage-wrapped pytest runs for these adapters, without repeats.
 
     They are the runs ``-c FULL`` makes for the adapters: a marker run (``-m redis
-    --redis``), the capability suites for each database and store, and the
-    conformance runs. A marker run selects only the tests that carry its own
+    --redis``), the marked database tests on each of ``databases``, the
+    event-store suite on each of ``stores``, and the conformance runs. A marker run selects only the tests that carry its own
     marker. It also passes the flag of every marker that an adapter with its
     marker ``enables`` (``-m redis --redis --postgresql``). It leaves out a test
     that another marker run in these suites already runs with its flag
@@ -1037,8 +1017,7 @@ def build_adapter_suites(
             add(
                 f"Database: {db}",
                 runner.build_test_command(
-                    marker=runner.get_database_marker_expression(db),
-                    extra_flags=[f"--db={db}"],
+                    marker=DATABASE_MARKER_EXPRESSION, extra_flags=[f"--db={db}"]
                 ),
             )
         for store in entry.stores:
@@ -1313,26 +1292,8 @@ def select_adapters(
     print(json.dumps(build_adapter_matrix(manifest.select(files))))
 
 
-# Each pytest marker and the DatabaseCapabilities flags it needs. This map is
-# the one source for which flag matches which marker. The `transactional` marker
-# accepts either TRANSACTIONS or SIMULATED_TRANSACTIONS.
-CAPABILITY_MARKER_MAP: dict[str, list[str]] = {
-    "basic_storage": ["CRUD", "FILTER", "BULK_OPERATIONS", "ORDERING"],
-    "transactional": ["TRANSACTIONS", "SIMULATED_TRANSACTIONS"],
-    "atomic_transactions": ["TRANSACTIONS"],
-    "raw_queries": ["RAW_QUERIES"],
-    "schema_management": ["SCHEMA_MANAGEMENT"],
-    "native_json": ["NATIVE_JSON"],
-    "native_array": ["NATIVE_ARRAY"],
-}
-
-GENERIC_TEST_DIR = Path(__file__).resolve().parent.parent.parent.parent / (
-    "tests/adapters/database/generic"
-)
-
-# The per-port conformance suites for every port but ``database``. Like the
-# generic database suite, they are not in the wheel, so the command needs a
-# source checkout.
+# The per-port conformance suites. They are not in the wheel, so the command
+# needs a source checkout.
 CONFORMANCE_DIR = REPO_ROOT / "tests" / "conformance"
 
 CHECKOUT_HINT = " The conformance suites need a Protean source checkout."
@@ -1373,64 +1334,6 @@ class CapabilityResult:
     skipped: int = 0
     total: int = 0
     reason: str = ""
-
-
-def _provider_has_capability_for_marker(
-    provider_capabilities: "DatabaseCapabilities", marker_name: str
-) -> bool:
-    from protean.port.database import DatabaseCapabilities  # noqa: PLC0415
-
-    flag_names = CAPABILITY_MARKER_MAP.get(marker_name, [])
-    if not flag_names:
-        return False
-
-    if marker_name == "transactional":
-        return any(DatabaseCapabilities[f] in provider_capabilities for f in flag_names)
-    else:
-        return all(DatabaseCapabilities[f] in provider_capabilities for f in flag_names)
-
-
-def _get_applicable_markers(
-    provider_capabilities: "DatabaseCapabilities",
-    requested_capabilities: list[str] | None = None,
-) -> tuple[list[str], list[str]]:
-    """Split the capability markers into those to run and those to skip.
-
-    ``requested_capabilities`` limits the split to the markers it names.
-
-    Returns:
-        A tuple of (markers_to_run, markers_to_skip).
-    """
-    all_markers = list(CAPABILITY_MARKER_MAP.keys())
-
-    if requested_capabilities is not None:
-        all_markers = [m for m in all_markers if m in requested_capabilities]
-
-    markers_to_run = []
-    markers_to_skip = []
-
-    for marker in all_markers:
-        if _provider_has_capability_for_marker(provider_capabilities, marker):
-            markers_to_run.append(marker)
-        else:
-            markers_to_skip.append(marker)
-
-    return markers_to_run, markers_to_skip
-
-
-def _run_pytest_for_marker(
-    marker: str,
-    db_name: str,
-    generic_test_dir: Path,
-    verbose: bool = False,
-) -> CapabilityResult:
-    """Run pytest for one capability marker and return the parsed result.
-
-    The run uses ``--tb=no -q``, or ``-v`` in verbose mode. The pytest exit code
-    sets the status. The summary line pytest prints to stdout gives the counts.
-    """
-    cmd = _marker_command(marker, db_name, generic_test_dir, verbose)
-    return _run_capability_command(marker, cmd)
 
 
 def _run_capability_command(name: str, cmd: list[str]) -> CapabilityResult:
@@ -1481,30 +1384,6 @@ def _run_capability_command(name: str, cmd: list[str]) -> CapabilityResult:
         skipped=skipped,
         total=total,
     )
-
-
-def _marker_command(
-    marker: str, db_name: str, generic_test_dir: Path, verbose: bool
-) -> list[str]:
-    """Build the pytest command that runs one capability marker."""
-    cmd = [
-        sys.executable,
-        "-m",
-        "pytest",
-        str(generic_test_dir),
-        "-m",
-        marker,
-        f"--db={db_name}",
-        "--cache-clear",
-        "--ignore=tests/support/",
-        "--no-header",
-    ]
-
-    if verbose:
-        cmd.append("-v")
-    else:
-        cmd.extend(["--tb=no", "-q"])
-    return cmd
 
 
 def _parse_summary_counts(stdout: str) -> tuple[int, int, int, int, int]:
@@ -1598,8 +1477,7 @@ def test_adapter(
                 "Connection URI of the adapter, required by an adapter with no "
                 "default URI such as redis. Sets database_uri for database and "
                 "event_store, URI for broker and cache, and wins over the same "
-                "key in --config. On --port database it sets only the "
-                "configuration that reads the provider's capabilities."
+                "key in --config."
             )
         ),
     ] = "",
@@ -1617,8 +1495,8 @@ def test_adapter(
         str | None,
         typer.Option(
             help=(
-                "Deprecated. Path to the database test directory "
-                "(default: built-in tests); --port database only"
+                "Deprecated. Path to the database conformance suite "
+                "(default: tests/conformance/database); --port database only"
             ),
         ),
     ] = None,
@@ -1630,13 +1508,7 @@ def test_adapter(
     ] = "database",
     config: Annotated[
         str | None,
-        typer.Option(
-            help=(
-                "JSON object merged into the adapter configuration. On --port "
-                "database it sets only the configuration that reads the "
-                "provider's capabilities."
-            )
-        ),
+        typer.Option(help=("JSON object merged into the adapter configuration.")),
     ] = None,
 ) -> None:
     """[Framework development] Run a port's conformance test suite against an adapter.
@@ -1647,10 +1519,11 @@ def test_adapter(
     the conformance suites.
 
     ``--port`` picks the port, and ``--provider`` names the adapter registered
-    for that port. The suite runs once for the tests that need no flag (the
-    ``unmarked`` row), then once per capability flag. For ``database`` it runs
-    once per capability marker instead. A flag or marker the adapter does not
-    declare is reported as SKIP.
+    for that port. On ``database``, ``--provider`` also takes a target that the
+    repository configures, such as ``postgresql_psycopg2`` or ``mariadb``. The
+    suite runs once for the tests that need no flag (the ``unmarked`` row),
+    then once per capability flag. A flag the adapter does not declare is
+    reported as SKIP.
 
     Examples:
         protean test test-adapter --provider=memory
@@ -1669,13 +1542,10 @@ def test_adapter(
     overrides = _parse_config_option(config)
     _check_test_dir(port, test_dir)
     adapter_config = _adapter_config(port, provider, uri, overrides)
+    suite_dir = Path(test_dir) if test_dir else None
+    capabilities = _replace_deprecated_marker_names(port, capabilities)
 
-    if port == "database":
-        _test_database_adapter(
-            provider, adapter_config, capabilities, verbose, test_dir
-        )
-    else:
-        _test_port_adapter(port, provider, adapter_config, capabilities, verbose)
+    _test_port_adapter(port, provider, adapter_config, capabilities, verbose, suite_dir)
 
 
 def _check_port(port: str) -> None:
@@ -1707,10 +1577,19 @@ def _adapter_config(
     """Return the adapter configuration: ``overrides``, the URI and the provider.
 
     ``--uri`` sets the port's URI key over the same key in ``overrides``, and
-    ``provider`` always names the adapter under test. When neither sets the
-    key, an adapter in ``DEFAULT_URIS`` gets its default URI there.
+    the ``provider`` key names the registered adapter under test. When neither
+    sets the URI key, an adapter in ``DEFAULT_URIS`` gets its default URI there.
+    On ``database``, the configuration starts from the repository's row for
+    ``provider``, and a target name resolves to the adapter it configures.
     """
-    adapter_config: dict[str, Any] = {**overrides, "provider": provider}
+    base: dict[str, Any] = {}
+    if port == "database":
+        base = copy.deepcopy(_builtin_adapter_configs().get((port, provider), {}))
+    adapter_config: dict[str, Any] = {
+        **base,
+        **overrides,
+        "provider": _provider_of(port, provider),
+    }
     if uri:
         adapter_config[URI_KEYS[port]] = uri
     elif (port, provider) in DEFAULT_URIS:
@@ -1729,6 +1608,69 @@ def _warn_deprecated_option(slug: str, subject: str) -> None:
         warn_from_registry(slug, subject, stacklevel=3)
 
 
+# The flags each pytest marker of the database suite stood for, read when
+# ``--capabilities`` names a marker. Remove in 0.21.0, with the deprecation
+# ``test_adapter_marker_capabilities``.
+_DEPRECATED_DATABASE_MARKER_FLAGS: dict[str, list[str]] = {
+    "basic_storage": ["CRUD", "FILTER", "BULK_OPERATIONS", "ORDERING"],
+    "transactional": ["TRANSACTIONS", "SIMULATED_TRANSACTIONS"],
+    "atomic_transactions": ["TRANSACTIONS"],
+    "raw_queries": ["RAW_QUERIES"],
+    "schema_management": ["SCHEMA_MANAGEMENT"],
+    "native_json": ["NATIVE_JSON"],
+    "native_array": ["NATIVE_ARRAY"],
+}
+
+
+def _replace_deprecated_marker_names(port: str, capabilities: str | None) -> str | None:
+    """Replace each old marker name in ``capabilities`` with the flags it stood for.
+
+    Warns once per marker name. Only ``database`` had marker names.
+    """
+    if port != "database" or not capabilities:
+        return capabilities
+    names: list[str] = []
+    for name in (c.strip() for c in capabilities.split(",")):
+        flags = _DEPRECATED_DATABASE_MARKER_FLAGS.get(name)
+        if flags is None:
+            names.append(name)
+            continue
+        _warn_deprecated_option(
+            "test_adapter_marker_capabilities",
+            f"The `--capabilities` name `{name}` of `protean test test-adapter`",
+        )
+        names.extend(flags)
+    return ",".join(dict.fromkeys(names))
+
+
+def _builtin_adapter_configs() -> dict[tuple[str, str], dict[str, Any]]:
+    """Return the repository's configuration of each adapter and target.
+
+    Empty when the checkout holds no ``tests/conformance/adapter_configs.py``.
+    """
+    if not (CONFORMANCE_DIR / "adapter_configs.py").is_file():
+        return {}
+    # ``tests`` imports only with the repository root on the path, and the
+    # console script does not put it there.
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from tests.conformance.adapter_configs import (  # noqa: PLC0415
+        BUILTIN_ADAPTER_CONFIGS,
+    )
+
+    return BUILTIN_ADAPTER_CONFIGS
+
+
+def _provider_of(port: str, name: str) -> str:
+    """Return the registered adapter ``name`` configures: its own, or a target's."""
+    if port != "database":
+        return name
+    provider: str = (
+        _builtin_adapter_configs().get((port, name), {}).get("provider", name)
+    )
+    return provider
+
+
 def _check_test_dir(port: str, test_dir: str | None) -> None:
     """Warn that ``--test-dir`` is deprecated when it is given.
 
@@ -1743,176 +1685,6 @@ def _check_test_dir(port: str, test_dir: str | None) -> None:
     if port != "database":
         print("Error: --test-dir applies to --port database only.")
         raise typer.Exit(code=1)
-
-
-def _test_database_adapter(
-    provider: str,
-    db_config: dict[str, Any],
-    capabilities: str | None,
-    verbose: bool,
-    test_dir: str | None,
-) -> None:
-    """Run the generic database suite once per capability marker the provider declares.
-
-    ``capabilities`` narrows the run to the requested markers. Prints a
-    conformance report and exits with code 1 when any marker fails, or with
-    code 0 without running pytest when no marker applies.
-    """
-    provider_capabilities, provider_class_name = _load_provider_capabilities(
-        provider, db_config
-    )
-    requested = _requested_capabilities(capabilities)
-
-    markers_to_run, markers_to_skip = _get_applicable_markers(
-        provider_capabilities, requested
-    )
-
-    if not markers_to_run:
-        print(f"No applicable capabilities to test for provider '{provider}'.")
-        if markers_to_skip:
-            print(f"Skipped capabilities (not declared): {', '.join(markers_to_skip)}")
-        raise typer.Exit(code=0)
-
-    generic_dir = _generic_test_dir(test_dir)
-
-    db_name = provider.upper()
-
-    print(
-        f"Running conformance tests for provider '{provider}' "
-        f"({provider_class_name})..."
-    )
-    print(f"Capabilities to test: {', '.join(markers_to_run)}")
-    if markers_to_skip:
-        print(f"Capabilities to skip: {', '.join(markers_to_skip)}")
-    print()
-
-    results = _run_markers(markers_to_run, db_name, generic_dir, verbose)
-    has_failures = any(r.status == "FAIL" for r in results)
-
-    _print_conformance_report(provider, provider_class_name, results, markers_to_skip)
-
-    if has_failures:
-        raise typer.Exit(code=1)
-
-
-def _load_provider_capabilities(
-    provider: str, db_config: dict[str, Any]
-) -> tuple["DatabaseCapabilities", str]:
-    """Return the provider's capabilities and class name.
-
-    Raises ``typer.Exit(1)`` with a message when the provider is not registered
-    or does not initialize.
-    """
-    from protean.domain import Domain  # noqa: PLC0415
-    from protean.infra.registry import databases  # noqa: PLC0415
-
-    try:
-        databases.get(provider)
-    except Exception as e:  # any lookup error exits 1 with the message
-        print(f"Error: {e}")
-        raise typer.Exit(code=1) from e
-
-    # A provider reports its capabilities only after a domain builds it.
-    try:
-        domain = Domain(name="ConformanceTest")
-
-        domain.config["databases"]["default"] = copy.deepcopy(db_config)
-
-        domain._initialize()
-
-        with domain.domain_context():
-            provider_instance = domain.databases["default"]
-            provider_capabilities = provider_instance.capabilities
-            provider_class_name = type(provider_instance._adapter).__name__
-    except Exception as e:  # any setup error exits 1 with the message
-        print(f"Error initializing provider '{provider}': {e}")
-        raise typer.Exit(code=1) from e
-
-    return provider_capabilities, provider_class_name
-
-
-def _requested_capabilities(capabilities: str | None) -> list[str] | None:
-    """Parse the comma-separated ``--capabilities`` value into marker names.
-
-    Raises ``typer.Exit(1)`` with a message on an unknown capability.
-    """
-    if not capabilities:
-        return None
-    requested: list[str] = []
-    for name in (c.strip() for c in capabilities.split(",")):
-        requested.extend(_database_markers_for(name))
-    return requested
-
-
-def _database_markers_for(name: str) -> list[str]:
-    """Return the marker names a ``--capabilities`` name selects on ``database``.
-
-    A ``DatabaseCapabilities`` name, a single flag or a named set such as
-    ``BASIC_STORAGE``, selects every marker whose flags include one of its
-    flags. A marker name selects itself and emits a deprecation warning.
-    Raises ``typer.Exit(1)`` with the flag names that select a marker on any
-    other name, including a flag that selects no marker.
-    """
-    from protean.port.database import DatabaseCapabilities  # noqa: PLC0415
-
-    if name in CAPABILITY_MARKER_MAP:
-        _warn_deprecated_option(
-            "test_adapter_marker_capabilities",
-            f"The `--capabilities` name `{name}` of `protean test test-adapter`",
-        )
-        return [name]
-
-    markers: list[str] = []
-    if name in DatabaseCapabilities.__members__:
-        selected = DatabaseCapabilities[name]
-        markers = [
-            marker
-            for marker, flags in CAPABILITY_MARKER_MAP.items()
-            if any(DatabaseCapabilities[f] in selected for f in flags)
-        ]
-    if not markers:
-        problem = (
-            "selects no database conformance test"
-            if name in DatabaseCapabilities.__members__
-            else "is unknown"
-        )
-        flags = dict.fromkeys(f for fs in CAPABILITY_MARKER_MAP.values() for f in fs)
-        print(
-            f"Error: Capability '{name}' {problem}. "
-            f"Valid capabilities: {', '.join(flags)}, or a named set of them"
-        )
-        raise typer.Exit(code=1)
-    return markers
-
-
-def _generic_test_dir(test_dir: str | None) -> Path:
-    """Return the generic test directory, or exit 1 when it is missing."""
-    generic_dir = Path(test_dir) if test_dir else GENERIC_TEST_DIR
-    if not generic_dir.is_dir():
-        hint = "" if test_dir else CHECKOUT_HINT
-        print(f"Error: Generic test directory not found: {generic_dir}.{hint}")
-        raise typer.Exit(code=1)
-    return generic_dir
-
-
-def _run_markers(
-    markers: list[str], db_name: str, generic_dir: Path, verbose: bool
-) -> list[CapabilityResult]:
-    """Run pytest once per capability marker and collect the results."""
-    results: list[CapabilityResult] = []
-    for marker in markers:
-        if verbose:
-            print(f"Testing capability: {marker}...")
-
-        results.append(
-            _run_pytest_for_marker(
-                marker=marker,
-                db_name=db_name,
-                generic_test_dir=generic_dir,
-                verbose=verbose,
-            )
-        )
-    return results
 
 
 @dataclass
@@ -1931,13 +1703,16 @@ def _test_port_adapter(
     adapter_config: dict[str, Any],
     capabilities: str | None,
     verbose: bool,
+    suite_dir: Path | None = None,
 ) -> None:
-    """Run ``tests/conformance/<port>`` once per row and print the report.
+    """Run ``tests/conformance/<port>``, or ``suite_dir``, once per row and print the report.
 
     Raises ``typer.Exit(1)`` when a row fails, or when the suite, the adapter
     or a requested flag is missing.
     """
-    suite = PortSuite(port, provider, adapter_config, _conformance_suite_dir(port))
+    suite = PortSuite(
+        port, provider, adapter_config, _conformance_suite_dir(port, suite_dir)
+    )
     flag_class = _port_flag_class(port)
     requested = _requested_port_flags(flag_class, capabilities)
     _check_registered(port, provider)
@@ -1964,11 +1739,13 @@ def _test_port_adapter(
         raise typer.Exit(code=1)
 
 
-def _conformance_suite_dir(port: str) -> Path:
-    """Return ``tests/conformance/<port>``, or exit 1 when it is missing."""
-    suite_dir = CONFORMANCE_DIR / port
+def _conformance_suite_dir(port: str, given: Path | None = None) -> Path:
+    """Return ``given`` or ``tests/conformance/<port>``, or exit 1 when it is missing."""
+    suite_dir = given or CONFORMANCE_DIR / port
     if not suite_dir.is_dir():
-        print(f"Error: Conformance suite not found: {suite_dir}.{CHECKOUT_HINT}")
+        # A folder the user gave is not the checkout's, so the hint does not apply.
+        hint = "" if given else CHECKOUT_HINT
+        print(f"Error: Conformance suite not found: {suite_dir}.{hint}")
         raise typer.Exit(code=1)
     return suite_dir
 
@@ -1977,9 +1754,11 @@ def _port_flag_class(port: str) -> type[Flag]:
     """Return the capability flag class of ``port``."""
     from protean.port.broker import BrokerCapabilities  # noqa: PLC0415
     from protean.port.cache import CacheCapabilities  # noqa: PLC0415
+    from protean.port.database import DatabaseCapabilities  # noqa: PLC0415
     from protean.port.event_store import EventStoreCapabilities  # noqa: PLC0415
 
     flag_classes: dict[str, type[Flag]] = {
+        "database": DatabaseCapabilities,
         "broker": BrokerCapabilities,
         "cache": CacheCapabilities,
         "event_store": EventStoreCapabilities,
@@ -1989,9 +1768,15 @@ def _port_flag_class(port: str) -> type[Flag]:
 
 def _port_registry(port: str) -> "AdapterRegistry[Any]":
     """Return the adapter registry of ``port``."""
-    from protean.infra.registry import brokers, caches, event_stores  # noqa: PLC0415
+    from protean.infra.registry import (  # noqa: PLC0415
+        brokers,
+        caches,
+        databases,
+        event_stores,
+    )
 
     registries: dict[str, AdapterRegistry[Any]] = {
+        "database": databases,
         "broker": brokers,
         "cache": caches,
         "event_store": event_stores,
@@ -2003,7 +1788,7 @@ def _check_registered(port: str, provider: str) -> None:
     from protean.exceptions import ConfigurationError  # noqa: PLC0415
 
     try:
-        _port_registry(port).get(provider)
+        _port_registry(port).get(_provider_of(port, provider))
     except ConfigurationError as e:
         print(f"Error: {e}")
         raise typer.Exit(code=1) from e
@@ -2034,6 +1819,8 @@ def _configure_port(
 ) -> None:
     """Make ``adapter_config`` the default adapter of ``port`` in ``domain``."""
     match port:
+        case "database":
+            domain.config["databases"]["default"] = adapter_config
         case "broker":
             domain.config["brokers"]["default"] = adapter_config
         case "cache":
@@ -2045,6 +1832,9 @@ def _configure_port(
 def _port_adapter(domain: "Domain", port: str) -> Any:
     """Return the adapter of ``port`` that ``domain`` built."""
     match port:
+        case "database":
+            # The database container holds a ``Database`` service around the adapter.
+            return domain.databases["default"]._adapter
         case "broker":
             return domain.brokers["default"]
         case "cache":

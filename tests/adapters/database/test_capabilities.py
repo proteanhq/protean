@@ -413,17 +413,6 @@ class TestProviderDeclaredCapabilities:
 
         assert set(_DECLARED_CAPABILITIES[class_name]) == single_bit_flags
 
-    # The marker puts the test in every database leg, so it reads the live
-    # provider of each service, not only memory.
-    @pytest.mark.basic_storage
-    def test_configured_provider_declares_its_row(self, test_domain):
-        """The provider the test run configures returns its class's row."""
-        provider = provider_adapter(test_domain, "default")
-        class_name = provider.__class__.__name__
-        assert class_name in _DECLARED_CAPABILITIES
-
-        assert provider.capabilities == _expected_capabilities(class_name)
-
 
 class TestProviderCapabilityChecks:
     """Check a configured provider's capabilities with ``in`` and ``&``."""

@@ -1,4 +1,4 @@
-# The cross-adapter tests are in ``tests/adapters/database/generic/test_queryset.py``.
+# The cross-adapter tests are in ``tests/conformance/database/test_queryset.py``.
 
 import pytest
 

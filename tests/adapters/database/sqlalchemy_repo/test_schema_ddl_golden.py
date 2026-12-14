@@ -58,7 +58,7 @@ from protean.fields import (
     ValueObjectList,
 )
 from protean.fields import Decimal as ProteanDecimal
-from tests.adapters.database.generic import (
+from tests.conformance.database import (
     test_complex_fields,
     test_datetime_offsets,
     test_filtering,

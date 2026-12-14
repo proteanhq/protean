@@ -1,7 +1,7 @@
 """``DAO.delete_top`` deletes a bounded batch of rows for outbox cleanup.
 
 These tests run on the in-memory adapter. The tests in
-``tests/adapters/database/generic/test_bulk_operations.py`` cover the other
+``tests/conformance/database/test_bulk_operations.py`` cover the other
 adapters. The tests under ``tests/adapters/database/sqlalchemy_repo/`` cover
 the SQLAlchemy single-statement path.
 """

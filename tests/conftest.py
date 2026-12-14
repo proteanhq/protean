@@ -46,6 +46,12 @@ def pytest_configure(config):
     # per-instance argument would miss a new runner.
     os.environ["COLUMNS"] = "1000"
 
+    # Tests outside tests/conformance/ import elements from the database suite,
+    # whose modules apply these markers at import. The conformance plugin
+    # registers them too late when pytest collects those tests first.
+    config.addinivalue_line("markers", "requires(*flags): see tests/conformance")
+    config.addinivalue_line("markers", "requires_any(*flags): see tests/conformance")
+
 
 def pytest_addoption(parser):
     parser.addoption(
@@ -187,11 +193,6 @@ OPT_IN_MARKERS = (
 DATABASE_CAPABILITY_MARKERS = (
     "basic_storage",
     "transactional",
-    "atomic_transactions",
-    "raw_queries",
-    "schema_management",
-    "native_json",
-    "native_array",
     "sa_provider",
 )
 

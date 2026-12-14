@@ -1,0 +1,135 @@
+from datetime import datetime
+
+import pytest
+
+from protean.core.aggregate import BaseAggregate
+from protean.core.unit_of_work import UnitOfWork
+from protean.fields import DateTime, Integer, String
+from protean.port.database import DatabaseCapabilities
+
+
+class Person(BaseAggregate):
+    first_name: String(max_length=50, required=True)
+    last_name: String(max_length=50, required=True)
+    age: Integer(default=21)
+    created_at: DateTime(default=datetime.now())
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Person)
+    test_domain.init(traverse=False)
+
+
+@pytest.mark.requires_any(
+    DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
+)
+class TestBasicTransactions:
+    def test_successful_commit(self, test_domain):
+        person = Person(first_name="John", last_name="Doe", age=25)
+
+        with UnitOfWork():
+            test_domain.repository_for(Person).add(person)
+
+        retrieved_person = test_domain.repository_for(Person).get(person.id)
+        assert retrieved_person.first_name == "John"
+        assert retrieved_person.last_name == "Doe"
+
+    def test_multiple_operations_in_transaction(self, test_domain):
+        person1 = Person(first_name="Alice", last_name="Smith", age=28)
+        person2 = Person(first_name="Bob", last_name="Jones", age=32)
+
+        with UnitOfWork():
+            test_domain.repository_for(Person).add(person1)
+            test_domain.repository_for(Person).add(person2)
+
+        all_persons = test_domain.repository_for(Person).query.all()
+        assert len(all_persons) == 2
+
+        names = [p.first_name for p in all_persons]
+        assert "Alice" in names
+        assert "Bob" in names
+
+
+@pytest.mark.requires_any(
+    DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
+)
+class TestCommitAndRollback:
+    @pytest.fixture
+    def persisted_person(self, db, test_domain):
+        person = Person(first_name="John", last_name="Doe")
+        test_domain.repository_for(Person).add(person)
+        return person
+
+    def test_added_object_is_saved_on_commit(self, test_domain, persisted_person):
+        with UnitOfWork():
+            test_domain.repository_for(Person).add(
+                Person(first_name="Jane", last_name="Doe")
+            )
+
+        dao = test_domain.repository_for(Person)._dao
+        assert dao.query.all().total == 2
+
+    def test_updated_object_is_saved_on_commit(self, test_domain, persisted_person):
+        with UnitOfWork():
+            repo = test_domain.repository_for(Person)
+            person = repo.get(persisted_person.id)
+            person.last_name = "Dane"
+            repo.add(person)
+
+        dao = test_domain.repository_for(Person)._dao
+        assert dao.get(persisted_person.id).last_name == "Dane"
+
+    def test_explicit_commit_saves_added_and_updated_objects(
+        self, test_domain, persisted_person
+    ):
+        uow = UnitOfWork()
+        uow.start()
+        repo = test_domain.repository_for(Person)
+        added = Person(first_name="Jane", last_name="Roe")
+        repo.add(added)
+        persisted_person.last_name = "FooBar"
+        repo.add(persisted_person)
+
+        uow.commit()
+
+        dao = test_domain.repository_for(Person)._dao
+        assert uow.in_progress is False
+        assert dao.query.all().total == 2
+        assert dao.get(added.id).first_name == "Jane"
+        assert dao.get(persisted_person.id).last_name == "FooBar"
+
+    def test_rollback_discards_added_and_updated_objects(
+        self, test_domain, persisted_person
+    ):
+        uow = UnitOfWork()
+        uow.start()
+        repo = test_domain.repository_for(Person)
+        repo.add(Person(first_name="Jane", last_name="Roe"))
+        persisted_person.last_name = "FooBar"
+        repo.add(persisted_person)
+
+        uow.rollback()
+
+        dao = test_domain.repository_for(Person)._dao
+        assert uow.in_progress is False
+        assert dao.query.all().total == 1
+        assert dao.get(persisted_person.id).last_name == "Doe"
+
+    def test_sessions_are_released_after_commit(self, test_domain):
+        uow = UnitOfWork()
+        uow.start()
+
+        uow.commit()
+
+        assert uow._sessions == {}
+        assert uow.in_progress is False
+
+    def test_sessions_are_released_after_rollback(self, test_domain):
+        uow = UnitOfWork()
+        uow.start()
+
+        uow.rollback()
+
+        assert uow._sessions == {}
+        assert uow.in_progress is False

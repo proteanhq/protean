@@ -19,6 +19,7 @@ from protean.cli.test import (
     ADAPTER_MANIFEST,
     CONFORMANCE_DEFAULT_ADAPTERS,
     CONFORMANCE_PORT_GROUPS,
+    DATABASE_MARKER_EXPRESSION,
     REPO_ROOT,
     TEST_CONFIGS,
     AdapterEntry,
@@ -686,6 +687,23 @@ class TestLoadAdapterManifest:
         registered.assert_called_once_with("protean.event_stores")
 
     @pytest.mark.parametrize(
+        "target", ["database:mariadb", "database:postgresql_psycopg2"]
+    )
+    def test_a_target_of_a_registered_adapter_is_accepted(self, tmp_path, target):
+        path = self.write(tmp_path, f'["{target}"]')
+        (entry,) = load_adapter_manifest(path).adapters
+        port, _, adapter = target.partition(":")
+        assert entry.conformance == [ConformanceRun(port, adapter)]
+
+    def test_an_unknown_database_name_is_rejected(self, tmp_path):
+        path = self.write(tmp_path, '["database:oracle"]')
+        with pytest.raises(
+            ValueError,
+            match=r"Adapter 'store'.*'oracle'.*protean\.databases",
+        ):
+            load_adapter_manifest(path)
+
+    @pytest.mark.parametrize(
         "port,present,absent",
         [
             ("database", {"memory", "sqlite"}, {"inline", "message_db", "redis"}),
@@ -712,11 +730,18 @@ class TestLoadAdapterManifest:
             manifest = load_adapter_manifest()
         names = [run.name for e in manifest.adapters for run in e.conformance]
         assert names == [
+            "Conformance: database/postgresql",
+            "Conformance: database/postgresql_psycopg2",
             "Conformance: event_store/sql (postgresql)",
             "Conformance: broker/redis",
             "Conformance: broker/redis_pubsub",
             "Conformance: cache/redis",
             "Conformance: event_store/sql",
+            "Conformance: database/sqlite",
+            "Conformance: database/mssql",
+            "Conformance: database/mysql",
+            "Conformance: database/mariadb",
+            "Conformance: database/elasticsearch",
             "Conformance: event_store/message_db",
         ]
 
@@ -1010,8 +1035,7 @@ class TestBuildAdapterSuites:
         assert marker[-3:] == ["postgresql", "--postgresql", "tests"]
 
         database = by_name["Database: POSTGRESQL"]
-        assert database[-1] == "--db=POSTGRESQL"
-        assert runner.get_database_marker_expression("POSTGRESQL") in database
+        assert database[-3:] == ["-m", DATABASE_MARKER_EXPRESSION, "--db=POSTGRESQL"]
 
         store = by_name["Event Store: MESSAGE_DB"]
         assert store[-3:] == ["-m", "eventstore", "--store=MESSAGE_DB"]
@@ -1091,7 +1115,7 @@ class TestBuildAdapterSuites:
             TestRunner(), manifest.resolve(["sqlite", "postgresql"])
         )
         by_name = {s.name: s for s in suites}
-        assert set(by_name) == {
+        assert {name for name in by_name if "event_store" in name} == {
             "Conformance: event_store/sql",
             "Conformance: event_store/sql (postgresql)",
         }
