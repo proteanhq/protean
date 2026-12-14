@@ -228,6 +228,44 @@ class TestModelOptions:
 
             assert database_model_cls._index._name == "foo_people"
 
+        def test_explicit_index_name_with_namespace_separator(self, test_domain):
+            test_domain.config["databases"]["default"]["NAMESPACE_SEPARATOR"] = "#"
+
+            class Person(BaseAggregate):
+                name = String(max_length=50, required=True)
+                about = ProteanText()
+
+            class PersonModel(BaseDatabaseModel):
+                pass
+
+            test_domain.register(Person)
+            test_domain.register_database_model(
+                PersonModel, part_of=Person, schema_name="people"
+            )
+            database_model_cls = test_domain.repository_for(Person)._database_model
+
+            assert database_model_cls._index._name == "foo#people"
+
+        def test_custom_model_with_no_inner_index_takes_prefixed_schema_name(
+            self, test_domain
+        ):
+            class Person(BaseAggregate):
+                name = String(max_length=50, required=True)
+                about = ProteanText()
+
+            class PeopleModel(ElasticsearchModel):
+                name = Text(fields={"raw": Keyword()})
+                about = Text()
+
+            test_domain.register(Person)
+            test_domain.register_database_model(
+                PeopleModel, part_of=Person, schema_name="people"
+            )
+
+            database_model_cls = test_domain.repository_for(Person)._database_model
+            assert database_model_cls is PeopleModel
+            assert database_model_cls._index._name == "foo_people"
+
         def test_explicit_index_name_with_namespace_prefix_in_custom_model(
             self, test_domain
         ):

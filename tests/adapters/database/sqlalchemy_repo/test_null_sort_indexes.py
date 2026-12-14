@@ -940,7 +940,7 @@ class StockWithNote(BaseAggregate):
 
 
 def _stock_domain(uri, element, indexes):
-    """A memory-backed domain over ``element``, stored in the ``stock`` table.
+    """Return a memory-backed domain over ``element``, stored in the ``stock`` table.
 
     A portable entry of ``indexes`` goes on ``element``. A raw entry goes on
     the database model that names the ``stock`` table.

@@ -61,6 +61,11 @@ set, it is prepended to every index name:
 | `prod` | `-` | `Person` | `prod-person` |
 | (none) | —  | `Person` | `person` |
 
+The prefix also applies to a `schema_name` set on a database model. A model
+with `schema_name="customer_index"` under the prefix `prod` reads and writes
+the index `prod_customer_index`. An `ElasticsearchModel` that declares an inner
+`Index` class with a `name` keeps that name as given, with no prefix.
+
 Using `NAMESPACE_PREFIX = "${PROTEAN_ENV}"` lets you share a single
 Elasticsearch cluster across environments by giving each environment a distinct
 prefix.

@@ -501,7 +501,12 @@ def _custom_index_options(
         if hasattr(database_model_cls, "_index")
         else None
     )
-    options["name"] = database_model_cls.meta_.schema_name or index_name or schema_name
+    # ``schema_name`` arrives with the namespace prefix applied, and holds the
+    # model's own ``schema_name`` when the model sets one.
+    if database_model_cls.meta_.schema_name:
+        options["name"] = schema_name
+    else:
+        options["name"] = index_name or schema_name
 
     if config.get("SETTINGS"):
         options["settings"] = config["SETTINGS"]
