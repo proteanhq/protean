@@ -85,7 +85,9 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   that binds the old name, such as a parameter called `BaseAggregate`, stays as
   it was. When a function around a use binds the new name, such as a parameter
   called `Command`, the module imports the new name under the old one, as in
-  `from protean import Command as BaseCommand`, and keeps each use.
+  `from protean import Command as BaseCommand`, and keeps each use. It does the
+  same when the scope of the import, or a class inside that scope, binds the
+  old name a second time.
 - **Imports:** the added bases join the module's `from protean import ...` line,
   or a new one. A new line goes before the first import outside the standard
   library. With no such import, it follows the last import or the module
@@ -131,7 +133,9 @@ no domain. The call becomes `shop.register(Order)` in its place. A call on a `te
 
 The command finds the domain files under the project root. The project root is
 the nearest folder at or above `<path>` that holds `pyproject.toml`. A domain
-file binds a `Domain(...)` at module level. A domain's folder is the folder of
+file binds a call of `Domain` at module level, where a module-level import
+binds `Domain` to Protean's class, as `from protean import Domain` or
+`import protean` does. A domain's folder is the folder of
 its domain file, with the subfolders that `domain.init()` reads. A subfolder
 that holds `domain.toml`, `.domain.toml` or `pyproject.toml` starts another
 domain's folder. An import such as `from shop.domain import shop` resolves

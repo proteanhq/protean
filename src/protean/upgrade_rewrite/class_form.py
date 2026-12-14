@@ -446,7 +446,7 @@ class _Rewriter:
             if alias.name not in BASE_NAMES or alias in clashes
         ]
         moved = [
-            self._move_base(alias, within)
+            self._move_base(statement, alias, within)
             for alias in statement.names
             if alias.name in BASE_NAMES and alias not in clashes
         ]
@@ -459,19 +459,41 @@ class _Rewriter:
         else:
             self.edits.append(Edit(*self._span(statement), text))
 
-    def _move_base(self, alias: ast.alias, within: ast.AST | None) -> Alias:
+    def _move_base(
+        self, statement: ast.ImportFrom, alias: ast.alias, within: ast.AST | None
+    ) -> Alias:
         """Bind ``alias`` to its short name, rename its uses and return its new import."""
         short = BASE_NAMES[alias.name]
         self.base_bindings[alias.asname or alias.name] = short
         if alias.asname is None:
-            # A use where a function binds the short name keeps the old name as an alias.
-            if any(
+            # A use where a function binds the short name keeps the old name as an
+            # alias, and so does each use when the scope of the import, or a class
+            # inside it, binds the old name again: a use may then read that binding.
+            if self._bound_again(alias.name, statement, within) or any(
                 self.scope.is_local(short, node, within, inclusive=True)
                 for node in self._loads(alias.name, within)
             ):
                 return short, alias.name
             self._rename_loads(alias.name, short, within, self.base_renames)
         return short, alias.asname if alias.asname != short else None
+
+    def _bound_again(
+        self, name: str, statement: ast.ImportFrom, within: ast.AST | None
+    ) -> bool:
+        """Return whether another node binds ``name`` where a renamed use reads it.
+
+        A binding in a function inside ``within`` does not count: ``_loads``
+        leaves the uses in that function unchanged.
+        """
+        for node in ast.walk(within or self.source.tree):
+            if node in (statement, within) or not _binds(node, name):
+                continue
+            functions = self.scope.enclosing_functions(node)
+            if within is not None:
+                functions = functions[: functions.index(within)]
+            if not functions:
+                return True
+        return False
 
     def _base_import_text(
         self,
@@ -952,3 +974,27 @@ def _line_of(form: OldForm) -> tuple[int, str]:
     element = form.finding.element or ""
     line = element.rpartition(":")[2]
     return (int(line) if line.isdigit() else 0), form.finding.code
+
+
+# The nodes that bind the name in their ``name`` attribute.
+_NAMED_BINDINGS = (
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.ClassDef,
+    ast.ExceptHandler,
+    ast.MatchAs,
+    ast.MatchStar,
+)
+
+
+def _binds(node: ast.AST, name: str) -> bool:
+    """Return whether ``node`` itself binds ``name``."""
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return any((a.asname or a.name).split(".")[0] == name for a in node.names)
+    if isinstance(node, ast.Name):
+        return node.id == name and not isinstance(node.ctx, ast.Load)
+    if isinstance(node, _NAMED_BINDINGS):
+        return node.name == name
+    if isinstance(node, ast.MatchMapping):
+        return node.rest == name
+    return isinstance(node, ast.arg) and node.arg == name

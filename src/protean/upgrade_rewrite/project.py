@@ -293,8 +293,11 @@ def mark_shared(found: list[DomainInfo]) -> None:
                 info.status = FolderStatus.SHARED
 
 
+_DOMAIN_MODULES = ("protean", "protean.domain")
+
+
 def module_domains(tree: ast.Module) -> dict[str, ast.Call]:
-    """Return each module-level name bound to a ``Domain(...)`` call, with the call."""
+    """Return each module-level name bound to a call of Protean's ``Domain``, with the call."""
     found: dict[str, ast.Call] = {}
     aliases = _domain_aliases(tree)
     for statement in tree.body:
@@ -316,25 +319,47 @@ def module_domains(tree: ast.Module) -> dict[str, ast.Call]:
 
 
 def _domain_aliases(tree: ast.Module) -> set[str]:
-    """Return the names that a module-level import binds to Protean's ``Domain``."""
-    names = {"Domain"}
+    """Return the names and dotted names that module-level imports bind to Protean's ``Domain``."""
+    names: set[str] = set()
     for statement in tree.body:
-        if isinstance(statement, ast.ImportFrom) and statement.module in (
-            "protean",
-            "protean.domain",
-        ):
-            names.update(
-                alias.asname
-                for alias in statement.names
-                if alias.name == "Domain" and alias.asname
-            )
+        if isinstance(statement, ast.ImportFrom) and statement.level == 0:
+            names.update(_from_aliases(statement))
+        elif isinstance(statement, ast.Import):
+            names.update(_import_aliases(statement))
+    return names
+
+
+def _from_aliases(statement: ast.ImportFrom) -> set[str]:
+    names = set()
+    for alias in statement.names:
+        local = alias.asname or alias.name
+        if alias.name == "Domain" and statement.module in _DOMAIN_MODULES:
+            names.add(local)
+        elif alias.name == "domain" and statement.module == "protean":
+            names.add(f"{local}.Domain")
+    return names
+
+
+def _import_aliases(statement: ast.Import) -> set[str]:
+    names = set()
+    for alias in statement.names:
+        if alias.name not in _DOMAIN_MODULES:
+            continue
+        if alias.asname:
+            names.add(f"{alias.asname}.Domain")
+        else:
+            names.update(f"{module}.Domain" for module in _DOMAIN_MODULES)
     return names
 
 
 def _is_domain_constructor(func: ast.expr, aliases: set[str]) -> bool:
-    if isinstance(func, ast.Name):
-        return func.id in aliases
-    return isinstance(func, ast.Attribute) and func.attr == "Domain"
+    parts: list[str] = []
+    while isinstance(func, ast.Attribute):
+        parts.append(func.attr)
+        func = func.value
+    if not isinstance(func, ast.Name):
+        return False
+    return ".".join([func.id, *reversed(parts)]) in aliases
 
 
 def _root_path_unsettled(call: ast.Call) -> bool:

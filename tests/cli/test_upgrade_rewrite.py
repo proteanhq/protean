@@ -7,6 +7,7 @@ and runs the command on the copy.
 import ast
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -15,8 +16,11 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from protean import Aggregate
 from protean.cli import app
 from protean.upgrade_rewrite import _check_parses, scan
+from protean.upgrade_rewrite.class_form import _binds
+from protean.upgrade_rewrite.project import module_domains
 
 runner = CliRunner()
 
@@ -631,6 +635,28 @@ class TestUnsafeRewrites:
         assert "    return Aggregate, inner\n" in text
         assert "        return BaseAggregate\n" in text
         assert "protean.core.aggregate" not in text
+
+    def test_base_name_a_function_binds_before_its_import_keeps_its_name(
+        self, tmp_path
+    ):
+        path = self._module(tmp_path, "rebound_base_parameter")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        module = runpy.run_path(str(path))
+        assert module["make"](1) == (1, Aggregate)
+
+    def test_base_name_a_class_body_binds_keeps_its_name(self, tmp_path):
+        path = self._module(tmp_path, "rebound_base_class")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        assert "from protean import Aggregate as BaseAggregate\n" in path.read_text()
+        module = runpy.run_path(str(path))
+        assert module["Holder"].kind.__name__ == "BaseAggregate"
+        assert module["ROOT"] is Aggregate
 
 
 class TestSkippedFiles:
@@ -1435,3 +1461,59 @@ class TestModes:
 
     def test_mkdocs_lists_no_upgrade_check_page(self):
         assert "upgrade-check" not in MKDOCS.read_text()
+
+
+class TestBindings:
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "import BaseAggregate",
+            "BaseAggregate = 1",
+            "del BaseAggregate",
+            "def BaseAggregate(): pass",
+            "class BaseAggregate: pass",
+            "try:\n    pass\nexcept Exception as BaseAggregate:\n    pass",
+            "match x:\n    case [*BaseAggregate]:\n        pass",
+            "match x:\n    case {**BaseAggregate}:\n        pass",
+            "def f(BaseAggregate): pass",
+        ],
+    )
+    def test_each_binding_form_binds_the_name(self, source):
+        assert any(
+            _binds(node, "BaseAggregate") for node in ast.walk(ast.parse(source))
+        )
+
+    def test_load_binds_no_name(self):
+        tree = ast.parse("print(BaseAggregate)")
+
+        assert not any(_binds(node, "BaseAggregate") for node in ast.walk(tree))
+
+
+class TestDomainFiles:
+    """A domain file is a module that binds a name to a call of Protean's ``Domain``."""
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "from protean import Domain\nshop = Domain()\n",
+            "from protean.domain import Domain as D\nshop = D()\n",
+            "import protean\nshop = protean.Domain()\n",
+            "import protean.domain\nshop = protean.domain.Domain()\n",
+            "import protean as p\nshop = p.Domain()\n",
+            "from protean import domain\nshop = domain.Domain()\n",
+        ],
+    )
+    def test_call_of_protean_domain_is_a_domain(self, source):
+        assert list(module_domains(ast.parse(source))) == ["shop"]
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "class Domain:\n    pass\n\nshop = Domain()\n",
+            "from billing import Domain\nshop = Domain()\n",
+            "import billing\nshop = billing.Domain()\n",
+            "import protean\nshop = protean.make().Domain()\n",
+        ],
+    )
+    def test_call_of_another_domain_class_is_no_domain(self, source):
+        assert module_domains(ast.parse(source)) == {}
