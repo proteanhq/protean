@@ -990,3 +990,16 @@ def test_a_default_that_a_pre_validator_converts_builds(test_domain):
     test_domain.init(traverse=False)
 
     assert Order().quantity == 1
+
+
+class _Uncopyable:
+    def __deepcopy__(self, memo: dict[int, Any]) -> Any:
+        raise TypeError("cannot copy")
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_default_that_does_not_copy_waits_for_instance_build(test_domain, kind):
+    default = _Uncopyable()
+    cls = _build(test_domain, kind, _declare(int, default))
+
+    assert cls.model_fields["quantity"].default is default

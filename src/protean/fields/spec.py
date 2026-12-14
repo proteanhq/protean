@@ -44,7 +44,11 @@ from pydantic import (
 )
 from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
-from pydantic._internal._decorators import DecoratorInfos
+from pydantic._internal._decorators import (
+    DecoratorInfos,
+    FieldValidatorDecoratorInfo,
+    ValidatorDecoratorInfo,
+)
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticCustomError, PydanticUndefined
 
@@ -1062,7 +1066,10 @@ def field(
     Args:
         default: The field's value when the caller passes none. It is never
             called. The class that holds the field refuses a list, dict or set,
-            a function or class, and a value the field's type rejects.
+            a function or class, and a value the field's type rejects. The
+            type check waits for instance build when the annotation does not
+            resolve, when a ``before``, ``wrap`` or ``plain`` validator
+            receives the field, and when the default cannot be deep-copied.
         default_factory: A function of no arguments. Each instance that gets no
             value gets the function's return value. The function is never
             called at class creation.
@@ -1938,15 +1945,11 @@ def _fields_with_input_validators(cls: type) -> set[str]:
     ``"*"`` stands for every field.
     """
     decorators = DecoratorInfos.build(cls, replace_wrapped_methods=False)
-    return {
-        name
-        for decorator in (
-            *decorators.field_validators.values(),
-            *decorators.validators.values(),
-        )
-        if decorator.info.mode != "after"
-        for name in decorator.info.fields
-    }
+    infos: list[FieldValidatorDecoratorInfo | ValidatorDecoratorInfo] = [
+        *(decorator.info for decorator in decorators.field_validators.values()),
+        *(decorator.info for decorator in decorators.validators.values()),
+    ]
+    return {name for info in infos if info.mode != "after" for name in info.fields}
 
 
 def _check_defaults(
