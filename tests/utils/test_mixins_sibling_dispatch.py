@@ -13,19 +13,20 @@ from protean.core.event import BaseEvent
 from protean.core.event_handler import BaseEventHandler
 from protean.core.projection import BaseProjection
 from protean.core.projector import BaseProjector
+from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.fields import Identifier, String
+from protean.utils.globals import current_uow
 from protean.utils.mixins import _carry_discarded_failures, handle
 
 ran: list[str] = []
+seen_uows: list[UnitOfWork | None] = []
 
 
-class OneFailed(Exception):
-    """Raised by a sibling that fails."""
+class OneFailed(Exception): ...
 
 
-class AnotherFailed(Exception):
-    """Raised by a second failing sibling, to keep the two distinguishable."""
+class AnotherFailed(Exception): ...
 
 
 class Order(BaseAggregate):
@@ -75,6 +76,16 @@ class NoSiblingFails(BaseEventHandler):
     @handle(Placed)
     def beta(self, event: Placed) -> None:
         ran.append("beta")
+
+
+class SiblingsRecordTheirUnitOfWork(BaseEventHandler):
+    @handle(Placed)
+    def alpha(self, event: Placed) -> None:
+        seen_uows.append(current_uow._get_current_object())
+
+    @handle(Placed)
+    def beta(self, event: Placed) -> None:
+        seen_uows.append(current_uow._get_current_object())
 
 
 class SiblingRaisesBaseException(BaseEventHandler):
@@ -162,11 +173,13 @@ class SummaryProjector(BaseProjector):
 @pytest.fixture(autouse=True)
 def registered_domain(test_domain):
     ran.clear()
+    seen_uows.clear()
     test_domain.register(Order)
     test_domain.register(Placed, part_of=Order)
     test_domain.register(OneSiblingFails, part_of=Order)
     test_domain.register(TwoSiblingsFail, part_of=Order)
     test_domain.register(NoSiblingFails, part_of=Order)
+    test_domain.register(SiblingsRecordTheirUnitOfWork, part_of=Order)
     test_domain.register(SiblingRaisesBaseException, part_of=Order)
     test_domain.register(TwoSiblingsConflict, part_of=Order)
     test_domain.register(MixedFailures, part_of=Order)
@@ -214,6 +227,16 @@ class TestSiblingsAllRun:
             SummaryProjector._dispatch_handlers(ordered, Placed(order_id="1"))
 
         assert ran == ["alpha", "beta"]
+
+
+class TestEachSiblingHasItsOwnUnitOfWork:
+    def test_each_sibling_runs_in_a_separate_unit_of_work(self):
+        SiblingsRecordTheirUnitOfWork._handle(Placed(order_id="1"))
+
+        first, second = seen_uows
+        assert isinstance(first, UnitOfWork)
+        assert isinstance(second, UnitOfWork)
+        assert first is not second
 
 
 class TestHowFailuresSurface:

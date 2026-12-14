@@ -132,11 +132,11 @@ class RegexValidator:
 
 
 class PatternValidator:
-    """Check that a whole value matches a regular expression.
+    r"""Check that a whole value matches a regular expression.
 
     ``RegexValidator`` passes a value that holds a match anywhere. This check
     passes a value only when the pattern matches all of it, as ``re.fullmatch``
-    does, so ``"ABC-123\\n"`` fails ``[A-Z]{3}-\\d{3}``.
+    does, so ``"ABC-123\n"`` fails ``[A-Z]{3}-\d{3}``.
 
     Args:
         pattern: The regular expression, as a string.

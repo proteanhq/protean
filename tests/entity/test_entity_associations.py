@@ -186,18 +186,17 @@ class TestHasMany:
         cached = items_field.get_cached_value(order)
         assert cached == []
 
-    def test_set_initializes_cache_before_add(self):
+    def test_set_initializes_cache_before_add(self, monkeypatch):
         # ``HasMany.__set__`` sets an empty cache when none exists. ``add()`` then
         # triggers no database fetch.
-        order = Order(order_number="ORD-054")
-        items_field = Order.__dict__["items"]
+        monkeypatch.setattr(
+            HasMany, "_fetch_objects", lambda *args: pytest.fail("fetched")
+        )
 
-        items_field.delete_cached_value(order)
-
-        order.items = [OrderItem(product_name="Widget")]
+        order = Order(order_number="ORD-054", items=[OrderItem(product_name="Widget")])
         assert len(order.items) == 1
 
-    def test_get_recovers_from_temp_cache_when_field_cache_missing(self):
+    def test_get_recovers_from_temp_cache_when_field_cache_missing(self, monkeypatch):
         # ``__get__`` rebuilds a missing field cache from the added items in
         # ``_temp_cache``, with no database fetch.
         order = Order(order_number="ORD-055")
@@ -207,6 +206,9 @@ class TestHasMany:
         items_field = Order.__dict__["items"]
 
         items_field.delete_cached_value(order)
+        monkeypatch.setattr(
+            HasMany, "_fetch_objects", lambda *args: pytest.fail("fetched")
+        )
 
         result = order.items
         assert len(result) == 1

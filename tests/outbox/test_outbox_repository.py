@@ -174,6 +174,30 @@ class TestOutboxRepositoryBasicQueries:
         priorities = [msg.priority for msg in unprocessed]
         assert priorities == sorted(priorities, reverse=True)
 
+    def test_find_unprocessed_orders_by_created_at_within_a_priority(
+        self, outbox_repo, sample_metadata
+    ):
+        start = datetime.now(UTC)
+        for offset in (2, 0, 1):
+            msg = Outbox.create_message(
+                message_id=f"message-{offset}",
+                stream_name="stream",
+                message_type="TestEvent",
+                data={},
+                metadata=sample_metadata,
+                priority=5,
+            )
+            msg.created_at = start + timedelta(seconds=offset)
+            outbox_repo.add(msg)
+
+        unprocessed = outbox_repo.find_unprocessed()
+
+        assert [msg.message_id for msg in unprocessed] == [
+            "message-0",
+            "message-1",
+            "message-2",
+        ]
+
     def test_find_failed_returns_only_failed_messages(
         self, outbox_repo, create_sample_messages
     ):
@@ -297,6 +321,35 @@ class TestFindUnprocessedBoundaryConditions:
         outbox_repo.add(msg)
 
         assert outbox_repo.find_unprocessed() == []
+
+    def test_retry_filter_applies_before_the_limit(self, outbox_repo, sample_metadata):
+        for i in range(2):
+            exhausted = Outbox.create_message(
+                message_id=f"exhausted-{i}",
+                stream_name="stream",
+                message_type="TestEvent",
+                data={},
+                metadata=sample_metadata,
+                priority=10,
+                max_retries=3,
+            )
+            exhausted.status = OutboxStatus.FAILED.value
+            exhausted.retry_count = 3
+            outbox_repo.add(exhausted)
+            outbox_repo.add(
+                Outbox.create_message(
+                    message_id=f"ready-{i}",
+                    stream_name="stream",
+                    message_type="TestEvent",
+                    data={},
+                    metadata=sample_metadata,
+                    priority=1,
+                )
+            )
+
+        unprocessed = outbox_repo.find_unprocessed(limit=2)
+
+        assert sorted(msg.message_id for msg in unprocessed) == ["ready-0", "ready-1"]
 
     def test_find_unprocessed_limit_one_returns_exactly_one(
         self, outbox_repo, create_sample_messages
@@ -859,8 +912,16 @@ class TestClaimBatch:
     ):
         create_sample_messages()
 
+        def snapshot():
+            return {
+                row.id: (row.status, row.locked_by, row.locked_until, row._version)
+                for row in outbox_repo._dao.query.all().items
+            }
+
+        before = snapshot()
         assert outbox_repo.claim_batch("worker-A", limit=0) == []
         assert outbox_repo.claim_batch("worker-A", limit=-1) == []
+        assert snapshot() == before
 
     def test_second_claim_returns_nothing(self, outbox_repo, create_sample_messages):
         create_sample_messages()

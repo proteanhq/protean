@@ -2001,6 +2001,7 @@ class TestReconstructUnresolved:
 
         assert set(unresolved) == {3, 4}
         assert watermark == 2
+        assert type(watermark) is int
         assert records_read == 2
 
     def test_bool_watermark_is_read_from_zero(self, test_domain):

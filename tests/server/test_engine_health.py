@@ -11,6 +11,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.event import BaseEvent
@@ -26,6 +28,10 @@ from protean.server.health import (
     _json_response,
     _parse_request_line,
     _SubscriptionBlockRefresher,
+)
+from protean.server.observatory.metrics import (
+    _register_infrastructure_gauges,
+    _scrape_cache,
 )
 from protean.server.outbox_processor import OutboxProcessor
 from protean.server.subscription.broker_subscription import BrokerSubscription
@@ -445,7 +451,7 @@ class TestHealthServerEdgeCases:
             assert hs.port == 8080
             assert hs.port_auto_increment is False
 
-    def test_start_fails_gracefully_on_port_conflict(self):
+    def test_start_fails_gracefully_on_port_conflict(self, caplog):
         domain = Domain(name="Test")
         domain.init(traverse=False)
         domain.config["server"]["health"]["port"] = 0
@@ -460,8 +466,16 @@ class TestHealthServerEdgeCases:
 
                 hs2 = HealthServer(engine)
                 hs2.port = port
-                loop.run_until_complete(hs2.start())
+                with caplog.at_level(logging.WARNING, logger="protean.server.health"):
+                    loop.run_until_complete(hs2.start())
                 assert hs2._server is None
+                assert [
+                    record.levelno
+                    for record in caplog.records
+                    if record.getMessage().startswith(
+                        f"Failed to start health check server on 127.0.0.1 (port {port}):"
+                    )
+                ] == [logging.WARNING]
             finally:
                 loop.run_until_complete(hs.stop())
                 loop.close()
@@ -1421,6 +1435,35 @@ class TestLagDrainRate:
                 assert detail["lag_drain_rate"] is None
         finally:
             domain.close()
+
+    async def test_no_otel_gauge_carries_the_rate(self):
+        domain = self._domain()
+        reader = InMemoryMetricReader()
+        domain._otel_meter_provider = MeterProvider(metric_readers=[reader])
+        domain._otel_init_attempted = True
+        clock = [1000.0]
+        _scrape_cache.clear()
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = self._refresher(engine, clock)
+                await self._refresh_with(refresher, domain, lag_seconds=9.0)
+                clock[0] += 2.0
+                await self._refresh_with(refresher, domain, lag_seconds=5.0)
+                assert self._rate(refresher) == -2.0
+
+                _register_infrastructure_gauges([domain])
+                names = {
+                    metric.name
+                    for resource in reader.get_metrics_data().resource_metrics
+                    for scope in resource.scope_metrics
+                    for metric in scope.metrics
+                }
+        finally:
+            _scrape_cache.clear()
+
+        assert {"protean.engine.up", "protean.subscription.lag_seconds"} <= names
+        assert [name for name in names if "drain" in name] == []
 
     async def test_rate_is_not_a_subscription_status_field(self):
         # The CLI and Observatory read SubscriptionStatus. The rate belongs to the

@@ -439,7 +439,7 @@ def register_user(domain: Domain) -> None:
 
 @pytest.fixture
 def domain(make_shared_domain) -> Domain:
-    """A domain on a SQL event store, with ``User`` registered."""
+    """Return a domain on a SQL event store, with ``User`` registered."""
     # The tests write their snapshots themselves.
     return make_shared_domain(register_user, snapshot_threshold=1000)
 

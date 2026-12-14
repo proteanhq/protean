@@ -1,5 +1,7 @@
 import contextlib
 import json
+import logging
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -158,14 +160,25 @@ class TestTraceEmitterPersistence:
 
     def test_emit_uses_minid_trimming(self, test_domain, redis_conn):
         emitter = TraceEmitter(test_domain, trace_retention_days=7)
+        emitter._ensure_initialized()
+        seven_days_ms = 7 * 86_400_000
 
-        for i in range(10):
-            emitter.emit(
-                event="handler.completed",
-                stream="test::entity",
-                message_id=f"msg-{i:03d}",
-                message_type="TestEvent",
-            )
+        earliest = int(time.time() * 1000) - seven_days_ms
+        with patch.object(emitter._redis, "xadd", wraps=emitter._redis.xadd) as xadd:
+            for i in range(10):
+                emitter.emit(
+                    event="handler.completed",
+                    stream="test::entity",
+                    message_id=f"msg-{i:03d}",
+                    message_type="TestEvent",
+                )
+        latest = int(time.time() * 1000) - seven_days_ms
+
+        assert xadd.call_count == 10
+        for call in xadd.call_args_list:
+            assert "maxlen" not in call.kwargs
+            assert call.kwargs["approximate"] is True
+            assert earliest <= int(call.kwargs["minid"]) <= latest
 
         # Every entry falls inside the 7-day window, so MINID trimming keeps all 10.
         stream_len = redis_conn.xlen(TRACE_STREAM)
@@ -557,7 +570,6 @@ class TestTracesMessageIdFilter:
         self, client, redis_conn
     ):
         """message_id filter returns all lifecycle events without count limit."""
-        # Seed more lifecycle events than the default count limit
         traces = [
             _make_trace(event="outbox.published", message_id="lifecycle-msg"),
             _make_trace(event="handler.started", message_id="lifecycle-msg"),
@@ -566,7 +578,7 @@ class TestTracesMessageIdFilter:
         ]
         _seed_traces(redis_conn, traces)
 
-        response = client.get("/api/traces?message_id=lifecycle-msg")
+        response = client.get("/api/traces?message_id=lifecycle-msg&count=2")
         data = response.json()
         assert data["count"] == 4
 
@@ -691,6 +703,31 @@ class TestTracesEdgeCases:
         response = client.get("/api/traces")
         assert response.status_code == 200
         assert response.json()["count"] == 0
+
+    @pytest.mark.parametrize(
+        "fields",
+        [{b"other": b"value"}, {b"data": b"{{invalid"}],
+        ids=["no_data_field", "malformed_json"],
+    )
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/api/traces",
+            "/api/traces/stats?window=7d",
+            "/api/traces/timeline?window=7d",
+        ],
+    )
+    def test_skipped_entries_log_nothing(
+        self, fake_redis, client, caplog, fields, path
+    ):
+        fake_redis.xrevrange.return_value = [(b"1700000000000-0", fields)]
+        fake_redis.xrange.return_value = [(b"1700000000000-0", fields)]
+
+        with caplog.at_level(logging.DEBUG, logger="protean"):
+            response = client.get(path)
+
+        assert response.status_code == 200
+        assert caplog.records == []
 
     def test_traces_decodes_bytes_stream_id(self, fake_redis, client):
         trace_data = json.dumps(_make_trace())

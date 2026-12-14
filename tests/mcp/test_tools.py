@@ -255,6 +255,13 @@ class TestScaffold:
     def test_preview_writes_nothing(self, tmp_path):
         project = _write_project(tmp_path / "proj")
 
+        def snapshot() -> dict[Path, bytes | None]:
+            return {
+                path: path.read_bytes() if path.is_file() else None
+                for path in project.rglob("*")
+            }
+
+        before = snapshot()
         result = tools.scaffold("aggregate", "Order", project=str(project))
 
         assert result["applied"] is False
@@ -262,7 +269,7 @@ class TestScaffold:
         assert len(result["files"]) > 0
         assert result["preview"]
         assert result["plan"]["operations"]
-        assert not (project / "src" / "myproj" / "order").exists()
+        assert snapshot() == before
 
     def test_preview_writes_the_class_form_with_no_decorator(self, tmp_path):
         project = _write_project(tmp_path / "proj")

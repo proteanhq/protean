@@ -787,6 +787,13 @@ def _ir_with(path: str, deprecated: object) -> tuple[dict, str]:
             )
         }
         return ir, "SUBSCRIBER 'app.Payments'"
+    if path == "unplaced value object":
+        ir["value_objects"] = {
+            "app.Address": _element(
+                "VALUE_OBJECT", "app.Address", deprecated=deprecated
+            )
+        }
+        return ir, "VALUE_OBJECT 'app.Address'"
     assert path == "domain service"
     ir["flows"]["domain_services"] = {
         "app.Pricing": _element("DOMAIN_SERVICE", "app.Pricing", deprecated=deprecated)
@@ -800,6 +807,7 @@ _PATHS = [
     "entity field",
     "command field",
     "value object field",
+    "unplaced value object",
     "published event",
     "published event field",
     "projection",
@@ -1032,15 +1040,32 @@ class TestDiffIRDeprecation:
         expected = result["contracts"].get("expected_removals", [])
         assert len(expected) == 1
 
-    def test_type_change_still_breaking(self) -> None:
+    def test_type_change_of_a_deprecated_event_past_removal_is_still_breaking(
+        self,
+    ) -> None:
+        deprecated = {"since": "0.15", "removal": "0.18"}
         left = self._make_ir(
-            [{"fqn": "app.OrderPlaced", "type": "App.OrderPlaced.v1", "fields": {}}]
+            [
+                {
+                    "fqn": "app.OrderPlaced",
+                    "type": "App.OrderPlaced.v1",
+                    "fields": {},
+                    "deprecated": deprecated,
+                }
+            ]
         )
         right = self._make_ir(
-            [{"fqn": "app.OrderPlaced", "type": "App.OrderPlaced.v2", "fields": {}}]
+            [
+                {
+                    "fqn": "app.OrderPlaced",
+                    "type": "App.OrderPlaced.v2",
+                    "fields": {},
+                    "deprecated": deprecated,
+                }
+            ]
         )
 
-        result = diff_ir(left, right)
+        result = diff_ir(left, right, current_version="0.19")
         breaking = result["contracts"].get("breaking_changes", [])
         assert len(breaking) == 1
         assert breaking[0]["type"] == "contract_type_changed"
@@ -1067,14 +1092,17 @@ class TestParseVersionTuple:
     def test_comparison_three_segment_vs_two(self) -> None:
         assert _parse_version_tuple("0.18") < _parse_version_tuple("0.18.1")
 
-    def test_classify_removal_with_invalid_version_falls_back(self) -> None:
-        result = _classify_removal(
+    def test_classify_removal_compares_non_numeric_versions_as_strings(self) -> None:
+        before = _classify_removal(
             {"since": "0.15", "removal": "not-a-version"},
             current_version="also-bad",
         )
-        # Both versions are non-numeric strings, so they compare as strings. The
-        # test checks only that the call does not crash.
-        assert result in ("expected_removal", "premature_removal")
+        after = _classify_removal(
+            {"since": "0.15", "removal": "also-bad"},
+            current_version="not-a-version",
+        )
+
+        assert (before, after) == ("premature_removal", "expected_removal")
 
 
 @pytest.mark.no_test_domain

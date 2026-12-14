@@ -98,9 +98,10 @@ class TestFilterCallSites:
             assert isinstance(site, FilterCallSite)
         # ``between`` filters twice, on ``status`` and ``channel`` and then on
         # ``reference``. That pins both the field-name order and the call-site
-        # order within a method. ``dynamic`` filters on ``**filters`` and so
-        # names no field. ``by_reference`` calls ``find``, so it has no filter
-        # call site.
+        # order within a method. ``dynamic`` is written first but sorts last,
+        # which pins the name order across methods. It filters on ``**filters``
+        # and so names no field. ``by_reference`` calls ``find``, so it has no
+        # filter call site.
         pairs = [(site.method_name, site.field_names) for site in sites]
         assert pairs == [
             ("active", ("status",)),

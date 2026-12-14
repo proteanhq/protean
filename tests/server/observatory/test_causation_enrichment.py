@@ -694,7 +694,10 @@ class TestLoadTracesForCorrelation:
         assert "msg-3" in result
         assert result["msg-3"]["handler"] == "H3"
 
-    def test_coerces_duration_to_float(self, traced_domain):
+    @pytest.mark.parametrize(
+        ("raw_duration", "expected"), [("23.45", 23.45), (23, 23.0)]
+    )
+    def test_coerces_duration_to_float(self, traced_domain, raw_duration, expected):
         domain, corr_id, redis_conn = traced_domain
 
         redis_conn.xrange.return_value = [
@@ -704,14 +707,14 @@ class TestLoadTracesForCorrelation:
                     "correlation_id": corr_id,
                     "message_id": "msg-1",
                     "handler": "H1",
-                    "duration_ms": "23.45",
+                    "duration_ms": raw_duration,
                 }
             ),
         ]
 
         result = _load_traces_for_correlation([domain], corr_id)
 
-        assert result["msg-1"]["duration_ms"] == 23.45
+        assert result["msg-1"]["duration_ms"] == expected
         assert isinstance(result["msg-1"]["duration_ms"], float)
 
     def test_invalid_duration_becomes_none(self, traced_domain):

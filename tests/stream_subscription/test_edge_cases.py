@@ -32,7 +32,7 @@ class EdgeCaseEventHandler(BaseEventHandler):
 @pytest.mark.redis
 @pytest.mark.asyncio
 class TestStreamSubscriptionEdgeCases:
-    async def test_create_group_failure(self, test_domain):
+    async def test_create_group_failure(self, test_domain, caplog):
         engine = Engine(test_domain, test_mode=True)
         subscription = StreamSubscription(
             engine=engine,
@@ -46,8 +46,16 @@ class TestStreamSubscriptionEdgeCases:
         )
         engine.domain.brokers["default"] = mock_broker
 
-        with pytest.raises(Exception, match="Consumer group creation failed"):
+        with (
+            caplog.at_level(logging.ERROR),
+            pytest.raises(Exception, match="Consumer group creation failed"),
+        ):
             await subscription.initialize()
+
+        assert (
+            f"Failed to ensure consumer group {subscription.consumer_group}: "
+            "Consumer group creation failed" in caplog.text
+        )
 
     async def test_poll_exits_when_not_keep_going(self, test_domain):
         engine = Engine(test_domain, test_mode=True)

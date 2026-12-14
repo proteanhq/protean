@@ -10,7 +10,12 @@ import pytest
 from protean.dx.pack import PACK_VERSION, iter_skills
 from tests.eval import runner as runner_module
 from tests.eval import tools as tools_module
-from tests.eval.discovery import discover_domain_arg, discover_import_package
+from tests.eval.discovery import (
+    STRIPPED_ENV_VARS,
+    discover_domain_arg,
+    discover_import_package,
+    stripped_env,
+)
 from tests.eval.drivers import (
     LIVE_DRIVER_ENV_VAR,
     Conversation,
@@ -604,6 +609,19 @@ class TestDomainDiscovery:
         assert discover_import_package(tmp_path) == ""
 
 
+def test_stripped_env_drops_only_the_stripped_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in STRIPPED_ENV_VARS:
+        monkeypatch.setenv(name, "leaked")
+    monkeypatch.setenv("PROTEAN_EVAL_KEPT", "kept")
+
+    env = stripped_env()
+
+    assert not set(STRIPPED_ENV_VARS) & set(env)
+    assert env["PROTEAN_EVAL_KEPT"] == "kept"
+
+
 class TestRunLoop:
     def test_run_produces_files_and_stops(self, tmp_path: Path) -> None:
         turns = (
@@ -947,6 +965,34 @@ class TestRecordAndReplay:
 
         assert result.project_hash == transcript.project_hash
         assert result.result_divergences == ("replayed 2 turns of the 3 recorded",)
+
+    def test_replay_lists_the_turn_count_line_before_a_result_difference(
+        self, tmp_path: Path
+    ) -> None:
+        turns = self._write_task(tmp_path)
+        transcript = record("demo", ReplayDriver(turns), root=tmp_path)
+        stale = dataclasses.replace(
+            transcript,
+            turns=(
+                dataclasses.replace(
+                    transcript.turns[0],
+                    tool_results=({"ok": True, "path": "somewhere-else.py"},),
+                ),
+                *transcript.turns[1:],
+                Turn(
+                    "a read the replay never reaches",
+                    (ToolCall("read_file", {"path": "domain.py"}),),
+                    ({"ok": True, "content": "x = 1\n"},),
+                ),
+            ),
+        )
+
+        (tmp_path / "replay").mkdir()
+        result = replay(stale, workspace=Workspace(tmp_path / "replay"))
+
+        assert len(result.result_divergences) == 2
+        assert result.result_divergences[0] == "replayed 2 turns of the 3 recorded"
+        assert result.result_divergences[1].startswith("turn 0 call 0 (write_file)")
 
     def test_replay_ignores_verify_error_text_it_cannot_reproduce(
         self, tmp_path: Path

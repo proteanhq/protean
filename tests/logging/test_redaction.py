@@ -67,6 +67,19 @@ class TestRedactionProcessor:
         assert out["users"][0]["name"] == "a"
         assert out["users"][1]["name"] == "b"
 
+    def test_nested_input_is_not_changed_in_place(self):
+        payload = {
+            "headers": {"authorization": "Bearer abc"},
+            "users": [{"token": "t1"}],
+        }
+
+        protean_redaction_processor(None, "info", {"event": "x", "payload": payload})
+
+        assert payload == {
+            "headers": {"authorization": "Bearer abc"},
+            "users": [{"token": "t1"}],
+        }
+
     def test_custom_redact_list_masks_custom_field(self):
         proc = make_redaction_processor(["x_custom_field"])
         event = {"event": "evt", "x_custom_field": "sensitive"}
@@ -114,6 +127,13 @@ class TestRedactionProcessor:
         assert "cookie" in DEFAULT_REDACT_KEYS
         assert "session" in DEFAULT_REDACT_KEYS
         assert "csrf" in DEFAULT_REDACT_KEYS
+
+    def test_default_keys_mask_secret_and_api_key(self):
+        out = protean_redaction_processor(
+            None, "info", {"event": "evt", "secret": "s3cr3t", "api_key": "k-123"}
+        )
+        assert out["secret"] == "[REDACTED]"
+        assert out["api_key"] == "[REDACTED]"
 
 
 class TestRedactionFilter:

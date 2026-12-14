@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from protean.domain import Domain
 from protean.server.observatory import Observatory
+from tests.server.observatory.source_structure import js_function_body
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -82,8 +83,6 @@ class TestJavaScriptReferences:
             pytest.param("searchTraces", id="search_traces"),
             pytest.param("_renderTracesTable", id="render_traces_table"),
             pytest.param("traces-view", id="traces_view_handling"),
-            # _readURL handles ?view=traces
-            pytest.param("'traces'", id="view_traces_deep_link"),
             pytest.param("tab-events", id="events_tab_binding"),
             pytest.param("tab-traces", id="traces_tab_binding"),
         ],
@@ -103,3 +102,9 @@ class TestDeepLinking:
         resp = client.get(url)
         assert resp.status_code == 200
         assert 'id="traces-view"' in resp.text
+
+    def test_view_traces_in_the_url_opens_the_traces_view(self, client):
+        body = js_function_body(client.get("/static/js/timeline.js").text, "_readURL")
+        branch = body[body.index("if (params.get('view') === 'traces') {") :]
+
+        assert "_showView('traces');" in branch[: branch.index("return true;")]

@@ -312,8 +312,13 @@ extend-select = [
     "RUF",     # Ruff-specific rules
     "TD003",   # a TODO links its issue: `# TODO(#123): reason`
     "ERA001",  # no commented-out code
+    "D",       # pydocstyle, Google convention: docs/community/contributing/docstrings.md
+    "D401",    # the summary is imperative (the Google convention leaves it off)
 ]
 ignore = [
+    "D105",   # a magic method gets no docstring
+    "D107",   # constructor arguments go in the class docstring's Args: section
+
     "SIM117", # combining nested `with` statements often hurts readability (3+ contexts)
     "SIM108", # if/else-to-ternary frequently reads worse than the explicit form
     "B027",   # empty base-class methods are intentional optional hooks
@@ -325,8 +330,11 @@ ignore = [
     "RUF002", # (same, in docstrings)
     "RUF003", # (same, in comments)
 ]
+pydocstyle.convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
+# The docstring standard covers the framework and its tests only.
+"!{src/protean,tests}/**/*.py" = ["D"]
 # Mypy test fixtures use reveal_type() which is a mypy built-in, not a runtime function
 "tests/ext/fixtures/*.py" = ["F821"]
 # Tutorial ch09 concatenates multiple module files into one for documentation snippets
@@ -339,8 +347,15 @@ ignore = [
 # failure for an assertion (BLE001), raise bare Exception to simulate an arbitrary
 # failure (TRY002), build fixed naive datetimes as data (DTZ), exec snippets they
 # verify (S102), and swallow errors in cleanup (S110). Their comments carry
-# worked arithmetic and expected values that read as code (ERA001).
+# worked arithmetic and expected values that read as code (ERA001). A test,
+# test class or test module gets no docstring by default (D100 to D104, D106).
 "tests/**/*.py" = [
+    "D100",
+    "D101",
+    "D102",
+    "D103",
+    "D104",
+    "D106",
     "PLC0415",
     "B018",
     "B017",

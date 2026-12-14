@@ -1,6 +1,8 @@
 import ast
+import builtins
 import importlib
 import importlib.util
+import io
 import logging
 import os
 import shutil
@@ -382,6 +384,22 @@ class TestEnumeration:
         # spy works.
         list(provider.iter_trees())
         assert len(parsed) == 4
+
+    def test_enumeration_opens_no_file(self, tmp_path, monkeypatch):
+        root = _build_package(tmp_path, "unreadpkg")
+        provider = _provider_for(root)
+        opened = []
+        real_open = io.open
+
+        def recording_open(file, *args, **kwargs):
+            opened.append(file)
+            return real_open(file, *args, **kwargs)
+
+        monkeypatch.setattr(io, "open", recording_open)
+        monkeypatch.setattr(builtins, "open", recording_open)
+
+        assert len(provider.modules()) == 4
+        assert opened == []
 
 
 class TestIterTrees:

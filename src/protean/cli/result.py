@@ -46,8 +46,11 @@ _ERR_CONSOLE = Console(stderr=True)
 
 
 def describe_exception(exc: BaseException) -> str:
-    """Return ``"<Type>: <message>"``, or the bare type name when the message is
-    empty or its ``__str__`` raises."""
+    """Return ``"<Type>: <message>"`` for ``exc``, or its bare type name.
+
+    The bare type name comes back when the message is empty or its ``__str__``
+    raises.
+    """
     try:
         text = str(exc)
     except Exception:  # noqa: BLE001 - a user exception's __str__ can raise anything

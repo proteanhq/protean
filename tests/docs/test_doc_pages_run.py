@@ -207,8 +207,7 @@ def test_the_count_skips_a_python_fence_inside_a_fence_with_a_quoted_brace():
     assert count_python_fences(text) == 0
 
 
-class _MkDocsLoader(yaml.SafeLoader):
-    """Read mkdocs.yml without building the ``!!python/name`` objects it names."""
+class _MkDocsLoader(yaml.SafeLoader): ...
 
 
 _MkDocsLoader.add_multi_constructor(

@@ -235,9 +235,13 @@ class TestMultipleProcessCallsShareCorrelation:
         )
         assert result is True
 
-        place_commands = _read_commands(test_domain, order_id)
-        assert len(place_commands) >= 1
-        assert place_commands[0].metadata.domain.correlation_id == ext_corr_id
+        commands = _read_commands(test_domain, order_id)
+        assert [c.metadata.headers.type for c in commands] == [
+            PlaceOrder.__type__,
+            ConfirmOrder.__type__,
+        ]
+        for cmd in commands:
+            assert cmd.metadata.domain.correlation_id == ext_corr_id
 
         events = _read_events(test_domain, order_id)
         assert len(events) >= 2
@@ -260,11 +264,15 @@ class TestMultipleProcessCallsShareCorrelation:
             stream="external_orders",
         )
 
-        place_commands = _read_commands(test_domain, order_id)
-        assert len(place_commands) >= 1
-        auto_corr_id = place_commands[0].metadata.domain.correlation_id
+        commands = _read_commands(test_domain, order_id)
+        assert [c.metadata.headers.type for c in commands] == [
+            PlaceOrder.__type__,
+            ConfirmOrder.__type__,
+        ]
+        auto_corr_id = commands[0].metadata.domain.correlation_id
         assert isinstance(auto_corr_id, str)
         assert len(auto_corr_id) > 0
+        assert commands[1].metadata.domain.correlation_id == auto_corr_id
 
         events = _read_events(test_domain, order_id)
         assert len(events) >= 2

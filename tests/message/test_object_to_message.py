@@ -93,6 +93,21 @@ def test_construct_message_from_event():
     assert message_dict["metadata"]["domain"]["expected_version"] == user._version - 1
 
 
+def test_each_event_expects_the_version_before_it():
+    identifier = str(uuid4())
+    user = User(id=identifier, email="john.doe@example.com", name="John Doe")
+    for _ in range(3):
+        user.raise_(Registered(id=identifier, email="john@gmail.com", name="John"))
+
+    expected_versions = [
+        Message.from_domain_object(event).metadata.domain.expected_version
+        for event in user._events
+    ]
+
+    assert expected_versions == [-1, 0, 1]
+    assert expected_versions[-1] == user._version - 1
+
+
 def test_construct_message_from_command(test_domain):
     identifier = str(uuid4())
     command = Register(id=identifier, email="john.doe@gmail.com", name="John Doe")

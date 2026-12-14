@@ -408,8 +408,11 @@ class MemorySession:
         stored_identifier: typing.Callable[[typing.Any], typing.Any],
         identifier: typing.Any,
     ) -> bool:
-        """Whether the Unit of Work saved an ``entity_cls`` aggregate that holds
-        events and whose ``stored_identifier`` is ``identifier``."""
+        """Return True when the Unit of Work saved a matching aggregate with events.
+
+        A matching aggregate is an ``entity_cls`` whose ``stored_identifier`` is
+        ``identifier``.
+        """
         # Read at flush time, so an event raised after the save counts, as it
         # does for the Unit of Work's own event gathering. The match goes
         # through the stored identifier, because a database model can store the

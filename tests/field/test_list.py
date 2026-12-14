@@ -99,6 +99,12 @@ class TestListFieldThroughAggregates:
         vo = VO(items=[1.2, 3.4, 5.6])
         assert vo.to_dict()["items"] == [1.2, 3.4, 5.6]
 
+    def test_an_omitted_list_defaults_to_an_empty_list(self):
+        class VO(BaseValueObject):
+            items: List(content_type=String)
+
+        assert VO().items == []
+
     def test_list_with_dict_content_in_to_dict(self):
         class VO(BaseValueObject):
             items: List(content_type=Dict)

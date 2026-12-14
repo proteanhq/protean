@@ -423,6 +423,7 @@ async def test_crash_failover_reclaims_pending(domain: Domain, category: str) ->
     sub_b = await _make_sub(domain)
     await sub_b._discovery_pass()
     assert "A" in sub_b._owned
+    assert sub_b._owned["A"].generation > owned_a.generation
     await _drain(sub_b, "A")
 
     # Apply is at-least-once across the crash. Seq 0 ran on A without an ack and
@@ -661,7 +662,7 @@ async def test_process_manager_absorbs_late_category_stream() -> None:
 
         _pm_publish(broker, pay_cat, _pm_payment(oid, 1), oid)
         await sub._discovery_pass()
-        assert {c for c, _ in sub._owned[oid].streams} == {order_cat, pay_cat}
+        assert [c for c, _ in sub._owned[oid].streams] == [order_cat, pay_cat]
         await _drain(sub, oid)
         assert set(pm_processed[oid]) == {"order:0", "payment:1"}
         broker.clear()
@@ -762,6 +763,25 @@ async def test_discovery_keeps_running_while_draining(
     monkeypatch.setattr(sub2, "_discovery_pass", _never)
     await sub2.poll()
     assert calls2 == []
+
+
+async def test_held_lease_is_renewed_while_draining(
+    domain: Domain, category: str
+) -> None:
+    _publish(domain, category, _order_event("A", 0), "A")
+    sub = await _make_sub(domain)
+    await sub._discovery_pass()
+    lease_key = sub._owned["A"].lease_key
+    connection = sub.broker.get_connection()
+    # Half the lease TTL leaves the lease time to survive until the renewal,
+    # and the renewed TTL time to stay above the mark until the assertion.
+    shortened_ms = sub.lease_ttl_ms // 2
+    connection.pexpire(lease_key, shortened_ms)
+
+    sub.engine.draining = True
+    await sub._discovery_pass()
+
+    assert connection.pttl(lease_key) > shortened_ms
 
 
 async def test_acquire_new_skips_partitions_while_draining(

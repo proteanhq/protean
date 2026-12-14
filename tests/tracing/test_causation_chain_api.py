@@ -3,9 +3,14 @@ from uuid import uuid4
 
 import pytest
 
+from protean.core.command import BaseCommand
+from protean.core.command_handler import BaseCommandHandler
+from protean.fields import Float, Identifier, String
 from protean.infra import causation
 from protean.infra.causation import CausationNode
 from protean.utils.eventing import Message
+from protean.utils.globals import current_domain
+from protean.utils.mixins import handle
 from tests.tracing.elements import (
     ConfirmOrder,
     Order,
@@ -17,6 +22,22 @@ from tests.tracing.elements import (
     PlaceOrder,
     ShipOrder,
 )
+
+
+class PlaceAndConfirmOrder(BaseCommand):
+    order_id = Identifier(identifier=True)
+    customer = String(required=True)
+    amount = Float(required=True)
+
+
+class PlaceAndConfirmHandler(BaseCommandHandler):
+    @handle(PlaceAndConfirmOrder)
+    def place_and_confirm(self, command: PlaceAndConfirmOrder) -> None:
+        order = Order.place(
+            order_id=command.order_id, customer=command.customer, amount=command.amount
+        )
+        order.confirm()
+        current_domain.repository_for(Order).add(order)
 
 
 @pytest.fixture(autouse=True)
@@ -243,9 +264,10 @@ class TestBuildCausationTree:
 
         assert root is not None
         assert isinstance(root, CausationNode)
-        assert root.kind == "COMMAND"
-        assert len(root.children) >= 1
-        assert root.children[0].kind == "EVENT"
+        assert (root.kind, root.message_type) == ("COMMAND", PlaceOrder.__type__)
+        assert [(c.kind, c.message_type, c.children) for c in root.children] == [
+            ("EVENT", OrderPlaced.__type__, [])
+        ]
 
     @pytest.mark.eventstore
     def test_tree_has_correct_node_attributes(self, test_domain, order_id):
@@ -273,15 +295,13 @@ class TestBuildCausationTree:
 
     @pytest.mark.eventstore
     def test_multiple_events_from_single_command(self, test_domain, order_id):
-        """Tree correctly shows multiple events as children of one command."""
+        test_domain.register(PlaceAndConfirmOrder, part_of=Order)
+        test_domain.register(PlaceAndConfirmHandler, part_of=Order)
+        test_domain.init(traverse=False)
+
         correlation_id = "test-multi-corr"
         test_domain.process(
-            PlaceOrder(order_id=order_id, customer="Alice", amount=100.0),
-            asynchronous=False,
-            correlation_id=correlation_id,
-        )
-        test_domain.process(
-            ConfirmOrder(order_id=order_id),
+            PlaceAndConfirmOrder(order_id=order_id, customer="Alice", amount=100.0),
             asynchronous=False,
             correlation_id=correlation_id,
         )
@@ -290,9 +310,11 @@ class TestBuildCausationTree:
         root = store.build_causation_tree(correlation_id)
 
         assert root is not None
-        # Root is PlaceOrder, should have OrderPlaced as child
-        # Second command (ConfirmOrder) is a separate root since it has no causation_id
-        # But they share the same correlation_id
+        assert root.message_type == PlaceAndConfirmOrder.__type__
+        assert [(c.kind, c.message_type, c.children) for c in root.children] == [
+            ("EVENT", OrderPlaced.__type__, []),
+            ("EVENT", OrderConfirmed.__type__, []),
+        ]
 
     @pytest.mark.eventstore
     def test_chained_tree_structure(self, test_domain, order_id):
@@ -311,8 +333,6 @@ class TestBuildCausationTree:
 
         assert root is not None
         assert root.kind == "COMMAND"
-        # In the sync path, OrderPlaced, ConfirmOrder and OrderConfirmed are all
-        # children of PlaceOrder.
         assert len(root.children) >= 2
 
 

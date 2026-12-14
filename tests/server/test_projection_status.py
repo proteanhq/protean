@@ -347,7 +347,9 @@ class TestStalenessMetric:
         yield
         _scrape_cache.clear()
 
-    def test_hand_rolled_metrics_includes_staleness(self, test_domain):
+    def test_hand_rolled_metrics_reports_zero_staleness_when_caught_up(
+        self, test_domain
+    ):
         from protean.server.observatory.metrics import _hand_rolled_metrics
 
         with test_domain.domain_context():
@@ -356,8 +358,8 @@ class TestStalenessMetric:
             _write_position(store, head)
 
         text = _hand_rolled_metrics([test_domain])
-        assert "protean_projection_staleness_seconds" in text
-        assert 'projection="Balances"' in text
+        labels = f'domain="{test_domain.name}",projection="Balances"'
+        assert f"protean_projection_staleness_seconds{{{labels}}} 0.0" in text
 
     def test_metrics_collector_returns_domain_status_tuples(self, test_domain):
         from protean.server.observatory.metrics import _collect_projection_statuses

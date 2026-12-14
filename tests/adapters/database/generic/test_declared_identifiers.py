@@ -1,6 +1,3 @@
-"""A declared ``String`` or ``Integer`` identifier saves and loads back on every
-provider, whatever the domain's ``identity_type``."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate

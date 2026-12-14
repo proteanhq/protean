@@ -1,8 +1,7 @@
 """A repository that stores an aggregate and then raises, for the change-state tests."""
 
 
-class AddFails(Exception):
-    """The failure a repository raises after it has stored the order."""
+class AddFails(Exception): ...
 
 
 class RepositoryThatFailsAfterAdd:

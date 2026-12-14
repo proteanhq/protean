@@ -3,7 +3,7 @@ import pytest
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import HasMany, HasOne, Integer, Reference, String
+from protean.fields import Auto, HasMany, HasOne, Integer, Reference, String
 
 
 class Blog(BaseAggregate):
@@ -416,3 +416,25 @@ class TestHasManyAddContract:
 
         with pytest.raises(ValidationError, match="not of type"):
             blog.add_posts(BlogMeta(description="Wrong type"))
+
+
+class Ledger(BaseAggregate):
+    id = Auto(identifier=True, increment=True)
+    entries = HasMany("LedgerEntry")
+
+
+class LedgerEntry(BaseEntity):
+    ledger = Reference(Ledger)
+
+
+class TestReferenceSetContract:
+    def test_an_unsaved_target_raises(self, test_domain):
+        test_domain.register(Ledger)
+        test_domain.register(LedgerEntry, part_of=Ledger)
+        test_domain.init(traverse=False)
+
+        ledger = Ledger()
+        entry = LedgerEntry()
+
+        with pytest.raises(ValueError, match="must be saved before being referenced"):
+            entry.ledger = ledger

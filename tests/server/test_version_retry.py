@@ -24,7 +24,7 @@ from protean.exceptions import (
 )
 from protean.fields import Identifier, String
 from protean.utils import mixins
-from protean.utils.globals import current_domain
+from protean.utils.globals import current_domain, current_uow
 from protean.utils.mixins import (
     _VERSION_RETRY_DEFAULTS,
     _get_version_retry_config,
@@ -296,12 +296,14 @@ class TestRetryOnVersionError:
         self, mock_sleep, test_domain, caplog, conflicts
     ):
         attempt_count = 0
+        seen_uows = []
 
         class ConflictHandler(BaseCommandHandler):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> str:
                 nonlocal attempt_count
                 attempt_count += 1
+                seen_uows.append(current_uow._get_current_object())
                 if attempt_count <= conflicts:
                     raise ExpectedVersionError(
                         "Wrong expected version: 0 (Stream: test, Stream Version: 1)"
@@ -319,12 +321,12 @@ class TestRetryOnVersionError:
 
         command = RenameUser(user_id=identifier, name="Jane")
         enriched = test_domain._enrich_command(command, True)
-        # Each rerun runs the handler in a fresh unit of work.
         with caplog.at_level(logging.DEBUG, logger="protean.utils.mixins"):
             result = ConflictHandler._handle(enriched)
 
         assert result == "renamed"
         assert attempt_count == conflicts + 1
+        assert len({id(uow) for uow in seen_uows}) == conflicts + 1
         assert mock_sleep.call_count == conflicts
         retry_logs = [r for r in caplog.records if "Version conflict" in r.message]
         assert len(retry_logs) == conflicts

@@ -9,6 +9,8 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.event import BaseEvent
 from protean.core.event_handler import BaseEventHandler
 from protean.fields import Identifier, String
+from protean.infra.registry import caches as cache_registry
+from protean.infra.registry import databases as database_registry
 from protean.port.broker import BrokerPort
 from protean.server.engine import Engine
 from protean.utils.mixins import handle
@@ -304,31 +306,50 @@ class TestBrokersReinitializeClosesExisting:
 
 @pytest.mark.no_test_domain
 class TestCachesReinitializeClosesExisting:
-    def test_reinitialize_closes_old_caches(self):
+    def test_reinitialize_closes_old_caches_before_building_new_ones(self):
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
+        steps = []
         mock_cache = MagicMock()
+        mock_cache._close.side_effect = lambda: steps.append("close")
         domain.caches._caches = {"default": mock_cache}
+        build = cache_registry.get
 
-        domain.caches._initialize()
+        def get(provider):
+            steps.append("build")
+            return build(provider)
 
-        mock_cache._close.assert_called_once()
+        with patch.object(cache_registry, "get", side_effect=get):
+            domain.caches._initialize()
+
+        assert steps[0] == "close"
+        assert steps.count("close") == 1
+        assert "build" in steps
 
 
 @pytest.mark.no_test_domain
 class TestProvidersReinitializeClosesExisting:
-    def test_reinitialize_closes_old_providers(self):
+    def test_reinitialize_closes_old_providers_before_building_new_ones(self):
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
+        steps = []
         mock_provider = MagicMock()
-        mock_provider.ping.return_value = True
+        mock_provider.close.side_effect = lambda: steps.append("close")
         domain.databases._databases = {"default": mock_provider}
+        build = database_registry.get
 
-        domain.databases._initialize()
+        def get(provider):
+            steps.append("build")
+            return build(provider)
 
-        mock_provider.close.assert_called_once()
+        with patch.object(database_registry, "get", side_effect=get):
+            domain.databases._initialize()
+
+        assert steps[0] == "close"
+        assert steps.count("close") == 1
+        assert "build" in steps
 
 
 @pytest.mark.no_test_domain

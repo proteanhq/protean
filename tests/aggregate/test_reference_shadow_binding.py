@@ -1,5 +1,4 @@
-"""An aggregate's ``Reference`` field binds its shadow identifier field for a
-class target and a string target alike (#2296)."""
+"""An aggregate's ``Reference`` binds its shadow identifier for class and string targets (#2296)."""
 
 import pytest
 

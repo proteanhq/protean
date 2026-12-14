@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
 from protean.domain import Domain
 from protean.server.observatory import Observatory
+from tests.server.observatory.source_structure import div_block, js_function_body
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -188,6 +191,21 @@ class TestTimelineJSViewManagement:
         js = client.get("/static/js/timeline.js").text
         assert "_showView" in js
 
+    def test_show_view_hides_every_view_but_the_one_named(self, client):
+        body = js_function_body(client.get("/static/js/timeline.js").text, "_showView")
+
+        for var, element_id, view in [
+            ("$list", "timeline-list-view", "list"),
+            ("$tracesView", "traces-view", "traces"),
+            ("$corr", "correlation-view", "correlation"),
+            ("$agg", "aggregate-view", "aggregate"),
+        ]:
+            assert f"var {var} = document.getElementById('{element_id}');" in body
+            assert (
+                f"if ({var}) {var}.classList.toggle('hidden', view !== '{view}');"
+                in body
+            )
+
     def test_has_back_to_list_function(self, client):
         js = client.get("/static/js/timeline.js").text
         assert "_backToList" in js
@@ -195,7 +213,11 @@ class TestTimelineJSViewManagement:
     def test_back_to_list_delegates_to_enter_list_view(self, client):
         js = client.get("/static/js/timeline.js").text
         # _backToList calls _enterListView so that the list data loads.
-        assert "_enterListView()" in js
+        assert re.search(
+            r"\} else \{\s*_enterListView\(\);\s*\}",
+            js_function_body(js, "_backToList"),
+        )
+        assert "fetchEvents(false);" in js_function_body(js, "_enterListView")
 
     def test_binds_back_buttons(self, client):
         js = client.get("/static/js/timeline.js").text
@@ -346,7 +368,10 @@ class TestTimelineJSAccessibility:
 
     def test_correlation_links_have_role_button(self, client):
         js = client.get("/static/js/timeline.js").text
-        assert 'role="button" tabindex="0" data-correlation-id' in js
+        body = js_function_body(js, "_renderAggregateTimeline")
+        assert (
+            'correlation-link" role="button" tabindex="0" data-correlation-id' in body
+        )
 
     def test_correlation_links_handle_keyboard(self, client):
         js = client.get("/static/js/timeline.js").text
@@ -364,9 +389,16 @@ class TestEnhancedCorrelationViewHTML:
         assert 'id="correlation-streams-touched"' in html
         assert "Streams Touched" in html
 
-    def test_summary_grid_has_five_columns(self, client):
+    def test_summary_grid_has_five_stat_cards(self, client):
         html = client.get("/timeline").text
-        assert "md:grid-cols-5" in html
+        grid = div_block(html, '<div class="grid grid-cols-2 md:grid-cols-5')
+        assert re.findall(r'class="stat-value[^"]*" id="([^"]+)"', grid) == [
+            "correlation-event-count",
+            "correlation-root-type",
+            "correlation-depth",
+            "correlation-total-duration",
+            "correlation-streams-touched",
+        ]
 
 
 class TestEnhancedCorrelationCSS:
@@ -425,12 +457,32 @@ class TestEnhancedCorrelationJS:
 
     def test_populates_total_duration_stat(self, client):
         js = client.get("/static/js/timeline.js").text
-        assert "correlation-total-duration" in js
-        assert "data.total_duration_ms" in js
+        body = js_function_body(js, "_updateCorrelationDisplay")
+        assert (
+            "var $totalDuration = document.getElementById('correlation-total-duration');"
+            in body
+        )
+        assert re.search(
+            r"\$totalDuration\.textContent = data\.total_duration_ms != null\s*"
+            r"\? Observatory\.fmt\.duration\(data\.total_duration_ms\)",
+            body,
+        )
+        assert "_updateCorrelationDisplay(data);" in js_function_body(
+            js, "_showCorrelationView"
+        )
 
     def test_populates_streams_touched_stat(self, client):
         js = client.get("/static/js/timeline.js").text
-        assert "correlation-streams-touched" in js
+        body = js_function_body(js, "_updateCorrelationDisplay")
+        assert (
+            "var $streamsTouched = document.getElementById('correlation-streams-touched');"
+            in body
+        )
+        assert re.search(
+            r"var streams = _collectTreeStreams\(data\.tree\);\s*"
+            r"\$streamsTouched\.textContent = streams\.length;",
+            body,
+        )
 
     def test_passes_parent_stream_to_children(self, client):
         js = client.get("/static/js/timeline.js").text

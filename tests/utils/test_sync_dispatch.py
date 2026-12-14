@@ -110,7 +110,7 @@ def test_queue_and_flag_cleared_after_error(test_domain):
         assert getattr(g, "_sync_dispatch_draining", False) is False
 
 
-def test_dispatch_events_sync_fans_out_every_pair_and_drains(test_domain):
+def test_dispatch_events_sync_queues_every_pair_then_drains_once(test_domain):
     with test_domain.domain_context():
         seen = []
 
@@ -126,10 +126,20 @@ def test_dispatch_events_sync_fans_out_every_pair_and_drains(test_domain):
 
         handlers = {"a": [H1, H2], "b": [H1]}
 
-        dispatch_events_sync(["a", "b"], lambda event: handlers[event])
+        def handlers_for(event):
+            seen.append(("resolve", event))
+            return handlers[event]
+
+        dispatch_events_sync(["a", "b"], handlers_for)
 
         # Pairs run event by event, and in handler order within an event.
-        assert seen == [("h1", "a"), ("h2", "a"), ("h1", "b")]
+        assert seen == [
+            ("resolve", "a"),
+            ("resolve", "b"),
+            ("h1", "a"),
+            ("h2", "a"),
+            ("h1", "b"),
+        ]
         assert getattr(g, "_sync_dispatch_queue", None) is None
         assert getattr(g, "_sync_dispatch_draining", False) is False
 

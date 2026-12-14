@@ -394,13 +394,13 @@ class ESSession:
         self.is_active = True
 
     def commit(self) -> None:
-        pass
+        """Do nothing: every Elasticsearch write is final when it returns."""
 
     def rollback(self) -> None:
-        pass
+        """Do nothing: Elasticsearch cannot undo a write."""
 
     def close(self) -> None:
-        pass
+        """Do nothing: the session holds no connection of its own."""
 
 
 def _search(

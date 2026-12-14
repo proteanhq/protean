@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from protean.domain import Domain
 from protean.infra.causation import CausationNode
 from protean.server.observatory import Observatory
+from tests.server.observatory.source_structure import js_function_body
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -91,6 +93,23 @@ class TestGraphContainerAndToggle:
         div_start = html.rfind("<div", 0, idx)
         div_snippet = html[div_start : idx + 30]
         assert "hidden" in div_snippet
+
+
+class TestGraphViewAutoSelect:
+    def test_a_deep_or_large_chain_opens_in_the_graph_view(self, client):
+        body = js_function_body(
+            client.get("/static/js/timeline.js").text, "_showCorrelationView"
+        )
+
+        assert re.search(
+            r"var treeDepth = _computeTreeDepth\(data\.tree\);\s*"
+            r"var eventCount = data\.event_count \|\| 0;\s*"
+            r"if \(treeDepth > 2 \|\| eventCount > 5\) \{\s*"
+            r"_switchCausationView\('graph', data\);\s*"
+            r"\} else \{\s*"
+            r"_switchCausationView\('tree', data\);",
+            body,
+        )
 
 
 class TestCorrelationAPIForGraph:

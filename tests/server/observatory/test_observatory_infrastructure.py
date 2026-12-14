@@ -40,11 +40,8 @@ def _initialized_domain(name="TestDomain", config=None):
     return domain
 
 
-class _CacheWithoutPing:
-    """Stand in for a cache adapter without ``ping()``.
-
-    CachePort declares ``ping()`` abstract, so every real cache defines it.
-    """
+# CachePort declares ``ping()`` abstract, so no real cache adapter lacks it.
+class _CacheWithoutPing: ...
 
 
 class TestSanitizeConfig:

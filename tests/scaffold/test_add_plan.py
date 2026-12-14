@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
@@ -90,10 +91,11 @@ def test_package_init_is_side_effect_free(tmp_path):
         if isinstance(op, CreateFileOperation) and op.path.endswith("order/__init__.py")
     )
 
-    for line in init_op.content.splitlines():
-        stripped = line.strip()
-        assert not stripped.startswith("import "), f"unexpected import: {line!r}"
-        assert not stripped.startswith("from "), f"unexpected import: {line!r}"
+    body = ast.parse(init_op.content).body
+    assert len(body) == 1
+    assert isinstance(body[0], ast.Expr)
+    assert isinstance(body[0].value, ast.Constant)
+    assert isinstance(body[0].value.value, str)
 
 
 def _content_for(plan: ChangePlan, suffix: str) -> str:
@@ -314,6 +316,18 @@ def test_resolves_annotated_and_attribute_form_domain_construction(tmp_path):
     (package_dir / "domain.py").write_text(
         "import protean\nfrom protean.domain import Domain\n\n"
         'app: Domain = protean.Domain(name="myproj")\n'
+    )
+
+    assert _resolve_project(str(tmp_path / "proj")) == ("myproj", "app")
+
+
+def test_resolves_the_project_without_importing_domain_py(tmp_path):
+    package_dir = tmp_path / "proj" / "src" / "myproj"
+    package_dir.mkdir(parents=True)
+    (package_dir / "domain.py").write_text(
+        "import a_module_that_is_not_installed\n"
+        "from protean.domain import Domain\n\n"
+        'app = Domain(name="myproj")\n'
     )
 
     assert _resolve_project(str(tmp_path / "proj")) == ("myproj", "app")

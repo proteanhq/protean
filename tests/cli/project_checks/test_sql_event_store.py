@@ -1,5 +1,4 @@
-"""An event-sourced aggregate's events land in the ``messages`` table of the
-project's own database.
+"""An event-sourced aggregate's events land in ``messages`` in the project's own database.
 
 Runs inside a project that ``protean new`` generates with ``event_store=sql``,
 under the project's own ``conftest.py``. The caller copies ``account.py`` into

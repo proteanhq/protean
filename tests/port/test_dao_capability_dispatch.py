@@ -16,7 +16,7 @@ from protean.adapters.database.sqlalchemy import (
 from protean.core.aggregate import BaseAggregate
 from protean.exceptions import ConfigurationError
 from protean.fields import Integer, String
-from protean.infra.dao import DAO, portable_claim
+from protean.infra.dao import DAO, portable_claim, portable_delete_top
 from protean.port.dao import DAOPort, HoldBack, NativeClaimPort
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
@@ -335,3 +335,49 @@ class TestClaimLock:
         assert results["claimed"] == [1, 2]
         assert len(calls) == 2
         assert results["updated"] == 1
+
+    @staticmethod
+    def _record_claim_locks(monkeypatch) -> list[None]:
+        calls: list[None] = []
+
+        def claim_lock(self):
+            calls.append(None)
+            return nullcontext()
+
+        monkeypatch.setattr(DictDAO, "claim_lock", claim_lock)
+        return calls
+
+    def test_a_portable_bounded_delete_takes_the_claim_lock(
+        self, test_domain, monkeypatch
+    ):
+        repo = test_domain.repository_for(Task)
+        repo.add(Task(status="ready", seq=1))
+        repo.add(Task(status="ready", seq=2))
+        calls = self._record_claim_locks(monkeypatch)
+
+        assert portable_delete_top(repo._dao, Q(status="ready"), 1) == 1
+        assert len(calls) == 1
+
+    def test_a_portable_save_if_absent_takes_no_claim_lock(
+        self, test_domain, monkeypatch
+    ):
+        monkeypatch.setattr(
+            MemoryDatabase,
+            "capabilities",
+            property(lambda self: DatabaseCapabilities.IN_MEMORY),
+        )
+        dao = test_domain.repository_for(Task)._dao
+        calls = self._record_claim_locks(monkeypatch)
+
+        assert dao.save_if_absent(Task(status="ready")) is not None
+        assert calls == []
+
+    def test_an_insert_if_absent_write_takes_the_claim_lock(
+        self, test_domain, monkeypatch
+    ):
+        dao = test_domain.repository_for(Task)._dao
+        assert DatabaseCapabilities.INSERT_IF_ABSENT in dao.provider.capabilities
+        calls = self._record_claim_locks(monkeypatch)
+
+        assert dao.save_if_absent(Task(status="ready")) is not None
+        assert len(calls) == 1

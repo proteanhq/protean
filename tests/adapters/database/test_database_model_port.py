@@ -132,8 +132,7 @@ class TestDecoratedMemoryModel:
         assert type(model_cls) is CustomMeta
 
 
-class _AttributeModel:
-    """A model class with no ``_get_value()``."""
+class _AttributeModel: ...
 
 
 class TestStoredValue:

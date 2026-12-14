@@ -290,6 +290,20 @@ def test_drift_reports_a_missing_file(tmp_path: Path) -> None:
     assert f"missing {PLUGIN_MANIFEST_PATH}" in drift
 
 
+def test_drift_writes_nothing_to_a_drifted_tree(tmp_path: Path) -> None:
+    write_plugin(tmp_path, PACK_VERSION)
+    (tmp_path / PLUGIN_MANIFEST_PATH).write_text("stale\n", encoding="utf-8")
+    (tmp_path / MARKETPLACE_PATH).unlink()
+    orphan = tmp_path / PLUGIN_SKILLS_ROOT / "ghost" / SKILL_FILE
+    orphan.parent.mkdir(parents=True)
+    orphan.write_text("stale skill\n", encoding="utf-8")
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+    assert plugin_drift(tmp_path, PACK_VERSION) != []
+
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+
+
 def test_build_exits_2_when_the_target_cannot_be_written(tmp_path: Path) -> None:
     # A regular file where the ``.claude-plugin`` directory goes makes the first
     # mkdir raise.

@@ -204,7 +204,7 @@ class TestDateTimeOnOtherDatabases:
 
 
 def index_domain(aggregate_cls, indexes, *, models=()):
-    """A memory-backed domain that owns ``aggregate_cls`` with ``indexes``.
+    """Return a memory-backed domain that owns ``aggregate_cls`` with ``indexes``.
 
     Each entry of ``models`` is a ``(model_cls, database_type)`` pair
     registered as a custom database model of ``aggregate_cls``.
@@ -224,7 +224,7 @@ def index_domain(aggregate_cls, indexes, *, models=()):
 
 
 def mssql_index_names(aggregate_cls, indexes, model_cls=None, **engine_args):
-    """The index names on the table the SQL Server provider builds.
+    """Return the index names on the table the SQL Server provider builds.
 
     With ``model_cls``, the table is built from that custom model.
     ``engine_args`` go to ``create_engine`` through the provider config.
@@ -250,7 +250,7 @@ def mssql_index_names(aggregate_cls, indexes, model_cls=None, **engine_args):
 
 
 def rendered(aggregate_cls, indexes, dialect="mssql", models=()):
-    """The ``CREATE INDEX`` statements rendered offline for ``dialect``."""
+    """Return the ``CREATE INDEX`` statements rendered offline for ``dialect``."""
     domain = index_domain(aggregate_cls, indexes, models=models)
     try:
         with domain.domain_context():
@@ -272,8 +272,10 @@ class User(BaseAggregate):
 
 
 class TestIndexKeyColumnsOnSqlServer:
-    """SQL Server refuses a ``max`` type as an index key column at
-    ``CREATE INDEX``, so Protean refuses the declaration first."""
+    """Protean refuses a ``max`` type as an index key column before SQL Server does.
+
+    SQL Server refuses one at ``CREATE INDEX``.
+    """
 
     UNBOUNDED = ["city", "bio", "prefs", "tags", "windows", "alias"]
 
@@ -377,8 +379,11 @@ class DocModel(BaseDatabaseModel):
 
 
 class TestRenderWithACustomModelOnSqlServer:
-    """The renderer cannot see the columns a custom model declares, so it
-    leaves the entity to ``protean db setup``, which reads the real columns."""
+    """The renderer leaves an entity with a custom model to ``protean db setup``.
+
+    The renderer cannot see the columns a custom model declares, and
+    ``protean db setup`` reads the real columns.
+    """
 
     @pytest.mark.parametrize(
         "database_type", ["mssql", None], ids=["sql-server-model", "any-database"]
@@ -454,8 +459,10 @@ class TestCustomModelKeyColumnsOnSqlServer:
 
     @pytest.mark.parametrize("field_name", ["summary", "digest"])
     def test_without_large_types_a_lengthed_column_is_refused(self, field_name):
-        """With ``deprecate_large_types=False`` the engine emits ``Text(200)``
-        as ``TEXT`` and ``LargeBinary(64)`` as ``IMAGE``."""
+        """The engine emits ``Text(200)`` as ``TEXT`` and ``LargeBinary(64)`` as ``IMAGE``.
+
+        This holds with ``deprecate_large_types=False``.
+        """
         with pytest.raises(IncorrectUsageError) as exc:
             mssql_index_names(
                 Note,
@@ -482,9 +489,11 @@ class Bin(BaseEntity):
 
 
 class TestAssociationKeyColumnOnSqlServer:
-    """Under a string identity an association column on SQL Server has no
-    length, and the entity never declared the column, so the error gives a
-    remedy other than ``max_length``."""
+    """The error for an association key column gives a remedy other than ``max_length``.
+
+    Under a string identity the column has no length on SQL Server, and the
+    entity never declared the column.
+    """
 
     @staticmethod
     def bin_domain(identity_type, field_name):

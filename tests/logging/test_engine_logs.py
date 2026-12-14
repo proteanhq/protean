@@ -57,6 +57,20 @@ class TestEngineLifecycleLogs:
         )
         assert stopped_records[0].levelno == logging.INFO
 
+    def test_engine_started_logs_component_counts_at_info(self, test_domain, caplog):
+        test_domain.config["server"]["health"]["enabled"] = False
+        engine = Engine(test_domain, test_mode=False)
+        engine.loop.call_soon(lambda: engine.loop.create_task(engine.shutdown()))
+
+        with caplog.at_level(logging.DEBUG, logger="protean.server.engine"):
+            engine.run()
+
+        [started] = [r for r in caplog.records if r.getMessage() == "engine.started"]
+        assert started.levelno == logging.INFO
+        assert started.subscription_count == 1
+        assert started.broker_subscription_count == 0
+        assert started.outbox_enabled is False
+
 
 class TestEngineNoSubscriptionsLog:
     def test_no_subscriptions_warning(self, test_domain, caplog):

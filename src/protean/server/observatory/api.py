@@ -1441,7 +1441,7 @@ def create_api_router(domains: list[Domain]) -> APIRouter:
     async def traces_stats(
         window: str = Query("5m", description="Time window: 5m, 15m, 1h, 24h, or 7d"),
     ) -> JSONResponse:
-        """Aggregated trace statistics for a time window.
+        """Return aggregated trace statistics for a time window.
 
         The response holds the stats part of ``/traces/overview`` and shares its
         cache. The endpoint stays for backward compatibility.
@@ -1463,7 +1463,7 @@ def create_api_router(domains: list[Domain]) -> APIRouter:
     async def traces_overview(
         window: str = Query("5m", description="Time window: 5m, 15m, 1h, 24h, or 7d"),
     ) -> JSONResponse:
-        """Combined stats + timeline in a single XRANGE scan.
+        """Return trace stats and the timeline from one XRANGE scan.
 
         The response holds event counts, error rate, average latency and
         timeline buckets. The endpoint caches each window's result for 3

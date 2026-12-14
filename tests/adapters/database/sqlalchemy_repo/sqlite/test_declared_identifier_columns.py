@@ -1,7 +1,6 @@
-"""A declared identifier, and a column that links to it, get a column of the
-identifier's own type on every ``identity_type``.
+"""A declared identifier and each column that links to it take the identifier's type.
 
-The implicit ``id``, and an ``Auto`` or ``Identifier`` field that sets no
+This holds on every ``identity_type``. The implicit ``id``, and an ``Auto`` or ``Identifier`` field that sets no
 ``identity_type`` and is not ``Auto(increment=True)``, keep the column the
 domain's ``identity_type`` sets.
 """

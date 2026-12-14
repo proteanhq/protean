@@ -822,9 +822,11 @@ def _uuid_as_str(value: typing.Any) -> typing.Any:
 
 
 def _bind_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
-    """Return ``value`` with each ``UUID``, alone or inside a list or tuple, as its
-    hyphenated string when ``column`` has a string type, and ``value`` unchanged
-    otherwise."""
+    """Return ``value`` with each ``UUID`` as its hyphenated string for a string ``column``.
+
+    A ``UUID`` alone or inside a list or tuple is converted. When ``column`` has
+    no string type, ``value`` comes back unchanged.
+    """
     # SQLAlchemy infers a ``Uuid`` bind type for a bare ``UUID``. That type
     # renders 32 hex digits on SQLite and MySQL and a native uuid on PostgreSQL,
     # and none of these equals the hyphenated string a string column holds.
@@ -991,8 +993,7 @@ def _null_sort_key(column: typing.Any) -> typing.Any:
 
 
 def _fit_identifier(name: str, max_length: int) -> str:
-    """Return ``name``, shortened and suffixed with a hash of it when longer
-    than ``max_length``."""
+    """Return ``name``, shortened and suffixed with its hash when over ``max_length``."""
     if len(name) <= max_length:
         return name
     digest = hashlib.sha1(name.encode(), usedforsecurity=False).hexdigest()[:8]
@@ -1049,8 +1050,11 @@ def _sort_index_parts(
     max_length: int,
     owner_name: str,
 ) -> list[typing.Any]:
-    """Return the sort index key parts for one field: its NULL-placement key
-    when the column is nullable, then the column."""
+    """Return the sort index key parts for one field.
+
+    The parts are the field's NULL-placement key when the column is nullable,
+    then the column.
+    """
     parts: list[typing.Any] = []
     if column.nullable:
         if dialect_name in _GENERATED_NULL_KEY_DIALECTS:
@@ -1065,8 +1069,9 @@ def _sort_index_parts(
 
 
 def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
-    """Add a sort index to the model's table for each declared ``Index`` that
-    covers a nullable column.
+    """Add a sort index for each declared ``Index`` that covers a nullable column.
+
+    Each sort index goes on the model's table.
 
     ``raw_names`` are the names of the table's ``RawIndex`` declarations.
 
@@ -1143,8 +1148,10 @@ def _check_sort_index_name(
     raw_names: set[str],
     owner_name: str,
 ) -> None:
-    """Raise ``IncorrectUsageError`` when a declared or raw index of ``table``
-    already holds the sort index name ``name``."""
+    """Raise ``IncorrectUsageError`` when a declared or raw index of ``table`` holds ``name``.
+
+    ``name`` is the sort index name.
+    """
     if name in raw_names or any(existing.name == name for existing in table.indexes):
         raise IncorrectUsageError(
             f"'{owner_name}' declares an index named '{name}', the name of the "
@@ -1185,8 +1192,10 @@ def _fits_innodb_sort_key(
     columns: list[typing.Any],
     column_for: Callable[[str], typing.Any],
 ) -> bool:
-    """Return True when the sort index stays within InnoDB's 16 key parts and
-    3072 key bytes."""
+    """Return True when the sort index stays within InnoDB's key limits.
+
+    InnoDB allows 16 key parts and 3072 key bytes.
+    """
     keys = sum(1 for column in columns if column.nullable)
     width, _, _ = _mysql_index_key_width_from_columns(index, column_for)
     return (
@@ -1229,8 +1238,10 @@ _MSSQL_BYTES_PER_CHAR = {
 
 
 def _fits_mssql_sort_key(columns: list[typing.Any], dialect: typing.Any) -> bool:
-    """Return True when the sort index stays within SQL Server's 32 key columns
-    and 1700 key bytes."""
+    """Return True when the sort index stays within SQL Server's key limits.
+
+    SQL Server allows 32 key columns and 1700 key bytes.
+    """
     keys = sum(1 for column in columns if column.nullable)
     width = sum(_mssql_column_key_width(column.type, dialect) for column in columns)
     return (
@@ -1240,8 +1251,7 @@ def _fits_mssql_sort_key(columns: list[typing.Any], dialect: typing.Any) -> bool
 
 
 def _mssql_column_key_width(column_type: typing.Any, dialect: typing.Any) -> int:
-    """Return the most bytes a SQL Server column of ``column_type`` adds to an
-    index key.
+    """Return the most bytes a SQL Server ``column_type`` column adds to an index key.
 
     A type not listed adds nothing, as in the InnoDB check, so an exotic column
     never loses its sort index on a guess.

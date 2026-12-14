@@ -1,6 +1,9 @@
 import pytest
 from pydantic import Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
+from protean.adapters.database.memory import MemorySession
 from protean.core.aggregate import BaseAggregate
 from protean.core.projection import BaseProjection
 from protean.exceptions import IncorrectUsageError
@@ -46,6 +49,20 @@ def seeded_projections(test_domain):
     )
 
 
+def _stored_row_count(test_domain, conn) -> int:
+    adapter = test_domain.repository_for(PersonProjection)._dao._adapter
+    if isinstance(conn, MemorySession):
+        return len(conn._db["data"][adapter.schema_name])
+    if isinstance(conn, Session):
+        table = adapter.database_model_cls.__table__
+        # An open read transaction would block the schema drop after the test.
+        with conn:
+            return conn.execute(select(func.count()).select_from(table)).scalar_one()
+    index = adapter.database_model_cls._index._name
+    conn.indices.refresh(index=index)
+    return conn.count(index=index)["count"]
+
+
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestConnectionForEntryPoint:
@@ -73,7 +90,7 @@ class TestDatabaseBackedConnection:
 
     def test_connection_usable_after_seeding(self, test_domain, seeded_projections):
         conn = test_domain.connection_for(PersonProjection)
-        assert conn is not None
+        assert _stored_row_count(test_domain, conn) == 3
 
 
 class TestCacheBackedConnection:
@@ -104,4 +121,8 @@ class TestCacheBackedConnection:
 
     def test_connection_usable_after_seeding(self, test_domain, seeded_cache):
         conn = test_domain.connection_for(CachedPersonProjection)
-        assert conn is not None
+        # The memory cache's connection maps each key to (expiry, data).
+        assert sorted(data["first_name"] for _, data in conn.values()) == [
+            "Jane",
+            "John",
+        ]

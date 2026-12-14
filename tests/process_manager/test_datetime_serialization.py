@@ -37,6 +37,7 @@ class SubscriptionPM(BaseProcessManager):
     plan: String(default="free")
     started_at: DateTime()
     trial_end_date: Date()
+    cancelled_at: DateTime()
 
     @handle(SubscriptionCreated, start=True, correlate="subscription_id")
     def on_created(self, event: SubscriptionCreated) -> None:
@@ -110,13 +111,13 @@ class TestDateTimeSerialization:
             SubscriptionCreated(subscription_id=sub_id, user_id="USER-1", plan="trial")
         )
 
-        # The handler sets no datetime field, so the stored values stay as they were.
         SubscriptionPM._handle(SubscriptionActivated(subscription_id=sub_id))
 
         stream_name = f"{SubscriptionPM.meta_.stream_category}-{sub_id}"
         messages = test_domain.event_store.read(stream_name)
 
         transition = messages[-1].to_domain_object()
+        assert transition.state["cancelled_at"] is None
         assert transition.state["plan"] == "pro"
         assert transition.is_complete is True
 

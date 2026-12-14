@@ -107,6 +107,14 @@ def span_exporter(test_domain):
     return _init_telemetry_in_memory(test_domain)
 
 
+def _command_handler_span(span_exporter):
+    return next(
+        s
+        for s in span_exporter.get_finished_spans()
+        if s.attributes.get("protean.handler.name") == "UserCommandHandler"
+    )
+
+
 class TestExtractContextFromTraceparent:
     def test_returns_none_when_traceparent_is_none(self):
         assert extract_context_from_traceparent(None) is None
@@ -210,11 +218,10 @@ class TestEventTraceparentInjection:
         ]
         assert len(user_registered) == 1
 
-        event_msg = user_registered[0]
-        assert event_msg.metadata.headers.traceparent is not None
-        tp = event_msg.metadata.headers.traceparent
-        assert tp.trace_id is not None
-        assert tp.parent_id is not None
+        tp = user_registered[0].metadata.headers.traceparent
+        handler_span = _command_handler_span(span_exporter)
+        assert tp.trace_id == f"{handler_span.context.trace_id:032x}"
+        assert tp.parent_id == f"{handler_span.context.span_id:016x}"
 
 
 class TestRoundTripTracePropagation:
@@ -239,9 +246,9 @@ class TestRoundTripTracePropagation:
         assert len(user_registered) == 1
 
         event_tp = user_registered[0].metadata.headers.traceparent
-        assert event_tp is not None
+        handler_span = _command_handler_span(span_exporter)
         assert event_tp.trace_id == EXTERNAL_TRACE_ID
-        assert event_tp.parent_id != EXTERNAL_SPAN_ID
+        assert event_tp.parent_id == f"{handler_span.context.span_id:016x}"
 
     def test_full_span_tree_connectivity(self, test_domain, span_exporter):
         tp = TraceParent.build(EXTERNAL_TRACEPARENT)

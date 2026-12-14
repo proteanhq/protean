@@ -624,9 +624,9 @@ class TestMinimalElementsAndFieldShapes:
         ir = _ir_for(build_cluster_test_domain)
         element = _find_element(ir, "Order")
         schema = generate_element_schema(element, all_elements=None)
-        if "$defs" in schema:
-            for def_schema in schema["$defs"].values():
-                assert def_schema == {"type": "object"}
+        assert schema["$defs"]
+        for def_schema in schema["$defs"].values():
+            assert def_schema == {"type": "object"}
 
     @pytest.mark.parametrize(
         ("field", "expected"),

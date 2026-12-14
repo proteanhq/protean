@@ -211,8 +211,7 @@ class TestCurrentUow:
         assert example.describe_saving() == "changes are saved at once"
 
 
-class CommitFails(Exception):
-    """The failure the memory session raises when it commits."""
+class CommitFails(Exception): ...
 
 
 @pytest.fixture

@@ -1,5 +1,4 @@
-"""A class statement gives the handlers, services and persistence kinds the
-``meta_`` and IR the decorator gives.
+"""A class statement gives handler, service and persistence kinds the decorator's ``meta_`` and IR.
 
 Each builder declares the same elements with every public option of their kind
 except ``abstract``. ``EventSourcedRepository`` has no decorator, so its class

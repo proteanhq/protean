@@ -113,8 +113,9 @@ class EventStorePort(Protocol):
 
     name: str
 
-    def __init__(self, name: str, domain: Domain, config: Mapping[str, Any]) -> None:
-        """Build the adapter named ``name`` for ``domain`` from ``config``."""
+    def __init__(
+        self, name: str, domain: Domain, config: Mapping[str, Any]
+    ) -> None: ...
 
     @property
     @abstractmethod

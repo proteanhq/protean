@@ -26,8 +26,10 @@ def ledger_repository(test_domain):
 
 @pytest.mark.sqlite
 def test_none_saves_into_not_null_list_column(ledger_repository):
-    """A list field that admits ``None`` and has no default takes a NOT NULL
-    column, so ``None`` is saved as the JSON value ``null``."""
+    """``None`` is saved as the JSON value ``null``.
+
+    A list field that admits ``None`` and has no default takes a NOT NULL column.
+    """
     ledger = Ledger(name="Empty", history=None)
     ledger_repository.add(ledger)
 

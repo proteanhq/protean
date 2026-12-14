@@ -102,7 +102,7 @@ class TestDiscoverSubscriptions:
         streams = collect_dlq_streams(domain)
         # Both handlers read the same stream, so its DLQ stream appears once.
         dlq_stream_count = sum(1 for s in streams if "account" in s.lower())
-        assert dlq_stream_count >= 1
+        assert dlq_stream_count == 1
 
     def test_discover_subscriptions_with_command_handlers(self):
         domain = Domain(__file__, "TestCmdHandler")

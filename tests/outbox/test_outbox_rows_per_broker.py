@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -57,11 +59,14 @@ def test_domain():
 def test_rows_share_message_fields_across_brokers(test_domain):
     shipment = Shipment(client_id="client-7", carrier="DHL")
     shipment.dispatch()
+    before_commit = datetime.now(UTC)
     with processing_priority(5), UnitOfWork():
         test_domain.repository_for(Shipment).add(shipment)
 
     rows = test_domain._get_outbox_repo("default").find_unprocessed()
     assert sorted(row.target_broker for row in rows) == ["default", "ext1", "ext2"]
+    assert len({row.id for row in rows}) == 3
+    assert all(row.created_at >= before_commit for row in rows)
 
     shared = {
         (

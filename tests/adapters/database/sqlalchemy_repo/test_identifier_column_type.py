@@ -1,6 +1,3 @@
-"""The column type of an identifier whose type the domain cannot resolve, and
-of a link whose target is still a class name."""
-
 from enum import Enum
 
 import pytest

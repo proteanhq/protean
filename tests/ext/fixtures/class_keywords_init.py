@@ -1,5 +1,7 @@
-"""Fixture: a class-form element gets an ``__init__`` and, unless abstract or
-``auto_add_id_field=False``, an ``id``."""
+"""Fixture: a class-form element gets an ``__init__`` and an ``id``.
+
+An abstract element, or one with ``auto_add_id_field=False``, gets no ``id``.
+"""
 
 from collections.abc import Callable
 

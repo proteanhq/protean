@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 
 from protean.ir.diagnostics import REGISTRY, DiagnosticCode
+from protean.ir.generators import agents
 from protean.ir.generators.agents import generate_agents_md
 
 _CODE_ANCHOR = re.compile(r"\(`([A-Z_]+)`\)")
@@ -83,9 +84,14 @@ def test_deterministic_for_the_same_version():
     assert first.count("- **Do not** ") == len(_error_codes())
 
 
-def test_codes_render_in_sorted_order():
+def test_codes_render_in_sorted_order_whatever_the_registry_order(monkeypatch):
+    reversed_registry = dict(reversed(list(REGISTRY.items())))
+    monkeypatch.setattr(agents, "REGISTRY", reversed_registry)
+    registry_order = [
+        code.value for code, meta in reversed_registry.items() if meta.level == "error"
+    ]
+    assert registry_order != sorted(registry_order)
+
     out = generate_agents_md(version="9.9.9")
-    rendered = _CODE_ANCHOR.findall(out)
-    assert rendered == sorted(rendered)
-    # A list of one code passes the sort check in any order.
-    assert len(rendered) > 1
+
+    assert _CODE_ANCHOR.findall(out) == sorted(registry_order)

@@ -266,5 +266,8 @@ class TestProjectionResultRepr:
             Registered(user_id=uid, email="a@b.com", name="Alice"),
         ).then(Balances, id=uid)
 
-        with pytest.raises(AttributeError):
+        with pytest.raises(AttributeError) as exc_info:
             _ = result._some_private
+
+        assert type(exc_info.value) is AttributeError
+        assert str(exc_info.value) == "_some_private"

@@ -14,6 +14,7 @@ from protean.core.event_handler import BaseEventHandler
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ConfigurationError, ExpectedVersionError, SendError
 from protean.fields import Identifier, String
+from protean.server import Engine
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import (
@@ -483,6 +484,37 @@ class TestEventHandlerTransientRetry:
 
         assert attempts == 2
         mock_sleep.assert_called_once()
+
+    @pytest.mark.asyncio
+    @patch("protean.utils.mixins.time.sleep")
+    async def test_engine_sees_no_failure_when_the_retry_succeeds(
+        self, mock_sleep, test_domain
+    ):
+        attempts = 0
+        errors: list[Exception] = []
+
+        class EH(BaseEventHandler):
+            @handle(UserRegistered)
+            def on_registered(self, event: UserRegistered) -> None:
+                nonlocal attempts
+                attempts += 1
+                if attempts == 1:
+                    raise ConnectionError("transient")
+
+            @classmethod
+            def handle_error(cls, exc: Exception, message: Message) -> None:
+                errors.append(exc)
+
+        test_domain.register(EH, part_of=User, retries=2)
+        test_domain.init(traverse=False)
+        user = User.register(user_id=str(uuid4()), name="John", email="j@example.com")
+        message = Message.from_domain_object(user._events[-1])
+
+        engine = Engine(domain=test_domain, test_mode=True)
+        assert await engine.handle_message(EH, message) is True
+
+        assert attempts == 2
+        assert errors == []
 
 
 class TestVersionAndTransientInteraction:

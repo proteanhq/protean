@@ -130,6 +130,9 @@ class TestOutboxPublishFailedLog:
         )
         record = publish_failed_records[0]
         assert record.levelno == logging.WARNING
+        assert record.message_id == "msg-fail"
+        assert record.error_type == "RuntimeError"
+        assert record.error == "connection refused"
 
 
 class TestOutboxProcessingErrorLog:

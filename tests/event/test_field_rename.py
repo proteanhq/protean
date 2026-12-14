@@ -192,7 +192,8 @@ class TestUpcasterAndRename:
 
         class UpcastOrderPlaced(BaseUpcaster):
             def upcast(self, data: dict) -> dict:
-                data.setdefault("currency", "USD")
+                data["name"] = data["name"].title()
+                data.setdefault("currency", "EUR")
                 return data
 
         test_domain.register(Order)
@@ -207,7 +208,7 @@ class TestUpcasterAndRename:
 
         # A v1 payload: old `name` key, no `currency`.
         raw = {
-            "data": {"order_id": "o1", "name": "Alice"},
+            "data": {"order_id": "o1", "name": "alice"},
             "metadata": {
                 "headers": {
                     "id": "m1",
@@ -232,4 +233,4 @@ class TestUpcasterAndRename:
 
         assert isinstance(event, OrderPlacedV2)
         assert event.customer_name == "Alice"
-        assert event.currency == "USD"
+        assert event.currency == "EUR"

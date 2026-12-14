@@ -52,21 +52,16 @@ class TestProcessManagerExtraction:
     def test_handlers_present(self, pm):
         assert len(pm["handlers"]) == 3
 
-    def test_handler_has_start(self, pm):
-        found_start = False
-        for handler in pm["handlers"].values():
-            if handler.get("start"):
-                found_start = True
-                break
-        assert found_start
-
-    def test_handler_has_end(self, pm):
-        found_end = False
-        for handler in pm["handlers"].values():
-            if handler.get("end"):
-                found_end = True
-                break
-        assert found_end
+    def test_start_and_end_flags_sit_on_their_handlers(self, pm):
+        flags = {
+            handler["methods"][0]: (handler.get("start"), handler.get("end"))
+            for handler in pm["handlers"].values()
+        }
+        assert flags == {
+            "on_order_placed": (True, False),
+            "on_payment_confirmed": (False, False),
+            "on_payment_failed": (False, True),
+        }
 
     def test_handler_has_correlate(self, pm):
         for handler in pm["handlers"].values():

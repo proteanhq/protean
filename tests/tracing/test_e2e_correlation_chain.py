@@ -558,18 +558,19 @@ class TestOtelSpanCorrelationAttributes:
         for hs in handler_spans:
             assert hs.attributes.get("protean.correlation_id") == external_corr
 
-        # The span for the chained ConfirmOrder takes the root command's message ID
-        # as its causation ID.
-        spans_with_causation = [
-            s
-            for s in handler_spans
-            if s.attributes.get("protean.causation_id") is not None
+        root_cmd_id = _read_commands(test_domain, order_id)[0].metadata.headers.id
+
+        # The root PlaceOrder span has no causation ID. The span for the chained
+        # ConfirmOrder takes the root command's message ID as its causation ID.
+        causations = [
+            (
+                hs.attributes["protean.handler.name"],
+                hs.attributes["protean.causation_id"],
+            )
+            for hs in handler_spans
+            if "protean.causation_id" in hs.attributes
         ]
-        assert len(spans_with_causation) >= 1, (
-            "Expected at least one handler span with causation_id"
-        )
-        for hs in spans_with_causation:
-            assert hs.attributes["protean.causation_id"] != ""
+        assert causations == [("OrderCommandHandler", root_cmd_id)]
 
     def test_auto_generated_correlation_id_on_spans(
         self, test_domain, span_exporter, order_id

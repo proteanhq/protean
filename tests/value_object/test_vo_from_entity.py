@@ -168,8 +168,16 @@ class TestValueObjectFromEntity:
         test_domain.init(traverse=False)
 
         VO = value_object_from_entity(Cart)
+        vo = VO(
+            customer_id="C1",
+            shipping={
+                "tracking_number": "T1",
+                "address": {"street": "123 Main", "city": "NYC"},
+            },
+        )
 
-        assert "shipping" in VO.model_fields
+        assert isinstance(vo.shipping, BaseValueObject)
+        assert vo.shipping.tracking_number == "T1"
 
     def test_recursive_has_many(self, test_domain):
         test_domain.register(Cart)
@@ -178,8 +186,16 @@ class TestValueObjectFromEntity:
         test_domain.init(traverse=False)
 
         VO = value_object_from_entity(Cart)
+        vo = VO(
+            customer_id="C1",
+            items=[
+                {"product_id": "P1", "price": 9.99, "quantity": 2},
+                {"product_id": "P2", "price": 4.5, "quantity": 1},
+            ],
+        )
 
-        assert "items" in VO.model_fields
+        assert all(isinstance(item, BaseValueObject) for item in vo.items)
+        assert [item.product_id for item in vo.items] == ["P1", "P2"]
 
     def test_vo_with_embedded_value_object(self, test_domain):
         test_domain.register(Cart)
@@ -426,9 +442,13 @@ class TestFactEventRefactoring:
             product.add_tags(Tag(label="sale"))
             test_domain.repository_for(Product).add(product)
 
-            assert hasattr(Product, "_fact_event_cls")
-            fact_cls = Product._fact_event_cls
-            assert "tags" in fact_cls.model_fields
+            category = Product.meta_.stream_category
+            [message] = test_domain.event_store.read(f"{category}-fact-{product.id}")
+            fact_event = message.to_domain_object()
+
+        [tag] = fact_event.tags
+        assert isinstance(tag, BaseValueObject)
+        assert tag.label == "sale"
 
     def test_fact_event_with_callable_default(self, test_domain):
         class Order(BaseAggregate):

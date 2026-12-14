@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -13,6 +15,7 @@ from protean.server.observatory.routes.domain import (
     _build_stats,
     create_domain_router,
 )
+from tests.server.observatory.source_structure import js_function_body
 
 
 @pytest.fixture
@@ -457,6 +460,22 @@ class TestDomainJSContent:
         assert "ArrowDown" in js
         assert "ArrowUp" in js
         assert "Escape" in js
+
+    def test_enter_in_the_search_selects_the_highlighted_result(self, client):
+        body = js_function_body(client.get("/static/js/domain.js").text, "_wireSearch")
+        keydown = body[body.index("input.addEventListener('keydown'") :]
+        enter = re.search(
+            r"\} else if \(e\.key === 'Enter'\) \{(.*?)\} else if", keydown, re.DOTALL
+        )
+
+        assert enter
+        assert re.search(
+            r"if \(_selectedIdx >= 0 && items\[_selectedIdx\]\) \{\s*"
+            r"var nodeId = items\[_selectedIdx\]\.dataset\.nodeId;\s*"
+            r"var node = allNodes\.find\(function \(n\) \{ return n\.id === nodeId; \}\);\s*"
+            r"if \(node\) _selectNode\(node\.id, node\.name\);",
+            enter.group(1),
+        )
 
 
 @pytest.mark.no_test_domain

@@ -11,6 +11,7 @@ from protean.core.event import BaseEvent
 from protean.core.event_handler import BaseEventHandler
 from protean.fields import DateTime, Identifier, String
 from protean.server import Engine
+from protean.server.subscription import TEST_MODE_MAX_TICK_PAUSE
 from protean.utils import Processing, fqn
 from protean.utils.mixins import handle
 
@@ -229,34 +230,36 @@ async def test_subscription_poll_exits_when_engine_shutting_down(test_domain, ca
 
 
 @pytest.mark.asyncio
-async def test_subscription_poll_test_mode_sleep_zero(test_domain):
+async def test_subscription_poll_test_mode_caps_the_pause_between_ticks(
+    test_domain, monkeypatch
+):
     engine = Engine(test_domain, test_mode=True)
     subscription = engine._subscriptions[fqn(UserEventHandler)]
+    subscription.tick_interval = 5
 
-    assert engine.test_mode is True
+    pauses: list[float] = []
+    real_sleep = asyncio.sleep
+
+    async def recording_sleep(delay: float, *args, **kwargs) -> None:
+        pauses.append(delay)
+        await real_sleep(0)
+
+    monkeypatch.setattr(asyncio, "sleep", recording_sleep)
 
     tick_call_count = 0
 
     async def mock_tick():
         nonlocal tick_call_count
         tick_call_count += 1
-        # poll() pauses in test mode after each of the three ticks.
         if tick_call_count >= 3:
             subscription.keep_going = False
-        # The short sleep yields to the event loop between ticks.
-        await asyncio.sleep(0.001)
 
     subscription.tick = mock_tick
 
-    poll_task = asyncio.create_task(subscription.poll())
+    await subscription.poll()
 
-    try:
-        await asyncio.wait_for(poll_task, timeout=1.0)
-    except TimeoutError:
-        subscription.keep_going = False
-        await asyncio.wait_for(poll_task, timeout=0.5)
-
-    assert tick_call_count >= 3
+    assert tick_call_count == 3
+    assert pauses == [TEST_MODE_MAX_TICK_PAUSE] * 3
 
 
 def test_shutdown_writes_the_position_reached_in_the_drain_window(test_domain):

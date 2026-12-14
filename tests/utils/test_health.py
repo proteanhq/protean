@@ -136,13 +136,15 @@ class TestCheckEventStore:
             assert ok is True
             assert status == STATUS_OK
 
-    def test_unavailable_when_event_store_not_initialized(self, domain):
+    def test_unavailable_without_a_ping_when_event_store_not_initialized(self, domain):
         # The adapter is None before init or when the store is misconfigured.
         with domain.domain_context():
             domain.event_store._adapter = None
-            status, ok = check_event_store(domain)
+            with patch.object(domain.event_store, "ping") as ping:
+                status, ok = check_event_store(domain)
             assert ok is False
             assert status == STATUS_UNAVAILABLE
+            ping.assert_not_called()
 
 
 @pytest.mark.no_test_domain

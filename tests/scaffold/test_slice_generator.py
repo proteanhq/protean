@@ -2474,7 +2474,7 @@ def test_slice_whose_fields_take_framework_names_runs(tmp_path):
     )
 
     assert driven.returncode == 0, driven.stdout + driven.stderr
-    assert passed_count(driven) == 1, driven.stdout
+    assert passed_count(driven) == 2, driven.stdout
 
 
 def test_slice_with_an_identifier_id_runs(tmp_path):
@@ -2507,7 +2507,7 @@ def test_slice_with_an_identifier_id_runs(tmp_path):
     )
 
     assert driven.returncode == 0, driven.stdout + driven.stderr
-    assert passed_count(driven) == 1, driven.stdout
+    assert passed_count(driven) == 2, driven.stdout
 
 
 def test_slice_whose_command_takes_a_framework_import_name_runs(tmp_path):

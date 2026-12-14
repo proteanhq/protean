@@ -78,10 +78,22 @@ class TestExceptionHandlerMappings:
         response = client.get("/invalid-operation")
         assert response.status_code == 422
 
-    def test_error_response_body_format(self, client):
-        response = client.get("/not-found")
-        data = response.json()
-        assert "error" in data
+    @pytest.mark.parametrize(
+        "path, error",
+        [
+            ("/validation-error", {"name": ["is required"]}),
+            ("/invalid-data-error", {"email": ["invalid format"]}),
+            ("/value-error", "bad value"),
+            ("/not-found", "User not found"),
+            ("/invalid-state", "Order already shipped"),
+            ("/invalid-operation", "Cannot cancel a completed order"),
+        ],
+    )
+    def test_every_mapped_error_has_a_json_body_with_an_error_key(
+        self, client, path, error
+    ):
+        response = client.get(path)
+        assert response.json() == {"error": error}
 
     def test_validation_error_body_contains_messages(self, client):
         response = client.get("/validation-error")

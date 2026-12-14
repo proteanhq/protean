@@ -57,8 +57,7 @@ class TokenProjector(BaseProjector):
         current_domain.repository_for(Token).add(token)
 
     @on(LoggedIn)
-    def on_logged_in_2(self, event: LoggedIn):
-        """Record a second handler for LoggedIn. A test checks that one event has several handlers."""
+    def on_logged_in_2(self, event: LoggedIn): ...
 
     @on(LoggedOut)
     def on_logged_out(self, event: LoggedOut):

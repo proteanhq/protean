@@ -1,5 +1,6 @@
 import asyncio
 import inspect
+import threading
 from datetime import UTC, datetime
 from unittest.mock import patch
 from uuid import uuid4
@@ -154,17 +155,31 @@ class TestGetNextBatchAsync:
 
 class TestConcurrentExecution:
     @pytest.mark.asyncio
-    async def test_store_calls_do_not_block_event_loop(self, test_domain, subscription):
-        fast_task_ran = False
+    @pytest.mark.parametrize(
+        "store_method, call",
+        [
+            ("_get_last_stream_message", lambda sub: sub.fetch_last_position()),
+            ("_write_message", lambda sub: sub.write_position(1)),
+        ],
+        ids=["fetch_last_position", "write_position"],
+    )
+    async def test_store_calls_do_not_block_event_loop(
+        self, subscription, store_method, call
+    ):
+        released = threading.Event()
+        released_while_blocked: list[bool] = []
+        store = subscription.event_store
+        real_method = getattr(store, store_method)
+
+        def blocking_call(*args, **kwargs):
+            # On the event-loop thread, this wait times out before fast_task runs.
+            released_while_blocked.append(released.wait(timeout=2))
+            return real_method(*args, **kwargs)
 
         async def fast_task():
-            nonlocal fast_task_ran
-            fast_task_ran = True
+            released.set()
 
-        await asyncio.gather(
-            subscription.fetch_last_position(),
-            subscription.write_position(1),
-            fast_task(),
-        )
+        with patch.object(store, store_method, blocking_call):
+            await asyncio.gather(call(subscription), fast_task())
 
-        assert fast_task_ran
+        assert released_while_blocked == [True]

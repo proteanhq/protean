@@ -5,7 +5,6 @@ without using mocks, focusing on real message flow scenarios.
 """
 
 import asyncio
-import contextlib
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -46,10 +45,7 @@ class Payment(BaseAggregate):
     order_id: Identifier(required=True)
     amount: Integer()
 
-    def process_payment(self):
-        """Process a payment by issuing a command."""
-        # Commands are typically not raised from aggregates, but for testing
-        # we can simulate the command creation
+    def process_payment(self): ...
 
 
 class OrderEvent(BaseEvent):
@@ -472,7 +468,7 @@ async def test_poll_with_no_messages(test_domain, engine):
 
 
 @pytest.mark.redis
-async def test_poll_iteration_in_test_mode(test_domain, engine):
+async def test_poll_yields_control_in_test_mode(test_domain, engine):
     with test_domain.domain_context():
         subscription = StreamSubscription(
             engine=engine,
@@ -482,21 +478,21 @@ async def test_poll_iteration_in_test_mode(test_domain, engine):
 
         await subscription.initialize()
 
-        # Set up to stop after one iteration
         iteration_count = 0
 
-        async def count_iterations():
+        async def empty_read():
             nonlocal iteration_count
             iteration_count += 1
-            if iteration_count >= 2:
+            # A loop that never yields stops here, so the test cannot hang.
+            if iteration_count >= 100:
                 subscription.keep_going = False
             return []
 
-        subscription.get_next_batch_of_messages = count_iterations
+        async def stop_polling():
+            subscription.keep_going = False
 
-        # A TimeoutError is expected when poll does not stop on its own.
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(subscription.poll(), timeout=1.0)
+        subscription.get_next_batch_of_messages = empty_read
 
-        # Should have completed at least one iteration
-        assert iteration_count >= 2
+        await asyncio.gather(subscription.poll(), stop_polling())
+
+        assert iteration_count == 1

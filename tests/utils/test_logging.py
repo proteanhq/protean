@@ -295,10 +295,27 @@ class TestPerLoggerMap:
 
 
 class TestFormatSelection:
-    def test_json_format_forced(self):
-        with patch.dict(os.environ, {}, clear=True):
+    def test_json_format_forced_in_development(self):
+        with patch.dict(os.environ, {"PROTEAN_ENV": "development"}, clear=True):
             configure_logging(format="json")
 
-    def test_console_format_forced(self):
+        handler = logging.getLogger().handlers[0]
+        assert isinstance(
+            handler.formatter.processors[-1], structlog.processors.JSONRenderer
+        )
+        assert isinstance(
+            structlog.get_config()["processors"][-1],
+            structlog.processors.JSONRenderer,
+        )
+
+    def test_console_format_forced_in_production(self):
         with patch.dict(os.environ, {"PROTEAN_ENV": "production"}, clear=True):
             configure_logging(format="console")
+
+        handler = logging.getLogger().handlers[0]
+        assert isinstance(
+            handler.formatter.processors[-1], structlog.dev.ConsoleRenderer
+        )
+        assert isinstance(
+            structlog.get_config()["processors"][-1], structlog.dev.ConsoleRenderer
+        )

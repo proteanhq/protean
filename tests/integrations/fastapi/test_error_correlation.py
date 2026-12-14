@@ -80,6 +80,14 @@ def _make_app(domain) -> FastAPI:
             asynchronous=False,
         )
 
+    @app.post("/api/widgets-with-correlation-id")
+    def create_widget_with_correlation_id():
+        current_domain.process(
+            CreateWidget(widget_id=str(uuid4()), name="Sprocket"),
+            asynchronous=False,
+            correlation_id="cmd-explicit-corr",
+        )
+
     # The middleware maps only ``/api``, so this route runs outside any domain context.
     @app.get("/health")
     def health():
@@ -235,6 +243,14 @@ class TestCommandProcessingErrorCorrelation:
         body = response.json()
         assert body["correlation_id"] == "cmd-err-corr"
         assert "Widget supplier not found" in body["error"]
+
+    def test_command_correlation_id_wins_over_request_correlation_id(self, client):
+        response = client.post(
+            "/api/widgets-with-correlation-id",
+            headers={"X-Correlation-ID": "req-header-corr"},
+        )
+        assert response.status_code == 404
+        assert response.json()["correlation_id"] == "cmd-explicit-corr"
 
     def test_command_handler_error_auto_generated_id(self, client):
         response = client.post("/api/widgets")

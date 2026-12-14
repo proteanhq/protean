@@ -13,6 +13,7 @@ from protean.exceptions import IncorrectUsageError, ObjectNotFoundError
 from protean.fields import Identifier, String
 from protean.fields.basic import Boolean
 from protean.infra.event_store import _parse_event_time
+from protean.port.event_store import SNAPSHOT_TYPE
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
@@ -227,6 +228,19 @@ class TestGetAtVersion:
         assert user.is_registered is True
 
 
+SNAPSHOT_EMAIL = "from-snapshot@example.com"
+
+
+def _write_marked_snapshot(test_domain, identifier: str, snapshot: dict) -> None:
+    # No event sets this email, so a load that returns it started from the
+    # snapshot.
+    test_domain.event_store._adapter.write_message(
+        f"test::user:snapshot-{identifier}",
+        SNAPSHOT_TYPE,
+        {**snapshot["data"], "email": SNAPSHOT_EMAIL},
+    )
+
+
 class TestGetAtVersionWithSnapshots:
     @pytest.mark.eventstore
     def test_get_at_version_uses_snapshot_when_helpful(self, test_domain):
@@ -252,13 +266,14 @@ class TestGetAtVersionWithSnapshots:
             f"test::user:snapshot-{identifier}"
         )
         assert snapshot is not None
+        _write_marked_snapshot(test_domain, identifier, snapshot)
 
-        # Request the latest version — should use snapshot
         latest_user = repo.get(identifier)
         user_at_version = repo.get(identifier, at_version=latest_user._version)
 
         assert user_at_version._version == latest_user._version
         assert user_at_version.name == latest_user.name
+        assert user_at_version.email == SNAPSHOT_EMAIL
 
     @pytest.mark.eventstore
     def test_get_at_version_before_snapshot(self, test_domain):
@@ -538,10 +553,13 @@ class TestGetAtVersionSnapshotExact:
         )
         assert snapshot is not None
         snapshot_version = snapshot["data"]["_version"]
+        _write_marked_snapshot(test_domain, identifier, snapshot)
+        assert repo.get(identifier)._version > snapshot_version
 
-        # Request exactly the snapshot version — remaining == 0
         user = repo.get(identifier, at_version=snapshot_version)
         assert user._version == snapshot_version
+        assert user.name == snapshot["data"]["name"]
+        assert user.email == SNAPSHOT_EMAIL
 
 
 class TestParseEventTimeEdgeCases:

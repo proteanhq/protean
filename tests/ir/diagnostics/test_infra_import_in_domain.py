@@ -8,6 +8,7 @@ from protean import Domain
 from protean.core.aggregate import BaseAggregate
 from protean.core.value_object import BaseValueObject
 from protean.fields.simple import String
+from protean.ir.analysis import SourceProvider
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from tests.ir.diagnostics._helpers import (
@@ -41,16 +42,20 @@ def _close_domains_built_in_this_module():
 
 
 class TestInfraImportInDomain:
-    def test_default_off_emits_nothing(self):
-        """The module imports from ``protean.adapters``, and the rule still emits nothing.
-
-        With ``check_infra_imports`` absent, the rule returns before it parses any
-        file.
-        """
+    def test_default_off_emits_nothing_and_parses_no_file(self, monkeypatch):
+        """The module imports from ``protean.adapters``, and the rule still emits nothing."""
         domain = _build_infra_domain("InfraOff")
         ir = IRBuilder(domain).build()
 
         assert _infra_findings(ir) == []
+
+        parsed = []
+        monkeypatch.setattr(
+            SourceProvider, "_parse", staticmethod(lambda path: parsed.append(path))
+        )
+        IRBuilder(domain)._diagnose_infra_imports(ir)
+
+        assert parsed == []
 
     def test_clean_domain_with_flag_on_is_not_flagged(self):
         """This test module imports from ``protean`` and never from ``protean.adapters``."""
@@ -145,7 +150,9 @@ class TestInfraImportInDomain:
     def test_element_with_no_source_file_is_skipped(self, module_name):
         """``find_spec`` raises for ``os.no_such_sub``, because ``os`` has no ``__path__``.
 
-        The rule skips an empty module name before any lookup.
+        The rule skips an empty module name before any lookup. The broken
+        element sorts before ``InfraOrder``, so the rule and the rules after it
+        must keep going past it to report ``InfraOrder``.
         """
         domain = Domain(name="InfraNoSource", root_path=".")
         domain.config["lint"] = {"check_infra_imports": True}
@@ -155,10 +162,20 @@ class TestInfraImportInDomain:
             {"__module__": module_name, "amount": String(max_length=5)},
         )
         domain.register(broken)
+        domain.register(infra_import_domain.Money)
+        domain.register(infra_import_domain.InfraOrder)
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
 
-        assert _infra_findings(ir) == []
+        assert fqn(broken) < fqn(infra_import_domain.InfraOrder)
+        assert sorted(d["element"] for d in _infra_findings(ir)) == sorted(
+            [fqn(infra_import_domain.InfraOrder), fqn(infra_import_domain.Money)]
+        )
+        assert any(
+            d["code"] == "AGGREGATE_NO_INVARIANTS"
+            and d["element"] == fqn(infra_import_domain.InfraOrder)
+            for d in ir["diagnostics"]
+        )
 
     def test_unparseable_source_fails_open(self, tmp_path, monkeypatch):
         """The test loads a module that imports ``protean.adapters`` and then overwrites its file with invalid source.
