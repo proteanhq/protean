@@ -240,7 +240,8 @@ field refers to the value object's own `$defs` entry, record or message.
 ### References between written files
 
 `protean schema generate` writes each value object and entity to its own file.
-Every other file that holds one refers to that file, except within a cycle, as
+Every other file that holds one refers to that file. In Avro and Protobuf, a
+file inside a cycle defines the other members of its cycle instead, as
 [Cycles](#cycles) describes. `protean schema show`, `generate_schemas` and
 `generate_avro_schemas` keep the self-contained form, with `$defs` and nested
 records.
@@ -288,7 +289,8 @@ entities that hold each other through `HasOne` or `HasMany`. A JSON Schema
 files as any other file does.
 
 In Avro and Protobuf, each file of a cycle defines every record or message of
-the cycle, nested. `protoc` rejects files that import each other in a cycle. For a cycle of `X` and `Y`,
+the cycle, nested. `protoc` rejects files that import each other in a cycle.
+For a cycle of `X` and `Y`,
 `X.v1.avsc` defines `X` with a nested `Y`, and `Y.v1.avsc` defines `Y` with a
 nested `X`. A file outside the cycle names any member by its full name.
 

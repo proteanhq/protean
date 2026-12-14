@@ -90,10 +90,12 @@ FILES = {
 
 
 def _ir() -> dict[str, Any]:
-    """An IR with every reference kind, a cross-module value object, a
-    self-reference, an unplaced value object, a ``HasOne``/``HasMany`` cycle
-    whose member holds a file-backed value object, and a cycle of three value
-    objects."""
+    """Return an IR with every reference kind and the cycle cases.
+
+    It holds a cross-module value object, a self-reference, an unplaced value
+    object, a ``HasOne``/``HasMany`` cycle whose member holds a file-backed
+    value object, and a cycle of three value objects.
+    """
     order = _element(
         "AGGREGATE",
         ORDER,
