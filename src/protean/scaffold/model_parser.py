@@ -121,10 +121,11 @@ _EXPRESSIBLE_FIELD_KEYS = frozenset(
 # promotes back to a slice with different runtime behaviour.
 #
 # ``_option_defaults`` computes ``schema_name`` and ``stream_category`` from the
-# element and domain names. The emitter compares them too, because a hand-set
-# value changes persistence or event routing. The emitter refuses a cluster with
-# an option key missing from this table, so a new framework option is refused
-# and never guessed.
+# element and domain names. The emitter compares them too. A hand-set
+# ``stream_category`` changes event routing, and an IR ``schema_name`` that
+# differs from the derived name changes persistence. The emitter refuses a
+# cluster with an option key missing from this table, so a new framework option
+# is refused and never guessed.
 _DEFAULT_OPTIONS: dict[str, dict[str, Any]] = {
     "aggregate": {
         "auto_add_id_field": True,
@@ -848,13 +849,13 @@ def emit_model(ir: dict[str, Any], cluster_fqn: str) -> str:
               participant.
             - Behaviour the grammar has no syntax for: a non-default class
               keyword (``event_sourced``, ``fact_events``, a projection's
-              ``cache``, a custom ``database``, ``schema_name`` or
-              ``stream_category``), a projector's custom stream categories or
-              subscription, a declared invariant, a participant key outside the
-              expressible set (an event's ``published``), a command or event
-              above version 1, or a domain identity other than the
-              UUID-as-string one that version 1 of the grammar (ADR-0041)
-              targets.
+              ``cache``, a custom ``database`` or ``stream_category``), a
+              ``schema_name`` other than the derived one, a projector's custom
+              stream categories or subscription, a declared invariant, a
+              participant key outside the expressible set (an event's
+              ``published``), a command or event above version 1, or a domain
+              identity other than the UUID-as-string one that version 1 of the
+              grammar (ADR-0041) targets.
             - A model that :func:`parse_model` would reject.
     """
     clusters = ir.get("clusters", {})
