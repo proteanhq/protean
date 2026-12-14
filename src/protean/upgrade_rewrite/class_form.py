@@ -22,6 +22,8 @@ from protean.upgrade_rewrite.forms import (
     Placement,
     Placer,
     collect,
+    left_abstract,
+    left_late,
     left_other_module,
     left_several,
     left_unpacked,
@@ -177,6 +179,8 @@ class _Rewriter:
         decorator = next((f for f in declaring if f.is_decorator), None)
         if decorator is not None:
             self._place_plan(plan, decorator)
+        if not self._settle_abstract(plan):
+            return None
         for form in plain:
             self._plan_plain(plan, form)
         if not plan.forms:
@@ -184,6 +188,24 @@ class _Rewriter:
         if plan.kind and not self._has_kind(cls, plan.kind):
             self._need(plan.kind)
         return plan
+
+    def _settle_abstract(self, plan: _Plan) -> bool:
+        """Drop the fixture rule's ``register()`` line for an abstract class.
+
+        Returns ``False``, and lists each form as left, when no constant says
+        whether the class is abstract.
+        """
+        if plan.register is None:
+            return True
+        abstract = _abstract(plan)
+        if abstract is None:
+            for form in plan.forms:
+                self._leave(form, left_abstract(plan.cls.name))
+            return False
+        if abstract:
+            # ``register()`` refuses an abstract class.
+            plan.register = None
+        return True
 
     def _plan_plain(self, plan: _Plan, form: Form) -> None:
         """Add a ``register()`` call with no options to ``plan`` when the rewrite deletes it."""
@@ -233,12 +255,26 @@ class _Rewriter:
         if form.unpacked:
             self._leave(form, left_unpacked(form.class_name))
             return False
+        late = self._late_options(form)
+        if late:
+            self._leave(form, left_late(form.class_name, late))
+            return False
         placement = self.placer.place(form)
         if isinstance(placement, str):
             self._leave(form, placement)
             return False
         form.placement = placement
         return True
+
+    def _late_options(self, form: Form) -> list[str]:
+        """Return the names in the options of a call that the class statement cannot read."""
+        if form.is_decorator or form.class_node is None:
+            return []
+        return [
+            name
+            for keyword in form.options
+            for name in self.scope.late_names(keyword.value, form.class_node, form.node)
+        ]
 
     @staticmethod
     def _conflicts(class_node: ast.ClassDef, form: Form) -> bool:
@@ -852,6 +888,17 @@ def _only_names(statement: ast.stmt, name: str) -> bool:
 
 def _is_protean(module: str | None) -> bool:
     return module == "protean" or (module or "").startswith("protean.")
+
+
+def _abstract(plan: _Plan) -> bool | None:
+    """Return whether the options make the class of ``plan`` abstract, or ``None`` when no constant says."""
+    keywords = [k for f in plan.forms for k in f.options] + plan.cls.keywords
+    values = [k.value for k in keywords if k.arg == "abstract"]
+    if not values:
+        return False
+    if isinstance(values[-1], ast.Constant):
+        return bool(values[-1].value)
+    return None
 
 
 def _left_foreign(kind: str) -> str:

@@ -175,7 +175,7 @@ def call_form(statement: ast.stmt, scope: Scope) -> Form | None:
         return None
     receiver, method, args, keywords = parts
     code_and_kind = _call_code(method)
-    if code_and_kind is None or not args or isinstance(args[0], ast.Starred):
+    if code_and_kind is None or not args:
         return None
     if not scope.may_be_domain(receiver, statement):
         return None
@@ -185,6 +185,10 @@ def call_form(statement: ast.stmt, scope: Scope) -> Form | None:
     else:
         name, cls = scope.source.segment(args[0]), None
     code, kind = code_and_kind
+    # ``d.register(*classes)`` with no options is the class form outside every folder.
+    starred = isinstance(args[0], ast.Starred) and (
+        method != REGISTER or bool(keywords)
+    )
     return Form(
         code=code,
         node=statement,
@@ -194,7 +198,7 @@ def call_form(statement: ast.stmt, scope: Scope) -> Form | None:
         class_node=cls,
         kind=kind,
         options=[k for k in keywords if k.arg is not None],
-        unpacked=_unpacks(args[1:], keywords),
+        unpacked=starred or _unpacks(args[1:], keywords),
     )
 
 
@@ -297,6 +301,24 @@ def left_unpacked(name: str) -> str:
         "Left unchanged: the call passes an argument by position or unpacks its "
         "arguments with `*` or `**`. Write "
         f"each option as a keyword on the class statement of {name}."
+    )
+
+
+def left_late(name: str, late: list[str]) -> str:
+    """Return why the command leaves a call whose options name what the class statement cannot read."""
+    names = ", ".join(f"`{n}`" for n in dict.fromkeys(late))
+    return (
+        f"Left unchanged: the options name {names}, which the class statement of "
+        f"{name} cannot read with this value. Bind each name before {name} and "
+        f"move the options to its class statement."
+    )
+
+
+def left_abstract(name: str) -> str:
+    """Return why the command leaves a class whose ``abstract`` option is not a constant."""
+    return (
+        f"Left unchanged: the command cannot tell whether {name} is abstract. "
+        f"Write `abstract=True` or `abstract=False` on the class statement of {name}."
     )
 
 

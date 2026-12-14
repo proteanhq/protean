@@ -521,6 +521,160 @@ class TestLeftUnchanged:
         assert result.exit_code == 1
 
 
+class TestUnsafeRewrites:
+    """Forms whose rewrite would fail when the module runs are listed and left."""
+
+    @staticmethod
+    def _module(tmp_path: Path, text: str) -> Path:
+        (tmp_path / "pyproject.toml").touch()
+        path = tmp_path / "test_orders.py"
+        path.write_text(text)
+        return path
+
+    def test_abstract_class_gets_no_register_line(self, tmp_path):
+        path = self._module(
+            tmp_path,
+            "def test_orders(test_domain):\n"
+            "    @test_domain.aggregate(abstract=True)\n"
+            "    class Base:\n"
+            "        pass\n",
+        )
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Base(Aggregate, abstract=True):" in text
+        assert "register(" not in text
+
+    def test_abstract_option_that_is_no_constant_is_left(self, tmp_path):
+        path = self._module(
+            tmp_path,
+            "def test_orders(test_domain, flag):\n"
+            "    @test_domain.aggregate(abstract=flag)\n"
+            "    class Base:\n"
+            "        pass\n",
+        )
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert "cannot tell whether Base is abstract" in result.stdout
+        assert path.read_bytes() == before
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            (
+                "    class Order(BaseAggregate):\n"
+                "        pass\n"
+                "    CATEGORY = 'orders'\n"
+                "    test_domain.register(Order, stream_category=CATEGORY)\n"
+            ),
+            (
+                "    CATEGORY = 'orders'\n"
+                "    class Order(BaseAggregate):\n"
+                "        pass\n"
+                "    CATEGORY = 'carts'\n"
+                "    test_domain.register(Order, stream_category=CATEGORY)\n"
+            ),
+        ],
+    )
+    def test_option_the_class_statement_cannot_read_is_left(self, tmp_path, body):
+        path = self._module(
+            tmp_path,
+            "from protean.core.aggregate import BaseAggregate\n\n\n"
+            "def test_orders(test_domain):\n" + body,
+        )
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert "the options name `CATEGORY`" in result.stdout
+        assert "register(Order, stream_category=CATEGORY)" in path.read_text()
+
+    def test_option_of_a_call_in_another_function_is_left(self, tmp_path):
+        path = self._module(
+            tmp_path,
+            "from protean.core.aggregate import BaseAggregate\n\n\n"
+            "class Order(BaseAggregate):\n"
+            "    pass\n\n\n"
+            "def test_orders(test_domain):\n"
+            "    category = 'orders'\n"
+            "    test_domain.register(Order, stream_category=category)\n",
+        )
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert "the options name `category`" in result.stdout
+
+    def test_option_bound_before_the_class_moves(self, tmp_path):
+        path = self._module(
+            tmp_path,
+            "from protean.core.aggregate import BaseAggregate\n\n"
+            "CATEGORY = 'orders'\n\n\n"
+            "class Order(BaseAggregate):\n"
+            "    pass\n\n\n"
+            "shop_domain.register(Order, stream_category=CATEGORY)\n",
+        )
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate, stream_category=CATEGORY):" in text
+        assert "shop_domain.register(Order)" in text
+
+    def test_kind_call_with_unpacked_classes_is_left(self, tmp_path):
+        path = self._module(
+            tmp_path,
+            "def test_orders(test_domain, classes):\n"
+            "    test_domain.aggregate(*classes)\n",
+        )
+        before = path.read_bytes()
+
+        check = _upgrade("--check", path)
+        result = _upgrade(path)
+
+        assert check.exit_code == 1
+        assert "OLD_KIND_CALL" in check.stdout
+        assert "unpacks its arguments" in check.stdout
+        assert result.exit_code == 1
+        assert path.read_bytes() == before
+
+    def test_register_with_unpacked_classes_outside_a_folder_is_kept(self, tmp_path):
+        path = self._module(
+            tmp_path,
+            "def test_orders(test_domain, classes):\n"
+            "    test_domain.register(*classes)\n",
+        )
+
+        result = _upgrade("--check", path)
+
+        assert result.exit_code == 0, result.stdout
+
+    def test_name_bound_in_a_nested_function_is_renamed_outside_it(self, tmp_path):
+        path = self._module(
+            tmp_path,
+            "from protean.core.aggregate import BaseAggregate\n\n\n"
+            "def outer():\n"
+            "    def inner():\n"
+            "        BaseAggregate = 1\n"
+            "        return BaseAggregate\n\n"
+            "    return BaseAggregate, inner\n",
+        )
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "    return Aggregate, inner\n" in text
+        assert "        return BaseAggregate\n" in text
+        assert "protean.core.aggregate" not in text
+
+
 class TestSkippedFiles:
     def test_skipped_folders_and_files_are_neither_listed_nor_changed(self, tmp_path):
         tree = tmp_path / "tree"

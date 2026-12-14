@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Iterator
 from functools import cached_property
 from pathlib import Path
 
@@ -19,6 +20,16 @@ from protean.upgrade_rewrite.project import (
 from protean.upgrade_rewrite.source import SourceFile
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+
+# The nodes whose bodies bind names in a scope of their own.
+_SCOPES = (
+    *FUNCTIONS,
+    ast.ClassDef,
+    ast.ListComp,
+    ast.SetComp,
+    ast.DictComp,
+    ast.GeneratorExp,
+)
 
 # The words of a dotted or snake-case name, so that ``test_domain`` holds ``domain``
 # and ``subdomain`` does not.
@@ -68,21 +79,26 @@ class Scope:
 
     def _bound_in(self, function: ast.AST) -> set[str]:
         if function not in self._bindings:
-            names: set[str] = set()
-            arguments = function.args  # type: ignore[attr-defined]
+            names = self._parameters(function)
+            for node in _walk_scope(function):
+                names.update(_bound_names(node, function))
+            self._bindings[function] = names
+        return self._bindings[function]
+
+    @staticmethod
+    def _parameters(function: ast.AST) -> set[str]:
+        arguments = function.args  # type: ignore[attr-defined]
+        return {
+            arg.arg
             for arg in (
                 *arguments.posonlyargs,
                 *arguments.args,
                 *arguments.kwonlyargs,
                 arguments.vararg,
                 arguments.kwarg,
-            ):
-                if arg is not None:
-                    names.add(arg.arg)
-            for node in ast.walk(function):
-                names.update(_bound_names(node, function))
-            self._bindings[function] = names
-        return self._bindings[function]
+            )
+            if arg is not None
+        }
 
     @cached_property
     def imported(self) -> dict[str, tuple[str | None, int, str]]:
@@ -218,6 +234,43 @@ class Scope:
                 return None
         return None
 
+    def late_names(self, expr: ast.expr, cls: ast.ClassDef, at: ast.AST) -> list[str]:
+        """Return the names in ``expr`` at ``at`` that the class statement ``cls`` cannot read.
+
+        A name fails when a function that holds ``at`` and not ``cls`` binds it,
+        when the scope of ``cls`` binds it only from ``cls`` on, or when that
+        scope binds it again between ``cls`` and ``at``.
+        """
+        class_functions = self.enclosing_functions(cls)
+        home = class_functions[0] if class_functions else self.source.tree
+        at_functions = self.enclosing_functions(at)
+        inner = (
+            at_functions[: at_functions.index(home)]
+            if class_functions
+            else at_functions
+        )
+        names = [
+            node.id
+            for node in ast.walk(expr)
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+        ]
+        return [
+            name
+            for name in names
+            if any(name in self._bound_in(f) for f in inner)
+            or self._rebound(name, home, cls.lineno, at.lineno)  # type: ignore[attr-defined]
+        ]
+
+    def _rebound(self, name: str, home: ast.AST, start: int, end: int) -> bool:
+        """Return whether ``home`` binds ``name`` only from line ``start`` on, or again before ``end``."""
+        body = home.body if isinstance(home.body, list) else []  # type: ignore[attr-defined]
+        lines = [s.lineno for s in _statements(body) if name in _own_bindings(s)]
+        if home is not self.source.tree and name in self._parameters(home):
+            lines.append(0)
+        return bool(lines) and (
+            min(lines) >= start or any(start <= n < end for n in lines)
+        )
+
     def _classes_in(self, scope: ast.AST) -> dict[str, list[ast.ClassDef]]:
         if scope not in self._classes:
             found: dict[str, list[ast.ClassDef]] = {}
@@ -249,6 +302,34 @@ def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
     if isinstance(node, (*FUNCTIONS[:2], ast.ClassDef)) and node is not function:
         return {node.name}
     return set()
+
+
+def _walk_scope(node: ast.AST, *, statements: bool = True) -> Iterator[ast.AST]:
+    """Yield the nodes under ``node`` that run in its scope, and each nested scope itself.
+
+    Without ``statements``, the nodes of the statements nested in ``node`` are left out.
+    """
+    stack = list(ast.iter_child_nodes(node))
+    while stack:
+        child = stack.pop()
+        if not statements and isinstance(child, ast.stmt):
+            continue
+        yield child
+        if not isinstance(child, _SCOPES):
+            stack.extend(ast.iter_child_nodes(child))
+
+
+def _own_bindings(statement: ast.stmt) -> set[str]:
+    """Return the names ``statement`` binds itself, leaving out its nested statements."""
+    if isinstance(statement, (*FUNCTIONS[:2], ast.ClassDef)):
+        return {statement.name}
+    if isinstance(statement, (ast.Import, ast.ImportFrom)):
+        return _bound_names(statement, statement)
+    return {
+        node.id
+        for node in _walk_scope(statement, statements=False)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    }
 
 
 def _statements(body: list[ast.stmt]) -> list[ast.stmt]:

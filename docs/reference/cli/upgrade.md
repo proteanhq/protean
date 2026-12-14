@@ -161,6 +161,12 @@ it was:
   arguments with `*` or `**`.
 - A `register()` call with options, or a call such as `shop.aggregate(Order)`,
   on a class declared in another module.
+- A call whose options name a value that the class statement cannot read, such
+  as a name the module binds after the class, or a name local to the function
+  that holds the call.
+- A class under a `test_domain` fixture decorator whose `abstract` option is
+  not `True` or `False` as written. With `abstract=True`, the command adds no
+  `register()` line, since `register()` refuses an abstract class.
 - A `register()` call in a domain's folder on a class whose class statement the
   command cannot find under the project root.
 - A class in a module that binds the name of the added base, such as
