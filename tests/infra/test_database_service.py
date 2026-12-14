@@ -10,7 +10,10 @@ from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields import String
 from protean.infra.database import Database
 from protean.infra.registry import databases as database_registry
-from protean.integrations.pytest.query_assertions import _sqlalchemy_engine
+from protean.integrations.pytest.query_assertions import (
+    _sqlalchemy_engine,
+    assert_query_count,
+)
 from protean.port.database import (
     DatabaseCapabilities,
     DatabaseHealth,
@@ -84,6 +87,9 @@ class TestTheDomainReturnsServices:
         assert type(database) is Database
         assert database.name == "default"
         assert database.config is database._adapter.config
+        assert type(database._adapter) is database_registry.get(
+            database.config["provider"]
+        )
         assert database.capabilities == database._adapter.capabilities
 
 
@@ -316,6 +322,21 @@ class TestQueryAssertionEngine:
             "queries on."
         )
 
+    def test_a_query_count_on_a_sql_adapter_without_an_engine_is_refused(
+        self, sqlite_domain, monkeypatch
+    ):
+        adapter = sqlite_domain.databases["default"]._adapter
+        monkeypatch.setattr(adapter, "_engine", None)
+
+        with pytest.raises(ConfigurationError) as exc:
+            with assert_query_count(0):
+                pass
+
+        assert str(exc.value) == (
+            "Database provider 'default' has no SQLAlchemy engine to observe "
+            "queries on."
+        )
+
 
 closed: list[str] = []
 
@@ -329,6 +350,16 @@ class RecordingMemoryDatabase(MemoryDatabase):
 class UnreachableMemoryDatabase(RecordingMemoryDatabase):
     def ping(self):
         return False
+
+
+class UnreachableByErrorMemoryDatabase(RecordingMemoryDatabase):
+    def ping(self):
+        raise OSError("connection refused")
+
+
+class FailingConstructorMemoryDatabase(MemoryDatabase):
+    def __init__(self, name, domain, config):
+        raise ValueError("bad database config")
 
 
 class FailingCloseMemoryDatabase(MemoryDatabase):
@@ -348,6 +379,8 @@ def cleanup_domain(monkeypatch):
     for provider, cls in [
         ("recording", RecordingMemoryDatabase),
         ("unreachable", UnreachableMemoryDatabase),
+        ("unreachable_by_error", UnreachableByErrorMemoryDatabase),
+        ("failing_constructor", FailingConstructorMemoryDatabase),
         ("failing_close", FailingCloseMemoryDatabase),
         ("raw_without_port", RecordingRawFlagAdapter),
     ]:
@@ -395,6 +428,48 @@ class TestInitClosesAdaptersOnRefusal:
 
         assert str(exc.value) == "Could not connect to database at memory://second"
         assert closed == ["second", "default"]
+
+    def test_a_failed_ping_without_a_uri_closes_the_adapters(self, cleanup_domain):
+        domain = cleanup_domain("unreachable")
+        del domain.config["databases"]["second"]["database_uri"]
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.init(traverse=False)
+
+        assert str(exc.value) == "Could not connect to database at <not shown>"
+        assert closed == ["second", "default"]
+
+    def test_a_ping_that_raises_closes_the_unreachable_and_the_built_adapters(
+        self, cleanup_domain
+    ):
+        domain = cleanup_domain("unreachable_by_error")
+
+        with pytest.raises(OSError, match="connection refused"):
+            domain.init(traverse=False)
+
+        assert closed == ["second", "default"]
+
+    def test_a_failing_adapter_constructor_closes_the_built_adapters(
+        self, cleanup_domain
+    ):
+        domain = cleanup_domain("failing_constructor")
+
+        with pytest.raises(ValueError, match="bad database config"):
+            domain.init(traverse=False)
+
+        assert closed == ["default"]
+
+    def test_a_refused_reinit_leaves_no_closed_provider_behind(self, cleanup_domain):
+        domain = cleanup_domain("recording")
+        domain.init(traverse=False)
+        domain.config["databases"]["second"]["provider"] = "raw_without_port"
+
+        with pytest.raises(ConfigurationError, match="RAW_QUERIES"):
+            domain.init(traverse=False)
+
+        assert list(domain.databases) == []
+        domain.close()
+        assert closed == ["default", "second", "second", "default"]
 
     def test_an_unknown_provider_closes_the_built_adapters(self, cleanup_domain):
         domain = cleanup_domain("not_registered")

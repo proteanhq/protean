@@ -317,8 +317,8 @@ def _accepted_database_types(element_cls: type[Any], known: set[str]) -> str:
 def _close_quietly(name: str, adapter: DatabasePort) -> None:
     try:
         adapter.close()
-    # Cleanup on the way to re-raising a configuration error: a failure here is
-    # logged and must not replace that error.
+    # Cleanup on the way to re-raising an error: a failure here is logged and
+    # must not replace that error.
     except Exception:
         logger.exception("Error closing provider '%s'", name)
 
@@ -408,14 +408,17 @@ class Databases(collections.abc.MutableMapping[str, Database]):
 
         Raises:
             ConfigurationError: The config has databases and no `default`
-                provider, names an unregistered provider, holds an adapter that
-                fails the `Database` checks, or, when `connect` is true, holds a
-                provider that does not answer a ping. Every adapter built so far
+                provider, names a provider class the registry cannot load,
+                holds an adapter that fails the `Database` checks, or, when
+                `connect` is true, holds a provider that does not answer a
+                ping. On this or any other error, every adapter built so far
                 is closed first.
         """
         # A second ``domain.init()`` would otherwise leak the connections of the
-        # existing providers.
+        # existing providers. The closed services are dropped, so a refused
+        # init leaves none behind.
         self.close()
+        self._databases = None
         self._connect = connect
 
         configured_providers = self.domain.config["databases"]
@@ -430,7 +433,7 @@ class Databases(collections.abc.MutableMapping[str, Database]):
                     provider_objects[provider_name] = self._build_provider(
                         provider_name, config, connect
                     )
-                except ConfigurationError:
+                except Exception:
                     # The providers built before the failure never reach
                     # `self._databases`, so `close()` would not see them.
                     for built_name, built in provider_objects.items():
@@ -445,9 +448,10 @@ class Databases(collections.abc.MutableMapping[str, Database]):
         """Build the `Database` for one provider, and ping it when `connect` is true.
 
         Raises:
-            ConfigurationError: The provider is unregistered, fails the
-                `Database` checks, or does not answer the ping. An adapter that
-                was built is closed first.
+            ConfigurationError: The registry cannot load the provider class,
+                the adapter fails the `Database` checks, or it does not answer
+                the ping. On this or any other error after the adapter is
+                built, the adapter is closed first.
         """
         provider_cls = database_registry.get(str(config.get("provider")))
         adapter = provider_cls(provider_name, self.domain, config)
@@ -456,9 +460,9 @@ class Databases(collections.abc.MutableMapping[str, Database]):
             if connect and not provider.ping():
                 raise ConfigurationError(
                     "Could not connect to database at "
-                    f"{_without_password(config['database_uri'])}"
+                    f"{_without_password(config.get('database_uri'))}"
                 )
-        except ConfigurationError:
+        except Exception:
             _close_quietly(provider_name, adapter)
             raise
         return provider
