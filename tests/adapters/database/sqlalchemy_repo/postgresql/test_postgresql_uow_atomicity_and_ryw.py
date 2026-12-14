@@ -114,7 +114,12 @@ class TestUoWAtomicity:
         assert _rows(uow_domain, "register") == 1
 
     def test_cross_table_commit_is_atomic(self, uow_domain):
-        """This test and the next cover the transactional outbox shape: a domain write and an outbox message in two tables."""
+        """A failed flush on one table rolls back the write to the other table.
+
+        This is the transactional outbox shape: a domain write and an outbox
+        message in two tables. The conformance suite checks that a commit
+        persists both.
+        """
         provider = provider_adapter(uow_domain, "default")
         wallets = uow_domain.repository_for(Wallet)
         anchor = Wallet(name="anchor", balance=0)

@@ -102,7 +102,7 @@ class TestDAOOrderingFunctionality:
         assert people.first.id == "4"
 
 
-# The ``transactional`` capability selects the memory and SQL providers.
+# A transaction flag selects the memory and SQL providers.
 # Elasticsearch places a missing value by its own sort rules.
 @pytest.mark.requires_any(
     DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS

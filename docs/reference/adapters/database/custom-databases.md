@@ -590,8 +590,7 @@ memory adapter returns its provider's reentrant lock.
 
 !!!warning
     Only declare capabilities you actually implement. The conformance test
-    suite checks most declared capabilities. It does not check
-    `OPTIMISTIC_LOCKING`, `CONNECTION_POOLING` or `SCHEMA_MIGRATIONS`. For
+    suite runs a test for each capability the adapter declares. For
     `NATIVE_CLAIM`, `BOUNDED_DELETE` and `FILTERED_CLAIM_CANDIDATES`, it checks
     that the `DAO` service runs the DAO's own operation.
 
@@ -633,9 +632,10 @@ Each method raises `ConfigurationError` when the migration tool reports an
 error.
 
 Callers use `domain.databases[name].schema_migrator(directory)`. The service
-raises `NotSupportedError` when the provider does not declare the flag. An
-adapter that leaves the flag out needs neither member. The conformance suite does not check
-`SCHEMA_MIGRATIONS`, so test the migrator in the adapter's own tests.
+raises `NotSupportedError` when the provider does not declare the flag. Without
+the flag, an adapter needs neither `metadata` nor `schema_migrator`. For `SCHEMA_MIGRATIONS`, the
+conformance suite checks `metadata` and `init`. Test the other migrator methods in the
+adapter's own tests.
 
 ## Testing Your Adapter
 

@@ -804,12 +804,13 @@ class TestDatabaseSuiteFixture:
             CONFORMANCE_DIR / "database" / "conftest.py",
             suite / "conformance" / "database" / "conftest.py",
         )
-        (suite / "conformance" / "database" / "test_db_fixture.py").write_text(
-            "def test_gets_db(request):\n    assert 'db' in request.fixturenames\n"
+        shutil.copyfile(
+            PROJECT_CHECKS / "db_fixture_suite.py",
+            suite / "conformance" / "database" / "test_db_fixture.py",
         )
-        (suite / "conformance" / "cache" / "test_no_db_fixture.py").write_text(
-            "def test_gets_no_db(request):\n"
-            "    assert 'db' not in request.fixturenames\n"
+        shutil.copyfile(
+            PROJECT_CHECKS / "no_db_fixture_suite.py",
+            suite / "conformance" / "cache" / "test_no_db_fixture.py",
         )
 
         result = run(

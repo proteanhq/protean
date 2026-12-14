@@ -402,9 +402,9 @@ Each class names the `DatabaseCapabilities` flags it needs. The main modules:
 | `test_crud.py` | `CRUD`, `FILTER` | Create, read, update, delete single records |
 | `test_filtering.py` | `CRUD`, `FILTER`, `ORDERING`; `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` for `F()` | Filtering, lookups (incl. `isnull`, `lt`/`lte`), and `F()` column comparison |
 | `test_queryset.py` | `CRUD`, `FILTER`, `ORDERING` | QuerySet chaining, pagination, `count()`, `only()` projection |
-| `test_ordering.py` | `CRUD`, `FILTER`, `ORDERING` | Server-side result ordering |
-| `test_bulk_operations.py` | `CRUD`, `FILTER`, `BULK_OPERATIONS`, `ORDERING`, `BOUNDED_DELETE` | `update_all()`, `delete_all()`, `delete_top()` |
-| `test_claim.py` | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`; `TRANSACTIONS` for no-double-claim | `claim()` find-and-claim correctness and no-double-claim |
+| `test_ordering.py` | `CRUD`, `FILTER`, `ORDERING`; `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` for null ordering | Server-side result ordering |
+| `test_bulk_operations.py` | `CRUD`, `FILTER`, `BULK_OPERATIONS`, `ORDERING`, `BOUNDED_DELETE`; `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` for `update_all()` in a Unit of Work | `update_all()`, `delete_all()`, `delete_top()` |
+| `test_claim.py` | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`; `TRANSACTIONS` for no-double-claim; `FILTERED_CLAIM_CANDIDATES` for paged hold-back reads; `NATIVE_CLAIM` for the dispatch to the DAO; `TRANSACTIONS` and `NATIVE_CLAIM` for hold-back under contention | `claim()` find-and-claim correctness and no-double-claim |
 | `test_persistence.py` | `CRUD`, `FILTER` | End-to-end aggregate persistence |
 | `test_value_objects.py` | `CRUD` | Value object embedding and retrieval |
 | `test_associations.py` | `CRUD` | HasOne, HasMany, Reference associations |

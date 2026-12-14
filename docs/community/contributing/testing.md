@@ -42,11 +42,9 @@ protean test -c DATABASE
 
 > **Note**: Make sure that the underlying database services are running within Docker before executing tests in the `DATABASE`, `EVENTSTORE`, or `FULL` categories. Use the `make up` command to start the necessary services.
 
-`protean test -c DATABASE` runs the database tests against multiple adapters (MEMORY, POSTGRESQL, SQLITE).
-
 ### Which runs include the conformance suites
 
-The port conformance suites live in `tests/conformance/<port>/` (see [Adapter Conformance Testing](../../reference/testing/conformance.md)). The core run collects `tests/`, so it runs each suite once on the port's default adapter: `inline` for `broker`, `memory` for the other three. That covers `CORE`, `PR` with or without `--no-adapters`, and the in-memory pass of `FULL` and `COVERAGE`. No category adds a second run on a default adapter.
+The port conformance suites live in `tests/conformance/<port>/` (see [Adapter Conformance Testing](../../reference/testing/conformance.md)). The core run collects `tests/`, so it runs each suite once on the port's default adapter: `inline` for `broker`, `memory` for the other three. That covers `CORE`, `PR` with or without `--no-adapters`, and the in-memory pass of `FULL` and `COVERAGE`. `DATABASE` runs no core tests, so it runs the database suite on memory as well as on the other databases.
 
 An entry in `tests/adapters.toml` names the other adapters with its `conformance` key. Each item is a `"<port>:<adapter>"` pair, or a `{ port, adapter, config }` table whose `config` the run passes as `--adapter-config`. For each item, `protean test` runs pytest over `tests/conformance/<port>/` with `--port <port> --adapter <adapter>`, under coverage unless `FULL` runs with `--no-coverage`:
 
