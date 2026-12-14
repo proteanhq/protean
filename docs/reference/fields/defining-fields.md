@@ -112,8 +112,9 @@ Protean checks each default when it creates the class, and raises
 The same check covers a plain default such as `tags: list[str] = []`, and a
 default given in a Pydantic `Field(...)`. A default whose annotation holds a
 string that does not evaluate, such as a class declared later in the module,
-gets no type check at class creation.
-Pydantic validates it when it builds an instance.
+gets no type check at class creation. Neither does the default of a field that
+a `before`, `wrap` or `plain` field validator receives, because the validator
+can convert it. Pydantic validates both when it builds an instance.
 
 `field(default_factory=...)` raises `IncorrectUsageError` when the function
 has a positional or keyword parameter with no default. A function that takes

@@ -44,6 +44,11 @@ from pydantic import (
 )
 from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
+from pydantic._internal._decorators import (
+    FieldValidatorDecoratorInfo,
+    PydanticDescriptorProxy,
+    ValidatorDecoratorInfo,
+)
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticCustomError, PydanticUndefined
 
@@ -1928,6 +1933,39 @@ def _mixin_defaults(
             )
 
 
+def _fields_with_input_validators(cls: type) -> set[str]:
+    """Return the names of fields that a validator sees before type validation.
+
+    These are the fields of a ``field_validator`` in ``before``, ``wrap`` or
+    ``plain`` mode and of a ``validator`` with ``pre=True``, declared on ``cls``
+    or a base. ``"*"`` stands for every field.
+    """
+    names: set[str] = set()
+    for klass in cls.__mro__:
+        decorators = vars(klass).get("__pydantic_decorators__")
+        if decorators is not None:
+            infos = [
+                decorator.info
+                for decorator in (
+                    *decorators.field_validators.values(),
+                    *decorators.validators.values(),
+                )
+            ]
+        else:
+            infos = [
+                value.decorator_info
+                for value in vars(klass).values()
+                if isinstance(value, PydanticDescriptorProxy)
+            ]
+        for info in infos:
+            if (
+                isinstance(info, (FieldValidatorDecoratorInfo, ValidatorDecoratorInfo))
+                and info.mode != "after"
+            ):
+                names.update(info.fields)
+    return names
+
+
 def _check_defaults(
     cls: type,
     own_annots: Mapping[str, Any],
@@ -1943,7 +1981,8 @@ def _check_defaults(
     declared with a field function such as ``String()`` keep their default
     unchecked. So does every field of a class the framework builds, whose
     defaults are copies of a source element's. A default whose annotation does
-    not resolve gets no type check.
+    not resolve gets no type check, and neither does the default of a field that
+    a ``before``, ``wrap`` or ``plain`` validator receives.
 
     Raises:
         IncorrectUsageError: A default is mutable, callable, or fails the field's
@@ -1952,11 +1991,23 @@ def _check_defaults(
     if vars(cls).get(FRAMEWORK_BUILT):
         return
     config: ConfigDict = getattr(cls, "model_config", ConfigDict())
+    # A validator that runs before type validation can turn the default into a
+    # value the type accepts, so ``validate_default`` checks it at instance build.
+    pre_validated = _fields_with_input_validators(cls)
     for declared in _own_defaults(cls, own_annots, evaluated, field_meta):
         resolved = _resolve_strings(declared.annotation, reader)
-        _check_default(replace(declared, annotation=resolved), config)
+        declared = replace(declared, annotation=resolved)
+        _check_default(_skip_type_check(declared, pre_validated), config)
     for declared in _defaults_from_bases(cls, own_annots):
-        _check_default(declared, config)
+        _check_default(_skip_type_check(declared, pre_validated), config)
+
+
+def _skip_type_check(
+    declared: _DeclaredDefault, pre_validated: set[str]
+) -> _DeclaredDefault:
+    if "*" in pre_validated or declared.name in pre_validated:
+        return replace(declared, annotation=_UNSET)
+    return declared
 
 
 def resolve_fieldspecs(cls: type) -> None:

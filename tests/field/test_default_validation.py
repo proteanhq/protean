@@ -12,7 +12,7 @@ from enum import Enum
 from typing import Annotated, Any, ClassVar, ForwardRef, Literal, Optional
 
 import pytest
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator, validator
 from pydantic import Field as PydanticField
 
 from protean.core.aggregate import BaseAggregate
@@ -897,3 +897,74 @@ def test_a_subclass_checks_only_the_defaults_it_declares():
         label: str = "draft"
 
     assert Child.model_fields["tags"].default == []
+
+
+def _word_to_number(cls: type, value: Any) -> Any:
+    return 1 if value == "one" else value
+
+
+@pytest.mark.parametrize("kind", ALL_KINDS)
+@pytest.mark.parametrize("mode", ["before", "wrap", "plain"])
+def test_a_default_that_a_field_validator_converts_builds(test_domain, kind, mode):
+    if mode == "wrap":
+
+        def convert(cls: type, value: Any, handler: Any) -> Any:
+            return handler(_word_to_number(cls, value))
+
+    else:
+        convert = _word_to_number
+    namespace = {
+        **_declare(int, "one", "quantity"),
+        "convert": field_validator("quantity", mode=mode)(classmethod(convert)),
+    }
+    cls = _build(test_domain, kind, namespace)
+
+    assert _construct(cls).quantity == 1
+
+
+def test_an_inherited_field_validator_lets_a_subclass_default_build(test_domain):
+    class Parent(BaseAggregate):
+        quantity: int = 2
+
+        @field_validator("*", mode="before")
+        @classmethod
+        def convert(cls, value: Any) -> Any:
+            return _word_to_number(cls, value)
+
+    class Child(Parent):
+        quantity: int = "one"
+
+    test_domain.register(Child)
+    test_domain.init(traverse=False)
+
+    assert Child().quantity == 1
+
+
+def test_an_after_validator_leaves_the_default_check_in_place():
+    with pytest.raises(IncorrectUsageError) as exc:
+
+        class Order(BaseAggregate):
+            quantity: int = "one"
+
+            @field_validator("quantity")
+            @classmethod
+            def convert(cls, value: Any) -> Any:
+                return value
+
+    assert "Field `quantity` has the default `'one'`" in str(exc.value)
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_a_default_that_a_pre_validator_converts_builds(test_domain):
+    class Order(BaseAggregate):
+        quantity: int = "one"
+
+        @validator("quantity", pre=True)
+        @classmethod
+        def convert(cls, value: Any) -> Any:
+            return _word_to_number(cls, value)
+
+    test_domain.register(Order)
+    test_domain.init(traverse=False)
+
+    assert Order().quantity == 1
