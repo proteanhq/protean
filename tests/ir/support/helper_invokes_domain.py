@@ -174,6 +174,24 @@ class Refunder:  # noqa: F811
         shipment.refund()
 
 
+def refund_reassigned(shipment):
+    # A later assignment rebinds the name, so the builder does not follow it.
+    shipment.refund()
+
+
+refund_reassigned = refund_unused  # noqa: F811
+
+
+def refund_reimported(shipment):
+    # A later import rebinds the name, so the builder does not follow it.
+    shipment.refund()
+
+
+from tests.ir.support.helper_invokes_imported import (
+    dispatch_by_module as refund_reimported,  # noqa: F811
+)
+
+
 def track_through(shipment, track_ping):
     # The parameter shadows the module's ``track_ping``.
     track_ping(shipment)
@@ -234,6 +252,9 @@ class ShipmentCommandHandler(BaseCommandHandler):
         other._refund_privately(shipment)
         # A class of the module is not a helper.
         Refunder(shipment)
+        # A helper name that a later assignment or import rebinds is not followed.
+        refund_reassigned(shipment)
+        refund_reimported(shipment)
 
         def nested(s):
             # A function nested in the handler method is not followed.

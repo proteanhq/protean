@@ -102,7 +102,8 @@ class TestPrivateMethods:
 class TestCallsNotFollowed:
     def test_only_the_async_helper_is_followed_from_the_probe(self, ir):
         # A public method on ``self``, a private method on another receiver, a
-        # class of the module and a nested function are all left unfollowed.
+        # class of the module, two rebound helper names and a nested function
+        # are all left unfollowed.
         assert _invoked(_handler_edges(ir), "handle_probe") == {"audit"}
 
     def test_the_unfollowed_methods_keep_their_own_edges(self, ir):

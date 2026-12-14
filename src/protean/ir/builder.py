@@ -2344,10 +2344,12 @@ class IRBuilder:
     def _module_helpers(self, module: str) -> dict[str, _HelperNode]:
         """Return ``<module>.<name>`` -> node for a module's top-level functions.
 
-        A name bound more than once takes its last top-level binding, as the
-        symbol resolver binds it. A later ``class`` of the same name removes the
-        function, because a call to that name then resolves to the class. A
-        module whose source cannot be read has no helpers.
+        A name defined more than once maps to its last top-level ``def``. A later
+        ``class`` of the same name removes the function, because a call to that
+        name then resolves to the class. A later import or assignment leaves the
+        table unchanged. The symbol resolver rebinds or drops that name, so a
+        call to it never resolves to the table's key. A module whose source
+        cannot be read has no helpers.
         """
         table = self._helper_tables.get(module)
         if table is not None:
