@@ -395,7 +395,8 @@ def db_config():
 ## The database suite
 
 The tests in `tests/conformance/database/` run against any database adapter.
-Each class names the `DatabaseCapabilities` flags it needs. The main modules:
+A test that needs `DatabaseCapabilities` flags names them with the `requires`
+or `requires_any` marker. The main modules:
 
 | Module | Flags its tests require | What it tests |
 |--------|-------------------------|---------------|

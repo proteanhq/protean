@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 
+> Amended December 2026, see the amendment to the first decision.
+
 **Date:** July 2026
 
 ## Context
@@ -23,10 +25,11 @@ divergence was invisible: no test asserted that the in-memory, SQLAlchemy, and
 Elasticsearch backends agree on these primitives. So a backend could quietly
 diverge (a missing lookup, a different empty-result shape) without a test going
 red. Second, the adapter-author self-check tool,
-`protean test test-adapter --provider=X`, collects tests only from
+`protean test test-adapter --provider=X`, collected tests only from
 `tests/adapters/database/generic/`. That directory had no tests for these
 primitives, so the tool's capability report for adapter authors said nothing
-about them.
+about them. (In December 2026 the suite moved to `tests/conformance/database/`,
+see the amendment under Decision.)
 
 Protean already has a capability-marker system for exactly this purpose. Each
 database provider declares the capabilities it supports (`basic_storage`,
@@ -44,7 +47,12 @@ system.** We do not introduce a separate mandatory/recommended/optional taxonomy
 and we do not add new capability flags. A primitive's tier is the capability
 marker that gates its conformance test in `tests/adapters/database/generic/`.
 An adapter that declares a capability must pass every generic test tagged with
-that capability.
+that capability. *Amended (December 2026, #2086): the suite moved from
+`tests/adapters/database/generic/` to `tests/conformance/database/`, and the
+group markers in the table below gave way to `DatabaseCapabilities` flags. A
+primitive's tier is now the flags its conformance test names with the
+`requires` marker (all flags must be declared) or the `requires_any` marker
+(one flag is enough).*
 
 The capability assignments:
 
