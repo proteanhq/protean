@@ -754,12 +754,15 @@ async def test_held_lease_is_renewed_while_draining(
     await sub._discovery_pass()
     lease_key = sub._owned["A"].lease_key
     connection = sub.broker.get_connection()
-    connection.pexpire(lease_key, 500)
+    # Half the lease TTL leaves the lease time to survive until the renewal,
+    # and the renewed TTL time to stay above the mark until the assertion.
+    shortened_ms = sub.lease_ttl_ms // 2
+    connection.pexpire(lease_key, shortened_ms)
 
     sub.engine.draining = True
     await sub._discovery_pass()
 
-    assert connection.pttl(lease_key) > 500
+    assert connection.pttl(lease_key) > shortened_ms
 
 
 async def test_acquire_new_skips_partitions_while_draining(

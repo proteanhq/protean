@@ -37,7 +37,13 @@ def test_build_ir_returns_empty_for_a_domain_that_will_not_import(
 def test_build_ir_returns_empty_on_a_timeout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (tmp_path / "domain.py").write_text("import time\n\ntime.sleep(60)\n")
+    # The domain is valid after the sleep, so only the timeout can return {}.
+    (tmp_path / "domain.py").write_text(
+        "import time\n\n"
+        "time.sleep(60)\n\n"
+        "from protean.domain import Domain\n\n"
+        'domain = Domain(name="Slow")\n'
+    )
     monkeypatch.setattr(ir_probe, "_IR_TIMEOUT_SECONDS", 0.5)
     assert build_ir(tmp_path) == {}
 
