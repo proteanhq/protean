@@ -113,7 +113,8 @@ class TestCallsNotFollowed:
 
 
 class TestShadowedHelperNames:
-    # ``handle_cancel`` calls the same helpers unshadowed and records their edges.
+    # ``handle_cancel`` calls ``cancel_shipment`` and ``reserve_outer`` with no
+    # shadowing name and records their edges.
 
     @pytest.fixture
     def edges(self, ir) -> dict:
@@ -136,7 +137,7 @@ class TestShadowedHelperNames:
     def test_a_global_declaration_of_a_helper_name_is_not_followed(self, edges):
         assert "handle_global" not in edges
 
-    def test_the_unshadowed_handler_still_follows_the_same_helpers(self, ir):
+    def test_an_unshadowed_handler_still_follows_two_of_the_helpers(self, ir):
         assert _invoked(_handler_edges(ir), "handle_cancel") == {"cancel", "reserve"}
 
 
