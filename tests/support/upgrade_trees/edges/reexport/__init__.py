@@ -1,3 +1,5 @@
-from reexport.core import shop
+"""Re-export the domain of this package."""
 
-__all__ = ["shop"]
+from reexport.core import VERSION, shop
+
+__all__ = ["VERSION", "shop"]

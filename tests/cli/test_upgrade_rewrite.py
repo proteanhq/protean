@@ -490,13 +490,14 @@ class TestLeftUnchanged:
         assert result.exit_code == 1
         assert _snapshot(tree) == before
 
-    def test_unsettled_root_path_is_left(self, tmp_path):
+    @pytest.mark.parametrize("domain", ["shop", "unpacked", "starred"])
+    def test_unsettled_root_path_is_left(self, tmp_path, domain):
         tree = _tree("rooted", tmp_path)
         before = _snapshot(tree)
 
         result = _upgrade(tree)
 
-        assert "the `root_path` of `shop` names a folder" in result.stdout
+        assert f"the `root_path` of `{domain}` names a folder" in result.stdout
         assert result.exit_code == 1
         assert _snapshot(tree) == before
 
@@ -678,6 +679,10 @@ class TestEdges:
             ("aliased/orders.py", "class Order(Aggregate):"),
             ("notraverse/orders.py", "class Order(Aggregate, domain=domain):"),
             ("outside/user.py", "class Order(Aggregate, domain=shop):"),
+            ("outside/kept_names.py", "class Order(Aggregate, domain=shop):"),
+            ("outside/module_alias.py", "class Order(Aggregate, domain=pd.domain):"),
+            ("outside/statements.py", "class Order(Aggregate, domain=domain):"),
+            ("pkgdomain/sub/deep.py", "class Deep(Aggregate):"),
         ],
     )
     def test_receiver_traces_to_its_domain(self, tree, module, header):
@@ -745,6 +750,132 @@ class TestEdges:
         text = path.read_text()
         assert text.endswith("if domain:\n    pass\nx = 1; pass  # fmt: skip\n")
         ast.parse(text)
+
+    @pytest.mark.parametrize(
+        "module, start",
+        [
+            (
+                "stdlib_only.py",
+                "import os\n\nfrom protean import Aggregate\n\n\nclass Order(",
+            ),
+            (
+                "docstring_only.py",
+                (
+                    '"""Orders declared on a fixture domain."""\n\n'
+                    "from protean import Aggregate\n\n\nclass Order("
+                ),
+            ),
+            (
+                "decorated_bare.py",
+                "from protean import Aggregate\n\n\n@staticmethod\nclass Order(",
+            ),
+            (
+                "constants_first.py",
+                'from protean import Aggregate\n\nSTATUSES = ("new", "paid")\n',
+            ),
+        ],
+    )
+    def test_added_protean_import_is_set_apart_by_blank_lines(
+        self, tree, module, start
+    ):
+        path = tree / "outside" / module
+
+        _upgrade(tree)
+
+        assert path.read_text().startswith(start)
+
+    def test_added_base_joins_the_protean_import_in_name_order(self, tree):
+        path = tree / "outside" / "merged_import.py"
+
+        _upgrade(tree)
+
+        assert "\nfrom protean import Aggregate, Domain, current_domain\n" in (
+            path.read_text()
+        )
+
+    def test_long_class_statement_is_wrapped(self, tree):
+        path = tree / "outside" / "typed.py"
+
+        _upgrade(tree)
+
+        assert path.read_text().endswith(
+            "class Order[T](\n"
+            "    Aggregate,\n"
+            "    domain=domain,\n"
+            '    stream_category="typed_orders",\n'
+            '    schema_name="typed_order_aggregates",\n'
+            "):\n"
+            "    pass\n"
+        )
+
+    def test_name_imported_from_a_module_that_binds_it_is_no_domain(self, tree):
+        path = tree / "outside" / "registry_user.py"
+        before = path.read_bytes()
+
+        result = _upgrade("--check", path)
+
+        assert _lines(result) == ["No old forms found."]
+        assert path.read_bytes() == before
+
+    def test_receivers_the_source_cannot_name(self, tree):
+        path = tree / "outside" / "receivers.py"
+
+        result = _upgrade(path)
+
+        text = path.read_text()
+        assert "@settings.handlers.event\nclass Ignored:\n" in text
+        assert "    domain.aggregate(Order)\n" in text
+        assert text.endswith(
+            "class Report(Aggregate):\n    pass\n\n\nget_domain().register(Report)\n"
+        )
+        assert (
+            "OLD_KIND_CALL Left unchanged: Order is declared in another module."
+        ) in " ".join(result.stdout.split())
+        assert "Ignored" not in result.stdout
+
+    @pytest.mark.parametrize(
+        "module, line",
+        [("attr_match.py", "6"), ("attr_dotted.py", "7")],
+    )
+    def test_base_in_a_case_pattern_or_dotted_base_is_listed(self, tree, module, line):
+        path = tree / "outside" / module
+
+        result = _upgrade(path)
+
+        left = [entry for entry in _lines(result) if "OLD_BASE_NAME" in entry]
+        assert [entry.split(":")[1] for entry in left] == [line]
+        assert "BaseAggregate" in path.read_text()
+
+    def test_dotted_base_keeps_its_place_and_gets_no_second_kind(self, tree):
+        path = tree / "outside" / "attr_dotted.py"
+
+        _upgrade(tree)
+
+        assert (
+            "class Order(protean.core.aggregate.BaseAggregate, domain=domain):\n"
+        ) in path.read_text()
+
+    def test_parameter_that_shadows_a_base_name_is_kept(self, tree):
+        path = tree / "outside" / "shadowed.py"
+
+        _upgrade(tree)
+
+        text = path.read_text()
+        assert "def first(BaseAggregate):\n    return BaseAggregate\n" in text
+        assert "class Legacy(Aggregate):\n" in text
+
+    def test_file_that_does_not_decode_is_a_syntax_error(self, tree, monkeypatch):
+        path = tree / "outside" / "not_utf8.py"
+        shutil.copy(TREES / "encoding" / "not_utf8.py.txt", path)
+        monkeypatch.chdir(tree)
+
+        result = _upgrade("--check", path)
+
+        assert _lines(result)[0] == (
+            "outside/not_utf8.py:1: SYNTAX_ERROR "
+            "the file is not utf-8 text: invalid continuation byte"
+        )
+        assert result.exit_code == 1
 
     def test_unrelated_register_and_decorator_are_not_old_forms(self, tree):
         path = tree / "outside" / "plain.py"

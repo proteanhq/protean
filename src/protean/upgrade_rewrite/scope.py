@@ -162,10 +162,13 @@ class Scope:
     def may_be_domain(self, receiver: ast.expr, at: ast.AST) -> bool:
         """Return whether ``receiver`` can name a domain at ``at``.
 
-        A name that a module-level ``import`` binds cannot, as for
-        ``atexit.register(f)``. A name that another module-level statement binds,
-        as ``bus = Bus()`` does, can only when one of its words is ``domain``.
-        So can a dotted name or any other expression.
+        A receiver that traces to a domain can, and so can a name that a function
+        around ``at`` binds, such as a ``test_domain`` fixture. A name that a
+        module-level ``import`` binds cannot, as for ``atexit.register(f)``. A
+        name that a module-level statement such as ``bus = Bus()`` binds can only
+        when one of its words is ``domain``. That rule also covers a name that a
+        ``from`` import brings from a project module that binds it this way, a
+        dotted name, and any other expression. Any other name can.
         """
         if self.trace(receiver, at) is not None:
             return True
@@ -175,11 +178,19 @@ class Scope:
         if len(parts) != 1:
             return named_domain
         name = parts[0]
-        if self.is_local(name, at) or name in self.imported:
+        if self.is_local(name, at):
             return True
+        if name in self.imported:
+            return named_domain or not self._imported_binding(*self.imported[name])
         if name in self.modules:
             return False
         return named_domain or name not in self.module_names
+
+    def _imported_binding(self, module: str | None, level: int, name: str) -> bool:
+        """Return whether the project module that an import names binds ``name`` itself."""
+        file = self.project.resolve_import(self.source.path, module, level)
+        source = self.project.parse(file).source if file else None
+        return source is not None and name in Scope(source, self.project).module_names
 
     def find_class(self, name: str, at: ast.AST) -> ast.ClassDef | None:
         """Return the class statement that ``name`` names at ``at`` in this module."""

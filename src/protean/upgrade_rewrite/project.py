@@ -21,7 +21,7 @@ class FolderStatus(Enum):
 
     # The domain's folder is the folder of its domain file.
     OWN = "own"
-    # The domain file calls ``init(traverse=False)``, so the domain has no folder.
+    # A module calls ``init(traverse=False)`` on the domain, so the domain has no folder.
     NONE = "none"
     # Another domain file in the same folder claims it too.
     SHARED = "shared"

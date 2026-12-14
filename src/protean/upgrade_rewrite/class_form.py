@@ -36,7 +36,7 @@ from protean.upgrade_rewrite.imports import (
     render_from,
 )
 from protean.upgrade_rewrite.project import Project
-from protean.upgrade_rewrite.scope import Scope
+from protean.upgrade_rewrite.scope import FUNCTIONS, Scope
 from protean.upgrade_rewrite.source import COMPOUND, Edit, SourceFile
 
 
@@ -489,7 +489,9 @@ class _Rewriter:
 
         That import is the first one that is neither ``__future__`` nor a
         standard library module. With none, ``text`` follows the last top-level
-        import.
+        import, or the module docstring, after a blank line. A module with
+        neither gets ``text`` before its first statement, followed by the blank
+        lines that ruff's formatter puts after an import.
         """
         body = self.source.tree.body
         imports = [s for s in body if isinstance(s, (ast.Import, ast.ImportFrom))]
@@ -499,12 +501,18 @@ class _Rewriter:
             offset = self.source.line_start(later[0].lineno)
             return Edit(offset, offset, text + newline)
         if imports:
-            return self._insert_after(imports[-1].end_lineno, text + newline)  # type: ignore[arg-type]
+            return self._insert_after(imports[-1].end_lineno, newline + text + newline)  # type: ignore[arg-type]
         if body and _is_docstring(body[0]):
-            return self._insert_after(body[0].end_lineno, text + newline)  # type: ignore[arg-type]
+            return self._insert_after(body[0].end_lineno, newline + text + newline)  # type: ignore[arg-type]
         if body:
-            offset = self.source.line_start(body[0].lineno)
-            return Edit(offset, offset, text + newline)
+            first = body[0]
+            lines = [
+                first.lineno,
+                *(d.lineno for d in getattr(first, "decorator_list", [])),
+            ]
+            offset = self.source.line_start(min(lines))
+            blank = 2 if isinstance(first, (*FUNCTIONS[:2], ast.ClassDef)) else 1
+            return Edit(offset, offset, text + newline * (1 + blank))
         return self._insert_after(len(self.source.text.splitlines()), text + newline)
 
     def _insert_after(self, lineno: int, text: str) -> Edit:

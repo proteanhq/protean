@@ -4,3 +4,6 @@ class Entity:
 
 class Plain:
     pass
+
+
+registry = object()

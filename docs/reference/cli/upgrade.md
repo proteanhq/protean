@@ -81,7 +81,10 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   as `Aggregate` for `BaseAggregate`, in class headers and in every other use in
   the module, such as `isinstance(message, Command)`.
 - **Imports:** the added bases join the module's `from protean import ...` line,
-  or a new one. An import of a `Base*` name from `protean.core` moves to
+  or a new one. A new line goes before the first import outside the standard
+  library. With no such import, it follows the last import or the module
+  docstring, after a blank line. In a module with neither, it opens the module,
+  followed by the blank lines that ruff's formatter puts after an import. An import of a `Base*` name from `protean.core` moves to
   `from protean import ...`. The command deletes the import of the domain
   object when the rewrite removed its last use and the module's `__all__` does
   not list it.
@@ -123,6 +126,15 @@ package's `__init__.py`. The command follows a name that a module imports from
 another module and binds again, such as `shop` in `from shop.core import shop`.
 With no `pyproject.toml` at or above `<path>`, the folder of `<path>` is the
 project root.
+
+A call or decorator on a receiver that traces to no domain file is an old form
+only when the receiver can still name a domain. A name that `import x` binds
+cannot, as in `atexit.register(Cleanup)`. A name that a module-level statement
+such as `bus = Bus()` binds can only when one of its words is `domain`. The
+same rule holds for a name that a `from` import brings from a project module
+that binds it that way, for a dotted name, and for another expression such as
+`get_domain()`. A function argument such as a `test_domain` fixture can name a
+domain.
 
 ## Forms the rewrite leaves unchanged
 
