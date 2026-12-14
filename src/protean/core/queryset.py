@@ -3,7 +3,7 @@
 import copy
 import logging
 import math
-from collections.abc import Callable, Iterator, KeysView
+from collections.abc import Callable, Iterator, KeysView, Mapping
 from typing import TYPE_CHECKING, Any, Self, override
 
 from protean._deprecation import warn_from_registry
@@ -445,6 +445,7 @@ class QuerySet:
         objects.
 
         Raises:
+            IncorrectUsageError: ``data`` is neither ``None`` nor a mapping.
             NotSupportedError: The provider does not support raw queries, or
                 the adapter cannot bind ``data`` and ``data`` is not empty.
         """
@@ -457,7 +458,10 @@ class QuerySet:
         # Reset the cache only once the read succeeds, so a raise leaves it as
         # it was.
         self._result_cache = None
-        self._cache(results, lambda: self.raw(query, data))
+        # Copy ``data`` so a re-run of an empty result binds this call's values,
+        # even after the caller changes its dict.
+        data_copy = dict(data) if isinstance(data, Mapping) else data
+        self._cache(results, lambda: self.raw(query, data_copy))
         return results
 
     def delete(self) -> int:

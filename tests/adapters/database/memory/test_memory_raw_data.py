@@ -1,7 +1,7 @@
 import pytest
 
 from protean.core.aggregate import BaseAggregate
-from protean.exceptions import NotSupportedError
+from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields import String
 
 
@@ -24,20 +24,24 @@ def test_raw_with_data_raises_not_supported(dao):
         dao.query.raw('{"name": "John"}', {"name": "John"})
 
 
-@pytest.mark.parametrize("data", [None, {}, []])
+@pytest.mark.parametrize("data", ["John", ("John",), [("name", "John")], [], 0])
+def test_raw_with_non_mapping_data_raises_incorrect_usage(dao, data):
+    with pytest.raises(IncorrectUsageError, match="must be a mapping"):
+        dao.query.raw('{"name": "John"}', data)
+
+
+@pytest.mark.parametrize("data", [None, {}])
 def test_raw_with_empty_data_runs_the_query(dao, data):
     result = dao.query.raw('{"name": "John"}', data)
 
     assert [item.name for item in result.items] == ["John"]
 
 
-def test_raise_leaves_the_result_cache_unchanged(dao):
+def test_raise_leaves_the_cached_result_in_place(dao):
     queryset = dao.query
     queryset.raw('{"name": "John"}')
-    cached = queryset._result_cache
-    assert cached is not None
 
     with pytest.raises(NotSupportedError):
         queryset.raw('{"name": "Jane"}', {"name": "Jane"})
 
-    assert queryset._result_cache is cached
+    assert [item.name for item in queryset] == ["John"]

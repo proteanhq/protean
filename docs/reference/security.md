@@ -64,8 +64,10 @@ Raw queries are the exception. A provider's `raw()` method runs a query string
 you supply. On the SQLAlchemy provider, `raw(query, data)` binds the values in
 `data` to named placeholders in the query, so pass user input through `data`
 rather than formatting it into the query string. The repository's raw query path,
-`QuerySet.raw(query, data)`, binds `data` the same way on the SQLAlchemy
-adapter. On either raw query path, when you paste user input into the query
+`QuerySet.raw(query, data)`, binds a `data` mapping the same way on the
+SQLAlchemy adapter. The memory adapter's query has no placeholders, so its DAO
+raises `NotSupportedError` when `data` is not empty. A DAO that cannot bind
+`data` raises the same error. On either raw query path, when you paste user input into the query
 string, you are responsible for preventing injection.
 
 ## Secrets in configuration

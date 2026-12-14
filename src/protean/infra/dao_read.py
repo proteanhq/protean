@@ -95,7 +95,9 @@ def raw(dao: DAO, query: Any, data: Any = None) -> ResultSet:
     """Run ``query`` through the adapter's ``raw`` and return the entities.
 
     Raises:
-        NotSupportedError: The provider does not declare ``RAW_QUERIES``.
+        IncorrectUsageError: ``data`` is neither ``None`` nor a mapping.
+        NotSupportedError: The provider does not declare ``RAW_QUERIES``, or
+            the adapter cannot bind ``data`` and ``data`` is not empty.
     """
     provider = dao.provider
     if DatabaseCapabilities.RAW_QUERIES not in provider.capabilities:

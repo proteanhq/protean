@@ -3497,12 +3497,23 @@ class SADAO(
     ) -> ResultSet:
         """Run the SQL string ``query`` and return the rows as entities.
 
-        ``data`` binds to the query's named placeholders, such as ``:name``.
+        The adapter binds the values in ``data`` to the query's named
+        placeholders, such as ``:name``.
+
+        Raises:
+            IncorrectUsageError: ``data`` is neither ``None`` nor a mapping.
         """
         assert isinstance(query, str)
+        if data is not None and not isinstance(data, Mapping):
+            raise IncorrectUsageError(
+                "`data` for a raw query must be a mapping of placeholder names "
+                f"to values, not {type(data).__name__}"
+            )
 
         try:
-            results = typing.cast(Session, session).execute(text(query), data or {})
+            results = typing.cast(Session, session).execute(
+                text(query), dict(data or {})
+            )
 
             entity_items = []
             for item in results:

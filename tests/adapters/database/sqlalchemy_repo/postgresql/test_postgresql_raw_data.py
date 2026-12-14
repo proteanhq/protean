@@ -1,5 +1,7 @@
 import pytest
 
+from protean.exceptions import IncorrectUsageError
+
 from .elements import Person
 
 
@@ -9,6 +11,7 @@ def person_dao(test_domain):
     test_domain.init(traverse=False)
     repo = test_domain.repository_for(Person)
     repo.add(Person(first_name="Ann", last_name="Lee"))
+    repo.add(Person(first_name="Ann", last_name="O'Neil"))
     repo.add(Person(first_name="Bob", last_name="Ray"))
     return repo._dao
 
@@ -19,16 +22,40 @@ class TestRawQueryData:
         table = person_dao._adapter.schema_name
 
         result = person_dao.query.raw(
-            f"SELECT * FROM {table} WHERE first_name = :name", {"name": "Ann"}
+            f"SELECT * FROM {table} WHERE first_name = :first AND last_name = :last",
+            {"first": "Ann", "last": "O'Neil"},
         )
 
-        assert result.total == 1
-        assert result.items[0].first_name == "Ann"
-        assert result.items[0].last_name == "Lee"
+        assert [(item.first_name, item.last_name) for item in result.items] == [
+            ("Ann", "O'Neil")
+        ]
 
     def test_raw_without_data_runs_the_query_as_written(self, person_dao):
         table = person_dao._adapter.schema_name
 
         result = person_dao.query.raw(f"SELECT * FROM {table}")
 
-        assert sorted(item.first_name for item in result.items) == ["Ann", "Bob"]
+        assert sorted(item.last_name for item in result.items) == [
+            "Lee",
+            "O'Neil",
+            "Ray",
+        ]
+
+    @pytest.mark.parametrize("data", ["Ann", ("Ann",), [{"name": "Ann"}], [], 0])
+    def test_raw_with_non_mapping_data_raises_incorrect_usage(self, person_dao, data):
+        table = person_dao._adapter.schema_name
+
+        with pytest.raises(IncorrectUsageError, match="must be a mapping"):
+            person_dao.query.raw(
+                f"SELECT * FROM {table} WHERE first_name = :name", data
+            )
+
+    def test_rerun_binds_the_values_of_the_original_call(self, person_dao):
+        table = person_dao._adapter.schema_name
+        data = {"name": "Nobody"}
+        queryset = person_dao.query
+        queryset.raw(f"SELECT * FROM {table} WHERE first_name = :name", data)
+
+        data["name"] = "Ann"
+
+        assert len(queryset) == 0

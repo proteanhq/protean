@@ -17,6 +17,7 @@ from protean.core.queryset import ResultSet
 from protean.exceptions import (
     DatabaseError,
     ExpectedVersionError,
+    IncorrectUsageError,
     NotSupportedError,
     ObjectNotFoundError,
     ValidationError,
@@ -1338,8 +1339,14 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         """Run ``query`` through :meth:`MemoryDatabase.raw`.
 
         Raises:
-            NotSupportedError: ``data`` is not empty.
+            IncorrectUsageError: ``data`` is neither ``None`` nor a mapping.
+            NotSupportedError: ``data`` is a mapping that is not empty.
         """
+        if data is not None and not isinstance(data, Mapping):
+            raise IncorrectUsageError(
+                "`data` for a raw query must be a mapping of placeholder names "
+                f"to values, not {type(data).__name__}"
+            )
         if data:
             raise NotSupportedError(
                 "The memory adapter cannot bind `data` to a raw query. Its query is "
