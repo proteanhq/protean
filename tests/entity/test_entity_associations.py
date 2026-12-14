@@ -190,9 +190,7 @@ class TestHasMany:
         # ``HasMany.__set__`` sets an empty cache when none exists. ``add()`` then
         # triggers no database fetch.
         monkeypatch.setattr(
-            Order.__dict__["items"],
-            "_fetch_objects",
-            lambda *args: pytest.fail("fetched"),
+            HasMany, "_fetch_objects", lambda *args: pytest.fail("fetched")
         )
 
         order = Order(order_number="ORD-054", items=[OrderItem(product_name="Widget")])
@@ -209,7 +207,7 @@ class TestHasMany:
 
         items_field.delete_cached_value(order)
         monkeypatch.setattr(
-            items_field, "_fetch_objects", lambda *args: pytest.fail("fetched")
+            HasMany, "_fetch_objects", lambda *args: pytest.fail("fetched")
         )
 
         result = order.items
