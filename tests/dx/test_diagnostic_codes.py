@@ -74,8 +74,6 @@ _EXCLUDED_CODES = {
     # kind="lint": each entry gives its reason.
     "DEPRECATED_ELEMENT": "deprecation notice; fix is API-specific",
     "DEPRECATED_FIELD": "deprecation notice; fix is API-specific",
-    "DEPRECATED_IMPORT": "deprecation notice; fix is API-specific",
-    "DEPRECATED_OPTION": "deprecation notice; fix is API-specific",
     "ADAPTER_CALL_IN_DOMAIN": "no teaching skill in the pack yet",
     "INFRA_IMPORT_IN_DOMAIN": "no teaching skill in the pack yet",
     "LOW_POOL_SIZE": "no teaching skill in the pack yet",

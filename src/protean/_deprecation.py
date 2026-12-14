@@ -12,8 +12,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import ParamSpec, TypeVar
 
-from protean.ir.diagnostics import DiagnosticCode
-
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
 
@@ -23,7 +21,7 @@ class ProteanDeprecationWarning(DeprecationWarning):
 
     Each removal version has its own subclass. A project can turn the warnings
     of one version into errors with the pytest ``filterwarnings`` entry
-    ``error::protean._deprecation.RemovedInProtean019Warning``. Python's ``-W``
+    ``error::protean._deprecation.RemovedInProtean020Warning``. Python's ``-W``
     flag cannot select such a class. It resolves the category before
     ``protean`` is importable.
     """
@@ -220,10 +218,12 @@ class Deprecation:
     ``detection`` takes one of two values:
 
     - ``"check"``: a ``protean check`` rule detects the use on a built domain.
-      ``check_code`` is the diagnostic code the rule emits, such as
-      ``"DEPRECATED_OPTION"``. ``detection_hint`` is a token in the
-      diagnostic's message, such as ``"pickled"``, and it tells apart entries
-      that share a code. ``reason`` stays unset.
+      ``check_code`` is the diagnostic code the rule emits.
+      ``detection_hint`` is a token in the diagnostic's message, such as the
+      deprecated name, and it tells apart entries that share a code.
+      ``reason`` stays unset. ``protean check`` holds no such rule, so the
+      coverage audit test fails for a ``"check"`` entry until a rule and a
+      test that proves it fires are added.
     - ``"runtime"``: the use has no static site, so only the per-version
       ``DeprecationWarning`` detects it. ``reason`` records why ``protean
       check`` cannot see it. ``check_code`` and ``detection_hint`` stay unset.
@@ -291,75 +291,12 @@ class Deprecation:
 # ``tests/ir/test_deprecation_coverage_audit.py`` fails when a module calls
 # ``warn_deprecated`` or ``@deprecated`` directly. The one exception is an event
 # the user declares deprecated. Its removal version comes from the event's meta.
-# ``protean check`` reads this table. It confirms that a rule detects each
-# ``"check"`` entry. It also confirms that each ``"runtime"`` entry records a
-# reason.
+# The same audit test fails when an entry uses ``"check"`` detection, because
+# ``protean check`` holds no rule for one. :class:`Deprecation` raises
+# ``ValueError`` when a ``"runtime"`` entry records no reason.
 DEPRECATIONS: dict[str, Deprecation] = {
     entry.slug: entry
     for entry in (
-        Deprecation(
-            slug="is_event_sourced_alias",
-            name="`is_event_sourced=` option alias",
-            since="0.13.0",
-            removal="0.19.0",
-            detection="check",
-            alternative="Use `event_sourced` instead.",
-            detection_hint="is_event_sourced",
-            check_code=DiagnosticCode.DEPRECATED_OPTION.value,
-        ),
-        Deprecation(
-            slug="command_published_option",
-            name="`published` option on a command",
-            since="0.13.0",
-            removal="0.19.0",
-            detection="check",
-            alternative=(
-                "Commands are internal to the bounded context; only events "
-                "are published. It has no effect."
-            ),
-            detection_hint="published",
-            check_code=DiagnosticCode.DEPRECATED_OPTION.value,
-        ),
-        Deprecation(
-            slug="method_field",
-            name="`Method` field type",
-            since="0.12.0",
-            removal="0.19.0",
-            detection="check",
-            alternative="Serializer fields are no longer supported.",
-            detection_hint="Method",
-            check_code=DiagnosticCode.DEPRECATED_IMPORT.value,
-        ),
-        Deprecation(
-            slug="nested_field",
-            name="`Nested` field type",
-            since="0.12.0",
-            removal="0.19.0",
-            detection="check",
-            alternative="Serializer fields are no longer supported.",
-            detection_hint="Nested",
-            check_code=DiagnosticCode.DEPRECATED_IMPORT.value,
-        ),
-        Deprecation(
-            slug="list_pickled",
-            name="`pickled=` argument on `List`",
-            since="0.12.0",
-            removal="0.19.0",
-            detection="check",
-            alternative="It has no effect.",
-            detection_hint="pickled",
-            check_code=DiagnosticCode.DEPRECATED_FIELD.value,
-        ),
-        Deprecation(
-            slug="utils_plumbing",
-            name="`protean.utils.*` import shims",
-            since="0.12.0",
-            removal="0.19.0",
-            detection="check",
-            alternative="It is internal plumbing with no public replacement.",
-            detection_hint="protean.utils",
-            check_code=DiagnosticCode.DEPRECATED_IMPORT.value,
-        ),
         Deprecation(
             slug="dao_update",
             name="`DAO.update()`",
@@ -538,9 +475,9 @@ def warn_from_registry(slug: str, subject: str, *, stacklevel: int = 2) -> None:
 
     The removal version and the alternative come from ``DEPRECATIONS[slug]``.
     A slug with no entry raises ``KeyError``. The caller passes
-    ``subject``, because several call sites build it at run time, such as the
-    ``protean.utils.<name>`` subject. ``stacklevel`` counts from the caller of
-    this function, as in :func:`warn_deprecated`.
+    ``subject``, because a call site can build it at run time.
+    ``stacklevel`` counts from the caller of this function, as in
+    :func:`warn_deprecated`.
     """
     entry = DEPRECATIONS[slug]
     warn_deprecated(

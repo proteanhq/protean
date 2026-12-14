@@ -54,10 +54,8 @@ decorator's options become class keywords, and `domain=` names the domain:
 
 Every kind takes `domain`, `abstract` and `deprecated` as class keywords. Each
 kind also takes the options in the Meta Options table that its section below
-links to, with three exceptions:
+links to, with two exceptions:
 
-- An aggregate takes `event_sourced` in place of the deprecated
-  `is_event_sourced`.
 - A command handler refuses `stream_category`. Protean derives it from the
   aggregate.
 - `EventSourcedRepository` has no section. It takes `part_of` and
@@ -158,12 +156,10 @@ Options: [`BaseAggregate`][protean.core.aggregate.BaseAggregate].
 Boolean element options are bare predicates (`event_sourced`, `fact_events`,
 `abstract`), not `is_`-prefixed.
 
-!!! warning "Deprecated: `is_event_sourced`"
-    `is_event_sourced` is a deprecated alias for `event_sourced`.
-    `is_event_sourced` still works, but it emits a `RemovedInProtean019Warning`
-    and `protean check` reports it as a `DEPRECATED_OPTION` diagnostic. Protean
-    will remove `is_event_sourced` in v0.19.0. If both are supplied,
-    `event_sourced` wins.
+!!! note "Removed: `is_event_sourced`"
+    0.19.0 removed the `is_event_sourced` alias. Passing `is_event_sourced`
+    raises `ConfigurationError`, so use `event_sourced`. See
+    [Migrating to 0.19](../migration/v0-19.md#apis-deprecated-for-removal-in-0190-are-removed).
 
 Guide: [Aggregates](../../guides/domain-definition/aggregates.md) ·
 [Declaring Indexes](../../guides/domain-definition/indexes.md)
@@ -207,10 +203,10 @@ with imperative verbs (`PlaceOrder`, `RegisterUser`).
 
 Options: [`BaseCommand`][protean.core.command.BaseCommand].
 
-!!! warning "Deprecated: `published` on commands"
+!!! warning "Removed: `published` on commands"
     `published` describes an event's place in the bounded context's published
-    language, and means nothing on a command. Passing it emits a
-    `DeprecationWarning`; drop it.
+    language, and means nothing on a command. Protean 0.19.0 removed the
+    option. Passing it raises `ConfigurationError`.
 
 Guide: [Commands](../../guides/change-state/commands.md)
 

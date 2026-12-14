@@ -1,6 +1,7 @@
 import inspect
 import pathlib
 import re
+import tomllib
 import warnings
 
 import pytest
@@ -309,12 +310,12 @@ class TestExternalStacklevel:
             entry(warn_site)
 
         assert len(caught) == 1
-        assert caught[0].category is RemovedInProtean019Warning
+        assert caught[0].category is RemovedInProtean020Warning
         assert caught[0].filename == __file__
         assert caught[0].lineno == expected_line
 
 
-_TO_0_19 = (
+_REMOVED_IN_0_19 = (
     "is_event_sourced_alias",
     "command_published_option",
     "method_field",
@@ -348,8 +349,7 @@ class TestRegistryRemovalVersions:
 
     @pytest.mark.parametrize(
         "slug, removal, expected_cls",
-        [(s, "0.19.0", RemovedInProtean019Warning) for s in _TO_0_19]
-        + [(s, "0.20.0", RemovedInProtean020Warning) for s in _TO_0_20]
+        [(s, "0.20.0", RemovedInProtean020Warning) for s in _TO_0_20]
         + [(s, "0.21.0", RemovedInProtean021Warning) for s in _TO_0_21],
     )
     def test_entry_warns_with_its_own_version_class(self, slug, removal, expected_cls):
@@ -407,3 +407,58 @@ class TestRemovalFloor:
             since = tuple(int(p) for p in entry.since.split(".")[:2])
             removal = tuple(int(p) for p in entry.removal.split(".")[:2])
             assert removal >= (since[0], since[1] + 2), entry.slug
+
+
+class TestRemovedIn019:
+    """The APIs deprecated for removal in 0.19.0 are gone, with their registry entries."""
+
+    @pytest.mark.parametrize("slug", _REMOVED_IN_0_19)
+    def test_registry_entry_is_removed(self, slug):
+        assert DEPRECATIONS
+        assert slug not in DEPRECATIONS
+
+    def test_no_entry_is_scheduled_for_0_19_0(self):
+        assert DEPRECATIONS
+        assert [s for s, e in DEPRECATIONS.items() if e.removal == "0.19.0"] == []
+
+    def test_the_0_19_class_is_kept_for_existing_filters(self):
+        assert _warning_for_removal("0.19.0") is RemovedInProtean019Warning
+
+    @pytest.mark.parametrize("name", ["Method", "Nested"])
+    def test_serializer_field_import_fails(self, name):
+        import protean.fields
+        import protean.fields.basic
+
+        assert not hasattr(protean.fields, name)
+        assert not hasattr(protean.fields.basic, name)
+        with pytest.raises(ImportError):
+            exec(f"from protean.fields import {name}", {})
+        with pytest.raises(ImportError):
+            exec(f"from protean.fields.basic import {name}", {})
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "derive_element_class",
+            "generate_identity",
+            "fully_qualified_name",
+            "convert_str_values_to_list",
+            "TypeMatcher",
+            "utcnow_func",
+        ],
+    )
+    def test_utils_shim_is_gone(self, name):
+        import protean.utils
+
+        assert not hasattr(protean.utils, name)
+        assert hasattr(protean.utils, f"_{name}")
+        with pytest.raises(ImportError):
+            exec(f"from protean.utils import {name}", {})
+
+    def test_pytest_config_filters_no_is_event_sourced_warning(self):
+        pyproject = pathlib.Path(__file__).resolve().parents[1] / "pyproject.toml"
+        config = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+        filters = config["tool"]["pytest"]["ini_options"]["filterwarnings"]
+
+        assert filters
+        assert not [f for f in filters if "is_event_sourced" in f]

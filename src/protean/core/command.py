@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from pydantic import ValidationError as PydanticValidationError
 
-from protean._deprecation import external_stacklevel, warn_from_registry
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -30,11 +29,6 @@ from protean.utils.globals import _domain_now, g
 
 if TYPE_CHECKING:
     from protean.domain import Domain
-
-# Options a command inherited from ``BaseMessageType`` and never acted on.
-# ``command_factory`` warns and drops each one until its removal version, and
-# then raises ``IncorrectUsageError`` naming the option.
-_DEPRECATED_COMMAND_OPTIONS: tuple[str, ...] = ("published",)
 
 
 class BaseCommand(BaseMessageType):
@@ -89,14 +83,14 @@ class BaseCommand(BaseMessageType):
         ) -> None: ...
 
     # Commands take no part in the published language, so ``published`` is not
-    # a command option. An option added to ``BaseMessageType`` later carries
-    # over to commands. ``is_fact_event`` stays in the list as a
-    # framework-internal option. ``_derive_element_class`` rejects it when a
-    # user passes it.
+    # a command option, and passing it raises ``ConfigurationError``. An option
+    # added to ``BaseMessageType`` later carries over to commands.
+    # ``is_fact_event`` stays in the list as a framework-internal option.
+    # ``_derive_element_class`` rejects it when a user passes it.
     _default_options: ClassVar[list[tuple[str, Any]]] = [
         (name, default)
         for (name, default) in BaseMessageType._default_options
-        if name not in _DEPRECATED_COMMAND_OPTIONS
+        if name != "published"
     ]
 
     @override
@@ -227,34 +221,10 @@ def _enriched_domain_fields(existing_domain: DomainMeta | None) -> dict[str, Any
 
 
 def command_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build a command class from ``element_cls`` and the decorator options.
-
-    A deprecated option in ``opts`` raises a deprecation warning and is dropped.
-    """
+    """Build a command class from ``element_cls`` and the decorator options."""
     base_cls = BaseCommand
 
-    # ``_derive_element_class`` raises ``ConfigurationError`` for an option
-    # missing from ``BaseCommand._default_options``. This loop runs first, so
-    # a deprecated option gets its warning.
-    # ``@domain.command`` and ``domain.register()`` both call this factory.
-    deprecated_used: list[str] = []
-    for opt in _DEPRECATED_COMMAND_OPTIONS:
-        if opt in opts:
-            warn_from_registry(
-                "command_published_option",
-                f"The `{opt}` option on a command",
-                stacklevel=external_stacklevel(),
-            )
-            opts.pop(opt)
-            deprecated_used.append(opt)
-
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
-
-    # ``protean check`` reads this attribute to report a ``DEPRECATED_OPTION``
-    # diagnostic, because the warning leaves nothing on ``meta_``. The
-    # assignment runs even for an empty tuple, so it replaces a stale value from
-    # an earlier registration of the same class or from a base command class.
-    element_cls._deprecated_options = tuple(deprecated_used)  # type: ignore[attr-defined]
 
     # The cast exposes ``meta_`` to type checkers. The function returns
     # ``element_cls`` to keep the unbounded ``T`` return type.

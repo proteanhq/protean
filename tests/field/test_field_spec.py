@@ -4,10 +4,7 @@ from enum import Enum
 
 import pytest
 
-from protean._deprecation import (
-    ProteanDeprecationWarning,
-    RemovedInProtean019Warning,
-)
+from protean._deprecation import ProteanDeprecationWarning
 from protean.core.aggregate import BaseAggregate
 from protean.exceptions import ValidationError
 from protean.fields import List, String, ValueObject
@@ -327,45 +324,16 @@ class TestFieldSpecValidateDefault:
         assert kwargs.get("validate_default") is True
 
 
-# ``pickled`` is a legacy List() argument. List() accepts it, never forwards it
-# to the FieldSpec, and warns on any value.
-class TestListPickledDeprecation:
-    def test_pickled_true_is_deprecated(self):
-        with pytest.warns(
-            RemovedInProtean019Warning,
-            match=r"`pickled` argument on `List` is deprecated.*v0\.19\.0",
-        ):
-            spec = List(pickled=True)
+# ``List()`` no longer takes the ``pickled`` argument. ``ValueObjectList`` keeps
+# its own ``pickled`` option.
+class TestListPickledRemoved:
+    @pytest.mark.parametrize("value", [True, False, None])
+    def test_pickled_keyword_raises(self, value):
+        with pytest.raises(TypeError, match="pickled"):
+            List(String(), pickled=value)
 
-        assert isinstance(spec, FieldSpec)
-        # ``protean check`` reads the ``_pickled_deprecated`` marker to emit a
-        # DEPRECATED_FIELD diagnostic. The marker has no effect on the field.
-        assert spec._pickled_deprecated is True
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            observed = {
-                k: v for k, v in vars(spec).items() if k != "_pickled_deprecated"
-            }
-            assert observed == vars(List())
-        assert not hasattr(spec, "pickled")
-
-    def test_pickled_false_is_deprecated(self):
-        with pytest.warns(RemovedInProtean019Warning):
-            List(pickled=False)
-
-    @pytest.mark.parametrize("value", [None, 0, "", False, True])
-    def test_pickled_warns_for_any_explicit_value(self, value):
-        """List() compares ``pickled`` with a sentinel, so every explicit value warns.
-
-        An ``if pickled:`` check would stop the warning for ``None``, ``0``,
-        ``""`` and ``False``. No other test would catch that change.
-        """
-        with pytest.warns(RemovedInProtean019Warning):
-            List(pickled=value)
-
-    def test_pickled_warns_when_passed_positionally(self):
-        """``pickled`` is the second positional parameter of List()."""
-        with pytest.warns(RemovedInProtean019Warning):
+    def test_a_second_positional_argument_raises(self):
+        with pytest.raises(TypeError, match="positional"):
             List(String(), True)
 
     def test_list_without_pickled_does_not_warn(self):

@@ -130,8 +130,6 @@ class TestGoldenSnapshot:
             "CROSS_AGGREGATE_REFERENCE",
             "DEPRECATED_ELEMENT",
             "DEPRECATED_FIELD",
-            "DEPRECATED_IMPORT",
-            "DEPRECATED_OPTION",
             "ES_AGGREGATE_NO_EVENTS",
             "ES_APPEND_MIXED_WITH_DATABASE_WRITE",
             "ES_EVENT_MISSING_APPLY",
@@ -279,9 +277,7 @@ class TestMetadataSnapshot:
         "CONFIG_UNRESOLVED_ENV_VAR": "de62569dadbc3090",
         "CROSS_AGGREGATE_REFERENCE": "dac1046534ebd07a",
         "DEPRECATED_ELEMENT": "5ae99f3b24d74d4b",
-        "DEPRECATED_FIELD": "19ea505765933f5d",
-        "DEPRECATED_IMPORT": "76194fd361610560",
-        "DEPRECATED_OPTION": "41573660a59e367d",
+        "DEPRECATED_FIELD": "7b5e6dc69ce1d2e6",
         "ES_AGGREGATE_NO_EVENTS": "83f1637cf49c5525",
         "ES_APPEND_MIXED_WITH_DATABASE_WRITE": "364163d39c47b633",
         "ES_EVENT_MISSING_APPLY": "2a7aee9d22c8974d",
@@ -401,7 +397,7 @@ class TestBuildDiagnostic:
         assert withf["field"] == "tags"
 
     def test_overrides_win_over_registry(self):
-        code = DiagnosticCode.DEPRECATED_OPTION
+        code = DiagnosticCode.DEPRECATED_FIELD
         d = build_diagnostic(
             code,
             element="app.Order",

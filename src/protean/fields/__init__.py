@@ -3,7 +3,7 @@
 from . import validators
 from .association import HasMany, HasOne, Reference
 from .base import Field, FieldBase
-from .basic import Method, Nested, ValueObjectList
+from .basic import ValueObjectList
 from .containers import Dict, List
 from .embedded import ValueObject, ValueObjectFromEntity
 from .resolved import ResolvedField
@@ -31,8 +31,8 @@ __all__ = [
     "DateTime",
     "Decimal",
     "Dict",
-    # ``Field`` is the descriptor base of the association, value object and
-    # serializer fields, and the base class for a custom field.
+    # ``Field`` is the descriptor base of ``Reference`` and the value object
+    # fields, and the base class for a custom field.
     "Field",
     "FieldBase",
     "FieldSpec",
@@ -42,8 +42,6 @@ __all__ = [
     "Identifier",
     "Integer",
     "List",
-    "Method",
-    "Nested",
     "Reference",
     "ResolvedField",
     "Status",

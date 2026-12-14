@@ -32,11 +32,10 @@ covers. Everywhere else, the tier definitions below are what to reason with.
 **Stable.** The compatibility contract applies. These names, their signatures,
 and their documented behaviour change only through the deprecation process. In
 that process, at least two minor releases before the removal ship a
-`DeprecationWarning` that names the removal version, together with a `protean
-check` rule. A minor release may remove a Stable name after it has gone through
-that process. A minor release may not break code that ran warning-free. A
-security fix may remove or change a Stable name sooner, in the release that
-carries the fix.
+`DeprecationWarning` that names the removal version. A minor release may remove
+a Stable name after it has gone through that process. A minor release may not
+break code that ran warning-free. A security fix may remove or change a Stable
+name sooner, in the release that carries the fix.
 
 **Provisional.** Usable, documented, and supported, but may change in a minor
 release with a changelog notice and no deprecation period. These are extension
@@ -240,8 +239,6 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `Identifier` | `protean.fields` | Stable |
 | `Integer` | `protean.fields` | Stable |
 | `List` | `protean.fields` | Stable |
-| `Method` | `protean.fields` | Stable |
-| `Nested` | `protean.fields` | Stable |
 | `Reference` | `protean.fields` | Stable |
 | `ResolvedField` | `protean.fields` | Provisional |
 | `Status` | `protean.fields` | Stable |

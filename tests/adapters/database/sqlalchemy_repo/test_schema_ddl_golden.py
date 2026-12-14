@@ -128,7 +128,6 @@ class Catalogue(BaseAggregate):
     plain_counts: List(content_type=int)
     blobs: List(content_type=Dict())
     measures: List(content_type=ValueObject(Measure))
-    pickled_list_measures: List(content_type=ValueObject(Measure), pickled=True)
     ratings: List(content_type=Float())
     address = ValueObject(Address)
     legacy_measures = ValueObjectList(content_type=ValueObject(Measure))

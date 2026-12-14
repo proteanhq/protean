@@ -4,6 +4,10 @@
 
 **Date:** June 2026
 
+> **Update (0.19.0):** 0.19.0 removed the `is_event_sourced` option, which now
+> raises `ConfigurationError`. The example and the option list below use the
+> current names, `event_sourced` and `database`. The decision is unchanged.
+
 ## Context
 
 Protean needs a place to declare aggregate-level metadata that is neither a
@@ -17,7 +21,7 @@ removed it some time ago in favor of decorator parameters. The current
 convention is:
 
 ```python
-@domain.aggregate(part_of=..., is_event_sourced=True, fact_events=True)
+@domain.aggregate(event_sourced=True, fact_events=True)
 class Order:
     ...
 ```
@@ -55,8 +59,8 @@ tuning belongs on `@domain.model` via `Index.from_sql(dialect=..., ddl=...)`,
 which keeps the aggregate clean and the storage concern in the adapter layer.
 
 We revisit the convention only if **four or more** orthogonal aggregate-level
-metadata concerns accumulate (today there are a handful: `provider`,
-`is_event_sourced`, `fact_events`, `indexes`, plus internal options). At that
+metadata concerns accumulate (today there are a handful: `database`,
+`event_sourced`, `fact_events`, `indexes`, plus internal options). At that
 point a `Meta` block may be worth adding. That change would migrate *all*
 options to the `Meta` block at once, so metadata is never split across two
 locations.

@@ -218,7 +218,8 @@ When `True`, the aggregate's state is derived entirely from its event
 stream rather than loaded from a database. Business methods must use
 `raise_()` and `@apply` handlers instead of direct mutation. See the
 [Event Sourcing pathway](../pathways/event-sourcing.md) for a complete
-walkthrough. (The old `is_event_sourced` spelling is a deprecated alias.)
+walkthrough. The old `is_event_sourced` spelling was removed in 0.19 and
+raises `ConfigurationError`.
 
 ## Defaults from other fields
 

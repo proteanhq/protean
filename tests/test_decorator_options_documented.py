@@ -59,7 +59,7 @@ ELEMENTS = [
 FRAMEWORK_SET = {"aggregate_cluster"}
 
 # The decorator takes ``event_sourced`` and stores it as ``is_event_sourced``.
-# The table documents both spellings.
+# The table documents only the decorator spelling.
 DECORATOR_SPELLINGS = {BaseAggregate: {"event_sourced"}}
 
 # The default of a decorator spelling is the default of the option it sets.
@@ -120,7 +120,9 @@ def test_meta_options_table_names_every_option(cls):
     names = meta_options_rows(cls.__doc__ or "")
 
     assert len(names) == len(set(names)), f"an option is listed twice: {names}"
-    assert set(names) == user_facing_options(cls) | DECORATOR_SPELLINGS.get(cls, set())
+    spellings = DECORATOR_SPELLINGS.get(cls, set())
+    stored = {STORED_AS[name] for name in spellings}
+    assert set(names) == (user_facing_options(cls) - stored) | spellings
 
 
 @pytest.mark.parametrize("cls", ELEMENTS, ids=lambda cls: cls.__name__)

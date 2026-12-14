@@ -14,11 +14,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, cast, override
 from pydantic import Field as PydanticField
 from pydantic import PrivateAttr
 
-from protean._deprecation import (
-    external_stacklevel,
-    warn_deprecated,
-    warn_from_registry,
-)
+from protean._deprecation import warn_deprecated
 from protean.core.entity import (
     BaseEntity,
     _bind_reference_shadows,
@@ -175,7 +171,6 @@ class BaseAggregate(BaseEntity):
     | ``fact_events`` | ``bool`` | ``False`` | When ``True``, saving a new aggregate, or one whose fields or child entities changed, raises a fact event that carries its full state. A save with only pending events raises none. |
     | ``indexes`` | ``tuple`` of ``Index`` | ``()`` | Indexes the persistence layer creates for the aggregate's table. |
     | ``event_sourced`` | ``bool`` | ``False`` | When ``True``, Protean stores the aggregate as its events and rebuilds its state by replaying them. |
-    | ``is_event_sourced`` | ``bool`` | ``False`` | Deprecated alias for ``event_sourced``. It raises a deprecation warning. When both are given, ``event_sourced`` wins. |
     | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that persists the aggregate. |
     | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name in the database. |
     | ``stream_category`` | ``str`` | Class name in snake case | The stream category of the aggregate's events and commands. Registration adds the ``<domain name>::`` prefix. |
@@ -239,11 +234,6 @@ class BaseAggregate(BaseEntity):
     # The factory fills these event-sourcing maps.
     _projections: ClassVar[defaultdict[str, set[Any]]] = defaultdict(set)
     _events_cls_map: ClassVar[dict[str, Any]] = {}
-
-    # Deprecated option names given at registration, such as the
-    # ``is_event_sourced`` alias. ``aggregate_factory`` sets them. The IR
-    # builder reads them to emit ``DEPRECATED_OPTION`` diagnostics.
-    _deprecated_options_used: ClassVar[tuple[str, ...]] = ()
 
     if TYPE_CHECKING:
         # Declared for static checkers only. The fact event factory sets it on
@@ -814,7 +804,7 @@ def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type
     ``@invariant`` and ``@apply`` methods, and its stream category gets the
     ``<domain name>::`` prefix.
     """
-    alias_used = _normalize_aggregate_opts(opts)
+    _normalize_aggregate_opts(opts)
 
     base_cls = BaseAggregate
 
@@ -825,14 +815,6 @@ def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type
     # ``meta_``, ``_projections``, ``_events_cls_map``) visible to both type
     # checkers.
     aggregate_cls = cast("type[BaseAggregate]", element_cls)
-
-    # The IR builder reads this marker off the registry for the
-    # ``DEPRECATED_OPTION`` diagnostic. ``_derive_element_class`` may have
-    # rebuilt the class, so the marker goes on the derived class. A class
-    # object can be registered again with the canonical spelling, for example
-    # when bounded contexts share it. The marker is always assigned, because a
-    # stale marker would make ``check()`` flag migrated code.
-    aggregate_cls._deprecated_options_used = ("is_event_sourced",) if alias_used else ()
 
     _normalize_reserved_names(aggregate_cls)
 
@@ -888,35 +870,29 @@ def refuse_unique_fields_under_event_sourcing(
         )
 
 
-def _normalize_aggregate_opts(opts: dict[str, Any]) -> bool:
+def _normalize_aggregate_opts(opts: dict[str, Any]) -> None:
     """Normalize the ``limit`` and ``event_sourced`` options in place.
 
-    Returns whether the deprecated ``is_event_sourced`` alias was used.
+    Raises:
+        ConfigurationError: When ``opts`` names ``is_event_sourced``.
     """
     if "limit" in opts and opts["limit"] is not None and opts["limit"] < 0:
         opts["limit"] = None
 
-    # The internal storage key is ``is_event_sourced``. ``event_sourced`` is the
-    # canonical spelling for users. ``is_event_sourced`` is a deprecated alias.
-    # The ``@domain.aggregate`` decorator and ``domain.register`` both
-    # route through this factory, so both get the alias handling.
-    alias_used = "is_event_sourced" in opts
-    if alias_used:
-        warn_from_registry(
-            "is_event_sourced_alias",
-            "`is_event_sourced`",
-            stacklevel=external_stacklevel(),
+    # The internal storage key is ``is_event_sourced``, so
+    # ``_check_element_options`` would accept it as a known option. The check
+    # runs here, before ``event_sourced`` moves into that key. The
+    # ``@domain.aggregate`` decorator and ``domain.register`` both route
+    # through this factory.
+    if "is_event_sourced" in opts:
+        raise ConfigurationError(
+            "Renamed option(s): `is_event_sourced` is now `event_sourced`"
         )
     if "event_sourced" in opts:
-        # When both are given, the method keeps the ``event_sourced`` value.
-        opts["is_event_sourced"] = opts.pop("event_sourced")
-    if "is_event_sourced" in opts:
         # The option is documented as a ``bool``. A value like ``None`` would
         # otherwise reach ``meta_`` and the IR wire node, and suppress the
         # default.
-        opts["is_event_sourced"] = bool(opts["is_event_sourced"])
-
-    return alias_used
+        opts["is_event_sourced"] = bool(opts.pop("event_sourced"))
 
 
 def _normalize_reserved_names(aggregate_cls: type["BaseAggregate"]) -> None:

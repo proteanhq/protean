@@ -4,18 +4,13 @@ import types as _types
 import typing
 from typing import TYPE_CHECKING, Any, cast
 
-from protean._deprecation import warn_from_registry
 from protean.exceptions import ValidationError
 from protean.fields.embedded import ValueObject as VODescriptor
 from protean.fields.spec import FieldSpec
 
-# Tells an omitted ``pickled`` from an explicit ``pickled=False``, so the deprecation
-# warning fires on any explicit use.
-_PICKLED_UNSET: Any = object()
-
 
 def List(  # pyright: ignore[reportRedeclaration]
-    content_type: Any = None, pickled: Any = _PICKLED_UNSET, **kwargs: Any
+    content_type: Any = None, **kwargs: Any
 ) -> FieldSpec:
     """Declare a list field.
 
@@ -27,17 +22,11 @@ def List(  # pyright: ignore[reportRedeclaration]
             ``list[dict]``, ``List(int)`` gives ``list[int]``, and ``List()`` gives
             an untyped ``list``. A factory such as ``Integer`` works in place of
             ``Integer()``.
-        pickled: Deprecated, with no effect, and due for removal in 0.19.0.
-            Passing it emits a deprecation warning. ``protean check`` reports it
-            too.
         **kwargs: Field options, as listed on ``FieldSpec``.
 
     Raises:
         ValidationError: ``content_type`` is an ``Auto`` field.
     """
-    if pickled is not _PICKLED_UNSET:
-        warn_from_registry("list_pickled", "The `pickled` argument on `List`")
-
     if callable(content_type) and not isinstance(
         content_type, (type, FieldSpec, VODescriptor)
     ):
@@ -53,12 +42,7 @@ def List(  # pyright: ignore[reportRedeclaration]
     if "default" not in kwargs and not kwargs.get("required", False):
         kwargs["default"] = list
 
-    spec = FieldSpec(python_type, content_type=content_type, **kwargs)
-    if pickled is not _PICKLED_UNSET:
-        # The runtime warning fires once, at declaration. This marker lets the IR
-        # builder emit a ``DEPRECATED_FIELD`` diagnostic later.
-        spec._pickled_deprecated = True
-    return spec
+    return FieldSpec(python_type, content_type=content_type, **kwargs)
 
 
 def _list_element_type(content_type: Any) -> Any:
@@ -132,7 +116,7 @@ def Dict(  # pyright: ignore[reportRedeclaration]
 if TYPE_CHECKING:
 
     def List(  # type: ignore[misc]
-        content_type: Any = None, pickled: bool = ..., **kwargs: Any
+        content_type: Any = None, **kwargs: Any
     ) -> list[Any]:
         """Declare a list field."""
         ...

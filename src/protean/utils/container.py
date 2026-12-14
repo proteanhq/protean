@@ -117,7 +117,7 @@ class OptionsMixin:
 
     # Users may not set these internal options. Each one has a default in
     # ``_default_options``, so ``meta_`` always holds it. Element roots override this
-    # with their own internal options. :func:`protean.utils.derive_element_class`
+    # with their own internal options. :func:`protean.utils._derive_element_class`
     # rejects any such key passed through the decorator or ``domain.register``.
     _internal_options: ClassVar[frozenset[str]] = frozenset()
 

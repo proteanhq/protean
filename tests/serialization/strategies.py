@@ -24,8 +24,8 @@ The models cover the serializable field types in ``protean.fields.__all__``, wit
 the exceptions below. ``Auto`` is the generated surrogate identity of the entity
 and aggregate models. The idempotence tests check its ``id`` value in
 ``to_dict()``. The
-models leave out ``Reference`` (navigation, not data), ``Method`` (behavior),
-``Nested`` (schema-only) and ``ValueObjectList``. ``ValueObjectList`` is a legacy
+models leave out ``Reference`` (navigation, not data) and ``ValueObjectList``.
+``ValueObjectList`` is a legacy
 raw ``Field`` that pydantic-based elements reject. It predates the ``FieldSpec``
 serialization path these tests cover.
 """

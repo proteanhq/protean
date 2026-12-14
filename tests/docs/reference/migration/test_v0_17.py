@@ -1,7 +1,6 @@
 import pytest
 
 from protean import Domain
-from protean._deprecation import RemovedInProtean019Warning
 from protean.exceptions import (
     ConfigurationError,
     ObjectNotFoundError,
@@ -74,26 +73,13 @@ def test_event_sourced_marks_the_aggregate_event_sourced():
     assert example.Account.meta_.is_event_sourced is True
 
 
-def test_is_event_sourced_still_works_behind_a_deprecation_warning():
+def test_is_event_sourced_raises_after_its_removal_in_0_19():
     domain = Domain(name="Banking")
 
-    with pytest.warns(RemovedInProtean019Warning, match="is_event_sourced"):
+    with pytest.raises(ConfigurationError, match="`is_event_sourced` is now"):
 
         @domain.aggregate(is_event_sourced=True)
         class Account: ...
-
-    assert Account.meta_.is_event_sourced is True
-
-
-def test_event_sourced_wins_when_both_spellings_are_given():
-    domain = Domain(name="Banking")
-
-    with pytest.warns(RemovedInProtean019Warning, match="is_event_sourced"):
-
-        @domain.aggregate(event_sourced=False, is_event_sourced=True)
-        class Account: ...
-
-    assert Account.meta_.is_event_sourced is False
 
 
 def test_passing_is_fact_event_raises_configuration_error():
