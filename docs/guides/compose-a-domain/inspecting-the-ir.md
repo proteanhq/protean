@@ -125,7 +125,11 @@ and `OrderCommandHandler` carries:
   own module, and a private method of the handler class called on `self`, such
   as `self._release(order)`. The edge is recorded under the calling handler
   method, and the private method also keeps its own key. A helper imported
-  from another module is not followed.
+  from another module is not followed. The builder also skips a helper defined
+  under a module-level `if` or `try`, a helper name that another top-level
+  statement rebinds, an inherited private method, a call inside a lambda, a
+  helper wrapped in `functools.partial` or passed as a value, and a call on a
+  receiver other than the method's first parameter.
 
 Both edges are read from the source as written, not proven, so treat them as a
 guide to the domain's behavior. A method with no edge is absent from the map.

@@ -183,9 +183,14 @@ class CallFact:
     #: complex receiver expression.
     receiver: str | None = None
     #: Whether the method binds the callee's root name itself, other than by an
-    #: import: as a parameter, an assignment, a nested ``def`` or a ``global``
-    #: declaration. ``callee_fqn`` still resolves that name from the module.
+    #: import: for example as a parameter, an assignment, a loop target, a nested
+    #: ``def`` or a ``global`` declaration. ``callee_fqn`` still resolves that
+    #: name from the module.
     local_callee: bool = False
+    #: Whether the method rebinds ``receiver`` at this call, other than as a
+    #: parameter: anywhere in its body, or in a comprehension around the call
+    #: that binds the name as a target.
+    rebound_receiver: bool = False
 
     @override
     def __repr__(self) -> str:
@@ -399,6 +404,7 @@ class FactCatalog:
                 location,
                 _receiver_name(node.func),
                 scope.binds_locally(node.func),
+                _receiver_name(node.func) is not None and scope.rebinds(node.func),
             )
         )
 

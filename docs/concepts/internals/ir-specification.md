@@ -388,11 +388,19 @@ reading method bodies:
   carries a real edge. The calls of a handler method include those it reaches,
   at any depth, through a function defined at the top level of the same module
   and through a private method of the handler class called on `self`. The
-  builder reads each function body once per handler, so recursion ends. The
+  receiver is the method's first parameter, whatever its name. The builder
+  visits each function once per handler, so a cycle of helpers ends. The
   edge is recorded under the calling handler method, and the private method
-  keeps its own key with its own edges. A helper imported from another module
-  is not followed. A call is not followed when the calling function binds the
-  helper's name itself, for example as a parameter or a local variable.
+  keeps its own key with its own edges. When a module or class defines a
+  function twice, the builder follows the last definition. A helper imported
+  from another module is not followed. A call is not followed when the calling
+  function binds the helper's name itself, for example as a parameter or a
+  local variable. The builder also does not follow a helper defined under a
+  module-level `if` or `try`, a helper name that another top-level statement
+  rebinds, any helper in a module with a `*` import, an inherited private
+  method, a call inside a lambda, a helper wrapped in `functools.partial` or
+  passed as a value, or a call on a receiver other than the method's first
+  parameter.
 
 Both edges are read from the source as written, so they are a guide rather than
 a proven fact. The map is sparse: a method with no edge is absent, an element

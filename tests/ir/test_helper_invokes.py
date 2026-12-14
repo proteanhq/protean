@@ -1,7 +1,12 @@
 """``invokes`` edges that a handler method reaches through its helpers.
 
-The fixtures are in ``tests/ir/support/helper_invokes_domain.py``.
+The fixtures are in ``tests/ir/support/helper_invokes_domain.py`` and
+``tests/ir/support/helper_invokes_star.py``.
 """
+
+import ctypes
+import threading
+from collections.abc import Callable
 
 import pytest
 
@@ -10,6 +15,7 @@ from protean.ir import load_schema
 from protean.ir.builder import IRBuilder, _ReachedTargets
 from protean.utils import fqn
 from tests.ir.support import helper_invokes_domain as h
+from tests.ir.support import helper_invokes_star as star
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -34,10 +40,18 @@ def _build_domain() -> Domain:
         h.ShadowByNestedDef,
         h.ShadowInHelper,
         h.ShadowByGlobal,
+        h.RebindHelpers,
+        star.StarProbe,
     ):
         domain.register(command, part_of=h.Shipment)
-    domain.register(h.ShipmentCommandHandler, part_of=h.Shipment)
-    domain.register(h.ShadowingCommandHandler, part_of=h.Shipment)
+    for handler in (
+        h.ShipmentCommandHandler,
+        h.ShadowingCommandHandler,
+        h.RebindingCommandHandler,
+        star.StarCommandHandler,
+    ):
+        domain.register(handler, part_of=h.Shipment)
+    domain.register(h.ShipmentEventHandler, part_of=h.Shipment)
     domain.register(h.Dispatcher)
     domain.register(h.ShipmentView)
     domain.register(
@@ -47,14 +61,53 @@ def _build_domain() -> Domain:
     return domain
 
 
+def _build_ir() -> dict:
+    domain = _build_domain()
+    try:
+        return IRBuilder(domain).build()
+    finally:
+        # A class belongs to one live domain, and some tests build a second one.
+        domain.close()
+
+
+# Seconds a build or walk may take before its test fails. A build here takes
+# well under one second.
+_DEADLINE = 30
+
+
+class _Overran(Exception):
+    pass
+
+
+def _within[T](seconds: float, work: Callable[[], T]) -> T:
+    """Return ``work()``, and fail when it has not ended after ``seconds``.
+
+    The repo runs no pytest timeout, so a walk that never ends would stall the
+    run in place of failing it.
+    """
+    results: list[T] = []
+    thread = threading.Thread(target=lambda: results.append(work()), daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        # Stop the thread, so a walk that never ends does not keep growing
+        # its stack for the rest of the run.
+        ctypes.pythonapi.PyThreadState_SetAsyncExc(
+            ctypes.c_ulong(thread.ident or 0), ctypes.py_object(_Overran)
+        )
+        thread.join(seconds)
+        pytest.fail(f"the work did not end within {seconds} seconds")
+    return results[0]
+
+
 @pytest.fixture(scope="module")
 def ir() -> dict:
-    return IRBuilder(_build_domain()).build()
+    return _within(_DEADLINE, _build_ir)
 
 
-def _handler_edges(ir: dict) -> dict:
+def _handler_edges(ir: dict, handler: type = h.ShipmentCommandHandler) -> dict:
     cluster = ir["clusters"][SHIPMENT]
-    return cluster["command_handlers"][fqn(h.ShipmentCommandHandler)]["method_edges"]
+    return cluster["command_handlers"][fqn(handler)].get("method_edges", {})
 
 
 def _invoked(edges: dict, method: str) -> set[str]:
@@ -119,30 +172,101 @@ class TestShadowedHelperNames:
 
     @pytest.fixture
     def edges(self, ir) -> dict:
-        cluster = ir["clusters"][SHIPMENT]
-        handler = cluster["command_handlers"][fqn(h.ShadowingCommandHandler)]
-        return handler.get("method_edges", {})
+        return _handler_edges(ir, h.ShadowingCommandHandler)
+
+    # Each method also calls ``Shipment.track`` directly, so a method left out
+    # of the analysis fails its test.
 
     def test_a_parameter_named_like_a_helper_is_not_followed(self, edges):
-        assert "handle_parameter" not in edges
+        assert _invoked(edges, "handle_parameter") == {"track"}
 
     def test_a_local_assignment_named_like_a_helper_is_not_followed(self, edges):
-        assert "handle_assignment" not in edges
+        assert _invoked(edges, "handle_assignment") == {"track"}
 
     def test_a_nested_def_named_like_a_helper_is_not_followed(self, edges):
-        assert "handle_nested_def" not in edges
+        assert _invoked(edges, "handle_nested_def") == {"track"}
 
     def test_a_helper_parameter_named_like_another_helper_is_not_followed(self, edges):
-        assert "handle_in_helper" not in edges
+        assert _invoked(edges, "handle_in_helper") == {"track"}
 
     def test_a_global_declaration_of_a_helper_name_is_not_followed(self, edges):
-        assert "handle_global" not in edges
+        assert _invoked(edges, "handle_global") == {"track"}
+
+    def test_a_bare_annotation_of_a_helper_name_is_not_followed(self, edges):
+        assert _invoked(edges, "handle_annotation") == {"track"}
 
     def test_an_unshadowed_handler_still_follows_two_of_the_helpers(self, ir):
         assert _invoked(_handler_edges(ir), "handle_cancel") == {"cancel", "reserve"}
 
 
+class TestRebindings:
+    """Each method calls ``Shipment.track`` and a helper Python may not reach.
+
+    A followed helper would add ``refund``.
+    """
+
+    @pytest.fixture
+    def edges(self, ir) -> dict:
+        return _handler_edges(ir, h.RebindingCommandHandler)
+
+    @pytest.mark.parametrize(
+        "method",
+        ["handle_deleted", "call_looped", "call_walrused", "call_conditional"],
+    )
+    def test_a_helper_name_another_top_level_statement_binds_is_not_followed(
+        self, edges, method
+    ):
+        assert _invoked(edges, method) == {"track"}
+
+    def test_a_module_with_a_star_import_follows_no_helper(self, ir):
+        edges = _handler_edges(ir, star.StarCommandHandler)
+
+        assert _invoked(edges, "handle_star") == {"track"}
+
+    def test_the_last_top_level_definition_is_followed(self, edges):
+        assert _invoked(edges, "call_duplicate") == {"audit"}
+
+    def test_the_last_private_method_definition_is_followed(self, edges):
+        assert _invoked(edges, "call_private_duplicate") == {"audit"}
+
+    def test_a_private_method_the_class_body_reassigns_is_not_followed(self, edges):
+        assert _invoked(edges, "call_reassigned_private") == {"track"}
+
+    def test_a_dunder_method_on_the_instance_is_not_followed(self, edges):
+        assert _invoked(edges, "call_dunder") == {"track"}
+
+    def test_a_module_helper_does_not_follow_a_private_method(self, edges):
+        assert _invoked(edges, "call_module_helper_on_self") == {"track"}
+
+
+class TestReceivers:
+    @pytest.fixture
+    def edges(self, ir) -> dict:
+        return _handler_edges(ir, h.RebindingCommandHandler)
+
+    def test_a_reassigned_receiver_is_not_followed(self, edges):
+        assert _invoked(edges, "call_after_rebinding_self") == {"track"}
+
+    def test_a_receiver_a_comprehension_rebinds_is_not_followed(self, edges):
+        assert _invoked(edges, "call_in_comprehension") == {"track"}
+
+    def test_a_first_parameter_with_another_name_is_followed(self, edges):
+        assert _invoked(edges, "call_through_this") == {"refund"}
+
+    def test_a_static_method_follows_no_private_method(self, edges):
+        assert _invoked(edges, "_static_caller") == {"track"}
+
+    def test_a_method_with_no_positional_parameter_follows_none(self, edges):
+        assert _invoked(edges, "_no_instance") == {"track"}
+
+
 class TestOtherHandlerKinds:
+    def test_an_event_handler_follows_a_private_method_into_a_helper(self, ir):
+        cluster = ir["clusters"][SHIPMENT]
+        handler = cluster["event_handlers"][fqn(h.ShipmentEventHandler)]
+
+        assert _invoked(handler["method_edges"], "on_created") == {"cancel"}
+
     def test_a_process_manager_follows_a_module_helper(self, ir):
         pm = ir["flows"]["process_managers"][fqn(h.Dispatcher)]
 
@@ -161,7 +285,7 @@ class TestOtherHandlerKinds:
 
 class TestStability:
     def test_two_builds_record_the_same_edges(self, ir):
-        again = IRBuilder(_build_domain()).build()
+        again = _within(_DEADLINE, _build_ir)
 
         assert _handler_edges(again) == _handler_edges(ir)
 
@@ -170,7 +294,7 @@ class TestSchema:
     def test_the_method_edges_description_states_the_follow_rules(self):
         description = load_schema()["$defs"]["method_edges"]["description"]
 
-        assert "same module" in description
+        assert "own module" in description
         assert "private method" in description
         assert "imported from another module" in description
 
@@ -206,10 +330,13 @@ class TestReachedTargets:
     def test_every_root_gets_its_targets_in_any_order(self, graph, order):
         nodes, reach, _ = graph
 
-        reached = {
-            name: {method for _, method in reach.targets((nodes[name], True))}
-            for name in order
-        }
+        reached = _within(
+            _DEADLINE,
+            lambda: {
+                name: {method for _, method in reach.targets((nodes[name], True))}
+                for name in order
+            },
+        )
 
         assert reached == self.EXPECTED
 
@@ -217,6 +344,6 @@ class TestReachedTargets:
         nodes, reach, reads = graph
 
         for name in ["a", "b", "c", "d", "a"]:
-            reach.targets((nodes[name], True))
+            _within(_DEADLINE, lambda name=name: reach.targets((nodes[name], True)))
 
         assert sorted(reads) == ["a", "b", "c", "d"]

@@ -1204,3 +1204,69 @@ class TestLocalCallee:
             ("getcwd", False),
             ("kept", False),
         ]
+
+    def test_a_bare_annotation_makes_the_callee_local(self, tmp_path):
+        catalog, index = _walked_catalog(
+            _make_pkg(
+                tmp_path,
+                """
+                def helper(order):
+                    pass
+
+                class Service:
+                    def run(self, order):
+                        helper: object
+                        helper(order)
+                """,
+            )
+        )
+        facts = _method_facts(catalog, index, "pkg.mod", "Service", "run")
+
+        assert [(c.method, c.local_callee) for c in facts.calls] == [("helper", True)]
+
+
+class TestReboundReceiver:
+    def test_a_call_records_whether_the_method_rebinds_its_receiver(self, tmp_path):
+        catalog, index = _walked_catalog(
+            _make_pkg(
+                tmp_path,
+                """
+                class Service:
+                    def run(self, order, others):
+                        self._kept(order)
+                        order.cancel()
+                        [self._shadowed(order) for self in others]
+                        self = others
+                        self._rebound(order)
+                """,
+            )
+        )
+        facts = _method_facts(catalog, index, "pkg.mod", "Service", "run")
+
+        assert [(c.method, c.rebound_receiver) for c in facts.calls] == [
+            ("_kept", True),
+            ("cancel", False),
+            ("_shadowed", True),
+            ("_rebound", True),
+        ]
+
+    def test_a_parameter_is_not_a_rebound_receiver(self, tmp_path):
+        catalog, index = _walked_catalog(
+            _make_pkg(
+                tmp_path,
+                """
+                class Service:
+                    def run(self, order):
+                        self._kept(order)
+                        order.cancel()
+                        [o._each() for o in order]
+                """,
+            )
+        )
+        facts = _method_facts(catalog, index, "pkg.mod", "Service", "run")
+
+        assert [(c.method, c.rebound_receiver) for c in facts.calls] == [
+            ("_kept", False),
+            ("cancel", False),
+            ("_each", True),
+        ]

@@ -190,6 +190,8 @@ class _MethodWalk:
     # Names whose first import is a statement of the body itself: it always
     # runs before any later use, so it replaces a parameter of that name.
     always_run: dict[str, _Position] = field(default_factory=dict)
+    # Names a bare annotation (``h: int``) makes local without binding a value.
+    annotated: set[str] = field(default_factory=set)
 
 
 class MethodScope:
@@ -206,7 +208,8 @@ class MethodScope:
         module: str,
         bindings: dict[str, _LocalBinding],
         shadowed: frozenset[_Position],
-        local_names: frozenset[str] = frozenset(),
+        parameters: frozenset[str] = frozenset(),
+        rebound: frozenset[str] = frozenset(),
     ) -> None:
         self._resolver = resolver
         self._module = module
@@ -214,18 +217,36 @@ class MethodScope:
         # Positions of name uses inside a comprehension that binds the name as
         # one of its own targets.
         self._shadowed = shadowed
-        self._local_names = local_names
+        self._parameters = parameters
+        # Names the body binds other than by an import, bare annotations included.
+        self._rebound = rebound
 
     def binds_locally(self, node: ast.expr) -> bool:
         """Return whether the method binds the root name of ``node`` other than by an import.
 
-        A parameter, an assignment, a nested ``def`` or ``class`` and a
-        ``global`` declaration all bind a name. :meth:`resolve` still answers
-        such a name from the module table, so a caller that needs the module's
-        own function checks this first.
+        A parameter, a ``global`` or ``nonlocal`` declaration, a bare annotation
+        (``h: int``), and every binding :meth:`rebinds` counts all bind a name.
+        :meth:`resolve` still answers such a name from the module table, so a
+        caller that needs the module's own function checks this first.
         """
         root = _root_name(node)
-        return isinstance(root, ast.Name) and root.id in self._local_names
+        return isinstance(root, ast.Name) and (
+            root.id in self._parameters or root.id in self._rebound
+        )
+
+    def rebinds(self, node: ast.expr) -> bool:
+        """Return whether the body rebinds the root name of ``node`` at that use.
+
+        For example, an assignment, a ``for``, ``with`` or ``except`` target, a
+        walrus, a ``del``, a nested ``def`` or ``class``, a bare annotation, or a
+        ``global`` or ``nonlocal`` declaration anywhere in the body rebinds a
+        name. So does a comprehension that binds the name as a target, for a use
+        inside it. A parameter does not count.
+        """
+        root = _root_name(node)
+        return isinstance(root, ast.Name) and (
+            root.id in self._rebound or _position_of(root) in self._shadowed
+        )
 
     def resolve(self, node: ast.expr) -> str | None:
         """Return the FQN that a use-site expression in this method names, or ``None``.
@@ -319,7 +340,8 @@ class SymbolResolver:
             module,
             bindings,
             frozenset(walk.shadowed),
-            frozenset(walk.rebound | _parameter_names(method)),
+            frozenset(_parameter_names(method)),
+            frozenset(walk.rebound | walk.annotated),
         )
 
     def _walk_method_body(
@@ -343,6 +365,8 @@ class SymbolResolver:
                 continue
             walk.shadowed.update(_shadowed_loads(node, shadow))
             walk.rebound.update(_rebinding_names(node))
+            if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                walk.annotated.add(node.target.id)
             stack.extend((part, shadow) for part in _parts_in_method_scope(node))
 
     def _record_local_import(
@@ -592,6 +616,27 @@ def _rebinding_names(node: ast.AST) -> list[str]:
         names.extend(node.names)
     if isinstance(node, NESTED_SCOPES):
         names.extend(_nonlocal_names(node))
+    return names
+
+
+def names_bound_by(statement: ast.stmt) -> set[str]:
+    """Return the names one statement binds in the scope it runs in.
+
+    The result counts every binding the statement makes at any depth outside a
+    nested function, lambda or class body: an assignment, a target, a walrus, a
+    ``del``, an import, a ``def`` or ``class``, and a comprehension target. A
+    ``*`` import yields the name ``*``. A bare annotation (``x: int``) and a
+    ``global`` declaration yield nothing.
+    """
+    names: set[str] = set()
+    stack: list[ast.AST] = [statement]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names.update(_imported_names(node))
+            continue
+        names.update(_bound_names(node))
+        stack.extend(_parts_in_method_scope(node))
     return names
 
 

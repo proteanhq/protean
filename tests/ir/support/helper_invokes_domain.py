@@ -2,8 +2,10 @@
 
 The builder follows a call from a handler method into a function defined at
 the top level of this module, and into a private method of the handler class
-called on ``self``. It follows each at any depth and reads each body once, so
-recursion ends. It does not follow a helper imported from another module.
+called on the method's first parameter. It follows each at any depth and visits
+each function once, so a cycle of helpers ends. It does not follow a helper
+imported from another module, or a name that another top-level statement
+rebinds.
 
 ``Shipment`` holds uniquely named methods. ``Shipment.inspect`` and
 ``Parcel.inspect`` share a name, so a call to ``inspect`` is ambiguous. The
@@ -16,6 +18,7 @@ from protean.core.command import BaseCommand
 from protean.core.command_handler import BaseCommandHandler
 from protean.core.entity import BaseEntity
 from protean.core.event import BaseEvent
+from protean.core.event_handler import BaseEventHandler
 from protean.core.process_manager import BaseProcessManager
 from protean.core.projection import BaseProjection
 from protean.core.projector import BaseProjector
@@ -118,6 +121,10 @@ class ShadowByGlobal(BaseCommand):
     shipment_id = Identifier()
 
 
+class RebindHelpers(BaseCommand):
+    shipment_id = Identifier()
+
+
 def cancel_shipment(shipment):
     shipment.cancel()
 
@@ -190,6 +197,53 @@ def refund_reimported(shipment):
 from tests.ir.support.helper_invokes_imported import (
     dispatch_by_module as refund_reimported,  # noqa: F811
 )
+
+
+def refund_deleted(shipment):
+    shipment.refund()
+
+
+refund_kept = refund_deleted
+del refund_deleted
+
+
+def refund_looped(shipment):
+    shipment.refund()
+
+
+for refund_looped in (refund_unused,):  # noqa: B007
+    pass
+
+
+def refund_walrused(shipment):
+    shipment.refund()
+
+
+(refund_walrused := refund_unused)  # noqa: F811, PLW0131
+
+
+def refund_conditional(shipment):
+    shipment.refund()
+
+
+if refund_kept is not None:
+
+    def refund_conditional(shipment):
+        shipment.refund()
+
+
+def cancel_then_audit(shipment):
+    shipment.cancel()
+
+
+def cancel_then_audit(shipment):  # noqa: F811
+    # Python calls this last definition.
+    shipment.audit()
+
+
+def refund_through_self(self, shipment):
+    # A module helper is not a method, so its ``self._refund`` is not followed.
+    self._refund(shipment)
 
 
 def track_through(shipment, track_ping):
@@ -280,17 +334,20 @@ class ShadowingCommandHandler(BaseCommandHandler):
     @handle(ShadowByParameter)
     def handle_parameter(self, command, cancel_shipment=None):
         shipment = Shipment(name="x")
+        shipment.track()
         cancel_shipment(shipment)
 
     @handle(ShadowByAssignment)
     def handle_assignment(self, command):
         shipment = Shipment(name="x")
+        shipment.track()
         reserve_outer = lambda s: s
         reserve_outer(shipment)
 
     @handle(ShadowByNestedDef)
     def handle_nested_def(self, command):
         shipment = Shipment(name="x")
+        shipment.track()
 
         def hold_until_done(s, depth):
             return s
@@ -300,15 +357,111 @@ class ShadowingCommandHandler(BaseCommandHandler):
     @handle(ShadowInHelper)
     def handle_in_helper(self, command):
         shipment = Shipment(name="x")
+        shipment.track()
         track_through(shipment, lambda s: s)
 
     @handle(ShadowByGlobal)
     def handle_global(self, command):
         global hold_until_done
         shipment = Shipment(name="x")
+        shipment.track()
         if command.shipment_id is None:
             hold_until_done = cancel_shipment
         hold_until_done(shipment, 1)
+
+    def handle_annotation(self, command):
+        shipment = Shipment(name="x")
+        shipment.track()
+        # The bare annotation makes the name local to the method.
+        cancel_shipment: object
+        cancel_shipment(shipment)  # noqa: F821
+
+
+class RebindingCommandHandler(BaseCommandHandler):
+    """Each method calls ``Shipment.track`` directly and one helper that is not followed.
+
+    The helper would reach ``Shipment.refund``, so a method that follows it
+    records ``refund`` beside ``track``.
+    """
+
+    @handle(RebindHelpers)
+    def handle_deleted(self, command):
+        shipment = Shipment(name="x")
+        shipment.track()
+        refund_deleted(shipment)  # noqa: F821
+
+    def call_looped(self, shipment):
+        shipment.track()
+        refund_looped(shipment)
+
+    def call_walrused(self, shipment):
+        shipment.track()
+        refund_walrused(shipment)
+
+    def call_conditional(self, shipment):
+        shipment.track()
+        refund_conditional(shipment)
+
+    def call_duplicate(self, shipment):
+        # Only the last ``cancel_then_audit`` is followed.
+        cancel_then_audit(shipment)
+
+    def call_private_duplicate(self, shipment):
+        # Only the last ``_cancel_then_audit`` is followed.
+        self._cancel_then_audit(shipment)
+
+    def _cancel_then_audit(self, shipment):
+        shipment.cancel()
+
+    def _cancel_then_audit(self, shipment):
+        shipment.audit()
+
+    def call_reassigned_private(self, shipment):
+        shipment.track()
+        self._reassigned(shipment)
+
+    def _reassigned(self, shipment):
+        shipment.refund()
+
+    _reassigned = _cancel_then_audit
+
+    def call_dunder(self, shipment):
+        shipment.track()
+        self.__refunds__(shipment)
+
+    def __refunds__(self, shipment):
+        shipment.refund()
+
+    def call_module_helper_on_self(self, shipment):
+        shipment.track()
+        refund_through_self(self, shipment)
+
+    def call_after_rebinding_self(self, shipment, other):
+        shipment.track()
+        self = other  # noqa: PLW0642
+        self._refund(shipment)
+
+    def call_in_comprehension(self, shipment, others):
+        shipment.track()
+        return [self._refund(shipment) for self in others]
+
+    def call_through_this(this, shipment):
+        # The first parameter receives the instance, whatever its name.
+        this._refund(shipment)
+
+    @staticmethod
+    def _static_caller(shipment):
+        shipment.track()
+        # A static method has no instance parameter, so nothing is followed.
+        shipment._refund(shipment)
+
+    def _refund(self, shipment):
+        shipment.refund()
+
+    def _no_instance(*shipments):
+        # With no positional parameter there is no instance name to follow.
+        shipments[0].track()
+        shipments[0]._refund(shipments[0])
 
 
 class Dispatcher(BaseProcessManager):
@@ -333,3 +486,13 @@ class ShipmentViewProjector(BaseProjector):
 
     def _reserve(self, shipment):
         reserve_outer(shipment)
+
+
+class ShipmentEventHandler(BaseEventHandler):
+    @handle(ShipmentCreated)
+    def on_created(self, event):
+        shipment = Shipment(name="eh")
+        self._settle(shipment)
+
+    def _settle(self, shipment):
+        cancel_shipment(shipment)

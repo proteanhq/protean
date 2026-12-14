@@ -38,11 +38,11 @@ from protean.ir.analysis import (
     AsynchronousArgument,
     BehavioralView,
     CallFact,
-    ClassEntry,
     ElementIndex,
     ReceiverRole,
     SourceProvider,
 )
+from protean.ir.analysis.symbols import names_bound_by
 from protean.ir.constants import (
     VOLATILE_IR_KEYS,
     is_external_io_call,
@@ -295,31 +295,73 @@ def _is_value_object_class(candidate: Any) -> bool:
 _HelperNode = ast.FunctionDef | ast.AsyncFunctionDef
 
 
+def _defined_functions(body: list[ast.stmt]) -> dict[str, _HelperNode]:
+    """Return name -> node for the functions a module or class body defines.
+
+    A name maps to the last ``def`` or ``async def`` statement of the body that
+    binds it, which is the function Python calls. A name that any other
+    statement of the body binds (a ``def`` under an ``if`` or ``try``, an
+    assignment, a loop target, a walrus, a ``del``, an import or a ``class``)
+    is left out, wherever that statement sits. A ``*`` import can bind any
+    name, so a body with one defines no function here.
+    """
+    functions: dict[str, _HelperNode] = {}
+    rebound: set[str] = set()
+    for statement in body:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            functions[statement.name] = statement
+        else:
+            rebound |= names_bound_by(statement)
+    if "*" in rebound:
+        return {}
+    return {name: node for name, node in functions.items() if name not in rebound}
+
+
+def _receiver_parameter(node: _HelperNode) -> str | None:
+    """Return the name a method of the handler class receives its instance as.
+
+    That is the method's first positional parameter. A ``staticmethod`` has
+    none.
+    """
+    positional = [*node.args.posonlyargs, *node.args.args]
+    if not positional or any(
+        isinstance(decorator, ast.Name) and decorator.id == "staticmethod"
+        for decorator in node.decorator_list
+    ):
+        return None
+    return positional[0].arg
+
+
 def _followed_helper(
-    entry: ClassEntry,
     helpers: dict[str, _HelperNode],
+    methods: dict[str, _HelperNode],
     call: CallFact,
-    in_class: bool,
+    receiver: str | None,
 ) -> tuple[_HelperNode, bool] | None:
     """Return the function a handler's ``invokes`` walk follows a call into.
 
     The result pairs the function node with whether it is a method of the
-    handler class. A call to a top-level function of the handler's module
-    follows into it, unless the calling function binds that name itself (as a
-    parameter, an assignment, a nested ``def`` or a ``global`` declaration).
-    From a method of the class, ``self._name(...)`` follows into the private
-    method the class body defines. A dunder, a public method, an inherited
-    method and a call on any other receiver are not followed.
+    handler class. ``helpers`` and ``methods`` hold the module's and the class's
+    functions as :func:`_defined_functions` returns them. A call to a top-level
+    function of the handler's module follows into it, unless the calling
+    function binds that name itself (for example as a parameter, an assignment
+    or a ``global`` declaration). From a method of the class, a call on
+    ``receiver``, the method's first parameter, follows into the private method
+    the class body defines, unless the method rebinds that name. A dunder, a
+    public method, an inherited method and a call on any other receiver are not
+    followed.
     """
     if call.callee_fqn is not None and call.callee_fqn in helpers:
         return None if call.local_callee else (helpers[call.callee_fqn], False)
     name = call.method
-    if not in_class or call.receiver != "self" or name is None:
+    if receiver is None or call.receiver != receiver or call.rebound_receiver:
         return None
-    if not name.startswith("_") or (name.startswith("__") and name.endswith("__")):
+    if name is None or not name.startswith("_"):
         return None
-    method = entry.method(name)
-    return (method.node, True) if method is not None else None
+    if name.startswith("__") and name.endswith("__"):
+        return None
+    method = methods.get(name)
+    return (method, True) if method is not None else None
 
 
 _Target = tuple[str, str]
@@ -2147,7 +2189,7 @@ class IRBuilder:
         managers get ``invokes`` edges when a call's method name matches exactly
         one method of the elements in scope. A handler method's calls include
         those it reaches through top-level functions of its own module and
-        through private methods of its class called on ``self``. Both
+        through private methods of its class called on its instance. Both
         derivations fail open: an
         element whose source cannot be read yields no edges, and the build still
         succeeds.
@@ -2303,7 +2345,10 @@ class IRBuilder:
         if entry is None:
             return {}
         helpers = self._module_helpers(entry.module)
-        reach = _ReachedTargets(partial(self._direct_targets, entry, helpers, surface))
+        methods = _defined_functions(entry.node.body)
+        reach = _ReachedTargets(
+            partial(self._direct_targets, entry.module, helpers, methods, surface)
+        )
         edges: dict[str, dict[str, list[dict[str, str]]]] = {}
         for method in entry.methods:
             targets = reach.targets((method.node, True))
@@ -2318,8 +2363,9 @@ class IRBuilder:
 
     def _direct_targets(
         self,
-        entry: ClassEntry,
+        module: str,
         helpers: dict[str, _HelperNode],
+        methods: dict[str, _HelperNode],
         surface: dict[str, list[tuple[str, str]]],
         function: _Followed,
     ) -> tuple[set[_Target], list[_Followed]]:
@@ -2330,13 +2376,14 @@ class IRBuilder:
         decides which calls the walk follows.
         """
         node, in_class = function
+        receiver = _receiver_parameter(node) if in_class else None
         targets: set[_Target] = set()
         followed: list[_Followed] = []
-        for call in self.view.method_facts(entry.module, node).calls:
+        for call in self.view.method_facts(module, node).calls:
             matches = surface.get(call.method) if call.method is not None else None
             if matches and len(matches) == 1:
                 targets.add(matches[0])
-            helper = _followed_helper(entry, helpers, call, in_class)
+            helper = _followed_helper(helpers, methods, call, receiver)
             if helper is not None:
                 followed.append(helper)
         return targets, followed
@@ -2344,23 +2391,15 @@ class IRBuilder:
     def _module_helpers(self, module: str) -> dict[str, _HelperNode]:
         """Return ``<module>.<name>`` -> node for a module's top-level functions.
 
-        A name defined more than once maps to its last top-level ``def``. A later
-        ``class`` of the same name removes the function, because a call to that
-        name then resolves to the class. A later import or assignment leaves the
-        table unchanged. The symbol resolver rebinds or drops that name, so a
-        call to it never resolves to the table's key. A module whose source
-        cannot be read has no helpers.
+        The functions are those :func:`_defined_functions` returns for the
+        module body. A module whose source cannot be read has no helpers.
         """
         table = self._helper_tables.get(module)
         if table is not None:
             return table
-        table = {}
         tree = self.source.tree(module)
-        for statement in tree.body if tree is not None else ():
-            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                table[f"{module}.{statement.name}"] = statement
-            elif isinstance(statement, ast.ClassDef):
-                table.pop(f"{module}.{statement.name}", None)
+        functions = _defined_functions(tree.body) if tree is not None else {}
+        table = {f"{module}.{name}": node for name, node in functions.items()}
         self._helper_tables[module] = table
         return table
 
