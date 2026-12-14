@@ -5,6 +5,7 @@ log call and the report of its failure both raise.
 """
 
 import logging
+from unittest.mock import patch
 
 import pytest
 
@@ -114,3 +115,31 @@ def test_a_timed_out_message_is_dead_lettered_once(broker, failing_logging):
     assert identifier not in broker._adapter._in_flight[GROUP_KEY]
     [entry] = broker.dlq_list([DLQ_STREAM])
     assert entry.failure_reason == "timeout"
+
+
+def test_a_failing_timeout_warning_reports_timeout_log_failed(broker):
+    identifier = _deliver(broker)
+    broker_logger = logging.getLogger("protean.adapters.broker.inline")
+
+    with (
+        patch.object(broker_logger, "warning", side_effect=RuntimeError("failed")),
+        patch.object(broker_logger, "exception") as mock_exception,
+    ):
+        broker._adapter._cleanup_stale_messages(GROUP, -1.0)
+
+    mock_exception.assert_called_once_with(
+        "broker.inline.timeout_log_failed", extra={"identifier": identifier}
+    )
+    assert identifier not in broker._adapter._in_flight[GROUP_KEY]
+    [entry] = broker.dlq_list([DLQ_STREAM])
+    assert entry.failure_reason == "timeout"
+
+
+def test_a_successful_timeout_warning_reports_no_failure(broker):
+    _deliver(broker)
+    broker_logger = logging.getLogger("protean.adapters.broker.inline")
+
+    with patch.object(broker_logger, "exception") as mock_exception:
+        broker._adapter._cleanup_stale_messages(GROUP, -1.0)
+
+    mock_exception.assert_not_called()
