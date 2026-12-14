@@ -182,7 +182,10 @@ it was:
   `init(traverse=False)`.
 - The classes of a `Domain(...)` whose `root_path` is set to a value other
   than `__file__` or `None`.
-- A decorated class inside a function in a domain's folder.
+- A class declared inside a function in a domain's folder, whether a
+  decorator, a `register()` call or a call such as `shop.aggregate(Order)`
+  names it. A call inside a function in that folder on a class the module
+  does not declare is left too.
 - A `Base*` name reached through an attribute, such as
   `protean.core.aggregate.BaseAggregate`.
 - A file that Python cannot parse.
