@@ -5,7 +5,7 @@
 
 import datetime
 from enum import Enum
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 import pytest
 
@@ -18,7 +18,15 @@ from protean.core.projection import BaseProjection
 from protean.core.query import BaseQuery
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Auto, DateTime, Identifier, Integer, List, String, field
+from protean.fields import (
+    Auto,
+    DateTime,
+    Identifier,
+    Integer,
+    List,
+    String,
+    field,
+)
 from protean.utils.mixins import handle
 
 KINDS = [
@@ -321,6 +329,22 @@ def test_a_default_of_none_raises_when_the_annotation_does_not_accept_none(
     assert "`quantity`" in message
 
 
+def test_a_default_that_fails_the_field_pattern_raises(test_domain):
+    message = _creation_error(
+        test_domain, "aggregate", _declare(str, field(default="A1", pattern=r"^\d+$"))
+    )
+
+    assert "`quantity`" in message
+
+
+def test_a_default_outside_a_literal_raises(test_domain):
+    message = _creation_error(
+        test_domain, "aggregate", _declare(Literal["small", "large"], "huge")
+    )
+
+    assert "`quantity`" in message
+
+
 class Shade(Enum):
     LIGHT = "LIGHT"
 
@@ -414,6 +438,86 @@ def test_a_default_on_a_class_defined_later_is_checked_at_instance_build(test_do
         _Order()
 
     assert list(exc.value.messages) == ["status"]
+
+
+class _Shipment(BaseAggregate):
+    parcels: list["_Parcel"] | None = None
+
+
+class _Parcel(BaseValueObject):
+    weight: int | None = None
+
+
+def test_a_default_under_a_nested_forward_reference_is_checked_at_instance_build(
+    test_domain,
+):
+    test_domain.register(_Shipment)
+    test_domain.register(_Parcel)
+    test_domain.init(traverse=False)
+
+    assert _Shipment().parcels is None
+
+
+class _Leg(BaseValueObject):
+    next_leg: "_NextLeg | None" = None
+
+
+class _Route(BaseAggregate):
+    first_leg: _Leg | None = None
+
+
+class _NextLeg(BaseValueObject):
+    label: str | None = None
+
+
+def test_a_default_of_a_class_pydantic_cannot_build_yet_is_checked_at_instance_build(
+    test_domain,
+):
+    test_domain.register(_Route)
+    test_domain.register(_Leg)
+    test_domain.register(_NextLeg)
+    test_domain.init(traverse=False)
+
+    route = _Route(first_leg=_Leg(next_leg=_NextLeg(label="dock")))
+
+    assert _Route().first_leg is None
+    assert route.first_leg.next_leg.label == "dock"
+
+
+class _Stop(BaseValueObject):
+    city: str | None = None
+
+
+class _Itinerary(BaseAggregate):
+    stop: _Stop = ...
+
+
+def test_an_ellipsis_default_on_an_annotation_without_a_spec_is_required(
+    test_domain,
+):
+    test_domain.register(_Itinerary)
+    test_domain.register(_Stop)
+    test_domain.init(traverse=False)
+
+    with pytest.raises(ValidationError) as exc:
+        _Itinerary()
+
+    assert list(exc.value.messages) == ["stop"]
+    assert _Itinerary(stop=_Stop(city="Pune")).stop.city == "Pune"
+
+
+class _Gauge(BaseAggregate):
+    reading: int = property(lambda self: 7)
+
+
+def test_a_descriptor_default_is_checked_at_instance_build(test_domain):
+    test_domain.register(_Gauge)
+    test_domain.init(traverse=False)
+
+    with pytest.raises(ValidationError) as exc:
+        _Gauge()
+
+    assert list(exc.value.messages) == ["reading"]
 
 
 OLD_FORM_DEFAULTS = [
