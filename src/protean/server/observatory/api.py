@@ -309,8 +309,8 @@ def _count_stream(
                         "pending": gpending,
                         "lag": _xinfo_count(g, "lag"),
                     }
-    except Exception:  # One unreadable stream must not fail the endpoint.
-        logger.debug("Could not read stream %s", name, exc_info=True)
+    except Exception:  # A group entry that fails to decode stops this stream only.
+        logger.debug("Could not decode groups of stream %s", name, exc_info=True)
 
 
 def _build_message_counts(
@@ -338,19 +338,36 @@ def _read_streams(
     return stream_names, _read_stream_infos(redis_conn, stream_names)
 
 
-def _streams(domains: list[Domain]) -> JSONResponse:
-    stream_names, stream_infos = _read_streams(domains)
+def _build_streams(
+    stream_names: list[str], stream_infos: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Return the ``/streams`` body from the stream names and stream infos."""
     message_counts, consumer_groups = _build_message_counts(
         stream_infos, with_groups=True
     )
+    return {
+        "message_counts": message_counts,
+        "streams": {"count": len(stream_names), "names": stream_names},
+        "consumer_groups": consumer_groups,
+    }
 
-    return JSONResponse(
-        content={
-            "message_counts": message_counts,
-            "streams": {"count": len(stream_names), "names": stream_names},
-            "consumer_groups": consumer_groups,
-        }
-    )
+
+def _streams(domains: list[Domain]) -> JSONResponse:
+    return JSONResponse(content=_build_streams(*_read_streams(domains)))
+
+
+def _build_stats(
+    outbox_data: dict[str, Any],
+    stream_names: list[str],
+    stream_infos: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Return the ``/stats`` body from outbox statuses by domain and stream infos."""
+    message_counts, _ = _build_message_counts(stream_infos, with_groups=False)
+    return {
+        "outbox": outbox_data,
+        "message_counts": message_counts,
+        "streams": {"count": len(stream_names), "names": stream_names},
+    }
 
 
 def _stats(domains: list[Domain]) -> JSONResponse:
@@ -359,15 +376,7 @@ def _stats(domains: list[Domain]) -> JSONResponse:
         outbox_data[domain.name] = _outbox_status(domain)
 
     stream_names, stream_infos = _read_streams(domains)
-    message_counts, _ = _build_message_counts(stream_infos, with_groups=False)
-
-    return JSONResponse(
-        content={
-            "outbox": outbox_data,
-            "message_counts": message_counts,
-            "streams": {"count": len(stream_names), "names": stream_names},
-        }
-    )
+    return JSONResponse(content=_build_stats(outbox_data, stream_names, stream_infos))
 
 
 def _consumer_row(
@@ -435,14 +444,20 @@ def _build_consumer_rows(
                 for c in consumers
                 if isinstance(c, dict)
             )
-        except Exception:  # One unreadable group must not drop the others.
+        except Exception:  # A consumer entry that fails to decode stops its group only.
             logger.debug(
-                "Could not read consumers of group %s on stream %s",
+                "Could not decode consumers of group %s on stream %s",
                 group,
                 stream_name,
                 exc_info=True,
             )
     return rows
+
+
+def _build_consumers(entries: list[tuple[str, str, list[Any]]]) -> dict[str, Any]:
+    """Return the ``/consumers`` body from (stream, group, consumer entries) tuples."""
+    rows = _build_consumer_rows(entries)
+    return {"consumers": rows, "count": len(rows)}
 
 
 def _consumers(domains: list[Domain]) -> JSONResponse:
@@ -452,8 +467,7 @@ def _consumers(domains: list[Domain]) -> JSONResponse:
             {"consumers": [], "count": 0, "error": "Redis not available"}
         )
 
-    result = _build_consumer_rows(_read_consumers(redis_conn))
-    return JSONResponse(content={"consumers": result, "count": len(result)})
+    return JSONResponse(content=_build_consumers(_read_consumers(redis_conn)))
 
 
 def _new_worker(worker_id: str, hostname: str, pid: str) -> dict[str, Any]:
@@ -636,9 +650,12 @@ def _add_group_depths(
                 }
                 totals["consumer_pending"] += gpending
                 max_lag = max(max_lag, glag)
-    # The stream entry stays, with the groups read before the failure.
+    # A group entry that fails to decode stops this stream's groups. The stream
+    # entry stays, with the groups before the failure.
     except Exception:
-        logger.debug("Could not read groups of stream %s", info["name"], exc_info=True)
+        logger.debug(
+            "Could not decode groups of stream %s", info["name"], exc_info=True
+        )
     return max_lag
 
 

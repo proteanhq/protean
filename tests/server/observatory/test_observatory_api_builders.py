@@ -13,9 +13,12 @@ from protean.server.observatory.api import (
     _WORKER_ACTIVE_THRESHOLD_MS,
     _WORKER_IDLE_THRESHOLD_MS,
     _build_consumer_rows,
+    _build_consumers,
     _build_message_counts,
     _build_overview,
     _build_queue_depth,
+    _build_stats,
+    _build_streams,
     _build_traces,
     _build_workers,
     _parse_worker_key,
@@ -82,6 +85,17 @@ class TestBuildMessageCounts:
             "PaymentHandler": {"stream": "payments", "pending": 4, "lag": 9},
         }
         assert list(groups) == ["OrderHandler", "OrderProjector", "PaymentHandler"]
+
+    def test_group_on_two_streams_keeps_the_last_stream_read(self):
+        infos = [
+            {"name": "orders", "length": 1, "groups": [{"name": "G", "pending": 2}]},
+            {"name": "refunds", "length": 1, "groups": [{"name": "G", "pending": 5}]},
+        ]
+
+        counts, groups = _build_message_counts(infos, with_groups=True)
+
+        assert counts["in_flight"] == 7
+        assert groups == {"G": {"stream": "refunds", "pending": 5, "lag": 0}}
 
     def test_without_groups_returns_counts_and_no_groups(self):
         counts, groups = _build_message_counts(_streams_fixture(), with_groups=False)
@@ -151,6 +165,48 @@ class TestBuildMessageCounts:
         assert counts["in_flight"] == 7
 
 
+class TestBuildStreams:
+    def test_body_holds_counts_stream_names_and_groups(self):
+        names = ["orders", "payments", "empty"]
+
+        body = _build_streams(names, _streams_fixture())
+
+        assert body == {
+            "message_counts": {
+                "total_messages": 17,
+                "in_flight": 11,
+                "failed": 0,
+                "dlq": 0,
+            },
+            "streams": {"count": 3, "names": ["orders", "payments", "empty"]},
+            "consumer_groups": {
+                "OrderHandler": {"stream": "orders", "pending": 2, "lag": 3},
+                "OrderProjector": {"stream": "orders", "pending": 5, "lag": 1},
+                "PaymentHandler": {"stream": "payments", "pending": 4, "lag": 9},
+            },
+        }
+        assert list(body) == ["message_counts", "streams", "consumer_groups"]
+
+
+class TestBuildStats:
+    def test_body_holds_outbox_counts_and_stream_names(self):
+        outbox = {"app": {"status": "ok", "counts": {"pending": 1}}}
+
+        body = _build_stats(outbox, ["orders", "payments"], _streams_fixture())
+
+        assert body == {
+            "outbox": {"app": {"status": "ok", "counts": {"pending": 1}}},
+            "message_counts": {
+                "total_messages": 17,
+                "in_flight": 11,
+                "failed": 0,
+                "dlq": 0,
+            },
+            "streams": {"count": 2, "names": ["orders", "payments"]},
+        }
+        assert list(body) == ["outbox", "message_counts", "streams"]
+
+
 class TestBuildConsumerRows:
     def test_builds_a_row_per_consumer(self):
         entries = [
@@ -189,6 +245,16 @@ class TestBuildConsumerRows:
                 "idle_ms": 0,
             },
         ]
+
+    def test_consumers_body_holds_the_rows_and_their_count(self):
+        body = _build_consumers([("orders", "G1", [{"name": "c1"}, {"name": "c2"}])])
+
+        assert [r["consumer_name"] for r in body["consumers"]] == ["c1", "c2"]
+        assert body["count"] == 2
+        assert list(body) == ["consumers", "count"]
+
+    def test_consumers_body_without_entries(self):
+        assert _build_consumers([]) == {"consumers": [], "count": 0}
 
     def test_undecodable_consumer_drops_the_rest_of_its_group_only(self):
         entries = [
@@ -410,12 +476,13 @@ class TestBuildQueueDepth:
         assert list(body) == ["timestamp", "outbox", "streams", "totals"]
 
     def test_duplicate_domain_names_add_to_the_outbox_total(self):
-        ok = {"status": "ok", "counts": {"pending": 1}}
+        first = {"status": "ok", "counts": {"pending": 1}}
+        second = {"status": "ok", "counts": {"pending": 4}}
 
-        body = _build_queue_depth([("app", ok), ("app", ok)], [], 0.0)
+        body = _build_queue_depth([("app", first), ("app", second)], [], 0.0)
 
-        assert body["outbox"] == {"app": {"pending": 1}}
-        assert body["totals"]["outbox_pending"] == 2
+        assert body["outbox"] == {"app": {"pending": 4}}
+        assert body["totals"]["outbox_pending"] == 5
 
     def test_stream_without_group_data_keeps_its_length(self):
         infos = [{"name": "orders", "length": 4, "groups": None}]
@@ -525,6 +592,7 @@ class TestBuildOverview:
             _trace(b"985002-0", event="handler.started"),
             _trace(b"985003-0", event=7),
             (b"985004-0", {b"data": b"{bad"}),
+            _trace(b"985005-0", event="handler.failed", duration_ms=100),
         ]
 
         body = _build_overview(entries, "5m", now_ms)
@@ -543,14 +611,14 @@ class TestBuildOverview:
         assert body["bucket_ms"] == 10_000
         assert body["counts"] == {
             "handler.completed": 2,
-            "handler.failed": 1,
+            "handler.failed": 2,
             "message.dlq": 1,
             "message.handled": 1,
             "handler.started": 1,
         }
-        assert body["total"] == 6
-        assert body["error_count"] == 2
-        assert body["error_rate"] == 33.33
+        assert body["total"] == 7
+        assert body["error_count"] == 3
+        assert body["error_rate"] == 42.86
         assert body["avg_latency_ms"] == 7.5
 
         times = [b["time_ms"] for b in body["buckets"]]
@@ -564,9 +632,9 @@ class TestBuildOverview:
         }
         assert by_time[980_000] == {
             "time_ms": 980_000,
-            "total": 3,
+            "total": 4,
             "success": 1,
-            "errors": 1,
+            "errors": 2,
         }
         assert by_time[700_000]["errors"] == 1
 
@@ -626,7 +694,7 @@ class TestBuildOverview:
 
 
 class TestBuilderLogs:
-    """Each builder logs the stream or group whose entries fail to decode."""
+    """The stream and group builders log the stream or group whose entries fail to decode."""
 
     @pytest.fixture
     def log(self, caplog):
@@ -642,7 +710,7 @@ class TestBuilderLogs:
         _build_message_counts(infos, with_groups=True)
 
         assert self._logged(log) == [
-            ("Could not read stream orders", UnicodeDecodeError)
+            ("Could not decode groups of stream orders", UnicodeDecodeError)
         ]
 
     def test_consumer_rows_log_the_unreadable_group(self, log):
@@ -650,7 +718,7 @@ class TestBuilderLogs:
 
         assert self._logged(log) == [
             (
-                "Could not read consumers of group G1 on stream orders",
+                "Could not decode consumers of group G1 on stream orders",
                 UnicodeDecodeError,
             )
         ]
@@ -661,7 +729,7 @@ class TestBuilderLogs:
         _build_queue_depth([], infos, 0.0)
 
         assert self._logged(log) == [
-            ("Could not read groups of stream orders", UnicodeDecodeError)
+            ("Could not decode groups of stream orders", UnicodeDecodeError)
         ]
 
     def test_decodable_entries_log_nothing(self, log):
