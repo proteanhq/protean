@@ -11,7 +11,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.entity import _invariant_code
 from protean.exceptions import IncorrectUsageError, NotSupportedError, ValidationError
 from protean.utils import DomainObjects, _derive_element_class
-from protean.utils.class_form import check_held
+from protean.utils.class_form import ADDED_BY_DOMAIN, check_held
 from protean.utils.container import Element, OptionsMixin
 
 if TYPE_CHECKING:
@@ -158,6 +158,7 @@ def _make_invariant_wrapper(
 
         return result
 
+    setattr(wrapped_call, ADDED_BY_DOMAIN, True)
     return wrapped_call
 
 

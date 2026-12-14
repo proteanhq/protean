@@ -95,7 +95,12 @@ class OrderService(ApplicationService, part_of=Order):
     pass
 
 
-class Pricing(DomainService, part_of=[Order, Customer]):
+class PricingBase(DomainService, abstract=True):
+    def quote(self) -> None:
+        pass
+
+
+class Pricing(PricingBase, part_of=[Order, Customer]):
     pass
 
 
@@ -310,6 +315,15 @@ class TestTheReleasedState:
 
         for cls in ELEMENTS:
             assert set(cls.__dict__) == ATTRIBUTE_NAMES_BEFORE[cls], cls.__name__
+
+    def test_the_service_loses_the_wrapper_of_an_inherited_method(
+        self, alpha: Domain
+    ) -> None:
+        assert "quote" in Pricing.__dict__
+
+        alpha.close()
+
+        assert "quote" not in Pricing.__dict__
 
     def test_the_entity_loses_the_reference_registration_added(
         self, alpha: Domain

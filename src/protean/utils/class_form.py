@@ -56,6 +56,10 @@ HELD_BY = "__protean_held_by__"
 # waits for the next ``init()`` of that domain.
 PENDING_INIT = "__protean_pending_init__"
 
+# A function a domain sets on a class it holds carries this name set to
+# ``True``, so a restore removes the function.
+ADDED_BY_DOMAIN = "__protean_added_by_domain__"
+
 # The domains that mapped an event class with ``register_external_event()``.
 EXTERNAL_EVENT = "__protean_external_event__"
 
@@ -82,6 +86,9 @@ _ADDED_BY_DOMAIN = frozenset(
         "_stream_category_from_aggregate",
         "_stream_categories_from_aggregates",
         "__version__",
+        # Before Python 3.14, reading ``cls.__annotations__`` stores an empty
+        # dict on a class that declared no annotations.
+        "__annotations__",
     }
 )
 
@@ -556,7 +563,8 @@ def restore_class(
     """Give *cls* back the values in *snapshot*.
 
     Removes each field and domain attribute the class gained since, which
-    includes ``HELD_BY`` and ``PENDING_INIT``. ``__type__`` and the mappers of
+    includes ``HELD_BY``, ``PENDING_INIT`` and the invariant wrapper of an
+    inherited domain service method. ``__type__`` and the mappers of
     the class stay as they are, and so does each field object whose ``id`` is
     in *keep*.
     """
@@ -565,7 +573,11 @@ def restore_class(
     for name, value in list(cls.__dict__.items()):
         if name in snapshot.attributes:
             continue
-        if name in _ADDED_BY_DOMAIN or isinstance(value, FieldBase):
+        if (
+            name in _ADDED_BY_DOMAIN
+            or isinstance(value, FieldBase)
+            or getattr(value, ADDED_BY_DOMAIN, False) is True
+        ):
             delattr(cls, name)
     for name, value in snapshot.attributes.items():
         current = cls.__dict__.get(name)

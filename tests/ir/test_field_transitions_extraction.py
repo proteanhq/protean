@@ -34,7 +34,8 @@ def order_fields():
     domain = Domain(name="FieldTransitions", root_path=".")
     domain.register(Order)
     domain.init(traverse=False)
-    return IRBuilder(domain)._extract_fields(Order)
+    yield IRBuilder(domain)._extract_fields(Order)
+    domain.close()
 
 
 @pytest.mark.no_test_domain
