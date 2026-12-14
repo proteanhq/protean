@@ -369,13 +369,13 @@ def _skip_if_provider_lacks_capability(
     if marker_name == "transactional":
         if not provider.capabilities & required_caps:
             pytest.skip(
-                f"Provider '{provider.name}' ({provider.__class__.__name__}) "
+                f"Provider '{provider.name}' ({type(provider._adapter).__name__}) "
                 f"lacks transaction support (real or simulated)"
             )
     else:
         if required_caps not in provider.capabilities:
             pytest.skip(
-                f"Provider '{provider.name}' ({provider.__class__.__name__}) "
+                f"Provider '{provider.name}' ({type(provider._adapter).__name__}) "
                 f"lacks required capability: {marker_name}"
             )
 

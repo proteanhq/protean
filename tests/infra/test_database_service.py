@@ -1,4 +1,5 @@
 import pathlib
+import sys
 
 import pytest
 
@@ -8,6 +9,7 @@ from protean.domain import Domain
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields import String
 from protean.infra.database import Database
+from protean.infra.registry import databases as database_registry
 from protean.integrations.pytest.query_assertions import _sqlalchemy_engine
 from protean.port.database import (
     DatabaseCapabilities,
@@ -40,6 +42,19 @@ class PlainAdapter(DatabasePort):
     get_connection = ping = health = clear = _unused
     dao_for = model_for = get_lookup = _unused
     get_lookups = classmethod(_unused)
+
+
+class RawFlagAdapter(PlainAdapter):
+    """Declares ``RAW_QUERIES`` without subclassing ``RawQueryDatabasePort``."""
+
+    flags = DatabaseCapabilities.BASIC_STORAGE | DatabaseCapabilities.RAW_QUERIES
+
+    def __init__(self, name, domain, config):
+        self.name = name
+        self.domain = domain
+        self.config = config
+
+    get_lookups = MemoryDatabase.get_lookups
 
 
 def _memory_adapter(domain, config=None):
@@ -94,6 +109,32 @@ class TestCapabilityPortCheck:
             f"Provider 'default' declares DatabaseCapabilities.{flag.name}, "
             f"but FlaggedAdapter does not subclass {port}."
         )
+
+    def test_domain_init_refuses_raw_queries_without_the_port(self, monkeypatch):
+        monkeypatch.setitem(
+            database_registry._paths,
+            "raw_without_port",
+            f"{__name__}.RawFlagAdapter",
+        )
+        domain = Domain(name="Raw-Without-Port")
+        domain.config["databases"]["default"] = {"provider": "raw_without_port"}
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.init(traverse=False)
+
+        assert str(exc.value) == (
+            "Provider 'default' declares DatabaseCapabilities.RAW_QUERIES, "
+            "but RawFlagAdapter does not subclass RawQueryDatabasePort."
+        )
+
+    def test_a_port_without_its_flag_is_accepted(self, test_domain):
+        class NoRawMemoryDatabase(MemoryDatabase):
+            capabilities = DatabaseCapabilities.BASIC_STORAGE
+
+        adapter = NoRawMemoryDatabase("default", test_domain, {"provider": "memory"})
+
+        assert RawQueryDatabasePort in type(adapter).__mro__
+        assert Database(test_domain, "default", adapter)._adapter is adapter
 
     def test_an_adapter_without_extra_flags_is_accepted(self, test_domain):
         adapter = _memory_adapter(test_domain)
@@ -243,6 +284,16 @@ class TestQueryAssertionEngine:
         adapter = sqlite_domain.databases["default"]._adapter
 
         assert _sqlalchemy_engine(adapter) is adapter._engine
+
+    def test_without_sqlalchemy_a_sql_adapter_has_no_engine(
+        self, sqlite_domain, monkeypatch
+    ):
+        adapter = sqlite_domain.databases["default"]._adapter
+        # A ``None`` entry makes the import raise ImportError, as it does when
+        # the sqlalchemy extra is not installed.
+        monkeypatch.setitem(sys.modules, "protean.adapters.database.sqlalchemy", None)
+
+        assert _sqlalchemy_engine(adapter) is None
 
     def test_a_sql_adapter_without_an_engine_is_refused(
         self, sqlite_domain, monkeypatch

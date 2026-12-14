@@ -9,6 +9,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.event import BaseEvent
 from protean.core.event_handler import BaseEventHandler
 from protean.fields import Identifier, String
+from protean.infra.database import Database
 from protean.infra.registry import caches as cache_registry
 from protean.infra.registry import databases as database_registry
 from protean.port.broker import BrokerPort
@@ -335,9 +336,11 @@ class TestProvidersReinitializeClosesExisting:
         domain.init(traverse=False)
 
         steps = []
-        mock_provider = MagicMock()
-        mock_provider._close.side_effect = lambda: steps.append("close")
-        domain.databases._databases = {"default": mock_provider}
+        mock_adapter = MagicMock()
+        mock_adapter.close.side_effect = lambda: steps.append("close")
+        domain.databases._databases = {
+            "default": Database(domain, "default", mock_adapter)
+        }
         build = database_registry.get
 
         def get(provider):
@@ -360,7 +363,6 @@ class TestRegistryCloseErrorIsolation:
             # Each registry holds services, which close through ``_close``.
             ("brokers", "_brokers", "broker", "_close"),
             ("caches", "_caches", "cache", "_close"),
-            ("databases", "_databases", "provider", "_close"),
         ],
     )
     def test_close_continues_on_error(self, caplog, registry, attribute, kind, close):
@@ -380,6 +382,27 @@ class TestRegistryCloseErrorIsolation:
         getattr(ok, close).assert_called_once()
         assert any(
             f"Error closing {kind} 'failing'" in r.message for r in caplog.records
+        )
+
+    def test_database_close_continues_on_error(self, caplog):
+        domain = Domain(name="Test")
+        domain.init(traverse=False)
+
+        failing = MagicMock()
+        failing.close.side_effect = RuntimeError("connection lost")
+        ok = MagicMock()
+        domain.databases._databases = {
+            "failing": Database(domain, "failing", failing),
+            "ok": Database(domain, "ok", ok),
+        }
+
+        with caplog.at_level(logging.ERROR):
+            domain.databases.close()
+
+        failing.close.assert_called_once()
+        ok.close.assert_called_once()
+        assert any(
+            "Error closing provider 'failing'" in r.message for r in caplog.records
         )
 
 

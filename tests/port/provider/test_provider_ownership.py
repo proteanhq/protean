@@ -197,3 +197,11 @@ class TestProviderOwns:
                 assert owns(domain, "default", LineItem) is False
         finally:
             domain.close()
+
+    def test_owns_before_init_raises(self):
+        domain = Domain(name="Owns-Before-Init")
+        domain.register(Account)
+
+        with domain.domain_context():
+            with pytest.raises(ConfigurationError, match="'default'"):
+                owns(domain, "default", Account)

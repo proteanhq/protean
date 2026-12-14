@@ -26,10 +26,13 @@ from protean.exceptions import (
 )
 from protean.port.event_store import EventStoreCapabilities
 from protean.utils.domain_discovery import derive_domain
+from protean.utils.logging import get_logger
 
 if TYPE_CHECKING:
     from protean.domain import Domain
     from protean.port.database import SchemaMigrator
+
+logger = get_logger(__name__)
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -167,13 +170,22 @@ def _with_migrator[T](
 
 
 def _load_migrations_domain(domain: str, *, connect: bool = True) -> "Domain":
-    """Load and initialize the domain at ``domain``, or print a ``ConfigurationError`` and abort."""
+    """Load and initialize the domain at ``domain``, or print a ``ConfigurationError`` and abort.
+
+    Any ``ConfigurationError`` from loading or initializing the domain is
+    printed as ``Error: <message>`` with no traceback. Examples are a provider
+    that declares ``SCHEMA_MIGRATIONS`` without ``SchemaMigrationDatabasePort``,
+    an unknown provider type and a missing ``default`` database.
+    """
     try:
         return load_domain(domain, connect=connect)
     except ConfigurationError as exc:
         # The domain refuses a provider that declares SCHEMA_MIGRATIONS without
-        # the port at init, before ``_with_migrator`` runs.
-        typer.echo(f"Error: {exc.args[0]}")
+        # the port at init, before ``_with_migrator`` can report it. The other
+        # configuration mistakes get the same message without a traceback.
+        msg = f"Error: {exc}"
+        logger.error(msg)
+        typer.echo(msg)
         raise typer.Abort() from exc
 
 

@@ -35,7 +35,8 @@ members for a capability flag:
 A provider that declares the flag subclasses the port. When the domain builds
 the provider, it raises `ConfigurationError` for a provider that declares one of
 these flags and does not subclass its port. You implement the abstract methods
-and the `capabilities` property listed in the table below.
+and the `capabilities` property listed in the table below, except
+`get_lookup()` and `get_lookups()`.
 
 The provider class also sets a `database_type` attribute to the database's
 name. Protean reads it when it picks a custom repository or database model
@@ -77,9 +78,10 @@ Protean wraps each provider in a `Database` service, and
 `domain.databases[name]` returns that service. Application code reaches the
 database through the service's `config`, `capabilities`, `get_connection()`,
 `ping()`, `health()`, `clear()` and, on a provider that declares the flags,
-`raw()`, `metadata` and `schema_migrator()`. The service raises
-`NotSupportedError` when a caller asks for a capability the provider does not
-declare.
+`raw()`, `metadata` and `schema_migrator()`. `raw()` raises
+`NotSupportedError` when the provider does not declare `RAW_QUERIES`.
+`metadata` and `schema_migrator()` raise it when the provider does not declare
+`SCHEMA_MIGRATIONS`.
 
 ### 2. DAO (Data Access Object)
 

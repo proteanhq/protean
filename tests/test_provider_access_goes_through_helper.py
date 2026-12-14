@@ -467,6 +467,8 @@ def _members(source: str) -> list[str]:
             'def test(d):\n    p = d.databases["x"]\n    patch.object(p, "model_for")\n',
             "model_for",
         ),
+        ('def test(d):\n    d.databases["default"].managed\n', "managed"),
+        ('def test(d):\n    d.databases["default"].owns(X)\n', "owns"),
         ('lambda d: d.databases["default"].dao_for(X)\n', "dao_for"),
         ('p = d.databases["default"]\np._engine\n', "_engine"),
         ('setattr(d.databases["x"], "_engine", 1)\n', "_engine"),

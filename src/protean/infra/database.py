@@ -63,8 +63,9 @@ def owns(domain: "Domain", provider_name: str, element_cls: type[Any]) -> bool:
     - **Elements owned by a different database**: In a domain with several
       databases, each database materializes only the elements configured to it.
 
-    The database match works before ``domain.init()``. The event-sourced check
-    for an entity needs ``domain.init()``, which sets
+    ``domain.databases`` holds no database before ``domain.init()``, so the
+    database match raises ``ConfigurationError`` before init. The event-sourced
+    check for an entity also needs ``domain.init()``, which sets
     ``meta_.aggregate_cluster``.
 
     Raises:
@@ -167,7 +168,10 @@ class Database:
         return self._adapter.get_connection()
 
     def clear(self) -> None:
-        """Remove every record from the database."""
+        """Remove every record of the domain's elements from the database.
+
+        A SQL database keeps the rows of a SQL event store that shares it.
+        """
         self._adapter.clear()
 
     @property

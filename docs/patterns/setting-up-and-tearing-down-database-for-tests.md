@@ -49,14 +49,14 @@ Session end:     drop schema for all providers
 
 ## How Protean Supports This
 
-Every Protean adapter exposes lifecycle methods designed for exactly this separation:
+The domain and its databases, brokers and event store have lifecycle methods for this separation:
 
 ### Databases
 
 | Method | Purpose |
 |--------|---------|
-| `domain.setup_database()` | Create tables, indexes, and constraints for all registered aggregates, entities, and projections in every managed database |
-| `domain.drop_database()` | Drop all tables and schema objects in every managed database |
+| `domain.setup_database()` | Create tables, indexes, and constraints for all registered aggregates, entities, and projections in every managed database, and the event store's tables when the event store declares `SCHEMA_MANAGEMENT` |
+| `domain.drop_database()` | Drop all tables and schema objects in every managed database, and the event store's tables when the event store declares `SCHEMA_MANAGEMENT` |
 | `provider.clear()`, for each `provider` in `domain.databases.values()` | Truncate all tables, preserving schema |
 
 ### Brokers (`domain.brokers`)
