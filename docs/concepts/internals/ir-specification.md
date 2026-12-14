@@ -388,19 +388,33 @@ reading method bodies:
   carries a real edge. The calls of a handler method include those it reaches,
   at any depth, through a function defined at the top level of the same module
   and through a private method of the handler class called on `self`. The
-  receiver is the method's first parameter, whatever its name. The builder
-  visits each function once per handler, so a cycle of helpers ends. The
-  edge is recorded under the calling handler method, and the private method
-  keeps its own key with its own edges. When a module or class defines a
-  function twice, the builder follows the last definition. A helper imported
-  from another module is not followed. A call is not followed when the calling
-  function binds the helper's name itself, for example as a parameter or a
-  local variable. The builder also does not follow a helper defined under a
-  module-level `if` or `try`, a helper name that another top-level statement
-  rebinds, any helper in a module with a `*` import, an inherited private
-  method, a call inside a lambda, a helper wrapped in `functools.partial` or
-  passed as a value, or a call on a receiver other than the method's first
-  parameter.
+  receiver is the method's first parameter, whatever its name, and a class
+  method's `cls` counts. The builder visits each function once per handler, so
+  a cycle of helpers ends. The edge is recorded under the calling handler
+  method, and the private method keeps its own key with its own edges. When a
+  module defines a function twice, the builder follows the last definition. A
+  private method that the class defines twice is not followed, because its own
+  key reports the first definition. The builder reads each helper as written,
+  so it follows a decorated helper even when the decorator returns another
+  callable. A `global` declaration alone does not stop a call from being
+  followed. A `staticmethod` bound to another name is not recognised, so the
+  builder follows a call on that method's first parameter. The builder does
+  not follow:
+
+    - a helper imported from another module
+    - a call to a name the calling function binds itself, for example as a
+      parameter or a local variable
+    - a helper defined under a module-level `if` or `try`
+    - a helper name that another binding in the module rebinds, including a
+      walrus in a decorator or default and an assignment under a `global`
+      declaration
+    - any helper in a module with a `*` import
+    - a module-level helper called from a handler class defined inside a function
+    - an inherited private method
+    - a private-method call from a `staticmethod`
+    - a call inside a lambda
+    - a helper wrapped in `functools.partial` or passed as a value
+    - a call on a receiver other than the method's first parameter
 
 Both edges are read from the source as written, so they are a guide rather than
 a proven fact. The map is sparse: a method with no edge is absent, an element

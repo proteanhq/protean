@@ -12,6 +12,8 @@ rebinds.
 builder parses this source and runs none of it.
 """
 
+import builtins
+
 from protean import handle
 from protean.core.aggregate import BaseAggregate
 from protean.core.command import BaseCommand
@@ -125,6 +127,10 @@ class RebindHelpers(BaseCommand):
     shipment_id = Identifier()
 
 
+class LocalShadow(BaseCommand):
+    shipment_id = Identifier()
+
+
 def cancel_shipment(shipment):
     shipment.cancel()
 
@@ -182,7 +188,8 @@ class Refunder:  # noqa: F811
 
 
 def refund_reassigned(shipment):
-    # A later assignment rebinds the name, so the builder does not follow it.
+    # A later top-level assignment rebinds the name. The call then resolves to
+    # no function, so the builder does not follow it.
     shipment.refund()
 
 
@@ -190,7 +197,8 @@ refund_reassigned = refund_unused  # noqa: F811
 
 
 def refund_reimported(shipment):
-    # A later import rebinds the name, so the builder does not follow it.
+    # A later top-level import rebinds the name. The call then resolves to the
+    # function of another module, so the builder does not follow it.
     shipment.refund()
 
 
@@ -232,6 +240,48 @@ if refund_kept is not None:
         shipment.refund()
 
 
+def refund_assigned_later(shipment):
+    shipment.refund()
+
+
+def refund_imported_later(shipment):
+    shipment.refund()
+
+
+# The call still resolves to each ``def`` above, so only the helper table drops
+# these names.
+if refund_kept is not None:
+    refund_assigned_later = refund_unused
+    from tests.ir.support.helper_invokes_imported import (
+        dispatch_by_module as refund_imported_later,
+    )
+
+
+def refund_defaulted(shipment):
+    shipment.refund()
+
+
+def default_rebinder(shipment, fallback=(refund_defaulted := refund_unused)):  # noqa: F811
+    # The walrus in the default rebinds the module's ``refund_defaulted``.
+    return fallback
+
+
+def refund_through_global(shipment):
+    shipment.refund()
+
+
+def audit_declared(shipment):
+    shipment.audit()
+
+
+def audit_comprehended(shipment):
+    shipment.audit()
+
+
+# A comprehension target binds the name only inside the comprehension.
+comprehended = [audit_comprehended.__name__ for audit_comprehended in ()]
+
+
 def cancel_then_audit(shipment):
     shipment.cancel()
 
@@ -246,9 +296,9 @@ def refund_through_self(self, shipment):
     self._refund(shipment)
 
 
-def track_through(shipment, track_ping):
-    # The parameter shadows the module's ``track_ping``.
-    track_ping(shipment)
+def refund_through_parameter(shipment, refund_unused):
+    # The parameter shadows the module's ``refund_unused``.
+    refund_unused(shipment)
 
 
 class ShipmentCommandHandler(BaseCommandHandler):
@@ -358,16 +408,16 @@ class ShadowingCommandHandler(BaseCommandHandler):
     def handle_in_helper(self, command):
         shipment = Shipment(name="x")
         shipment.track()
-        track_through(shipment, lambda s: s)
+        refund_through_parameter(shipment, lambda s: s)
 
     @handle(ShadowByGlobal)
     def handle_global(self, command):
-        global hold_until_done
+        global refund_through_global
         shipment = Shipment(name="x")
         shipment.track()
         if command.shipment_id is None:
-            hold_until_done = cancel_shipment
-        hold_until_done(shipment, 1)
+            refund_through_global = refund_unused
+        refund_through_global(shipment)
 
     def handle_annotation(self, command):
         shipment = Shipment(name="x")
@@ -378,10 +428,11 @@ class ShadowingCommandHandler(BaseCommandHandler):
 
 
 class RebindingCommandHandler(BaseCommandHandler):
-    """Each method calls ``Shipment.track`` directly and one helper that is not followed.
+    """Most methods call ``Shipment.track`` directly and one helper that is not followed.
 
     The helper would reach ``Shipment.refund``, so a method that follows it
-    records ``refund`` beside ``track``.
+    records ``refund`` beside ``track``. A method that reaches ``audit`` or
+    ``refund`` alone shows a helper that is followed.
     """
 
     @handle(RebindHelpers)
@@ -402,12 +453,38 @@ class RebindingCommandHandler(BaseCommandHandler):
         shipment.track()
         refund_conditional(shipment)
 
+    def call_assigned_later(self, shipment):
+        shipment.track()
+        refund_assigned_later(shipment)
+
+    def call_imported_later(self, shipment):
+        shipment.track()
+        refund_imported_later(shipment)
+
+    def call_defaulted(self, shipment):
+        shipment.track()
+        refund_defaulted(shipment)
+
+    def call_rebound_through_global(self, shipment):
+        # ``ShadowingCommandHandler.handle_global`` rebinds the module name.
+        shipment.track()
+        refund_through_global(shipment)
+
+    def call_declared_global(self, shipment):
+        # The declaration alone leaves the name on the module's function.
+        global audit_declared  # noqa: PLW0602
+        audit_declared(shipment)
+
+    def call_comprehended(self, shipment):
+        audit_comprehended(shipment)
+
     def call_duplicate(self, shipment):
         # Only the last ``cancel_then_audit`` is followed.
         cancel_then_audit(shipment)
 
     def call_private_duplicate(self, shipment):
-        # Only the last ``_cancel_then_audit`` is followed.
+        # A private method defined twice is not followed.
+        shipment.track()
         self._cancel_then_audit(shipment)
 
     def _cancel_then_audit(self, shipment):
@@ -455,6 +532,21 @@ class RebindingCommandHandler(BaseCommandHandler):
         # A static method has no instance parameter, so nothing is followed.
         shipment._refund(shipment)
 
+    @builtins.staticmethod
+    def _static_dotted(shipment, other):
+        shipment.track()
+        shipment._refund(other)
+
+    @classmethod
+    def _class_caller(cls, shipment):
+        # A class method receives the class, and a call on it is followed.
+        shipment.track()
+        cls._refund_for_class(shipment)
+
+    @classmethod
+    def _refund_for_class(cls, shipment):
+        shipment.refund()
+
     def _refund(self, shipment):
         shipment.refund()
 
@@ -496,3 +588,25 @@ class ShipmentEventHandler(BaseEventHandler):
 
     def _settle(self, shipment):
         cancel_shipment(shipment)
+
+
+def build_local_handler():
+    def cancel_shipment(shipment):
+        # The handler's call reaches this function, not the module's.
+        return shipment
+
+    class LocalCommandHandler(BaseCommandHandler):
+        @handle(LocalShadow)
+        def handle_local(self, command):
+            shipment = Shipment(name="x")
+            shipment.track()
+            cancel_shipment(shipment)
+            self._refund_locally(shipment)
+
+        def _refund_locally(self, shipment):
+            shipment.refund()
+
+    return LocalCommandHandler
+
+
+LocalCommandHandler = build_local_handler()

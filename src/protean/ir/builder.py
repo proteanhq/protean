@@ -13,7 +13,7 @@ import logging
 import math
 import types as _types
 import typing
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Iterator
 from datetime import datetime
 from enum import Enum
@@ -42,7 +42,7 @@ from protean.ir.analysis import (
     ReceiverRole,
     SourceProvider,
 )
-from protean.ir.analysis.symbols import names_bound_by
+from protean.ir.analysis.symbols import names_bound_by, names_rebound_through_global
 from protean.ir.constants import (
     VOLATILE_IR_KEYS,
     is_external_io_call,
@@ -295,41 +295,76 @@ def _is_value_object_class(candidate: Any) -> bool:
 _HelperNode = ast.FunctionDef | ast.AsyncFunctionDef
 
 
-def _defined_functions(body: list[ast.stmt]) -> dict[str, _HelperNode]:
+def _defined_functions(
+    body: list[ast.stmt], rebound: frozenset[str] = frozenset()
+) -> dict[str, _HelperNode]:
     """Return name -> node for the functions a module or class body defines.
 
     A name maps to the last ``def`` or ``async def`` statement of the body that
-    binds it, which is the function Python calls. A name that any other
-    statement of the body binds (a ``def`` under an ``if`` or ``try``, an
-    assignment, a loop target, a walrus, a ``del``, an import or a ``class``)
-    is left out, wherever that statement sits. A ``*`` import can bind any
-    name, so a body with one defines no function here.
+    binds it. The node is the function as written, so a decorator that returns
+    another callable is not seen. A name is left out when ``rebound`` holds it
+    or when any other binding of the body names it, wherever that binding
+    sits: a ``def`` under an ``if`` or ``try``, an assignment, a loop target, a
+    walrus, a ``del``, an import, a ``class``, or a walrus in a decorator,
+    default or annotation of a ``def``. A ``*`` import can bind any name, so a
+    body with one defines no function here.
     """
     functions: dict[str, _HelperNode] = {}
-    rebound: set[str] = set()
+    others: set[str] = set(rebound)
     for statement in body:
         if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
             functions[statement.name] = statement
+            # The ``def`` binds its own name after its decorators, defaults and
+            # annotations run, so only their other bindings count.
+            others |= names_bound_by(statement) - {statement.name}
         else:
-            rebound |= names_bound_by(statement)
-    if "*" in rebound:
+            others |= names_bound_by(statement)
+    if "*" in others:
         return {}
-    return {name: node for name, node in functions.items() if name not in rebound}
+    return {name: node for name, node in functions.items() if name not in others}
+
+
+def _class_functions(body: list[ast.stmt]) -> dict[str, _HelperNode]:
+    """Return name -> node for the functions a class body defines exactly once.
+
+    A method defined twice is left out. The method's own key reports its first
+    definition, and Python calls the last, so following either one would make
+    the caller and the method's own key disagree.
+    """
+    defined = Counter(
+        statement.name
+        for statement in body
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))
+    )
+    return {
+        name: node
+        for name, node in _defined_functions(body).items()
+        if defined[name] == 1
+    }
 
 
 def _receiver_parameter(node: _HelperNode) -> str | None:
-    """Return the name a method of the handler class receives its instance as.
+    """Return the first positional parameter of a method of the handler class.
 
-    That is the method's first positional parameter. A ``staticmethod`` has
-    none.
+    The parameter receives the instance, or the class for a ``classmethod``. A
+    method decorated with ``staticmethod`` or ``<module>.staticmethod`` has
+    none. A ``staticmethod`` bound to another name is not recognised.
     """
     positional = [*node.args.posonlyargs, *node.args.args]
     if not positional or any(
-        isinstance(decorator, ast.Name) and decorator.id == "staticmethod"
+        _decorator_last_name(decorator) == "staticmethod"
         for decorator in node.decorator_list
     ):
         return None
     return positional[0].arg
+
+
+def _decorator_last_name(decorator: ast.expr) -> str | None:
+    if isinstance(decorator, ast.Name):
+        return decorator.id
+    if isinstance(decorator, ast.Attribute):
+        return decorator.attr
+    return None
 
 
 def _followed_helper(
@@ -344,12 +379,11 @@ def _followed_helper(
     handler class. ``helpers`` and ``methods`` hold the module's and the class's
     functions as :func:`_defined_functions` returns them. A call to a top-level
     function of the handler's module follows into it, unless the calling
-    function binds that name itself (for example as a parameter, an assignment
-    or a ``global`` declaration). From a method of the class, a call on
-    ``receiver``, the method's first parameter, follows into the private method
-    the class body defines, unless the method rebinds that name. A dunder, a
-    public method, an inherited method and a call on any other receiver are not
-    followed.
+    function binds that name itself (for example as a parameter or an
+    assignment). From a method of the class, a call on ``receiver``, the
+    method's first parameter, follows into the private method the class body
+    defines, unless the method rebinds that name. A dunder, a public method, an
+    inherited method and a call on any other receiver are not followed.
     """
     if call.callee_fqn is not None and call.callee_fqn in helpers:
         return None if call.local_callee else (helpers[call.callee_fqn], False)
@@ -2344,8 +2378,11 @@ class IRBuilder:
         entry = self.view.element_class_entry(cls)
         if entry is None:
             return {}
-        helpers = self._module_helpers(entry.module)
-        methods = _defined_functions(entry.node.body)
+        # A function around a class defined inside a function can define a
+        # helper's name, and the call then reaches that function.
+        nested = "<locals>" in entry.qualname
+        helpers = {} if nested else self._module_helpers(entry.module)
+        methods = _class_functions(entry.node.body)
         reach = _ReachedTargets(
             partial(self._direct_targets, entry.module, helpers, methods, surface)
         )
@@ -2392,13 +2429,19 @@ class IRBuilder:
         """Return ``<module>.<name>`` -> node for a module's top-level functions.
 
         The functions are those :func:`_defined_functions` returns for the
-        module body. A module whose source cannot be read has no helpers.
+        module body. A name that a function or class body of the module rebinds
+        under a ``global`` declaration is left out. A module whose source cannot
+        be read has no helpers.
         """
         table = self._helper_tables.get(module)
         if table is not None:
             return table
         tree = self.source.tree(module)
-        functions = _defined_functions(tree.body) if tree is not None else {}
+        functions = (
+            _defined_functions(tree.body, frozenset(names_rebound_through_global(tree)))
+            if tree is not None
+            else {}
+        )
         table = {f"{module}.{name}": node for name, node in functions.items()}
         self._helper_tables[module] = table
         return table

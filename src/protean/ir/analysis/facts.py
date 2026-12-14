@@ -184,8 +184,8 @@ class CallFact:
     receiver: str | None = None
     #: Whether the method binds the callee's root name itself, other than by an
     #: import: for example as a parameter, an assignment, a loop target, a nested
-    #: ``def`` or a ``global`` declaration. ``callee_fqn`` still resolves that
-    #: name from the module.
+    #: ``def`` or a bare annotation. A ``global`` declaration alone does not
+    #: count. ``callee_fqn`` still resolves that name from the module.
     local_callee: bool = False
     #: Whether the method rebinds ``receiver`` at this call, other than as a
     #: parameter: anywhere in its body, or in a comprehension around the call

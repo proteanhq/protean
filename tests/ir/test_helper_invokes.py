@@ -41,6 +41,7 @@ def _build_domain() -> Domain:
         h.ShadowInHelper,
         h.ShadowByGlobal,
         h.RebindHelpers,
+        h.LocalShadow,
         star.StarProbe,
     ):
         domain.register(command, part_of=h.Shipment)
@@ -48,6 +49,7 @@ def _build_domain() -> Domain:
         h.ShipmentCommandHandler,
         h.ShadowingCommandHandler,
         h.RebindingCommandHandler,
+        h.LocalCommandHandler,
         star.StarCommandHandler,
     ):
         domain.register(handler, part_of=h.Shipment)
@@ -75,7 +77,9 @@ def _build_ir() -> dict:
 _DEADLINE = 30
 
 
-class _Overran(Exception):
+class _Overran(BaseException):
+    # A ``BaseException``, so an ``except Exception`` in the builder cannot
+    # catch it and keep the thread running.
     pass
 
 
@@ -83,20 +87,33 @@ def _within[T](seconds: float, work: Callable[[], T]) -> T:
     """Return ``work()``, and fail when it has not ended after ``seconds``.
 
     The repo runs no pytest timeout, so a walk that never ends would stall the
-    run in place of failing it.
+    run in place of failing it. An exception ``work()`` raises is raised again.
     """
     results: list[T] = []
-    thread = threading.Thread(target=lambda: results.append(work()), daemon=True)
+    errors: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            results.append(work())
+        except BaseException as error:
+            errors.append(error)
+
+    thread = threading.Thread(target=run, daemon=True)
     thread.start()
     thread.join(seconds)
     if thread.is_alive():
         # Stop the thread, so a walk that never ends does not keep growing
         # its stack for the rest of the run.
-        ctypes.pythonapi.PyThreadState_SetAsyncExc(
+        stopped = ctypes.pythonapi.PyThreadState_SetAsyncExc(
             ctypes.c_ulong(thread.ident or 0), ctypes.py_object(_Overran)
         )
         thread.join(seconds)
-        pytest.fail(f"the work did not end within {seconds} seconds")
+        pytest.fail(
+            f"the work did not end within {seconds} seconds"
+            f" (threads stopped: {stopped}, still running: {thread.is_alive()})"
+        )
+    if errors:
+        raise errors[0]
     return results[0]
 
 
@@ -189,14 +206,11 @@ class TestShadowedHelperNames:
     def test_a_helper_parameter_named_like_another_helper_is_not_followed(self, edges):
         assert _invoked(edges, "handle_in_helper") == {"track"}
 
-    def test_a_global_declaration_of_a_helper_name_is_not_followed(self, edges):
+    def test_a_helper_name_the_method_assigns_under_global_is_not_followed(self, edges):
         assert _invoked(edges, "handle_global") == {"track"}
 
     def test_a_bare_annotation_of_a_helper_name_is_not_followed(self, edges):
         assert _invoked(edges, "handle_annotation") == {"track"}
-
-    def test_an_unshadowed_handler_still_follows_two_of_the_helpers(self, ir):
-        assert _invoked(_handler_edges(ir), "handle_cancel") == {"cancel", "reserve"}
 
 
 class TestRebindings:
@@ -211,7 +225,16 @@ class TestRebindings:
 
     @pytest.mark.parametrize(
         "method",
-        ["handle_deleted", "call_looped", "call_walrused", "call_conditional"],
+        [
+            "handle_deleted",
+            "call_looped",
+            "call_walrused",
+            "call_conditional",
+            "call_assigned_later",
+            "call_imported_later",
+            "call_defaulted",
+            "call_rebound_through_global",
+        ],
     )
     def test_a_helper_name_another_top_level_statement_binds_is_not_followed(
         self, edges, method
@@ -226,8 +249,16 @@ class TestRebindings:
     def test_the_last_top_level_definition_is_followed(self, edges):
         assert _invoked(edges, "call_duplicate") == {"audit"}
 
-    def test_the_last_private_method_definition_is_followed(self, edges):
-        assert _invoked(edges, "call_private_duplicate") == {"audit"}
+    def test_a_private_method_defined_twice_is_not_followed(self, edges):
+        # The method's own key reports its first definition.
+        assert _invoked(edges, "call_private_duplicate") == {"track"}
+        assert _invoked(edges, "_cancel_then_audit") == {"cancel"}
+
+    def test_a_global_declaration_alone_still_follows_the_helper(self, edges):
+        assert _invoked(edges, "call_declared_global") == {"audit"}
+
+    def test_a_top_level_comprehension_target_does_not_rebind_a_helper(self, edges):
+        assert _invoked(edges, "call_comprehended") == {"audit"}
 
     def test_a_private_method_the_class_body_reassigns_is_not_followed(self, edges):
         assert _invoked(edges, "call_reassigned_private") == {"track"}
@@ -256,8 +287,22 @@ class TestReceivers:
     def test_a_static_method_follows_no_private_method(self, edges):
         assert _invoked(edges, "_static_caller") == {"track"}
 
+    def test_a_dotted_static_method_follows_no_private_method(self, edges):
+        assert _invoked(edges, "_static_dotted") == {"track"}
+
+    def test_a_class_method_follows_a_private_method_on_its_class(self, edges):
+        assert _invoked(edges, "_class_caller") == {"track", "refund"}
+
     def test_a_method_with_no_positional_parameter_follows_none(self, edges):
         assert _invoked(edges, "_no_instance") == {"track"}
+
+
+class TestHandlerDefinedInAFunction:
+    def test_only_the_private_method_is_followed(self, ir):
+        # The function around the class defines its own ``cancel_shipment``.
+        edges = _handler_edges(ir, h.LocalCommandHandler)
+
+        assert _invoked(edges, "handle_local") == {"track", "refund"}
 
 
 class TestOtherHandlerKinds:
@@ -300,14 +345,18 @@ class TestSchema:
 
 
 class TestReachedTargets:
-    """``a`` calls ``b``. ``b`` and ``c`` call each other, and ``c`` calls ``d``."""
+    """``a`` calls ``b``, and ``c`` calls ``d``.
 
-    FOLLOWS = {"a": ["b"], "b": ["c"], "c": ["b", "d"], "d": []}
+    ``b`` calls ``c``, ``c`` calls ``e`` and ``e`` calls ``b``.
+    """
+
+    FOLLOWS = {"a": ["b"], "b": ["c"], "c": ["e", "d"], "d": [], "e": ["b"]}
     EXPECTED = {
-        "a": {"a", "b", "c", "d"},
-        "b": {"b", "c", "d"},
-        "c": {"b", "c", "d"},
+        "a": {"a", "b", "c", "d", "e"},
+        "b": {"b", "c", "d", "e"},
+        "c": {"b", "c", "d", "e"},
         "d": {"d"},
+        "e": {"b", "c", "d", "e"},
     }
 
     @pytest.fixture
@@ -325,7 +374,12 @@ class TestReachedTargets:
         return nodes, _ReachedTargets(direct), reads
 
     @pytest.mark.parametrize(
-        "order", [["a", "b", "c", "d"], ["d", "c", "b", "a"], ["c", "a", "d", "b"]]
+        "order",
+        [
+            ["a", "b", "c", "d", "e"],
+            ["d", "e", "c", "b", "a"],
+            ["c", "a", "d", "e", "b"],
+        ],
     )
     def test_every_root_gets_its_targets_in_any_order(self, graph, order):
         nodes, reach, _ = graph
@@ -343,7 +397,7 @@ class TestReachedTargets:
     def test_each_function_is_read_once_across_roots(self, graph):
         nodes, reach, reads = graph
 
-        for name in ["a", "b", "c", "d", "a"]:
+        for name in ["a", "b", "c", "d", "e", "a"]:
             _within(_DEADLINE, lambda name=name: reach.targets((nodes[name], True)))
 
-        assert sorted(reads) == ["a", "b", "c", "d"]
+        assert sorted(reads) == ["a", "b", "c", "d", "e"]

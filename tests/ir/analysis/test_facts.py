@@ -1195,7 +1195,7 @@ class TestLocalCallee:
 
         assert [(c.method, c.local_callee) for c in facts.calls] == [
             ("helper", True),
-            ("other", True),
+            ("other", False),
             ("assigned", True),
             ("args", True),
             ("nested", True),
@@ -1269,4 +1269,22 @@ class TestReboundReceiver:
             ("_kept", False),
             ("cancel", False),
             ("_each", True),
+        ]
+
+    def test_a_bare_name_call_has_no_rebound_receiver(self, tmp_path):
+        catalog, index = _walked_catalog(
+            _make_pkg(
+                tmp_path,
+                """
+                class Service:
+                    def run(self, order):
+                        helper = order
+                        helper()
+                """,
+            )
+        )
+        facts = _method_facts(catalog, index, "pkg.mod", "Service", "run")
+
+        assert [(c.method, c.rebound_receiver) for c in facts.calls] == [
+            ("helper", False)
         ]
