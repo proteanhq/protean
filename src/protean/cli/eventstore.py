@@ -236,6 +236,17 @@ def _check_not_process_manager(domain: Domain, stream: str | None) -> None:
         )
 
 
+def _subscription_streams(statuses: list[SubscriptionStatus]) -> list[str]:
+    """Return the position and recovery-checkpoint streams ``statuses`` name."""
+    streams = {
+        stream
+        for status in statuses
+        for stream in (status.position_stream, status.recovery_checkpoint_stream)
+        if stream is not None
+    }
+    return sorted(streams)
+
+
 def _print_counts(title: str, counts: dict[str, int]) -> None:
     """Print the events per category under ``title``, and their total."""
     typer.echo(f"{title}:")
@@ -268,9 +279,13 @@ def prune(
     event-store subscription on its category and on $all has read it, no
     subscription recorded it as Failed or Exhausted, and it is not its
     stream's newest event. --stream prunes one stream, with or without a
-    snapshot. The command prints the events it would delete per category and
-    asks for confirmation. Exits 2 when the event store is not the sql
-    provider, when --stream names a subscription's position, recovery or
+    snapshot. A run without --category or --stream also deletes the older
+    subscription records: every message of the position and recovery-checkpoint
+    stream of each registered event-store subscription, except the newest
+    message and the messages a $all subscription has not read. The command
+    prints the events it would delete per category and the subscription records
+    as a separate count, and asks for confirmation. Exits 2 when the event store
+    is not the sql provider, when --stream names a subscription's position, recovery or
     failed-positions stream or a process manager's stream, and when
     --category and --stream cannot match a stream.
     """
@@ -293,10 +308,17 @@ def prune(
         ]
         read_positions = _read_positions(statuses)
         failed_positions = _failed_positions(derived_domain.event_store, statuses)
+    # A scoped run deletes events only.
+    trimmed = (
+        _subscription_streams(statuses) if category is None and stream is None else []
+    )
 
     # The prune module imports SQLAlchemy, which the memory event store does
     # not need.
-    from protean.adapters.event_store.sql.prune import prune_events  # noqa: PLC0415
+    from protean.adapters.event_store.sql.prune import (  # noqa: PLC0415
+        ALL_CATEGORIES,
+        prune_events,
+    )
 
     run = functools.partial(
         prune_events,
@@ -308,9 +330,49 @@ def prune(
     )
     counts = run(dry_run=True)
     _print_counts("Events to delete", counts)
-    if dry_run or not counts:
+    trim = functools.partial(
+        _trim, store, trimmed, read_limit=read_positions.get(ALL_CATEGORIES)
+    )
+    records = trim("Subscription records to delete", dry_run=True)
+    if dry_run or not (counts or records):
         return
 
+    if counts:
+        _print_event_warnings(stream)
+    typer.echo(
+        "A $all subscription that reads from before the deleted messages waits "
+        "gap_timeout_seconds at each deleted position."
+    )
+    if not yes:
+        typer.confirm("Delete these events and records?", abort=True)
+    _print_counts("Deleted events", run(dry_run=False))
+    trim("Deleted subscription records", dry_run=False)
+
+
+def _trim(
+    store: SqlEventStore,
+    streams: list[str],
+    title: str,
+    *,
+    read_limit: int | None,
+    dry_run: bool,
+) -> int:
+    """Delete the subscription records ``trim_streams`` allows, and print the count.
+
+    With ``dry_run`` deletes nothing. Prints nothing and returns 0 when
+    ``streams`` is empty.
+    """
+    if not streams:
+        return 0
+    from protean.adapters.event_store.sql.prune import trim_streams  # noqa: PLC0415
+
+    count = trim_streams(store, streams=streams, read_limit=read_limit, dry_run=dry_run)
+    typer.echo(f"{title}: {count}")
+    return count
+
+
+def _print_event_warnings(stream: str | None) -> None:
+    """Print what a deleted event breaks."""
     typer.echo(
         "Once these events are deleted, a load that needs one of them raises "
         "ObjectNotFoundError, such as an at_version or as_of before the "
@@ -321,13 +383,6 @@ def prune(
             "A load of the stream's current state also raises when it would "
             "replay a deleted event."
         )
-    typer.echo(
-        "A $all subscription that reads from before these events waits "
-        "gap_timeout_seconds at each deleted position."
-    )
-    if not yes:
-        typer.confirm("Delete these events?", abort=True)
-    _print_counts("Deleted events", run(dry_run=False))
 
 
 @app.command()

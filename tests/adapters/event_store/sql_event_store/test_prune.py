@@ -1,4 +1,7 @@
-"""Which events ``prune_events`` deletes from the SQL event store, and loads after it."""
+"""Which messages ``prune_events`` and ``trim_streams`` delete from the SQL event store.
+
+Also covers the loads after a prune.
+"""
 
 from datetime import UTC, datetime, timedelta
 
@@ -7,8 +10,8 @@ from sqlalchemy import event
 
 from protean import Domain
 from protean.adapters.event_store.sql import prune as prune_module
-from protean.adapters.event_store.sql.prune import prune_events
-from protean.adapters.event_store.sql.store import SqlEventStore
+from protean.adapters.event_store.sql.prune import prune_events, trim_streams
+from protean.adapters.event_store.sql.store import SqlEventStore, _Append
 from protean.core.aggregate import BaseAggregate, apply
 from protean.core.event import BaseEvent
 from protean.core.unit_of_work import UnitOfWork
@@ -257,6 +260,149 @@ class TestBatches:
 
         assert len(commits) == 3
         assert stream_positions(store, "user-1") == [6]
+
+
+class TestTrimStreams:
+    def test_each_stream_keeps_only_its_newest_message(self, store):
+        write_events(store, "position-handler-user", 5)
+        write_events(store, "recovery-checkpoint-handler-user", 3)
+
+        assert (
+            trim_streams(
+                store,
+                streams=["position-handler-user", "recovery-checkpoint-handler-user"],
+                dry_run=False,
+            )
+            == 6
+        )
+
+        assert stream_positions(store, "position-handler-user") == [4]
+        assert stream_positions(store, "recovery-checkpoint-handler-user") == [2]
+
+    def test_a_dry_run_counts_what_a_real_run_deletes_and_deletes_nothing(self, store):
+        write_events(store, "position-handler-user", 5)
+
+        assert trim_streams(store, streams=["position-handler-user"], dry_run=True) == 4
+
+        assert stream_positions(store, "position-handler-user") == [0, 1, 2, 3, 4]
+
+    def test_a_stream_named_twice_is_counted_once(self, store):
+        write_events(store, "position-handler-user", 5)
+        streams = ["position-handler-user", "position-handler-user"]
+
+        assert trim_streams(store, streams=streams, dry_run=True) == 4
+        assert trim_streams(store, streams=streams, dry_run=False) == 4
+
+    def test_a_stream_with_one_message_or_none_deletes_nothing(self, store):
+        write_events(store, "position-handler-user", 1)
+
+        assert (
+            trim_streams(
+                store,
+                streams=["position-handler-user", "position-gone-user"],
+                dry_run=False,
+            )
+            == 0
+        )
+
+        assert stream_positions(store, "position-handler-user") == [0]
+
+    def test_a_stream_not_named_stays_whole(self, store):
+        write_events(store, "position-handler-user", 3)
+        write_events(store, "position-other-user", 3)
+        write_events(store, "failed-handler-user", 3)
+
+        trim_streams(store, streams=["position-handler-user"], dry_run=False)
+
+        assert stream_positions(store, "position-other-user") == [0, 1, 2]
+        assert stream_positions(store, "failed-handler-user") == [0, 1, 2]
+
+    def test_a_message_written_after_the_count_stays(self, store):
+        write_events(store, "position-handler-user", 3)
+        assert trim_streams(store, streams=["position-handler-user"], dry_run=True) == 2
+        store.write_message("position-handler-user", "Read", {"position": 9})
+
+        assert (
+            trim_streams(store, streams=["position-handler-user"], dry_run=False) == 3
+        )
+
+        assert stream_positions(store, "position-handler-user") == [3]
+
+    def test_a_message_written_during_the_delete_stays(self, store):
+        write_events(store, "position-handler-user", 3)
+        written: list[int] = []
+
+        def write_before_the_delete(conn, cursor, statement, *args):
+            if statement.lstrip().upper().startswith("DELETE") and not written:
+                # The write runs in the trim's own transaction, after any read
+                # the trim made and before its delete statement.
+                written.append(
+                    store._insert(
+                        conn,
+                        _Append("position-handler-user", "Read", {}, None, None),
+                    )
+                )
+
+        event.listen(
+            store._write_engine, "before_cursor_execute", write_before_the_delete
+        )
+        try:
+            trim_streams(store, streams=["position-handler-user"], dry_run=False)
+        finally:
+            event.remove(
+                store._write_engine, "before_cursor_execute", write_before_the_delete
+            )
+
+        assert written == [3]
+        assert stream_positions(store, "position-handler-user") == [3]
+
+    def test_a_message_past_the_read_limit_stays(self, store):
+        read = write_events(store, "position-handler-user", 5)[2]
+
+        assert (
+            trim_streams(
+                store,
+                streams=["position-handler-user"],
+                read_limit=read,
+                dry_run=True,
+            )
+            == 3
+        )
+        assert (
+            trim_streams(
+                store,
+                streams=["position-handler-user"],
+                read_limit=read,
+                dry_run=False,
+            )
+            == 3
+        )
+
+        assert stream_positions(store, "position-handler-user") == [3, 4]
+
+    def test_the_newest_message_stays_below_the_read_limit(self, store):
+        write_events(store, "position-handler-user", 3)
+
+        trim_streams(
+            store,
+            streams=["position-handler-user"],
+            read_limit=READ_ALL,
+            dry_run=False,
+        )
+
+        assert stream_positions(store, "position-handler-user") == [2]
+
+    def test_the_next_write_keeps_its_expected_version(self, store):
+        write_events(store, "position-handler-user", 5)
+
+        trim_streams(store, streams=["position-handler-user"], dry_run=False)
+
+        assert (
+            store.write_message(
+                "position-handler-user", "Read", {"position": 9}, expected_version=4
+            )
+            == 5
+        )
 
 
 # The aggregate the load tests prune.

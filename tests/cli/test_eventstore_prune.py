@@ -1,6 +1,7 @@
 """``protean eventstore prune`` on a SQL event store, with real subscription records."""
 
 import asyncio
+import dataclasses
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -23,6 +24,7 @@ from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
     EventStoreSubscription,
+    checkpoint_ahead_of_failed_stream,
     reconstruct_unresolved,
 )
 from protean.server.subscription_status import (
@@ -353,8 +355,8 @@ class TestConfirmation:
             "Once these events are deleted, a load that needs one of them raises "
             "ObjectNotFoundError, such as an at_version or as_of before the "
             "stream's snapshot. "
-            "A $all subscription that reads from before these events waits "
-            "gap_timeout_seconds at each deleted position. "
+            "A $all subscription that reads from before the deleted messages "
+            "waits gap_timeout_seconds at each deleted position. "
             f"Deleted events: {category}: 6 Total: 6"
         )
         assert stream_positions(domain, user_stream()) == [6, 7, 8, 9]
@@ -367,7 +369,7 @@ class TestConfirmation:
         result = _invoke(domain, input="n\n")
 
         assert result.exit_code == 1
-        assert "Delete these events? [y/N]: n" in result.output
+        assert "Delete these events and records? [y/N]: n" in result.output
         assert "Deleted events" not in result.output
         assert stream_positions(domain, user_stream()) == list(range(10))
 
@@ -542,7 +544,9 @@ class TestSubscriptions:
         result = _invoke(domain, "--yes")
 
         assert result.exit_code == 0, result.output
-        assert output(result) == "Events to delete: Total: 0"
+        assert output(result) == (
+            "Events to delete: Total: 0 Subscription records to delete: 0"
+        )
         assert stream_positions(domain, user_stream()) == list(range(10))
 
     def test_events_past_the_stored_position_stay(self, make_domain):
@@ -650,7 +654,9 @@ class TestSubscriptions:
         result = _invoke(domain, "--yes")
 
         assert result.exit_code == 0, result.output
-        assert output(result) == "Events to delete: Total: 0"
+        assert output(result) == (
+            "Events to delete: Total: 0 Subscription records to delete: 0"
+        )
         assert stream_positions(domain, user_stream()) == list(range(10))
 
     def test_a_stream_subscription_does_not_count(self, make_domain):
@@ -743,6 +749,329 @@ class TestSubscriptions:
         assert "cannot read" in output(result)
         assert "Events to delete" not in result.output
         assert stream_positions(domain, user_stream()) == list(range(10))
+
+
+class Posted(BaseEvent):
+    ledger_id = Identifier(required=True)
+
+
+class Ledger(BaseAggregate):
+    @apply
+    def on_posted(self, event: Posted) -> None:
+        self.id = event.ledger_id
+
+
+def write_ledger(domain: Domain, identifier: str, posts: int) -> None:
+    with UnitOfWork():
+        ledger = Ledger(id=identifier)
+        for _ in range(posts):
+            ledger.raise_(Posted(ledger_id=identifier))
+        domain.repository_for(Ledger).add(ledger)
+
+
+def subscription_streams(domain: Domain) -> tuple[str, str]:
+    """Return the position and recovery-checkpoint streams of the domain's one subscription."""
+    [found] = collect_subscription_statuses(domain)
+    assert found.position_stream is not None
+    assert found.recovery_checkpoint_stream is not None
+    return found.position_stream, found.recovery_checkpoint_stream
+
+
+def named_status(
+    domain: Domain, handler_cls: type[BaseEventHandler]
+) -> SubscriptionStatus:
+    """Return the subscription status of ``handler_cls``."""
+    [found] = [
+        status
+        for status in collect_subscription_statuses(domain)
+        if status.handler_name == handler_cls.__name__
+    ]
+    return found
+
+
+def store_positions(
+    domain: Domain, handler_cls: type[BaseEventHandler], positions: range
+) -> None:
+    async def write(subscription: EventStoreSubscription) -> None:
+        for position in positions:
+            await subscription.write_position(position)
+
+    run_subscription(domain, handler_cls, write)
+
+
+def start(domain: Domain, handler_cls: type[BaseEventHandler]) -> int:
+    """Start ``handler_cls``'s subscription and return the position it starts at."""
+    started: list[int] = []
+
+    async def initialize(subscription: EventStoreSubscription) -> None:
+        await subscription.initialize()
+        started.append(subscription.current_position)
+
+    run_subscription(domain, handler_cls, initialize)
+    return started[0]
+
+
+def checkpoint_three_failures(
+    domain: Domain, handler_cls: type[BaseEventHandler]
+) -> None:
+    """Fail ``handler_cls`` on three events, with a start after each failure.
+
+    Each start merges the new failed record and writes a recovery checkpoint.
+    """
+    for position in (1, 2, 3):
+        fail_once(domain, handler_cls, position)
+        start(domain, handler_cls)
+
+
+def dlq_list(domain: Domain) -> str:
+    with patch("protean.cli.eventstore.load_domain", return_value=domain):
+        result = runner.invoke(app, ["eventstore", "dlq", "list"], env=WIDE)
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+@pytest.mark.no_test_domain
+class TestSubscriptionRecords:
+    def test_a_position_stream_keeps_its_newest_message(self, make_domain):
+        domain = make_domain(Listener)
+        write_user(domain)
+        store_positions(domain, Listener, range(1, 26))
+        position_stream, _ = subscription_streams(domain)
+        assert stream_positions(domain, position_stream) == list(range(25))
+
+        result = _invoke(domain, "--yes")
+
+        assert result.exit_code == 0, result.output
+        assert output(result) == (
+            "Events to delete: Total: 0 "
+            "Subscription records to delete: 24 "
+            "A $all subscription that reads from before the deleted messages "
+            "waits gap_timeout_seconds at each deleted position. "
+            "Deleted events: Total: 0 "
+            "Deleted subscription records: 24"
+        )
+        assert stream_positions(domain, position_stream) == [24]
+        assert start(domain, Listener) == 25
+
+    def test_a_recovery_checkpoint_stream_keeps_its_newest_checkpoint(
+        self, make_domain
+    ):
+        domain = make_domain(FailingListener)
+        write_user(domain)
+        checkpoint_three_failures(domain, FailingListener)
+        _, recovery_stream = subscription_streams(domain)
+        failed_stream = failed_positions_stream(
+            fqn(FailingListener), User.meta_.stream_category
+        )
+        assert stream_positions(domain, recovery_stream) == [0, 1, 2]
+        before = reconstruct_unresolved(
+            domain.event_store, recovery_stream, failed_stream
+        )
+        assert len(before[0]) == 3
+
+        result = _invoke(domain, "--yes")
+
+        assert result.exit_code == 0, result.output
+        assert stream_positions(domain, recovery_stream) == [2]
+        after = reconstruct_unresolved(
+            domain.event_store, recovery_stream, failed_stream
+        )
+        assert after == before
+        assert not checkpoint_ahead_of_failed_stream(
+            domain.event_store, recovery_stream, failed_stream
+        )
+
+    def test_an_aggregate_whose_category_is_position_gets_only_the_event_rules(
+        self, make_domain
+    ):
+        domain = make_domain(
+            Listener,
+            (Ledger, {"event_sourced": True, "stream_category": "position"}),
+            (Posted, {"part_of": Ledger}),
+        )
+        write_ledger(domain, "1", posts=4)
+        write_ledger(domain, "2", posts=4)
+        category = Ledger.meta_.stream_category
+        domain.event_store._require_adapter().write_message(
+            f"{category}:snapshot-2", "SNAPSHOT", {"id": "2", "_version": 2}
+        )
+        store_positions(domain, Listener, range(1, 4))
+
+        result = _invoke(domain, "--yes")
+
+        assert result.exit_code == 0, result.output
+        assert f"Deleted events: {category}: 3 Total: 3" in output(result)
+        assert stream_positions(domain, f"{category}-1") == [0, 1, 2, 3]
+        assert stream_positions(domain, f"{category}-2") == [3]
+
+    def test_a_position_stream_of_an_unregistered_subscription_stays_whole(
+        self, make_domain
+    ):
+        domain = make_domain(Listener)
+        store_positions(domain, Listener, range(1, 4))
+        gone = f"position-tests.Gone-{User.meta_.stream_category}"
+        for position in range(3):
+            domain.event_store._require_adapter().write_message(
+                gone, "Read", {"position": position}
+            )
+
+        result = _invoke(domain, "--yes")
+
+        assert result.exit_code == 0, result.output
+        assert "Deleted subscription records: 2" in output(result)
+        assert stream_positions(domain, gone) == [0, 1, 2]
+
+    def test_a_failed_positions_stream_stays_whole(self, make_domain, monkeypatch):
+        monkeypatch.setitem(FLAKY, "fail", True)
+        domain = make_domain(FlakyListener)
+        write_user(domain)
+        exhaust(domain, FlakyListener, 2)
+        message = domain.event_store.read(user_stream(), position=3, limit=1)[0]
+
+        async def resolve(subscription: EventStoreSubscription) -> None:
+            await subscription.process_batch([message])
+            FLAKY["fail"] = False
+            await subscription.run_recovery_pass()
+
+        run_subscription(domain, FlakyListener, resolve)
+        failed_stream = failed_positions_stream(
+            fqn(FlakyListener), User.meta_.stream_category
+        )
+        failed_rows = domain.event_store._require_adapter().get_stream_messages(
+            failed_stream
+        )
+        assert {row["type"] for row in failed_rows} >= {"Exhausted", "Resolved"}
+        listed = dlq_list(domain)
+
+        result = _invoke(domain, "--yes")
+
+        assert result.exit_code == 0, result.output
+        assert (
+            domain.event_store._require_adapter().get_stream_messages(failed_stream)
+            == failed_rows
+        )
+        assert dlq_list(domain) == listed
+
+    @pytest.mark.parametrize("scope", ["--category", "--stream"])
+    def test_a_scoped_run_trims_no_subscription_stream(self, make_domain, scope):
+        domain = make_domain(FailingListener)
+        write_user(domain)
+        checkpoint_three_failures(domain, FailingListener)
+        store_positions(domain, FailingListener, range(1, 6))
+        position_stream, recovery_stream = subscription_streams(domain)
+        positions = stream_positions(domain, position_stream)
+        assert len(positions) > 1
+        assert stream_positions(domain, recovery_stream) == [0, 1, 2]
+        value = User.meta_.stream_category if scope == "--category" else user_stream()
+
+        result = _invoke(domain, scope, value, "--yes")
+
+        assert result.exit_code == 0, result.output
+        assert "Subscription records" not in result.output
+        assert stream_positions(domain, position_stream) == positions
+        assert stream_positions(domain, recovery_stream) == [0, 1, 2]
+
+    def test_a_dry_run_prints_the_count_and_deletes_nothing(self, make_domain):
+        domain = make_domain(Listener)
+        write_user(domain)
+        store_positions(domain, Listener, range(1, 26))
+        position_stream, _ = subscription_streams(domain)
+
+        result = _invoke(domain, "--dry-run")
+
+        assert result.exit_code == 0, result.output
+        assert output(result) == (
+            "Events to delete: Total: 0 Subscription records to delete: 24"
+        )
+        assert stream_positions(domain, position_stream) == list(range(25))
+
+    def test_answering_no_deletes_no_record(self, make_domain):
+        domain = make_domain(Listener)
+        store_positions(domain, Listener, range(1, 4))
+        position_stream, _ = subscription_streams(domain)
+
+        result = _invoke(domain, input="n\n")
+
+        assert result.exit_code == 1
+        assert "Delete these events and records? [y/N]: n" in result.output
+        assert "Once these events are deleted" not in result.output
+        assert "Deleted subscription records" not in result.output
+        assert stream_positions(domain, position_stream) == [0, 1, 2]
+
+    def test_answering_yes_deletes_the_records(self, make_domain):
+        domain = make_domain(Listener)
+        store_positions(domain, Listener, range(1, 4))
+        position_stream, _ = subscription_streams(domain)
+
+        result = _invoke(domain, input="y\n")
+
+        assert result.exit_code == 0, result.output
+        assert "Deleted subscription records: 2" in output(result)
+        assert stream_positions(domain, position_stream) == [2]
+
+    def test_an_all_subscription_keeps_the_records_it_has_not_read(self, make_domain):
+        domain = make_domain(Listener, (AllListener, {"stream_category": "$all"}))
+        store_positions(domain, Listener, range(1, 6))
+        position_stream = named_status(domain, Listener).position_stream
+        assert position_stream is not None
+        store_position(
+            domain,
+            AllListener,
+            global_position(domain, position_stream, 2),
+            stream_category="$all",
+        )
+
+        result = _invoke(domain, "--yes")
+
+        assert result.exit_code == 0, result.output
+        assert "Deleted subscription records: 3" in output(result)
+        assert stream_positions(domain, position_stream) == [3, 4]
+
+    def test_an_all_subscription_with_no_stored_position_keeps_every_record(
+        self, make_domain
+    ):
+        domain = make_domain(Listener, (AllListener, {"stream_category": "$all"}))
+        store_positions(domain, Listener, range(1, 6))
+        position_stream = named_status(domain, Listener).position_stream
+        assert position_stream is not None
+
+        result = _invoke(domain, "--yes")
+
+        assert result.exit_code == 0, result.output
+        assert output(result) == (
+            "Events to delete: Total: 0 Subscription records to delete: 0"
+        )
+        assert stream_positions(domain, position_stream) == [0, 1, 2, 3, 4]
+
+    def test_verify_reports_a_gap_in_a_trimmed_stream(self, make_domain):
+        domain = make_domain(Listener)
+        store_positions(domain, Listener, range(1, 4))
+        position_stream, _ = subscription_streams(domain)
+        assert _invoke(domain, "--yes").exit_code == 0
+
+        report = domain.event_store.verify()
+
+        assert [
+            (violation.kind, violation.stream) for violation in report.violations
+        ] == [("position_gap", position_stream)]
+
+
+def test_subscription_streams_are_named_once_and_skip_a_missing_name():
+    named = dataclasses.replace(
+        status("user", "7"),
+        position_stream="position-handler-user",
+        recovery_checkpoint_stream="recovery-checkpoint-handler-user",
+    )
+    unknown = dataclasses.replace(
+        status("user", None),
+        recovery_checkpoint_stream="recovery-checkpoint-other-user",
+    )
+
+    assert eventstore_cli._subscription_streams([named, named, unknown]) == [
+        "position-handler-user",
+        "recovery-checkpoint-handler-user",
+        "recovery-checkpoint-other-user",
+    ]
 
 
 def status(stream_category: str, current_position: str | None) -> SubscriptionStatus:

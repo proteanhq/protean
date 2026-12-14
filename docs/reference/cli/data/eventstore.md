@@ -216,25 +216,51 @@ domain or service that reads the same store, and a subscription registered
 after the prune, read the kept events and never see the deleted ones. They
 raise no error.
 
-The `position-*`, `recovery-*` and `failed-*` streams that record each
-subscription's progress have no snapshot, so the command keeps them whole.
-Trimming those streams is separate work
-([#2148](https://github.com/proteanhq/protean/issues/2148)).
+The command also trims the `position-*` and `recovery-checkpoint-*` streams of
+each registered event-store subscription. These messages are the subscription
+records. A subscription reads only the newest message of these streams. When
+the status check of a subscription raises an error, the command leaves that
+subscription's `position-*` stream whole and still trims its
+`recovery-checkpoint-*` stream. The trim deletes a subscription record when
+both rules below allow it:
+
+1. The record is not its stream's newest message. After the trim the
+   subscription restarts at the same position and rebuilds the same set of
+   unresolved failed positions. Each stream keeps the newest message it holds
+   when the trim deletes from it, so the last message a subscription writes
+   during the trim stays.
+2. Every subscription on `$all` has stored a read position at or past the
+   record's `global_position`. A `$all` subscription reads these records too,
+   and waits at each deleted position it has not read. A `$all` subscription
+   whose position is missing or unreadable keeps every record.
+
+The trim leaves these streams whole:
+
+- A stream of a subscription the domain no longer registers. The command takes
+  each stream's full name from a subscription the loaded domain registers, so
+  an aggregate stream whose category is `position` gets only the event rules
+  above.
+- The `failed-*` streams. The dead-letter queue commands read every record in
+  them.
+- Every subscription stream on a run with `--category` or `--stream`. That run
+  deletes events only.
 
 Before it deletes, the command prints the events it would delete per category
-and asks for confirmation:
+and the subscription records it would delete. It then asks for confirmation:
 
 ```console
 $ protean eventstore prune --domain=shop.py
 Events to delete:
   shop::order: 33
 Total: 33
+Subscription records to delete: 12
 Once these events are deleted, a load that needs one of them raises ObjectNotFoundError, such as an at_version or as_of before the stream's snapshot.
-A $all subscription that reads from before these events waits gap_timeout_seconds at each deleted position.
-Delete these events? [y/N]: y
+A $all subscription that reads from before the deleted messages waits gap_timeout_seconds at each deleted position.
+Delete these events and records? [y/N]: y
 Deleted events:
   shop::order: 33
 Total: 33
+Deleted subscription records: 12
 ```
 
 The command applies the rules again when it deletes, so it also deletes the
@@ -274,13 +300,15 @@ A later `protean projection rebuild` replays only the events the store keeps,
 so the rebuilt projection holds only the state those events build. A `$all`
 subscription that starts after a prune, as a new handler or after a position
 reset, waits `gap_timeout_seconds` (5 by default) at each deleted global
-position and then logs "Abandoning gap" for it. It steps over one deleted
-position per wait, so at the default 100,000 deleted events hold it for about
-6 days.
+position and then logs "Abandoning gap" for it. A deleted event and a deleted
+subscription record each leave one such position. The subscription steps over
+one deleted position per wait, so at the default 100,000 deleted positions hold
+it for about 6 days.
 
 `protean eventstore verify` reports a `position_gap` for each run of missing
-positions in a pruned stream and exits 1. A stream that keeps a Failed event
-between deleted events gets more than one.
+positions in a pruned stream and in each trimmed subscription stream, and
+exits 1. A stream that keeps a Failed event between deleted events gets more
+than one.
 
 **Options**
 
