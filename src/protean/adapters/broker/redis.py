@@ -2,7 +2,9 @@
 
 import json
 import logging
+import os
 import re
+import secrets
 import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -316,7 +318,11 @@ class RedisBroker(
         }
         self.redis_instance: redis.Redis[Any] | None = None
         self._connect()
-        self._consumer_name = f"consumer-{int(time.time() * 1000)}"
+        # The PID and the random suffix keep two brokers built in the same
+        # millisecond from sharing a consumer and each other's pending entries.
+        self._consumer_name = (
+            f"consumer-{int(time.time() * 1000)}-{os.getpid()}-{secrets.token_hex(4)}"
+        )
         self._created_groups_set: set[str] = set()
         self._group_creation_times: dict[str, float] = {}
         # Recently published streams, oldest first, as the keys of an ordered dict.
@@ -461,7 +467,10 @@ class RedisBroker(
             data_str = self._decode_if_bytes(data_field)
             result: dict[str, Any] = json.loads(data_str)
             return result
-        except (json.JSONDecodeError, UnicodeDecodeError):
+        except (ValueError, RecursionError):
+            # ValueError covers JSONDecodeError, UnicodeDecodeError and the
+            # int-digit limit. RecursionError comes from deep nesting. An entry
+            # that raised here would stay pending and fail every later read.
             logger.exception("broker.redis.deserialize_failed")
             return {}
 
@@ -500,9 +509,12 @@ class RedisBroker(
 
         Returns this consumer's pending messages first, in ID order, and fills
         the rest of ``limit`` with new messages. Pending messages can fill the
-        whole batch. A pending entry whose payload was deleted is left out and
-        does not count toward ``limit``. With ``new_messages`` set, returns
-        only new messages. A ``redis.ResponseError`` is logged, and the
+        whole batch. A pending entry whose payload was deleted is left out,
+        does not count toward ``limit``, and is acknowledged, because no
+        handler can process it. With ``new_messages`` set, returns only new
+        messages.
+
+        Without ``new_messages``, a ``redis.ResponseError`` is logged, and the
         messages read before it are returned. Other Redis errors, such as a
         lost connection, propagate.
         """
@@ -526,7 +538,7 @@ class RedisBroker(
         except redis.ResponseError:
             logger.exception("broker.redis.read_failed")
 
-        return messages[:limit]
+        return messages
 
     def _read_own_pending(
         self,
@@ -537,7 +549,8 @@ class RedisBroker(
     ) -> None:
         """Append this consumer's pending entries to *messages*, up to *limit* in all.
 
-        Each read adds one delivery to every entry it returns.
+        Each read adds one delivery to every entry it returns. Acknowledges
+        each entry whose payload was deleted.
 
         Raises:
             redis.ResponseError: When a Redis call fails.
@@ -550,6 +563,12 @@ class RedisBroker(
             )
             entries = response[0][1] if response else []
             self._append_entries(response, messages)
+            deleted_ids = [entry_id for entry_id, fields in entries if not fields]
+            if deleted_ids:
+                # redis-stubs leaves xack untyped.
+                self._client.xack(  # type: ignore[no-untyped-call]
+                    stream, consumer_group, *deleted_ids
+                )
             # An entry with a deleted payload takes a slot in the page and adds
             # no message, so after a full page the loop reads the next page
             # from the last entry's ID. Redis returns only the pending entries

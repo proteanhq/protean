@@ -100,6 +100,47 @@ class TestRedisReadReturnsPendingFirst:
 
         assert [msg[0] for msg in messages] == pending_ids[2:]
 
+    def test_a_paged_read_adds_a_delivery_only_to_entries_it_returns(
+        self, redis_broker
+    ):
+        stream = f"test_stream_{uuid4().hex[:8]}"
+        consumer_group = f"test_group_{uuid4().hex[:8]}"
+
+        pending_ids = _publish(redis_broker, stream, 8, "pending")
+        redis_broker.read(stream, consumer_group, 8)
+        redis_broker._adapter._client.xdel(stream, pending_ids[0])
+
+        messages = redis_broker.read(stream, consumer_group, 4)
+
+        assert [msg[0] for msg in messages] == pending_ids[1:5]
+        # The deleted entry is acked, so it leaves the pending list.
+        expected = dict.fromkeys(pending_ids[1:5], 2)
+        expected.update(dict.fromkeys(pending_ids[5:], 1))
+        assert _times_delivered(redis_broker, stream, consumer_group) == expected
+
+    @pytest.mark.parametrize(
+        "payload",
+        ["1" * 5000, "[" * 100_000 + "]" * 100_000],
+        ids=["int-over-digit-limit", "deep-nesting"],
+    )
+    def test_a_payload_json_cannot_load_does_not_block_later_reads(
+        self, redis_broker, payload
+    ):
+        stream = f"test_stream_{uuid4().hex[:8]}"
+        consumer_group = f"test_group_{uuid4().hex[:8]}"
+
+        poison_id = redis_broker._adapter._decode_if_bytes(
+            redis_broker._adapter._client.xadd(stream, {"data": payload})
+        )
+        new_ids = _publish(redis_broker, stream, 2, "new")
+
+        first = redis_broker.read(stream, consumer_group, 1)
+        second = redis_broker.read(stream, consumer_group, 3)
+
+        assert first == [(poison_id, {})]
+        assert [msg[0] for msg in second] == [poison_id, *new_ids]
+        assert second[0][1] == {}
+
 
 @pytest.mark.redis
 class TestRedisPendingMessages:

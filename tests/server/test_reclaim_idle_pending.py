@@ -484,10 +484,11 @@ class TestBrokerSubscription:
             broker.publish("labels", {"label": f"new-{i}"})
 
         messages = await subscription.get_next_batch_of_messages()
-        assert "flaky" in [payload["label"] for _, payload in messages]
+        expected = ["flaky"] + [f"new-{i}" for i in range(9)]
+        assert [payload["label"] for _, payload in messages] == expected
         await subscription.process_batch(messages)
 
-        assert "flaky" in handled
+        assert handled == expected
 
 
 class TestBrokerReclaim:

@@ -1,5 +1,6 @@
 import json
 import logging
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -110,6 +111,9 @@ class TestRedisEdgeCases:
         assert messages[1][1]["test"] == "data1"
         # The two entries with no payload do not count toward the limit.
         assert _read_positions(mock_redis) == [("0", 4), (">", 3)]
+        mock_redis.xack.assert_called_once_with(
+            "test-stream", "test-group", b"0-1", b"0-3"
+        )
 
     def test_read_pages_past_pending_entries_with_no_payload(self, test_domain):
         broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})
@@ -181,6 +185,68 @@ class TestRedisEdgeCases:
 
         assert [msg[0] for msg in messages] == ["0-1"]
         assert "broker.redis.read_failed" in caplog.text
+
+    def test_read_returns_earlier_pending_pages_when_a_later_page_fails(
+        self, test_domain, caplog
+    ):
+        broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})
+
+        mock_redis = MagicMock()
+        mock_redis.xreadgroup.side_effect = [
+            _reply(("0-1", None), ("0-2", "data2")),
+            redis.ResponseError("NOGROUP No such key"),
+        ]
+        broker.redis_instance = mock_redis
+
+        broker._created_groups_set.add("test-stream:test-group")
+
+        with caplog.at_level(logging.ERROR, logger="protean.adapters.broker.redis"):
+            messages = broker.read("test-stream", "test-group", 2)
+
+        assert [msg[0] for msg in messages] == ["0-2"]
+        assert "broker.redis.read_failed" in caplog.text
+
+    def test_read_returns_nothing_when_the_first_pending_page_fails(
+        self, test_domain, caplog
+    ):
+        broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})
+
+        mock_redis = MagicMock()
+        mock_redis.xreadgroup.side_effect = redis.ResponseError("NOGROUP No such key")
+        broker.redis_instance = mock_redis
+
+        broker._created_groups_set.add("test-stream:test-group")
+
+        with caplog.at_level(logging.ERROR, logger="protean.adapters.broker.redis"):
+            messages = broker.read("test-stream", "test-group", 2)
+
+        assert messages == []
+        assert "broker.redis.read_failed" in caplog.text
+
+    def test_read_raises_a_lost_connection(self, test_domain):
+        broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})
+
+        mock_redis = MagicMock()
+        mock_redis.xreadgroup.side_effect = redis.ConnectionError("Connection lost")
+        broker.redis_instance = mock_redis
+
+        broker._created_groups_set.add("test-stream:test-group")
+
+        with pytest.raises(redis.ConnectionError, match="Connection lost"):
+            broker.read("test-stream", "test-group", 2)
+
+    def test_brokers_built_in_the_same_millisecond_get_distinct_consumer_names(
+        self, test_domain, monkeypatch
+    ):
+        # Freeze the clock that the adapter module sees, and only that one.
+        frozen = SimpleNamespace(time=lambda: 1_700_000_000.0)
+        monkeypatch.setattr("protean.adapters.broker.redis.time", frozen)
+
+        first = RedisBroker("a", test_domain, {"URI": f"{REDIS_URI}/0"})
+        second = RedisBroker("b", test_domain, {"URI": f"{REDIS_URI}/0"})
+
+        assert first._consumer_name.startswith("consumer-1700000000000-")
+        assert first._consumer_name != second._consumer_name
 
     def test_read_blocking_with_pending_messages(self, test_domain):
         broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})
