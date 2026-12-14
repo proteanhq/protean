@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import shutil
+import urllib.parse
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -107,17 +109,17 @@ def _check_unique_paths(paths: dict[str, PurePosixPath]) -> None:
 
 # A ``dict`` field refers to a target only when its values are a value
 # object. An untyped dict carries no ``target``, and the walk skips it.
-_PROTO_REFERENCE_KINDS = frozenset(
+_REFERENCE_KINDS = frozenset(
     {"value_object", "value_object_list", "has_one", "has_many", "dict"}
 )
 
 
-def _proto_references(
+def _file_references(
     fqn: str,
     flat: dict[str, dict[str, Any]],
     paths: dict[str, PurePosixPath],
 ) -> set[str]:
-    """Return the elements with a file that the ``.proto`` file of ``fqn`` refers to.
+    """Return the elements with a file that the file of ``fqn`` refers to.
 
     A target without a file is defined inside the referencing file, so its own
     references count as the referencing file's.
@@ -128,7 +130,7 @@ def _proto_references(
     while pending:
         current = pending.pop()
         for field in flat.get(current, {}).get("fields", {}).values():
-            if field.get("kind") not in _PROTO_REFERENCE_KINDS:
+            if field.get("kind") not in _REFERENCE_KINDS:
                 continue
             target = field.get("target", "")
             if not target or target in seen:
@@ -153,20 +155,21 @@ def _reachable(start: str, graph: dict[str, set[str]]) -> set[str]:
     return found
 
 
-def _proto_import_lookups(
+def _import_lookups(
     flat: dict[str, dict[str, Any]],
     paths: dict[str, PurePosixPath],
 ) -> dict[str, Callable[[str], str | None]]:
-    """Return the import lookup that the protobuf generator uses for each element, keyed by FQN.
+    """Return the import lookup of each element, keyed by FQN, for Protobuf and Avro.
 
-    ``protoc`` rejects files that import each other in a cycle. Entities that
-    refer to each other through ``HasOne`` or ``HasMany`` produce one. An
-    element therefore never imports a file from its own cycle. The lookup
-    returns ``None`` for those targets, and the generator defines them as
-    nested messages.
+    The lookup maps a target FQN to its file's path under ``schemas/``.
+    ``protoc`` rejects files that import each other in a cycle. Value objects
+    or entities that refer to each other produce one. An element therefore
+    never imports a file from its own cycle. The lookup returns ``None`` for
+    those targets, and the generator defines them as nested messages or
+    records.
     """
     import_paths = {fqn: path.as_posix() for fqn, path in paths.items()}
-    graph = {fqn: _proto_references(fqn, flat, paths) for fqn in paths}
+    graph = {fqn: _file_references(fqn, flat, paths) for fqn in paths}
     reachable = {fqn: _reachable(fqn, graph) for fqn in paths}
 
     def lookup_for(fqn: str) -> Callable[[str], str | None]:
@@ -176,6 +179,52 @@ def _proto_import_lookups(
         return lambda target: None if target in cycle else import_paths.get(target)
 
     return {fqn: lookup_for(fqn) for fqn in paths}
+
+
+def _json_ref_lookups(
+    flat: dict[str, dict[str, Any]],
+    paths: dict[str, PurePosixPath],
+) -> dict[str, Callable[[str], str | None]]:
+    """Return the ``$ref`` lookup of each element, keyed by FQN, for JSON Schema.
+
+    The lookup maps a target FQN to its file's path relative to the
+    referencing file's directory, percent-encoded as a URI reference. A JSON
+    Schema ``$ref`` may form a cycle, so elements that refer to each other
+    point to each other's files. A reference to the element itself resolves
+    to its own file name.
+    """
+
+    def lookup_for(fqn: str) -> Callable[[str], str | None]:
+        base = paths[fqn].parent.as_posix()
+
+        def lookup(target: str) -> str | None:
+            if target not in paths:
+                return None
+            # A validator resolves the $ref as a URI, so a non-ASCII class
+            # name must be percent-encoded to match the file's URI.
+            return urllib.parse.quote(posixpath.relpath(paths[target].as_posix(), base))
+
+        return lookup
+
+    return {fqn: lookup_for(fqn) for fqn in paths}
+
+
+# Format name -> (generator keyword, builder of the per-element lookups).
+# Only elements that get a file are in a lookup, so no reference can dangle.
+_REFERENCE_LOOKUPS: dict[
+    str,
+    tuple[
+        str,
+        Callable[
+            [dict[str, dict[str, Any]], dict[str, PurePosixPath]],
+            dict[str, Callable[[str], str | None]],
+        ],
+    ],
+] = {
+    "json": ("ref_path", _json_ref_lookups),
+    "avro": ("import_path", _import_lookups),
+    "protobuf": ("import_path", _import_lookups),
+}
 
 
 def _reset_schemas_dir(output_dir: str | Path) -> Path:
@@ -215,9 +264,18 @@ def write_schemas(
 
     A value object that no cluster places goes under the top-level
     ``value_objects/`` directory. A value object that only projections hold is
-    one such case. A ``.proto`` file imports each value object and entity file
-    it uses. The import path is relative to ``schemas/``, so compile the tree
-    with ``protoc -I <output_dir>/schemas``.
+    one such case. Each file refers to the file of every value object and
+    entity it uses, except in the cycle case below:
+
+    - A JSON Schema file holds a ``$ref`` to the file's path, relative to the
+      referencing file.
+    - An Avro file names the record by its fullname (``namespace.Name``). A
+      reader loads the referenced file first.
+    - A ``.proto`` file imports the file. The import path is relative to
+      ``schemas/``, so compile the tree with ``protoc -I <output_dir>/schemas``.
+
+    In Avro and Protobuf, elements that refer to each other form a cycle. Each
+    file of a cycle defines every record or message of the cycle, nested.
 
     Args:
         ir: The IR that ``IRBuilder.build()`` returns.
@@ -286,22 +344,17 @@ def _write_format(
     }
     _check_unique_paths(paths)
 
-    # Protobuf files import the files of the value objects and entities they
-    # reference, so the generator needs every written file's path. Only
-    # elements that get a file are in the lookup, so no import can dangle.
-    lookups: dict[str, Callable[[str], str | None]] = {}
-    if fmt == "protobuf":
-        lookups = _proto_import_lookups(flat, paths)
+    keyword, build_lookups = _REFERENCE_LOOKUPS[fmt]
+    lookups = build_lookups(flat, paths)
 
     written: list[Path] = []
     for fqn, element in iter_data_elements(flat):
-        extra: dict[str, Any] = {}
-        if fqn in lookups:
-            extra["import_path"] = lookups[fqn]
         file_path = schemas_dir.joinpath(*paths[fqn].parts)
         file_path.parent.mkdir(parents=True, exist_ok=True)
         file_path.write_text(
-            serialize(generate_one(element, all_elements=flat, **extra)),
+            serialize(
+                generate_one(element, all_elements=flat, **{keyword: lookups[fqn]})
+            ),
             encoding="utf-8",
         )
         written.append(file_path.resolve())

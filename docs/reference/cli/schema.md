@@ -48,8 +48,10 @@ Either `--domain` or `--ir` is required; they are mutually exclusive.
 unions for optionals, so optional fields default to `null`;
 `date`/`timestamp-millis` logical types, `Identifier` fields as a plain
 `string`, and the `decimal` logical type for a `Decimal` field that sets a
-positive `precision` no smaller than its `scale`; nested value objects become
-named records referenced by fullname). `--format protobuf` emits proto3
+positive `precision` no smaller than its `scale`; a value object or entity is
+named by fullname, so a reader loads its file first, except inside a cycle of
+elements that refer to each other, where each file nests every record of the
+cycle). `--format protobuf` emits proto3
 `{name}.v{version}.proto` messages with `optional`/`repeated` labels,
 `.google.protobuf.Timestamp` for dates, and `string` for a `Decimal` field.
 Protean assigns field numbers deterministically in sorted field-name order, so
@@ -74,10 +76,10 @@ the root package. Compile the files with `-I <output>/schemas`, for example
 `protoc -I .protean/schemas --descriptor_set_out=out.pb $(find .protean/schemas -name '*.proto')`.
 A value object that belongs to no aggregate cluster, such as one with no
 `part_of` that only projections use, is written to `schemas/value_objects/`,
-and a file that uses it imports it from there. Entities that refer to each
-other through `HasOne` or `HasMany` would import each other in a cycle, which
-`protoc` rejects, so each is defined as a nested message inside the file that
-uses it.
+and a file that uses it imports it from there. Value objects or entities that
+refer to each other, such as entities that hold each other through `HasOne` or
+`HasMany`, would import each other in a cycle, which `protoc` rejects, so each
+is defined as a nested message inside the file that uses it.
 
 The command fails with an error when two elements would be written to the same
 file, for example two value objects with the same class name in one cluster, or
@@ -253,7 +255,11 @@ Generated schemas follow JSON Schema Draft 2020-12 with `x-protean-*`
 extension fields for domain metadata. See the
 [Schema Generation guide](../../guides/compose-a-domain/schema-generation.md)
 for the full schema structure reference, including extension fields, nested
-`$defs`/`$ref` resolution, and optional field handling.
+`$defs`/`$ref` resolution, and optional field handling. A JSON Schema file that
+`protean schema generate` writes refers to another element's file by a relative
+`$ref`, as
+[References between written files](../../guides/compose-a-domain/schema-generation.md#references-between-written-files)
+shows.
 
 ---
 

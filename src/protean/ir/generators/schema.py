@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 from urllib.parse import quote
 
@@ -37,22 +37,40 @@ def _def_ref(target: str) -> str:
     return f"#/$defs/{quote(token, safe='~')}"
 
 
-def _dict_schema(field: dict[str, Any]) -> dict[str, Any]:
+# A lookup from a target FQN to the ``$ref`` URI of the file that defines it.
+# ``None`` or ``""`` means the target goes in ``$defs``.
+RefPath = Callable[[str], str | None]
+
+
+def _file_ref(target: str, ref_path: RefPath | None) -> str | None:
+    """Return the file URI that ``ref_path`` gives ``target``, or ``None``."""
+    if ref_path is None or not target:
+        return None
+    return ref_path(target) or None
+
+
+def _target_ref(target: str, ref_path: RefPath | None) -> str:
+    return _file_ref(target, ref_path) or _def_ref(target)
+
+
+def _dict_schema(field: dict[str, Any], ref_path: RefPath | None) -> dict[str, Any]:
     target = field.get("target")
     if not target:
         return {"type": "object"}
     return {
-        "additionalProperties": {"$ref": _def_ref(target)},
+        "additionalProperties": {"$ref": _target_ref(target, ref_path)},
         "type": "object",
     }
 
 
-def _field_to_schema(field: dict[str, Any]) -> dict[str, Any]:
+def _field_to_schema(
+    field: dict[str, Any], ref_path: RefPath | None = None
+) -> dict[str, Any]:
     kind = field.get("kind", "standard")
     ir_type = field.get("type", "")
 
     if kind in _REF_KINDS:
-        return _ref_schema(kind, field)
+        return _ref_schema(kind, field, ref_path)
 
     if kind == "reference":
         return {"type": "string"}
@@ -61,7 +79,7 @@ def _field_to_schema(field: dict[str, Any]) -> dict[str, Any]:
         return _list_schema(field)
 
     if kind == "dict":
-        return _dict_schema(field)
+        return _dict_schema(field, ref_path)
 
     if kind == "auto" or ir_type == "Auto":
         if field.get("increment"):
@@ -74,8 +92,10 @@ def _field_to_schema(field: dict[str, Any]) -> dict[str, Any]:
 _REF_KINDS = ("value_object", "has_one", "has_many", "value_object_list")
 
 
-def _ref_schema(kind: str, field: dict[str, Any]) -> dict[str, Any]:
-    ref = {"$ref": _def_ref(field.get("target", ""))}
+def _ref_schema(
+    kind: str, field: dict[str, Any], ref_path: RefPath | None
+) -> dict[str, Any]:
+    ref = {"$ref": _target_ref(field.get("target", ""), ref_path)}
     if kind in ("value_object", "has_one"):
         return ref
     return {"items": ref, "type": "array"}
@@ -138,12 +158,15 @@ def _collect_defs(
     fields: dict[str, dict[str, Any]],
     all_elements: dict[str, dict[str, Any]],
     _visited: set[str] | None = None,
+    ref_path: RefPath | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Return the ``$defs`` of the elements that ``fields`` refer to, keyed by FQN.
 
     The result follows references transitively. ``_visited`` holds the target
     FQNs already expanded, so a cyclic reference ends and each definition is
-    expanded once. A target with no fields gets ``{"type": "object"}``.
+    expanded once. A target with no fields gets ``{"type": "object"}``. A
+    target that ``ref_path`` maps to a file gets no entry, and its own
+    references stay in that file.
     """
     if _visited is None:
         _visited = set()
@@ -163,30 +186,42 @@ def _collect_defs(
             continue
 
         _visited.add(target_fqn)
+        if _file_ref(target_fqn, ref_path):
+            continue
 
-        target_element = all_elements.get(target_fqn, {})
-        target_fields = target_element.get("fields", {})
-
-        if target_fields:
-            nested_props, nested_required = _build_properties(target_fields)
-            nested_schema: dict[str, Any] = {
-                "properties": dict(sorted(nested_props.items())),
-                "type": "object",
-            }
-            if nested_required:
-                nested_schema["required"] = nested_required
-            defs[target_fqn] = dict(sorted(nested_schema.items()))
-
-            nested_defs = _collect_defs(target_fields, all_elements, _visited)
-            defs.update(nested_defs)
-        else:
-            defs[target_fqn] = {"type": "object"}
+        defs.update(_target_defs(target_fqn, all_elements, _visited, ref_path))
 
     return defs
 
 
+def _target_defs(
+    target_fqn: str,
+    all_elements: dict[str, dict[str, Any]],
+    _visited: set[str],
+    ref_path: RefPath | None,
+) -> dict[str, dict[str, Any]]:
+    """Return the ``$defs`` entry of ``target_fqn`` and of the targets it refers to."""
+    target_fields = all_elements.get(target_fqn, {}).get("fields", {})
+    if not target_fields:
+        return {target_fqn: {"type": "object"}}
+
+    nested_props, nested_required = _build_properties(target_fields, ref_path)
+    nested_schema: dict[str, Any] = {
+        "properties": dict(sorted(nested_props.items())),
+        "type": "object",
+    }
+    if nested_required:
+        nested_schema["required"] = nested_required
+
+    return {
+        target_fqn: dict(sorted(nested_schema.items())),
+        **_collect_defs(target_fields, all_elements, _visited, ref_path),
+    }
+
+
 def _build_properties(
     fields: dict[str, dict[str, Any]],
+    ref_path: RefPath | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Return the JSON Schema ``properties`` and the sorted ``required`` list of IR fields."""
     properties: dict[str, Any] = {}
@@ -196,14 +231,16 @@ def _build_properties(
         is_required = fspec.get("required") or fspec.get("identifier")
         if is_required:
             required.append(fname)
-        properties[fname] = _property_schema(fspec, bool(is_required))
+        properties[fname] = _property_schema(fspec, bool(is_required), ref_path)
 
     return properties, sorted(required)
 
 
-def _property_schema(fspec: dict[str, Any], is_required: bool) -> dict[str, Any]:
+def _property_schema(
+    fspec: dict[str, Any], is_required: bool, ref_path: RefPath | None = None
+) -> dict[str, Any]:
     """Return one field's property schema, with its description and default."""
-    prop_schema = _field_to_schema(fspec)
+    prop_schema = _field_to_schema(fspec, ref_path)
     if not is_required:
         prop_schema = _wrap_optional(prop_schema)
 
@@ -317,6 +354,7 @@ def generate_element_schema(
     element: dict[str, Any],
     *,
     all_elements: dict[str, dict[str, Any]] | None = None,
+    ref_path: RefPath | None = None,
 ) -> dict[str, Any]:
     """Return the JSON Schema (Draft 2020-12) of one IR element, with ``x-protean-*`` extensions.
 
@@ -332,9 +370,14 @@ def generate_element_schema(
             ``$defs`` of referenced value objects and entities. Without it,
             each referenced element gets the placeholder
             ``{"type": "object"}``.
+        ref_path: A lookup from a target FQN to the ``$ref`` URI of the file
+            that defines it, such as ``"../value_objects/Address.v1.json"``.
+            When the lookup returns a URI, the field refers to that file and
+            the target gets no ``$defs`` entry. When it returns ``None`` or
+            ``""``, or no lookup is given, the target goes in ``$defs``.
     """
     fields = element.get("fields", {})
-    properties, required = _build_properties(fields)
+    properties, required = _build_properties(fields, ref_path)
 
     schema: dict[str, Any] = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -354,7 +397,7 @@ def generate_element_schema(
         schema["description"] = description
 
     flat = all_elements or {}
-    defs = _collect_defs(fields, flat)
+    defs = _collect_defs(fields, flat, ref_path=ref_path)
     if defs:
         schema["$defs"] = dict(sorted(defs.items()))
 

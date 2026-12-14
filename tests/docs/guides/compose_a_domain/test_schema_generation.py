@@ -51,19 +51,18 @@ def test_event_schema_has_the_shape_the_page_shows(example, tmp_path):
     assert schema["x-protean-type"] == "Ordering.OrderPlaced.v1"
 
 
-def test_value_object_is_a_def_with_a_ref(example, tmp_path):
+def test_value_object_is_a_ref_to_its_file(example, tmp_path):
     schema = _read(tmp_path, "Order/aggregates/Order.v1.json")
 
     assert schema["properties"]["shipping_address"] == {
-        "$ref": f"#/$defs/{example.__name__}.ShippingAddress"
+        "$ref": "../value_objects/ShippingAddress.v1.json"
     }
-    assert schema["$defs"][f"{example.__name__}.ShippingAddress"] == {
-        "type": "object",
-        "properties": {
-            "street": {"type": "string", "maxLength": 255, "minLength": 1},
-            "city": {"type": "string", "maxLength": 100, "minLength": 1},
-        },
-        "required": ["city", "street"],
+    assert "$defs" not in schema
+    assert _read(tmp_path, "Order/value_objects/ShippingAddress.v1.json")[
+        "properties"
+    ] == {
+        "street": {"type": "string", "maxLength": 255, "minLength": 1},
+        "city": {"type": "string", "maxLength": 100, "minLength": 1},
     }
 
 
@@ -91,3 +90,19 @@ def test_payload_without_a_total_is_rejected(example):
 
     with pytest.raises(jsonschema.ValidationError, match="'total' is a required"):
         jsonschema.validate(payload, example.schema)
+
+
+def test_order_payload_passes_through_the_registry(example):
+    assert example.order == {
+        "id": "order-123",
+        "customer_name": "Alice",
+        "shipping_address": {"street": "1 Main Street", "city": "Pune"},
+    }
+    jsonschema.validate(example.order, example.order_schema, registry=example.registry)
+
+
+def test_registry_resolves_the_value_object_file(example):
+    payload = {**example.order, "shipping_address": {"street": "1 Main Street"}}
+
+    with pytest.raises(jsonschema.ValidationError, match="'city' is a required"):
+        jsonschema.validate(payload, example.order_schema, registry=example.registry)
