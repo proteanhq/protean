@@ -80,6 +80,46 @@ def test_exception_during_ack_logger_error_still_returns_true(broker):
             )
 
 
+def test_timeout_warning_failure_is_reported_and_dead_letters_once(broker):
+    stream = "test_stream"
+    consumer_group = "test_consumer_group"
+
+    identifier = broker.publish(stream, {"foo": "bar"})
+    assert broker.get_next(stream, consumer_group) is not None
+
+    broker_logger = logging.getLogger("protean.adapters.broker.inline")
+    with patch.object(broker_logger, "warning", side_effect=Exception("Logger failed")):
+        with patch.object(broker_logger, "exception") as mock_exception:
+            broker._adapter._cleanup_stale_messages(consumer_group, -1.0)
+
+    mock_exception.assert_called_once_with(
+        "broker.inline.timeout_log_failed", extra={"identifier": identifier}
+    )
+    [entry] = broker.dlq_list([f"{stream}:dlq"])
+    assert entry.original_id == identifier
+    assert entry.failure_reason == "timeout"
+
+
+def test_timeout_with_working_warning_reports_no_log_failure(broker):
+    stream = "test_stream"
+    consumer_group = "test_consumer_group"
+
+    broker.publish(stream, {"foo": "bar"})
+    assert broker.get_next(stream, consumer_group) is not None
+
+    with patch.object(
+        logging.getLogger("protean.adapters.broker.inline"), "exception"
+    ) as mock_exception:
+        broker._adapter._cleanup_stale_messages(consumer_group, -1.0)
+
+    assert [
+        c
+        for c in mock_exception.call_args_list
+        if c.args and c.args[0] == "broker.inline.timeout_log_failed"
+    ] == []
+    assert len(broker.dlq_list([f"{stream}:dlq"])) == 1
+
+
 def test_exception_during_nack_returns_false(broker):
     stream = "test_stream"
     consumer_group = "test_consumer_group"

@@ -310,6 +310,7 @@ def test_ack_with_logging_failure(broker):
         broker._adapter._get_operation_state(consumer_group, identifier)
         == OperationState.ACKNOWLEDGED
     )
+    assert broker.ack(stream, identifier, consumer_group) is False
 
 
 def test_nack_with_logging_failure(broker):
