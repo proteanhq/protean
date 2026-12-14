@@ -122,8 +122,8 @@ See [`protean ir diff`](ir.md#protean-ir-diff) for the details.
 
 | Exit code | Meaning |
 |-----------|---------|
-| `0` | No findings, or `info` findings only. |
-| `1` | At least one `warning` finding, including `CHECK_FAILED`. |
+| `0` | No old form, and `info` readiness findings only. |
+| `1` | At least one old form, or a `warning` readiness finding, including `CHECK_FAILED`. |
 | `2` | Usage or environment error, printed on stderr. |
 
 See [`protean upgrade`](upgrade.md#exit-codes) for the details.

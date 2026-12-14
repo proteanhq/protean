@@ -146,12 +146,14 @@ shop/refunds.py:6: OLD_DECORATOR Left unchanged: the call passes an argument by 
 ```
 
 `protean upgrade --check <path>` prints one `<file>:<line>: <CODE> <fix>` line
-for each old form, then `<n> old form(s) found` or `No old forms found.`. With
+for each old form, then `<n> old form(s) found` or `No old forms found.`. A
+`SYNTAX_ERROR` line carries the parser's message in place of the fix. With
 `--domain`, the report of the readiness checks follows. A line never wraps,
 and a fix that spans lines prints on one line. Under `--format json`, each old
 form is an entry with `level` set to `warning`, `element` set to
-`<file>:<line>`, the old text in `detail` and the fix in `remediation`. The
-readiness findings follow in the same list.
+`<file>:<line>`, the old text in `detail` and the fix in `remediation`. A
+`SYNTAX_ERROR` entry holds the parser's message in `detail`. The readiness
+findings follow in the same list.
 
 When the domain given with `--domain` fails to load, to initialize or to run
 its checks and the tree holds an old form, the command prints the old forms and
