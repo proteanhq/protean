@@ -1,4 +1,4 @@
-"""``BaseDatabase.owns()`` decides whether a provider creates a table or index for an element.
+"""``owns()`` and ``Database._owns()`` decide whether a provider creates a table or index for an element.
 
 The in-memory provider runs these tests, so they need no external service.
 """
@@ -11,6 +11,7 @@ from protean.core.projection import BaseProjection
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, Identifier, Integer, String
+from protean.infra.database import owns
 
 
 class Account(BaseAggregate):
@@ -57,7 +58,7 @@ class TestProviderOwns:
 
             with domain.domain_context():
                 provider = domain.databases["default"]
-                assert provider.owns(Account) is True
+                assert provider._owns(Account) is True
         finally:
             domain.close()
 
@@ -69,7 +70,7 @@ class TestProviderOwns:
             with domain.domain_context():
                 provider = domain.databases["default"]
                 # The event-sourced skip applies only to event-sourced clusters.
-                assert provider.owns(LineItem) is True
+                assert provider._owns(LineItem) is True
         finally:
             domain.close()
 
@@ -81,7 +82,7 @@ class TestProviderOwns:
 
             with domain.domain_context():
                 provider = domain.databases["default"]
-                assert provider.owns(Order) is False
+                assert provider._owns(Order) is False
         finally:
             domain.close()
 
@@ -92,7 +93,7 @@ class TestProviderOwns:
 
             with domain.domain_context():
                 provider = domain.databases["default"]
-                assert provider.owns(LineItem) is False
+                assert provider._owns(LineItem) is False
         finally:
             domain.close()
 
@@ -109,7 +110,7 @@ class TestProviderOwns:
             with domain.domain_context():
                 provider = domain.databases["default"]
                 assert SubLineItem.meta_.aggregate_cluster is Order
-                assert provider.owns(SubLineItem) is False
+                assert provider._owns(SubLineItem) is False
         finally:
             domain.close()
 
@@ -123,7 +124,7 @@ class TestProviderOwns:
             with domain.domain_context():
                 provider = domain.databases["default"]
                 assert Leaderboard.meta_.database is None
-                assert provider.owns(Leaderboard) is False
+                assert provider._owns(Leaderboard) is False
         finally:
             domain.close()
 
@@ -136,7 +137,7 @@ class TestProviderOwns:
             with domain.domain_context():
                 provider = domain.databases["default"]
                 assert Leaderboard.meta_.database == "default"
-                assert provider.owns(Leaderboard) is True
+                assert provider._owns(Leaderboard) is True
         finally:
             domain.close()
 
@@ -150,7 +151,7 @@ class TestProviderOwns:
             with domain.domain_context():
                 provider = domain.databases["default"]
                 with pytest.raises(ConfigurationError, match="ghost"):
-                    provider.owns(Account)
+                    provider._owns(Account)
         finally:
             domain.close()
 
@@ -177,7 +178,22 @@ class TestProviderOwns:
 
                 assert Account.meta_.database == "secondary-db"
                 assert secondary_provider.name is not Account.meta_.database
-                assert secondary_provider.owns(Account) is True
-                assert default_provider.owns(Account) is False
+                assert secondary_provider._owns(Account) is True
+                assert default_provider._owns(Account) is False
+        finally:
+            domain.close()
+
+    def test_owns_function_matches_the_service(self):
+        """Adapters call the module ``owns`` with the domain and their provider name."""
+        domain = Domain(name="Owns-Function")
+        try:
+            domain.config["databases"]["secondary"] = {"provider": "memory"}
+            domain.register(Account, database="secondary")
+            _register_order_cluster(domain, event_sourced=True)
+
+            with domain.domain_context():
+                assert owns(domain, "secondary", Account) is True
+                assert owns(domain, "default", Account) is False
+                assert owns(domain, "default", LineItem) is False
         finally:
             domain.close()

@@ -5,6 +5,8 @@ from protean.adapters.database.memory import MemorySession
 from protean.core.aggregate import BaseAggregate
 from protean.fields import Integer, String
 from protean.infra.dao import DAO
+from protean.infra.database import Database
+from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
@@ -48,6 +50,12 @@ class FailingProvider:
     def __getattr__(self, name):
         return getattr(self._provider, name)
 
+    @property
+    def capabilities(self):
+        # The wrapper does not subclass ``RawQueryDatabasePort``, so it drops
+        # the flag that needs that port.
+        return self._provider.capabilities & ~DatabaseCapabilities.RAW_QUERIES
+
     def new_session(self):
         return FailingSession(self._provider, self.events, self.error)
 
@@ -60,9 +68,10 @@ class FailingProvider:
 
 def _failing_dao(test_domain, error):
     repo = test_domain.repository_for(ExceptionTestEntity)
-    provider = FailingProvider(repo._provider, error)
-    adapter = repo._provider.dao_for(ExceptionTestEntity, repo._database_model)
-    return DAO(test_domain, provider, adapter), provider
+    provider = FailingProvider(repo._provider._adapter, error)
+    adapter = repo._provider._dao_for(ExceptionTestEntity, repo._database_model)
+    database = Database(test_domain, repo._provider.name, provider)
+    return DAO(test_domain, database, adapter), provider
 
 
 def _stored(test_domain):

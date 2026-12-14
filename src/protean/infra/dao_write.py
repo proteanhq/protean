@@ -415,7 +415,7 @@ def _write_insert(dao: DAO, entity_obj: Any, if_absent: bool) -> None:
         # standalone session flushes when its scope ends. The code skips the
         # flush when no auto field is pending, as with a client-supplied identifier.
         if not dao.is_standalone and _has_pending_auto_field(entity_obj):
-            dao.provider.flush(session)
+            dao.provider._flush(session)
 
     _reflect_auto_fields(entity_obj, model_obj)
 

@@ -1,0 +1,259 @@
+import pathlib
+
+import pytest
+
+from protean.adapters.database.memory import MemoryDatabase
+from protean.core.aggregate import BaseAggregate
+from protean.domain import Domain
+from protean.exceptions import ConfigurationError, NotSupportedError
+from protean.fields import String
+from protean.infra.database import Database
+from protean.integrations.pytest.query_assertions import _sqlalchemy_engine
+from protean.port.database import (
+    DatabaseCapabilities,
+    DatabaseHealth,
+    DatabasePort,
+    RawQueryDatabasePort,
+)
+
+
+class Note(BaseAggregate):
+    text: String()
+
+
+class PlainAdapter(DatabasePort):
+    """An adapter that subclasses no capability sub-protocol.
+
+    Only the capability check runs, so each member raises.
+    """
+
+    flags = DatabaseCapabilities.BASIC_STORAGE
+
+    @property
+    def capabilities(self):
+        return self.flags
+
+    def _unused(self, *args):
+        raise NotImplementedError
+
+    get_session = new_session = commit = rollback = _unused
+    get_connection = ping = health = clear = _unused
+    dao_for = model_for = get_lookup = _unused
+    get_lookups = classmethod(_unused)
+
+
+def _memory_adapter(domain, config=None):
+    return MemoryDatabase("default", domain, config or {"provider": "memory"})
+
+
+@pytest.fixture
+def sqlite_domain():
+    domain = Domain(name="Database-Service-SQLite")
+    domain.config["databases"]["default"] = {
+        "provider": "sqlite",
+        "database_uri": "sqlite:///:memory:",
+    }
+    domain.register(Note)
+    domain.init(traverse=False)
+    try:
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
+
+
+class TestTheDomainReturnsServices:
+    def test_each_entry_is_a_service_around_its_adapter(self, test_domain):
+        database = test_domain.databases["default"]
+
+        assert type(database) is Database
+        assert database.name == "default"
+        assert database.config is database._adapter.config
+        assert database.capabilities == database._adapter.capabilities
+
+
+class TestCapabilityPortCheck:
+    @pytest.mark.parametrize(
+        ("flag", "port"),
+        [
+            (DatabaseCapabilities.RAW_QUERIES, "RawQueryDatabasePort"),
+            (DatabaseCapabilities.SCHEMA_MIGRATIONS, "SchemaMigrationDatabasePort"),
+        ],
+    )
+    def test_a_flag_without_its_port_is_refused(self, test_domain, flag, port):
+        class FlaggedAdapter(PlainAdapter):
+            flags = DatabaseCapabilities.BASIC_STORAGE | flag
+
+        adapter = FlaggedAdapter("default", test_domain, {})
+        adapter.config = {}
+
+        with pytest.raises(ConfigurationError) as exc:
+            Database(test_domain, "default", adapter)
+
+        assert str(exc.value) == (
+            f"Provider 'default' declares DatabaseCapabilities.{flag.name}, "
+            f"but FlaggedAdapter does not subclass {port}."
+        )
+
+    def test_an_adapter_without_extra_flags_is_accepted(self, test_domain):
+        adapter = _memory_adapter(test_domain)
+
+        assert Database(test_domain, "default", adapter)._adapter is adapter
+
+
+class TestRawQueries:
+    def test_raw_runs_on_an_adapter_that_declares_raw_queries(self, sqlite_domain):
+        database = sqlite_domain.databases["default"]
+
+        assert database.raw("SELECT 1 AS one").scalar() == 1
+
+    def test_raw_is_refused_without_the_flag(self, test_domain):
+        class NoRawMemoryDatabase(MemoryDatabase):
+            capabilities = DatabaseCapabilities.BASIC_STORAGE
+
+        database = Database(
+            test_domain,
+            "default",
+            NoRawMemoryDatabase("default", test_domain, {"provider": "memory"}),
+        )
+
+        with pytest.raises(NotSupportedError) as exc:
+            database.raw("{}")
+
+        assert str(exc.value) == (
+            "Provider 'default' (NoRawMemoryDatabase) does not support raw queries"
+        )
+
+    def test_a_raw_query_port_without_raw_cannot_be_built(self):
+        class HalfAdapter(RawQueryDatabasePort):
+            pass
+
+        with pytest.raises(TypeError, match="raw"):
+            HalfAdapter("default", None, {})
+
+
+class TestSchemaMigrations:
+    def test_metadata_holds_the_tables_of_a_sql_database(self, sqlite_domain):
+        metadata = sqlite_domain.databases["default"].metadata
+
+        assert "note" in metadata.tables
+
+    def test_schema_migrator_comes_from_a_sql_database(self, sqlite_domain, tmp_path):
+        migrator = sqlite_domain.databases["default"].schema_migrator(tmp_path)
+
+        assert migrator is not None
+
+    def test_metadata_is_refused_on_the_memory_database(self, test_domain):
+        database = Database(test_domain, "default", _memory_adapter(test_domain))
+
+        with pytest.raises(NotSupportedError, match="does not support schema metadata"):
+            database.metadata
+
+    def test_schema_migrator_is_refused_on_the_memory_database(self, test_domain):
+        database = Database(test_domain, "default", _memory_adapter(test_domain))
+
+        with pytest.raises(
+            NotSupportedError, match="does not support schema migrations"
+        ):
+            database.schema_migrator(pathlib.Path("migrations"))
+
+
+class TestManaged:
+    def test_a_database_is_managed_by_default(self, test_domain):
+        database = Database(test_domain, "default", _memory_adapter(test_domain))
+
+        assert database._managed is True
+
+    def test_managed_false_in_the_config_turns_it_off(self, test_domain):
+        adapter = _memory_adapter(test_domain, {"provider": "memory", "managed": False})
+
+        assert Database(test_domain, "default", adapter)._managed is False
+
+
+RESULT = object()
+
+# Each service member, the adapter member it calls and the arguments it passes.
+FORWARDED = [
+    ("ping", "ping", ()),
+    ("health", "health", ()),
+    ("get_connection", "get_connection", ()),
+    ("clear", "clear", ()),
+    ("_get_session", "get_session", ()),
+    ("_new_session", "new_session", ()),
+    ("_flush", "flush", ("session",)),
+    ("_commit", "commit", ("session",)),
+    ("_rollback", "rollback", ("session",)),
+    ("_create_schema", "create_schema", ()),
+    ("_drop_schema", "drop_schema", ()),
+    ("_close", "close", ()),
+    ("_get_lookup", "get_lookup", ("exact",)),
+    ("_dao_for", "dao_for", ("entity", "model")),
+    ("_model_for", "model_for", ("entity", "model")),
+]
+
+
+class TestForwarding:
+    @pytest.mark.parametrize(("member", "adapter_member", "args"), FORWARDED)
+    def test_the_service_calls_the_adapter(
+        self, test_domain, monkeypatch, member, adapter_member, args
+    ):
+        adapter = _memory_adapter(test_domain)
+        calls = []
+
+        def record(*received):
+            calls.append(received)
+            return RESULT
+
+        monkeypatch.setattr(adapter, adapter_member, record)
+        database = Database(test_domain, "default", adapter)
+
+        result = getattr(database, member)(*args)
+
+        assert calls == [args]
+        assert result is (RESULT if member not in _RETURNS_NONE else None)
+
+    def test_database_type_reads_the_adapter(self, test_domain):
+        database = Database(test_domain, "default", _memory_adapter(test_domain))
+
+        assert database._database_type == "memory"
+
+    def test_health_returns_the_adapter_record(self, test_domain):
+        database = Database(test_domain, "default", _memory_adapter(test_domain))
+
+        assert isinstance(database.health(), DatabaseHealth)
+
+
+# The members typed to return ``None`` drop whatever the adapter returns.
+_RETURNS_NONE = {
+    "clear",
+    "_flush",
+    "_commit",
+    "_rollback",
+    "_create_schema",
+    "_drop_schema",
+    "_close",
+}
+
+
+class TestQueryAssertionEngine:
+    def test_a_memory_adapter_has_no_engine(self, test_domain):
+        assert _sqlalchemy_engine(_memory_adapter(test_domain)) is None
+
+    def test_a_sql_adapter_returns_its_engine(self, sqlite_domain):
+        adapter = sqlite_domain.databases["default"]._adapter
+
+        assert _sqlalchemy_engine(adapter) is adapter._engine
+
+    def test_a_sql_adapter_without_an_engine_is_refused(
+        self, sqlite_domain, monkeypatch
+    ):
+        adapter = sqlite_domain.databases["default"]._adapter
+        monkeypatch.setattr(adapter, "_engine", None)
+
+        with pytest.raises(ConfigurationError) as exc:
+            _sqlalchemy_engine(adapter)
+
+        assert str(exc.value) == (
+            "Database provider 'default' has no SQLAlchemy engine to observe "
+            "queries on."
+        )

@@ -305,11 +305,11 @@ def db(test_domain: Domain) -> Iterator[None]:
     ``pytest_collection_modifyitems`` adds this fixture to each test marked
     ``database`` or with a capability marker.
     """
-    test_domain.databases["default"].create_schema()
+    test_domain.databases["default"]._create_schema()
 
     yield
 
-    test_domain.databases["default"].drop_schema()
+    test_domain.databases["default"]._drop_schema()
     test_domain.registry._reset()
 
 
@@ -324,7 +324,7 @@ def run_around_tests(test_domain: Domain | None) -> Iterator[None]:
             try:
                 provider.clear()
             finally:
-                provider.close()
+                provider._close()
 
         for broker_name in test_domain.brokers:
             broker = test_domain.brokers[broker_name]

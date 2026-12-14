@@ -148,7 +148,7 @@ class QuerySet:
         for key, value in kwargs.items():
             extracted_key_name, lookup_name = split_lookup_key(key)
             # Resolve the lookup now so an unknown one fails at filter time.
-            self._owner_dao.provider.get_lookup(lookup_name)
+            self._owner_dao.provider._get_lookup(lookup_name)
 
             field_obj = self._resolve_field(extracted_key_name)
             _refuse_element_lookup(field_obj, extracted_key_name, lookup_name)

@@ -1,11 +1,11 @@
 import pytest
 
 from protean import Domain
-from protean.adapters.database import Databases
 from protean.adapters.database.memory import MemoryDatabase, MemorySession
 from protean.core.aggregate import BaseAggregate
 from protean.exceptions import ConfigurationError
 from protean.fields import String
+from protean.infra.database import Databases
 from protean.infra.registry import databases as database_registry
 from protean.port.database import DatabaseHealth
 from tests.shared import provider_adapter

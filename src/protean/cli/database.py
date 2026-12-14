@@ -166,6 +166,17 @@ def _with_migrator[T](
         raise typer.Abort() from exc
 
 
+def _load_migrations_domain(domain: str, *, connect: bool = True) -> "Domain":
+    """Load and initialize the domain at ``domain``, or print a ``ConfigurationError`` and abort."""
+    try:
+        return load_domain(domain, connect=connect)
+    except ConfigurationError as exc:
+        # The domain refuses a provider that declares SCHEMA_MIGRATIONS without
+        # the port at init, before ``_with_migrator`` runs.
+        typer.echo(f"Error: {exc.args[0]}")
+        raise typer.Abort() from exc
+
+
 DomainOption = Annotated[str, typer.Option(help="Domain module path")]
 DirectoryOption = Annotated[
     str, typer.Option(help="Folder that holds the provider's migrations")
@@ -188,7 +199,7 @@ def init(
     ] = "migrations",
 ) -> None:
     """Create a migrations folder for one database provider."""
-    derived_domain = load_domain(domain)
+    derived_domain = _load_migrations_domain(domain)
     # Record the path the domain was loaded from, which is PROTEAN_DOMAIN when
     # it is set, so a plain ``alembic`` run loads the same domain.
     domain_path = os.environ.get("PROTEAN_DOMAIN") or domain
@@ -227,7 +238,7 @@ def migrate(
     directory: DirectoryOption = "migrations",
 ) -> None:
     """Write a migration for the changes between the model and the database."""
-    derived_domain = load_domain(domain)
+    derived_domain = _load_migrations_domain(domain)
     path = _with_migrator(
         derived_domain,
         Path(directory),
@@ -252,7 +263,7 @@ def upgrade(
     sql: SqlOption = False,
 ) -> None:
     """Apply migrations to the database, up to the latest by default."""
-    derived_domain = load_domain(domain, connect=not sql)
+    derived_domain = _load_migrations_domain(domain, connect=not sql)
     _with_migrator(
         derived_domain,
         Path(directory),
@@ -282,7 +293,7 @@ def downgrade(
     sql: SqlOption = False,
 ) -> None:
     """Revert migrations in the database, down to the revision given."""
-    derived_domain = load_domain(domain, connect=not sql)
+    derived_domain = _load_migrations_domain(domain, connect=not sql)
     _with_migrator(
         derived_domain,
         Path(directory),

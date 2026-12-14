@@ -2,7 +2,7 @@
 
 import pytest
 
-from protean.adapters.database import _without_password
+from protean.infra.database import _without_password
 
 
 @pytest.mark.parametrize(

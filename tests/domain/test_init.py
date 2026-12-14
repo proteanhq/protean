@@ -1,8 +1,8 @@
 from unittest.mock import Mock, patch
 
-from protean.adapters.database import Databases
 from protean.infra.broker import Brokers
 from protean.infra.cache import Caches
+from protean.infra.database import Databases
 from protean.infra.event_store import EventStore
 
 

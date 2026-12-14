@@ -24,7 +24,7 @@ def provider_adapter(domain: Domain, name: str = "default") -> Any:
     ``dao_for`` on the adapter this function returns. If the domain changes how
     it holds its providers, only this function needs an edit.
     """
-    return domain.databases[name]
+    return domain.databases[name]._adapter
 
 
 class FrozenClock:

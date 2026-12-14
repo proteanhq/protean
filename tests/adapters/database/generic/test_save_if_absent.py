@@ -107,9 +107,9 @@ def _dao(test_domain, cls=KeyedRow):
 
 
 def _new_dao(test_domain, cls=KeyedRow):
-    provider = provider_adapter(test_domain, "default")
+    provider = test_domain.databases["default"]
     model = test_domain.repository_for(cls)._database_model
-    return DAO(test_domain, provider, provider.dao_for(cls, model))
+    return DAO(test_domain, provider, provider._dao_for(cls, model))
 
 
 def _rows_with_key(test_domain, key_a, key_b):

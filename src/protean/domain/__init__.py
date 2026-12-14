@@ -739,7 +739,7 @@ class Domain:
                     f"Idempotent subscriber `{record.cls.__name__}` uses database "
                     f"`{meta.database}`, which is not configured"
                 )
-            if not provider.managed:
+            if not provider._managed:
                 raise ConfigurationError(
                     f"Idempotent subscriber `{record.cls.__name__}` uses database "
                     f"`{meta.database}`, which is not managed and so has no "

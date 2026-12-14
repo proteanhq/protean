@@ -209,11 +209,11 @@ def _sa_outbox_engines(domain: Domain) -> Iterator[tuple[str, Any, str | None]]:
     from protean.adapters.database.sqlalchemy import SADatabase  # noqa: PLC0415
 
     for name, provider in domain.databases.items():
-        if not isinstance(provider, SADatabase):
+        adapter = provider._adapter
+        if not isinstance(adapter, SADatabase):
             continue
         # Honor a non-default provider schema so the right outbox table is found.
-        schema = getattr(getattr(provider, "_metadata", None), "schema", None)
-        yield name, provider._engine, schema
+        yield name, adapter._engine, adapter._metadata.schema
 
 
 def _read_outbox(

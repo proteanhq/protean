@@ -33,7 +33,7 @@ class TestSqliteDatabase:
 
     def test_provider_type_is_sqlite(self, test_domain):
         provider = test_domain.databases["default"]
-        assert isinstance(provider, SqliteDatabase)
+        assert isinstance(provider._adapter, SqliteDatabase)
 
     def test_provider_get_connection_returns_active_session(self, test_domain):
         conn = test_domain.databases["default"].get_connection()

@@ -805,7 +805,7 @@ def test_pool_stats_keep_the_rows_before_a_provider_that_raises(
     provider = provider_adapter(test_domain, "default")
     monkeypatch.setattr(provider, "health", lambda: DatabaseHealth(pool={"size": 5}))
     analytics = SimpleNamespace(
-        database_type="SQLITE", health=lambda: DatabaseHealth(pool={"size": 2})
+        _database_type="SQLITE", health=lambda: DatabaseHealth(pool={"size": 2})
     )
 
     with _extra_entries(

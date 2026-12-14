@@ -215,12 +215,13 @@ def _shared_provider(
             "Remove the schema key, or set database_uri to give the store its "
             "own database."
         )
-    provider = domain.databases["default"]
+    database = domain.databases["default"]
+    provider = database._adapter
     if not isinstance(provider, SADatabase) or provider.database_type not in _BACKENDS:
         raise ConfigurationError(
             f"Event store '{name}' uses provider 'sql' without a database_uri, "
             "so it shares the 'default' database, and that database uses "
-            f"provider '{provider.config.get('provider')}'. The sql event store "
+            f"provider '{database.config.get('provider')}'. The sql event store "
             f"shares a 'default' database on {' or '.join(_BACKENDS)}. Set "
             "database_uri under [event_store] to give the store its own database."
         )

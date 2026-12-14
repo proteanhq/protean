@@ -1,4 +1,4 @@
-"""What `DatabasePort` and `RawQueryDatabasePort` require of a database adapter.
+"""What `DatabasePort` and its sub-protocols require of a database adapter.
 
 The stubs take their member set from each port's `__abstractmethods__`, so a
 member added to a port later cannot make a missing-member case fail for the
@@ -17,7 +17,12 @@ from protean.adapters.database.sqlalchemy import (
     PostgresqlDatabase,
     SqliteDatabase,
 )
-from protean.port.database import BaseDatabase, DatabasePort, RawQueryDatabasePort
+from protean.port.database import (
+    DatabasePort,
+    RawQueryDatabasePort,
+    SchemaMigrationDatabasePort,
+)
+from protean.utils.query import RegisterLookupMixin
 
 PROVIDER_PORT_MEMBERS = sorted(DatabasePort.__abstractmethods__)
 SQL_PROVIDERS = [PostgresqlDatabase, SqliteDatabase, MssqlDatabase, MysqlDatabase]
@@ -80,31 +85,32 @@ class TestRawQueryDatabasePortIsEnforced:
         assert provider.raw("query") is None
 
 
-class TestBaseDatabaseRequiresRawForTheRawQueryPort:
-    def test_a_provider_naming_the_port_without_raw_cannot_be_defined(self):
-        with pytest.raises(TypeError, match="ForgotRaw .* does not implement raw"):
+class TestSchemaMigrationDatabasePortIsEnforced:
+    @pytest.mark.parametrize("member", ["metadata", "schema_migrator"])
+    def test_an_adapter_missing_a_member_cannot_be_built(self, member):
+        with pytest.raises(TypeError, match=member):
+            _stub_provider(SchemaMigrationDatabasePort, without=member)(
+                "stub", None, {}
+            )
 
-            class ForgotRaw(BaseDatabase, RawQueryDatabasePort):
-                pass
-
-    def test_a_provider_naming_the_port_with_raw_can_be_defined(self):
-        class WithRaw(BaseDatabase, RawQueryDatabasePort):
-            def raw(self, query: Any, data: Any = None) -> Any:
-                return [query]
-
-        assert WithRaw.raw is not BaseDatabase.raw
-
-    def test_a_provider_without_the_port_keeps_the_raising_raw(self):
-        class NoRaw(BaseDatabase, DatabasePort):
-            pass
-
-        assert NoRaw.raw is BaseDatabase.raw
+    def test_a_complete_adapter_can_be_built(self):
+        _stub_provider(SchemaMigrationDatabasePort)("stub", None, {})
 
 
 class TestBuiltInProvidersImplementThePorts:
     @pytest.mark.parametrize("provider_cls", [MemoryDatabase, *SQL_PROVIDERS])
     def test_raw_query_providers_implement_the_raw_query_port(self, provider_cls):
         assert RawQueryDatabasePort in provider_cls.__mro__
+
+    @pytest.mark.parametrize("provider_cls", SQL_PROVIDERS)
+    def test_sql_providers_implement_the_schema_migration_port(self, provider_cls):
+        assert SchemaMigrationDatabasePort in provider_cls.__mro__
+
+    @pytest.mark.parametrize("provider_cls", [MemoryDatabase, ESDatabase])
+    def test_other_providers_do_not_implement_the_schema_migration_port(
+        self, provider_cls
+    ):
+        assert SchemaMigrationDatabasePort not in provider_cls.__mro__
 
     def test_elasticsearch_implements_only_the_base_port(self):
         assert DatabasePort in ESDatabase.__mro__
@@ -118,9 +124,9 @@ class TestBuiltInProvidersImplementThePorts:
         assert "close" not in MemoryDatabase.__dict__
 
     @pytest.mark.parametrize("provider_cls", CONCRETE_PROVIDERS)
-    def test_base_provider_precedes_the_port_in_the_mro(self, provider_cls):
+    def test_the_lookup_registry_precedes_the_port_in_the_mro(self, provider_cls):
         mro = provider_cls.__mro__
-        assert mro.index(BaseDatabase) < mro.index(DatabasePort)
+        assert mro.index(RegisterLookupMixin) < mro.index(DatabasePort)
 
     @pytest.mark.parametrize("provider_cls", CONCRETE_PROVIDERS)
     def test_built_in_providers_leave_no_member_abstract(self, provider_cls):

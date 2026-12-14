@@ -285,7 +285,9 @@ Each database provider registers its own lookup implementations using
 
 ```python
 # fragment
-class SADatabase(BaseDatabase, RawQueryDatabasePort):
+class SADatabase(
+    RegisterLookupMixin, RawQueryDatabasePort, SchemaMigrationDatabasePort
+):
     ...
 
 # During adapter initialization:

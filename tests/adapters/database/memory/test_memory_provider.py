@@ -28,7 +28,7 @@ class TestMemoryDatabase:
 
     def test_provider_type_is_memory(self, test_domain):
         provider = test_domain.databases["default"]
-        assert isinstance(provider, MemoryDatabase)
+        assert isinstance(provider._adapter, MemoryDatabase)
 
     def test_provider_get_connection_returns_memory_db(self, test_domain):
         conn = test_domain.databases["default"].get_connection()

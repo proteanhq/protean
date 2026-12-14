@@ -660,7 +660,7 @@ class UnitOfWork:
         # The work after the commit opens new sessions, so close these first.
         for provider_name, session in self._sessions.items():
             try:
-                self.domain.databases[provider_name].rollback(session)
+                self.domain.databases[provider_name]._rollback(session)
             except Exception:
                 logger.exception("uow.rollback_failed")
             try:
@@ -873,7 +873,7 @@ class UnitOfWork:
 
         try:
             for provider_name, session in self._sessions.items():
-                self.domain.databases[provider_name].rollback(session)
+                self.domain.databases[provider_name]._rollback(session)
 
             logger.debug("uow.rollback_successful")
         except Exception:
@@ -885,7 +885,7 @@ class UnitOfWork:
         self, provider_name: str, domain: "Domain | None" = None
     ) -> "SessionProtocol":
         provider = (domain or self.domain).databases[provider_name]
-        return provider.get_session()
+        return provider._get_session()
 
     def _initialize_session(
         self, provider_name: str, domain: "Domain | None" = None
@@ -1177,7 +1177,7 @@ def _flush_sessions(uow: UnitOfWork) -> None:
     # Work, so two that enlist the same providers in opposite orders cannot
     # deadlock.
     for provider_name, session in sorted(uow._sessions.items()):
-        uow.domain.databases[provider_name].flush(session)
+        uow.domain.databases[provider_name]._flush(session)
 
 
 def _append_events(all_events: defaultdict[str, list[Any]]) -> None:
@@ -1229,7 +1229,7 @@ def _commit_sessions(uow: UnitOfWork) -> None:
     # outbox rows from events, and never events from rows.
     ordered = sorted(uow._sessions.items(), key=lambda item: item[0] != "default")
     for provider_name, session in ordered:
-        uow.domain.databases[provider_name].commit(session)
+        uow.domain.databases[provider_name]._commit(session)
         # ``dropped_rows`` is an optional part of the session contract.
         uow._dropped_rows.update(getattr(session, "dropped_rows", ()))
         uow._advance_next_versions(provider_name)

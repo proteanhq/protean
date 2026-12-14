@@ -39,7 +39,7 @@ class TestSetup:
         with mock.patch.object(domain, "init"):
             domain.databases = {"default": mock_provider}
             bed.setup()
-            mock_provider.create_schema.assert_called_once()
+            mock_provider._create_schema.assert_called_once()
 
 
 class TestTeardown:
@@ -49,7 +49,7 @@ class TestTeardown:
         domain.databases = {"default": mock_provider}
 
         bed.teardown()
-        mock_provider.drop_schema.assert_called_once()
+        mock_provider._drop_schema.assert_called_once()
 
     def test_releases_the_folder_for_a_new_domain(self, tmp_path):
         first = DomainFixture(Domain(name="First", root_path=str(tmp_path)))

@@ -323,7 +323,7 @@ def _skip_unless_declared(dao, flag: DatabaseCapabilities) -> None:
 
 def _skip_unless_postgresql(test_domain) -> None:
     dao = test_domain.repository_for(KeyedJob)._dao
-    if dao.provider._engine.dialect.name != "postgresql":
+    if dao.provider._adapter._engine.dialect.name != "postgresql":
         pytest.skip("the single-statement claim is PostgreSQL only")
 
 
@@ -907,7 +907,7 @@ class TestClaimHoldBackUnderContention:
         dao = test_domain.repository_for(KeyedJob)._dao
 
         # Worker 1 locks "a" in an open transaction on its own connection.
-        engine = dao.provider._engine
+        engine = dao.provider._adapter._engine
         with engine.connect() as conn:
             with conn.begin():
                 table = dao.database_model_cls.__table__

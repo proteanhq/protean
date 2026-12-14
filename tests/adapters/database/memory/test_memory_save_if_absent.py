@@ -16,7 +16,6 @@ from protean.fields import Auto, Identifier, String
 from protean.infra.dao import DAO
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
-from tests.shared import provider_adapter
 
 
 class KeyedRow(BaseAggregate):
@@ -57,8 +56,8 @@ def _outside_dao(test_domain, cls):
     The ``outside_uow`` flag would otherwise stay set on the repository's shared DAO.
     """
     repo = test_domain.repository_for(cls)
-    provider = provider_adapter(test_domain, "default")
-    dao = DAO(test_domain, provider, provider.dao_for(cls, repo._database_model))
+    provider = test_domain.databases["default"]
+    dao = DAO(test_domain, provider, provider._dao_for(cls, repo._database_model))
     return dao.outside_uow()
 
 

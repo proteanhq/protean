@@ -116,7 +116,7 @@ class TestMissingPortRaises:
         stub_provider = SimpleNamespace(
             name=provider.name,
             capabilities=flags,
-            dao_for=lambda entity_cls, model_cls: adapter,
+            _dao_for=lambda entity_cls, model_cls: adapter,
         )
         repo._provider = stub_provider
 
@@ -185,8 +185,8 @@ class TestMissingPortRaises:
     def test_a_native_claim_reaches_the_adapter(self, test_domain):
         dao = _service(test_domain, NativeOnlyDAO, DatabaseCapabilities.NATIVE_CLAIM)
         session = SimpleNamespace(close=lambda: None)
-        dao.provider.new_session = lambda: session
-        dao.provider.commit = lambda session: None
+        dao.provider._new_session = lambda: session
+        dao.provider._commit = lambda session: None
 
         assert dao.claim(Q(status="ready"), {"status": "claimed"}, limit=2) == []
         assert dao._adapter.claims == [

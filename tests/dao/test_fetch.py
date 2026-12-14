@@ -167,7 +167,7 @@ class TestConversionAfterTheSession:
         assert events == ["session exited", "to_records"]
 
     def test_raw_converts_rows_after_the_session_scope_exits(self, monkeypatch, dao):
-        if dao.provider.__class__.__name__ != "MemoryDatabase":
+        if type(dao.provider._adapter).__name__ != "MemoryDatabase":
             pytest.skip("The raw query below is in the memory provider's syntax")
         events = _record_session_and_conversion(monkeypatch, dao, "to_entity")
 
@@ -224,7 +224,7 @@ class TestRaw:
     @pytest.fixture(autouse=True)
     def require_raw_queries(self, test_domain):
         provider = test_domain.repository_for(Person)._dao.provider
-        if provider.__class__.__name__ != "MemoryDatabase":
+        if type(provider._adapter).__name__ != "MemoryDatabase":
             pytest.skip("The raw query below is in the memory provider's syntax")
 
     def test_raw_returns_entities_marked_retrieved(self, dao):
@@ -265,7 +265,7 @@ class TestRawWithoutCapability:
 
         message = str(exc_info.value)
         assert f"Provider '{provider.name}'" in message
-        assert provider.__class__.__name__ in message
+        assert type(provider._adapter).__name__ in message
         assert "does not support raw queries" in message
 
     def test_queryset_raw_raises_and_keeps_its_cache(self, dao, without_raw_queries):

@@ -26,7 +26,7 @@ class TestESDatabase:
 
     def test_provider_type_is_elasticsearch(self, test_domain):
         provider = test_domain.databases["default"]
-        assert isinstance(provider, ESDatabase)
+        assert isinstance(provider._adapter, ESDatabase)
 
     def test_provider_get_connection_returns_elasticsearch_client(self, test_domain):
         conn = test_domain.databases["default"].get_connection()

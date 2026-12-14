@@ -336,7 +336,7 @@ class TestProvidersReinitializeClosesExisting:
 
         steps = []
         mock_provider = MagicMock()
-        mock_provider.close.side_effect = lambda: steps.append("close")
+        mock_provider._close.side_effect = lambda: steps.append("close")
         domain.databases._databases = {"default": mock_provider}
         build = database_registry.get
 
@@ -357,11 +357,10 @@ class TestRegistryCloseErrorIsolation:
     @pytest.mark.parametrize(
         "registry, attribute, kind, close",
         [
-            # The broker and cache registries hold services, which close
-            # through ``_close``; the provider registry holds the adapters.
+            # Each registry holds services, which close through ``_close``.
             ("brokers", "_brokers", "broker", "_close"),
             ("caches", "_caches", "cache", "_close"),
-            ("databases", "_databases", "provider", "close"),
+            ("databases", "_databases", "provider", "_close"),
         ],
     )
     def test_close_continues_on_error(self, caplog, registry, attribute, kind, close):

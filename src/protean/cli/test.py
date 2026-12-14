@@ -1823,7 +1823,7 @@ def _load_provider_capabilities(
         with domain.domain_context():
             provider_instance = domain.databases["default"]
             provider_capabilities = provider_instance.capabilities
-            provider_class_name = provider_instance.__class__.__name__
+            provider_class_name = type(provider_instance._adapter).__name__
     except Exception as e:  # any setup error exits 1 with the message
         print(f"Error initializing provider '{provider}': {e}")
         raise typer.Exit(code=1) from e
