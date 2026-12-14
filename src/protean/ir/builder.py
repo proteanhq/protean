@@ -3532,7 +3532,9 @@ class IRBuilder:
                 (base for base in cls.__mro__ if "__post_init__" in vars(base)),
                 None,
             )
-            if owner is None or not callable(vars(owner)["__post_init__"]):
+            # Resolve through the class so a classmethod or other descriptor
+            # is checked as the method it binds to.
+            if owner is None or not callable(getattr(cls, "__post_init__", None)):
                 continue
             label = kind.replace("_", " ").capitalize()
             if owner is cls:

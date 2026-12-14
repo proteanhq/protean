@@ -227,6 +227,43 @@ class TestPostInitReported:
             "Aggregate `Order` defines `__post_init__`, which Protean never calls."
         )
 
+    def test_classmethod_defined_on_element_reported(self):
+        domain = Domain(name="PostInitClassmethod", root_path=".")
+
+        @domain.aggregate
+        class Order:
+            total = Float()
+
+            @classmethod
+            def __post_init__(cls):
+                raise AssertionError("never runs")
+
+        domain.init(traverse=False)
+        findings = _findings(IRBuilder(domain).build())
+
+        assert len(findings) == 1
+        assert findings[0]["message"] == (
+            "Aggregate `Order` defines `__post_init__`, which Protean never calls."
+        )
+
+    def test_classmethod_inherited_from_mixin_reported(self):
+        class AuditMixin:
+            @classmethod
+            def __post_init__(cls):
+                raise AssertionError("never runs")
+
+        domain = Domain(name="PostInitClassmethodMixin", root_path=".")
+
+        @domain.aggregate
+        class Order(BaseAggregate, AuditMixin):
+            total = Float()
+
+        domain.init(traverse=False)
+        findings = _findings(IRBuilder(domain).build())
+
+        assert len(findings) == 1
+        assert "inherited from `AuditMixin`" in findings[0]["message"]
+
     def test_owner_with_the_element_name_named_in_full(self):
         domain = Domain(name="PostInitSameName", root_path=".")
         base = _register_abstract_order(domain)
