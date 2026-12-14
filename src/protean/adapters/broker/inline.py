@@ -62,12 +62,13 @@ def _locked[**P, R](
     return wrapper
 
 
-def _log_after_state_change(
+def _log_safely(
     log: Callable[..., None], failure_event: str, identifier: str, msg: str, *args: Any
 ) -> None:
-    """Call ``log(msg, *args)`` and never raise.
+    """Call ``log(msg, *args)`` and never raise an ``Exception``.
 
-    A failure in the log call is reported as ``failure_event`` at ERROR level.
+    An ``Exception`` from the log call is reported as ``failure_event`` at ERROR
+    level.
     """
     try:
         log(msg, *args)
@@ -278,7 +279,7 @@ class InlineBroker(DeadLetterQueuePort):
 
             current_state = self._get_operation_state(consumer_group, message_id)
             if current_state == OperationState.ACKNOWLEDGED:
-                _log_after_state_change(
+                _log_safely(
                     logger.debug,
                     "broker.inline.ack_log_failed",
                     message_id,
@@ -290,7 +291,7 @@ class InlineBroker(DeadLetterQueuePort):
             elif current_state == OperationState.NACKED:
                 # Redis Streams lets a consumer acknowledge a nacked message,
                 # which stays pending, and this broker matches it.
-                _log_after_state_change(
+                _log_safely(
                     logger.debug,
                     "broker.inline.ack_log_failed",
                     message_id,
@@ -299,12 +300,23 @@ class InlineBroker(DeadLetterQueuePort):
                 )
 
             if not self._validate_consumer_group(consumer_group):
-                logger.warning(f"Consumer group '{consumer_group}' does not exist")
+                _log_safely(
+                    logger.warning,
+                    "broker.inline.ack_log_failed",
+                    message_id,
+                    "Consumer group '%s' does not exist",
+                    consumer_group,
+                )
                 return False
 
             if not self._validate_message_ownership(message_id, consumer_group):
-                logger.warning(
-                    f"Message '{message_id}' was not delivered to consumer group '{consumer_group}'"
+                _log_safely(
+                    logger.warning,
+                    "broker.inline.ack_log_failed",
+                    message_id,
+                    "Message '%s' was not delivered to consumer group '%s'",
+                    message_id,
+                    consumer_group,
                 )
                 return False
 
@@ -315,7 +327,7 @@ class InlineBroker(DeadLetterQueuePort):
                     if self._handle_nacked_message_for_ack(
                         stream, consumer_group, message_id
                     ):
-                        _log_after_state_change(
+                        _log_safely(
                             logger.debug,
                             "broker.inline.ack_log_failed",
                             message_id,
@@ -323,13 +335,23 @@ class InlineBroker(DeadLetterQueuePort):
                             message_id,
                         )
                     else:
-                        logger.warning(
-                            f"NACKed message '{message_id}' not found in failed messages for consumer group '{consumer_group}'"
+                        _log_safely(
+                            logger.warning,
+                            "broker.inline.ack_log_failed",
+                            message_id,
+                            "NACKed message '%s' not found in failed messages for consumer group '%s'",
+                            message_id,
+                            consumer_group,
                         )
                         return False
                 else:
-                    logger.warning(
-                        f"Message '{message_id}' not found in in-flight status for consumer group '{consumer_group}'"
+                    _log_safely(
+                        logger.warning,
+                        "broker.inline.ack_log_failed",
+                        message_id,
+                        "Message '%s' not found in in-flight status for consumer group '%s'",
+                        message_id,
+                        consumer_group,
                     )
                     return False
 
@@ -341,7 +363,7 @@ class InlineBroker(DeadLetterQueuePort):
             self._remove_failed_message(stream, consumer_group, message_id)
             self._cleanup_message_ownership(message_id, consumer_group)
 
-            _log_after_state_change(
+            _log_safely(
                 logger.debug,
                 "broker.inline.ack_log_failed",
                 message_id,
@@ -375,23 +397,44 @@ class InlineBroker(DeadLetterQueuePort):
 
             current_state = self._get_operation_state(consumer_group, message_id)
             if current_state == OperationState.NACKED:
-                logger.debug(
-                    f"Message '{message_id}' already nacked by consumer group '{consumer_group}' (idempotent)"
+                _log_safely(
+                    logger.debug,
+                    "broker.inline.nack_log_failed",
+                    message_id,
+                    "Message '%s' already nacked by consumer group '%s' (idempotent)",
+                    message_id,
+                    consumer_group,
                 )
                 return False
             elif current_state == OperationState.ACKNOWLEDGED:
-                logger.warning(
-                    f"Cannot nack message '{message_id}' - already acknowledged by consumer group '{consumer_group}'"
+                _log_safely(
+                    logger.warning,
+                    "broker.inline.nack_log_failed",
+                    message_id,
+                    "Cannot nack message '%s' - already acknowledged by consumer group '%s'",
+                    message_id,
+                    consumer_group,
                 )
                 return False
 
             if not self._validate_consumer_group(consumer_group):
-                logger.warning(f"Consumer group '{consumer_group}' does not exist")
+                _log_safely(
+                    logger.warning,
+                    "broker.inline.nack_log_failed",
+                    message_id,
+                    "Consumer group '%s' does not exist",
+                    consumer_group,
+                )
                 return False
 
             if not self._validate_message_ownership(message_id, consumer_group):
-                logger.warning(
-                    f"Message '{message_id}' was not delivered to consumer group '{consumer_group}'"
+                _log_safely(
+                    logger.warning,
+                    "broker.inline.nack_log_failed",
+                    message_id,
+                    "Message '%s' was not delivered to consumer group '%s'",
+                    message_id,
+                    consumer_group,
                 )
                 return False
 
@@ -399,8 +442,13 @@ class InlineBroker(DeadLetterQueuePort):
                 stream, consumer_group, message_id
             )
             if not message_data:
-                logger.warning(
-                    f"Message '{message_id}' not found in in-flight status for consumer group '{consumer_group}'"
+                _log_safely(
+                    logger.warning,
+                    "broker.inline.nack_log_failed",
+                    message_id,
+                    "Message '%s' not found in in-flight status for consumer group '%s'",
+                    message_id,
+                    consumer_group,
                 )
                 return False
 
@@ -475,7 +523,7 @@ class InlineBroker(DeadLetterQueuePort):
                 next_retry_time,
             )
 
-            _log_after_state_change(
+            _log_safely(
                 logger.debug,
                 "broker.inline.nack_log_failed",
                 identifier,
@@ -520,29 +568,25 @@ class InlineBroker(DeadLetterQueuePort):
                     "max_retries_exceeded",
                     new_retry_count,
                 )
-                _log_after_state_change(
-                    logger.warning,
-                    "broker.inline.nack_log_failed",
-                    identifier,
-                    "Message '%s' moved to DLQ after %d retries",
-                    identifier,
-                    self._max_retries,
-                )
-            else:
-                _log_after_state_change(
-                    logger.warning,
-                    "broker.inline.nack_log_failed",
-                    identifier,
-                    "Message '%s' discarded after %d retries",
-                    identifier,
-                    self._max_retries,
-                )
 
             self._remove_in_flight_message(stream, consumer_group, identifier)
 
             self._remove_retry_count(stream, consumer_group, identifier)
             self._remove_failed_message(stream, consumer_group, identifier)
             self._cleanup_message_ownership(identifier, consumer_group)
+
+            # Logged after the cleanup, so a log handler that re-enters the
+            # broker sees the message settled.
+            _log_safely(
+                logger.warning,
+                "broker.inline.nack_log_failed",
+                identifier,
+                "Message '%s' moved to DLQ after %d retries"
+                if self._enable_dlq
+                else "Message '%s' discarded after %d retries",
+                identifier,
+                self._max_retries,
+            )
 
             return True
 
@@ -832,8 +876,13 @@ class InlineBroker(DeadLetterQueuePort):
             if identifier == dlq_id:
                 self.publish(target_stream, _without_dlq_metadata(message))
                 self._remove_dlq_entries(dlq_stream, {index})
-                logger.info(
-                    f"Replayed DLQ message '{identifier}' to stream '{target_stream}'"
+                _log_safely(
+                    logger.info,
+                    "broker.inline.dlq_replay_log_failed",
+                    identifier,
+                    "Replayed DLQ message '%s' to stream '%s'",
+                    identifier,
+                    target_stream,
                 )
                 return True
         return False
@@ -1158,7 +1207,7 @@ def _expire_stale_message(
             "timeout",
             broker._get_retry_count(stream, consumer_group, identifier),
         )
-        _log_after_state_change(
+        _log_safely(
             logger.warning,
             "broker.inline.timeout_log_failed",
             identifier,

@@ -1,6 +1,8 @@
 import contextlib
 import logging
-from unittest.mock import patch
+from unittest.mock import call, patch
+
+from protean.adapters.broker.inline import OperationState
 
 
 def test_exception_during_ack_returns_false(broker):
@@ -406,3 +408,144 @@ def test_stream_cleanup_behavior(broker):
 
     group_key = f"{stream}:{consumer_group}"
     assert group_key in broker._adapter._consumer_groups
+
+
+BROKER_LOGGER = logging.getLogger("protean.adapters.broker.inline")
+
+
+def _deliver(broker, stream="test_stream", consumer_group="test_consumer_group"):
+    identifier = broker.publish(stream, {"foo": "bar"})
+    assert broker.get_next(stream, consumer_group) is not None
+    return identifier
+
+
+def test_nack_retry_debug_failure_is_reported_as_nack_log_failed(broker):
+    identifier = _deliver(broker)
+
+    with patch.object(BROKER_LOGGER, "debug", side_effect=Exception("Logger failed")):
+        with patch.object(BROKER_LOGGER, "exception") as mock_exception:
+            assert broker.nack("test_stream", identifier, "test_consumer_group")
+
+    mock_exception.assert_called_once_with(
+        "broker.inline.nack_log_failed", extra={"identifier": identifier}
+    )
+
+
+def test_dead_letter_warning_failure_is_reported_as_nack_log_failed(broker):
+    broker._adapter._max_retries = 0
+    identifier = _deliver(broker)
+
+    with patch.object(BROKER_LOGGER, "warning", side_effect=Exception("Logger failed")):
+        with patch.object(BROKER_LOGGER, "exception") as mock_exception:
+            assert broker.nack("test_stream", identifier, "test_consumer_group")
+
+    mock_exception.assert_called_once_with(
+        "broker.inline.nack_log_failed", extra={"identifier": identifier}
+    )
+    assert len(broker.dlq_list(["test_stream:dlq"])) == 1
+
+
+def test_discard_warning_failure_is_reported_as_nack_log_failed(broker):
+    broker._adapter._max_retries = 0
+    broker._adapter._enable_dlq = False
+    identifier = _deliver(broker)
+
+    with patch.object(BROKER_LOGGER, "warning", side_effect=Exception("Logger failed")):
+        with patch.object(BROKER_LOGGER, "exception") as mock_exception:
+            assert broker.nack("test_stream", identifier, "test_consumer_group")
+
+    mock_exception.assert_called_once_with(
+        "broker.inline.nack_log_failed", extra={"identifier": identifier}
+    )
+
+
+def test_repeated_nack_debug_failure_is_reported_and_keeps_the_nacked_state(broker):
+    broker._adapter._retry_delay = 60.0
+    identifier = _deliver(broker)
+    assert broker.nack("test_stream", identifier, "test_consumer_group") is True
+
+    with patch.object(BROKER_LOGGER, "debug", side_effect=Exception("Logger failed")):
+        with patch.object(BROKER_LOGGER, "exception") as mock_exception:
+            assert (
+                broker.nack("test_stream", identifier, "test_consumer_group") is False
+            )
+
+    mock_exception.assert_called_once_with(
+        "broker.inline.nack_log_failed", extra={"identifier": identifier}
+    )
+    assert (
+        broker._adapter._get_operation_state("test_consumer_group", identifier)
+        == OperationState.NACKED
+    )
+
+
+def test_repeated_ack_debug_failure_is_reported_as_ack_log_failed(broker):
+    identifier = _deliver(broker)
+    assert broker.ack("test_stream", identifier, "test_consumer_group") is True
+
+    with patch.object(BROKER_LOGGER, "debug", side_effect=Exception("Logger failed")):
+        with patch.object(BROKER_LOGGER, "exception") as mock_exception:
+            assert broker.ack("test_stream", identifier, "test_consumer_group") is False
+
+    mock_exception.assert_called_once_with(
+        "broker.inline.ack_log_failed", extra={"identifier": identifier}
+    )
+
+
+def test_ack_of_a_nacked_message_reports_each_failed_debug_as_ack_log_failed(broker):
+    broker._adapter._retry_delay = 60.0
+    identifier = _deliver(broker)
+    assert broker.nack("test_stream", identifier, "test_consumer_group") is True
+
+    with patch.object(BROKER_LOGGER, "debug", side_effect=Exception("Logger failed")):
+        with patch.object(BROKER_LOGGER, "exception") as mock_exception:
+            assert broker.ack("test_stream", identifier, "test_consumer_group") is True
+
+    # The "previously nacked", "moved back to in-flight" and "acknowledged" logs.
+    assert (
+        mock_exception.call_args_list
+        == [call("broker.inline.ack_log_failed", extra={"identifier": identifier})] * 3
+    )
+
+
+def test_ack_warning_failure_on_an_undelivered_message_returns_false(broker):
+    _deliver(broker)
+
+    with patch.object(BROKER_LOGGER, "warning", side_effect=Exception("Logger failed")):
+        with patch.object(BROKER_LOGGER, "exception") as mock_exception:
+            assert broker.ack("test_stream", "missing", "test_consumer_group") is False
+
+    mock_exception.assert_called_once_with(
+        "broker.inline.ack_log_failed", extra={"identifier": "missing"}
+    )
+
+
+def test_dlq_replay_info_failure_is_reported_and_returns_true(broker):
+    broker._adapter._max_retries = 0
+    identifier = _deliver(broker)
+    assert broker.nack("test_stream", identifier, "test_consumer_group") is True
+    [entry] = broker.dlq_list(["test_stream:dlq"])
+
+    with patch.object(BROKER_LOGGER, "info", side_effect=Exception("Logger failed")):
+        with patch.object(BROKER_LOGGER, "exception") as mock_exception:
+            assert broker.dlq_replay("test_stream:dlq", entry.dlq_id, "test_stream")
+
+    mock_exception.assert_called_once_with(
+        "broker.inline.dlq_replay_log_failed", extra={"identifier": entry.dlq_id}
+    )
+    assert broker.dlq_depth("test_stream:dlq") == 0
+
+
+def test_retry_and_dead_letter_messages_render_their_arguments(broker, caplog):
+    broker._adapter._max_retries = 1
+    broker._adapter._retry_delay = 0
+    identifier = _deliver(broker)
+
+    with caplog.at_level(logging.DEBUG, logger=BROKER_LOGGER.name):
+        assert broker.nack("test_stream", identifier, "test_consumer_group") is True
+        assert broker.get_next("test_stream", "test_consumer_group") is not None
+        assert broker.nack("test_stream", identifier, "test_consumer_group") is True
+
+    messages = [record.getMessage() for record in caplog.records]
+    assert f"Message '{identifier}' nacked, retry 1/1 in 0.00s" in messages
+    assert f"Message '{identifier}' moved to DLQ after 1 retries" in messages

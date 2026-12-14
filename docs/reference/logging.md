@@ -654,9 +654,10 @@ events rely on the traceback rather than per-record `extra` fields.
 | `broker.inline.max_retries_failed` | ERROR (exc) |
 | `broker.inline.requeue_failed` | ERROR (exc) |
 | `broker.inline.timeout_log_failed` | ERROR (exc) |
+| `broker.inline.dlq_replay_log_failed` | ERROR (exc) |
 
-A `*_log_failed` event reports a log call that raised. The broker keeps any
-state change it made and returns its normal result.
+A `*_log_failed` event reports a log call that raised. The broker then carries
+on as if the log call had succeeded.
 
 ### `protean.adapters.broker.redis_pubsub`
 
