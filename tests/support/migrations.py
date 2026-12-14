@@ -53,7 +53,6 @@ def block_alembic(monkeypatch: Any) -> None:
 
 DOMAIN_HEADER = """
 from protean import Domain, Index
-from protean.core.database_model import BaseDatabaseModel
 from protean.fields import Auto, DateTime, Dict, Integer, List, String
 from protean.utils.query import Q
 
@@ -136,7 +135,7 @@ class Product:
 
 
 @domain.database_model(part_of=Product, indexes=[{", ".join(indexes)}])
-class ProductModel(BaseDatabaseModel):
+class ProductModel:
     pass
 """
 

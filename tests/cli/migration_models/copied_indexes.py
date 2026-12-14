@@ -1,5 +1,4 @@
 from protean import Domain, Index
-from protean.core.database_model import BaseDatabaseModel
 from protean.fields import Integer, String
 
 domain = Domain(name="Shop")
@@ -30,5 +29,5 @@ class Product:
         ),
     ],
 )
-class ProductModel(BaseDatabaseModel):
+class ProductModel:
     pass
