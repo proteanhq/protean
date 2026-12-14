@@ -3,12 +3,26 @@
 from __future__ import annotations
 
 import ast
+import re
 from functools import cached_property
+from pathlib import Path
 
-from protean.upgrade_rewrite.project import DomainInfo, Project, module_domains
+from protean.upgrade_rewrite.project import (
+    DomainInfo,
+    FolderStatus,
+    Project,
+    is_init_without_traverse,
+    mark_shared,
+    module_domains,
+    read_project,
+)
 from protean.upgrade_rewrite.source import SourceFile
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+
+# The words of a dotted or snake-case name, so that ``test_domain`` holds ``domain``
+# and ``subdomain`` does not.
+_WORDS = re.compile(r"[A-Za-z][a-z0-9]*")
 
 
 class Scope:
@@ -70,25 +84,100 @@ class Scope:
         return found
 
     @cached_property
+    def modules(self) -> dict[str, str]:
+        """Return each name a module-level ``import`` binds, with the module it names."""
+        found = {}
+        for statement in _statements(self.source.tree.body):
+            if isinstance(statement, ast.Import):
+                for alias in statement.names:
+                    if alias.asname:
+                        found[alias.asname] = alias.name
+                    else:
+                        root = alias.name.split(".")[0]
+                        found[root] = root
+        return found
+
+    @cached_property
+    def module_names(self) -> set[str]:
+        """Return the names that module-level statements bind, imports aside."""
+        names: set[str] = set()
+        for statement in _statements(self.source.tree.body):
+            if isinstance(statement, (*FUNCTIONS[:2], ast.ClassDef)):
+                names.add(statement.name)
+            targets: list[ast.AST] = []
+            if isinstance(statement, ast.Assign):
+                targets = list(statement.targets)
+            elif isinstance(statement, (ast.AnnAssign, ast.AugAssign, ast.For)):
+                targets = [statement.target]
+            elif isinstance(statement, ast.With):
+                targets = [i.optional_vars for i in statement.items if i.optional_vars]
+            for target in targets:
+                names.update(n.id for n in ast.walk(target) if isinstance(n, ast.Name))
+        return names
+
+    @cached_property
     def local_domains(self) -> set[str]:
         return set(module_domains(self.source.tree))
 
     def trace(self, receiver: ast.expr, at: ast.AST) -> DomainInfo | None:
         """Return the module-level ``Domain(...)`` that ``receiver`` names at ``at``.
 
-        ``None`` means the source does not trace it, as for a fixture argument
-        or ``self.domain``.
+        ``receiver`` is a name, or a dotted name that starts at an imported
+        module. ``None`` means the source does not trace it, as for a fixture
+        argument or ``self.domain``.
         """
-        if not isinstance(receiver, ast.Name) or self.is_local(receiver.id, at):
+        parts = _dotted(receiver)
+        if not parts or self.is_local(parts[0], at):
             return None
-        if receiver.id in self.local_domains:
-            return self.project.domain(self.source.path, receiver.id)
-        imported = self.imported.get(receiver.id)
+        if len(parts) == 1:
+            if parts[0] in self.local_domains:
+                return self.project.domain(self.source.path, parts[0])
+            imported = self.imported.get(parts[0])
+            if imported is None:
+                return None
+            module, level, name = imported
+            return self._find(module, level, name)
+        module_parts, level = self._module_of(parts[0])
+        if module_parts is None:
+            return None
+        module = ".".join([*module_parts, *parts[1:-1]]) or None
+        return self._find(module, level, parts[-1])
+
+    def _module_of(self, name: str) -> tuple[list[str] | None, int]:
+        """Return the module that the module-level ``name`` binds, and its import level."""
+        if name in self.modules:
+            return self.modules[name].split("."), 0
+        imported = self.imported.get(name)
         if imported is None:
-            return None
-        module, level, name = imported
+            return None, 0
+        module, level, imported_name = imported
+        return [*(module.split(".") if module else []), imported_name], level
+
+    def _find(self, module: str | None, level: int, name: str) -> DomainInfo | None:
         file = self.project.resolve_import(self.source.path, module, level)
-        return self.project.domain(file, name) if file else None
+        return self.project.find_domain(file, name) if file else None
+
+    def may_be_domain(self, receiver: ast.expr, at: ast.AST) -> bool:
+        """Return whether ``receiver`` can name a domain at ``at``.
+
+        A name that a module-level ``import`` binds cannot, as for
+        ``atexit.register(f)``. A name that another module-level statement binds,
+        as ``bus = Bus()`` does, can only when one of its words is ``domain``.
+        So can a dotted name or any other expression.
+        """
+        if self.trace(receiver, at) is not None:
+            return True
+        parts = _dotted(receiver)
+        text = ".".join(parts) if parts else self.source.segment(receiver)
+        named_domain = "domain" in (word.lower() for word in _WORDS.findall(text))
+        if len(parts) != 1:
+            return named_domain
+        name = parts[0]
+        if self.is_local(name, at) or name in self.imported:
+            return True
+        if name in self.modules:
+            return False
+        return named_domain or name not in self.module_names
 
     def find_class(self, name: str, at: ast.AST) -> ast.ClassDef | None:
         """Return the class statement that ``name`` names at ``at`` in this module."""
@@ -111,6 +200,18 @@ class Scope:
                     found.setdefault(node.name, []).append(node)
             self._classes[scope] = found
         return self._classes[scope]
+
+
+def _dotted(node: ast.expr) -> list[str]:
+    """Return the parts of a dotted name such as ``a.b.c``, or ``[]`` for any other expression."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return []
+    parts.append(node.id)
+    return parts[::-1]
 
 
 def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
@@ -137,3 +238,21 @@ def _statements(body: list[ast.stmt]) -> list[ast.stmt]:
         for case in getattr(statement, "cases", None) or []:
             found.extend(_statements(case.body))
     return found
+
+
+def load_project(target: Path) -> Project:
+    """Read the project around ``target`` and settle the folder of each domain.
+
+    A domain that any module calls ``init(traverse=False)`` on has no folder.
+    """
+    project = read_project(target)
+    for source in project.sources:
+        scope = Scope(source, project)
+        for node in ast.walk(source.tree):
+            if not is_init_without_traverse(node):
+                continue
+            domain = scope.trace(node.func.value, node)  # type: ignore[attr-defined]
+            if domain is not None and domain.status is FolderStatus.OWN:
+                domain.status = FolderStatus.NONE
+    mark_shared(project.domains)
+    return project

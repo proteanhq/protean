@@ -171,4 +171,4 @@ choose the gating floor.
 - [Architecture Fitness Functions guide](../../guides/architecture-fitness-functions.md): Running, suppressing, and extending the checks.
 - [Fitness Function Catalog](../fitness-functions.md): Every rule, its rationale, and its fix.
 - [`[lint]` configuration](../configuration/index.md#lint), config keys.
-- [`protean upgrade --check`](upgrade.md): A separate read-only 0.16 upgrade diagnostic.
+- [`protean upgrade --check`](upgrade.md): Rewrites the old element forms, and lists what a domain needs before it moves to a newer Protean.

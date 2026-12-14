@@ -15,6 +15,7 @@ OLD_REGISTER_OPTIONS = "OLD_REGISTER_OPTIONS"
 OLD_REGISTER_IN_FOLDER = "OLD_REGISTER_IN_FOLDER"
 OLD_REGISTER_DATABASE_MODEL = "OLD_REGISTER_DATABASE_MODEL"
 SYNTAX_ERROR = "SYNTAX_ERROR"
+UNREADABLE_PATH = "UNREADABLE_PATH"
 
 TITLES = {
     OLD_DECORATOR: "Element declared with a removed decorator",
@@ -28,9 +29,14 @@ TITLES = {
         "Database model registered with the removed `register_database_model()`"
     ),
     SYNTAX_ERROR: "File that Python cannot parse",
+    UNREADABLE_PATH: "File or folder that the command cannot read",
 }
 
 SYNTAX_ERROR_REMEDIATION = "Fix the syntax error, then run `protean upgrade` again."
+UNREADABLE_REMEDIATION = "Make the path readable, then run `protean upgrade` again."
+
+# The codes whose text line prints the message in ``detail`` in place of the fix.
+_MESSAGE_CODES = (SYNTAX_ERROR, UNREADABLE_PATH)
 
 _LINE_BREAK = re.compile(r"(?:\r\n|\r|\n)[ \t]*")
 
@@ -43,10 +49,15 @@ class OldForm:
     left: bool
 
     @property
+    def is_old_form(self) -> bool:
+        """Return whether the finding marks an old form, and not a file the command cannot read."""
+        return self.finding.code not in _MESSAGE_CODES
+
+    @property
     def line(self) -> str:
         """Return the text line ``<file>:<line>: <CODE> <fix>``."""
         f = self.finding
-        fix = f.detail if f.code == SYNTAX_ERROR else f.remediation
+        fix = f.detail if f.code in _MESSAGE_CODES else f.remediation
         return f"{f.element}: {f.code} {_LINE_BREAK.sub(' ', fix)}"
 
 
@@ -90,3 +101,21 @@ def syntax_error(path: Path, exc: SyntaxError) -> OldForm:
         remediation=SYNTAX_ERROR_REMEDIATION,
         left=True,
     )
+
+
+def unreadable(path: Path, exc: OSError, *, folder: bool = False) -> OldForm:
+    """Return the finding for a file or folder that the command cannot read.
+
+    A folder has no line, so its ``element`` is the path alone.
+    """
+    form = old_form(
+        UNREADABLE_PATH,
+        path,
+        1,
+        detail=exc.strerror or str(exc),
+        remediation=UNREADABLE_REMEDIATION,
+        left=True,
+    )
+    if folder:
+        form.finding.element = display_path(path)
+    return form

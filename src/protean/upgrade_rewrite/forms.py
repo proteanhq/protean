@@ -64,6 +64,8 @@ class Form:
     code: str
     # The decorator expression, or the statement that holds the call.
     node: ast.AST
+    # The call of a call form, or the decorator expression.
+    call: ast.AST
     receiver: ast.expr
     class_name: str
     class_node: ast.ClassDef | None
@@ -109,8 +111,12 @@ def _unpacks(args: list[ast.expr], keywords: list[ast.keyword]) -> bool:
     return bool(args) or any(k.arg is None for k in keywords)
 
 
-def decorator_form(decorator: ast.expr, cls: ast.ClassDef) -> Form | None:
-    """Return the old form that ``decorator`` on ``cls`` is, if it is one."""
+def decorator_form(decorator: ast.expr, cls: ast.ClassDef, scope: Scope) -> Form | None:
+    """Return the old form that ``decorator`` on ``cls`` is, if it is one.
+
+    The receiver must be able to name a domain, as :meth:`Scope.may_be_domain`
+    decides.
+    """
     args: list[ast.expr] = []
     keywords: list[ast.keyword] = []
     if isinstance(decorator, ast.Attribute):
@@ -120,11 +126,12 @@ def decorator_form(decorator: ast.expr, cls: ast.ClassDef) -> Form | None:
         if parts is None:
             return None
         receiver, method, args, keywords = parts
-    if method not in KINDS:
+    if method not in KINDS or not scope.may_be_domain(receiver, cls):
         return None
     return Form(
         code=codes.OLD_DECORATOR,
         node=decorator,
+        call=decorator,
         receiver=receiver,
         class_name=cls.name,
         class_node=cls,
@@ -135,13 +142,9 @@ def decorator_form(decorator: ast.expr, cls: ast.ClassDef) -> Form | None:
 
 
 def _call_of(statement: ast.stmt) -> ast.Call | None:
-    if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
-        return statement.value
-    if (
-        isinstance(statement, ast.Assign)
-        and len(statement.targets) == 1
-        and isinstance(statement.targets[0], ast.Name)
-        and isinstance(statement.value, ast.Call)
+    """Return the call that ``statement`` makes on its own or assigns to its targets."""
+    if isinstance(statement, (ast.Expr, ast.Assign, ast.AnnAssign)) and isinstance(
+        statement.value, ast.Call
     ):
         return statement.value
     return None
@@ -160,31 +163,31 @@ def _call_code(method: str) -> tuple[str, str | None] | None:
 def call_form(statement: ast.stmt, scope: Scope) -> Form | None:
     """Return the old form that ``statement`` holds, if it holds one.
 
-    The receiver must be traced to a domain, carry ``domain`` in its text, or
-    register a class this module declares, so that ``atexit.register(f)`` and
-    the like are never read as old forms.
+    The receiver must be able to name a domain, as :meth:`Scope.may_be_domain`
+    decides, so that ``atexit.register(f)`` is never read as an old form. A
+    class given as any expression but a name, as ``models.Order`` is, gets no
+    class statement in this module.
     """
     call = _call_of(statement)
     parts = _split_call(call) if call is not None else None
-    if parts is None:
+    if call is None or parts is None:
         return None
     receiver, method, args, keywords = parts
     code_and_kind = _call_code(method)
-    if code_and_kind is None or not args or not isinstance(args[0], ast.Name):
+    if code_and_kind is None or not args or isinstance(args[0], ast.Starred):
         return None
-    name = args[0].id
-    cls = scope.find_class(name, statement)
-    receiver_text = scope.source.segment(receiver)
-    if not (
-        cls is not None
-        or scope.trace(receiver, statement) is not None
-        or "domain" in receiver_text.lower()
-    ):
+    if not scope.may_be_domain(receiver, statement):
         return None
+    if isinstance(args[0], ast.Name):
+        name = args[0].id
+        cls = scope.find_class(name, statement)
+    else:
+        name, cls = scope.source.segment(args[0]), None
     code, kind = code_and_kind
     return Form(
         code=code,
         node=statement,
+        call=call,
         receiver=receiver,
         class_name=name,
         class_node=cls,
@@ -196,7 +199,7 @@ def call_form(statement: ast.stmt, scope: Scope) -> Form | None:
 
 def _forms_of(node: ast.AST, scope: Scope) -> list[Form]:
     if isinstance(node, ast.ClassDef):
-        forms = (decorator_form(d, node) for d in node.decorator_list)
+        forms = (decorator_form(d, node, scope) for d in node.decorator_list)
         return [form for form in forms if form is not None]
     if isinstance(node, ast.stmt):
         form = call_form(node, scope)
@@ -291,8 +294,16 @@ def left_unpacked(name: str) -> str:
     )
 
 
-def left_other_module(name: str) -> str:
-    return (
-        f"Left unchanged: {name} is declared in another module. Move these "
-        f"options to the class statement of {name}."
-    )
+def left_other_module(form: Form) -> str:
+    """Return why the command leaves a call on a class it cannot find in the module."""
+    name = form.class_name
+    if form.options:
+        fix = f"Move these options to the class statement of {name}."
+    elif form.kind is not None:
+        fix = f"Make {name} subclass `{form.kind}` and register it in its domain."
+    else:
+        fix = (
+            "Delete this call when the module of "
+            f"{name} is in this domain's folder. Otherwise keep it."
+        )
+    return f"Left unchanged: {name} is declared in another module. {fix}"

@@ -9,6 +9,8 @@ from __future__ import annotations
 import ast
 import sys
 from dataclasses import dataclass, field
+from functools import cached_property
+from pathlib import Path
 
 from protean.upgrade_rewrite import findings as codes
 from protean.upgrade_rewrite.findings import OldForm, old_form
@@ -163,28 +165,54 @@ class _Rewriter:
     def _plan(self, cls: ast.ClassDef, class_forms: list[Form]) -> _Plan | None:
         declaring = [f for f in class_forms if f.declares]
         plain = [f for f in class_forms if not f.declares]
-        kept = [f for f in plain if self.placer.place(f) is Placement.FOLDER]
-        for form in kept:
-            form.placement = Placement.FOLDER
         if not self._settled(cls, declaring):
             return None
-        if not declaring and not kept:
+        kind = next((f.kind for f in declaring if f.kind), None)
+        if kind is not None and self._foreign(kind):
+            for form in declaring:
+                self._leave(form, _left_foreign(kind))
             return None
-        first = declaring[0] if declaring else None
-        plan = _Plan(cls, [*declaring, *kept], first.kind if first else None)
-        if first is not None and first.is_decorator:
-            self._place_plan(plan, first)
+        plan = _Plan(cls, declaring, kind)
+        decorator = next((f for f in declaring if f.is_decorator), None)
+        if decorator is not None:
+            self._place_plan(plan, decorator)
+        registered = plan.domain is not None or plan.register is not None
+        for form in plain:
+            placement = self.placer.place(form)
+            if placement is Placement.FOLDER or (
+                registered and isinstance(placement, Placement)
+            ):
+                form.placement = placement
+                plan.forms.append(form)
+        if not plan.forms:
+            return None
         if plan.kind and not self._has_kind(cls, plan.kind):
             self._need(plan.kind)
         return plan
 
     def _settled(self, cls: ast.ClassDef, declaring: list[Form]) -> bool:
-        """Return whether one placed form gives ``cls`` its kind and options, or none does."""
-        if len(declaring) > 1 or (declaring and self._conflicts(cls, declaring[0])):
+        """Return whether the placed forms give ``cls`` one kind and one set of options.
+
+        A form with no options and a form with options merge into one class
+        statement, as ``@d.aggregate`` and ``d.register(X, stream_category=...)`` do.
+        """
+        with_options = [f for f in declaring if f.options or f.unpacked]
+        kinds = [f for f in declaring if f.kind]
+        if (
+            len(with_options) > 1
+            or len(kinds) > 1
+            or any(self._conflicts(cls, f) for f in with_options)
+        ):
             for form in declaring:
                 self._leave(form, left_several(cls.name))
             return False
-        return not declaring or self._placed(declaring[0])
+        placed = [self._placed(form) for form in declaring]
+        if not all(placed):
+            for form, ok in zip(declaring, placed, strict=True):
+                if ok:
+                    self._leave(form, left_several(cls.name))
+            return False
+        return True
 
     def _place_plan(self, plan: _Plan, decorator: Form) -> None:
         receiver = self.source.segment(decorator.receiver)
@@ -212,25 +240,60 @@ class _Rewriter:
         return any(_option_name(k.arg) in stated for k in form.options if k.arg)
 
     def _unmatched(self, form: Form) -> None:
+        """List a call on a class this module does not declare.
+
+        The command cannot rewrite a class in another module from here, so it
+        leaves each such call. A ``register()`` call with no options is an old
+        form only when the class's module is in the same domain's folder, and
+        then the call goes.
+        """
         if form.unpacked:
             self._leave(form, left_unpacked(form.class_name))
-        elif form.options:
-            self._leave(form, left_other_module(form.class_name))
-        elif form.kind is not None:
-            placement = self.placer.place(form)
-            if placement in (Placement.DOMAIN, Placement.FIXTURE):
-                self._write_register_call(form)
-            else:
-                self._leave(form, left_other_module(form.class_name))
+        elif form.options or form.kind is not None:
+            self._leave(form, left_other_module(form))
+        elif self.placer.place(form) is Placement.FOLDER:
+            origin = self._class_file(form.class_name)
+            folder = self.project.folder_domains(self.source.path)
+            if origin is None:
+                form.code = codes.OLD_REGISTER_IN_FOLDER
+                self._leave(form, left_other_module(form))
+            elif self.project.folder_domains(origin) == folder:
+                form.placement = Placement.FOLDER
+                self._delete_call(form)
+
+    def _class_file(self, name: str) -> Path | None:
+        """Return the file that a module-level ``from`` import of ``name`` names."""
+        imported = self.scope.imported.get(name)
+        if imported is None:
+            return None
+        module, level, _ = imported
+        return self.project.resolve_import(self.source.path, module, level)
 
     # --- names -----------------------------------------------------------
 
     def _base_short(self, base: ast.expr) -> str | None:
+        """Return the Protean class that ``base`` names, or ``None`` for any other class."""
         if isinstance(base, ast.Name):
-            return self.base_bindings.get(base.id, base.id)
+            if base.id in self.base_bindings:
+                return self.base_bindings[base.id]
+            return None if self._foreign(base.id) else base.id
         if isinstance(base, ast.Attribute):
-            return BASE_NAMES.get(base.attr, base.attr)
+            root = base.value
+            while isinstance(root, ast.Attribute):
+                root = root.value
+            if isinstance(root, ast.Name) and root.id in self._protean_module_names:
+                return BASE_NAMES.get(base.attr, base.attr)
         return None
+
+    def _foreign(self, name: str) -> bool:
+        """Return whether the module binds ``name`` to something other than a Protean name."""
+        if name in self.base_bindings:
+            return False
+        imported = self.scope.imported.get(name)
+        if imported is not None:
+            module, level, _ = imported
+            return bool(level) or not _is_protean(module)
+        return name in self.scope.module_names or name in self.scope.modules
 
     def _has_kind(self, cls: ast.ClassDef, kind: str) -> bool:
         accepted = {kind, *EQUIVALENT_BASES.get(kind, ())}
@@ -295,16 +358,33 @@ class _Rewriter:
     def _base_import(self, statement: ast.ImportFrom) -> None:
         functions = self.scope.enclosing_functions(statement)
         within = functions[0] if functions else None
+        clashes = [
+            alias
+            for alias in statement.names
+            if alias.name in BASE_NAMES
+            and alias.asname is None
+            and self._foreign(BASE_NAMES[alias.name])
+        ]
+        for alias in clashes:
+            short = BASE_NAMES[alias.name]
+            self._add(
+                codes.OLD_BASE_NAME,
+                *self._span(statement),
+                _left_foreign(short),
+                left=True,
+            )
         kept = [
             (alias.name, alias.asname)
             for alias in statement.names
-            if alias.name not in BASE_NAMES
+            if alias.name not in BASE_NAMES or alias in clashes
         ]
         moved = [
             self._move_base(alias, within)
             for alias in statement.names
-            if alias.name in BASE_NAMES
+            if alias.name in BASE_NAMES and alias not in clashes
         ]
+        if not moved:
+            return
         text = self._base_import_text(statement, kept, moved, within)
         self.base_imports.append((statement, text, moved))
         if text is None:
@@ -329,15 +409,18 @@ class _Rewriter:
     ) -> str | None:
         """Return the import text that replaces ``statement``, or ``None`` to delete it.
 
-        An import inside a function imports the short names in place. A
-        module-level import adds them to the module's ``from protean import``.
+        An import inside a function or a block, such as ``if TYPE_CHECKING:``,
+        imports the short names in place. An import at the top level of the
+        module adds them to the module's ``from protean import``.
         """
         indent = self.source.indent(statement.lineno)
         newline = self.source.newline
         text = (
             render_from(statement.module or "", kept, indent, newline) if kept else None
         )
-        if within is not None:
+        if within is not None or not isinstance(
+            self.source.parents.get(statement), ast.Module
+        ):
             protean = render_from("protean", moved, indent, newline)
             return f"{text}{newline}{indent}{protean}" if text else protean
         for short, asname in moved:
@@ -401,11 +484,11 @@ class _Rewriter:
         self.edits.append(self._insert_import(text))
 
     def _insert_import(self, text: str) -> Edit:
-        """Return the edit that adds ``text`` before the first top-level import that sorts after it.
+        """Return the edit that adds ``text`` before the first top-level import outside the standard library.
 
-        A ``__future__`` or standard library import sorts before ``protean``, and
-        every other import sorts after it. With none after it, ``text`` follows the
-        last top-level import.
+        That import is the first one that is neither ``__future__`` nor a
+        standard library module. With none, ``text`` follows the last top-level
+        import.
         """
         body = self.source.tree.body
         imports = [s for s in body if isinstance(s, (ast.Import, ast.ImportFrom))]
@@ -436,23 +519,18 @@ class _Rewriter:
     # --- writing a plan --------------------------------------------------
 
     def _write_plan(self, plan: _Plan) -> None:
-        header = None
-        if any(f.declares for f in plan.forms):
-            header = self._header(plan)
-            cls = plan.cls
-            start, end = self.source.start(cls), self.source.header_end(cls)
-            self.edits.append(Edit(start, end, header))
-            if not any(f.is_decorator for f in plan.forms) and any(
-                start <= r.start < end for r in self.base_renames
-            ):
-                self._add(codes.OLD_BASE_NAME, start, end, header)
+        header = self._write_header(plan)
+        # A class that states its domain, or gets the fixture rule's
+        # ``register()`` line, needs no other call to register it.
+        registered = plan.domain is not None or plan.register is not None
         for form in plan.forms:
             if form.is_decorator:
                 self._write_decorator(form, header or "")
-            elif form.placement is Placement.FOLDER:
+            elif form.placement is Placement.FOLDER or registered:
                 self._delete_call(form)
             else:
                 self._write_register_call(form)
+                registered = True
         if plan.register is not None:
             cls = plan.cls
             indent = self.source.indent(cls.lineno)
@@ -461,6 +539,20 @@ class _Rewriter:
             blank = newline if indent else newline * 2
             line = f"{blank}{indent}{plan.register}.{REGISTER}({cls.name}){newline}"
             self.edits.append(self._insert_after(cls.end_lineno or cls.lineno, line))
+
+    def _write_header(self, plan: _Plan) -> str | None:
+        """Rewrite the class statement of ``plan`` when a form declares, and return it."""
+        if not any(f.declares for f in plan.forms):
+            return None
+        header = self._header(plan)
+        cls = plan.cls
+        start, end = self.source.start(cls), self.source.header_end(cls)
+        self.edits.append(Edit(start, end, header))
+        if not any(f.is_decorator for f in plan.forms) and any(
+            start <= r.start < end for r in self.base_renames
+        ):
+            self._add(codes.OLD_BASE_NAME, start, end, header)
+        return header
 
     def _header(self, plan: _Plan) -> str:
         cls = plan.cls
@@ -504,14 +596,13 @@ class _Rewriter:
         self._add(form.code, *self._form_span(form), header)
 
     def _delete_call(self, form: Form) -> None:
+        """Delete the call of ``form``, or put the class name in its place when it is assigned."""
         statement = form.node
         assert isinstance(statement, ast.stmt)
-        target = _assigned_name(statement)
-        if target is not None and target != form.class_name:
-            text = f"{target} = {form.class_name}"
-            self.edits.append(Edit(*self._span(statement), text))
-        else:
+        if _only_names(statement, form.class_name):
             self.edits.append(self._delete(statement))
+        else:
+            self.edits.append(Edit(*self._span(form.call), form.class_name))
         if form.code == codes.OLD_REGISTER_OPTIONS and not form.options:
             form.code = codes.OLD_REGISTER_IN_FOLDER
             fix = (
@@ -529,15 +620,11 @@ class _Rewriter:
         self._add(form.code, *self._span(statement), fix)
 
     def _write_register_call(self, form: Form) -> None:
-        statement = form.node
-        assert isinstance(statement, ast.stmt)
-        target = _assigned_name(statement)
         receiver = self.source.segment(form.receiver)
-        text = f"{receiver}.{REGISTER}({form.class_name})"
-        if target is not None:
-            text = f"{target} = {text}"
-        self.edits.append(Edit(*self._span(statement), text))
-        self._add(form.code, *self._span(statement), text)
+        edit = Edit(*self._span(form.call), f"{receiver}.{REGISTER}({form.class_name})")
+        self.edits.append(edit)
+        span = self._span(form.node)
+        self._add(form.code, *span, self.source.apply([edit], *span))
 
     # --- statements ------------------------------------------------------
 
@@ -625,7 +712,7 @@ class _Rewriter:
 
     def _attribute_findings(self, final: list[Edit]) -> None:
         """List each ``Base*`` name reached through an imported ``protean`` module, and leave it."""
-        modules = self._protean_module_names()
+        modules = self._protean_module_names
         regions: dict[tuple[int, int], str] = {}
         for node in ast.walk(self.source.tree):
             if not (isinstance(node, ast.Attribute) and node.attr in BASE_NAMES):
@@ -644,14 +731,21 @@ class _Rewriter:
             )
             self._add(codes.OLD_BASE_NAME, start, end, reason, left=True)
 
+    @cached_property
     def _protean_module_names(self) -> set[str]:
-        """Return the names that an ``import protean...`` statement binds."""
+        """Return the names that an ``import protean...`` or ``from protean... import`` binds."""
         names = set()
         for node in ast.walk(self.source.tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name == "protean" or alias.name.startswith("protean."):
+                    if _is_protean(alias.name):
                         names.add(alias.asname or alias.name.split(".")[0])
+            elif (
+                isinstance(node, ast.ImportFrom)
+                and not node.level
+                and _is_protean(node.module)
+            ):
+                names.update(alias.asname or alias.name for alias in node.names)
         return names
 
     def _domain_imports(self, final: list[Edit]) -> list[Edit]:
@@ -659,10 +753,11 @@ class _Rewriter:
         try:
             rewritten = ast.parse(self.source.apply(final))
         except SyntaxError:
+            # The scan parses the rewritten text again and leaves the file unwritten.
             return []
         after = {n.id for n in ast.walk(rewritten) if isinstance(n, ast.Name)}
         before = {n.id for n in ast.walk(self.source.tree) if isinstance(n, ast.Name)}
-        unused = before - after
+        unused = before - after - _exported(self.source.tree)
         edits = []
         for statement in self.source.tree.body:
             if not isinstance(statement, ast.ImportFrom):
@@ -699,11 +794,46 @@ def _option_name(name: str) -> str:
     return "event_sourced" if name == "is_event_sourced" else name
 
 
-def _assigned_name(statement: ast.stmt) -> str | None:
+def _only_names(statement: ast.stmt, name: str) -> bool:
+    """Return whether deleting ``statement`` keeps each name it binds, as ``X = d.aggregate(X)`` does."""
     if isinstance(statement, ast.Assign):
-        target = statement.targets[0]
-        return target.id if isinstance(target, ast.Name) else None
-    return None
+        targets = statement.targets
+    elif isinstance(statement, ast.AnnAssign):
+        targets = [statement.target]
+    else:
+        return True
+    return all(isinstance(t, ast.Name) and t.id == name for t in targets)
+
+
+def _is_protean(module: str | None) -> bool:
+    return module == "protean" or (module or "").startswith("protean.")
+
+
+def _left_foreign(kind: str) -> str:
+    return (
+        f"Left unchanged: this module binds `{kind}` to a class other than "
+        f"Protean's. Import Protean's class under another name with "
+        f"`from protean import {kind} as Protean{kind}`, then subclass it."
+    )
+
+
+def _exported(tree: ast.Module) -> set[str]:
+    """Return the names a module-level ``__all__`` list or tuple holds."""
+    names: set[str] = set()
+    for statement in tree.body:
+        if (
+            isinstance(statement, ast.Assign)
+            and any(
+                isinstance(t, ast.Name) and t.id == "__all__" for t in statement.targets
+            )
+            and isinstance(statement.value, (ast.List, ast.Tuple))
+        ):
+            names.update(
+                e.value
+                for e in statement.value.elts
+                if isinstance(e, ast.Constant) and isinstance(e.value, str)
+            )
+    return names
 
 
 def _defines(statement: ast.stmt) -> set[str]:
@@ -718,7 +848,7 @@ def _defines(statement: ast.stmt) -> set[str]:
 
 
 def _sorts_before_protean(statement: ast.Import | ast.ImportFrom) -> bool:
-    """Return whether isort places ``statement`` before ``from protean import ...``."""
+    """Return whether ``statement`` imports only ``__future__`` or standard library modules."""
     if isinstance(statement, ast.ImportFrom):
         if statement.level:
             return False

@@ -16,6 +16,7 @@ import pytest
 from typer.testing import CliRunner
 
 from protean.cli import app
+from protean.upgrade_rewrite import _check_parses, scan
 
 runner = CliRunner()
 
@@ -75,6 +76,12 @@ class TestRoundTrip:
         result = _upgrade(rewritten)
 
         assert result.exit_code == 0, result.stdout
+        rewrote = [line for line in _lines(result) if line.startswith("rewrote ")]
+        assert rewrote
+        assert all(line.endswith(".py") for line in rewrote)
+        sources = [p.read_text() for p in (rewritten / "shop").glob("*.py")]
+        assert sources
+        assert not any("@shop." in source for source in sources)
         before, after = _load(original), _load(rewritten)
         assert before["elements"]
         assert after == before
@@ -235,7 +242,7 @@ class TestPlacement:
 
         text = unresolved.read_text()
         assert "class Product(Aggregate):" in text
-        assert text.endswith("\n\ncatalog.register(Product)\n")
+        assert text.endswith("    pass\n\n\ncatalog.register(Product)\n")
 
     def test_untraced_receiver_in_a_folder_takes_the_fixture_rule(self, tmp_path):
         project = _tree("project", tmp_path)
@@ -245,7 +252,7 @@ class TestPlacement:
 
         text = fixtures.read_text()
         assert "class Sample(Aggregate):" in text
-        assert text.endswith("\n\ntest_domain.register(Sample)\n")
+        assert text.endswith("    pass\n\n\ntest_domain.register(Sample)\n")
 
     def test_traverse_false_gives_each_class_its_domain(self, tmp_path):
         tree = _tree("traverse", tmp_path)
@@ -500,12 +507,15 @@ class TestLeftUnchanged:
         tree = _tree("nested", tmp_path)
         billing = tree / "shop" / "billing"
         (billing / "domain.toml").rename(billing / config)
+        (tree / "shop" / "legacy" / config).touch()
 
         result = _upgrade(tree)
 
         text = (billing / "invoice.py").read_text()
         assert "class Invoice(Aggregate):" in text
         assert "@shop.aggregate\nclass Receipt:" in text
+        report = (tree / "shop" / "legacy" / "report.py").read_text()
+        assert "class Report(Aggregate, domain=shop):" in report
         assert "`shop` is not the domain whose folder holds" in result.stdout
         assert result.exit_code == 1
 
@@ -521,6 +531,7 @@ class TestSkippedFiles:
         (tmp_path / "outside").mkdir()
         (tmp_path / "outside" / "orders.py").write_text(old_form)
         (tree / "linked").symlink_to(tmp_path / "outside")
+        (tree / "link.py").symlink_to(tmp_path / "outside" / "orders.py")
         (tree / "notes.txt").write_text(old_form)
         (tree / "orders.py").write_text(old_form)
         (tree / "pyproject.toml").touch()
@@ -567,6 +578,319 @@ class TestSyntaxError:
         assert (tree / "broken.py").read_bytes() == broken
         assert "class Order(Aggregate):" in (tree / "orders.py").read_text()
         assert result.exit_code == 1
+
+    def test_json_entry_carries_the_syntax_error_fields(self, tree, monkeypatch):
+        monkeypatch.chdir(tree)
+        (tree / "orders.py").unlink()
+
+        result = _upgrade("--check", ".", "--format", "json")
+
+        assert json.loads(result.stdout) == [
+            {
+                "code": "SYNTAX_ERROR",
+                "level": "warning",
+                "title": "File that Python cannot parse",
+                "detail": "invalid syntax",
+                "remediation": "Fix the syntax error, then run `protean upgrade` again.",
+                "element": "broken.py:1",
+                "sql": None,
+            }
+        ]
+        assert result.exit_code == 1
+
+    def test_rewrite_that_would_not_parse_leaves_the_forms(self, tree):
+        (result,) = [r for r in scan(tree) if r.path.name == "orders.py"]
+        assert result.forms[0].finding.remediation == "class Order(Aggregate):"
+        result.rewritten = "def ("
+
+        _check_parses(result)
+
+        assert result.rewritten is None
+        assert not result.changed
+        assert result.forms[0].finding.remediation == (
+            "Left unchanged: the rewritten file would not parse "
+            "(invalid syntax, line 1). Rewrite this form by hand."
+        )
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads files of any mode")
+class TestUnreadablePath:
+    @pytest.fixture
+    def tree(self, tmp_path):
+        tree = tmp_path / "tree"
+        (tree / "locked").mkdir(parents=True)
+        (tree / "pyproject.toml").touch()
+        shutil.copy(TREES / "skipped" / "old_form.py", tree / "locked" / "orders.py")
+        shutil.copy(TREES / "skipped" / "old_form.py", tree / "secret.py")
+        (tree / "locked").chmod(0)
+        (tree / "secret.py").chmod(0)
+        yield tree
+        (tree / "locked").chmod(0o755)
+        (tree / "secret.py").chmod(0o644)
+
+    def test_check_lists_each_unreadable_path(self, tree, monkeypatch):
+        monkeypatch.chdir(tree)
+
+        result = _upgrade("--check", ".")
+
+        assert _lines(result) == [
+            "locked: UNREADABLE_PATH Permission denied",
+            "secret.py:1: UNREADABLE_PATH Permission denied",
+            "2 old form(s) found",
+        ]
+        assert result.exit_code == 1
+
+    def test_json_entry_carries_the_unreadable_fields(self, tree, monkeypatch):
+        monkeypatch.chdir(tree)
+
+        result = _upgrade("--check", ".", "--format", "json")
+
+        assert json.loads(result.stdout)[0] == {
+            "code": "UNREADABLE_PATH",
+            "level": "warning",
+            "title": "File or folder that the command cannot read",
+            "detail": "Permission denied",
+            "remediation": "Make the path readable, then run `protean upgrade` again.",
+            "element": "locked",
+            "sql": None,
+        }
+
+    def test_rewrite_counts_each_unreadable_path_as_left(self, tree, monkeypatch):
+        monkeypatch.chdir(tree)
+
+        result = _upgrade(".")
+
+        assert _lines(result)[-1] == "0 file(s) rewritten, 2 form(s) left unchanged"
+        assert result.exit_code == 1
+
+
+class TestEdges:
+    @pytest.fixture
+    def tree(self, tmp_path):
+        return _tree("edges", tmp_path)
+
+    @pytest.mark.parametrize(
+        "module, header",
+        [
+            ("pkgdomain/models.py", "class Order(Aggregate):"),
+            ("pkgdomain/relative.py", "class Cart(Aggregate):"),
+            ("pkgdomain/dotted.py", "class Basket(Aggregate):"),
+            ("aliased/orders.py", "class Order(Aggregate):"),
+            ("notraverse/orders.py", "class Order(Aggregate, domain=domain):"),
+            ("outside/user.py", "class Order(Aggregate, domain=shop):"),
+        ],
+    )
+    def test_receiver_traces_to_its_domain(self, tree, module, header):
+        _upgrade(tree)
+
+        text = (tree / module).read_text()
+        assert header in text
+        assert "register(" not in text
+
+    def test_assigned_kind_call_keeps_its_targets(self, tree):
+        path = tree / "pkgdomain" / "assigns.py"
+
+        _upgrade(tree)
+
+        text = path.read_text()
+        assert text.endswith("P2: type = P\nS = T = Q\n")
+        assert "class R(Aggregate):" in text
+
+    def test_register_in_the_folder_on_an_imported_class(self, tree):
+        path = tree / "pkgdomain" / "calls.py"
+
+        result = _upgrade(tree)
+
+        text = path.read_text()
+        assert "domain.register(Order)\n" not in text
+        assert "domain.register(Thing)\n" in text
+        assert "domain.register(models.Order)\n" in text
+        assert (
+            "OLD_REGISTER_IN_FOLDER Left unchanged: Thing is declared in another "
+            "module. Delete this call when the module of Thing is in this "
+            "domain's folder. Otherwise keep it."
+        ) in " ".join(result.stdout.split())
+        assert (
+            "OLD_KIND_CALL Left unchanged: models.Order is declared in another "
+            "module. Move these options to the class statement of models.Order."
+        ) in " ".join(result.stdout.split())
+
+    def test_register_options_merge_into_the_decorated_class(self, tree):
+        path = tree / "pkgdomain" / "merged.py"
+
+        _upgrade(tree)
+
+        assert path.read_text() == (
+            "from protean import Aggregate\n\n\n"
+            'class Order(Aggregate, stream_category="orders"):\n'
+            "    pass\n"
+        )
+
+    def test_domain_import_listed_in_all_is_kept(self, tree):
+        path = tree / "pkgdomain" / "exports.py"
+
+        _upgrade(tree)
+
+        text = path.read_text()
+        assert text.startswith(
+            "from protean import Aggregate\nfrom pkgdomain import domain\n"
+        )
+        assert "register(" not in text
+
+    def test_deleted_register_call_keeps_each_block_valid(self, tree):
+        path = tree / "pkgdomain" / "blocks.py"
+
+        _upgrade(tree)
+
+        text = path.read_text()
+        assert text.endswith("if domain:\n    pass\nx = 1; pass  # fmt: skip\n")
+        ast.parse(text)
+
+    def test_unrelated_register_and_decorator_are_not_old_forms(self, tree):
+        path = tree / "outside" / "plain.py"
+        before = path.read_bytes()
+
+        result = _upgrade("--check", path)
+
+        assert _lines(result) == ["No old forms found."]
+        assert result.exit_code == 0
+        assert path.read_bytes() == before
+
+    def test_module_that_binds_a_kind_name_is_left(self, tree):
+        path = tree / "outside" / "local_kind.py"
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        text = " ".join(result.stdout.split())
+        assert "this module binds `Aggregate` to a class other than Protean's" in text
+        assert "this module binds `Entity` to a class other than Protean's" in text
+        assert path.read_bytes() == before
+        assert result.exit_code == 1
+
+    def test_attribute_base_of_another_module_is_kept(self, tree):
+        path = tree / "outside" / "attr_kind.py"
+
+        _upgrade(tree)
+
+        assert "class Order(models.Aggregate, Aggregate, domain=domain):" in (
+            path.read_text()
+        )
+
+    def test_file_keeps_its_declared_encoding(self, tree):
+        path = tree / "outside" / "latin.py"
+        shutil.copy(TREES / "encoding" / "latin.py.txt", path)
+
+        _upgrade(tree)
+
+        data = path.read_bytes()
+        assert data.startswith(b"# -*- coding: latin-1 -*-\n")
+        assert b'GREETING = "caf\xe9"' in data
+        assert b"class Order(Aggregate, domain=domain):" in data
+
+    def test_guarded_base_import_is_rewritten_in_place(self, tree):
+        path = tree / "outside" / "guarded.py"
+
+        _upgrade(tree)
+
+        text = path.read_text()
+        assert "if TYPE_CHECKING:\n    from protean import ValueObject\n" in text
+        assert "def describe(value: ValueObject) -> str:" in text
+
+    def test_base_reached_through_an_attribute_is_left(self, tree):
+        path = tree / "outside" / "attr_base.py"
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert "`BaseAggregate` is reached through an attribute reference" in (
+            " ".join(result.stdout.split())
+        )
+        assert path.read_bytes() == before
+
+    def test_base_name_in_a_block_header_is_renamed(self, tree):
+        path = tree / "outside" / "headers.py"
+
+        _upgrade(tree)
+
+        text = path.read_text()
+        assert "    if issubclass(cls, Aggregate):\n" in text
+        assert "    for base in (Aggregate,):\n" in text
+
+    def test_fixture_kind_call_on_an_imported_class_is_left(self, tree):
+        path = tree / "outside" / "fixture_kind.py"
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert (
+            "Left unchanged: Plain is declared in another module. Make Plain "
+            "subclass `Aggregate` and register it in its domain."
+        ) in " ".join(result.stdout.split())
+        assert path.read_bytes() == before
+
+    def test_unpacked_register_call_is_left(self, tree):
+        path = tree / "outside" / "unpacked.py"
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        left = [line for line in _lines(result) if "OLD_REGISTER_OPTIONS" in line]
+        assert [line.split(":")[1] for line in left] == ["15", "16"]
+        assert path.read_bytes() == before
+
+    def test_kind_and_database_model_calls_become_register_calls(self, tree):
+        path = tree / "outside" / "kind_call.py"
+
+        _upgrade(tree)
+
+        assert path.read_text() == (
+            "from protean import Aggregate, DatabaseModel\n"
+            "from pkgdomain import domain\n\n\n"
+            "class Report(Aggregate):\n    pass\n\n\n"
+            "class ReportModel(DatabaseModel, part_of=Report):\n    pass\n\n\n"
+            "domain.register(Report)\n"
+            "domain.register(ReportModel)\n"
+        )
+
+    def test_class_in_a_test_function_in_the_folder_is_left(self, tree):
+        path = tree / "pkgdomain" / "test_local.py"
+
+        result = _upgrade(path)
+
+        assert "Declare Sample at module level." in " ".join(result.stdout.split())
+        assert "@test_domain.aggregate" in path.read_text()
+
+    def test_titles_of_the_old_form_codes(self, tree, monkeypatch):
+        monkeypatch.chdir(tree)
+
+        result = _upgrade("--check", ".", "--format", "json")
+
+        titles = {e["code"]: e["title"] for e in json.loads(result.stdout)}
+        assert titles == {
+            "OLD_DECORATOR": "Element declared with a removed decorator",
+            "OLD_KIND_CALL": (
+                "Element registered by calling a removed decorator method"
+            ),
+            "OLD_REGISTER_OPTIONS": "Element options passed to `register()`",
+            "OLD_REGISTER_IN_FOLDER": (
+                "Element registered with `register()` inside its domain's folder"
+            ),
+            "OLD_REGISTER_DATABASE_MODEL": (
+                "Database model registered with the removed `register_database_model()`"
+            ),
+            "OLD_BASE_NAME": "Removed `Base*` name in use",
+        }
+
+    def test_project_without_pyproject_uses_the_target_as_root(self, tmp_path):
+        tree = tmp_path / "tree"
+        shutil.copytree(TREES / "edges", tree)
+
+        _upgrade(tree)
+
+        assert (
+            "class Order(Aggregate):" in (tree / "pkgdomain" / "models.py").read_text()
+        )
 
 
 class TestOutput:
@@ -775,6 +1099,17 @@ class TestModes:
         result = _upgrade("--check")
 
         assert result.exit_code == 2
+        assert "Missing argument" in result.stderr
+
+    def test_path_that_is_no_python_file_exits_2(self, tmp_path):
+        notes = tmp_path / "notes.txt"
+        notes.write_text("@shop.aggregate\n")
+
+        result = _upgrade(notes)
+
+        assert result.exit_code == 2
+        assert "Not a Python file or a folder" in " ".join(result.stderr.split())
+        assert notes.read_text() == "@shop.aggregate\n"
 
     def test_upgrade_check_is_no_longer_a_command(self):
         result = runner.invoke(app, ["upgrade-check", "--help"])

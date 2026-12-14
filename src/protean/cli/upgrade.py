@@ -27,7 +27,7 @@ from protean.domain import Domain
 from protean.exceptions import NoDomainException
 from protean.upgrade import UpgradeFinding, run_upgrade_checks
 from protean.upgrade_opportunities import run_opportunity_checks
-from protean.upgrade_rewrite import scan, write
+from protean.upgrade_rewrite import OldForm, scan, write
 from protean.upgrade_rewrite.findings import display_path
 from protean.utils.domain_discovery import derive_domain
 from protean.utils.logging import get_logger
@@ -106,11 +106,13 @@ def upgrade(
     """Rewrite the old forms under PATH as the forms of this release.
 
     The command reads the source and imports none of it. It rewrites each
-    element decorator, ``register()`` option and ``Base*`` name in place, and
-    lists each form it leaves unchanged.
+    element decorator, element call such as ``domain.aggregate(Order)``,
+    ``register()`` call that passes options or sits in the domain's folder,
+    ``register_database_model()`` call and ``Base*`` name in place, and lists
+    each form it leaves unchanged.
 
-    With --check, the command lists each old form with its fix and writes no
-    file. With --check and --domain, it also loads the domain and runs the
+    With --check, the command lists each old form with its fix, and each file
+    it cannot parse or read, and writes no file. With --check and --domain, it also loads the domain and runs the
     readiness checks, or with --opportunities the opportunity checks.
 
     Exit codes:
@@ -125,6 +127,10 @@ def upgrade(
     _validate_options(format or "rich", opportunities, pinned_version)
     if not path.exists():
         emit_usage_error(as_json=False, message=f"Path not found: {path}")
+    if path.is_file() and path.suffix != ".py":
+        emit_usage_error(
+            as_json=False, message=f"Not a Python file or a folder: {path}"
+        )
     if check:
         _check(ctx, path, domain, format or "rich", opportunities, pinned_version)
     else:
@@ -187,7 +193,7 @@ def _check(
     loaded = None
     if domain is not None:
         loaded = _checked_readiness(
-            ctx, path, domain, bool(forms), opportunities, pinned_version
+            ctx, path, domain, forms, opportunities, pinned_version
         )
     findings = loaded[1] if loaded else []
     if format == "json":
@@ -210,26 +216,28 @@ def _checked_readiness(
     ctx: typer.Context,
     path: Path,
     domain: str,
-    has_old_forms: bool,
+    forms: list[OldForm],
     opportunities: bool,
     pinned_version: str | None,
 ) -> tuple[Domain, list[UpgradeFinding]] | None:
     """Return the loaded domain and its findings, or ``None`` when it fails to load.
 
-    A domain that fails to load exits with code 2 when the tree holds no old
-    form. With old forms, the failure is a note on stderr, because the old
-    forms can be why the domain fails.
+    A domain that fails to load exits with code 2 when the tree holds no
+    finding. With findings, the failure is a note on stderr, because an old
+    form or a file Python cannot parse or read can be why the domain fails.
     """
     try:
         return _readiness(ctx, domain, opportunities, pinned_version)
     except _DomainError as exc:
-        if not has_old_forms:
+        if not forms:
             emit_usage_error(as_json=False, message=str(exc))
-        typer.echo(
-            f"{exc}\nThe domain loads once `protean upgrade {path}` rewrites "
-            "the old forms.",
-            err=True,
-        )
+        if any(form.is_old_form for form in forms):
+            note = f"The domain loads once `protean upgrade {path}` rewrites the old forms."
+        else:
+            note = (
+                "The domain can load once Python can read and parse each file listed."
+            )
+        typer.echo(f"{exc}\n{note}", err=True)
         return None
 
 

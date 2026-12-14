@@ -45,7 +45,7 @@ class DomainInfo:
 @dataclass
 class ParseResult:
     source: SourceFile | None
-    error: SyntaxError | None = None
+    error: SyntaxError | OSError | None = None
 
 
 @dataclass
@@ -55,6 +55,10 @@ class Project:
     root: Path
     targets: list[Path]
     domains: list[DomainInfo] = field(default_factory=list)
+    # The folders under the target that the walk cannot read.
+    unreadable: list[tuple[Path, OSError]] = field(default_factory=list)
+    # Each file of the project that parses.
+    sources: list[SourceFile] = field(default_factory=list)
     _parsed: dict[Path, ParseResult] = field(default_factory=dict)
 
     def parse(self, path: Path) -> ParseResult:
@@ -63,10 +67,8 @@ class Project:
         if path not in self._parsed:
             try:
                 self._parsed[path] = ParseResult(read_source(path))
-            except SyntaxError as exc:
+            except (SyntaxError, OSError) as exc:
                 self._parsed[path] = ParseResult(None, exc)
-            except OSError as exc:
-                self._parsed[path] = ParseResult(None, SyntaxError(str(exc)))
         return self._parsed[path]
 
     def domain(self, file: Path, name: str) -> DomainInfo | None:
@@ -101,22 +103,57 @@ class Project:
     ) -> Path | None:
         """Return the file that an import of ``module`` from ``module_file`` names.
 
-        An absolute import resolves to ``<root>/a/b.py`` or
-        ``<root>/src/a/b.py``. A relative import resolves through the folder of
-        ``module_file``.
+        An absolute import resolves to ``<root>/a/b.py``, ``<root>/a/b/__init__.py``
+        or the same paths under ``<root>/src``. A relative import resolves
+        through the folder of ``module_file``.
         """
         parts = module.split(".") if module else []
         if level:
             base = module_file.resolve().parent
             for _ in range(level - 1):
                 base = base.parent
-            candidates = [base.joinpath(*parts)] if parts else []
+            candidates = [base.joinpath(*parts)]
         else:
             candidates = [self.root.joinpath(*parts), self.root.joinpath("src", *parts)]
         for candidate in candidates:
-            path = candidate.with_name(candidate.name + ".py")
-            if path.is_file():
-                return path.resolve()
+            paths = [candidate / "__init__.py"]
+            if parts:
+                paths.insert(0, candidate.with_name(candidate.name + ".py"))
+            for path in paths:
+                if path.is_file():
+                    return path.resolve()
+        return None
+
+    def find_domain(
+        self, file: Path, name: str, seen: frozenset[tuple[Path, str]] = frozenset()
+    ) -> DomainInfo | None:
+        """Return the domain that ``name`` binds in ``file``, through its re-exports.
+
+        A module-level ``from x import name`` in ``file`` leads to the module ``x``.
+        """
+        found = self.domain(file, name)
+        key = (file.resolve(), name)
+        if found is not None or key in seen:
+            return found
+        origin = self._imported_from(file, name)
+        if origin is None:
+            return None
+        return self.find_domain(*origin, seen | {key})
+
+    def _imported_from(self, file: Path, name: str) -> tuple[Path, str] | None:
+        """Return the module and the name that a module-level ``from`` import binds to ``name``."""
+        source = self.parse(file).source
+        if source is None:
+            return None
+        for statement in source.tree.body:
+            if not isinstance(statement, ast.ImportFrom):
+                continue
+            for alias in statement.names:
+                if (alias.asname or alias.name) != name:
+                    continue
+                target = self.resolve_import(file, statement.module, statement.level)
+                if target is not None:
+                    return target, alias.name
         return None
 
 
@@ -155,16 +192,24 @@ def project_root(target: Path) -> Path:
     return start
 
 
-def python_files(target: Path) -> list[Path]:
+def python_files(
+    target: Path, unreadable: list[tuple[Path, OSError]] | None = None
+) -> list[Path]:
     """Return the ``.py`` files under ``target`` that the command reads, sorted.
 
     The walk skips ``site-packages`` and every folder that ``domain.init()``
     skips, as ``folders.is_skipped`` defines them. A symlinked file is skipped too.
+    Each folder the walk cannot read goes into ``unreadable`` when it is given.
     """
     if target.is_file():
         return [target] if target.suffix == ".py" else []
+
+    def failed(exc: OSError) -> None:
+        if unreadable is not None:
+            unreadable.append((Path(exc.filename), exc))
+
     found: list[Path] = []
-    for directory, subdirectories, files in os.walk(target):
+    for directory, subdirectories, files in os.walk(target, onerror=failed):
         here = Path(directory)
         subdirectories[:] = sorted(
             name for name in subdirectories if not _skipped(here / name)
@@ -177,17 +222,23 @@ def python_files(target: Path) -> list[Path]:
     return found
 
 
-def load_project(target: Path) -> Project:
-    """Read the project around ``target`` and find its domain files."""
+def read_project(target: Path) -> Project:
+    """Read the project around ``target`` and find its domain files.
+
+    Each domain gets the status its own file settles. A call of
+    ``init(traverse=False)`` in another module, and two domains in one folder,
+    are for the caller to settle.
+    """
+    target = target.resolve()
     root = project_root(target)
-    project = Project(root=root, targets=python_files(target))
-    found: list[DomainInfo] = []
+    unreadable: list[tuple[Path, OSError]] = []
+    project = Project(root=root, targets=python_files(target, unreadable))
+    project.unreadable = unreadable
     for path in python_files(root):
-        parsed = project.parse(path)
-        if parsed.source is not None:
-            found.extend(_domains_in(parsed.source))
-    _mark_shared(found)
-    project.domains = found
+        source = project.parse(path).source
+        if source is not None:
+            project.sources.append(source)
+            project.domains.extend(_domains_in(source))
     return project
 
 
@@ -196,15 +247,13 @@ def _domains_in(source: SourceFile) -> list[DomainInfo]:
     for name, call in module_domains(source.tree).items():
         if _root_path_unsettled(call):
             status = FolderStatus.UNSETTLED
-        elif _calls_init_without_traverse(source.tree, name):
-            status = FolderStatus.NONE
         else:
             status = FolderStatus.OWN
         found.append(DomainInfo(source.path.resolve(), name, status))
     return found
 
 
-def _mark_shared(found: list[DomainInfo]) -> None:
+def mark_shared(found: list[DomainInfo]) -> None:
     by_folder: dict[Path, list[DomainInfo]] = defaultdict(list)
     for info in found:
         if info.status is FolderStatus.OWN:
@@ -218,6 +267,7 @@ def _mark_shared(found: list[DomainInfo]) -> None:
 def module_domains(tree: ast.Module) -> dict[str, ast.Call]:
     """Return each module-level name bound to a ``Domain(...)`` call, with the call."""
     found: dict[str, ast.Call] = {}
+    aliases = _domain_aliases(tree)
     for statement in tree.body:
         if isinstance(statement, ast.Assign):
             targets = statement.targets
@@ -226,7 +276,9 @@ def module_domains(tree: ast.Module) -> dict[str, ast.Call]:
         else:
             continue
         value = statement.value
-        if not (isinstance(value, ast.Call) and _is_domain_constructor(value.func)):
+        if not (
+            isinstance(value, ast.Call) and _is_domain_constructor(value.func, aliases)
+        ):
             continue
         for target in targets:
             if isinstance(target, ast.Name):
@@ -234,9 +286,25 @@ def module_domains(tree: ast.Module) -> dict[str, ast.Call]:
     return found
 
 
-def _is_domain_constructor(func: ast.expr) -> bool:
+def _domain_aliases(tree: ast.Module) -> set[str]:
+    """Return the names that a module-level import binds to Protean's ``Domain``."""
+    names = {"Domain"}
+    for statement in tree.body:
+        if isinstance(statement, ast.ImportFrom) and statement.module in (
+            "protean",
+            "protean.domain",
+        ):
+            names.update(
+                alias.asname
+                for alias in statement.names
+                if alias.name == "Domain" and alias.asname
+            )
+    return names
+
+
+def _is_domain_constructor(func: ast.expr, aliases: set[str]) -> bool:
     if isinstance(func, ast.Name):
-        return func.id == "Domain"
+        return func.id in aliases
     return isinstance(func, ast.Attribute) and func.attr == "Domain"
 
 
@@ -255,18 +323,14 @@ def _root_path_unsettled(call: ast.Call) -> bool:
     return not (isinstance(value, ast.Name) and value.id == "__file__")
 
 
-def _calls_init_without_traverse(tree: ast.Module, name: str) -> bool:
-    for node in ast.walk(tree):
-        if not (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "init"
-            and isinstance(node.func.value, ast.Name)
-            and node.func.value.id == name
-        ):
-            continue
-        values = [k.value for k in node.keywords if k.arg == "traverse"]
-        values.extend(node.args[:1])
-        if any(isinstance(v, ast.Constant) and v.value is False for v in values):
-            return True
-    return False
+def is_init_without_traverse(node: ast.AST) -> bool:
+    """Return whether ``node`` is a call ``<receiver>.init(traverse=False)``."""
+    if not (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "init"
+    ):
+        return False
+    values = [k.value for k in node.keywords if k.arg == "traverse"]
+    values.extend(node.args[:1])
+    return any(isinstance(v, ast.Constant) and v.value is False for v in values)

@@ -1,10 +1,17 @@
 # `protean upgrade`
 
 `protean upgrade <path>` rewrites the old forms in the `.py` files under
-`<path>` as the forms of this release, in place. An old form is an element
-decorator such as `@domain.aggregate`, a `register()` call that passes element
-options, or a `Base*` name such as `BaseAggregate`. The command reads
-the source and imports none of it, so it runs on code that no longer loads.
+`<path>` as the forms of this release, in place. An old form is one of these:
+
+- an element decorator, such as `@domain.aggregate`
+- a call of an element decorator method, such as `domain.aggregate(Order)`
+- a `register()` call that passes element options, or that sits in its
+  domain's folder
+- a `register_database_model()` call
+- a `Base*` name, such as `BaseAggregate`
+
+The command reads the source and imports none of it, so it runs on code that
+no longer loads.
 
 `protean upgrade --check <path>` lists each old form with its fix and writes no
 file. With `--domain`, it also loads the domain and runs the readiness checks.
@@ -62,8 +69,12 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
 - **`register()` with options:** the options move to the class statement of a
   class in the same module. The command deletes the call when the class sits in
   its domain's folder, and keeps `shop.register(Order)` outside every folder.
+  A decorator without options and one `register()` call with options merge
+  into one class statement.
 - **`register()` without options:** inside the domain's folder the command
-  deletes the call.
+  deletes the call when the class is declared in the same module. It also
+  deletes the call when an import names the class and the imported module sits
+  in the same domain's folder.
 - **Renamed options:** `is_event_sourced=` becomes `event_sourced=`. When both
   are given, `event_sourced=` wins.
 - **`Base*` names:** each `Base*` name becomes the name `protean` exports, such
@@ -71,8 +82,9 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   the module, such as `isinstance(message, Command)`.
 - **Imports:** the added bases join the module's `from protean import ...` line,
   or a new one. An import of a `Base*` name from `protean.core` moves to
-  `from protean import ...`. The import of the domain object goes when no other
-  line uses it.
+  `from protean import ...`. The command deletes the import of the domain
+  object when the rewrite removed its last use and the module's `__all__` does
+  not list it.
 - **The `ValueObject` field:** in a module where the rewrite adds the
   `ValueObject` base, an import of the `ValueObject` field from
   `protean.fields` or `protean.fields.embedded` becomes an import of
@@ -106,7 +118,11 @@ file binds a `Domain(...)` at module level. A domain's folder is the folder of
 its domain file, with the subfolders that `domain.init()` reads. A subfolder
 that holds `domain.toml`, `.domain.toml` or `pyproject.toml` starts another
 domain's folder. An import such as `from shop.domain import shop` resolves
-against the project root and its `src/` folder.
+against the project root and its `src/` folder, to a module file or a
+package's `__init__.py`. The command follows a name that a module imports from
+another module and binds again, such as `shop` in `from shop.core import shop`.
+With no `pyproject.toml` at or above `<path>`, the folder of `<path>` is the
+project root.
 
 ## Forms the rewrite leaves unchanged
 
@@ -115,9 +131,16 @@ it was:
 
 - A class that gets options from more than one statement, such as a decorator
   with options and a `register()` call with options.
+- A class that two statements each give an element kind, such as a decorator
+  and a `shop.entity(Order)` call.
 - A decorator or call that passes an argument by position, or unpacks its
   arguments with `*` or `**`.
-- A `register()` call with options on a class declared in another module.
+- A `register()` call with options, or a call such as `shop.aggregate(Order)`,
+  on a class declared in another module.
+- A `register()` call in a domain's folder on a class whose module the command
+  cannot find under the project root.
+- A class in a module that binds the name of the added base, such as
+  `Aggregate`, to a class other than Protean's.
 - A decorator that names a domain other than the one whose folder holds the
   module.
 - The classes of two domain files in one folder, when neither calls
@@ -128,6 +151,9 @@ it was:
 - A `Base*` name reached through an attribute, such as
   `protean.core.aggregate.BaseAggregate`.
 - A file that Python cannot parse.
+- A file or folder that the command cannot read.
+- The forms of a file whose rewritten text Python could not parse. The command
+  checks each rewritten file before it writes it.
 
 ## Files the command reads
 
@@ -152,12 +178,16 @@ shop/refunds.py:6: OLD_DECORATOR Left unchanged: the call passes an argument by 
 
 `protean upgrade --check <path>` prints one `<file>:<line>: <CODE> <fix>` line
 for each old form, then `<n> old form(s) found` or `No old forms found.`. A
-`SYNTAX_ERROR` line carries the parser's message in place of the fix. With
+`SYNTAX_ERROR` line carries the parser's message in place of the fix. An
+`UNREADABLE_PATH` line carries the operating system's message, and the line of
+a folder gives the folder with no line number. The count includes each
+`SYNTAX_ERROR` and `UNREADABLE_PATH` line. With
 `--domain`, the report of the readiness checks follows. A line never wraps,
 and a fix that spans lines prints on one line. Under `--format json`, each old
 form is an entry with `level` set to `warning`, `element` set to
 `<file>:<line>`, the old text in `detail` and the fix in `remediation`. A
-`SYNTAX_ERROR` entry holds the parser's message in `detail`. The readiness
+`SYNTAX_ERROR` entry holds the parser's message in `detail`, and an
+`UNREADABLE_PATH` entry holds the operating system's message. The readiness
 findings follow in the same list.
 
 When the domain given with `--domain` fails to load, to initialize or to run
@@ -174,14 +204,15 @@ old form can be the reason the domain fails to load.
 | `OLD_REGISTER_IN_FOLDER` | Element registered with `register()` inside its domain's folder |
 | `OLD_REGISTER_DATABASE_MODEL` | Database model registered with the removed `register_database_model()` |
 | `SYNTAX_ERROR` | File that Python cannot parse |
+| `UNREADABLE_PATH` | File or folder that the command cannot read |
 
 ## Exit codes
 
 | Exit code | Meaning |
 |-----------|---------|
 | `0` | Nothing left to change: no old form, no form left unchanged, and only advisory (`info`) readiness findings. |
-| `1` | An old form under `--check`, a form the rewrite left unchanged, or a `warning` readiness finding, including `CHECK_FAILED`. |
-| `2` | A usage or environment error: a missing path, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
+| `1` | An old form under `--check`, a form the rewrite left unchanged, a `SYNTAX_ERROR` or `UNREADABLE_PATH` line, or a `warning` readiness finding, including `CHECK_FAILED`. |
+| `2` | A usage or environment error: a missing path, a path that is neither a folder nor a `.py` file, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
 
 `--format json` prints the findings as a plain JSON list. It does not use the
 [result envelope](conventions.md#the-result-envelope).

@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _LINE_RE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$")
-_BOM = "﻿"
 
 # The statements whose first line is a header that ends with a colon.
 COMPOUND = (
@@ -48,10 +47,11 @@ class SourceFile:
     """
 
     def __init__(
-        self, path: Path, text: str, tree: ast.Module, *, bom: bool = False
+        self, path: Path, text: str, tree: ast.Module, *, encoding: str = "utf-8"
     ) -> None:
         self.path = path
-        self.bom = bom
+        # The encoding of the file on disk. ``utf-8-sig`` keeps a byte order mark.
+        self.encoding = encoding
         self.text = text
         self.tree = tree
         self._lines: list[str] = _LINE_RE.findall(text)
@@ -215,28 +215,23 @@ def _first_newline(lines: list[str]) -> str:
 
 
 def read_source(path: Path) -> SourceFile:
-    """Read and parse the file at ``path``.
+    """Read and parse the file at ``path``, in the encoding its first lines declare.
 
     Raises:
-        SyntaxError: When the file does not decode as UTF-8 or Python cannot
-            parse it.
+        SyntaxError: When the file does not decode in its encoding or Python
+            cannot parse it.
+        OSError: When the file cannot be read.
     """
     raw = path.read_bytes()
+    encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
     try:
-        text = raw.decode("utf-8")
+        text = raw.decode(encoding)
     except UnicodeDecodeError as exc:
-        raise SyntaxError(f"the file is not UTF-8 text: {exc.reason}") from exc
-    parse_text = text[1:] if text.startswith(_BOM) else text
-    tree = ast.parse(parse_text, filename=str(path))
-    if parse_text is not text:
-        # A byte order mark shifts every offset of the first line by one
-        # character. Parsing the text without it and keeping the mark at write
-        # time keeps the offsets right.
-        return SourceFile(path, parse_text, tree, bom=True)
-    return SourceFile(path, text, tree)
+        raise SyntaxError(f"the file is not {encoding} text: {exc.reason}") from exc
+    tree = ast.parse(text, filename=str(path))
+    return SourceFile(path, text, tree, encoding=encoding)
 
 
 def write_source(source: SourceFile, text: str) -> None:
-    """Write ``text`` over the file of ``source``, byte for byte."""
-    prefix = _BOM if source.bom else ""
-    source.path.write_bytes((prefix + text).encode("utf-8"))
+    """Write ``text`` over the file of ``source``, in the encoding it was read in."""
+    source.path.write_bytes(text.encode(source.encoding))
