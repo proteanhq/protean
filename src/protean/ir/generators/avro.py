@@ -207,7 +207,9 @@ def _named_record(
     if not short_name(target_fqn):
         return {"type": "map", "values": "string"}
 
-    target = all_elements.get(target_fqn, {})
+    # A target missing from ``all_elements`` still takes its namespace from its
+    # FQN, the namespace its own file declares.
+    target = all_elements.get(target_fqn) or {"fqn": target_fqn}
     # The target's own file declares this name and namespace, so a reference to
     # that file resolves to the record it defines.
     ref_name = _avro_name(target, target_fqn)

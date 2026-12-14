@@ -692,6 +692,15 @@ class TestALookupThatMissesATarget:
         assert _defined_records(schema) == [ORDER_PLACED, ADDRESS]
         assert _named_references(schema) == {GEO}
 
+    def test_avro_names_a_file_backed_target_by_its_fqn_without_all_elements(self):
+        flat = _build_flat_elements(_ir())
+        schema = generate_avro_schema(
+            flat[ORDER_PLACED],
+            import_path={ADDRESS: "Order/value_objects/Address.v1.avsc"}.get,
+        )
+
+        assert _named_references(schema) == {ADDRESS}
+
 
 # --- Names a path or Avro reference must carry -------------------------------
 
