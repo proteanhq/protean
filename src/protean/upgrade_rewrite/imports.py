@@ -35,6 +35,7 @@ Alias = tuple[str, str | None]
 
 
 def alias_text(alias: Alias) -> str:
+    """Return the import text for ``alias``, with ``as`` when it renames."""
     name, asname = alias
     return f"{name} as {asname}" if asname and asname != name else name
 

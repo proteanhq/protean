@@ -21,7 +21,11 @@ __all__ = ["PASSES", "FileResult", "OldForm", "RewritePass", "scan", "write"]
 
 
 class RewritePass(Protocol):
-    def run(self, module: ModuleContext) -> tuple[list[Edit], list[OldForm]]: ...
+    """One rewrite the command applies to each module."""
+
+    def run(self, module: ModuleContext) -> tuple[list[Edit], list[OldForm]]:
+        """Return the edits for ``module`` and the old forms it holds."""
+        ...
 
 
 PASSES: list[RewritePass] = [ClassFormPass()]
@@ -38,6 +42,7 @@ class FileResult:
 
     @property
     def changed(self) -> bool:
+        """Return whether the rewrite changes the text of the file."""
         return self.source is not None and self.rewritten not in (
             None,
             self.source.text,
@@ -45,6 +50,7 @@ class FileResult:
 
     @property
     def left(self) -> list[OldForm]:
+        """Return the old forms the command leaves unchanged."""
         return [form for form in self.forms if form.left]
 
 

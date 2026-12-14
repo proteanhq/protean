@@ -45,6 +45,7 @@ class Scope:
         return found
 
     def in_function(self, node: ast.AST) -> bool:
+        """Return whether ``node`` sits inside a function."""
         return bool(self.enclosing_functions(node))
 
     def is_local(self, name: str, node: ast.AST) -> bool:
@@ -117,6 +118,7 @@ class Scope:
 
     @cached_property
     def local_domains(self) -> set[str]:
+        """Return the names the module binds to a ``Domain(...)`` call."""
         return set(module_domains(self.source.tree))
 
     def trace(self, receiver: ast.expr, at: ast.AST) -> DomainInfo | None:

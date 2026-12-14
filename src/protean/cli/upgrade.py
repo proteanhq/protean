@@ -112,15 +112,18 @@ def upgrade(
     each form it leaves unchanged.
 
     With --check, the command lists each old form with its fix, and each file
-    it cannot parse or read, and writes no file. With --check and --domain, it also loads the domain and runs the
-    readiness checks, or with --opportunities the opportunity checks.
+    it cannot parse or read, and writes no file. With --check and --domain, it
+    also loads the domain and runs the readiness checks, or with
+    --opportunities the opportunity checks.
 
     Exit codes:
       0: nothing left to change, or info findings only
-      1: an old form, a form left unchanged, a warning finding, or a check
-         that could not complete (CHECK_FAILED)
+      1: an old form, a form left unchanged, a file that does not read or
+         parse, a warning finding, or a check that could not complete
+         (CHECK_FAILED)
       2: usage or environment error, such as a bad option, a missing path or,
-         when the tree holds no old form, a domain that does not load
+         when the tree holds no old form and every file reads and parses, a
+         domain that does not load
          (message on stderr, stdout empty)
     """
     _validate_mode(check, domain, format, opportunities, pinned_version)

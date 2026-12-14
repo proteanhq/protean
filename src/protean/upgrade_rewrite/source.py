@@ -93,12 +93,15 @@ class SourceFile:
         return line[: len(line) - len(line.lstrip(" \t"))]
 
     def start(self, node: ast.AST) -> int:
+        """Return the character offset where ``node`` starts."""
         return self.offset(node.lineno, node.col_offset)  # type: ignore[attr-defined]
 
     def end(self, node: ast.AST) -> int:
+        """Return the character offset where ``node`` ends."""
         return self.offset(node.end_lineno, node.end_col_offset)  # type: ignore[attr-defined]
 
     def segment(self, node: ast.AST) -> str:
+        """Return the source text of ``node``."""
         return self.text[self.start(node) : self.end(node)]
 
     def lineno_of(self, offset: int) -> int:
@@ -115,6 +118,7 @@ class SourceFile:
     # --- tokens ----------------------------------------------------------
 
     def tokens(self) -> list[tokenize.TokenInfo]:
+        """Return the tokens of the file, read once."""
         if self._tokens is None:
             readline = io.StringIO(self.text).readline
             self._tokens = list(tokenize.generate_tokens(readline))

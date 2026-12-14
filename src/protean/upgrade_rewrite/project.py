@@ -39,11 +39,14 @@ class DomainInfo:
 
     @property
     def folder(self) -> Path:
+        """Return the folder that holds the domain file."""
         return self.file.parent
 
 
 @dataclass
 class ParseResult:
+    """The parsed file, or the error that stopped the parse."""
+
     source: SourceFile | None
     error: SyntaxError | OSError | None = None
 
@@ -254,6 +257,7 @@ def _domains_in(source: SourceFile) -> list[DomainInfo]:
 
 
 def mark_shared(found: list[DomainInfo]) -> None:
+    """Mark the domains whose files share one folder as ``SHARED``."""
     by_folder: dict[Path, list[DomainInfo]] = defaultdict(list)
     for info in found:
         if info.status is FolderStatus.OWN:

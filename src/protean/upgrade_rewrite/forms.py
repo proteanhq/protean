@@ -79,6 +79,7 @@ class Form:
 
     @property
     def is_decorator(self) -> bool:
+        """Return whether the form is a decorator on a class statement."""
         return self.code == codes.OLD_DECORATOR
 
     @property
@@ -233,6 +234,7 @@ class Placer:
 
     @property
     def source(self) -> SourceFile:
+        """Return the file that holds the forms."""
         return self.scope.source
 
     def place(self, form: Form) -> Placement | str:
@@ -266,6 +268,7 @@ class Placer:
 
     @staticmethod
     def left_shared() -> str:
+        """Return why the command leaves a form in a folder two domains share."""
         return (
             "Left unchanged: two domain files share one folder. Give each domain "
             "its own folder, or call `init(traverse=False)` in one of them."
@@ -273,6 +276,7 @@ class Placer:
 
     @staticmethod
     def left_in_function(form: Form) -> str:
+        """Return why the command leaves a class declared inside a function."""
         return (
             f"Left unchanged: {form.class_name} is declared inside a function in "
             f"a domain's folder. Declare {form.class_name} at module level."
@@ -280,6 +284,7 @@ class Placer:
 
 
 def left_several(name: str) -> str:
+    """Return why the command leaves a class with options in several statements."""
     return (
         f"Left unchanged: {name} gets options from more than one statement. "
         f"Write one set of options on the class statement of {name}."
@@ -287,6 +292,7 @@ def left_several(name: str) -> str:
 
 
 def left_unpacked(name: str) -> str:
+    """Return why the command leaves a call with positional or unpacked arguments."""
     return (
         "Left unchanged: the call passes an argument by position or unpacks its "
         "arguments with `*` or `**`. Write "

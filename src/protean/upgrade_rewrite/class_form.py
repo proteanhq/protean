@@ -69,6 +69,7 @@ class ClassFormPass:
     """Rewrite decorators, ``register()`` options and ``Base*`` names."""
 
     def run(self, module: ModuleContext) -> tuple[list[Edit], list[OldForm]]:
+        """Return the edits for ``module`` and the old forms it holds."""
         return _Rewriter(module).run()
 
 
@@ -243,9 +244,9 @@ class _Rewriter:
         """List a call on a class this module does not declare.
 
         The command cannot rewrite a class in another module from here, so it
-        leaves each such call. A ``register()`` call with no options is an old
-        form only when the class's module is in the same domain's folder, and
-        then the call goes.
+        leaves each such call. Inside a domain's folder, a ``register()`` call
+        with no options goes when the class's module is in the same folder, and
+        stays listed when the command cannot find the class's module.
         """
         if form.unpacked:
             self._leave(form, left_unpacked(form.class_name))

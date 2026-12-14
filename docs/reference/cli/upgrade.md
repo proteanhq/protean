@@ -104,7 +104,7 @@ A decorated class states its domain only where the folder rule cannot give one:
 |------------|---------------------|
 | Sits in the folder of the domain the decorator names | States no domain |
 | Sits outside every domain folder | States `domain=shop` |
-| Names a domain whose file calls `init(traverse=False)` | States `domain=shop` |
+| Names a domain that any module calls `init(traverse=False)` on | States `domain=shop` |
 | Uses a receiver the source does not trace to a domain file, such as a `test_domain` fixture | States no domain, and `test_domain.register(Order)` follows the class |
 
 A `shop.aggregate(Order)` call that is not a decorator keeps a call in the two
@@ -212,7 +212,7 @@ old form can be the reason the domain fails to load.
 |-----------|---------|
 | `0` | Nothing left to change: no old form, no form left unchanged, and only advisory (`info`) readiness findings. |
 | `1` | An old form under `--check`, a form the rewrite left unchanged, a `SYNTAX_ERROR` or `UNREADABLE_PATH` line, or a `warning` readiness finding, including `CHECK_FAILED`. |
-| `2` | A usage or environment error: a missing path, a path that is neither a folder nor a `.py` file, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
+| `2` | A usage or environment error: a missing path, a path that is neither a folder nor a `.py` file, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
 
 `--format json` prints the findings as a plain JSON list. It does not use the
 [result envelope](conventions.md#the-result-envelope).

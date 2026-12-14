@@ -79,6 +79,7 @@ def old_form(
     remediation: str,
     left: bool = False,
 ) -> OldForm:
+    """Return the finding for an old form at ``line`` of ``path``."""
     return OldForm(
         UpgradeFinding(
             code=code,
@@ -93,6 +94,7 @@ def old_form(
 
 
 def syntax_error(path: Path, exc: SyntaxError) -> OldForm:
+    """Return the finding for a file that Python cannot parse."""
     return old_form(
         SYNTAX_ERROR,
         path,
