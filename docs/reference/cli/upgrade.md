@@ -3,7 +3,7 @@
 `protean upgrade <path>` rewrites the old forms in the `.py` files under
 `<path>` as the forms of this release, in place. An old form is an element
 decorator such as `@domain.aggregate`, a `register()` call that passes element
-options, or a removed `Base*` name such as `BaseAggregate`. The command reads
+options, or a `Base*` name such as `BaseAggregate`. The command reads
 the source and imports none of it, so it runs on code that no longer loads.
 
 `protean upgrade --check <path>` lists each old form with its fix and writes no
@@ -86,14 +86,19 @@ body.
 
 ## Where each class gets its domain
 
-A class states its domain only where the folder rule cannot give one:
+A decorated class states its domain only where the folder rule cannot give one:
 
-| The module | The class statement |
+| The module | The rewritten decorated class |
 |------------|---------------------|
 | Sits in the folder of the domain the decorator names | States no domain |
 | Sits outside every domain folder | States `domain=shop` |
 | Names a domain whose file calls `init(traverse=False)` | States `domain=shop` |
 | Uses a receiver the source does not trace to a domain file, such as a `test_domain` fixture | States no domain, and `test_domain.register(Order)` follows the class |
+
+A `shop.aggregate(Order)` call that is not a decorator keeps a call in the two
+rows that give `domain=shop`. The class gets the `Aggregate` base and states
+no domain. The call becomes `shop.register(Order)` in its place. A call on a `test_domain` fixture becomes
+`test_domain.register(Order)` in the same way.
 
 The command finds the domain files under the project root. The project root is
 the nearest folder at or above `<path>` that holds `pyproject.toml`. A domain
