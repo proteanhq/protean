@@ -195,10 +195,11 @@ business rules it must always satisfy, or reconsider whether the concept is an a
 plain value-carrier is often better modelled as a value object or as an entity inside another
 aggregate.
 
-**A check in `__post_init__`**: Protean never calls `__post_init__` on a domain element, so a
+**A check in `__post_init__`**: Protean never calls `__post_init__` on an aggregate, entity,
+value object, command, event, query, projection or process manager, so a
 rule written there never runs. `check` reports `POST_INIT_NEVER_CALLED` for such an element. Move
 the rule into an `@invariant.post` method on an aggregate, entity or value object. On a command,
-event, query, projection or process manager, state it as a field constraint.
+event, query, projection or process manager, state it as a field option such as `required` or `max_length`.
 
 ## Layer 4: Handler/service guards
 

@@ -675,9 +675,12 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
     DiagnosticCode.POST_INIT_NEVER_CALLED: CodeMeta(
         category="aggregate_design",
         level="warning",
-        meaning="A domain element defines `__post_init__`.",
+        meaning=(
+            "An aggregate, entity, value object, command, event, query, "
+            "projection or process manager defines or inherits `__post_init__`."
+        ),
         rationale=(
-            "Protean builds domain elements on Pydantic models, and Pydantic "
+            "Protean builds these elements on Pydantic models, and Pydantic "
             "never calls `__post_init__` on a model. The method and every check "
             "in it never run, so invalid objects pass without an error."
         ),

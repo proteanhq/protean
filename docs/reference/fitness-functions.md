@@ -132,7 +132,7 @@ domain = Domain(name="Mailing")
 
 @domain.value_object
 class EmailAddress:
-    address = String(max_length=254)
+    address = String(max_length=254, required=True)
 
     @invariant.post
     def address_has_an_at_sign(self):
@@ -141,9 +141,11 @@ class EmailAddress:
 ```
 
 The rule reads the class and never the method bodies. A `model_post_init`
-override that calls `self.__post_init__()` makes the method run, and the rule
-still reports the element. Add `POST_INIT_NEVER_CALLED` to the element's
-`suppress_checks` option in that case.
+override that calls `super().model_post_init(context)` and then
+`self.__post_init__()` makes the method run, and the rule still reports the
+element. Add `POST_INIT_NEVER_CALLED` to the element's `suppress_checks` option
+in that case. The option does not pass from an abstract base to its subclasses,
+so set it on each concrete element.
 
 ### AGGREGATE_TOO_LARGE { #aggregate-too-large }
 

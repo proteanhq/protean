@@ -3517,29 +3517,37 @@ class IRBuilder:
                 )
 
     def _diagnose_post_init_never_called(self) -> None:
-        """Report POST_INIT_NEVER_CALLED for an element that defines ``__post_init__``.
+        """Report POST_INIT_NEVER_CALLED for an element that has ``__post_init__``.
 
-        Every element built on a Pydantic model is in scope. Pydantic calls
+        Elements built on a Pydantic model are in scope. Pydantic calls
         ``model_post_init`` and never ``__post_init__``, so the method never
         runs. The rule also reports a method the element inherits from a mixin
         or a base class. It skips internal, auto-generated and abstract
         elements, so an abstract base's method is reported on each concrete
-        element that inherits it.
+        element that inherits it. A ``__post_init__`` set to ``None`` or to
+        another non-callable value is not reported.
         """
         for kind, cls in self._concrete_model_elements():
             owner = next(
                 (base for base in cls.__mro__ if "__post_init__" in vars(base)),
                 None,
             )
-            if owner is None:
+            if owner is None or not callable(vars(owner)["__post_init__"]):
                 continue
             label = kind.replace("_", " ").capitalize()
-            source = "" if owner is cls else f", inherited from `{owner.__name__}`"
+            if owner is cls:
+                verb, source = "defines", ""
+            else:
+                # Two classes can share a short name across modules.
+                owner_name = (
+                    owner.__name__ if owner.__name__ != cls.__name__ else fqn(owner)
+                )
+                verb, source = "has", f", inherited from `{owner_name}`"
             self._diagnostics.append(
                 build_diagnostic(
                     DiagnosticCode.POST_INIT_NEVER_CALLED,
                     element=fqn(cls),
-                    message=f"{label} `{cls.__name__}` defines `__post_init__`"
+                    message=f"{label} `{cls.__name__}` {verb} `__post_init__`"
                     f"{source}, which Protean never calls.",
                 )
             )
