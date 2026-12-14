@@ -110,6 +110,7 @@ class TestCapabilityPortCheck:
             f"but FlaggedAdapter does not subclass {port}."
         )
 
+    @pytest.mark.no_test_domain
     def test_domain_init_refuses_raw_queries_without_the_port(self, monkeypatch):
         monkeypatch.setitem(
             database_registry._paths,
@@ -168,6 +169,7 @@ class TestCapabilityPortCheck:
 
 
 class TestRawQueries:
+    @pytest.mark.no_test_domain
     def test_raw_runs_on_an_adapter_that_declares_raw_queries(self, sqlite_domain):
         database = sqlite_domain.databases["default"]
 
@@ -199,11 +201,13 @@ class TestRawQueries:
 
 
 class TestSchemaMigrations:
+    @pytest.mark.no_test_domain
     def test_metadata_holds_the_tables_of_a_sql_database(self, sqlite_domain):
         metadata = sqlite_domain.databases["default"].metadata
 
         assert "note" in metadata.tables
 
+    @pytest.mark.no_test_domain
     def test_schema_migrator_comes_from_a_sql_database(self, sqlite_domain, tmp_path):
         migrator = sqlite_domain.databases["default"].schema_migrator(tmp_path)
 
@@ -305,11 +309,13 @@ class TestQueryAssertionEngine:
     def test_a_memory_adapter_has_no_engine(self, test_domain):
         assert _sqlalchemy_engine(_memory_adapter(test_domain)) is None
 
+    @pytest.mark.no_test_domain
     def test_a_sql_adapter_returns_its_engine(self, sqlite_domain):
         adapter = sqlite_domain.databases["default"]._adapter
 
         assert _sqlalchemy_engine(adapter) is adapter._engine
 
+    @pytest.mark.no_test_domain
     def test_without_sqlalchemy_a_sql_adapter_has_no_engine(
         self, sqlite_domain, monkeypatch
     ):
@@ -320,6 +326,7 @@ class TestQueryAssertionEngine:
 
         assert _sqlalchemy_engine(adapter) is None
 
+    @pytest.mark.no_test_domain
     def test_a_sql_adapter_without_an_engine_is_refused(
         self, sqlite_domain, monkeypatch
     ):
