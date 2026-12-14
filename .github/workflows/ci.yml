@@ -321,10 +321,10 @@ jobs:
           uv run complexipy --failed --color no
           git diff --exit-code complexipy-snapshot.json
 
-      # The diff step passes a snapshot entry added at the function's current
-      # complexity, so this step compares the snapshot with the one on the
-      # base commit: the PR's base, or the commit before a push. A push that
-      # creates a branch has no commit before it.
+      # complexipy and the diff check pass a snapshot entry added at the
+      # function's current complexity, so this step compares the snapshot with
+      # the one on the base commit: the PR's base, or the commit before a push.
+      # A push that creates a branch has no commit before it.
       - name: Snapshot adds no function
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}

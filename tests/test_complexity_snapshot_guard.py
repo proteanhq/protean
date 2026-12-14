@@ -1,8 +1,8 @@
-"""Fail CI when a change adds a function to the complexity snapshot.
+"""Tests for ``scripts/check_complexity_snapshot.py`` and the CI step that runs it.
 
-Each test writes a base and a HEAD snapshot to a temporary folder and runs
+Each script test writes a base and a HEAD snapshot to a temporary folder and runs
 ``scripts/check_complexity_snapshot.py`` on them, so no test writes to the
-repository or runs git.
+repository or runs git. The CI test reads ``.github/workflows/ci.yml``.
 """
 
 from __future__ import annotations
@@ -13,12 +13,12 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.no_test_domain
 
-SCRIPT = (
-    Path(__file__).resolve().parents[1] / "scripts" / "check_complexity_snapshot.py"
-)
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "check_complexity_snapshot.py"
 
 
 def snapshot(*functions: tuple[str, str, int]) -> list[dict]:
@@ -109,12 +109,48 @@ def test_a_moved_function_fails_as_added(tmp_path):
 
 
 def test_a_second_same_named_function_in_one_file_fails(tmp_path):
-    second = ("src/protean/core/a.py", "Thing::method", 16)
+    # complexipy names a second function with a repeated name `name#2`.
+    second = ("src/protean/core/a.py", "Thing::method#2", 16)
     result = run(tmp_path, snapshot(LISTED), snapshot(LISTED, second))
 
     assert result.returncode == 1
     assert (
-        "src/protean/core/a.py: Thing::method: base not listed, HEAD 16"
+        "src/protean/core/a.py: Thing::method#2: base not listed, HEAD 16"
+        in result.stdout
+    )
+    assert "Thing::method: " not in result.stdout
+
+
+def test_a_repeated_key_fails_loudly(tmp_path):
+    result = run(tmp_path, snapshot(LISTED), snapshot(LISTED, LISTED))
+
+    assert result.returncode == 1
+    assert "lists src/protean/core/a.py: Thing::method twice" in result.stderr
+
+
+def test_an_emptied_snapshot_passes(tmp_path):
+    result = run(tmp_path, snapshot(LISTED), [])
+
+    assert result.returncode == 0, result.stdout
+    assert "adds no function" in result.stdout
+
+
+def test_head_defaults_to_the_snapshot_in_the_working_folder(tmp_path):
+    (tmp_path / "base.json").write_text(json.dumps([]), encoding="utf-8")
+    (tmp_path / "complexipy-snapshot.json").write_text(
+        json.dumps(snapshot(LISTED)), encoding="utf-8"
+    )
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--base", "base.json"],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,
+    )
+
+    assert result.returncode == 1
+    assert (
+        "src/protean/core/a.py: Thing::method: base not listed, HEAD 20"
         in result.stdout
     )
 
@@ -135,3 +171,22 @@ def test_identical_snapshots_pass(tmp_path, contents):
 
     assert result.returncode == 0, result.stdout
     assert "adds no function" in result.stdout
+
+
+def test_ci_runs_the_comparison_after_the_complexity_check():
+    workflow = yaml.safe_load(
+        (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    )
+    lint = workflow["jobs"]["lint"]
+    names = [step.get("name") for step in lint["steps"]]
+    step = lint["steps"][names.index("Snapshot adds no function")]
+
+    assert lint["name"] == "Lint (ruff)"
+    assert names.index("Snapshot adds no function") == (
+        names.index("Cognitive complexity") + 1
+    )
+    assert step["env"]["BASE_SHA"] == (
+        "${{ github.event_name == 'pull_request' && "
+        "github.event.pull_request.base.sha || github.event.before }}"
+    )
+    assert "scripts/check_complexity_snapshot.py" in step["run"]
