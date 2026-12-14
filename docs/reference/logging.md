@@ -646,8 +646,18 @@ events rely on the traceback rather than per-record `extra` fields.
 | Event | Level |
 |-------|-------|
 | `broker.inline.ack_failed` | ERROR (exc) |
+| `broker.inline.ack_log_failed` | ERROR (exc) |
 | `broker.inline.nack_failed` | ERROR (exc) |
+| `broker.inline.nack_retry_failed` | ERROR (exc) |
+| `broker.inline.nack_log_failed` | ERROR (exc) |
 | `broker.inline.nack_handle_failed` | ERROR (exc) |
+| `broker.inline.max_retries_failed` | ERROR (exc) |
+| `broker.inline.requeue_failed` | ERROR (exc) |
+| `broker.inline.timeout_log_failed` | ERROR (exc) |
+| `broker.inline.dlq_replay_log_failed` | ERROR (exc) |
+
+A `*_log_failed` event reports a log call that raised. The broker then carries
+on as if the log call had succeeded.
 
 ### `protean.adapters.broker.redis_pubsub`
 

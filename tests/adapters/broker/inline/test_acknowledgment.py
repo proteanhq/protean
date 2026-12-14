@@ -287,6 +287,32 @@ def test_nack_message_not_in_flight(broker):
     assert nack_result is False
 
 
+def test_ack_with_logging_failure(broker):
+    stream = "test_stream"
+    consumer_group = "test_consumer_group"
+    message = {"foo": "bar"}
+
+    identifier = broker.publish(stream, message)
+    retrieved = broker.get_next(stream, consumer_group)
+    assert retrieved is not None
+
+    with patch.object(
+        logging.getLogger("protean.adapters.broker.inline"), "debug"
+    ) as mock_debug:
+        mock_debug.side_effect = Exception("Logging failed")
+
+        ack_result = broker.ack(stream, identifier, consumer_group)
+        assert ack_result is True
+
+    group_key = f"{stream}:{consumer_group}"
+    assert identifier not in broker._adapter._in_flight.get(group_key, {})
+    assert (
+        broker._adapter._get_operation_state(consumer_group, identifier)
+        == OperationState.ACKNOWLEDGED
+    )
+    assert broker.ack(stream, identifier, consumer_group) is False
+
+
 def test_nack_with_logging_failure(broker):
     stream = "test_stream"
     consumer_group = "test_consumer_group"
