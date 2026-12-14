@@ -1,6 +1,7 @@
 """``FieldSpec``, a field declaration, and its translation into Pydantic annotations."""
 
 import contextlib
+import copy
 import datetime as _dt
 import decimal
 import functools
@@ -1671,28 +1672,33 @@ class _DeclaredDefault:
 def _plain_default(value: Any, annotation: Any) -> tuple[Any, Any]:
     """Return the default a bare annotation declares and the annotation that checks it.
 
-    The default comes from the class attribute, or from a ``Field(...)`` in the
-    attribute or in ``Annotated[...]``, merged as Pydantic merges them. It is
-    ``_UNSET`` when the annotation declares no default. The annotation is
-    ``_UNSET`` when the ``Field(...)`` sets ``validate_default=False``.
+    Pydantic merges the class attribute with each ``Field(...)`` in the
+    attribute or in ``Annotated[...]``. The default is ``_UNSET`` when the
+    annotation declares no default. The annotation carries the merged
+    constraints, and is ``_UNSET`` when the merge sets ``validate_default=False``.
     """
-    infos: list[FieldInfo] = []
-    if get_origin(annotation) is Annotated:
-        infos = [m for m in annotation.__metadata__ if isinstance(m, FieldInfo)]
-    if isinstance(value, FieldInfo):
-        infos.append(value)
-    elif value is Ellipsis or _is_descriptor(value):
+    if value is Ellipsis or (
+        not isinstance(value, FieldInfo) and _is_descriptor(value)
+    ):
         return _UNSET, _UNSET
-    default: Any = _UNSET
-    validate_default = None
-    for info in infos:
-        if info.default is not PydanticUndefined:
-            default = _UNSET if info.default is Ellipsis else info.default
-        if info.validate_default is not None:
-            validate_default = info.validate_default
-    if value is not _UNSET and not isinstance(value, FieldInfo):
-        default = value
-    return default, _UNSET if validate_default is False else annotation
+    if value is _UNSET:
+        if get_origin(annotation) is not Annotated:
+            return _UNSET, _UNSET
+        info = FieldInfo.from_annotation(annotation)
+    elif annotation is _UNRESOLVED:
+        info = FieldInfo.from_annotated_attribute(Any, value)
+    else:
+        info = FieldInfo.from_annotated_attribute(annotation, value)
+    default = info.default
+    if default is PydanticUndefined or default is Ellipsis:
+        return _UNSET, _UNSET
+    if info.validate_default is False:
+        return default, _UNSET
+    if annotation is _UNRESOLVED:
+        return default, _UNRESOLVED
+    if info.metadata:
+        return default, Annotated[info.annotation, *info.metadata]
+    return default, info.annotation
 
 
 def _holds_string(annotation: Any) -> bool:
@@ -1782,8 +1788,15 @@ def _check_default(declared: _DeclaredDefault, config: ConfigDict) -> None:
     if declared.annotation is _UNSET or declared.annotation is _UNRESOLVED:
         return
     try:
+        # Validation can consume the default, such as an iterator. Pydantic
+        # deep-copies the default for each instance, so the check validates a
+        # copy. A default that does not copy fails there, at instance build.
+        checked = copy.deepcopy(default)
+    except (TypeError, copy.Error):
+        return
+    try:
         adapter = _type_adapter(declared.annotation, config)
-        adapter.validate_python(default)
+        adapter.validate_python(checked)
     except (PydanticUserError, PydanticUndefinedAnnotation):
         # Pydantic cannot build a validator for the annotation yet, for example
         # when it names a class that is not fully defined. ``validate_default``
@@ -1800,6 +1813,8 @@ def _check_default(declared: _DeclaredDefault, config: ConfigDict) -> None:
 def _is_class_variable(annotation: Any, raw: Any) -> bool:
     if annotation is _UNRESOLVED:
         return isinstance(raw, str) and bool(_CLASS_VARIABLE_STRING.match(raw))
+    if get_origin(annotation) is Annotated:
+        annotation = get_args(annotation)[0]
     return annotation is ClassVar or get_origin(annotation) is ClassVar
 
 
@@ -1857,9 +1872,14 @@ def _defaults_from_bases(
         if isinstance(base, type) and issubclass(base, BaseModel)
         for held in base.__mro__
     }
-    for mixin in cls.__mro__[1:]:
-        if mixin not in checked:
-            yield from _mixin_defaults(mixin, own_annots)
+    # As in Pydantic, the first class in the MRO that annotates a name declares
+    # the field, so a later annotation of that name is never a field.
+    declared = set(own_annots)
+    for base in cls.__mro__[1:]:
+        base_annots = inspect.get_annotations(base)
+        if base not in checked:
+            yield from _mixin_defaults(cls, base, base_annots, declared)
+        declared.update(base_annots)
 
 
 def _reassigned_defaults(
@@ -1880,16 +1900,20 @@ def _reassigned_defaults(
 
 
 def _mixin_defaults(
-    mixin: type, own_annots: Mapping[str, Any]
+    cls: type, mixin: type, mixin_annots: Mapping[str, Any], declared: set[str]
 ) -> Iterator[_DeclaredDefault]:
-    mixin_annots = inspect.get_annotations(mixin)
     reader = _AnnotationReader(mixin, mixin_annots)
     for name, raw in mixin_annots.items():
+        if name in declared:
+            continue
         annotation = reader.evaluate(raw)
-        value = vars(mixin).get(name, _UNSET)
+        # Pydantic reads the default from ``cls``, so a class earlier in the MRO
+        # can replace the mixin's value.
+        value = next(
+            (vars(held)[name] for held in cls.__mro__ if name in vars(held)), _UNSET
+        )
         if (
-            name in own_annots
-            or name.startswith("_")
+            name.startswith("_")
             or _is_class_variable(annotation, raw)
             or isinstance(value, (FieldSpec, FieldBase, _FieldDeclaration))
         ):

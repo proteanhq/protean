@@ -658,6 +658,7 @@ PYDANTIC_FIELD_DEFAULTS = [
     pytest.param(
         Annotated[int, PydanticField(ge=5)], 1, "field rejects", id="annotated-rule"
     ),
+    pytest.param(int, PydanticField(default=1, ge=5), "field rejects", id="rule"),
 ]
 
 
@@ -794,6 +795,22 @@ def test_a_mixin_field_with_a_valid_default_builds(test_domain):
     assert Order(note="gift").label == "draft"
 
 
+class _ReTagged(_Tagged):
+    tags: tuple[str, ...] = ()
+
+
+def test_a_mixin_field_that_a_subclass_redeclares_checks_only_the_redeclaration(
+    test_domain,
+):
+    class Order(BaseAggregate, _ReTagged):
+        pass
+
+    test_domain.register(Order)
+    test_domain.init(traverse=False)
+
+    assert Order().tags == ()
+
+
 def _framework_built(name: str, base: type, namespace: dict) -> type:
     return type(name, (base,), {FRAMEWORK_BUILT: True, **namespace})
 
@@ -832,17 +849,30 @@ def test_an_old_form_list_default_is_copied_for_each_instance(test_domain):
     assert second.tags == []
 
 
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        pytest.param(ClassVar[list[str]], id="class-var"),
+        pytest.param(Annotated[ClassVar[list[str]], "metadata"], id="annotated"),
+    ],
+)
 def test_a_class_variable_and_a_private_attribute_keep_their_mutable_defaults(
-    test_domain,
+    test_domain, annotation
 ):
     namespace = {
-        "__annotations__": {"registry": ClassVar[list[str]], "_cache": dict},
+        "__annotations__": {"registry": annotation, "_cache": dict},
         "registry": [],
         "_cache": {},
     }
     cls = _build(test_domain, "aggregate", namespace)
 
     assert cls.registry == []
+
+
+def test_an_iterator_default_keeps_its_items_after_the_check(test_domain):
+    cls = _build(test_domain, "aggregate", _declare(list[int], iter([1, 2]), "ids"))
+
+    assert _construct(cls).ids == [1, 2]
 
 
 def test_a_subclass_inherits_a_valid_default(test_domain):
