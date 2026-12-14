@@ -12,6 +12,7 @@ from protean.exceptions import (
     TooManyObjectsError,
 )
 from protean.integrations.pytest import assert_no_subquery_wrap, assert_query_count
+from tests.shared import provider_adapter
 
 
 class PersonProjection(BaseProjection):
@@ -193,7 +194,7 @@ class TestReadViewCount:
         the active provider. The in-memory provider gives the query-shape checks
         no engine to observe, so the test skips it.
         """
-        if type(test_domain.databases["default"]).__name__ == "MemoryDatabase":
+        if type(provider_adapter(test_domain)).__name__ == "MemoryDatabase":
             pytest.skip("query-shape assertions need a real SQLAlchemy engine")
 
         view = test_domain.view_for(PersonProjection)
