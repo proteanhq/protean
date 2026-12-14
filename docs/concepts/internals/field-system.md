@@ -272,18 +272,24 @@ an annotated attribute of a base that is not a Pydantic model.
 The type check builds a Pydantic `TypeAdapter` for the field, with the
 class's `model_config`, and validates the default with it. Protean evaluates
 each string inside the annotation, such as the `"Order"` in
-`list["Order"]`, against the class's module. It skips the type check in five
-cases, and Pydantic validates the default when it builds an instance:
+`list["Order"]`, against the class's module and the class body. It skips the
+type check in five cases:
 
-- A string in the annotation names a class declared later in the module.
+- A string in the annotation does not evaluate, such as a class declared
+  later in the module or a name local to the function that declares the
+  class.
 - A string sits inside a form other than a union, `Annotated[...]` or a
   builtin generic such as `list[...]`. `typing.Tuple["int"]` and
   `Callable[["int"], int]` are two such forms.
 - Pydantic cannot build a validator for the annotation yet, for example when
   it names a value object whose own annotation does not evaluate.
-- The `Field(...)` sets `validate_default=False`.
+- The `Field(...)` sets `validate_default=False`. Pydantic does not validate
+  that default when it builds an instance either.
 - The class is one the framework builds, such as a fact event, whose
   defaults copy the source element's. Protean skips every check for it.
+
+In the first three cases, Pydantic validates the default when it builds an
+instance.
 
 ### `String()` with no arguments
 

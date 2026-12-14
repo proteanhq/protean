@@ -1651,7 +1651,7 @@ _DEFAULT_ARGUMENTS = ("default", "default_factory", "validate_default")
 
 # Pydantic reads a string annotation that matches this as a class variable, even
 # when the string does not evaluate.
-_CLASS_VARIABLE_STRING = re.compile(r"((\w+\.)?Annotated\[)?(\w+\.)?ClassVar\b")
+_CLASS_VARIABLE_STRING = re.compile(r"((\w+\.)?Annotated\[)?(\w+\.)?ClassVar\[")
 
 
 @dataclass(frozen=True)

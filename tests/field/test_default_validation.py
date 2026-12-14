@@ -598,6 +598,15 @@ def test_a_class_variable_string_that_does_not_resolve_keeps_its_default(module)
     assert order.tags == []
 
 
+def test_a_string_that_names_class_var_without_brackets_is_a_field(module):
+    with pytest.raises(IncorrectUsageError) as exc:
+        _define(
+            module, "Order", BaseAggregate, _declare("ClassVar | Later", [], "tags")
+        )
+
+    assert "mutable default" in str(exc.value)
+
+
 def test_an_ellipsis_default_on_an_annotation_without_a_spec_is_required(
     test_domain,
 ):

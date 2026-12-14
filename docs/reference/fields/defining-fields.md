@@ -110,8 +110,9 @@ Protean checks each default when it creates the class, and raises
 - a value the field rejects, such as `quantity: int = "one"`.
 
 The same check covers a plain default such as `tags: list[str] = []`, and a
-default given in a Pydantic `Field(...)`. A default whose annotation names a
-class declared later in the module gets no type check at class creation.
+default given in a Pydantic `Field(...)`. A default whose annotation holds a
+string that does not evaluate, such as a class declared later in the module,
+gets no type check at class creation.
 Pydantic validates it when it builds an instance.
 
 `field(default_factory=...)` raises `IncorrectUsageError` when the function
