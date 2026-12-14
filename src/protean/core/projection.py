@@ -112,7 +112,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     | ``indexes`` | ``tuple`` | ``()`` | ``Index`` declarations for the persistence layer. A raw SQL index from ``Index.from_sql`` raises ``IncorrectUsageError``, because it belongs in a database model's ``indexes``. |
     | ``order_by`` | ``tuple`` | ``()`` | The default sort of the projection's queries: field names or attribute names, each with an optional leading ``-`` for descending order. A query with no ``order_by()`` call sorts by it, and an ``order_by()`` call with at least one field replaces it. ``Domain.init()`` raises ``IncorrectUsageError`` for a value that is not a tuple or list, for a name that is neither a field nor an attribute, and for a value object, list or dict field. |
     | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that persists the projection. |
-    | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name Protean derives. Only the read-only ``meta_`` holds it. A database model's ``schema_name`` sets the table name, and passing ``schema_name`` here raises ``ConfigurationError``. |
+    | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name Protean derives and stores on ``meta_``. A database model's ``schema_name`` sets the table name, and passing ``schema_name`` here raises ``ConfigurationError``. |
     | ``limit`` | ``int`` | ``100`` | The most results a query returns when it sets no limit of its own. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this projection. |
 

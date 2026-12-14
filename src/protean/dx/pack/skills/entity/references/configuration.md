@@ -89,7 +89,7 @@ class LineItem:
 
 ### Custom database models
 
-`LineItem.meta_.schema_name` is read-only and holds the snake-case version of
+`LineItem.meta_.schema_name` holds the snake-case version of
 the class name (`line_item`). Protean builds a database model for every
 entity. To set the table or collection name yourself, register your own model
 against the entity with `@domain.database_model`.

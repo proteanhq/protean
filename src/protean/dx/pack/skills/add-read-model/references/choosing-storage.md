@@ -68,5 +68,5 @@ class ActiveSession:
 
 When both `database` and `cache` are specified, `cache` takes precedence.
 
-The table or collection name is auto-derived and read-only on the projection
-(`meta_.schema_name`). Set it with `@domain.database_model(part_of=<Projection>, schema_name=...)`.
+Protean derives the table or collection name and stores it on the projection's
+`meta_.schema_name`. Set it with `@domain.database_model(part_of=<Projection>, schema_name=...)`.

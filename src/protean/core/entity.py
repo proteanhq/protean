@@ -344,7 +344,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     | ``part_of`` | ``type`` or ``str`` | Required | The aggregate this entity belongs to, or the parent entity for a nested entity, as the class or its name. |
     | ``auto_add_id_field`` | ``bool`` | ``True`` | Whether Protean adds an ``id`` identity field when no field sets ``identifier=True``. |
     | ``indexes`` | ``tuple`` of ``Index`` | ``()`` | Indexes the persistence layer creates for the entity's table. A raw SQL index from ``Index.from_sql`` raises ``IncorrectUsageError``, because it belongs in a database model's ``indexes``. |
-    | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name Protean derives. Only the read-only ``meta_`` holds it. A database model's ``schema_name`` sets the table name, and passing ``schema_name`` here raises ``ConfigurationError``. |
+    | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name Protean derives and stores on ``meta_``. A database model's ``schema_name`` sets the table name, and passing ``schema_name`` here raises ``ConfigurationError``. |
     | ``limit`` | ``int`` | ``100`` | The number of records a query returns when it sets no limit. ``None`` or a negative value removes the limit. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this entity. |
 

@@ -127,7 +127,7 @@ At least one provider named `"default"` must be configured.
 
 **Default:** Auto-generated
 
-`Order.meta_.schema_name` is read-only and holds the snake-case version of
+`Order.meta_.schema_name` holds the snake-case version of
 the class name (`order`). To set the table or collection name yourself,
 register a database model against the aggregate with `@domain.database_model`.
 
