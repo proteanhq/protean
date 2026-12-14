@@ -97,6 +97,7 @@ def test_timeout_warning_failure_is_reported_and_dead_letters_once(broker):
     mock_exception.assert_called_once_with(
         "broker.inline.timeout_log_failed", extra={"identifier": identifier}
     )
+    assert identifier not in broker._adapter._in_flight[f"{stream}:{consumer_group}"]
     [entry] = broker.dlq_list([f"{stream}:dlq"])
     assert entry.original_id == identifier
     assert entry.failure_reason == "timeout"
