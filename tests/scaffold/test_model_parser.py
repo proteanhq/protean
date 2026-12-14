@@ -1060,6 +1060,49 @@ class TestEmitter:
             emit_model(_synthetic_ir(projections=projections), "m.Order")
         assert "schema_name=" in str(exc.value)
 
+    def test_aggregate_database_model_raises(self):
+        # A custom table name or raw index lives on the database model, which the
+        # grammar cannot carry, so promotion would restore the derived table.
+        ir = _synthetic_ir()
+        ir["clusters"]["m.Order"]["database_models"] = {
+            "m.OrderModel": {"name": "OrderModel", "schema_name": "orders"}
+        }
+        with pytest.raises(ModelEmitError) as exc:
+            emit_model(ir, "m.Order")
+        assert "m.OrderModel" in str(exc.value)
+
+    def test_projection_database_model_raises(self):
+        projections = {
+            "m.Report": {
+                "projection": {
+                    "name": "OrderSummary",
+                    "fields": {
+                        "order_id": {
+                            "kind": "identifier",
+                            "type": "Identifier",
+                            "identifier": True,
+                        }
+                    },
+                },
+                "database_models": {
+                    "m.SummaryModel": {
+                        "name": "SummaryModel",
+                        "schema_name": "summaries",
+                    }
+                },
+                "projectors": {
+                    "m.OrderProjector": {
+                        "name": "OrderProjector",
+                        "aggregates": ["m.Order"],
+                        "handlers": {"M.OrderCreated.v1": ["on_order_created"]},
+                    }
+                },
+            }
+        }
+        with pytest.raises(ModelEmitError) as exc:
+            emit_model(_synthetic_ir(projections=projections), "m.Order")
+        assert "m.SummaryModel" in str(exc.value)
+
     def test_published_event_raises(self):
         # ``published`` puts the event in the domain's published language. The
         # grammar cannot carry it, so emitting would quietly make it internal.

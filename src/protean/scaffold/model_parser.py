@@ -850,7 +850,8 @@ def emit_model(ir: dict[str, Any], cluster_fqn: str) -> str:
             - Behaviour the grammar has no syntax for: a non-default class
               keyword (``event_sourced``, ``fact_events``, a projection's
               ``cache``, a custom ``database`` or ``stream_category``), a
-              ``schema_name`` other than the derived one, a projector's custom
+              ``schema_name`` other than the derived one, a database model on
+              the aggregate or the projection, a projector's custom
               stream categories or subscription, a declared invariant, a
               participant key outside the expressible set (an event's
               ``published``), a command or event above version 1, or a domain
@@ -864,6 +865,7 @@ def emit_model(ir: dict[str, Any], cluster_fqn: str) -> str:
     cluster = clusters[cluster_fqn]
 
     aggregate = cluster["aggregate"]
+    _check_no_database_models(aggregate["name"], cluster)
 
     command = _single_command(cluster, cluster_fqn)
     event = _single_authored_event(cluster, cluster_fqn)
@@ -991,7 +993,22 @@ def _resolve_read_side(
             f"projector {projector['name']!r} handles {sorted(handlers)}; the "
             "grammar covers a projector that consumes exactly one event"
         )
+    _check_no_database_models(group["projection"]["name"], group)
     return group["projection"], projector
+
+
+def _check_no_database_models(owner_name: str, group: dict[str, Any]) -> None:
+    """Refuse an IR group that declares a database model.
+
+    The grammar has no syntax for a database model. Promotion would drop the
+    model, and with it a custom table name, raw indexes and the database type.
+    """
+    models = group.get("database_models") or {}
+    if models:
+        raise ModelEmitError(
+            f"{owner_name!r} has database models {sorted(models)}, which the "
+            "grammar cannot express"
+        )
 
 
 def _check_identity(cluster_fqn: str, domain: dict[str, Any]) -> None:
