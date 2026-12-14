@@ -329,13 +329,18 @@ class TestInitTelemetryConsoleExporter:
 
     def test_unknown_exporter_creates_providers_without_an_exporter(self, test_domain):
         _enable_telemetry(test_domain, exporter="unknown_exporter")
-        result = init_telemetry(test_domain)
+        # The SDK keeps its metric readers in a private attribute whose name
+        # changes between releases, so the spy reads them from the constructor.
+        with patch(
+            "protean.utils.telemetry.SDKMeterProvider", wraps=SDKMeterProvider
+        ) as meter_provider_spy:
+            result = init_telemetry(test_domain)
 
         assert isinstance(result, SDKTracerProvider)
         assert result._active_span_processor._span_processors == ()
         assert not any(
             isinstance(reader, PeriodicExportingMetricReader)
-            for reader in test_domain._otel_meter_provider._metric_readers
+            for reader in meter_provider_spy.call_args.kwargs["metric_readers"]
         )
 
         shutdown_telemetry(test_domain)
