@@ -940,6 +940,28 @@ def test_an_inherited_field_validator_lets_a_subclass_default_build(test_domain)
     assert Child().quantity == 1
 
 
+def test_a_subclass_after_validator_overrides_an_inherited_before_validator():
+    class Parent(BaseAggregate):
+        quantity: int = 2
+
+        @field_validator("quantity", mode="before")
+        @classmethod
+        def convert(cls, value: Any) -> Any:
+            return _word_to_number(cls, value)
+
+    with pytest.raises(IncorrectUsageError) as exc:
+
+        class Child(Parent):
+            quantity: int = "one"
+
+            @field_validator("quantity")
+            @classmethod
+            def convert(cls, value: Any) -> Any:
+                return value
+
+    assert "Field `quantity` has the default `'one'`" in str(exc.value)
+
+
 def test_an_after_validator_leaves_the_default_check_in_place():
     with pytest.raises(IncorrectUsageError) as exc:
 

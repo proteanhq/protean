@@ -44,11 +44,7 @@ from pydantic import (
 )
 from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
-from pydantic._internal._decorators import (
-    FieldValidatorDecoratorInfo,
-    PydanticDescriptorProxy,
-    ValidatorDecoratorInfo,
-)
+from pydantic._internal._decorators import DecoratorInfos
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticCustomError, PydanticUndefined
 
@@ -1937,33 +1933,20 @@ def _fields_with_input_validators(cls: type) -> set[str]:
     """Return the names of fields that a validator sees before type validation.
 
     These are the fields of a ``field_validator`` in ``before``, ``wrap`` or
-    ``plain`` mode and of a ``validator`` with ``pre=True``, declared on ``cls``
-    or a base. ``"*"`` stands for every field.
+    ``plain`` mode and of a ``validator`` with ``pre=True``, in the set Pydantic
+    builds for ``cls``, where a validator overrides a base's of the same name.
+    ``"*"`` stands for every field.
     """
-    names: set[str] = set()
-    for klass in cls.__mro__:
-        decorators = vars(klass).get("__pydantic_decorators__")
-        if decorators is not None:
-            infos = [
-                decorator.info
-                for decorator in (
-                    *decorators.field_validators.values(),
-                    *decorators.validators.values(),
-                )
-            ]
-        else:
-            infos = [
-                value.decorator_info
-                for value in vars(klass).values()
-                if isinstance(value, PydanticDescriptorProxy)
-            ]
-        for info in infos:
-            if (
-                isinstance(info, (FieldValidatorDecoratorInfo, ValidatorDecoratorInfo))
-                and info.mode != "after"
-            ):
-                names.update(info.fields)
-    return names
+    decorators = DecoratorInfos.build(cls, replace_wrapped_methods=False)
+    return {
+        name
+        for decorator in (
+            *decorators.field_validators.values(),
+            *decorators.validators.values(),
+        )
+        if decorator.info.mode != "after"
+        for name in decorator.info.fields
+    }
 
 
 def _check_defaults(
