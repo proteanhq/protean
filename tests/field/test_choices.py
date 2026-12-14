@@ -182,6 +182,20 @@ class TestChoicesForm:
             class Task(Aggregate):
                 level: str = field(choices=Priority)
 
+    def test_a_transition_map_beside_a_choices_field_builds(self, test_domain):
+        class Ticket(Aggregate):
+            level: Priority = field(
+                default=Priority.LOW, transitions={Priority.LOW: [Priority.HIGH]}
+            )
+            size: str = field(choices=["S", "M"])
+
+        test_domain.register(Ticket)
+        test_domain.init(traverse=False)
+
+        ticket = Ticket(size="S")
+        assert ticket.level == Priority.LOW
+        assert ticket.size == "S"
+
     def test_a_tuple_names_the_list_form(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
