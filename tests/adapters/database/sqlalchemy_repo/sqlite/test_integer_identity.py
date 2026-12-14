@@ -347,6 +347,18 @@ class TestIntegerIdentityThatSqliteStores:
 
         assert loaded.ticket_id == "1"
 
+    def test_an_identifier_with_its_own_default_factory(self):
+        domain = sqlite_domain(identity_type="integer")
+
+        @domain.aggregate
+        class Ticket(BaseAggregate):
+            ticket_id: Identifier(identifier=True, default_factory=lambda: "7")
+
+        domain.init(traverse=False)
+        _, loaded = round_trip(domain, Ticket)
+
+        assert loaded.ticket_id == "7"
+
     def test_a_numeric_string_identifier_the_caller_fills(self):
         domain = sqlite_domain(identity_type="integer")
 

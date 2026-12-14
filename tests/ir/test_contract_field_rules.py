@@ -10,6 +10,7 @@ is in the report only and has no contract entry.
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -592,23 +593,7 @@ class TestJsonCompatibilityBlock:
         ]
 
 
-_SHOP_SOURCE = """
-from protean import Domain
-from protean.fields import Identifier, String
-
-domain = Domain(name="Shop")
-
-
-@domain.aggregate
-class Order:
-    name = String()
-
-
-@domain.event(part_of=Order, published=True, version=1)
-class Placed:
-    account_id = Identifier()
-    qty = String()
-"""
+_SHOP_SOURCE = Path(__file__).parent / "domain_sources" / "qty_string_shop.py"
 
 
 class TestHookOnExcludedPublishedEvent:
@@ -619,7 +604,7 @@ class TestHookOnExcludedPublishedEvent:
         # HEAD holds the IR with an Integer qty; shop.py, the live domain,
         # declares it as a String.
         commit_ir(tmp_path, _build(qty=Integer()))
-        (tmp_path / "shop.py").write_text(_SHOP_SOURCE, encoding="utf-8")
+        shutil.copyfile(_SHOP_SOURCE, tmp_path / "shop.py")
         monkeypatch.chdir(tmp_path)
         monkeypatch.syspath_prepend(str(tmp_path))
         monkeypatch.delitem(sys.modules, "shop", raising=False)

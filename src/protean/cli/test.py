@@ -140,11 +140,17 @@ class TestSuite:
 
 @dataclass
 class TestRunner:
-    """Run test suites and keep the combined exit status."""
+    """Run test suites and keep the combined exit status.
+
+    Args:
+        measure_coverage: Whether the suites that normally run under ``coverage run``
+            do so, and whether the run erases and combines coverage data.
+    """
 
     __test__ = False  # Prevent pytest from collecting this as a test class
 
-    def __init__(self) -> None:
+    def __init__(self, measure_coverage: bool = True) -> None:
+        self.measure_coverage = measure_coverage
         self.exit_status = 0
         self._database_locks: dict[str, threading.Lock] = {}
         self._database_locks_guard = threading.Lock()
@@ -232,8 +238,15 @@ class TestRunner:
         return cmd
 
     def build_coverage_command(self, pytest_cmd: list[str]) -> list[str]:
-        """Wrap a pytest command in ``coverage run``."""
+        """Wrap a pytest command in ``coverage run``, unless coverage is off."""
+        if not self.measure_coverage:
+            return pytest_cmd
         return COVERAGE_BASE_CMD + pytest_cmd
+
+    def erase_coverage(self) -> None:
+        """Erase earlier coverage data, unless coverage is off."""
+        if self.measure_coverage:
+            self.track_exit_code(self.run_command(["coverage", "erase"]))
 
     def format_duration(self, seconds: float) -> str:
         """Format a duration in seconds as minutes and seconds."""
@@ -359,7 +372,7 @@ class TestRunner:
             f"🔄 Running {len(suites)} test suites in parallel (max {MAX_WORKERS} workers)..."
         )
 
-        self.track_exit_code(self.run_command(["coverage", "erase"]))
+        self.erase_coverage()
 
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             future_to_suite = {
@@ -385,7 +398,7 @@ class TestRunner:
         start_time = time.time()
         print("⏱️  Starting sequential test execution...")
 
-        self.track_exit_code(self.run_command(["coverage", "erase"]))
+        self.erase_coverage()
 
         for suite in suites:
             print(f"Running tests for {suite.name}…")
@@ -397,8 +410,16 @@ class TestRunner:
         return self.exit_status
 
     def _finalize_coverage_and_timing(self, start_time: float) -> None:
-        """Combine coverage when every suite passed, then print the total run time."""
-        if self.exit_status == 0:
+        """Combine coverage when it is on and every suite passed, then print the run time."""
+        if self.exit_status != 0:
+            print(
+                "\n❌ Some tests failed – skipping coverage combine."
+                if self.measure_coverage
+                else "\n❌ Some tests failed."
+            )
+        elif not self.measure_coverage:
+            print("\n🎯 All tests passed. Coverage is off, so there is no report.")
+        else:
             print(
                 "\n🎯 All tests passed! Combining coverage data and generating report..."
             )
@@ -408,8 +429,6 @@ class TestRunner:
                 ["coverage", "report"],
             ]:
                 self.track_exit_code(self.run_command(cmd))
-        else:
-            print("\n❌ Some tests failed – skipping coverage combine.")
 
         duration = time.time() - start_time
         print(f"\n⏱️  Total execution time: {self.format_duration(duration)}")
@@ -467,7 +486,7 @@ class TestRunner:
         start_time = time.time()
         print("🎯 Running full test suite with matrix-first approach...")
 
-        self.track_exit_code(self.run_command(["coverage", "erase"]))
+        self.erase_coverage()
 
         matrix_suites = [s for s in suites if s.name in FULL_MATRIX_SUITES]
         remaining_suites = [s for s in suites if s.name not in FULL_MATRIX_SUITES]
@@ -520,7 +539,7 @@ class TestRunner:
     def run_full_suite(
         self, sequential: bool = False, workers: str = DEFAULT_CORE_WORKERS
     ) -> int:
-        """Run the complete test suite with coverage.
+        """Run the complete test suite.
 
         By default the full-matrix suites run first, and the remaining suites
         then run in parallel. With ``sequential``, every suite runs one after
@@ -933,7 +952,7 @@ def conformance_run(runner: TestRunner, run: ConformanceRun) -> list[str]:
 def build_conformance_suites(
     runner: TestRunner, adapters: list[AdapterEntry]
 ) -> list[TestSuite]:
-    """Build the coverage-wrapped conformance runs these adapters list, once each."""
+    """Build the conformance runs these adapters list, once each."""
     runs: dict[str, ConformanceRun] = {}
     for entry in adapters:
         for run in entry.conformance:
@@ -1078,7 +1097,7 @@ def run_pr_lane(
     fails. CI can then still upload it.
     """
     start_time = time.time()
-    runner.track_exit_code(runner.run_command(["coverage", "erase"]))
+    runner.erase_coverage()
 
     suites = []
     if core_workers is not None:
@@ -1177,6 +1196,13 @@ def test(
             "--no-adapters", help="PR category only: skip the adapter suites."
         ),
     ] = False,
+    no_coverage: Annotated[
+        bool,
+        typer.Option(
+            "--no-coverage",
+            help="FULL category only: run the suites without measuring coverage.",
+        ),
+    ] = False,
 ) -> None:
     """[Framework development] Run tests with various configurations and coverage options.
 
@@ -1187,11 +1213,16 @@ def test(
     ``-c PR`` runs what a PR's CI runs: CORE and the adapter suites from
     tests/adapters.toml, under coverage.
     """
+    if no_coverage and (ctx.invoked_subcommand is not None or category != "FULL"):
+        raise typer.BadParameter(
+            "works only with the FULL category", param_hint="--no-coverage"
+        )
+
     # A subcommand (``test-adapter``, ``select-adapters``) runs on its own.
     if ctx.invoked_subcommand is not None:
         return
 
-    runner = TestRunner()
+    runner = TestRunner(measure_coverage=not no_coverage)
 
     match category:
         case "EVENTSTORE" | "DATABASE" | "BROKER":

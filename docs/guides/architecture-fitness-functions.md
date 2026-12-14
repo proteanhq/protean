@@ -110,6 +110,7 @@ its full entry (rationale, fix, and configuration) in the
 
 | Code | Level | Flags |
 |------|-------|-------|
+| [`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](../reference/fitness-functions.md#es-append-mixed-with-database-write) | error | One Unit of Work appends an event-sourced aggregate and writes to a database. The Unit of Work refuses the commit when the event store commits on its own connection. |
 | [`UNBOUNDED_INDEXED_STRING`](../reference/fitness-functions.md#unbounded-indexed-string) | warning | An index over an unbounded string field. |
 | [`UPCASTER_GAP`](../reference/fitness-functions.md#upcaster-gap) | warning | Stored event version with no upcaster path. |
 | [`DEPRECATED_ELEMENT`](../reference/fitness-functions.md#deprecated-element) | info | Element scheduled for removal. |
@@ -190,11 +191,11 @@ level = "warn"        # errors + warnings gate CI (default)
 
 | `[lint].level` | Exit `0` unless… |
 |----------------|------------------|
-| `error` | there is a validator error. |
+| `error` | there is a validator error or an `error` diagnostic. |
 | `warn` (default) | there is an error or a warning. |
 | `info` | there is an error, warning, or info finding. |
 
-Exit codes: `1` on any validator error (always) and on any finding at or above
+Exit codes: `1` on any validator error or `error` diagnostic (always) and on any finding at or above
 the floor, `2` on a malformed `[lint]` table, `0` otherwise. Set
 `level = "error"` while you burn down warnings, then tighten to `warn` once the
 domain is clean.

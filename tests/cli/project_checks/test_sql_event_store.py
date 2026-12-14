@@ -2,48 +2,15 @@
 project's own database.
 
 Runs inside a project that ``protean new`` generates with ``event_store=sql``,
-under the project's own ``conftest.py``. The aggregate is registered when
-pytest imports this file, before the session fixture initialises the domain.
+under the project's own ``conftest.py``. The caller copies ``account.py`` into
+the project's package, so the domain registers ``Account`` when it initializes.
 """
 
+from scaffolded.account.account import Account
 from scaffolded.domain import scaffolded as domain
 from sqlalchemy import create_engine, text
 
-from protean import apply
 from protean.adapters.event_store.sql.store import SqlEventStore
-from protean.fields import Float, Identifier
-
-
-@domain.event(part_of="Account")
-class AccountOpened:
-    account_id = Identifier(required=True)
-
-
-@domain.event(part_of="Account")
-class Deposited:
-    amount = Float(required=True)
-
-
-@domain.aggregate(event_sourced=True)
-class Account:
-    balance = Float(default=0.0)
-
-    @classmethod
-    def open(cls, account_id: str) -> "Account":
-        account = cls(id=account_id)
-        account.raise_(AccountOpened(account_id=account_id))
-        return account
-
-    def deposit(self, amount: float) -> None:
-        self.raise_(Deposited(amount=amount))
-
-    @apply
-    def opened(self, event: AccountOpened) -> None:
-        self.balance = 0.0
-
-    @apply
-    def deposited(self, event: Deposited) -> None:
-        self.balance += event.amount
 
 
 def test_the_event_store_is_the_sql_store() -> None:

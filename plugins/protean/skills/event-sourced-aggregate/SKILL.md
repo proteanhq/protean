@@ -2,7 +2,7 @@
 name: event-sourced-aggregate
 description: "Build event-sourced aggregates in Protean where state is derived by replaying domain events instead of stored as snapshots. Covers the @apply decorator for event application, raising events from business methods, state reconstruction via from_events(), event-sourced repositories, version tracking for optimistic concurrency, and fact events. Use when the user asks to 'create an event-sourced aggregate', 'add event sourcing', 'use event sourcing', 'store events instead of state', 'add an @apply method', 'enable event_sourced', or when they need audit trails, temporal queries, or complete state history for an aggregate."
 license: Apache-2.0
-compatibility: Requires Python 3.11+, protean framework
+compatibility: Requires Python 3.12+, protean framework
 metadata:
   author: proteanhq
   version: "0.1"

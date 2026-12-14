@@ -117,7 +117,7 @@ The `scripts/` directory contains virtual environment activation scripts for dif
 The generated structure follows the
 [Organize by Domain Concept](../../../patterns/organize-by-domain-concept.md)
 pattern. The folder tree is organized around **what the system does**
-(domain concepts), not around technical layers. Protean's decorators carry
+(domain concepts), not around technical layers. Protean's base classes carry
 architectural metadata (which layer, which side), so the folder structure
 doesn't need to repeat it.
 

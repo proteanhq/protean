@@ -52,37 +52,36 @@ do not happen to exercise.
 
 | Position | Example | What it may contain |
 |----------|---------|---------------------|
-| **Patch** | 1.2.0 → 1.2.1 | Bug fixes only. Never an API change. |
+| **Patch** | 1.2.0 → 1.2.1 | Bug fixes only. Never an API change, except a security fix. |
 | **Minor** | 1.2 → 1.3 | Where change lands: new features, new deprecations, behavior flags flipped after their warning release, schema changes with shipped migrations, and the removal of anything already deprecated. May break code that ignored its warnings. May not break code that had none. |
 | **Major** | 1.x → 2.0 | A shift in what Protean claims to do. See below. |
 
 ### Removals
 
-There is no fixed number of releases a deprecated API survives for. Instead,
-**every deprecation names the version it will be removed in**, and says so in
-the warning:
+A deprecated API keeps working, with a warning, for at least two minor
+releases. An API deprecated in 1.4 still works in 1.5 and goes in 1.6 at the
+earliest. **Every deprecation names the version it will be removed in**, and
+says so in the warning:
 
 ```
 ProteanDeprecationWarning: old_method() is deprecated. Use new_method()
-instead. Will be removed in v1.5.0.
+instead. Will be removed in v1.6.0.
 ```
 
-One rule is fixed, and it is the one the contract rests on:
+Two minors is the minimum. An API that many applications use gets a later
+removal version. A removal is never in the same release as its deprecation.
 
-> A removal is never in the same release as its deprecation.
-
-So a removal is always preceded by at least one released version that warned you
-and told you which release to be ready for. We decide for each deprecation how
-many more releases you get beyond that one. The number depends on how widely
-the API is used, and no fixed number applies to all deprecations.
+One exception applies. When an API exposes a security vulnerability, the fix
+may remove or change it sooner, in the release that carries the fix. The
+release notes and the migration guide give the replacement.
 
 !!! warning "If you skip releases, run `protean check`"
 
-    The warnings only reach you if you actually run the versions that emit
-    them. Going straight from 1.3 to 1.5 can miss the 1.4 release that warned
-    you. `protean check` reads the declared removal versions rather than
-    replaying warnings, so it can tell you what a later version will remove
-    even if you never ran the one that announced it.
+    The warnings only reach you if you run the versions that emit them. Going
+    from 1.3 to 1.5 still shows you the warning for an API that 1.6 removes.
+    Going from 1.3 to 1.6 can miss it. `protean check` reads the declared
+    removal versions instead of replaying warnings, so it tells you what a
+    later version will remove even if you never ran the one that announced it.
 
 ### How this compares to SQLAlchemy
 
@@ -92,10 +91,14 @@ under the deprecation warnings is ready for the next series. Protean uses
 per-version warning classes for the same reason SQLAlchemy does.
 
 Both projects follow the same pattern. Patches change no API, breaking changes
-arrive in minor versions, majors are kept for a categorical shift, and neither
-project fixes a deprecation window.
+arrive in minor versions, and majors are kept for a categorical shift.
 
-Protean differs from SQLAlchemy in one way. SQLAlchemy allows "some risk of
+The two projects differ on the deprecation window. SQLAlchemy may remove a
+deprecated API in the next minor, and its minors come about once a year.
+Protean ships a minor every quarter, so it keeps a deprecated API for at least
+two minors.
+
+Protean also differs from SQLAlchemy in its contract. SQLAlchemy allows "some risk of
 non-backwards compatibility" in a minor even outside previously-deprecated
 APIs. Protean does not: a minor may remove a deprecated API, but it may not
 break code that was running warning-free. That is the whole point of the

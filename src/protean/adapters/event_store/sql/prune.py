@@ -1,9 +1,13 @@
-"""Delete the events of a SQL event store that snapshots cover and every subscription read."""
+"""Delete the events of a SQL event store that snapshots cover and every subscription read.
+
+Also deletes the older messages of a subscription's position and recovery-checkpoint
+streams, and keeps any message a ``$all`` subscription has not read.
+"""
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from typing import TYPE_CHECKING
 
 from sqlalchemy import Connection, func, select
@@ -163,3 +167,46 @@ def _delete(store: SqlEventStore, global_positions: list[int]) -> None:
         # IMMEDIATE, so a batch waits for a writer instead of failing midway.
         with store._write_engine.begin() as conn:
             conn.execute(messages.delete().where(messages.c.global_position.in_(batch)))
+
+
+def trim_streams(
+    store: SqlEventStore,
+    *,
+    streams: Collection[str],
+    dry_run: bool,
+    read_limit: int | None = None,
+) -> int:
+    """Delete every message of each of ``streams`` except its newest, and count them.
+
+    The newest message is the one with the stream's highest ``position`` when
+    that stream's delete runs, so the last message written to a stream during
+    the trim stays. With ``read_limit``, a
+    message whose ``global_position`` is above it also stays. Each stream's
+    delete commits in its own transaction, outside any Unit of Work.
+
+    Returns:
+        The number of messages deleted, or with ``dry_run`` the number a real
+        run would delete.
+    """
+    messages, _ = store._tables()
+    total = 0
+    for stream_name in sorted(set(streams)):
+        newest = (
+            select(func.max(messages.c.position))
+            .where(messages.c.stream_name == stream_name)
+            .scalar_subquery()
+        )
+        older = (messages.c.stream_name == stream_name) & (messages.c.position < newest)
+        if read_limit is not None:
+            older &= messages.c.global_position <= read_limit
+        if dry_run:
+            with store._engine.connect() as conn:
+                total += conn.execute(
+                    select(func.count()).select_from(messages).where(older)
+                ).scalar_one()
+            continue
+        # The delete reads the newest position in the same statement, so the
+        # message it keeps is the newest one when the delete runs.
+        with store._write_engine.begin() as conn:
+            total += conn.execute(messages.delete().where(older)).rowcount
+    return total

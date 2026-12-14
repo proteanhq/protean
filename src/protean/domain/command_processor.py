@@ -409,7 +409,7 @@ class CommandProcessor:
                 )
 
             command_with_metadata = command.__class__(
-                command.to_dict(),
+                **command.payload,
                 _metadata=metadata,
             )
 

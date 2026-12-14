@@ -45,12 +45,16 @@ class Building(BaseProjection):
     floors: int | None = None
     status: str | None = None
 
-    def defaults(self):
-        if not self.status:
-            if self.floors == 4:
-                self.status = BuildingStatus.DONE.value
+    @classmethod
+    def build(
+        cls, building_id: str, name: str, floors: int, status: str | None = None
+    ) -> "Building":
+        if status is None:
+            if floors == 4:
+                status = BuildingStatus.DONE.value
             else:
-                self.status = BuildingStatus.WIP.value
+                status = BuildingStatus.WIP.value
+        return cls(building_id=building_id, name=name, floors=floors, status=status)
 
 
 class OrderedPerson(BaseProjection):
@@ -150,18 +154,20 @@ class TestProjectionInitialization:
         assert person.last_name is None
         assert person.age == 21
 
-    def test_template_dict_initialization(self):
-        person = Person({"person_id": "123", "first_name": "John", "age": 30})
-        assert person.person_id == "123"
-        assert person.first_name == "John"
-        assert person.age == 30
+    def test_positional_dict_raises(self):
+        with pytest.raises(TypeError) as exc:
+            Person({"person_id": "123", "first_name": "John", "age": 30})
+        assert str(exc.value) == (
+            "Person takes keyword arguments only. "
+            "Build it from a dict of values as Person(**(template | {...}))."
+        )
 
-    def test_template_must_be_dict(self):
+    def test_positional_list_raises(self):
         with pytest.raises(TypeError) as exc:
             Person(["123", "John", "Doe"])
         assert str(exc.value) == (
-            "Positional argument ['123', 'John', 'Doe'] passed must be a dict. "
-            "This argument serves as a template for loading common values."
+            "Person takes keyword arguments only. "
+            "Build it from a dict of values as Person(**(template | {...}))."
         )
 
     def test_extra_fields_rejected(self):
@@ -173,14 +179,27 @@ class TestProjectionInitialization:
             Person(person_id="123", first_name="John", age="old")
 
 
-class TestProjectionDefaults:
-    def test_defaults_method_called(self):
-        building = Building(building_id="B1", name="Tower", floors=4)
+class TestProjectionFactory:
+    def test_base_projection_has_no_defaults_hook(self):
+        assert hasattr(BaseProjection, "defaults") is False
+
+    def test_build_sets_done_for_four_floors(self):
+        building = Building.build(building_id="B1", name="Tower", floors=4)
         assert building.status == BuildingStatus.DONE.value
 
-    def test_defaults_with_different_value(self):
-        building = Building(building_id="B2", name="House", floors=2)
+    def test_build_sets_wip_for_other_floor_counts(self):
+        building = Building.build(building_id="B2", name="House", floors=1)
         assert building.status == BuildingStatus.WIP.value
+
+    def test_build_keeps_a_given_status(self):
+        building = Building.build(
+            building_id="B3", name="Tower", floors=4, status=BuildingStatus.WIP.value
+        )
+        assert building.status == BuildingStatus.WIP.value
+
+    def test_constructor_leaves_status_unset(self):
+        building = Building(building_id="B4", name="Tower", floors=4)
+        assert building.status is None
 
 
 class TestProjectionMutation:

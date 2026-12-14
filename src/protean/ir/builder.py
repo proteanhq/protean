@@ -29,10 +29,11 @@ from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject
 from protean.fields.resolved import ResolvedField
-from protean.fields.spec import _UNSET
+from protean.fields.spec import _UNSET, _choice_values
 from protean.ir import SCHEMA_URL, SCHEMA_VERSION
 from protean.ir.analysis import (
     RAISE_METHOD,
+    AsynchronousArgument,
     BehavioralView,
     ElementIndex,
     ReceiverRole,
@@ -48,6 +49,7 @@ from protean.port.database import element_database
 from protean.utils import (
     _DEPRECATED_PLUMBING,
     DomainObjects,
+    Processing,
     _callable_qualname,
     fqn,
 )
@@ -864,7 +866,7 @@ class IRBuilder:
             entry["auto_generated"] = True
 
     def _add_bounds(self, field: Any, entry: dict[str, Any]) -> None:
-        """Add the sparse length, value, precision and scale bounds."""
+        """Add the sparse length, value, exclusive, precision and scale bounds, and the pattern."""
         if field.max_length is not None:
             entry["max_length"] = field.max_length
         if field.min_length is not None:
@@ -873,6 +875,12 @@ class IRBuilder:
             entry["min_value"] = self._ir_bound(field.min_value, entry["type"])
         if field.max_value is not None:
             entry["max_value"] = self._ir_bound(field.max_value, entry["type"])
+        if field.greater_than is not None:
+            entry["greater_than"] = self._ir_bound(field.greater_than, entry["type"])
+        if field.less_than is not None:
+            entry["less_than"] = self._ir_bound(field.less_than, entry["type"])
+        if field.pattern is not None:
+            entry["pattern"] = field.pattern
         # Only a Decimal field's spec carries precision and scale.
         if field.precision is not None:
             entry["precision"] = field.precision
@@ -899,7 +907,9 @@ class IRBuilder:
     ) -> None:
         """Add choices, transitions and deprecation markers."""
         if spec is not None and getattr(spec, "choices", None) is not None:
-            entry["choices"] = IRBuilder._choices_list(field, spec.choices)
+            entry["choices"] = IRBuilder._choices_list(
+                field, _choice_values(spec.choices, spec.python_type)
+            )
 
         if getattr(field, "transitions", None) is not None:
             entry["transitions"] = field.transitions
@@ -915,7 +925,7 @@ class IRBuilder:
             entry["deprecated_pickled"] = True
 
     @staticmethod
-    def _choices_list(field: Any, choices: Any) -> list[Any]:
+    def _choices_list(field: Any, choices: tuple[Any, ...]) -> list[Any]:
         """Return a field's choices as a list of JSON values sorted by value.
 
         Values that compare with each other sort by value, and equal values of
@@ -926,11 +936,7 @@ class IRBuilder:
         does: a ``decimal.Decimal`` becomes a decimal string and a date or
         datetime an ISO 8601 string.
         """
-        if isinstance(choices, type) and issubclass(choices, Enum):
-            values = [item.value for item in choices]
-        else:
-            values = list(choices)
-        values = [IRBuilder._orderable_choice(value) for value in values]
+        values = [IRBuilder._orderable_choice(value) for value in choices]
 
         def type_name(value: Any) -> str:
             return type(value).__name__
@@ -971,6 +977,8 @@ class IRBuilder:
         if spec is not None:
             if spec.default is not _UNSET:
                 entry["default"] = self._default_entry(field, spec.default)
+            elif spec.default_factory is not None:
+                entry["default"] = "<callable>"
         elif field.default is not None:
             # Generated elements (a fact event, a value object projected from an
             # entity) rebuild their fields from ``FieldInfo`` and carry no spec.
@@ -986,7 +994,7 @@ class IRBuilder:
 
     @staticmethod
     def _ir_bound(value: Any, ir_type: str) -> Any:
-        """Return a JSON-encodable form of a ``min_value`` / ``max_value`` bound."""
+        """Return a JSON-encodable form of a value bound, inclusive or exclusive."""
         return ir_mapping.ir_bound(value, ir_type)
 
     @staticmethod
@@ -2402,7 +2410,7 @@ class IRBuilder:
         return {"events": sorted(published_events, key=lambda e: e.get("type", ""))}
 
     def _collect_diagnostics(self, ir: dict[str, Any]) -> None:
-        """Collect diagnostic warnings and info findings from the built IR."""
+        """Collect the diagnostic findings of every level from the built IR."""
         # Every rule below reads ``self._domain.config.get("lint", {})``, so a
         # malformed non-table ``[lint]`` fails here with a clear error. Otherwise
         # it raises a bare AttributeError from whichever rule reads it first.
@@ -2431,6 +2439,8 @@ class IRBuilder:
         self._diagnose_unbounded_indexed_string(ir)
         self._diagnose_unindexed_filter_path(ir)
         self._diagnose_event_handler_foreign_event(ir)
+        # Error-level rules, for a mix the framework refuses at run time.
+        self._diagnose_es_append_mixed_with_database_write(ir)
         # Info-level rules, for design smells.
         self._diagnose_handler_persists_and_calls_out(ir)
         self._diagnose_unraised_event(ir)
@@ -3005,7 +3015,7 @@ class IRBuilder:
         ``@on`` handlers. A delete does not count. A write on a handler's
         parameter or a helper's receiver does not count either. The rule emits
         nothing for a projection that is ``externally_populated``, or that is
-        constructed with a ``**kwargs`` splat or a positional template. It also
+        constructed with a ``**kwargs`` splat or a positional argument. It also
         emits nothing when the projectors show no write to any of the fields.
         The ``identity_field`` is never reported.
         """
@@ -3041,7 +3051,7 @@ class IRBuilder:
         """Return the projection fields its projectors write, and a dynamic flag.
 
         The flag is ``True`` when any projector method builds the projection
-        from a ``**kwargs`` splat or a positional template.
+        from a ``**kwargs`` splat or a positional argument.
         """
         written: set[str] = set()
         dynamic = False
@@ -3656,6 +3666,165 @@ class IRBuilder:
                         f"can hold the transaction open across the call.",
                     )
                 )
+
+    def _event_store_commits_on_own_connection(self) -> bool:
+        """Return whether the event store commits appends on its own connection.
+
+        Only a SQL event store with no ``database_uri`` shares the Unit of
+        Work's transaction. Every other store, a third-party one included,
+        commits on its own connection.
+        """
+        store = self._domain.config.get("event_store")
+        if not isinstance(store, dict):
+            # A non-table value names no provider. Skip this rule so that the
+            # check still reports the other rules.
+            return False
+        return not (store.get("provider") == "sql" and not store.get("database_uri"))
+
+    def _diagnose_es_append_mixed_with_database_write(self, ir: dict[str, Any]) -> None:
+        """Report ES_APPEND_MIXED_WITH_DATABASE_WRITE for a mix the commit refuses.
+
+        The rule runs only when the event store commits on its own connection.
+        It reports a handler method that adds an event-sourced aggregate and
+        also adds a state-based aggregate or a projection through
+        ``current_domain.repository_for``. It also reports an idempotent
+        subscriber method that processes, in its own Unit of Work, a command an
+        event-sourced aggregate handles. Only calls the view resolves count,
+        and only the method's own body is read.
+        """
+        if not self._event_store_commits_on_own_connection():
+            return
+
+        registry = self._domain._domain_registry
+        writable = {
+            element_fqn: record.cls
+            for element_type in ("AGGREGATE", "PROJECTION")
+            for element_fqn, record in registry._elements.get(element_type, {}).items()
+        }
+        handler_types = (
+            "EVENT_HANDLER",
+            "COMMAND_HANDLER",
+            "PROJECTOR",
+            "PROCESS_MANAGER",
+        )
+        scanned = sorted(
+            (element_fqn, record.cls)
+            for element_type in handler_types
+            for element_fqn, record in registry._elements.get(element_type, {}).items()
+            if not record.internal
+        )
+        for element_fqn, cls in scanned:
+            self._report_mixed_handler_writes(element_fqn, cls, writable)
+
+        subscribers = sorted(
+            (element_fqn, record.cls)
+            for element_fqn, record in registry._elements.get("SUBSCRIBER", {}).items()
+            if not record.internal and getattr(record.cls.meta_, "idempotent", False)
+        )
+        for element_fqn, cls in subscribers:
+            self._report_idempotent_subscriber_processes(element_fqn, cls)
+
+    def _report_mixed_handler_writes(
+        self, element_fqn: str, cls: type, writable: dict[str, Any]
+    ) -> None:
+        """Report each method of a handler that adds both kinds of element."""
+        # Method name -> (event-sourced FQNs, database-written FQNs), each in
+        # source order with no repeats.
+        by_method: dict[str, tuple[list[str], list[str]]] = {}
+        for write in self.view.repository_writes(cls):
+            target = writable.get(write.element_fqn)
+            if target is None:
+                continue
+            sourced, stored = by_method.setdefault(write.method_name, ([], []))
+            bucket = (
+                sourced if getattr(target.meta_, "is_event_sourced", False) else stored
+            )
+            if write.element_fqn not in bucket:
+                bucket.append(write.element_fqn)
+
+        for method_name, (sourced, stored) in by_method.items():
+            if not sourced or not stored:
+                continue
+            appended = ", ".join(
+                f"`{writable[element].__name__}`" for element in sourced
+            )
+            written = ", ".join(f"`{writable[element].__name__}`" for element in stored)
+            self._diagnostics.append(
+                build_diagnostic(
+                    DiagnosticCode.ES_APPEND_MIXED_WITH_DATABASE_WRITE,
+                    element=element_fqn,
+                    message=f"Handler `{cls.__name__}` method `{method_name}` "
+                    f"adds event-sourced {appended} and writes {written} to a "
+                    f"database in one Unit of Work. The event store commits on its own "
+                    f"connection, so the commit refuses the mix. Keep one "
+                    f"aggregate per Unit of Work.",
+                )
+            )
+
+    def _report_idempotent_subscriber_processes(
+        self, element_fqn: str, cls: type
+    ) -> None:
+        """Report each synchronous ``process()`` of an event-sourced command."""
+        # The runtime treats every value other than "async" as synchronous.
+        sync_config = (
+            self._domain.config.get("command_processing", Processing.ASYNC.value)
+            != Processing.ASYNC.value
+        )
+        reported: set[tuple[str, str]] = set()
+        for call in self.view.process_calls(cls):
+            synchronous = call.asynchronous is AsynchronousArgument.FALSE or (
+                call.asynchronous is AsynchronousArgument.ABSENT and sync_config
+            )
+            if not synchronous:
+                continue
+            command = self._handled_event_sourced_command(call.command_fqn)
+            if command is None or (call.method_name, call.command_fqn) in reported:
+                continue
+            reported.add((call.method_name, call.command_fqn))
+            self._diagnostics.append(
+                build_diagnostic(
+                    DiagnosticCode.ES_APPEND_MIXED_WITH_DATABASE_WRITE,
+                    element=element_fqn,
+                    message=f"Idempotent subscriber `{cls.__name__}` method "
+                    f"`{call.method_name}` processes `{command.__name__}` "
+                    f"(line {call.location.line}) in the Unit of Work that "
+                    f"writes the processed-message marker, and an "
+                    f"event-sourced aggregate handles the command. The event "
+                    f"store commits on its own connection, so the commit "
+                    f"refuses the mix. Drop `idempotent=True` and pass the "
+                    f"subscriber's name and the broker message's id as the "
+                    f"command's `idempotency_key`.",
+                )
+            )
+
+    def _handled_event_sourced_command(self, command_fqn: str) -> type | None:
+        """Return the command class when an event-sourced aggregate's handler handles it.
+
+        The router finds a command's handler through the stream of the
+        aggregate the command belongs to, so the check reads that aggregate and
+        the handlers registered on its stream.
+        """
+        registry = self._domain._domain_registry
+        record = registry._elements.get("COMMAND", {}).get(command_fqn)
+        if record is None:
+            return None
+        command: Any = record.cls
+        aggregate = getattr(command.meta_, "part_of", None)
+        if aggregate is None or not getattr(aggregate.meta_, "is_event_sourced", False):
+            return None
+        stream_category = getattr(aggregate.meta_, "stream_category", None)
+        command_type = getattr(command, "__type__", None)
+        for handler_record in registry._elements.get("COMMAND_HANDLER", {}).values():
+            handler = handler_record.cls
+            handler_aggregate = getattr(handler.meta_, "part_of", None)
+            if (
+                handler_aggregate is not None
+                and getattr(handler_aggregate.meta_, "stream_category", None)
+                == stream_category
+                and command_type in getattr(handler, "_handlers", {})
+            ):
+                return typing.cast("type", command)
+        return None
 
     @staticmethod
     def _io_call_after_persist(facts: Any) -> Any | None:

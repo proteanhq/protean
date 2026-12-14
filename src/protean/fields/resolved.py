@@ -74,12 +74,14 @@ class ResolvedField:
         self.field_kind = extra.get("field_kind", "standard")
         self.precision: int | None = extra.get("precision")
         self.scale: int | None = extra.get("scale")
+        # A whole-value regular expression, from ``field(pattern=...)``.
+        self.pattern: str | None = extra.get("_pattern")
         self._validators = extra.get("_validators", [])
         self._error_messages = extra.get("_error_messages", {})
         self._auto_generated = extra.get("_auto_generated", False)
         # The ``identity_type`` an ``Auto`` field sets in place of the domain's.
         self._identity_type: str | None = extra.get("_identity_type")
-        self.transitions: dict[str, list[str]] | None = extra.get("transitions", None)
+        self.transitions: dict[Any, list[Any]] | None = extra.get("transitions", None)
         # Unlike ``deprecated``, ``renamed_from`` stays on the resolved field,
         # because deserialization resolves old names at runtime.
         self.renamed_from: list[str] | None = extra.get("_renamed_from")
@@ -99,6 +101,8 @@ class ResolvedField:
         self.min_length: int | None = None
         self.min_value: Any = None
         self.max_value: Any = None
+        self.greater_than: Any = None
+        self.less_than: Any = None
         if field_info is not None:
             _read_constraint_metadata(self, field_info.metadata)
             _check_bounds(self, field_info.metadata)
@@ -238,7 +242,11 @@ def _schema_extra(field_info: Any) -> dict[str, Any]:
 
 
 def _read_constraint_metadata(field: "ResolvedField", metadata: list[Any]) -> None:
-    """Copy the length and value bounds in ``FieldInfo.metadata`` onto ``field``."""
+    """Copy the length and value bounds in ``FieldInfo.metadata`` onto ``field``.
+
+    A ``Gt`` goes to ``greater_than`` and an ``Lt`` to ``less_than``, so an
+    exclusive bound stays exclusive.
+    """
     for m in metadata:
         if isinstance(m, MaxLen):
             field.max_length = m.max_length
@@ -247,18 +255,18 @@ def _read_constraint_metadata(field: "ResolvedField", metadata: list[Any]) -> No
         elif isinstance(m, Ge):
             field.min_value = m.ge
         elif isinstance(m, Gt):
-            field.min_value = m.gt
+            field.greater_than = m.gt
         elif isinstance(m, Le):
             field.max_value = m.le
         elif isinstance(m, Lt):
-            field.max_value = m.lt
+            field.less_than = m.lt
 
 
 _BOUND_METADATA = (
     (Ge, "min_value", "ge"),
-    (Gt, "min_value", "gt"),
+    (Gt, "greater_than", "gt"),
     (Le, "max_value", "le"),
-    (Lt, "max_value", "lt"),
+    (Lt, "less_than", "lt"),
 )
 
 
@@ -268,8 +276,9 @@ def _check_bounds(field: "ResolvedField", metadata: list[Any]) -> None:
     A Pydantic constraint such as ``Field(le=...)`` never passes through
     ``FieldSpec``, so the bound is checked here.
     """
-    # ``_read_constraint_metadata`` keeps one bound on each side, so this reads
-    # every entry: ``Gt(inf)`` next to ``Ge(0)`` still rejects every value.
+    # ``_read_constraint_metadata`` keeps the last bound of each kind, so this
+    # reads every entry: in ``Ge(inf)`` followed by ``Ge(0)``, the kept bound is
+    # 0, and the ``Ge(inf)`` still rejects every value.
     bounds = [
         (name, getattr(m, attr))
         for m in metadata

@@ -298,3 +298,118 @@ schema carries an `aliases` entry, so an external Avro consumer resolves the
 old name on the wire. See [Evolving Events Over Time](../../guides/evolving-events.md)
 for the end-to-end workflow and [Event Versioning and Evolution](../../patterns/event-versioning-and-evolution.md)
 for the strategies behind it.
+
+## Rule keywords on `field()`
+
+`field()` takes the rule keywords below. When Protean creates the class, it
+checks that each keyword fits the annotated type. It removes `| None` from the
+annotation first. A keyword that does not fit raises `IncorrectUsageError`,
+and the message names the class, the field, the keyword and the type. Each keyword in `Product` fits its type:
+
+```python
+# fragment
+class Product(BaseAggregate):
+    sku: str = field(max_length=20, pattern=r"[A-Z]{3}-\d{3}")
+    quantity: int = field(greater_than=0)
+    unit_price: Decimal = field(min_value=Decimal("0.01"), precision=10, scale=2)
+    discount: float | None = field(default=None, less_than=1.0)
+```
+
+| Keyword | Annotated types it fits |
+|---|---|
+| `max_length`, `min_length`, `pattern`, `sanitize` | `str` |
+| `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal` |
+| `precision`, `scale` | `Decimal` |
+| `transitions` | An Enum class |
+| `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from` | Any type |
+
+Protean compares the type exactly for each keyword with a listed type, so it
+refuses a subclass of that type. `transitions` fits any Enum class. A `bool`
+field takes no value bound, because `bool` subclasses `int`. An Enum that
+subclasses `str` takes no `max_length`. Protean runs the fit check on `field()` only. The field
+functions, such as `Integer()`, keep their own arguments. A field function
+raises `IncorrectUsageError` for `greater_than` or `less_than` on a type other
+than `int`, `float` or `Decimal`, and for `pattern` outside `String()`.
+
+`field()` accepts no other keyword. A Pydantic name such as `max_digits` raises
+`TypeError`.
+
+### `max_length` and `min_length`
+
+The most and the fewest characters a `str` value allows.
+
+### `min_value` and `max_value`
+
+The lowest and the highest value allowed. Both bounds are inclusive, so the
+bound itself passes.
+
+### `greater_than` and `less_than`
+
+Exclusive bounds: the bound itself fails. `quantity: int = field(greater_than=0)`
+refuses `0` and accepts `1`:
+
+```shell
+In [1]: Product(sku="ABC-123", quantity=0, unit_price=Decimal("9.99"))
+...
+ValidationError: {'quantity': ['Input should be greater than 0']}
+```
+
+A field takes one bound on each side. Declaring both `min_value` and
+`greater_than`, or both `max_value` and `less_than`, raises
+`IncorrectUsageError`. An exclusive bound follows the same rules as
+`min_value`: a NaN or infinite bound raises `ValidationError` when Protean
+creates the class.
+
+The IR records the bounds as `greater_than` and `less_than`. The generated JSON
+Schema writes them as `exclusiveMinimum` and `exclusiveMaximum`, except on a
+`Decimal` field, whose JSON value is a string.
+
+### `precision` and `scale`
+
+The total number of digits of a `Decimal` value, and the number of digits after
+the decimal point. They behave as they do on [`Decimal`](./simple-fields.md#decimal).
+
+### `pattern`
+
+A regular expression, given as a string, that the whole value must match.
+Protean checks the value with `re.fullmatch`, so `pattern=r"[A-Z]{3}-\d{3}"`
+refuses `"xABC-123"` and `"ABC-1234"`. A value that does not match raises
+`ValidationError`:
+
+```shell
+In [1]: Product(sku="abc", quantity=1, unit_price=Decimal("9.99"))
+...
+ValidationError: {'sku': ["String should match pattern '[A-Z]{3}-\\d{3}'"]}
+```
+
+A `None` value skips the check. A required `str` field refuses an empty
+string before the check runs, because it also gets `min_length=1`. On an
+optional field, an empty string goes through the check. When
+the field sanitizes its value, the check runs on the sanitized value. A
+`pattern` that is not a string, such as a compiled `re.Pattern`, or that does
+not compile, raises `IncorrectUsageError` when Protean creates the class. So
+does a `pattern` that opens with a global flag such as `(?i)`, because the
+anchored JSON Schema form cannot hold the flag.
+
+The IR records the pattern as declared. The generated JSON Schema anchors it as
+`^(?:<pattern>)$`, so a JSON Schema validator also matches the whole value.
+
+A `RegexValidator` passed in [`validators`](#validators) uses `re.search` and
+passes a value with a match anywhere in it.
+
+### `sanitize`
+
+Cleans HTML markup in a `str` value: Protean escapes each tag outside its
+allowed list, such as `<script>`, and keeps allowed tags such as `<b>`. Left unset, the domain's
+[`[field_defaults] sanitize`](../configuration/index.md#field_defaults) setting
+decides. `sanitize=False` turns sanitizing off for the field even when the
+domain turns it on. See [`String`](./simple-fields.md#string) for how
+sanitizing changes length bounds.
+
+### `transitions`
+
+A map from each state of an Enum field to the states it may move to next. The
+annotation must be an Enum class, alone or with `| None`. Every key and every
+target must be a member of that Enum. See
+[Status](./simple-fields.md#transitions-on-field) for the rules Protean
+enforces.

@@ -45,7 +45,7 @@ def test_transition_inherits_trace_ids_of_message_in_context(test_domain):
     )
     headers = booked._metadata.headers.model_copy(update={"id": "booked-msg-1"})
     booked = ShipmentBooked(
-        booked.payload,
+        **booked.payload,
         _metadata=booked._metadata.model_copy(
             update={"domain": domain, "headers": headers}
         ),

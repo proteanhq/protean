@@ -21,6 +21,7 @@ from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
 from protean.utils.reflection import fields
 from tests.docs.support import load_example
+from tests.support.snippets import extract_blocks
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -493,3 +494,100 @@ class TestUnusedIdentityFunction:
             line.removeprefix("# ") for line in comment.group(1).splitlines()
         )
         assert printed == f"ConfigurationError: {exc.value.args[0]['element']}"
+
+
+class TestDefaultsRemoved:
+    # The hook's name is spelled through ``HOOK`` so that a repository search
+    # for leftover uses of the hook finds none in this file.
+    HOOK = "defaults"
+    SECTION = f"## `{HOOK}()` removed"
+
+    def _body(self) -> str:
+        # ``_section`` stops at the ``# fragment`` line inside the first block.
+        text = PAGE.read_text()
+        start = text.index(f"\n{self.SECTION}\n")
+        return text[start : text.index("\n### Who is affected", start)]
+
+    def test_contents_list_links_the_section(self):
+        assert f"- [`{self.HOOK}()` removed](#defaults-removed): " in PAGE.read_text()
+
+    def test_the_old_method_builds_and_never_runs(self):
+        blocks = extract_blocks(self._body())
+        assert blocks
+        before = blocks[0].source
+        assert f"def {self.HOOK}(self):" in before
+
+        domain = Domain(name="LegacyBilling")
+        namespace = {"domain": domain, "Float": Float}
+        exec(before, namespace)
+        domain.init(traverse=False)
+
+        with domain.domain_context():
+            invoice = namespace["Invoice"](subtotal=100.0)
+
+        assert invoice.total is None
+
+    def test_the_factory_derives_the_total_and_keeps_a_given_one(self):
+        assert '--8<-- "reference/migration/v0-19/002.py:after"' in self._body()
+        example = load_example("reference/migration/v0-19/002.py")
+        example.domain.init(traverse=False)
+
+        with example.domain.domain_context():
+            derived = example.Invoice.issue(subtotal=100.0)
+            given = example.Invoice.issue(subtotal=100.0, total=50.0)
+            zero = example.Invoice.issue(subtotal=100.0, total=0.0)
+            other_rate = example.Invoice.issue(subtotal=100.0, tax_rate=0.2)
+
+        assert derived.total == 110.0
+        assert given.total == 50.0
+        assert zero.total == 0.0
+        assert other_rate.total == 120.0
+
+
+KEYWORD_ONLY = "## Construction takes keyword arguments only"
+
+
+def _keyword_only_section() -> str:
+    """Return the keyword-only section, which holds ``#`` lines inside code blocks."""
+    text = PAGE.read_text()
+    return text[text.index(KEYWORD_ONLY) : text.index("## Invariant errors")]
+
+
+class TestConstructionTakesKeywordArgumentsOnly:
+    @pytest.fixture
+    def example(self):
+        module = load_example("reference/migration/v0-19/003.py")
+        module.domain.init(traverse=False)
+        with module.domain.domain_context():
+            yield module
+
+    def test_the_merged_dict_overrides_the_template(self, example):
+        order = example.placed_order()
+
+        assert order.customer_id == "c-1"
+        assert order.status == "PLACED"
+
+    def test_a_positional_dict_raises_the_quoted_message(self, example):
+        with pytest.raises(TypeError) as exc:
+            example.Order({"customer_id": "c-1"}, status="PLACED")
+
+        assert f"# TypeError: {exc.value}" in _keyword_only_section()
+
+    def test_dao_create_refuses_a_positional_dict(self, example):
+        dao = example.domain.repository_for(example.Order)._dao
+
+        with pytest.raises(TypeError, match="keyword arguments only"):
+            dao.create({"customer_id": "c-1"})
+
+    def test_the_page_shows_the_merge_snippet(self):
+        assert '--8<-- "reference/migration/v0-19/003.py:merge"' in (
+            _keyword_only_section()
+        )
+
+    def test_the_contents_list_links_to_the_section(self):
+        contents = PAGE.read_text()[: PAGE.read_text().index(KEYWORD_ONLY)]
+
+        assert (
+            "[Construction takes keyword arguments only]"
+            "(#construction-takes-keyword-arguments-only)"
+        ) in contents

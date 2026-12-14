@@ -7,9 +7,7 @@ import sys
 import time
 from collections.abc import Callable, Collection
 from datetime import timedelta
-from typing import Any, ClassVar, TypeVar, cast
-
-from typing_extensions import override
+from typing import Any, ClassVar, TypeVar, cast, override
 
 from protean.core.command import BaseCommand
 from protean.core.event import BaseEvent
@@ -23,7 +21,7 @@ from protean.exceptions import (
 )
 from protean.utils import DomainObjects
 from protean.utils.class_form import check_not_pending
-from protean.utils.consume_idempotency import resolve_dispatch_context
+from protean.utils.consume_idempotency import resolve_dispatch_context, run_once
 from protean.utils.eventing import Message
 from protean.utils.globals import _domain_now, current_domain, g
 from protean.utils.logging import access_log_handler
@@ -407,16 +405,16 @@ def _invoke_in_uow(
 
     When *idempotency* is a ``(repo, message_id, handler_id)`` triple, a
     message already marked as processed is skipped and returns None, and a
-    newly processed one is marked in the same ``UnitOfWork``.
+    newly processed one is marked in the same ``UnitOfWork``. A skipped
+    message's marker may still hold broker messages, which are sent again (see
+    ``run_once``).
     """
     with UnitOfWork():
         if idempotency is not None:
             repo, message_id, handler_id = idempotency
-            if repo.is_processed(message_id, handler_id):
-                return None  # A redelivery that was already applied.
-            result = fn(instance, target_obj)
-            repo.mark(message_id, handler_id)
-            return result
+            return run_once(
+                repo, message_id, handler_id, lambda: fn(instance, target_obj)
+            )
         return fn(instance, target_obj)
 
 

@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC
 from datetime import date as _date
 from datetime import datetime as _datetime
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, override
 
 import sqlalchemy.dialects.postgresql as psql
 from sqlalchemy import (
@@ -60,7 +60,6 @@ from sqlalchemy.pool import QueuePool
 from sqlalchemy.schema import CreateIndex
 from sqlalchemy.sql.elements import Grouping
 from sqlalchemy.types import CHAR, TypeDecorator
-from typing_extensions import override
 
 from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import RENDERED_INDEX_DIALECTS, RawIndex
@@ -346,8 +345,11 @@ class UTCDateTime(TypeDecorator[_datetime]):
 
 
 # Dialects whose datetime column stores no UTC offset, so a ``DateTime`` field
-# is mapped to ``UTCDateTime`` there.
-_UTC_DATETIME_DIALECTS = frozenset({"sqlite", "mysql", "mariadb", "mssql"})
+# is mapped to ``UTCDateTime`` there. PostgreSQL's ``timestamp without time
+# zone`` would otherwise store an aware value in the session's time zone.
+_UTC_DATETIME_DIALECTS = frozenset(
+    {"sqlite", "mysql", "mariadb", "mssql", "postgresql"}
+)
 
 
 def _with_utc_storage(
@@ -355,7 +357,7 @@ def _with_utc_storage(
 ) -> typing.Any:
     """Wrap a ``DateTime`` field's column type in ``UTCDateTime`` where needed.
 
-    Returns ``column_type`` unchanged on PostgreSQL and for any other field.
+    Returns ``column_type`` unchanged on any other dialect and for any other field.
     """
     if (
         dialect_name in _UTC_DATETIME_DIALECTS
@@ -534,7 +536,11 @@ def _declared_identity_settings(
     """
     spec = getattr(element_cls, "__protean_field_meta__", {}).get(id_fld.field_name)
     if spec is not None:
-        if spec.field_kind not in ("identifier", "auto") or spec.default is not _UNSET:
+        if (
+            spec.field_kind not in ("identifier", "auto")
+            or spec.default is not _UNSET
+            or spec.default_factory is not None
+        ):
             return None
         return (
             getattr(spec, "_identity_type", None),
@@ -2234,6 +2240,14 @@ def _column_resolved_type(field_obj: typing.Any) -> type[typing.Any] | None:
         return None
 
 
+def _array_item_sa_type(python_type: typing.Any) -> typing.Any:
+    # A datetime element is UTC-aware, so it needs the same UTC storage as a
+    # scalar ``DateTime`` column.
+    if python_type is _datetime:
+        return UTCDateTime()
+    return _PYTHON_TYPE_TO_SA.get(python_type, sa_types.String)
+
+
 def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typing.Any:
     """Return the SQLAlchemy type of one element in a PostgreSQL ``ARRAY`` column."""
     # A ``ValueObject`` content type is a field instance, so it needs its own
@@ -2252,9 +2266,9 @@ def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typi
         origin = typing.get_origin(ct_type)
         if origin is types.UnionType or origin is typing.Union:
             ct_type = typing.get_args(ct_type)[0]
-        return _PYTHON_TYPE_TO_SA.get(ct_type, sa_types.String)
+        return _array_item_sa_type(ct_type)
     elif content_type is not None and isinstance(content_type, type):
-        return _PYTHON_TYPE_TO_SA.get(content_type, sa_types.String)
+        return _array_item_sa_type(content_type)
     else:
         return sa_types.String
 

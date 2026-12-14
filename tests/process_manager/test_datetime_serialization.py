@@ -4,7 +4,7 @@ The event store writes the transition state as JSON. A raw datetime or date
 object is not JSON-serializable, and the unit of work failed at commit.
 """
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
@@ -86,7 +86,7 @@ class TestDateTimeSerialization:
         messages = test_domain.event_store.read(stream_name)
         transition = messages[0].to_domain_object()
 
-        assert transition.state["started_at"] == "2025-06-15T10:30:00"
+        assert transition.state["started_at"] == "2025-06-15T10:30:00Z"
         assert isinstance(transition.state["started_at"], str)
 
     def test_date_field_serialized_as_iso_string(self, test_domain):
@@ -134,7 +134,7 @@ class TestDateTimeReconstitution:
         assert pm is not None
         assert pm.subscription_id == sub_id
         assert pm.user_id == "USER-1"
-        assert pm.started_at == datetime(2025, 6, 15, 10, 30, 0)
+        assert pm.started_at == datetime(2025, 6, 15, 10, 30, 0, tzinfo=UTC)
         assert pm.trial_end_date == date(2025, 7, 15)
 
     def test_full_lifecycle_with_datetime_fields(self, test_domain):

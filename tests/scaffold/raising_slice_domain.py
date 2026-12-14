@@ -9,20 +9,18 @@ test that asserts the key is present would then pass for the wrong reason.
 the emitter drops the derived key and still emits the slice.
 """
 
-from protean import Domain
+from protean import Aggregate, Command, Domain, Event
 from protean.fields.simple import String
 
 domain = Domain(name="Ordering", root_path=".")
 
 
-@domain.event(part_of="Order")
-class OrderCreated:
+class OrderCreated(Event, part_of="Order", domain=domain):
     order_id = String(max_length=None, required=True)
     name = String(max_length=100, required=True)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate, domain=domain):
     name = String(max_length=100, required=True)
 
     @classmethod
@@ -33,8 +31,7 @@ class Order:
         return order
 
 
-@domain.command(part_of="Order")
-class CreateOrder:
+class CreateOrder(Command, part_of="Order", domain=domain):
     name = String(max_length=100, required=True)
 
 

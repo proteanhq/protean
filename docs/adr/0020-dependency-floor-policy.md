@@ -124,12 +124,12 @@ newest version available.** Concretely:
 - **Lower the floors once, without the CI leg**: Rejected: Dependabot, or a new
   API usage that no test catches, would raise unverified floors again. The
   floor-proving CI leg is what keeps the policy in force.
-- **Run the floor-proving leg on the oldest Python (3.11) instead of the
-  newest.** Rejected: 3.11 has the widest wheel availability, so it would fail to
+- **Run the floor-proving leg on the oldest Python instead of the
+  newest.** Rejected: the oldest Python has the widest wheel availability, so it would fail to
   catch a floor that lacks a newest-Python wheel. The most common way a floor
   is too low. The newest Python is the binding constraint.
-- **Per-Python floors via environment markers** (e.g. a lower `pydantic` on 3.11
-  than on 3.14). Rejected as premature complexity: it multiplies the number of
+- **Per-Python floors via environment markers** (e.g. a lower `pydantic` on the oldest
+  Python than on the newest). Rejected as premature complexity: it multiplies the number of
   version constraints to maintain for a modest widening on C-extension packages
   only. Revisit if the gap between oldest- and newest-Python floors becomes
   large enough to matter.

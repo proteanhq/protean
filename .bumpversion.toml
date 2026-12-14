@@ -1,7 +1,9 @@
 [tool.bumpversion]
 current_version = "0.18.0"
-parse = "(?P<major>\\d+)\\.(?P<minor>\\d+)\\.(?P<patch>\\d+)"
-serialize = ["{major}.{minor}.{patch}"]
+# A release candidate is `X.Y.ZrcN`. `rc` is 0 on a final release and is left
+# out of the version string.
+parse = "(?P<major>\\d+)\\.(?P<minor>\\d+)\\.(?P<patch>\\d+)(?:rc(?P<rc>\\d+))?"
+serialize = ["{major}.{minor}.{patch}rc{rc}", "{major}.{minor}.{patch}"]
 search = "{current_version}"
 replace = "{new_version}"
 regex = false
@@ -63,3 +65,7 @@ replace = '"version": "{new_version}"'
 filename = "plugins/protean/.claude-plugin/plugin.json"
 search = '"version": "{current_version}"'
 replace = '"version": "{new_version}"'
+
+[tool.bumpversion.parts.rc]
+first_value = "0"
+optional_value = "0"

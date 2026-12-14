@@ -257,6 +257,9 @@
         "min_length": { "type": "integer" },
         "max_value": { "type": ["number", "string"], "description": "Upper bound. A decimal.Decimal bound on a Decimal field is written as a decimal string. On any other field it must be a number." },
         "min_value": { "type": ["number", "string"], "description": "Lower bound. A decimal.Decimal bound on a Decimal field is written as a decimal string. On any other field it must be a number." },
+        "greater_than": { "type": ["number", "string"], "description": "Exclusive lower bound: the bound itself fails. A decimal.Decimal bound on a Decimal field is written as a decimal string. On any other field it must be a number." },
+        "less_than": { "type": ["number", "string"], "description": "Exclusive upper bound: the bound itself fails. A decimal.Decimal bound on a Decimal field is written as a decimal string. On any other field it must be a number." },
+        "pattern": { "type": "string", "description": "A regular expression, as declared, that the whole value must match." },
         "precision": { "type": "integer", "description": "Total number of significant digits. Set only on a Decimal field that declares it." },
         "scale": { "type": "integer", "description": "Number of digits after the decimal point. Set only on a Decimal field that declares it." },
         "choices": { "type": "array", "items": { "type": ["string", "integer", "number", "boolean"] } },
@@ -271,7 +274,9 @@
       "then": {
         "properties": {
           "max_value": { "type": "number" },
-          "min_value": { "type": "number" }
+          "min_value": { "type": "number" },
+          "greater_than": { "type": "number" },
+          "less_than": { "type": "number" }
         }
       },
       "additionalProperties": true
@@ -424,6 +429,8 @@
         "default": {},
         "max_value": { "type": ["number", "string"], "description": "Upper bound. A decimal.Decimal bound on a Decimal field is written as a decimal string. On any other field it must be a number." },
         "min_value": { "type": ["number", "string"], "description": "Lower bound. A decimal.Decimal bound on a Decimal field is written as a decimal string. On any other field it must be a number." },
+        "greater_than": { "type": ["number", "string"], "description": "Exclusive lower bound: the bound itself fails. A decimal.Decimal bound on a Decimal field is written as a decimal string. On any other field it must be a number." },
+        "less_than": { "type": ["number", "string"], "description": "Exclusive upper bound: the bound itself fails. A decimal.Decimal bound on a Decimal field is written as a decimal string. On any other field it must be a number." },
         "precision": { "type": "integer" },
         "scale": { "type": "integer" },
         "description": { "type": "string" },
@@ -434,7 +441,9 @@
       "then": {
         "properties": {
           "max_value": { "type": "number" },
-          "min_value": { "type": "number" }
+          "min_value": { "type": "number" },
+          "greater_than": { "type": "number" },
+          "less_than": { "type": "number" }
         }
       },
       "additionalProperties": true

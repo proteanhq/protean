@@ -10,10 +10,8 @@ import socket
 import time
 from collections.abc import Iterable
 from enum import Enum, StrEnum
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, override
 from uuid import uuid4
-
-from typing_extensions import override
 
 from protean.core.command_handler import BaseCommandHandler
 from protean.core.event_handler import BaseEventHandler
@@ -1162,8 +1160,8 @@ class EventStoreSubscription(BaseSubscription):
 
         Each checkpoint is a new record in the append-only checkpoint stream. Startup
         reads only the last record, via ``get_last_stream_message``. Earlier records
-        do no harm, and nothing cleans them up. The event store has no truncation, so
-        the stream grows by one record per restart.
+        do no harm. On the ``sql`` event store, an unscoped ``protean eventstore
+        prune`` deletes the earlier records that every ``$all`` subscription has read.
 
         Args:
             watermark: The per-stream position to start reading from on next rebuild.

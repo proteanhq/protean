@@ -1,5 +1,5 @@
 import typing
-from datetime import UTC, date, datetime
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal as PyDecimal
 from enum import Enum
 
@@ -570,14 +570,13 @@ class TestChoicesInJsonForm:
         choices = _choices_ir(at=DateTime(choices=[datetime(2020, 1, 1, 9, 30)]))["at"][
             "choices"
         ]
-        assert choices == ["2020-01-01T09:30:00"]
+        assert choices == ["2020-01-01T09:30:00+00:00"]
 
-    def test_naive_and_aware_datetime_choices_sort_naive_first(self):
+    def test_naive_and_aware_datetime_choices_are_written_in_utc(self):
         naive = datetime(2020, 1, 1, 9, 30)
-        aware = datetime(2020, 1, 1, 9, 30, tzinfo=UTC)
-        first = _choices_ir(at=DateTime(choices=[aware, naive]))["at"]["choices"]
-        second = _choices_ir(at=DateTime(choices=[naive, aware]))["at"]["choices"]
-        assert first == second == ["2020-01-01T09:30:00", "2020-01-01T09:30:00+00:00"]
+        offset = datetime(2020, 1, 1, 12, 30, tzinfo=timezone(timedelta(hours=3)))
+        choices = _choices_ir(at=DateTime(choices=[offset, naive]))["at"]["choices"]
+        assert choices == ["2020-01-01T09:30:00+00:00", "2020-01-01T09:30:00+00:00"]
 
     def test_enum_members_in_a_list_are_written_as_their_values(self):
         choices = _choices_ir(size=Integer(choices=[_EvenNumber.TEN, _EvenNumber.TWO]))[

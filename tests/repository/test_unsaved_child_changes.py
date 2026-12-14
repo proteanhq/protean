@@ -125,18 +125,45 @@ class TestReplacingAStoredHasOneChildTwice:
         stored = _stored_metas(test_domain, post)
         assert [(meta.id, meta.likes) for meta in stored] == [(first.id, 1)]
 
-    def test_assigning_the_loaded_child_back_records_an_update_and_no_delete(
+    def test_assigning_the_unchanged_loaded_child_back_records_no_change(
         self, test_domain, stored_post
     ):
-        """Loading a child marks it changed, so an in-place edit reaches the save."""
         post = test_domain.repository_for(Post).get(stored_post.id)
         meta = post.post_meta
 
         post.post_meta = meta
 
-        assert meta.state_.is_changed is True
+        assert meta.state_.is_changed is False
+        assert post._temp_cache["post_meta"].change is None
+        assert post._temp_cache["post_meta"].old_value is None
+        assert post.state_.is_changed is True
+
+        test_domain.repository_for(Post).add(post)
+
+        stored = _stored_metas(test_domain, post)
+        assert [(stored_meta.id, stored_meta.likes) for stored_meta in stored] == [
+            (meta.id, 1)
+        ]
+        assert test_domain.repository_for(Post).get(post.id)._version == 1
+
+    def test_assigning_the_edited_loaded_child_back_records_an_update_and_no_delete(
+        self, test_domain, stored_post
+    ):
+        post = test_domain.repository_for(Post).get(stored_post.id)
+        meta = post.post_meta
+        meta.likes = 2
+
+        post.post_meta = meta
+
         assert post._temp_cache["post_meta"].change == "UPDATED"
         assert post._temp_cache["post_meta"].old_value is None
+
+        test_domain.repository_for(Post).add(post)
+
+        stored = _stored_metas(test_domain, post)
+        assert [(stored_meta.id, stored_meta.likes) for stored_meta in stored] == [
+            (meta.id, 2)
+        ]
 
 
 class TestRemovingAHasManyChildBeforeTheFirstSave:

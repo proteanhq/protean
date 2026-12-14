@@ -6,11 +6,10 @@ import threading
 import types
 import typing
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 from pydantic import ValidationError as PydanticValidationError
-from typing_extensions import override
 
 from protean.core.entity import (
     _add_missing_required_errors,
@@ -23,6 +22,7 @@ from protean.core.entity import (
     _split_init_values,
     _value_object_shadow_names,
     _write_shadow_values,
+    check_status_assignment,
 )
 from protean.exceptions import (
     IncorrectUsageError,
@@ -37,10 +37,16 @@ from protean.fields.resolved import (
     pydantic_errors_and_codes,
     validation_error_from_pydantic,
 )
-from protean.fields.spec import FieldSpec, resolve_fieldspecs
+from protean.fields.spec import (
+    FieldSpec,
+    _FieldDeclaration,
+    refuse_field_call_on_descriptor,
+    resolve_fieldspecs,
+)
 from protean.utils import (
     DomainObjects,
     _derive_element_class,
+    _refuse_positional,
     _reject_invariants,
     inflection,
 )
@@ -105,11 +111,11 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this projection. |
 
     Args:
-        *args: Template dicts of field values. A keyword argument overrides a
-            template value.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values for the projection.
 
     Raises:
+        TypeError: A positional argument is passed.
         ValidationError: A field value fails validation, or a required field
             has no value.
 
@@ -170,6 +176,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             Reference,
             ValueObject,
             FieldSpec,
+            _FieldDeclaration,
             str,
             int,
             float,
@@ -228,6 +235,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         to_remove: list[str] = []
         for name, value in list(own_annots.items()):
             if isinstance(value, ValueObject):
+                refuse_field_call_on_descriptor(name, value, namespace.get(name))
                 setattr(cls, name, value)
                 value.__set_name__(cls, name)
                 to_remove.append(name)
@@ -287,6 +295,8 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         return False
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if args:
+            _refuse_positional(type(self))
         # Check ``abstract`` before Pydantic validates. An abstract class can
         # lack fields, and Pydantic would then raise a misleading error.
         if self.meta_.abstract is True:
@@ -300,7 +310,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         # because ``extra="forbid"`` rejects them.
         projection_cls = type(self)
         values = _split_init_values(
-            args,
             kwargs,
             _vo_shadow_field_names(projection_cls),
             lambda name: self._is_vo_descriptor(projection_cls, name),
@@ -357,15 +366,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
         _init_value_object_shadows(self)
 
-        self.defaults()
         self._initialized = True
-
-    def defaults(self) -> None:
-        """Set defaults that depend on other attribute values.
-
-        Protean calls it at the end of initialization. The base method does
-        nothing. Override it in a subclass.
-        """
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
@@ -378,6 +379,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
                         "Identifiers cannot be changed once set"
                     )
 
+            check_status_assignment(self, name, getattr(self, name, None), value)
             try:
                 super().__setattr__(name, value)
             except PydanticValidationError as e:
@@ -470,10 +472,7 @@ def _track_projection_id_field(cls: type) -> None:
         setattr(cls, _ID_FIELD_NAME, id_fields[0].field_name)
 
 
-_T = TypeVar("_T")
-
-
-def projection_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build a projection class from ``element_cls`` and the decorator options.
 
     A negative ``limit`` becomes ``None``. A ``cache`` option clears ``database``.

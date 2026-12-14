@@ -37,18 +37,25 @@ For `aggregate`, `add` plans one complete vertical slice under
 
 - `__init__.py`: a docstring only, so the package initializer stays side-effect
   free (see [ADR-0030](../../../adr/0030-canonical-project-layout.md)).
-- `aggregate_base.py`: the generated base, `class <Name>Base(BaseAggregate, abstract=True)`,
+- `aggregate_base.py`: the generated base, `class <Name>Base(Aggregate, abstract=True)`,
   carrying the fields and a `create` factory that raises the created event.
-- `aggregate.py`: the hand-owned subclass,
-  `@domain.aggregate class <Name>(<Name>Base)`, where you add invariants and
-  behavior.
-- `commands.py`: the `Create<Name>` command.
-- `events.py`: the `<Name>Created` event.
+- `aggregate.py`: the hand-owned subclass, `class <Name>(<Name>Base)`, where
+  you add invariants and behavior.
+- `commands.py`: the `Create<Name>` command, `class Create<Name>(Command, part_of="<Name>")`.
+- `events.py`: the `<Name>Created` event, `class <Name>Created(Event, part_of="<Name>")`.
 - `command_handlers.py`: the handler that creates the aggregate and adds it to
-  its repository.
-- `projection.py`: a `<Name>Summary` read-model projection.
+  its repository, `class <Name>CommandHandler(CommandHandler, part_of="<Name>")`.
+- `projection.py`: a `<Name>Summary` read-model projection,
+  `class <Name>Summary(Projection)`.
 - `projectors.py`: the projector that builds `<Name>Summary` from
-  `<Name>Created`.
+  `<Name>Created`, `class <Name>Projector(Projector, projector_for=<Name>Summary, aggregates=[<Name>])`.
+
+Each class names its kind through a base class from `protean`, except the
+hand-owned aggregate, which inherits its kind from `<Name>Base`. A class with
+options sets them as class keywords. No generated module imports the domain. `domain.init()` registers
+each class because the class sits in the domain's folder (see
+[ADR-0051](../../../adr/0051-declare-an-element-with-a-class-statement.md)).
+The handler and the projector reach the repository through `current_domain`.
 
 The projector consumes the created event, so the applied slice passes `protean
 verify` (an event with no consumer would trip the framework's `UNHANDLED_EVENT`
@@ -60,8 +67,8 @@ check). The slice sits exactly one directory below the domain root, so
 The aggregate is split across two files so a later re-run of `add` cannot clobber
 your own code (see
 [ADR-0035](../../../adr/0035-generation-gap-seam.md)). The generated base
-(`aggregate_base.py`) holds the structure and wiring, and `add` refreshes it on
-every re-run. The hand-owned subclass (`aggregate.py`) holds your invariants and
+(`aggregate_base.py`) holds the structure and wiring, and `add` marks it
+`generated`. The hand-owned subclass (`aggregate.py`) holds your invariants and
 behavior, and `add` writes it once and never overwrites it. Every planned file
 records an `ownership` marker, `generated` or `hand_owned`. The preview shows
 the marker next to each path (as `generated` or `hand-owned`), so you can see
@@ -81,9 +88,9 @@ slice: `class OrderItem` in `src/<package>/order_item/`.
 A run of capitals counts as one word, so `HTTPServer` stays `HTTPServer` and its
 slug is `http_server`.
 
-The project is resolved from `src/<package>/domain.py`. `add` reads the package
-name and the domain variable (the name your `@domain.aggregate` decorators use)
-straight from that file, without importing it.
+The project is resolved from `src/<package>/domain.py`. `add` takes the package
+name from the folder that holds the file. It reads the file without importing it,
+and it refuses a file that constructs no `Domain`.
 
 ## Examples
 
@@ -147,15 +154,16 @@ each refusal as a usage error (exit `2`). It refuses:
 
 **Names it cannot use.**
 
-- An element name, field name, derived slug, package or domain variable that is
-  not a string, or is a string that is not a usable Python name.
+- An element name, field name, derived slug or package that is not a string, or
+  is a string that is not a usable Python name.
 - Two of the slice's classes sharing a name, counting the read side the
   generator derives.
 - A name that collides with a symbol imported by a module that carries it, or
-  with a local the generated methods read back.
+  with a local the generated methods read back. A command named `Command` or an
+  aggregate named `CommandHandler` is refused this way.
+- A slug of `repo` or `current_domain`, which the generated handler and
+  projector use as names.
 - A field name the framework or the generated code already uses.
-- A project whose composition root binds the domain to a name the generated code
-  uses.
 
 **Fields it cannot render.**
 

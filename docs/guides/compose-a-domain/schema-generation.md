@@ -264,8 +264,9 @@ field becomes a string with a pattern that accepts decimal numbers. The field's
 }
 ```
 
-`minimum` and `maximum` apply only to numbers, so a `Decimal` field's
-`min_value` and `max_value` are not written. A numeric `default` is written as a
+`minimum`, `maximum`, `exclusiveMinimum` and `exclusiveMaximum` apply only to
+numbers, so a `Decimal` field's `min_value`, `max_value`, `greater_than` and
+`less_than` are not written. A numeric `default` is written as a
 string, for example `"0"`.
 
 A `List(content_type=Decimal(precision=5, scale=2))` records only the item type

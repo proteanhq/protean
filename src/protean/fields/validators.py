@@ -129,3 +129,29 @@ class RegexValidator:
         invalid_input = regex_matches if self.inverse_match else not regex_matches
         if invalid_input:
             raise ValidationError(self.message)
+
+
+class PatternValidator:
+    """Check that a whole value matches a regular expression.
+
+    ``RegexValidator`` passes a value that holds a match anywhere. This check
+    passes a value only when the pattern matches all of it, as ``re.fullmatch``
+    does, so ``"ABC-123\\n"`` fails ``[A-Z]{3}-\\d{3}``.
+
+    Args:
+        pattern: The regular expression, as a string.
+
+    Raises:
+        re.error: ``pattern`` is not a valid regular expression.
+    """
+
+    def __init__(self, pattern: str) -> None:
+        self.pattern = pattern
+        self.regex = re.compile(pattern)
+        # The text Pydantic gives for its own ``pattern`` constraint.
+        self.message = f"String should match pattern '{pattern}'"
+
+    def __call__(self, value: Any) -> None:
+        """Raise ``ValidationError`` when the pattern does not match all of ``value``."""
+        if self.regex.fullmatch(value) is None:
+            raise ValidationError(self.message)

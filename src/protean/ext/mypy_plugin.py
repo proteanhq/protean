@@ -13,6 +13,7 @@ import os
 import re
 import sys
 from collections.abc import Callable
+from typing import override
 
 from mypy.mro import calculate_mro
 from mypy.nodes import (
@@ -56,7 +57,6 @@ from mypy.types import (
     UnionType,
 )
 from mypy.types import Type as MypyType
-from typing_extensions import override
 
 # Each type must match the ``python_type`` that the factory passes to ``FieldSpec()``
 # in ``protean.fields.simple`` and ``protean.fields.containers``.

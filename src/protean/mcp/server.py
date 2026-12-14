@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Callable
-from typing import TypeVar, cast
+from typing import cast
 
 # Importing this module needs the ``mcp`` extra. ``import protean`` never
 # reaches it. ``protean mcp`` imports it lazily and turns a missing extra into
@@ -15,12 +15,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 from protean import __version__
 from protean.mcp import tools
 
-_F = TypeVar("_F", bound=Callable[..., object])
-
 _INSTRUCTIONS = (
     "Protean framework tools answered from the installed version. Use `validate` "
-    "for a go/no-go check that a domain loads and passes validation, `check` for "
-    "the full diagnostic report, `introspect` for the domain's Intermediate "
+    "for a go/no-go check that a domain loads and has no error-level finding, "
+    "`check` for the full diagnostic report, `introspect` for the domain's Intermediate "
     "Representation, `explain` to understand a diagnostic code, and `scaffold` to "
     "preview (and, on consent, write) a new element slice. The read tools "
     "auto-discover the domain from the working directory; pass `domain` to point "
@@ -28,7 +26,7 @@ _INSTRUCTIONS = (
 )
 
 
-def _as_tool(fn: _F) -> _F:
+def _as_tool[F: Callable[..., object]](fn: F) -> F:
     """Wrap a :mod:`protean.mcp.tools` function so that its ``McpToolError`` becomes a ``ToolError``.
 
     The SDK shows a ``ToolError`` to the model as an error result. It treats
@@ -49,7 +47,7 @@ def _as_tool(fn: _F) -> _F:
 
     # The cast gives callers the wrapped function's signature in place of
     # ``(*args, **kwargs) -> object``.
-    return cast(_F, wrapper)
+    return cast(F, wrapper)
 
 
 def build_server() -> MCPServer:

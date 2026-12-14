@@ -5,10 +5,9 @@ import logging
 import time
 import uuid
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 import redis
-from typing_extensions import override
 
 from protean.infra.registry import brokers
 from protean.port.broker import (

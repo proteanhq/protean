@@ -166,15 +166,21 @@ def test_account_rejects_a_balance_dict_with_a_negative_amount():
     assert "amount" not in exc.value.messages
 
 
-def test_duration_defaults_total_seconds_from_start_and_end():
+def test_duration_between_derives_total_seconds_from_start_and_end():
     example = load_example("guides/domain-definition/value-objects/004.py")
     start = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)
 
-    derived = example.Duration(start=start, end=start.replace(hour=10))
-    given = example.Duration(start=start, end=start.replace(hour=10), total_seconds=5)
+    derived = example.Duration.between(start=start, end=start.replace(hour=10))
+    given = example.Duration.between(
+        start=start, end=start.replace(hour=10), total_seconds=5
+    )
+    zero = example.Duration.between(
+        start=start, end=start.replace(hour=10), total_seconds=0.0
+    )
 
     assert derived.total_seconds == 3600.0
     assert given.total_seconds == 5.0
+    assert zero.total_seconds == 0.0
     with pytest.raises(ValidationError) as exc:
         example.Duration(start=start)
     assert "end" in exc.value.messages

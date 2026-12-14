@@ -26,9 +26,20 @@ You can also assign fields as class attributes (`name = String(...)`). The two
 styles are interchangeable and can be mixed freely. A third escape hatch lets
 you use raw Pydantic annotations when you need more control.
 
+A field can state its type as a plain Python annotation. `field()` sets its
+default:
+
+```python
+--8<-- "guides/domain-definition/fields/defining-fields/006.py:full"
+```
+
+`name` and `born_on` are required. `nickname` and `loyalty_points` take their
+defaults, and `default_factory=list` gives each `Customer` its own list.
+`field()` also takes rule keywords, such as `max_length`. See
+[Rule keywords on `field()`](../../reference/fields/arguments.md#rule-keywords-on-field).
+
 See [Defining Fields](../../reference/fields/defining-fields.md) for the
-differences between styles and a caveat about
-`from __future__ import annotations`.
+differences between styles and the types a plain annotation covers.
 
 ---
 
@@ -107,9 +118,9 @@ construction time:
     ```
 
 When a default needs to reference other field values (e.g. `total =
-subtotal * (1 + tax_rate)`), override the aggregate's
-[`defaults()` hook](./aggregates.md#the-defaults-hook) rather than
-computing the value in `default=`.
+subtotal * (1 + tax_rate)`), compute it in a
+[named factory classmethod](./aggregates.md#defaults-from-other-fields)
+rather than in `default=`.
 
 ---
 
@@ -142,7 +153,10 @@ the reason.
 
 For multi-field uniqueness, conditional (partial) uniqueness, or non-unique
 indexes that speed up queries, declare an
-[index on the aggregate](indexes.md) instead.
+[index on the aggregate](indexes.md) instead. Protean raises
+`IncorrectUsageError` for `Index(..., unique=True)` on an event-sourced
+aggregate or its entities. See
+[Indexes on event-sourced aggregates](indexes.md#indexes-on-event-sourced-aggregates).
 
 ---
 
@@ -249,7 +263,8 @@ key columns that `HasMany` and `Reference` create behind the scenes.
 | `ValidationError` | A custom `validators` callable raises it. The message from the validator is preserved. |
 | `ValidationError` | A `unique` field collides with an existing record at persistence time. |
 | `IncorrectUsageError` | A value object field is marked `unique=True` or `identifier=True`, value objects have no concept of identity. |
-| Silent mis-declaration | `from __future__ import annotations` is active and the annotation style is used, the `FieldSpec` is treated as a string. Use assignment style instead. See [Defining Fields](../../reference/fields/defining-fields.md#known-limitation-from-__future__-import-annotations). |
+| `IncorrectUsageError` | A `field()` call has no type annotation, an annotation that does not resolve, or an annotation that takes no `field()`, such as a value object class. The message names the field. See [Defining Fields](../../reference/fields/defining-fields.md#plain-type-style). |
+| `IncorrectUsageError` | A `field()` rule keyword does not fit the annotated type, such as `max_value` on a `bool`. A field also raises it for `min_value` with `greater_than`, `max_value` with `less_than`, or a `pattern` that does not compile. See [Rule keywords on `field()`](../../reference/fields/arguments.md#rule-keywords-on-field). |
 
 ---
 

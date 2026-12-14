@@ -4,14 +4,15 @@ An ``Assign`` class uses assignment, such as ``name = String(...)``, which puts
 the FieldSpec in ``vars(cls)``. Protean recommends this style. An ``Annot``
 class uses annotation, such as ``name: String(...)``, which puts the FieldSpec
 in ``__annotations__``. A ``Plain`` class uses a bare type, such as
-``name: str``. Pydantic takes that type with no Protean constraint such as
-max_length, min_value or choices.
+``name: str``. The bare type builds the spec of the matching factory with no
+option such as max_length, min_value or choices.
 
 This file declares the command and event classes that hold a value object in
 two styles only, ``Assign`` and ``Plain``.
 """
 
 import enum
+from pathlib import Path
 
 import pytest
 from pydantic import Field
@@ -669,10 +670,19 @@ class TestMixedStyles:
         assert len(obj.unconstrained) == 1000
 
 
+_DEFERRED_MODULES = Path(__file__).parent / "deferred_annotation_modules"
+
+
+def _deferred_module_code(file_name: str):
+    """Compile ``deferred_annotation_modules/<file_name>`` for ``exec``."""
+    path = _DEFERRED_MODULES / file_name
+    return compile(path.read_text(), str(path), "exec")
+
+
 class TestDeferredAnnotations:
     """``from __future__ import annotations`` turns an annotation-style FieldSpec into a string.
 
-    Protean never evaluates that string.
+    The class evaluates that string when it builds its fields.
     """
 
     def test_assignment_style_works_with_deferred_annotations(self):
@@ -680,18 +690,10 @@ class TestDeferredAnnotations:
         import sys
         import types
 
-        code = (
-            "from __future__ import annotations\n"
-            "from protean.core.value_object import BaseValueObject\n"
-            "from protean.fields import String\n"
-            "\n"
-            "class DeferredVO(BaseValueObject):\n"
-            "    name = String(max_length=50, required=True)\n"
-        )
         mod = types.ModuleType("_test_deferred_assign")
         sys.modules["_test_deferred_assign"] = mod
         try:
-            exec(compile(code, "<test>", "exec"), mod.__dict__)
+            exec(_deferred_module_code("deferred_assignment_style.py"), mod.__dict__)
             vo = mod.DeferredVO(name="Hello")
             assert vo.name == "Hello"
             df = declared_fields(mod.DeferredVO)
@@ -700,21 +702,14 @@ class TestDeferredAnnotations:
             del sys.modules["_test_deferred_assign"]
 
     def test_plain_style_works_with_deferred_annotations(self):
-        """Pydantic evaluates a deferred plain type annotation itself."""
+        """The class evaluates a deferred plain type annotation to its spec."""
         import sys
         import types
 
-        code = (
-            "from __future__ import annotations\n"
-            "from protean.core.value_object import BaseValueObject\n"
-            "\n"
-            "class DeferredVO(BaseValueObject):\n"
-            "    name: str\n"
-        )
         mod = types.ModuleType("_test_deferred_plain")
         sys.modules["_test_deferred_plain"] = mod
         try:
-            exec(compile(code, "<test>", "exec"), mod.__dict__)
+            exec(_deferred_module_code("deferred_plain_style.py"), mod.__dict__)
             vo = mod.DeferredVO(name="Hello")
             assert vo.name == "Hello"
             df = declared_fields(mod.DeferredVO)
@@ -722,25 +717,15 @@ class TestDeferredAnnotations:
         finally:
             del sys.modules["_test_deferred_plain"]
 
-    def test_annotation_style_fails_with_deferred_annotations(self):
-        import sys
-        import types
+    def test_annotation_style_works_with_deferred_annotations(self):
+        """The class evaluates a deferred ``String(...)`` annotation to its spec."""
+        from .deferred_annotation_elements import Label
 
-        code = (
-            "from __future__ import annotations\n"
-            "from protean.core.value_object import BaseValueObject\n"
-            "from protean.fields import String\n"
-            "\n"
-            "class DeferredVO(BaseValueObject):\n"
-            "    name: String(max_length=50, required=True)\n"
-        )
-        mod = types.ModuleType("_test_deferred_annot")
-        sys.modules["_test_deferred_annot"] = mod
-        try:
-            with pytest.raises(Exception):
-                exec(compile(code, "<test>", "exec"), mod.__dict__)
-        finally:
-            sys.modules.pop("_test_deferred_annot", None)
+        spec = Label.__protean_field_meta__["name"]
+        assert spec.max_length == 50
+        assert Label(name="Hello").name == "Hello"
+        with pytest.raises(ValidationError):
+            Label(name="x" * 51)
 
 
 class TestAnnotationIdentifier:

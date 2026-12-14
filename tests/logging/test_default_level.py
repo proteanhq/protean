@@ -7,9 +7,9 @@ selects DEBUG.
 
 import logging
 import os
+import shutil
 import subprocess
 import sys
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -30,31 +30,7 @@ _ENV_VARS = (
 )
 
 # A newcomer's first script: build a domain, then catch a validation error.
-SCRIPT = textwrap.dedent(
-    """\
-    from protean import Domain
-    from protean.exceptions import ValidationError
-    from protean.fields import String
-
-    domain = Domain(name="Quiet")
-
-
-    @domain.aggregate
-    class Person:
-        name = String(required=True)
-
-
-    domain.init(traverse=False)
-
-    with domain.domain_context():
-        try:
-            Person()
-        except ValidationError:
-            pass
-
-    print("done")
-    """
-)
+SCRIPT = Path(__file__).parent / "fresh_scripts" / "quiet_first_script.py"
 
 
 def _run_script(tmp_path: Path, **env_overrides: str) -> subprocess.CompletedProcess:
@@ -66,7 +42,7 @@ def _run_script(tmp_path: Path, **env_overrides: str) -> subprocess.CompletedPro
     """
     assert _find_config_file(str(tmp_path)) is None
     script = tmp_path / "script.py"
-    script.write_text(SCRIPT)
+    shutil.copyfile(SCRIPT, script)
     env = {k: v for k, v in os.environ.items() if k not in _ENV_VARS}
     env.update(env_overrides)
     result = subprocess.run(

@@ -10,8 +10,8 @@ The query assertions check query shape and the number of database round trips::
 The adapter conformance plugin for every port is ``tests/conformance/conftest.py``
 in a source checkout, with one folder per port under ``tests/conformance/``. The
 older database-only plugin, ``protean.integrations.pytest.adapter_conformance``,
-is deprecated: importing it raises ``RemovedInProtean020Warning``, and it is
-removed in 0.20.0. Run ``protean test test-adapter --provider <name>`` from a
+is deprecated: importing it raises ``RemovedInProtean021Warning``, and it is
+removed in 0.21.0. Run ``protean test test-adapter --provider <name>`` from a
 source checkout instead.
 
 The event-sourcing test DSL is in [`protean.testing`][protean.testing]::

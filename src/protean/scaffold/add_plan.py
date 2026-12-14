@@ -107,7 +107,9 @@ def plan_add_slice(project_path: str, element_type: str, name: str) -> ChangePla
             "slice would not compile. Choose a name that is not a keyword."
         )
 
-    package, domain_var = _resolve_project(project_path)
+    # The generated code never names the domain variable. Resolving it still
+    # refuses a project whose ``domain.py`` binds no ``Domain``.
+    package, _ = _resolve_project(project_path)
 
     # The fragment leaves out the read side, so the shared generator (ADR-0041)
     # derives the default projection and projector.
@@ -127,12 +129,11 @@ def plan_add_slice(project_path: str, element_type: str, name: str) -> ChangePla
     )
 
     try:
-        return generate_slice_plan(fragment, package, domain_var)
+        return generate_slice_plan(fragment, package)
     except SliceGeneratorError as exc:
         # Callers catch ``AddPlanError`` and report a usage error, so a generator
         # rejection must arrive as one. The generator rejects an aggregate named
-        # for a symbol that the generated code imports. It also rejects a domain
-        # variable with the same name as a generated local.
+        # for a symbol that the generated code imports.
         raise AddPlanError(str(exc)) from exc
 
 

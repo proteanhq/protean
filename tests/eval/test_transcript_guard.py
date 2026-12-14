@@ -61,12 +61,16 @@ class TestTranscriptVersion:
             ("0.19.0", "0.19.0"),
             ("1.2.30", "1.2.0"),
             ("10.0.7", "10.0.0"),
+            ("0.19.0rc1", "0.19.0"),
+            ("0.19.0rc12", "0.19.0"),
         ],
     )
     def test_maps_a_release_to_its_minor(self, version: str, key: str) -> None:
         assert transcript_version(version) == key
 
-    @pytest.mark.parametrize("version", ["0.19", "0.19.0rc1", "x.y.z", "", "1.2.3.4"])
+    @pytest.mark.parametrize(
+        "version", ["0.19", "0.19.0a1", "0.19.0rc", "x.y.z", "", "1.2.3.4"]
+    )
     def test_rejects_a_version_that_is_not_three_integers(self, version: str) -> None:
         with pytest.raises(ValueError, match="major"):
             transcript_version(version)

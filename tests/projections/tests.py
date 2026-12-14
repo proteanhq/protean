@@ -111,13 +111,6 @@ class Building(BaseProjection):
     floors: Integer()
     status: String(choices=BuildingStatus)
 
-    def defaults(self):
-        if not self.status:
-            if self.floors == 4:
-                self.status = BuildingStatus.DONE.value
-            else:
-                self.status = BuildingStatus.WIP.value
-
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):

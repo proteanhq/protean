@@ -6,7 +6,6 @@ check, and none fails with ``database is locked``.
 
 import multiprocessing
 import queue
-import sys
 import traceback
 from pathlib import Path
 from typing import Any
@@ -155,9 +154,6 @@ def test_two_processes_on_one_aggregate_fail_only_on_version(tmp_path):
 
 @pytest.mark.sqlite
 @pytest.mark.no_test_domain
-@pytest.mark.skipif(
-    sys.version_info < (3, 12), reason="sqlite3 takes `autocommit` from 3.12"
-)
 def test_provider_accepts_autocommit_false_in_one_process(tmp_path):
     domain = seed(tmp_path, ["solo"], connect_args={"autocommit": False})
 

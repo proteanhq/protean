@@ -9,7 +9,7 @@ from unittest import mock
 
 import pytest
 
-from protean._deprecation import RemovedInProtean020Warning
+from protean._deprecation import RemovedInProtean021Warning
 from protean.integrations.pytest import adapter_conformance
 from protean.integrations.pytest.adapter_conformance import (
     BUILTIN_DB_CONFIGS,
@@ -37,7 +37,7 @@ class TestDeprecation:
             importlib.reload(adapter_conformance)
 
         deprecations = [
-            w for w in caught if issubclass(w.category, RemovedInProtean020Warning)
+            w for w in caught if issubclass(w.category, RemovedInProtean021Warning)
         ]
         assert len(deprecations) == 1
         message = str(deprecations[0].message)
@@ -45,7 +45,7 @@ class TestDeprecation:
             "protean.integrations.pytest.adapter_conformance is deprecated."
         )
         assert "protean test test-adapter --provider <name>" in message
-        assert message.endswith("Will be removed in v0.20.0.")
+        assert message.endswith("Will be removed in v0.21.0.")
 
 
 class TestOptionRegistration:
@@ -191,13 +191,13 @@ class TestBuiltinDbConfigs:
         """A downstream install has no ``tests.shared``, so each built-in config uses its server's default port."""
         try:
             with warnings.catch_warnings():
-                warnings.simplefilter("ignore", RemovedInProtean020Warning)
+                warnings.simplefilter("ignore", RemovedInProtean021Warning)
                 with module_unavailable("tests.shared"):
                     importlib.reload(adapter_conformance)
             configs = adapter_conformance.BUILTIN_DB_CONFIGS
         finally:
             with warnings.catch_warnings():
-                warnings.simplefilter("ignore", RemovedInProtean020Warning)
+                warnings.simplefilter("ignore", RemovedInProtean021Warning)
                 importlib.reload(adapter_conformance)
 
         assert configs["POSTGRESQL"]["database_uri"] == (

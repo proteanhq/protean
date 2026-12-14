@@ -38,7 +38,7 @@ def _scaffold_project(root: Path) -> Path:
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / "domain.py").write_text(
-        "from protean.domain import Domain\n\nmyproj = Domain(name='myproj')\n",
+        (_CHECKS / "myproj_domain.py").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
     return root
@@ -63,7 +63,7 @@ def _run_checks(project: Path) -> None:
         f"the seam did not compose into a working aggregate:\n"
         f"{result.stdout}\n{result.stderr}"
     )
-    assert passed_count(result) == 5, result.stdout
+    assert passed_count(result) == 6, result.stdout
 
 
 def test_base_and_subclass_compose_into_a_valid_aggregate(tmp_path):

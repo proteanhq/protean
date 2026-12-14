@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from protean.exceptions import ValidationError
@@ -84,7 +86,7 @@ def test_mixed_styles_validate_the_same_way():
     assert "price" in price_exc.value.messages
 
 
-def test_assignment_style_works_with_deferred_annotations():
+def test_every_style_works_with_deferred_annotations():
     example = load_example("guides/domain-definition/fields/defining-fields/005.py")
     example.domain.init(traverse=False)
 
@@ -92,10 +94,37 @@ def test_assignment_style_works_with_deferred_annotations():
         product = example.Product(name="Lamp", price=10.0)
         with pytest.raises(ValidationError) as name_exc:
             example.Product(price=10.0)
+        with pytest.raises(ValidationError) as length_exc:
+            example.Product(name="x" * 51)
         with pytest.raises(ValidationError) as price_exc:
             example.Product(name="Lamp", price=-1.0)
 
     assert product.name == "Lamp"
+    assert product.stock == 0
     assert product.metadata == {}
     assert name_exc.value.messages == {"name": ["is required"]}
+    assert "name" in length_exc.value.messages
     assert "price" in price_exc.value.messages
+
+
+def test_plain_type_fields_validate_and_default():
+    example = load_example("guides/domain-definition/fields/defining-fields/006.py")
+    example.domain.init(traverse=False)
+
+    with example.domain.domain_context():
+        first = example.Customer(name="Ann", born_on=date(1990, 5, 1))
+        second = example.Customer(name="Raj", born_on=date(1985, 2, 3))
+        first.tags.append("vip")
+        with pytest.raises(ValidationError) as missing_exc:
+            example.Customer()
+        with pytest.raises(ValidationError) as empty_exc:
+            example.Customer(name="", born_on=date(1990, 5, 1))
+
+    assert first.nickname is None
+    assert first.loyalty_points == 0
+    assert second.tags == []
+    assert missing_exc.value.messages == {
+        "name": ["is required"],
+        "born_on": ["is required"],
+    }
+    assert "name" in empty_exc.value.messages

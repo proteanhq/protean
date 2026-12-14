@@ -923,3 +923,39 @@ class TestSqlEventStoreChoice:
             assert (sql / name).read_text(encoding="utf-8") == (plain / name).read_text(
                 encoding="utf-8"
             ), f"{name} differs with event_store=sql"
+
+
+class TestPythonVersion:
+    def test_pyproject_targets_python_3_12(self, tmp_path):
+        pyproject = tomllib.loads(
+            (_render(tmp_path) / "pyproject.toml").read_text(encoding="utf-8")
+        )
+        classifiers = pyproject["project"]["classifiers"]
+
+        assert pyproject["project"]["requires-python"] == ">=3.12"
+        assert pyproject["tool"]["mypy"]["python_version"] == "3.12"
+        assert pyproject["tool"]["ruff"]["target-version"] == "py312"
+        assert "Programming Language :: Python :: 3.12" in classifiers
+        assert not [c for c in classifiers if "3.11" in c]
+
+    def test_ci_uploads_coverage_from_the_3_12_leg(self, tmp_path):
+        project = _render(tmp_path)
+        workflow = yaml.safe_load(
+            (project / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        )
+        steps = _ci_steps(project)
+        upload = steps[_step_index(steps, lambda s: "codecov" in s.get("uses", ""))]
+
+        assert workflow["jobs"]["test"]["strategy"]["matrix"]["python-version"] == [
+            "3.12",
+            "3.13",
+        ]
+        assert upload["if"] == "matrix.python-version == '3.12'"
+
+    @pytest.mark.parametrize("dockerfile", ["Dockerfile", "Dockerfile.dev"])
+    def test_dockerfiles_build_from_python_3_12(self, tmp_path, dockerfile):
+        text = (_render(tmp_path) / dockerfile).read_text(encoding="utf-8")
+        images = re.findall(r"(?mi)^\s*FROM\s+(?:--\S+\s+)*(\S+)", text)
+
+        assert images, f"{dockerfile} has no FROM line"
+        assert set(images) == {"python:3.12-slim"}

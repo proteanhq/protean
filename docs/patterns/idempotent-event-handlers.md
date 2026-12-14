@@ -342,7 +342,7 @@ different times may produce different results:
 # fragment
 def on_order_placed(self, event: OrderPlaced):
     # This is NOT idempotent: running at different times changes the result
-    if datetime.now() - event.placed_at > timedelta(hours=24):
+    if datetime.now(UTC) - event.placed_at > timedelta(hours=24):
         order.flag_as_delayed()
 ```
 

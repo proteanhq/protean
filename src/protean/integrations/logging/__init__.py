@@ -3,9 +3,7 @@
 import logging
 from collections.abc import Callable, Iterable
 from contextvars import ContextVar
-from typing import Any
-
-from typing_extensions import override
+from typing import Any, override
 
 # True while the multi-worker supervisor's listener thread hands a worker's
 # record to its handlers. The worker ran the context filters where its domain

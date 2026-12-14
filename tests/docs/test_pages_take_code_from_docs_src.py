@@ -152,6 +152,7 @@ PAGES = (
     "guides/testing/fixtures-and-patterns.md",
     "guides/testing/integration-tests.md",
     "guides/testing/query-shape-tests.md",
+    "guides/write-an-adapter/broker.md",
     "guides/write-an-adapter/cache.md",
     "guides/write-an-adapter/event-store.md",
     "index.md",
@@ -196,7 +197,6 @@ PAGES = (
     "patterns/thin-handlers-rich-domain.md",
     "patterns/track-audit-fields.md",
     "patterns/validation-layering.md",
-    "reference/adapters/broker/custom-brokers.md",
     "reference/adapters/broker/index.md",
     "reference/adapters/broker/inline.md",
     "reference/adapters/broker/partitioning.md",
@@ -412,6 +412,10 @@ GUIDE_TOML_INCLUDES = {
     ],
     "guides/multi-domain-applications.md": [
         "guides/multi-domain-applications/catalogue.toml",
+    ],
+    "guides/write-an-adapter/broker.md": [
+        "guides/write-an-adapter/broker/domain.toml",
+        "guides/write-an-adapter/broker/entry-points.toml",
     ],
     "guides/write-an-adapter/cache.md": [
         "guides/write-an-adapter/cache/domain.toml",

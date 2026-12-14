@@ -398,13 +398,14 @@ class Order:
         self.raise_(OrderCreated(...))
 ```
 
-Protean's `defaults()` method is the right place for conditional default
-values. For business operations at creation time, use a class method or a
-separate `place()` / `create()` method that the handler calls after
+A named factory classmethod computes a default that depends on other
+values. `Order.create()` below sums the item totals when the caller passes
+no total, and keeps a given total, `0.0` included. A business operation
+such as `place()` is a separate method that the handler calls after
 construction:
 
 ```python
---8<-- "patterns/encapsulate-state-changes/005.py:defaults_and_place"
+--8<-- "patterns/encapsulate-state-changes/005.py:create_and_place"
 ```
 
 ---

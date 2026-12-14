@@ -1,8 +1,6 @@
 """The command handler base class and the factory that registers a command handler."""
 
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, override
 
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _check_part_of_kind, _derive_element_class
@@ -112,9 +110,6 @@ class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
         return super().__new__(cls)
 
 
-_T = TypeVar("_T", bound=OptionsMixin)
-
-
 def derive_command_stream_category(aggregate_cls: Any) -> str:
     """Return the command stream category of ``aggregate_cls``, ``<stream category>:command``.
 
@@ -127,9 +122,9 @@ def derive_command_stream_category(aggregate_cls: Any) -> str:
     return f"{aggregate_cls.meta_.stream_category}:command"
 
 
-def command_handler_factory(
-    element_cls: type[_T], domain: Any, **opts: Any
-) -> type[_T]:
+def command_handler_factory[T: OptionsMixin](
+    element_cls: type[T], domain: Any, **opts: Any
+) -> type[T]:
     """Build a command handler class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseCommandHandler, **opts)
 

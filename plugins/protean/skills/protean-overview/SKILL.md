@@ -2,7 +2,7 @@
 name: protean-overview
 description: Orient a coding agent to a Protean domain before it writes code. Explains the core building blocks (aggregates, entities, value objects, events, commands, handlers) and the rules that hold across them. Use when starting work in a Protean project, when unsure which element to reach for, or when the user asks "how is a Protean domain put together".
 license: Apache-2.0
-compatibility: Requires Python 3.11+, protean framework
+compatibility: Requires Python 3.12+, protean framework
 metadata:
   author: proteanhq
   version: "0.1"

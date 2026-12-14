@@ -2,13 +2,14 @@
 name: subscriber
 description: Define a Protean subscriber, a domain element that consumes messages from external message brokers and acts as an anti-corruption layer at the domain boundary. Subscribers listen to named broker streams, receive raw dict payloads (not typed domain events), and translate external data into domain operations. Unlike event handlers which react to internal domain events, subscribers react to messages arriving from outside the bounded context via external message brokers. Use when you need to consume external webhook messages, process messages from an external broker, integrate with an external system via messaging, translate external events into domain commands, build an anti-corruption layer, or when the user asks to "create a subscriber", "add a webhook handler", "consume external events", "listen to a broker stream", "integrate with an external service", or "add an anti-corruption layer".
 license: Apache-2.0
-compatibility: Requires Python 3.11+, protean framework
+compatibility: Requires Python 3.12+, protean framework
 metadata:
   author: proteanhq
   version: "0.1"
   category: element
   diagnostic_codes:
     - SUBSCRIBER_NO_STREAMS
+    - ES_APPEND_MIXED_WITH_DATABASE_WRITE
 ---
 
 # Subscriber
@@ -176,6 +177,25 @@ with the message "Subscriber `MySubscriber` needs to be associated with a
 stream". `check` reports the same problem as `SUBSCRIBER_NO_STREAMS`, which it
 can only see in materialized IR that was loaded or hand-edited after the
 stream was removed.
+
+### Idempotent subscriber that processes a command synchronously
+
+```python
+# fragment
+@domain.subscriber(stream="payments", idempotent=True)  # Wrong with an event-sourced Account
+class PaymentReceivedSubscriber:
+    def __call__(self, payload: dict) -> None:
+        current_domain.process(Deposit(account_id=payload["account_id"]), asynchronous=False)
+```
+
+An idempotent subscriber writes its marker in the same Unit of Work as the command
+it processes synchronously. When the command's aggregate is event-sourced and the
+event store commits on its own connection, the commit refuses the mix and raises
+`IncorrectUsageError`. `check` reports this as `ES_APPEND_MIXED_WITH_DATABASE_WRITE`,
+an error that fails the check at every `[lint].level`.
+
+Instead: drop `idempotent=True` and pass the subscriber's name and the broker
+message's id as the command's `idempotency_key`.
 
 ## Detailed references
 

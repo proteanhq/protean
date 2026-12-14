@@ -9,10 +9,12 @@ import protean._deprecation
 import protean.exceptions
 from protean._deprecation import (
     DEPRECATIONS,
+    Deprecation,
     ProteanDeprecationWarning,
     RemovedInProtean017Warning,
     RemovedInProtean019Warning,
     RemovedInProtean020Warning,
+    RemovedInProtean021Warning,
     RemovedInProtean10Warning,
     _warning_for_removal,
     deprecated,
@@ -54,6 +56,7 @@ class TestWarningHierarchy:
             RemovedInProtean017Warning,
             RemovedInProtean019Warning,
             RemovedInProtean020Warning,
+            RemovedInProtean021Warning,
             RemovedInProtean10Warning,
         ],
     )
@@ -82,6 +85,7 @@ class TestWarnDeprecated:
             ("0.17.0", RemovedInProtean017Warning),
             ("0.19.0", RemovedInProtean019Warning),
             ("0.20.0", RemovedInProtean020Warning),
+            ("0.21.0", RemovedInProtean021Warning),
             ("1.0.0", RemovedInProtean10Warning),
         ],
     )
@@ -119,7 +123,7 @@ class TestWarnDeprecated:
         assert len(caught) == 1
         assert caught[0].filename == __file__
 
-    @pytest.mark.parametrize("removal", ["0.21.0", "0.17", "1.0", "garbage"])
+    @pytest.mark.parametrize("removal", ["0.22.0", "0.17", "1.0", "garbage"])
     def test_unknown_removal_version_falls_back_to_base_without_raising(self, removal):
         # A deprecated call must keep working, so an unregistered version falls back
         # to the base class.
@@ -224,7 +228,7 @@ class TestDeprecatedDecorator:
             def _f():  # pragma: no cover - never defined; decoration raises
                 return None
 
-        for known in ("0.17.0", "0.19.0", "0.20.0", "1.0.0"):
+        for known in ("0.17.0", "0.19.0", "0.20.0", "0.21.0", "1.0.0"):
             assert known in str(exc.value)
         assert "0.18.0" not in str(exc.value)
 
@@ -239,18 +243,23 @@ class TestDeprecatedDecorator:
                 return None
 
 
-def _module_function(module_name: str, source: str, name: str):
+_FRAMES = pathlib.Path(__file__).parent / "deprecation_frames"
+
+
+def _exec_frame_module(file_name: str, namespace: dict) -> None:
+    """Run ``deprecation_frames/<file_name>`` in ``namespace``."""
+    path = _FRAMES / file_name
+    exec(compile(path.read_text(), str(path), "exec"), namespace)
+
+
+def _module_function(module_name: str, file_name: str, name: str):
     """Build a function whose frame reports ``module_name`` as its module.
 
     ``external_stacklevel`` decides by the frame's ``__name__`` global, so this
     stands in for a function defined in that module.
     """
-    namespace = {
-        "__name__": module_name,
-        "external_stacklevel": external_stacklevel,
-        "warn_from_registry": warn_from_registry,
-    }
-    exec(compile(source, f"<{module_name}>", "exec"), namespace)
+    namespace = {"__name__": module_name}
+    _exec_frame_module(file_name, namespace)
     return namespace[name]
 
 
@@ -261,29 +270,20 @@ class TestExternalStacklevel:
 
     @pytest.mark.parametrize("module_name", ["protean", "protean.core.fake"])
     def test_protean_frames_are_skipped(self, module_name):
-        inner = _module_function(
-            module_name, "def inner():\n    return external_stacklevel()\n", "inner"
-        )
-        outer = _module_function(
-            module_name, "def outer(f):\n    return f()\n", "outer"
-        )
+        inner = _module_function(module_name, "frame_inner.py", "inner")
+        outer = _module_function(module_name, "frame_outer.py", "outer")
         assert inner() == 2
         assert outer(inner) == 3
 
     @pytest.mark.parametrize("module_name", ["proteanx", "protean_app"])
     def test_lookalike_module_counts_as_user_code(self, module_name):
-        inner = _module_function(
-            module_name, "def inner():\n    return external_stacklevel()\n", "inner"
-        )
+        inner = _module_function(module_name, "frame_inner.py", "inner")
         assert inner() == 1
 
     @pytest.mark.parametrize("namespace", [{}, {"__name__": 42}])
     def test_frame_without_a_str_module_name_counts_as_user_code(self, namespace):
-        namespace = {**namespace, "external_stacklevel": external_stacklevel}
-        exec(
-            compile("def inner():\n    return external_stacklevel()\n", "<x>", "exec"),
-            namespace,
-        )
+        namespace = {**namespace}
+        _exec_frame_module("frame_inner.py", namespace)
         assert namespace["inner"]() == 1
 
     def test_all_protean_stack_points_past_the_top(self, monkeypatch):
@@ -300,16 +300,9 @@ class TestExternalStacklevel:
 
     def test_warning_lands_on_the_first_line_outside_protean(self):
         warn_site = _module_function(
-            "protean.core.fake",
-            "def warn_site():\n"
-            "    warn_from_registry(\n"
-            "        'is_event_sourced_alias', 'x', stacklevel=external_stacklevel()\n"
-            "    )\n",
-            "warn_site",
+            "protean.core.fake", "frame_warn_site.py", "warn_site"
         )
-        entry = _module_function(
-            "protean.domain.fake", "def entry(f):\n    f()\n", "entry"
-        )
+        entry = _module_function("protean.domain.fake", "frame_entry.py", "entry")
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             expected_line = inspect.currentframe().f_lineno + 1
@@ -332,6 +325,8 @@ _TO_0_19 = (
 _TO_0_20 = (
     "dao_update",
     "queryset_update",
+)
+_TO_0_21 = (
     "adapter_conformance_plugin",
     "get_generic_test_dir",
     "test_adapter_marker_capabilities",
@@ -354,7 +349,8 @@ class TestRegistryRemovalVersions:
     @pytest.mark.parametrize(
         "slug, removal, expected_cls",
         [(s, "0.19.0", RemovedInProtean019Warning) for s in _TO_0_19]
-        + [(s, "0.20.0", RemovedInProtean020Warning) for s in _TO_0_20],
+        + [(s, "0.20.0", RemovedInProtean020Warning) for s in _TO_0_20]
+        + [(s, "0.21.0", RemovedInProtean021Warning) for s in _TO_0_21],
     )
     def test_entry_warns_with_its_own_version_class(self, slug, removal, expected_cls):
         assert DEPRECATIONS[slug].removal == removal
@@ -367,6 +363,47 @@ class TestRegistryRemovalVersions:
         assert caught[0].category is expected_cls
         assert f"Will be removed in v{removal}." in str(caught[0].message)
 
-    def test_runtime_reasons_name_the_class_each_entry_emits(self):
-        for slug in _TO_0_20:
-            assert "RemovedInProtean020Warning" in (DEPRECATIONS[slug].reason or "")
+    @pytest.mark.parametrize(
+        "slugs, class_name",
+        [
+            (_TO_0_20, "RemovedInProtean020Warning"),
+            (_TO_0_21, "RemovedInProtean021Warning"),
+        ],
+    )
+    def test_runtime_reasons_name_the_class_each_entry_emits(self, slugs, class_name):
+        runtime = [s for s in slugs if DEPRECATIONS[s].detection == "runtime"]
+        assert runtime
+        for slug in runtime:
+            assert class_name in (DEPRECATIONS[slug].reason or "")
+
+
+def _entry(since: str, removal: str) -> Deprecation:
+    return Deprecation(
+        slug="example",
+        name="`example()`",
+        since=since,
+        removal=removal,
+        detection="runtime",
+        reason="A call has no static site.",
+    )
+
+
+class TestRemovalFloor:
+    """A deprecation warns in at least two minor releases before it is removed."""
+
+    @pytest.mark.parametrize("removal", ["0.19.0", "0.20.0"])
+    def test_a_removal_within_two_minors_raises(self, removal):
+        with pytest.raises(ValueError, match="earliest removal version is 0.21.0"):
+            _entry(since="0.19.0", removal=removal)
+
+    def test_a_removal_two_minors_later_is_accepted(self):
+        assert _entry(since="0.19.0", removal="0.21.0").removal == "0.21.0"
+
+    def test_a_removal_in_a_later_major_is_accepted(self):
+        assert _entry(since="0.20.0", removal="1.0.0").removal == "1.0.0"
+
+    def test_every_registered_entry_meets_the_floor(self):
+        for entry in DEPRECATIONS.values():
+            since = tuple(int(p) for p in entry.since.split(".")[:2])
+            removal = tuple(int(p) for p in entry.removal.split(".")[:2])
+            assert removal >= (since[0], since[1] + 2), entry.slug

@@ -21,9 +21,8 @@ from typing import (
     cast,
     dataclass_transform,
     overload,
+    override,
 )
-
-from typing_extensions import override
 
 if TYPE_CHECKING:
     from types import FrameType, ModuleType
@@ -88,6 +87,7 @@ from protean.fields import (
     String,
     Text,
     ValueObject,
+    field,
 )
 from protean.fields import (
     Dict as DictField,
@@ -806,9 +806,10 @@ class Domain:
                     },
                 }
 
-            Each diagnostic has a ``level`` of ``"warning"`` or ``"info"``,
-            which sets the counts and the overall ``status``. Any error makes
-            the status ``"fail"``. A failure to build the IR becomes one entry
+            Each diagnostic has a ``level`` of ``"error"``, ``"warning"`` or
+            ``"info"``, which sets the counts and the overall ``status``.
+            ``counts["errors"]`` holds the entries in ``errors`` and the
+            error-level diagnostics. Any error makes the status ``"fail"``. A failure to build the IR becomes one entry
             in ``errors``, with ``element`` set to ``"to_ir"`` and ``code`` set
             to the exception class name.
 
@@ -881,7 +882,11 @@ class Domain:
                     }
                 )
 
-        total_errors = len(errors)
+        # An error-level diagnostic stays in ``diagnostics`` and fails the check
+        # as a validation error does.
+        total_errors = len(errors) + sum(
+            1 for d in diagnostics if d.get("level") == "error"
+        )
         total_warnings = sum(1 for d in diagnostics if d.get("level") == "warning")
         total_infos = sum(1 for d in diagnostics if d.get("level") == "info")
 
@@ -1764,6 +1769,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def aggregate(
@@ -1802,6 +1808,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def application_service(
@@ -1840,6 +1847,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def command(
@@ -1878,6 +1886,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def command_handler(
@@ -1910,6 +1919,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def event(
@@ -1948,6 +1958,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def event_handler(
@@ -1986,6 +1997,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def domain_service(
@@ -2022,6 +2034,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def entity(
@@ -2056,6 +2069,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def database_model(
@@ -2090,6 +2104,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def repository(
@@ -2124,6 +2139,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def subscriber(
@@ -2162,6 +2178,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def value_object(
@@ -2200,6 +2217,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def projection(
@@ -2238,6 +2256,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def projector(
@@ -2274,6 +2293,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def query(
@@ -2312,6 +2332,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def query_handler(
@@ -2350,6 +2371,7 @@ class Domain:
             String,
             Text,
             ValueObject,
+            field,
         )
     )
     def process_manager(

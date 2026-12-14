@@ -71,3 +71,52 @@ class TestTheBumpOnlyTouchesVersions:
             + "\n  ".join(offenders)
             + "\nGive the file its own `search`/`replace` in .bumpversion.toml."
         )
+
+
+class TestReleaseCandidateVersions:
+    @pytest.fixture(scope="class")
+    def version_config(self):
+        from bumpversion.config import get_configuration
+
+        return get_configuration(REPO / ".bumpversion.toml").version_config
+
+    @pytest.mark.parametrize("version", ["0.19.0", "0.19.0rc1", "0.19.0rc12"])
+    def test_a_version_parses_and_writes_back_unchanged(self, version_config, version):
+        parsed = version_config.parse(version)
+        assert version_config.serialize(parsed, {}) == version
+
+    def test_an_rc_bump_moves_to_the_next_candidate(self, version_config):
+        parsed = version_config.parse("0.19.0rc1")
+        assert version_config.serialize(parsed.bump("rc"), {}) == "0.19.0rc2"
+
+    @pytest.mark.parametrize("current", ["0.19.0", "0.19.0rc2"])
+    def test_a_patch_bump_drops_the_candidate_suffix(self, version_config, current):
+        parsed = version_config.parse(current)
+        assert version_config.serialize(parsed.bump("patch"), {}) == "0.19.1"
+
+
+class TestReleaseCandidateTransitions:
+    """The bump commands in the release runbook produce the versions the runbook names."""
+
+    @pytest.fixture(scope="class")
+    def config(self):
+        from bumpversion.config import get_configuration
+
+        return get_configuration(REPO / ".bumpversion.toml")
+
+    @pytest.mark.parametrize(
+        ("current", "part", "new_version", "expected"),
+        [
+            ("0.18.2", None, "0.19.0rc1", "0.19.0rc1"),
+            ("0.19.0rc1", "rc", None, "0.19.0rc2"),
+            ("0.19.0rc2", None, "0.19.0", "0.19.0"),
+        ],
+    )
+    def test_a_release_step_writes_the_expected_version(
+        self, config, current, part, new_version, expected
+    ):
+        from bumpversion.bump import get_next_version
+
+        parsed = config.version_config.parse(current)
+        next_version = get_next_version(parsed, config, part, new_version)
+        assert config.version_config.serialize(next_version, {}) == expected

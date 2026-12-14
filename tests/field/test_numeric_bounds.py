@@ -256,7 +256,7 @@ class TestPydanticConstraint:
             ),
             (
                 Annotated[float, Field(lt=INF)],
-                "max_value",
+                "less_than",
                 "must be a finite number, not inf",
             ),
             (
@@ -266,7 +266,7 @@ class TestPydanticConstraint:
             ),
             (
                 Annotated[float, Field(gt=-INF)],
-                "min_value",
+                "greater_than",
                 "must be a finite number, not -inf",
             ),
             (
@@ -276,12 +276,12 @@ class TestPydanticConstraint:
             ),
             (
                 Annotated[float, Gt(INF), Ge(0)],
-                "min_value",
+                "greater_than",
                 "must be a finite number, not inf",
             ),
             (
                 Annotated[float, Field(lt=float("nan"), le=1.5)],
-                "max_value",
+                "less_than",
                 "must be a finite number, not nan",
             ),
         ],

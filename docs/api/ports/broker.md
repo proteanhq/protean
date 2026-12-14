@@ -17,7 +17,7 @@ Application code calls the service, not the adapter.
 
 See [Broker Adapters](../../reference/adapters/broker/index.md) for
 concrete adapter configuration, and
-[Custom Brokers](../../reference/adapters/broker/custom-brokers.md) for
+[Write a Broker Adapter](../../guides/write-an-adapter/broker.md) for
 writing an adapter.
 
 ::: protean.port.broker.BrokerPort

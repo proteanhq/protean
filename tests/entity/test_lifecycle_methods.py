@@ -1,44 +1,48 @@
 import pytest
 
+from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.exceptions import ValidationError
-from protean.fields import String
 
 from .elements import Area, Building, BuildingStatus
 
 
-class TestDefaults:
+@pytest.mark.parametrize("base", [BaseEntity, BaseAggregate])
+def test_base_has_no_defaults_hook(base):
+    assert hasattr(base, "defaults") is False
+
+
+class TestFactory:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Area)
         test_domain.register(Building, part_of=Area)
         test_domain.init(traverse=False)
 
-    def test_that_building_is_marked_as_done_if_above_4_floors(self):
-        building = Building(name="Foo", floors=4)
+    def test_that_building_is_marked_as_done_if_4_floors(self):
+        building = Building.build(name="Foo", floors=4)
 
         assert building.status == BuildingStatus.DONE.value
 
-    def test_that_building_is_marked_as_done_if_below_4_floors(self):
-        building = Building(name="Foo", floors=1)
+    def test_that_building_is_marked_as_wip_if_below_4_floors(self):
+        building = Building.build(name="Foo", floors=1)
 
         assert building.status == BuildingStatus.WIP.value
 
-    def test_defaults_are_applied_after_field_validation(self, test_domain):
-        # Field validation runs before ``defaults()``, so a required field with no value
-        # still raises ``ValidationError``.
+    def test_that_build_keeps_a_given_status(self):
+        building = Building.build(
+            name="Foo", floors=1, status=BuildingStatus.DONE.value
+        )
 
-        class Foo(BaseEntity):
-            name: String(default="placeholder")
+        assert building.status == BuildingStatus.DONE.value
 
-            def defaults(self):
-                if self.name == "placeholder":
-                    self.name = "bar"
+    def test_that_build_runs_the_post_invariant_on_a_given_status(self):
+        with pytest.raises(ValidationError) as exc:
+            Building.build(name="Foo", floors=4, status=BuildingStatus.WIP.value)
 
-        test_domain.register(Foo, part_of=Area)
-        test_domain.init(traverse=False)
-
-        assert Foo().name == "bar"
+        assert exc.value.messages == {
+            "_entity": ["Building status should be DONE if floors are above 4"]
+        }
 
 
 class TestInvariantValidation:

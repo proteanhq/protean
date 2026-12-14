@@ -257,7 +257,7 @@ protean-dynamodb/
 name = "protean-dynamodb"
 version = "0.1.0"
 description = "DynamoDB database adapter for Protean"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "protean>=0.15",
     "boto3>=1.28",
@@ -629,9 +629,9 @@ reference.
 
 ### Using the Pytest Plugin Directly
 
-!!! warning "Deprecated since 0.19.0, removed in 0.20.0"
+!!! warning "Deprecated since 0.19.0, removed in 0.21.0"
     `protean.integrations.pytest.adapter_conformance` and
-    `protean.testing.get_generic_test_dir()` raise `RemovedInProtean020Warning`.
+    `protean.testing.get_generic_test_dir()` raise `RemovedInProtean021Warning`.
     See [Adapter Conformance Testing](../../testing/conformance.md#port-suites-under-testsconformance).
 
 For more control, use the conformance pytest plugin in your own test suite:

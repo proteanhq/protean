@@ -2,7 +2,7 @@
 name: projection
 description: Define a Protean projection (read model), a denormalized, query-optimized data structure used on the read side of CQRS. Projections are closer to the database than domain aggregates and can be stored in either a database (provider) or cache (e.g., Redis). They support basic field types (String, Integer, Float, Identifier, DateTime, etc.) and ValueObject fields (stored as flattened shadow fields), but not References or Associations. Every projection must have exactly one identifier field. Projections are populated by projectors in response to domain events. Use when you need to define a read model, create a query-optimized view, build a denormalized data structure, define a CQRS read side schema, or when the user asks to "create a projection", "define a read model", "add a query view", "build a denormalized view", "create a CQRS projection", or "define a read-optimized model".
 license: Apache-2.0
-compatibility: Requires Python 3.11+, protean framework
+compatibility: Requires Python 3.12+, protean framework
 metadata:
   author: proteanhq
   version: "0.1"
@@ -127,7 +127,7 @@ class UserDirectory:
     email: String(required=True)
 ```
 
-## Quick example: Projection with defaults method
+## Quick example: Projection with a factory classmethod
 
 ```python
 from enum import Enum
@@ -143,15 +143,19 @@ class Building:
     floors: Integer()
     status: String(choices=BuildingStatus)
 
-    def defaults(self):
-        if not self.status:
-            if self.floors == 4:
-                self.status = BuildingStatus.DONE.value
+    @classmethod
+    def build(
+        cls, building_id: str, name: str, floors: int, status: str | None = None
+    ) -> "Building":
+        if status is None:
+            if floors == 4:
+                status = BuildingStatus.DONE.value
             else:
-                self.status = BuildingStatus.WIP.value
+                status = BuildingStatus.WIP.value
+        return cls(building_id=building_id, name=name, floors=floors, status=status)
 ```
 
-Protean calls `defaults()` after it validates and sets the values passed in. When validation fails, `defaults()` does not run. Set a field in `defaults()` only when it is empty, so that a value the caller passed stays.
+A field whose default depends on other fields gets its value in a factory classmethod named after the domain action. The factory computes the value only when the argument is `None`, so a value the caller passed stays, `0` and `""` included. It returns `cls(...)`, and field validation checks the computed value like any other argument. Protean calls no method after initialization to fill in values.
 
 ## Querying read models
 
@@ -232,7 +236,7 @@ A projection field no projector handler ever writes renders as a dead column. `c
 ### Complete Examples
 - [Simple Projection](assets/projection_simple.py): Basic projection with identifier and fields
 - [Projection with Options](assets/projection_with_options.py): Custom provider, schema, limit, ordering
-- [Projection with Defaults](assets/projection_with_defaults.py): Projection using defaults() method
+- [Projection with Defaults](assets/projection_with_defaults.py): Projection with derived defaults set in factory classmethods
 - [Projection Persistence](assets/projection_persistence.py): Persisting and querying projections
 - [Field Validation](assets/projection_field_validation.py): Demonstrating field type restrictions
 

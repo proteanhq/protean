@@ -18,6 +18,7 @@ Options:
 - `-n, --workers TEXT`: Worker processes for the core suite in `CORE` and `PR`, and for the tests that need no service in `FULL` and `COVERAGE`. The value is a number, `auto`, or `logical` (the default, one per logical CPU). `0` runs them in one process. You can also set it with the `PROTEAN_TEST_WORKERS` environment variable.
 - `-a, --adapter TEXT`: `PR` only. An adapter, or a group of adapters, from `tests/adapters.toml` to run. Repeat it for more. Without it, `PR` runs the adapters every pull request runs; with it, only the ones you name.
 - `--no-core`, `--no-adapters`: `PR` only. Skip the core suite, or the adapter suites (not both).
+- `--no-coverage`: `FULL` only. Run the suites without measuring coverage, and write no coverage data or report.
 
 Categories:
 
@@ -47,7 +48,7 @@ protean test -c DATABASE
 
 The port conformance suites live in `tests/conformance/<port>/` (see [Adapter Conformance Testing](../../reference/testing/conformance.md)). The core run collects `tests/`, so it runs each suite once on the port's default adapter: `inline` for `broker`, `memory` for the other three. That covers `CORE`, `PR` with or without `--no-adapters`, and the in-memory pass of `FULL` and `COVERAGE`. No category adds a second run on a default adapter.
 
-An entry in `tests/adapters.toml` names the other adapters with its `conformance` key. Each item is a `"<port>:<adapter>"` pair, or a `{ port, adapter, config }` table whose `config` the run passes as `--adapter-config`. For each item, `protean test` runs pytest over `tests/conformance/<port>/` with `--port <port> --adapter <adapter>`, under coverage:
+An entry in `tests/adapters.toml` names the other adapters with its `conformance` key. Each item is a `"<port>:<adapter>"` pair, or a `{ port, adapter, config }` table whose `config` the run passes as `--adapter-config`. For each item, `protean test` runs pytest over `tests/conformance/<port>/` with `--port <port> --adapter <adapter>`, under coverage unless `FULL` runs with `--no-coverage`:
 
 - in the entry's leg, such as `protean test -c PR --no-core -a message-db`. An entry whose lane is `core` or `off` has no leg.
 - in `protean test -c FULL` and `protean test -c COVERAGE`, unless the entry's lane is `off`.
@@ -86,14 +87,14 @@ protean test --workers 0
 
 ## Multi-Version Testing with Nox
 
-Protean supports Python 3.11, 3.12, 3.13, and 3.14, and tests against the 3.15 prerelease. To run tests across all supported versions locally, Protean uses [Nox](https://nox.thea.codes/) with a `noxfile.py` at the repository root.
+Protean supports Python 3.12, 3.13, and 3.14, and tests against the 3.15 prerelease. To run tests across all supported versions locally, Protean uses [Nox](https://nox.thea.codes/) with a `noxfile.py` at the repository root.
 
 ### Prerequisites
 
-Install the four stable Python versions with [pyenv](https://github.com/pyenv/pyenv). List them in `.python-version`, so that `python3.11`, `python3.12`, `python3.13`, and `python3.14` are available on `$PATH`:
+Install the stable Python versions with [pyenv](https://github.com/pyenv/pyenv). List them in `.python-version`, so that `python3.12`, `python3.13`, and `python3.14` are available on `$PATH`:
 
 ```shell
-pyenv install 3.11 3.12 3.13 3.14
+pyenv install 3.12 3.13 3.14
 ```
 
 Nox also has a `3.15` session. It runs only if a `python3.15` is on your `$PATH`, and Nox skips it otherwise. To exercise it locally, install the current 3.15 prerelease as well (for example `pyenv install 3.15.0rc1`).
@@ -721,6 +722,8 @@ When you run the full test suite with `protean test -c FULL` (or the pull reques
 2. The `coverage combine` command merges these files
 3. The `coverage report` command generates a summary
 
+`protean test -c FULL --no-coverage` skips all three steps.
+
 You can also view coverage diffs and look for lines missing coverage with the `protean test -c COVERAGE`. The command generates an HTML report that visually represents the coverage data, making it easy to identify untested code paths.
 
 It compares the current branch's coverage against the main branch to highlight changes in coverage, which is especially useful for pull request reviews. Codecov checks the lines each pull request changes, as described under Constraints.
@@ -798,7 +801,7 @@ run keeps the usual order too, because `tests/conftest.py` sets
 
 Protean's CI runs in three lanes, so a pull request's cost follows the size of the change rather than the number of adapters:
 
-- **Pull request.** Lint, mypy, and the DX pack. The in-memory core suite on 3.11, 3.12, 3.13, and 3.14 (the 3.14 leg at the lowest supported dependency versions). The `Adapters` check: PostgreSQL and Redis on every pull request, plus each adapter whose files the pull request changes. `tests/adapters.toml` lists every adapter, its paths, and the services it needs; a test fails if an adapter module is missing from it. The `Coverage` job combines the core and adapter coverage into one upload, and Codecov's `codecov/patch` check requires 96% of the changed lines to be covered.
+- **Pull request.** Lint, mypy, and the DX pack. The in-memory core suite on 3.12, 3.13, and 3.14 (the 3.14 leg at the lowest supported dependency versions). The `Adapters` check: PostgreSQL and Redis on every pull request, plus each adapter whose files the pull request changes. `tests/adapters.toml` lists every adapter, its paths, and the services it needs; a test fails if an adapter module is missing from it. The `Coverage` job combines the core and adapter coverage into one upload, and Codecov's `codecov/patch` check requires 96% of the changed lines to be covered.
 - **Push to `main`.** The same, plus the full adapter suite (`protean test -c FULL`) on 3.14, which uploads `main`'s coverage and enforces the 94% project floor. A red run opens or updates a `ci-failure` issue.
 - **Nightly.** The full adapter suite on every Python version, including the 3.15 prerelease (non-blocking). A red run opens or updates the same `ci-failure` issue.
 

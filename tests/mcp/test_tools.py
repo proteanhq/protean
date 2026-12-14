@@ -5,6 +5,8 @@ tests run them on a real fixture domain and on a scaffolded temporary project,
 which are the same paths the server takes.
 """
 
+import re
+import shutil
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -17,6 +19,8 @@ from tests.shared import module_unavailable
 
 # A clean domain that passes every check (the one `protean check` tests use).
 CLEAN_DOMAIN = "tests/support/domains/test19/domain19.py:domain"
+
+DOMAINS = Path(__file__).parent / "domains"
 
 
 def _stub_domain() -> MagicMock:
@@ -35,10 +39,10 @@ def _write_project(root: Path, package: str = "myproj") -> Path:
     package_dir = root / "src" / package
     package_dir.mkdir(parents=True)
     (package_dir / "__init__.py").write_text("", encoding="utf-8")
-    (package_dir / "domain.py").write_text(
-        f'from protean.domain import Domain\n\ndomain = Domain(name="{package}")\n',
-        encoding="utf-8",
-    )
+    content = (DOMAINS / "myproj_domain.py").read_text(encoding="utf-8")
+    if package != "myproj":
+        content = content.replace("myproj", package)
+    (package_dir / "domain.py").write_text(content, encoding="utf-8")
     shared = package_dir / "shared"
     shared.mkdir()
     (shared / "__init__.py").write_text("", encoding="utf-8")
@@ -59,6 +63,14 @@ class TestReadTools:
         assert result["status"] == "pass"
         assert result["errors"] == []
         assert result["counts"]["errors"] == 0
+
+    def test_validate_reports_an_error_level_diagnostic_invalid(self):
+        result = tools.validate("tests/support/domains/test43/domain43.py:domain")
+        assert result["valid"] is False
+        assert result["status"] == "fail"
+        # The diagnostic is no validator error, so ``errors`` stays empty.
+        assert result["errors"] == []
+        assert result["counts"]["errors"] == 1
 
     def test_introspect_returns_the_ir(self):
         ir = tools.introspect(CLEAN_DOMAIN)
@@ -122,9 +134,7 @@ class TestReadTools:
         # A bad ``[lint]`` option must not read as a clean pass.
         (tmp_path / "domain.toml").write_text("[lint]\nrules = 5\n")
         module = tmp_path / f"mcp_bad_lint_{tool.__name__}.py"
-        module.write_text(
-            "from protean import Domain\n\ndomain = Domain(name='McpBadLint')\n"
-        )
+        shutil.copyfile(DOMAINS / "bad_lint_domain.py", module)
         monkeypatch.chdir(tmp_path)
         monkeypatch.syspath_prepend(str(tmp_path))
 
@@ -254,6 +264,24 @@ class TestScaffold:
         assert result["plan"]["operations"]
         assert not (project / "src" / "myproj" / "order").exists()
 
+    def test_preview_writes_the_class_form_with_no_decorator(self, tmp_path):
+        project = _write_project(tmp_path / "proj")
+
+        result = tools.scaffold("aggregate", "Order", project=str(project))
+
+        contents = [
+            op["content"]
+            for op in result["plan"]["operations"]
+            if op["kind"] == "create"
+        ]
+        assert contents
+        for content in contents:
+            assert re.search(r"^@\w+\.", content, re.MULTILINE) is None
+            assert (
+                re.search(r"\bBase(Aggregate|Command|Event|Projection)\b", content)
+                is None
+            )
+
     def test_preview_defaults_the_project_to_the_working_directory(
         self, tmp_path, monkeypatch
     ):
@@ -296,37 +324,9 @@ class TestScaffold:
             tools.scaffold("aggregate", "Order", project=str(project), apply=True)
 
 
-_NOISY_DOMAIN = """\
-import structlog
+_NOISY_DOMAIN = (DOMAINS / "noisy_domain.py").read_text(encoding="utf-8")
 
-print("LOADING")
-structlog.get_logger("noisy").warning("LOGGED")
-
-from protean import Domain
-from protean.fields import String
-
-domain = Domain(name="NoisyMcp")
-
-
-@domain.aggregate
-class Account:
-    name = String(max_length=50)
-
-
-@domain.event(part_of=Account)
-class AccountOpened:
-    name = String(max_length=50)
-"""
-
-
-_LINT_RULE = """\
-print("LINTIMPORT")
-
-
-def check_names(ir):
-    print("LINTRUN")
-    return []
-"""
+_LINT_RULE = (DOMAINS / "lint_rule_prints.py").read_text(encoding="utf-8")
 
 
 def _forget_module(module_name):

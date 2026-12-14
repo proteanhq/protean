@@ -20,7 +20,7 @@ The Redis PubSub broker requires the `redis` Python package:
 pip install "protean[redis]"
 
 # Or install Redis package separately
-pip install "redis>=8.0.0,<8.2.0"
+pip install "redis>=8.0.0,<8.3.0"
 ```
 
 ## Configuration
@@ -222,4 +222,4 @@ Not suitable for:
 
 - Learn about [Redis Streams broker](./redis.md) for reliable messaging
 - Understand [broker capabilities](./index.md#broker-capabilities) in detail
-- Explore [custom broker development](./custom-brokers.md)
+- [Write a broker adapter](../../../guides/write-an-adapter/broker.md) for another messaging system

@@ -21,7 +21,8 @@ VALID_CATEGORIES = {
 # A fragment declares a break with one of these markers. A passing mention of
 # the word, as in "breaking `set_ttl` into two methods", declares nothing.
 _DECLARES_BREAK = re.compile(
-    r"^\*\*Breaking\b|\*\*Breaking-change classification", re.MULTILINE
+    r"^(?:\[[^\]]+\] )?\*\*Breaking\b|\*\*Breaking-change classification",
+    re.MULTILINE,
 )
 _MIGRATION_LINK = re.compile(r"\*\*Migration:\*\*\s*\[[^\]]+\]\(([^)]+)\)")
 
@@ -178,6 +179,19 @@ class TestDeclaredBreaksReachTheMigrationGuide:
             "    **Migration:** [Section title](https://docs.proteanhq.com/"
             "reference/migration/v0-NN/#section-anchor)\n"
             f"Missing: {missing}"
+        )
+
+    def test_every_removal_with_a_migration_link_declares_the_break(self, fragments):
+        undeclared = [
+            p.name
+            for p in fragments
+            if p.name.endswith(".removed.md")
+            and _MIGRATION_LINK.search(p.read_text(encoding="utf-8"))
+            and not _DECLARES_BREAK.search(p.read_text(encoding="utf-8"))
+        ]
+        assert not undeclared, (
+            "These fragments remove something a user must migrate off but do "
+            f"not open with **Breaking.**: {undeclared}"
         )
 
     def test_every_migration_link_resolves_to_a_real_section(self, fragments):

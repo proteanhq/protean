@@ -9,15 +9,15 @@ from typing import (
     ClassVar,
     Optional,
     Self,
-    TypeVar,
     Union,
     cast,
+    override,
 )
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr, ValidationError
 from pydantic_core import PydanticUndefined, to_jsonable_python
-from typing_extensions import override
 
+from protean.core.entity import check_status_assignment
 from protean.core.event import BaseEvent
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
@@ -30,11 +30,11 @@ from protean.fields.resolved import (
     pydantic_errors_and_codes,
     validation_error_from_pydantic,
 )
-from protean.fields.spec import FieldSpec, resolve_fieldspecs
+from protean.fields.spec import FieldSpec, _FieldDeclaration, resolve_fieldspecs
 from protean.utils import (
     DomainObjects,
     _derive_element_class,
-    _ensure_template_dict,
+    _refuse_positional,
     fqn,
     inflection,
 )
@@ -151,9 +151,11 @@ class BaseProcessManager(
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this process manager. |
 
     Args:
-        *args: Template dicts of field values. A keyword argument overrides a
-            template value.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values for the process manager.
+
+    Raises:
+        TypeError: A positional argument is passed.
 
     Example::
 
@@ -212,7 +214,19 @@ class BaseProcessManager(
         validate_assignment=True,
         validate_default=True,
         extra="forbid",
-        ignored_types=(FieldSpec, str, int, float, bool, list, dict, tuple, set, type),
+        ignored_types=(
+            FieldSpec,
+            _FieldDeclaration,
+            str,
+            int,
+            float,
+            bool,
+            list,
+            dict,
+            tuple,
+            set,
+            type,
+        ),
     )
 
     _version: int = PrivateAttr(default=-1)
@@ -296,19 +310,13 @@ class BaseProcessManager(
             setattr(cls, _ID_FIELD_NAME, id_fld.field_name)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if args:
+            _refuse_positional(type(self))
         if self.meta_.abstract is True:
             raise NotSupportedError(
                 f"{self.__class__.__name__} class has been marked abstract"
                 f" and cannot be instantiated"
             )
-
-        if args:
-            merged: dict[str, Any] = {}
-            for template in args:
-                _ensure_template_dict(template)
-                merged.update(template)
-            merged.update(kwargs)
-            kwargs = merged
 
         try:
             super().__init__(**kwargs)
@@ -338,6 +346,12 @@ class BaseProcessManager(
         if self._correlation_value is None:
             return self is other
         return self._correlation_value == cast(Self, other)._correlation_value
+
+    @override
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name in type(self).model_fields:
+            check_status_assignment(self, name, getattr(self, name, None), value)
+        super().__setattr__(name, value)
 
     @override
     def __hash__(self) -> int:
@@ -564,11 +578,13 @@ class BaseProcessManager(
         # back as a string. Assigning through the model converts it to the
         # field's type. A value that no longer validates, such as one written
         # before the field's type changed, is kept as stored so the PM still loads.
+        # ``BaseModel.__setattr__`` skips the transition check, because the
+        # rebuild restores a state the process manager already reached.
         for fname, value in list(pm_dict.items()):
             if value is None:
                 continue
             with contextlib.suppress(ValidationError):
-                setattr(pm, fname, value)
+                BaseModel.__setattr__(pm, fname, value)
 
         return pm
 
@@ -634,7 +650,7 @@ class BaseProcessManager(
         # The event store checks ``_expected_version`` for optimistic
         # concurrency control.
         transition_event = transition_cls(
-            transition_payload,
+            **transition_payload,
             _metadata=metadata,
             _expected_version=expected_version,
         )
@@ -642,12 +658,9 @@ class BaseProcessManager(
         current_domain.event_store.append(transition_event)
 
 
-_T = TypeVar("_T", bound=OptionsMixin)
-
-
-def process_manager_factory(
-    element_cls: type[_T], domain: Any, **opts: Any
-) -> type[_T]:
+def process_manager_factory[T: OptionsMixin](
+    element_cls: type[T], domain: Any, **opts: Any
+) -> type[T]:
     """Build a process manager class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseProcessManager, **opts)
     cast("type[BaseProcessManager]", element_cls)._stream_categories_from_aggregates = (

@@ -8,7 +8,7 @@ description: >
   "these fields should be a VO", "refactor money fields", "extract address", or when an audit
   identifies primitive obsession as a code smell.
 license: Apache-2.0
-compatibility: "Requires Python 3.11+, protean framework"
+compatibility: "Requires Python 3.12+, protean framework"
 metadata:
   author: proteanhq
   version: "0.1"

@@ -374,8 +374,8 @@ def test_without_atomic_change_the_first_step_fails_the_invariant(restructure):
     assert exc.value.messages == {"total": ["Total must match the order items"]}
 
 
-def test_defaults_computes_the_total_from_the_items(placement):
-    order = placement.Order(
+def test_create_computes_the_total_from_the_items(placement):
+    order = placement.Order.create(
         items=[
             placement.OrderItem(product_id="p1", quantity=2, unit_price=5.0),
             placement.OrderItem(product_id="p2", quantity=1, unit_price=3.0),
@@ -387,8 +387,8 @@ def test_defaults_computes_the_total_from_the_items(placement):
     assert order._events == []
 
 
-def test_defaults_keeps_a_total_that_was_given(placement):
-    order = placement.Order(
+def test_create_keeps_a_total_that_was_given(placement):
+    order = placement.Order.create(
         items=[placement.OrderItem(product_id="p1", quantity=2, unit_price=5.0)],
         total=4.0,
     )
@@ -396,8 +396,8 @@ def test_defaults_keeps_a_total_that_was_given(placement):
     assert order.total == 4.0
 
 
-def test_defaults_keeps_a_zero_total_that_was_given(placement):
-    order = placement.Order(
+def test_create_keeps_a_zero_total_that_was_given(placement):
+    order = placement.Order.create(
         items=[placement.OrderItem(product_id="p1", quantity=2, unit_price=5.0)],
         total=0.0,
     )
@@ -406,7 +406,7 @@ def test_defaults_keeps_a_zero_total_that_was_given(placement):
 
 
 def test_place_sets_status_and_raises_order_placed(placement):
-    order = placement.Order(
+    order = placement.Order.create(
         items=[placement.OrderItem(product_id="p1", quantity=2, unit_price=5.0)]
     )
 

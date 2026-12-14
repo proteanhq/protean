@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import ast
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
-
-from typing_extensions import override
+from enum import StrEnum
+from typing import TYPE_CHECKING, override
 
 from protean.ir.analysis.dataflow import DataflowAnalyzer
 from protean.ir.analysis.element_index import ElementIndex
 from protean.ir.analysis.facts import FactCatalog, ReceiverRole, SourceLocation
 from protean.ir.analysis.source_provider import SourceProvider
-from protean.ir.analysis.symbols import SymbolResolver
+from protean.ir.analysis.symbols import NESTED_SCOPES, MethodScope, SymbolResolver
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from protean.domain import Domain
     from protean.ir.analysis.dataflow import MethodFlow
     from protean.ir.analysis.element_index import ClassEntry, FunctionNode, MethodEntry
@@ -25,6 +27,31 @@ if TYPE_CHECKING:
 #: also recognizes ``find``, ``get`` and the other query methods. They are no
 #: filters.
 _FILTER_METHOD = "filter"
+
+#: The import paths of ``current_domain``. ``protean`` re-exports the proxy
+#: that ``protean.utils.globals`` defines, and the resolver keeps the path the
+#: source imports it from.
+_CURRENT_DOMAIN_FQNS = (
+    "protean.current_domain",
+    "protean.utils.globals.current_domain",
+)
+
+#: Callees of ``current_domain.repository_for(...)``, through either import path.
+_REPOSITORY_FOR_FQNS = frozenset(
+    f"{root}.repository_for" for root in _CURRENT_DOMAIN_FQNS
+)
+
+#: Callees of ``current_domain.process(...)``, through either import path.
+_PROCESS_FQNS = frozenset(f"{root}.process" for root in _CURRENT_DOMAIN_FQNS)
+
+#: The repository method that writes an aggregate or a projection. The read
+#: methods (``get``, ``find_by`` and the rest) write nothing.
+_WRITE_METHOD = "add"
+
+#: The ``process()`` parameter that chooses when the handler runs, and its
+#: position after the command.
+_ASYNCHRONOUS = "asynchronous"
+_ASYNCHRONOUS_POSITION = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +76,62 @@ class FilterCallSite:
     @override
     def __repr__(self) -> str:
         return f"<FilterCallSite {self.method_name} line {self.location.line}>"
+
+
+@dataclass(frozen=True, slots=True)
+class RepositoryWrite:
+    """One ``add`` call on a repository that ``current_domain.repository_for`` returns.
+
+    :meth:`BehavioralView.repository_writes` builds it. The receiver of the
+    ``add`` is either the ``repository_for(...)`` call itself or a local name
+    whose one reaching definition is that call.
+    """
+
+    #: The name of the element method the ``add`` call is written in.
+    method_name: str
+    #: The FQN of the registered element passed to ``repository_for``.
+    element_fqn: str
+    location: SourceLocation
+
+    @override
+    def __repr__(self) -> str:
+        return f"<RepositoryWrite {self.method_name} {self.element_fqn}>"
+
+
+class AsynchronousArgument(StrEnum):
+    """What a ``process()`` call passes for ``asynchronous``.
+
+    Only a literal ``True`` or ``False`` counts as a value. A literal ``None``
+    is :attr:`ABSENT`, because ``process()`` then reads ``command_processing``
+    as it does when the argument is left out. Any other expression is
+    :attr:`UNKNOWN`, because the analysis cannot tell what it holds.
+    """
+
+    TRUE = "TRUE"
+    FALSE = "FALSE"
+    ABSENT = "ABSENT"
+    UNKNOWN = "UNKNOWN"
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessCall:
+    """One ``current_domain.process()`` call whose command class resolves.
+
+    :meth:`BehavioralView.process_calls` builds it. The command is the first
+    positional argument: a construction of a registered element, or a local
+    name whose one reaching definition is such a construction.
+    """
+
+    #: The name of the element method the ``process()`` call is written in.
+    method_name: str
+    #: The FQN of the command class the call constructs.
+    command_fqn: str
+    asynchronous: AsynchronousArgument
+    location: SourceLocation
+
+    @override
+    def __repr__(self) -> str:
+        return f"<ProcessCall {self.method_name} {self.command_fqn}>"
 
 
 class BehavioralView:
@@ -76,14 +159,19 @@ class BehavioralView:
 
     Every query keeps these contracts:
 
-    - Fail open. Every query delegates to a layer that fails open. For an element
-      with no source, the queries return empty methods, empty facts and an empty
-      :class:`MethodFlow`. They never raise. The view's own code does no IO and
-      no lookup that could raise.
-    - Deterministic. The view adds no ordering of its own. Each query keeps the
-      order of its layer. Methods and facts come in name order. Facts within a
-      method come in ``(line, col)`` order. :meth:`filter_call_sites` returns
-      methods in name order and the call sites within a method in source order.
+    - Fail open. For an element with no source, the queries return empty
+      methods, empty facts, empty call lists and an empty :class:`MethodFlow`.
+      They never raise. Most queries delegate to a layer that fails open.
+      :meth:`repository_writes` and :meth:`process_calls` also walk the method
+      AST in the view. They read a file path only through the provider's
+      ``origin``, which fails open too.
+    - Deterministic. A query that delegates to a layer keeps that layer's order.
+      Methods and facts come in name order. Facts within a method come in
+      ``(line, col)`` order. :meth:`filter_call_sites` returns methods in name
+      order and the call sites within a method in source order.
+      :meth:`repository_writes` and :meth:`process_calls` read the method
+      bodies themselves. They return methods in name order and sort the calls
+      within a method into ``(line, col)`` order.
     - Read-only. The view returns nodes and facts that belong to the provider's
       cached trees and the layers' caches. A rule must treat them as immutable,
       as it must with the layers directly.
@@ -179,3 +267,150 @@ class BehavioralView:
             if call.method == _FILTER_METHOD
             and call.receiver_role is ReceiverRole.REPOSITORY_QUERY
         )
+
+    def repository_writes(self, cls: type) -> tuple[RepositoryWrite, ...]:
+        """Return every repository ``add`` call written in the methods of ``cls``.
+
+        The method returns an ``add`` call only when its receiver is
+        ``current_domain.repository_for(X)``, written inline or held in a local
+        name with that one reaching definition, and ``X`` resolves to a
+        registered element. A call the analysis cannot tie to one element is
+        left out. A call in a helper method or a nested function belongs to that
+        scope and is read there, if at all.
+        """
+        writes: list[RepositoryWrite] = []
+        for module, method, scope, flow, call in self._method_calls(cls):
+            if not (
+                isinstance(call.func, ast.Attribute) and call.func.attr == _WRITE_METHOD
+            ):
+                continue
+            repository_for = _single_value(flow, call.func.value)
+            element_fqn = self._repository_for_element(scope, repository_for)
+            if element_fqn is not None:
+                writes.append(
+                    RepositoryWrite(
+                        method.name, element_fqn, self._location(module, call)
+                    )
+                )
+        return tuple(writes)
+
+    def process_calls(self, cls: type) -> tuple[ProcessCall, ...]:
+        """Return every ``current_domain.process()`` call written in the methods of ``cls``.
+
+        The method returns a call only when its first positional argument
+        constructs a registered element, inline or through a local name with
+        that one reaching definition. A call on another receiver, such as a
+        module-level ``domain``, is left out, because the analysis cannot tell
+        that the receiver is a ``Domain``.
+        """
+        calls: list[ProcessCall] = []
+        for module, method, scope, flow, call in self._method_calls(cls):
+            if scope.resolve(call.func) not in _PROCESS_FQNS or not call.args:
+                continue
+            construction = _single_value(flow, call.args[0])
+            if not isinstance(construction, ast.Call):
+                continue
+            command_fqn = scope.resolve(construction.func)
+            if command_fqn is None or not self._resolver.is_domain_element(command_fqn):
+                continue
+            calls.append(
+                ProcessCall(
+                    method.name,
+                    command_fqn,
+                    _asynchronous_argument(call),
+                    self._location(module, call),
+                )
+            )
+        return tuple(calls)
+
+    def _method_calls(
+        self, cls: type
+    ) -> Iterator[tuple[str, MethodEntry, MethodScope, MethodFlow, ast.Call]]:
+        """Yield each call in each method of ``cls``, with what resolves it.
+
+        Methods come in name order and calls in source order. A call inside a
+        nested function, lambda or class is left out.
+        """
+        entry = self._index.element_class_entry(cls)
+        if entry is None:
+            return
+        for method in entry.methods:
+            scope = self._resolver.method_scope(entry.module, method.node)
+            flow = self.method_flow(entry.module, method.node)
+            for call in _calls_in_body(method.node):
+                yield entry.module, method, scope, flow, call
+
+    def _repository_for_element(
+        self, scope: MethodScope, node: ast.expr | None
+    ) -> str | None:
+        """Return the element FQN that ``current_domain.repository_for(X)`` names."""
+        if not isinstance(node, ast.Call) or not node.args:
+            return None
+        if scope.resolve(node.func) not in _REPOSITORY_FOR_FQNS:
+            return None
+        element_fqn = scope.resolve(node.args[0])
+        if element_fqn is None or not self._resolver.is_domain_element(element_fqn):
+            return None
+        return element_fqn
+
+    def _location(self, module: str, node: ast.AST) -> SourceLocation:
+        return SourceLocation(
+            self._provider.origin(module),
+            getattr(node, "lineno", 0),
+            getattr(node, "col_offset", 0),
+        )
+
+
+def _calls_in_body(method: FunctionNode) -> list[ast.Call]:
+    """Return the calls of a method body in source order, outside nested scopes.
+
+    The walk keeps its own stack, so a deeply nested expression cannot exhaust
+    the interpreter's recursion limit.
+    """
+    calls: list[ast.Call] = []
+    stack: list[ast.AST] = list(method.body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, NESTED_SCOPES):
+            continue
+        if isinstance(node, ast.Call):
+            calls.append(node)
+        stack.extend(ast.iter_child_nodes(node))
+    return sorted(calls, key=lambda call: (call.lineno, call.col_offset))
+
+
+def _single_value(flow: MethodFlow, node: ast.expr) -> ast.expr | None:
+    """Return the expression ``node`` stands for, or ``None`` when it is unclear.
+
+    A local name stands for the value of its one reaching definition. A name
+    with no definition in the body, more than one, or one with no single value
+    (a parameter, a loop target) stands for nothing the analysis can read. Any
+    other expression stands for itself.
+    """
+    if not isinstance(node, ast.Name):
+        return node
+    definitions = flow.reaching(node)
+    if len(definitions) != 1:
+        return None
+    return definitions[0].value
+
+
+def _asynchronous_argument(call: ast.Call) -> AsynchronousArgument:
+    """Return what a ``process()`` call passes for ``asynchronous``."""
+    keywords = {keyword.arg: keyword.value for keyword in call.keywords}
+    if _ASYNCHRONOUS in keywords:
+        value = keywords[_ASYNCHRONOUS]
+    elif None in keywords:
+        # A ``**options`` argument may carry ``asynchronous``.
+        return AsynchronousArgument.UNKNOWN
+    elif len(call.args) > _ASYNCHRONOUS_POSITION:
+        value = call.args[_ASYNCHRONOUS_POSITION]
+    else:
+        return AsynchronousArgument.ABSENT
+    if isinstance(value, ast.Constant) and value.value is True:
+        return AsynchronousArgument.TRUE
+    if isinstance(value, ast.Constant) and value.value is False:
+        return AsynchronousArgument.FALSE
+    if isinstance(value, ast.Constant) and value.value is None:
+        return AsynchronousArgument.ABSENT
+    return AsynchronousArgument.UNKNOWN

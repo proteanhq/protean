@@ -84,11 +84,13 @@ def test_constraints_map_to_json_schema_keywords():
     assert properties["status"]["maxLength"] == 255
 
 
-def test_the_three_definition_styles_all_become_fields():
+def test_the_four_definition_styles_all_become_fields():
     example = load_example("concepts/internals/field-system/003.py")
     fields = example.Product.model_fields
 
-    assert {"name", "price", "metadata"} <= set(fields)
+    assert {"name", "price", "sku", "metadata"} <= set(fields)
+    assert fields["sku"].annotation == str | None
+    assert "sku" in example.Product.__protean_field_meta__
     assert fields["name"].annotation == str | None
     assert fields["price"].annotation == float | None
     assert fields["metadata"].annotation is dict

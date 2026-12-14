@@ -49,22 +49,23 @@ class TestRequiredValueObjectDescriptor:
         assert contact.phone is None
 
 
-class TestValueObjectTemplateDict:
-    def test_template_dict_construction(self, test_domain):
+class TestValueObjectKeywordOnlyConstruction:
+    def test_positional_dict_raises(self, test_domain):
         test_domain.register(PhoneNumber)
         test_domain.init(traverse=False)
 
-        phone = PhoneNumber({"number": "555-1234", "country_code": "+1"})
-        assert phone.number == "555-1234"
-        assert phone.country_code == "+1"
-
-    def test_template_dict_with_kwargs_override(self, test_domain):
-        test_domain.register(PhoneNumber)
-        test_domain.init(traverse=False)
-
-        phone = PhoneNumber(
-            {"number": "555-1234", "country_code": "+1"},
-            country_code="+44",
+        with pytest.raises(TypeError) as exc:
+            PhoneNumber({"number": "555-1234", "country_code": "+1"})
+        assert str(exc.value) == (
+            "PhoneNumber takes keyword arguments only. "
+            "Build it from a dict of values as PhoneNumber(**(template | {...}))."
         )
+
+    def test_merged_dict_unpacked_as_keywords(self, test_domain):
+        test_domain.register(PhoneNumber)
+        test_domain.init(traverse=False)
+
+        template = {"number": "555-1234", "country_code": "+1"}
+        phone = PhoneNumber(**(template | {"country_code": "+44"}))
         assert phone.number == "555-1234"
         assert phone.country_code == "+44"

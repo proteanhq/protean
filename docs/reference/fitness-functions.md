@@ -19,11 +19,16 @@ is what the tool emits.
 
 | Level | Meaning |
 |-------|---------|
+| `error` | Code that fails at runtime. Fails `protean check` with exit `1` at every `[lint].level`. |
 | `warning` | A likely design problem worth addressing. Gates CI at the default `[lint].level = "warn"` floor. |
 | `info` | An advisory observation. Never gates CI unless `[lint].level = "info"`. |
 
-Validator **errors** (malformed domains that cannot build an IR) are a
-separate, always-fatal class and are not listed here. They always exit `1`.
+An `error` diagnostic counts in the report's `counts.errors`, so the report's
+`status` is `fail`. `suppress_checks` and `[lint.suppressions]` silence it like
+any other code.
+
+Validator **errors** (malformed domains that cannot build an IR) are a second
+fatal class. They are not listed here, and they always exit `1`.
 
 The coded exceptions raised at init and by runtime accessors (the `kind =
 "raise"` codes) are catalogued separately in
@@ -319,8 +324,8 @@ renders in the read model and carries a type, but nothing ever fills it. The
 check reads what a projection's projector methods write, either constructing the
 projection with the field as a keyword or writing it as an attribute. The check
 stays conservative in three ways. A construction whose field set it cannot read
-(a `**kwargs` splat, or a template mapping passed positionally as in
-`Projection(data, key=...)`) disables the check for the whole projection. The
+(a `**kwargs` splat, or a positional argument as in `Projection(data, key=...)`,
+which raises `TypeError` at runtime) disables the check for the whole projection. The
 check skips a projection with no observed write at all. The `identity_field` is
 exempt, because the framework fills it on write. These attribute writes are not
 counted as filling a field: a `del record.field`, which unbinds rather than
@@ -469,6 +474,62 @@ process or capability rather than an entity.
 ---
 
 ## Persistence
+
+### ES_APPEND_MIXED_WITH_DATABASE_WRITE { #es-append-mixed-with-database-write }
+
+| | |
+|---|---|
+| **Category** | `persistence` |
+| **Level** | `error` |
+
+**Why.** The memory event store, Message DB and a SQL event store with its own
+`database_uri` commit an append on a connection of their own. A Unit of Work
+that appends an event-sourced aggregate's events and also writes to a database
+cannot commit both together. The Unit of Work refuses the mix at commit and
+raises `IncorrectUsageError`. The check reports the handler before it runs.
+
+The rule reports two shapes:
+
+1. A command handler, event handler, projector or process manager method that
+   calls `add` on the repository of an event-sourced aggregate and on the
+   repository of a state-based aggregate or a projection.
+2. A subscriber registered with `idempotent=True` that calls
+   `current_domain.process(...)` synchronously with a command of an
+   event-sourced aggregate that a command handler handles. The subscriber's
+   idempotency marker is the database write. A call is synchronous when it
+   passes `asynchronous=False`, or passes no `asynchronous` argument or
+   `asynchronous=None` while `command_processing` is `"sync"`.
+
+A SQL event store with no `database_uri` shares the default database's
+transaction, so the rule reports nothing for it.
+
+The rule reports an `add` of an event-sourced aggregate whether or not the
+aggregate raised events. The Unit of Work refuses the commit only when that
+aggregate has events to append.
+
+In the subscriber shape, the rule reads the aggregate that the command belongs
+to. It does not read what the command handler writes. A command handler that
+writes only state-based aggregates for a command of an event-sourced aggregate
+is still reported. A command of a state-based aggregate whose handler adds an
+event-sourced aggregate is not reported.
+
+**Fix.** In a handler, keep one aggregate per Unit of Work. Have the
+event-sourced aggregate raise an event, and change the state-based aggregate
+or the projection in a handler of that event. In a subscriber, drop
+`idempotent=True` and pass the subscriber's name and the broker message's id as
+the command's `idempotency_key`.
+
+The rule reads one method body at a time. It resolves a repository from
+`current_domain.repository_for(X)`, called inline or bound to a local name
+with one assignment that reaches the call. It resolves a command the same way
+from its construction. It reports only the two shapes above, and only a call
+written in that form. It reports no other spelling, such as a write in a helper
+method, a repository held on `self`, a name with two reaching assignments, or
+an `asynchronous` argument that is not a literal `True`, `False` or `None`. It
+also reports no other idempotent handler, such as an idempotent subscriber that
+calls `add` on an event-sourced aggregate's repository or an idempotent
+projector that processes a command synchronously. The Unit of Work still
+refuses each of these mixes at commit.
 
 ### HANDLER_PERSISTS_AND_CALLS_OUT { #handler-persists-and-calls-out }
 

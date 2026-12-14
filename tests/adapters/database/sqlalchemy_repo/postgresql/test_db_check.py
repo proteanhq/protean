@@ -6,6 +6,7 @@ as ``migrate`` does.
 """
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 import sqlalchemy
@@ -20,18 +21,9 @@ from tests.support.migrations import (
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.no_test_domain]
 
-ORDER = """
-@domain.aggregate
-class Order:
-    name = String(max_length=50)
-"""
-
-ORDER_WITH_DISCOUNT = """
-@domain.aggregate
-class Order:
-    name = String(max_length=50)
-    discount = Integer()
-"""
+MODELS = Path(__file__).parent / "db_check_models"
+ORDER = (MODELS / "order.py").read_text(encoding="utf-8")
+ORDER_WITH_DISCOUNT = (MODELS / "order_with_discount.py").read_text(encoding="utf-8")
 
 MATCHES = "The database matches the table definitions."
 

@@ -3,9 +3,7 @@
 import logging
 from collections.abc import Iterator, Mapping
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from protean.core.aggregate import BaseAggregate, _reject_save_inside_atomic_change
 from protean.core.unit_of_work import UnitOfWork
@@ -192,7 +190,7 @@ class BaseRepository(Element, OptionsMixin):
             from protean.utils.query import Q
 
             def overdue_orders() -> Q:
-                return Q(status="pending", due_date__lt=datetime.now())
+                return Q(status="pending", due_date__lt=datetime.now(UTC))
 
             results = repo.find(overdue_orders())
             results = repo.find(overdue_orders() & Q(total__gte=5000))
@@ -655,10 +653,7 @@ def _clear_caches(cache_clears: list[tuple[Any, str]]) -> None:
             cache.clear()
 
 
-_T = TypeVar("_T")
-
-
-def repository_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def repository_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build a repository class from ``element_cls`` and the decorator options."""
     # ``_derive_element_class`` refuses unknown options, so the internal flag
     # is popped first.

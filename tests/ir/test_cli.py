@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -10,6 +11,8 @@ from protean.cli import app
 from tests.shared import change_working_directory_to
 
 runner = CliRunner()
+
+DOMAINS = Path(__file__).parent / "domains"
 
 
 class TestIRShowJSON:
@@ -221,9 +224,7 @@ class TestIRShowLoadErrorOnStderr:
 class TestIRShowBadLintConfig:
     def test_error_message_keeps_the_lint_table_name(self, tmp_path, monkeypatch):
         (tmp_path / "domain.toml").write_text("[lint]\nrules = 5\n")
-        (tmp_path / "bad_lint_ir.py").write_text(
-            "from protean import Domain\n\ndomain = Domain(name='BadLintIR')\n"
-        )
+        shutil.copyfile(DOMAINS / "bad_lint_ir_domain.py", tmp_path / "bad_lint_ir.py")
         monkeypatch.chdir(tmp_path)
         monkeypatch.syspath_prepend(str(tmp_path))
 

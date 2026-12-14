@@ -12,8 +12,8 @@ from typing import (
     ClassVar,
     ForwardRef,
     Self,
-    TypeVar,
     cast,
+    override,
 )
 
 from pydantic import BaseModel, ConfigDict
@@ -21,7 +21,6 @@ from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
-from typing_extensions import override
 
 from protean.exceptions import (
     IncorrectUsageError,
@@ -38,13 +37,18 @@ from protean.fields.resolved import (
     custom_field_declaration,
     validation_error_from_pydantic,
 )
-from protean.fields.spec import FieldSpec, resolve_fieldspecs
+from protean.fields.spec import (
+    FieldSpec,
+    _FieldDeclaration,
+    refuse_field_call_on_descriptor,
+    resolve_fieldspecs,
+)
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
     _derive_element_class,
-    _ensure_template_dict,
+    _refuse_positional,
 )
 from protean.utils.class_form import (
     FRAMEWORK_BUILT,
@@ -185,26 +189,42 @@ def _value_hashed_field_names(model_schema: Mapping[str, Any]) -> frozenset[str]
     )
 
 
-def _validate_vo_fieldspec(name: str, value: FieldSpec) -> None:
-    if value.unique:
+def _refuse_vo_identity(name: str, unique: bool, identifier: bool) -> None:
+    if unique:
         raise IncorrectUsageError(
             f"Value Objects cannot contain fields marked 'unique' (field '{name}')"
         )
-    if value.identifier:
+    if identifier:
         raise IncorrectUsageError(
             f"Value Objects cannot contain fields marked 'identifier' (field '{name}')"
         )
-    if getattr(value, "transitions", None) is not None:
-        raise IncorrectUsageError(
-            f"Value Objects are immutable and cannot have status "
-            f"fields with transitions (field '{name}')"
-        )
+
+
+def _validate_vo_fieldspec(name: str, value: FieldSpec) -> None:
+    _refuse_vo_identity(name, value.unique, value.identifier)
+    if value.transitions is not None:
+        _refuse_vo_transitions(name)
+
+
+def _refuse_vo_transitions(name: str) -> None:
+    raise IncorrectUsageError(
+        f"Value Objects are immutable and cannot have status "
+        f"fields with transitions (field '{name}')"
+    )
 
 
 def _reject_vo_field_constraints(cls: type) -> None:
     for name, value in list(vars(cls).items()):
         if isinstance(value, FieldSpec):
             _validate_vo_fieldspec(name, value)
+        elif isinstance(value, _FieldDeclaration):
+            _refuse_vo_identity(
+                name,
+                bool(value.options.get("unique")),
+                bool(value.options.get("identifier")),
+            )
+            if "transitions" in value.options:
+                _refuse_vo_transitions(name)
         elif isinstance(value, (HasOne, HasMany, Reference)):
             raise IncorrectUsageError(
                 f"Value Objects cannot have associations. "
@@ -259,8 +279,11 @@ class BaseValueObject(
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this value object. |
 
     Args:
-        *args: Dicts of field values. Keyword arguments override their values.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values.
+
+    Raises:
+        TypeError: A positional argument is passed.
     """
 
     element_type: ClassVar[str] = DomainObjects.VALUE_OBJECT
@@ -305,14 +328,15 @@ class BaseValueObject(
 
     # ``validate_default`` passes defaults through the field schema like
     # assigned values. The schema then bounds the type of each value that
-    # passes validation, and ``__hash__`` relies on that. A value that a
-    # ``defaults()`` hook assigns skips the schema. A kept subclass instance
-    # can still be unhashable, and ``__hash__`` raises a ``TypeError`` for it.
+    # passes validation, and ``__hash__`` relies on that. A subclass instance
+    # that the schema keeps can still be unhashable, and ``__hash__`` raises a
+    # ``TypeError`` for it.
     model_config = ConfigDict(
         extra="forbid",
         validate_default=True,
         ignored_types=(
             FieldSpec,
+            _FieldDeclaration,
             ValueObjectField,
             HasOne,
             HasMany,
@@ -359,6 +383,7 @@ class BaseValueObject(
 
         for name, value in list(own_annots.items()):
             if isinstance(value, ValueObjectDescriptor):
+                refuse_field_call_on_descriptor(name, value, vars(cls).get(name))
                 processed.setdefault(name, value)
 
         # A subclass inherits its parent's names unless it redeclares the field.
@@ -429,12 +454,7 @@ class BaseValueObject(
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
-            merged: dict[str, Any] = {}
-            for template in args:
-                _ensure_template_dict(template)
-                merged.update(template)
-            merged.update(kwargs)
-            kwargs = merged
+            _refuse_positional(type(self))
         try:
             super().__init__(**kwargs)
         except PydanticValidationError as e:
@@ -452,8 +472,6 @@ class BaseValueObject(
         # ``value_object_factory`` records the invariants at registration. A
         # value object class used without registration needs this scan.
         self._discover_invariants()
-
-        self.defaults()
 
         fired_codes: list[str] = []
         errors = self._run_invariants("post", fired_codes=fired_codes)
@@ -480,12 +498,6 @@ class BaseValueObject(
             raise IncorrectUsageError(
                 "Value Objects are immutable and cannot be modified once created"
             )
-
-    def defaults(self) -> None:
-        """Set defaults that depend on other attribute values.
-
-        A subclass overrides this method. The base method does nothing.
-        """
 
     def _run_invariants(
         self, stage: str, fired_codes: list[str] | None = None
@@ -613,10 +625,7 @@ class BaseValueObject(
         )
 
 
-_T = TypeVar("_T")
-
-
-def value_object_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def value_object_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build a value object class from ``element_cls`` and the decorator options.
 
     The returned class records its ``@invariant`` methods.
@@ -645,9 +654,9 @@ def value_object_factory(element_cls: type[_T], domain: Any, **opts: Any) -> typ
     return element_cls
 
 
-def _resolved_target(
-    entity_cls: type[Any], key: str, field: Any, target: str | type[_T]
-) -> type[_T]:
+def _resolved_target[T](
+    entity_cls: type[Any], key: str, field: Any, target: str | type[T]
+) -> type[T]:
     """Return ``target``, or raise ``IncorrectUsageError`` while it is a name string."""
     # A projection can run before ``domain.init()`` replaces a string target
     # with its class: a ``value_object_from_entity()`` call at import time, or

@@ -6,7 +6,7 @@ import logging
 import time
 from collections.abc import Callable, Iterable
 from contextlib import nullcontext
-from typing import Any
+from typing import Any, override
 from uuid import uuid4
 
 import structlog
@@ -14,7 +14,6 @@ from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import PlainTextResponse, Response
 from starlette.types import ASGIApp
-from typing_extensions import override
 
 from protean.domain import Domain
 from protean.integrations.logging import LOG_RECORD_RESERVED_ATTRS

@@ -3,6 +3,7 @@
 A synthetic flag type with a synthetic suite proves the check itself.
 """
 
+import shutil
 from collections.abc import Callable
 from enum import Flag, auto
 from pathlib import Path
@@ -14,6 +15,8 @@ from protean.port.cache import CacheCapabilities
 from protean.port.event_store import EventStoreCapabilities
 from tests.conformance.flag_coverage import collect_items, untested_flags
 
+FLAG_SUITES = Path(__file__).parent / "flag_suites"
+
 
 class SyntheticCapabilities(Flag):
     ALPHA = auto()
@@ -23,36 +26,9 @@ class SyntheticCapabilities(Flag):
     TIER = ALPHA | BETA
 
 
-SYNTHETIC_SUITE = """
-import pytest
-
-from tests.conformance.test_every_flag_is_tested import SyntheticCapabilities as Caps
-
-
-@pytest.mark.requires(Caps.ALPHA)
-def test_alpha():
-    pass
-
-
-@pytest.mark.requires(Caps.BETA, Caps.GAMMA)
-def test_beta_and_gamma():
-    pass
-
-
-class TestDelta:
-    @pytest.mark.requires_any(Caps.DELTA, Caps.ALPHA)
-    def test_delta_or_alpha(self):
-        pass
-
-
-def test_ungated():
-    pass
-"""
-
-
 def write_synthetic_suite(folder: Path) -> Path:
     path = folder / "test_synthetic_suite.py"
-    path.write_text(SYNTHETIC_SUITE)
+    shutil.copyfile(FLAG_SUITES / "synthetic_suite.py", path)
     return path
 
 
@@ -83,7 +59,9 @@ class TestUntestedFlags:
     def test_reports_a_flag_no_marker_names(self, request, tmp_path):
         path = tmp_path / "test_partial_suite.py"
         path.write_text(
-            SYNTHETIC_SUITE.replace(
+            (FLAG_SUITES / "synthetic_suite.py")
+            .read_text()
+            .replace(
                 "@pytest.mark.requires_any(Caps.DELTA, Caps.ALPHA)",
                 "@pytest.mark.requires(Caps.ALPHA)",
             )
@@ -97,14 +75,7 @@ class TestUntestedFlags:
 
     def test_a_tier_marker_covers_its_flags(self, request, tmp_path):
         path = tmp_path / "test_tier_suite.py"
-        path.write_text(
-            "import pytest\n"
-            "from tests.conformance.test_every_flag_is_tested import "
-            "SyntheticCapabilities as Caps\n\n"
-            "@pytest.mark.requires(Caps.TIER)\n"
-            "def test_tier():\n"
-            "    pass\n"
-        )
+        shutil.copyfile(FLAG_SUITES / "tier_suite.py", path)
 
         items = collect_items(request.session, path)
 
@@ -115,14 +86,7 @@ class TestUntestedFlags:
 
     def test_a_union_marker_covers_its_flags(self, request, tmp_path):
         path = tmp_path / "test_union_suite.py"
-        path.write_text(
-            "import pytest\n"
-            "from tests.conformance.test_every_flag_is_tested import "
-            "SyntheticCapabilities as Caps\n\n"
-            "@pytest.mark.requires(Caps.GAMMA | Caps.DELTA)\n"
-            "def test_union():\n"
-            "    pass\n"
-        )
+        shutil.copyfile(FLAG_SUITES / "union_suite.py", path)
 
         items = collect_items(request.session, path)
 
@@ -132,10 +96,13 @@ class TestUntestedFlags:
         ]
 
     def test_collects_every_test_file_in_a_folder(self, request, tmp_path):
-        (tmp_path / "test_folder_suite.py").write_text(SYNTHETIC_SUITE)
+        shutil.copyfile(
+            FLAG_SUITES / "synthetic_suite.py", tmp_path / "test_folder_suite.py"
+        )
         (tmp_path / "nested").mkdir()
-        (tmp_path / "nested" / "test_nested_suite.py").write_text(
-            "def test_nested():\n    pass\n"
+        shutil.copyfile(
+            FLAG_SUITES / "nested_suite.py",
+            tmp_path / "nested" / "test_nested_suite.py",
         )
 
         items = collect_items(request.session, tmp_path)

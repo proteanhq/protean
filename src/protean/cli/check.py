@@ -302,10 +302,12 @@ def _print_rich(result: dict[str, Any]) -> None:
 
     _print_counts(counts)
 
-    if result["errors"]:
+    error_diagnostics = [d for d in result["diagnostics"] if d.get("level") == "error"]
+    if result["errors"] or error_diagnostics:
         print(f"\n  [bold red]Errors ({counts['errors']}):[/bold red]")
         for err in result["errors"]:
             print(f"    [red]✗[/red] {escape(err['message'])}")
+        _print_diagnostics(error_diagnostics, "[red]✗[/red]")
 
     warnings = [d for d in result["diagnostics"] if d.get("level") == "warning"]
     infos = [d for d in result["diagnostics"] if d.get("level") == "info"]

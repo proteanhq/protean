@@ -6,9 +6,7 @@ import os
 import secrets
 import socket
 import time
-from typing import TYPE_CHECKING, Any
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, override
 
 from protean.core.subscriber import BaseSubscriber
 from protean.infra.broker import Broker
@@ -130,7 +128,8 @@ class BrokerSubscription(BaseSubscription):
         ``max_retries``. A failure is logged and does not stop startup.
         """
         try:
-            counts = self.broker._reclaim_idle_pending(
+            counts = await asyncio.to_thread(
+                self.broker._reclaim_idle_pending,
                 self.stream_name,
                 self.subscriber_name,
                 # None: the consumer the broker's own read uses.

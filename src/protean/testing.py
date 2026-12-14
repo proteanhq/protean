@@ -14,10 +14,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, override
 from uuid import UUID
-
-from typing_extensions import override
 
 from protean._deprecation import warn_from_registry
 from protean.core.process_manager import (
@@ -426,7 +424,7 @@ class AggregateResult:
             )
 
             enriched = event.__class__(
-                event.payload,
+                **event.payload,
                 _expected_version=i - 1,
                 _metadata=metadata,
             )
@@ -1158,8 +1156,8 @@ def get_generic_test_dir() -> Path:
     required capabilities. Pass the path to ``pytest`` or to
     ``protean test test-adapter``.
 
-    Deprecated since 0.19.0 and removed in 0.20.0. Each call raises
-    ``RemovedInProtean020Warning``. Run ``protean test test-adapter --provider
+    Deprecated since 0.19.0 and removed in 0.21.0. Each call raises
+    ``RemovedInProtean021Warning``. Run ``protean test test-adapter --provider
     <name>`` from a source checkout instead.
 
     Returns:

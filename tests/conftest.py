@@ -338,6 +338,10 @@ def test_domain(db_config, store_config, broker_config, request):
         domain.config["command_processing"] = "sync"
         domain.config["event_processing"] = "sync"
         domain.config["message_processing"] = "sync"
+        # A handler that runs past the slow threshold on a loaded CI runner
+        # would log "slow" where a test expects "ok". Tests of slow detection
+        # set their own threshold.
+        domain.config["logging"]["slow_handler_threshold_ms"] = 0
 
         # Tests that do no domain setup of their own rely on this initialization.
         domain._initialize()

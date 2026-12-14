@@ -4,7 +4,7 @@ Define an aggregate, save it, load it, in under 20 lines of Python.
 
 ## Prerequisites
 
-- Python 3.11+
+- Python 3.12+
 - Protean installed ([Installation](./installation.md))
 
 ## The Code

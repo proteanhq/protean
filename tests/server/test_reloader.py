@@ -8,6 +8,7 @@ lifecycle are real.
 
 import logging
 import os
+import shutil
 import signal
 import warnings
 from pathlib import Path
@@ -24,6 +25,8 @@ from protean.server.reloader import (
     _display_path,
 )
 from protean.server.supervisor import _DRAIN_MARGIN_SECONDS, _worker_entry
+
+_RELOADER_DOMAINS = Path(__file__).parent / "reloader_domains"
 
 
 @pytest.fixture(autouse=True)
@@ -326,7 +329,7 @@ class TestReloaderConfigSearchRoot:
     def test_factory_suffix_is_stripped(self, tmp_path):
         """A ``path:factory`` domain resolves on the path, ignoring the suffix."""
         domain_file = tmp_path / "app.py"
-        domain_file.write_text("def create():\n    return object()\n")
+        shutil.copyfile(_RELOADER_DOMAINS / "factory_domain.py", domain_file)
         reloader = Reloader(domain_path=f"{domain_file}:create")
         assert reloader._config_search_root() == os.path.realpath(str(tmp_path))
 

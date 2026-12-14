@@ -11,10 +11,10 @@ from typing import (
     Any,
     Literal,
     overload,
+    override,
 )
 
 import redis
-from typing_extensions import override
 
 from protean.infra.broker import is_connection_error
 from protean.infra.registry import brokers
@@ -335,8 +335,10 @@ class RedisBroker(
         self._lua_autoclaim_justid = self._client.register_script(_LUA_AUTOCLAIM_JUSTID)
         self._lua_trim_by_progress = self._client.register_script(_LUA_TRIM_BY_PROGRESS)
 
-        # Redis Streams has no such settings. The generic broker tests expect
-        # these attributes.
+        # The broker reads no max_retries, retry_delay, message_timeout or
+        # enable_dlq setting. health() reports these fixed values so its
+        # configuration holds every key the inline broker reports. It reports
+        # enable_dlq as False, although the broker implements the DLQ port.
         self._max_retries = 3
         self._retry_delay = 1.0
         self._message_timeout = 300.0
@@ -1406,7 +1408,7 @@ class RedisBroker(
                 "consumer_name": self._consumer_name,
                 "native_consumer_groups": True,
                 "native_ack_nack": True,
-                # Redis doesn't have these config options, but tests expect them
+                # Redis has no such settings. These are the fixed values from __init__.
                 "max_retries": self._max_retries,
                 "retry_delay": self._retry_delay,
                 "message_timeout": self._message_timeout,

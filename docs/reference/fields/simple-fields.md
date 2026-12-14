@@ -177,6 +177,14 @@ ValidationError: {'published_on': ['Input should be a valid date or datetime, da
 
 A date and time, represented in Python by a `datetime.datetime` instance.
 
+The field holds every value as a UTC-aware `datetime`. It reads a naive value,
+or a naive string, as UTC and converts an aware value to UTC. It converts its
+`choices` the same way when it is declared. It reads the values of an `Enum`
+class of choices the same way when it builds its type. Each element of a
+`List(content_type=DateTime())` field follows the same rule. Compare the field
+with an aware value, such as `datetime.now(UTC)`: Python raises `TypeError` when
+`<` compares a naive `datetime` with an aware one.
+
 ```python hl_lines="12"
 --8<-- "guides/domain-definition/fields/simple-fields/006.py:full"
 ```
@@ -348,7 +356,8 @@ Pass a `transitions` dict mapping each state to its allowed next states:
 ```
 
 A state that does not appear as a key in the transitions dict is a **terminal
-state**. The field allows no outgoing transitions from a terminal state.
+state**. The field allows no outgoing transitions from a terminal state. An
+empty map, `transitions={}`, makes every state terminal.
 
 Same-value assignments are also validated against the map. To make a state
 **idempotent** (self-transition allowed), include it in its own target list:
@@ -383,8 +392,42 @@ the class.
 
 - **`transitions`**: A dict mapping each status to a list of allowed target
 statuses. When provided, the framework prevents illegal transitions. Accepts
-both Enum members and raw strings as keys/values. A state must list itself
-as a target to allow idempotent self-transitions.
+both Enum members and member values as keys/values. A member of another Enum,
+or a value that is not a member value, raises `IncorrectUsageError` when the
+class is created. A state must list itself as a target to allow idempotent
+self-transitions.
+
+### `transitions` on `field()`
+
+An annotated field takes the same map through `field()`. The field then holds
+Enum members:
+
+```python
+--8<-- "guides/domain-behavior/status-transitions/006.py:field_form"
+```
+
+Protean checks the declaration when it creates the class:
+
+- The annotation must be an Enum class, alone or with `| None`. Any other
+  annotation raises `IncorrectUsageError`.
+- Every key and every target must be a member of the annotated Enum. A string
+  or a member of another Enum raises `IncorrectUsageError`.
+
+A type checker reads `field()` as returning the Enum of the map. mypy and
+pyright report a map whose states do not match the annotation.
+
+The map behaves as it does on `Status`. A state absent from the map's keys is
+terminal, and `transitions={}` makes every state terminal.
+
+### Elements that refuse a transition map
+
+Commands, events, queries and value objects never change after they are built.
+A transition map on one of their fields, through `Status` or `field()`, raises
+`IncorrectUsageError` when the class is created.
+
+Projections and process managers enforce the map on each assignment after they
+are built. A repository load, and a process manager rebuilt from its
+transition events, restore the stored state without the check.
 
 Refer to the [Status Transitions](../../guides/domain-behavior/status-transitions.md)
 guide for detailed usage patterns including `atomic_change` and event-sourced

@@ -311,6 +311,56 @@ class TestGeneratedSharedValueObjects:
         assert passed_count(result) == 6, result.stdout
 
 
+class TestGeneratedCodeUsesTheClassForm:
+    """The example and shared modules declare each class on a base from ``protean``.
+
+    The modules sit in the domain's folder, so they import no domain object.
+    """
+
+    def _element_modules(self, project: Path) -> dict[str, str]:
+        package = project / "src" / "scaffolded"
+        return {
+            path.relative_to(package).as_posix(): path.read_text(encoding="utf-8")
+            for path in sorted(package.rglob("*.py"))
+            if path.name not in {"domain.py", "__init__.py"}
+        }
+
+    def test_modules_carry_no_decorator_and_no_legacy_base(self, tmp_path):
+        modules = self._element_modules(_generate(tmp_path, []))
+
+        assert "example/aggregate.py" in modules
+        assert "shared/value_objects.py" in modules
+        for path, text in modules.items():
+            assert not re.search(r"^\s*@scaffolded\.", text, re.MULTILINE), path
+            assert not re.search(
+                r"\bBase(Aggregate|Command|Event|Projection|ValueObject)\b", text
+            ), path
+
+    def test_modules_import_no_domain(self, tmp_path):
+        modules = self._element_modules(_generate(tmp_path, []))
+
+        assert "example/command_handlers.py" in modules
+        for path, text in modules.items():
+            assert not re.search(r"^from \S*domain import", text, re.MULTILINE), path
+
+    @pytest.mark.parametrize(
+        ("path", "statement"),
+        [
+            ("example/aggregate.py", "class Example(Aggregate):"),
+            (
+                "example/commands.py",
+                'class CreateExample(Command, part_of="Example"):',
+            ),
+            ("example/projection.py", "class ExampleSummary(Projection):"),
+            ("shared/value_objects.py", "class Money(ValueObject):"),
+        ],
+    )
+    def test_class_statement_names_its_base(self, tmp_path, path, statement):
+        modules = self._element_modules(_generate(tmp_path, []))
+
+        assert statement in modules[path]
+
+
 class TestCommandsFindTheGeneratedDomain:
     @pytest.mark.parametrize(
         "command",
@@ -524,6 +574,12 @@ class TestSqlEventStoreProject:
 
     def test_events_are_stored_in_the_project_database(self, tmp_path, database):
         with _sql_event_store_project(tmp_path, database) as (project, _, env):
+            # The aggregate lives in the project's package, where the domain finds
+            # it on ``init()``.
+            account_dir = project / "src" / "scaffolded" / "account"
+            account_dir.mkdir()
+            (account_dir / "__init__.py").write_text("")
+            shutil.copy(_CHECKS / "account.py", account_dir / "account.py")
             completed = run_tests_in(
                 project,
                 [_CHECKS / "test_sql_event_store.py"],

@@ -3,20 +3,30 @@
 Event delivery to projectors is at-least-once. After a crash the outbox lock
 expires and the outbox publishes the message again. A broker also redelivers a
 message whose read-model write committed before the ack. See ADR-0017.
+
+A consumer's own broker messages wait in the unit of work and go out after the
+marker commits. The marker stores them until they are sent, so a redelivery after
+a failed send or a crash sends them again. Delivery of these messages is at least
+once.
 """
 
 from __future__ import annotations
 
+import json
 import logging
+import weakref
+from collections.abc import Callable
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, cast
 
 from pydantic import Field
+from pydantic_core import to_json
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.index import Index
 from protean.core.repository import BaseRepository
-from protean.core.unit_of_work import UnitOfWork
+from protean.core.unit_of_work import UnitOfWork, _uow_stack
 from protean.exceptions import InsufficientDataError
 from protean.fields import Auto
 from protean.utils import StdlibDatetime, fqn
@@ -29,12 +39,38 @@ logger = logging.getLogger(__name__)
 MESSAGE_ID_MAX_LENGTH = 255
 
 
+# The marker repositories of the idempotent handlers whose calls run, outermost
+# first. A handler called inside one with the same repository, at any depth,
+# leaves its messages to the outer marker, which commits in the same
+# transaction. A handler on another database keeps its own, since the two
+# commits can fail apart.
+_active_marker_repos: ContextVar[tuple[ProcessedMessageRepository, ...]] = ContextVar(
+    "_active_marker_repos", default=()
+)
+
+_MarkerKey = tuple[int, str, str]
+
+# The markers whose messages a Unit of Work in this context has queued, with
+# that Unit of Work and its transaction. Until it has sent them, a second
+# dispatch of the message queues them no second time. Such a dispatch comes from
+# the same Unit of Work, or from a synchronous subscriber that the send reaches.
+_queued_markers: ContextVar[
+    dict[_MarkerKey, tuple[weakref.ref[UnitOfWork], object | None]] | None
+] = ContextVar("_queued_markers", default=None)
+
+
 class ProcessedMessage(BaseAggregate):
     """A record that a handler has processed a message.
 
     ``handler`` is the fully qualified name of the handler: ``module.Class.method``
     for a projector method and ``module.Class`` for a subscriber. Each handler then
     deduplicates the same message on its own.
+
+    ``unsent_messages`` holds the broker messages the handler queued while it
+    processed the message, each as ``{"stream", "message", "broker"}``, until the
+    unit of work has sent them. It is None when nothing waits to be sent.
+    ``message`` holds the payload as JSON text. A document store then maps the
+    same three string fields for every handler, whatever its payloads hold.
     """
 
     # The class statement registers this class in no domain.
@@ -51,6 +87,7 @@ class ProcessedMessage(BaseAggregate):
     # reads. The default factory serves direct construction only. It gets no domain
     # and may run with no domain context, so it uses real UTC.
     processed_at: StdlibDatetime = Field(default_factory=lambda: datetime.now(UTC))
+    unsent_messages: list[dict[str, Any]] | None = None
 
 
 # On a relational provider the marker and the read-model write share one
@@ -72,22 +109,61 @@ class ProcessedMessageRepository(BaseRepository):
 
     def is_processed(self, message_id: str, handler: str) -> bool:
         """Return whether *handler* has already processed *message_id*."""
+        return self.find_marker(message_id, handler) is not None
+
+    def find_marker(self, message_id: str, handler: str) -> ProcessedMessage | None:
+        """Return the marker of *handler* for *message_id*, or None."""
         rows = (
             self._dao.query.filter(message_id=message_id, handler=handler)
             .limit(1)  # The pair is unique, so one row is enough.
             .all(with_total=False)
             .items
         )
-        return len(rows) > 0
+        return cast(ProcessedMessage, rows[0]) if rows else None
 
-    def mark(self, message_id: str, handler: str) -> None:
-        """Record in the active Unit of Work that *handler* processed *message_id*."""
+    def mark(
+        self,
+        message_id: str,
+        handler: str,
+        messages: list[tuple[str, dict[str, Any], str | None]] | None = None,
+    ) -> None:
+        """Record in the active Unit of Work that *handler* processed *message_id*.
+
+        *messages* are the ``(stream, message, broker)`` entries the handler
+        queued. The marker stores them as ``unsent_messages``, or None when there
+        are none. Each payload is stored as JSON text, so a ``datetime`` or a
+        ``UUID`` in it comes back as a string.
+        """
+        unsent = [
+            {
+                "stream": stream,
+                "message": to_json(message, fallback=str).decode(),
+                "broker": broker,
+            }
+            for stream, message, broker in messages or []
+        ]
         self._dao.save(
             ProcessedMessage(
                 message_id=message_id,
                 handler=handler,
                 processed_at=self._dao.domain.clock.now(),
+                unsent_messages=unsent or None,
             )
+        )
+
+    def release_unsent(self, message_id: str, handler: str) -> None:
+        """Set the marker's ``unsent_messages`` to None in the active Unit of Work."""
+        self._dao.update_all(
+            Q(message_id=message_id, handler=handler), {"unsent_messages": None}
+        )
+
+    def clear_unsent(self, message_id: str, handler: str) -> None:
+        """Set the marker's ``unsent_messages`` to None in a write of its own.
+
+        The write commits at once, outside any active Unit of Work.
+        """
+        self._dao.outside_uow().update_all(
+            Q(message_id=message_id, handler=handler), {"unsent_messages": None}
         )
 
     def cleanup_old_markers(self, retention_hours: int, batch_size: int) -> int:
@@ -168,6 +244,99 @@ def extract_payload_message_id(message: dict[str, Any]) -> str | None:
     return None
 
 
+def run_once[T](
+    repo: ProcessedMessageRepository,
+    message_id: str,
+    handler_id: str,
+    call: Callable[[], T],
+) -> T | None:
+    """Return ``call()``, or None when *handler_id* already processed *message_id*.
+
+    Run it inside a ``UnitOfWork``. A first delivery calls *call* and marks the
+    message in that Unit of Work, with the broker messages *call* queued. A
+    redelivery does not call *call*. When the marker still holds messages, the
+    function queues them again. The Unit of Work sends them on commit. After
+    a commit that sends them, a second write clears them from the marker. A
+    failed send leaves them on the marker for the next redelivery.
+
+    Called from inside a ``run_once`` call with the same *repo*, at any
+    depth, the function leaves the messages to the outer marker: it marks with
+    no messages, and it clears the messages it queues again in the same Unit
+    of Work.
+
+    While a Unit of Work in this context has queued a marker's messages and not
+    yet sent them, a redelivery of that message does not queue them again.
+    """
+    # A nested UnitOfWork is never on the stack, so this is the outermost one.
+    # Its queue can hold the outer caller's messages, so the handler's own are
+    # the ones queued during the call.
+    uow = cast(UnitOfWork, _uow_stack.top)
+    active = _active_marker_repos.get()
+    inner = any(outer is repo for outer in active)
+    key = (id(repo), message_id, handler_id)
+    marker = repo.find_marker(message_id, handler_id)
+    if marker is not None:
+        if marker.unsent_messages and not _queued_in_live_uow(key):
+            for item in marker.unsent_messages:
+                uow.register_message(
+                    item["stream"], json.loads(item["message"]), item["broker"]
+                )
+            if inner:
+                _note_queued(uow, key)
+                repo.release_unsent(message_id, handler_id)
+            else:
+                _clear_after_publish(uow, repo, key)
+        return None
+
+    start = len(uow._messages_to_dispatch)
+    token = _active_marker_repos.set((*active, repo))
+    try:
+        result = call()
+    finally:
+        _active_marker_repos.reset(token)
+    queued = [] if inner else uow._messages_to_dispatch[start:]
+    repo.mark(message_id, handler_id, queued)
+    if queued:
+        _clear_after_publish(uow, repo, key)
+    return result
+
+
+def _queued_in_live_uow(key: _MarkerKey) -> bool:
+    entry = (_queued_markers.get() or {}).get(key)
+    if entry is None:
+        return False
+    uow = entry[0]()
+    # A Unit of Work that has ended, or has started again, no longer holds the
+    # messages: its send failed or it rolled back.
+    return uow is not None and uow.in_progress and uow._transaction is entry[1]
+
+
+def _note_queued(
+    uow: UnitOfWork, key: _MarkerKey
+) -> dict[_MarkerKey, tuple[weakref.ref[UnitOfWork], object | None]]:
+    queued = _queued_markers.get()
+    if queued is None:
+        queued = {}
+        _queued_markers.set(queued)
+    for stale in [k for k in queued if not _queued_in_live_uow(k)]:
+        del queued[stale]
+    queued[key] = (weakref.ref(uow), uow._transaction)
+    return queued
+
+
+def _clear_after_publish(
+    uow: UnitOfWork, repo: ProcessedMessageRepository, key: _MarkerKey
+) -> None:
+    queued = _note_queued(uow, key)
+    _, message_id, handler_id = key
+
+    def clear() -> None:
+        queued.pop(key, None)
+        repo.clear_unsent(message_id, handler_id)
+
+    uow._after_publish.append(clear)
+
+
 def dispatch_to_subscriber(subscriber_cls: Any, message: dict[str, Any]) -> None:
     """Call a new instance of *subscriber_cls* with *message*.
 
@@ -175,7 +344,9 @@ def dispatch_to_subscriber(subscriber_cls: Any, message: dict[str, Any]) -> None
     subscriber runs inside a ``UnitOfWork`` that also checks and writes its marker
     in ``meta_.database``. The marker key is the payload's ``metadata.headers.id``
     and the fully qualified name of the subscriber. A message already marked is
-    skipped. An exception from the subscriber propagates and leaves no marker.
+    skipped, and the messages its marker still holds are sent again (see
+    ``run_once``). An exception from the subscriber propagates and leaves no
+    marker.
 
     Raises:
         InsufficientDataError: The subscriber is idempotent and the payload has
@@ -197,10 +368,7 @@ def dispatch_to_subscriber(subscriber_cls: Any, message: dict[str, Any]) -> None
         current_domain._get_processed_message_repo(subscriber_cls.meta_.database),
     )
     with UnitOfWork():
-        if repo.is_processed(message_id, handler_id):
-            return
-        subscriber_cls()(message)
-        repo.mark(message_id, handler_id)
+        run_once(repo, message_id, handler_id, lambda: subscriber_cls()(message))
 
 
 def _subscriber_message_id(handler_id: str, message: dict[str, Any]) -> str:

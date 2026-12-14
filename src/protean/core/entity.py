@@ -17,10 +17,10 @@ from typing import (
     ClassVar,
     NamedTuple,
     Self,
-    TypeVar,
     cast,
     dataclass_transform,
     get_origin,
+    override,
 )
 from uuid import UUID
 
@@ -28,7 +28,6 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, PrivateAttr
 from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
-from typing_extensions import override
 
 from protean.exceptions import (
     ConfigurationError,
@@ -56,7 +55,13 @@ from protean.fields.resolved import (
     pydantic_errors_and_codes,
     validation_error_from_pydantic,
 )
-from protean.fields.spec import FieldSpec, resolve_fieldspecs
+from protean.fields.spec import (
+    FieldSpec,
+    _FieldDeclaration,
+    field,
+    refuse_field_call_on_descriptor,
+    resolve_fieldspecs,
+)
 from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
 from protean.integrations.logging import (
     SECURITY_EVENT_INVARIANT_FAILED,
@@ -70,6 +75,7 @@ from protean.utils import (
     _derive_element_class,
     _ensure_template_dict,
     _generate_identity,
+    _refuse_positional,
     inflection,
 )
 from protean.utils.class_form import (
@@ -307,7 +313,7 @@ class _EntityState:
 # ``**data``), so field order does not matter to a type checker.
 @dataclass_transform(
     kw_only_default=True,
-    field_specifiers=(FieldSpec, HasMany, HasOne, Reference, ValueObject),
+    field_specifiers=(FieldSpec, HasMany, HasOne, Reference, ValueObject, field),
 )
 class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass):
     """Base class for entities, domain objects with a unique identity inside an aggregate.
@@ -340,8 +346,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     ``meta_.database`` on a concrete entity to its aggregate's ``database``.
 
     Args:
-        *args: Dicts of field values. Keyword arguments override their values.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values.
+
+    Raises:
+        TypeError: A positional argument is passed.
     """
 
     element_type: ClassVar[str] = DomainObjects.ENTITY
@@ -401,6 +410,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             ValueObject,
             ValueObjectList,
             FieldSpec,
+            _FieldDeclaration,
             # A plain class constant such as ``REGEXP = r"..."`` needs no
             # ``ClassVar`` annotation.
             str,
@@ -473,6 +483,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         to_remove: list[str] = []
         for name, value in list(own_annots.items()):
             if isinstance(value, _DESCRIPTOR_TYPES):
+                refuse_field_call_on_descriptor(name, value, namespace.get(name))
                 setattr(cls, name, value)
                 if hasattr(value, "__set_name__"):
                     value.__set_name__(cls, name)
@@ -563,6 +574,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         return None
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if args:
+            _refuse_positional(type(self))
         owner = kwargs.pop("_owner", None)
         root = kwargs.pop("_root", None)
         # ``_version`` is a private attribute. ``kwargs`` accepts it for
@@ -577,7 +590,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         # object descriptor values.
         entity_cls = type(self)
         values = _split_init_values(
-            args,
             kwargs,
             _shadow_field_names(entity_cls),
             lambda name: self._get_class_descriptor(entity_cls, name) is not None,
@@ -667,8 +679,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         self._discover_invariants()
 
-        self.defaults()
-
         _init_value_object_shadows(self)
         _init_reference_shadows(self)
         _attach_association_methods(self)
@@ -681,12 +691,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             for name, attr in vars(klass).items():
                 if callable(attr) and hasattr(attr, "_invariant"):
                     self._invariants[attr._invariant][name] = attr
-
-    def defaults(self) -> None:
-        """Set defaults that depend on other attribute values.
-
-        A subclass overrides this method. The base method does nothing.
-        """
 
     def _update_data(self, *data_dict: dict[str, Any], **kwargs: Any) -> None:
         """Assign the values in ``data_dict`` and ``kwargs``, and raise one ``ValidationError`` for all failures."""
@@ -805,53 +809,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         is skipped inside ``atomic_change`` (deferred to ``__exit__``), during
         ``from_events`` replay, and during construction.
         """
-        fields_dict = getattr(self.__class__, _FIELDS, {})
-        field_obj = fields_dict.get(field_name)
-        if field_obj is None or not isinstance(field_obj, ResolvedField):
-            return
-        transitions = field_obj.transitions
-        if not transitions:
-            return
-
-        current_value = getattr(self, field_name, None)
-
-        target = new_value.value if isinstance(new_value, Enum) else new_value
-        current = (
-            current_value.value if isinstance(current_value, Enum) else current_value
+        check_status_assignment(
+            self, field_name, getattr(self, field_name, None), new_value
         )
-
-        # A field without a value accepts any value, as on first assignment or
-        # reconstitution.
-        if current is None:
-            return
-
-        if current not in transitions:
-            raise ValidationError(
-                {
-                    field_name: [
-                        (
-                            f"Invalid status transition from '{current}'. "
-                            f"'{current}' is a terminal state with no allowed transitions"
-                        )
-                    ]
-                }
-            )
-
-        allowed = transitions[current]
-        if target not in allowed:
-            if current == target:
-                msg = (
-                    f"Re-entry into '{current}' is not allowed. "
-                    f"If this operation should be idempotent, "
-                    f"add '{current}' to its own target list in transitions"
-                )
-            else:
-                allowed_str = ", ".join(allowed)
-                msg = (
-                    f"Invalid status transition from '{current}' to '{target}'. "
-                    f"Allowed transitions: {allowed_str}"
-                )
-            raise ValidationError({field_name: [msg]})
 
     def can_transition_to(self, field_name: str, target_value: Any) -> bool:
         """Return whether the status field ``field_name`` can move to ``target_value``.
@@ -876,17 +836,17 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         if not isinstance(field_obj, ResolvedField):
             return True
         transitions = field_obj.transitions
-        if not transitions:
+        if transitions is None:
             return True
 
         current_value = getattr(self, field_name, None)
+        if current_value is None:
+            return True
+
         target = target_value.value if isinstance(target_value, Enum) else target_value
         current = (
             current_value.value if isinstance(current_value, Enum) else current_value
         )
-
-        if current is None:
-            return True
 
         if current not in transitions:
             return False
@@ -1308,29 +1268,18 @@ def _separate_init_kwargs(
 
 
 def _split_init_values(
-    templates: tuple[Any, ...],
     kwargs: dict[str, Any],
     shadow_names: set[str],
     is_descriptor: Callable[[str], bool],
 ) -> _InitValues:
-    """Split the template dicts and keyword arguments passed to ``__init__``.
+    """Split the keyword arguments passed to ``__init__``.
 
-    Shadow field and descriptor keys are popped from ``kwargs`` and then from
-    each template dict, in place. The remaining keys are merged into the
-    returned ``kwargs``, with keyword arguments winning over template values.
+    Shadow field and descriptor keys are popped from ``kwargs`` in place. The
+    returned ``kwargs`` holds the remaining keys.
     """
     values = _InitValues(kwargs, {}, {})
     _separate_init_kwargs(kwargs, shadow_names, is_descriptor, values)
-    if not templates:
-        return values
-
-    merged: dict[str, Any] = {}
-    for template in templates:
-        _ensure_template_dict(template)
-        _separate_init_kwargs(template, shadow_names, is_descriptor, values)
-        merged.update(template)
-    merged.update(kwargs)
-    return values._replace(kwargs=merged)
+    return values
 
 
 def _has_shadow_value(field_obj: Any, shadow_kwargs: dict[str, Any]) -> bool:
@@ -1814,10 +1763,7 @@ def _set_shadow_field(entity: BaseEntity, name: str, value: Any) -> None:
         entity._state.mark_changed()
 
 
-_T = TypeVar("_T")
-
-
-def entity_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build an entity class from ``element_cls`` and the decorator options.
 
     Domain registration calls it. A negative ``limit`` becomes ``None``. A
@@ -1974,3 +1920,53 @@ class invariant:
             return _mark_invariant(f, "post", code)
 
         return decorate(func) if func is not None else decorate
+
+
+def check_status_assignment(
+    element: Any, field_name: str, current_value: Any, new_value: Any
+) -> None:
+    """Raise ``ValidationError`` when the transition map of ``field_name`` forbids ``new_value``.
+
+    ``element`` is the instance that holds the field. A field with no map, or
+    with no value yet, accepts any value.
+    """
+    field_obj = getattr(type(element), _FIELDS, {}).get(field_name)
+    if not isinstance(field_obj, ResolvedField) or field_obj.transitions is None:
+        return
+    transitions = field_obj.transitions
+
+    # An Enum member whose value is ``None`` is a set state, so the check reads
+    # the field before unwrapping the member.
+    if current_value is None:
+        return
+
+    target = new_value.value if isinstance(new_value, Enum) else new_value
+    current = current_value.value if isinstance(current_value, Enum) else current_value
+
+    if current not in transitions:
+        raise ValidationError(
+            {
+                field_name: [
+                    (
+                        f"Invalid status transition from '{current}'. "
+                        f"'{current}' is a terminal state with no allowed transitions"
+                    )
+                ]
+            }
+        )
+
+    allowed = transitions[current]
+    if target not in allowed:
+        if current == target:
+            msg = (
+                f"Re-entry into '{current}' is not allowed. "
+                f"If this operation should be idempotent, "
+                f"add '{current}' to its own target list in transitions"
+            )
+        else:
+            allowed_str = ", ".join(str(state) for state in allowed)
+            msg = (
+                f"Invalid status transition from '{current}' to '{target}'. "
+                f"Allowed transitions: {allowed_str}"
+            )
+        raise ValidationError({field_name: [msg]})

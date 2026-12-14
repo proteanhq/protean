@@ -231,7 +231,7 @@ def _root_command(test_domain, **trace_ids):
         return command
     domain = command._metadata.domain.model_copy(update=trace_ids)
     metadata = command._metadata.model_copy(update={"domain": domain})
-    return Login(command.payload, _metadata=metadata)
+    return Login(**command.payload, _metadata=metadata)
 
 
 @contextmanager
@@ -288,27 +288,20 @@ class TestTraceIdsOnRebuildFromStoredMessage:
         root = _root_command(test_domain, correlation_id=None, causation_id=None)
 
         with _in_context(_other_message(test_domain)) as other:
-            command = Login(root.payload, _metadata=root._metadata)
+            command = Login(**root.payload, _metadata=root._metadata)
 
         assert command._metadata.domain.correlation_id == "corr-X"
         assert command._metadata.domain.causation_id == other.metadata.headers.id
 
-    def test_rebuild_flag_in_template_dict_is_not_a_field(self, test_domain):
-        root = _root_command(test_domain)
+    def test_rebuild_keyword_keeps_empty_stored_trace_ids(self, test_domain):
+        root = _root_command(test_domain, correlation_id=None, causation_id=None)
 
-        with _in_context(_other_message(test_domain)) as other:
-            command = Login(
-                {**root.payload, "_rebuild": True}, _metadata=root._metadata
-            )
+        with _in_context(_other_message(test_domain)):
+            command = Login(**root.payload, _metadata=root._metadata, _rebuild=True)
 
-        assert command.user_id == root.user_id
         assert "_rebuild" not in command.to_dict()
-        # A `_rebuild` key in the template dict does not switch on rebuild
-        assert (
-            command._metadata.domain.correlation_id
-            == root._metadata.domain.correlation_id
-        )
-        assert command._metadata.domain.causation_id == other.metadata.headers.id
+        assert command._metadata.domain.correlation_id is None
+        assert command._metadata.domain.causation_id is None
 
 
 def _with_origin_stream(command, origin_stream):
@@ -361,22 +354,19 @@ class TestOriginStreamOnRebuildFromStoredMessage:
         root = _root_command(test_domain)
 
         with _in_context(_event_from_stream_b()):
-            command = Login(root.payload, _metadata=root._metadata)
+            command = Login(**root.payload, _metadata=root._metadata)
 
         assert command._metadata.domain.origin_stream == "test::stream-b"
 
-    def test_rebuild_flag_in_template_dict_does_not_keep_origin_stream(
-        self, test_domain
-    ):
-        stored = _with_origin_stream(_root_command(test_domain), "test::stream-a")
-        root = stored.to_domain_object()
+    def test_rebuild_keyword_keeps_the_stored_origin_stream(self, test_domain):
+        root = _with_origin_stream(
+            _root_command(test_domain), "test::stream-a"
+        ).to_domain_object()
 
         with _in_context(_event_from_stream_b()):
-            command = Login(
-                {**root.payload, "_rebuild": True}, _metadata=root._metadata
-            )
+            command = Login(**root.payload, _metadata=root._metadata, _rebuild=True)
 
-        assert command._metadata.domain.origin_stream == "test::stream-b"
+        assert command._metadata.domain.origin_stream == "test::stream-a"
 
 
 class TestStorePositions:

@@ -12,10 +12,9 @@ import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, TypeVar, cast
+from typing import Any, cast, override
 
 import structlog
-from typing_extensions import override
 
 from protean.domain.context import has_domain_context
 from protean.integrations.logging import (
@@ -28,8 +27,6 @@ from protean.integrations.logging import (
     make_redaction_processor,
 )
 from protean.utils.globals import current_domain, g
-
-_T = TypeVar("_T")
 
 
 def _detect_env() -> str:
@@ -169,7 +166,7 @@ def _move_redaction_filter_last() -> None:
             target.filters = reordered
 
 
-def _filters_with_redaction_last(filters: list[_T]) -> list[_T] | None:
+def _filters_with_redaction_last[T](filters: list[T]) -> list[T] | None:
     """Return *filters* with each ``ProteanRedactionFilter`` after the context filters.
 
     The function places the redaction filters right after the last Protean context
@@ -493,7 +490,7 @@ def _read_access_log_counters() -> tuple[list[str], dict[str, int], str]:
     )
 
 
-def get_logging_config_value(key: str, default: _T) -> _T:
+def get_logging_config_value[T](key: str, default: T) -> T:
     """Return a value from the ``[logging]`` config section of the current domain.
 
     Returns ``default`` when no domain is bound to the current context or the key is
@@ -506,7 +503,7 @@ def get_logging_config_value(key: str, default: _T) -> _T:
     section = current_domain.config.get("logging", {})
     if not isinstance(section, dict):
         return default
-    return cast(_T, section.get(key, default))
+    return cast(T, section.get(key, default))
 
 
 def _get_slow_handler_threshold() -> float:

@@ -52,6 +52,7 @@ class DiagnosticCode(StrEnum):
     DEPRECATED_IMPORT = "DEPRECATED_IMPORT"
     DEPRECATED_OPTION = "DEPRECATED_OPTION"
     ES_AGGREGATE_NO_EVENTS = "ES_AGGREGATE_NO_EVENTS"
+    ES_APPEND_MIXED_WITH_DATABASE_WRITE = "ES_APPEND_MIXED_WITH_DATABASE_WRITE"
     ES_EVENT_MISSING_APPLY = "ES_EVENT_MISSING_APPLY"
     EVENT_HANDLER_FOREIGN_EVENT = "EVENT_HANDLER_FOREIGN_EVENT"
     EVENT_NOT_PAST_TENSE = "EVENT_NOT_PAST_TENSE"
@@ -473,6 +474,29 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
             "event-sourced."
         ),
     ),
+    DiagnosticCode.ES_APPEND_MIXED_WITH_DATABASE_WRITE: CodeMeta(
+        category="persistence",
+        level="error",
+        meaning=(
+            "One Unit of Work appends an event-sourced aggregate's events and "
+            "writes to a database, while the event store commits on its own "
+            "connection."
+        ),
+        rationale=(
+            "The memory store, Message DB and a SQL event store with its own "
+            "`database_uri` commit the append on a connection of their own. The "
+            "append and the database write then cannot commit together, so the "
+            "Unit of Work refuses the mix at commit and raises "
+            "`IncorrectUsageError` when the handler runs."
+        ),
+        fix=(
+            "In a handler, keep one aggregate per Unit of Work: change the "
+            "state-based aggregate or the projection in a handler of the event "
+            "the event-sourced aggregate raises. In a subscriber, drop "
+            "`idempotent=True` and pass the subscriber's name and the broker "
+            "message's id as the command's `idempotency_key`."
+        ),
+    ),
     DiagnosticCode.ES_EVENT_MISSING_APPLY: CodeMeta(
         category="handler_completeness",
         level="warning",
@@ -797,9 +821,10 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
             "column: it renders in the read model and carries a type, but "
             "nothing ever fills it. The check reads what projector methods "
             "write. A construction whose field set it cannot read disables it "
-            "for the whole projection (a `**kwargs` splat, or a template "
-            "mapping passed positionally), and when no projector write is "
-            "observed at all the whole projection is skipped. It works from "
+            "for the whole projection (a `**kwargs` splat, or a positional "
+            "argument, which raises `TypeError` at runtime), and when no "
+            "projector write is observed at all the whole projection is "
+            "skipped. It works from "
             "observed writes, so it is advisory: when the projector writes "
             "some fields, a sibling field filled only through a path the check "
             "cannot follow (a helper, a dict splat) can still be flagged."

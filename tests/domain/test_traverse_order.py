@@ -6,7 +6,9 @@ such as an enricher, would then run, and appear in the IR, in a different
 order on different machines.
 """
 
+import shutil
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -26,30 +28,19 @@ MODULE_NAMES = [
     "epsilon",
 ]
 
-ENRICHER_MODULE = """\
-from protean.utils.globals import current_domain
-
-
-def enrich(aggregate):
-    pass
-
-
-current_domain.register_aggregate_enricher(enrich)
-"""
+MODULES = Path(__file__).parent / "traverse_modules"
 
 
 @pytest.fixture
 def domain_dir(tmp_path):
     root = tmp_path / "traverse_order_domain"
     root.mkdir()
-    (root / "domain.py").write_text(
-        "from protean import Domain\ndomain = Domain()\n", encoding="utf-8"
-    )
+    shutil.copyfile(MODULES / "plain_domain.py", root / "domain.py")
     for name in MODULE_NAMES:
-        (root / f"{name}.py").write_text(ENRICHER_MODULE, encoding="utf-8")
+        shutil.copyfile(MODULES / "enricher.py", root / f"{name}.py")
     for sub in ("zsub", "asub"):
         (root / sub).mkdir()
-        (root / sub / "hooks.py").write_text(ENRICHER_MODULE, encoding="utf-8")
+        shutil.copyfile(MODULES / "enricher.py", root / sub / "hooks.py")
 
     yield root
 

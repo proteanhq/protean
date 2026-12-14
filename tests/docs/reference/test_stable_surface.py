@@ -39,9 +39,8 @@ def test_annotation_style_field_is_required(example):
 
 
 def test_assignment_style_works_under_postponed_annotations():
-    # The annotation style breaks under postponed annotations (PEP 563), so
-    # stable-surface.md tells a module with ``from __future__ import
-    # annotations`` to use the assignment style.
+    # stable-surface.md states that every style works under postponed
+    # annotations (PEP 563).
     namespace = runpy.run_path(
         str(POSTPONED_ASSIGNMENT_STYLE), run_name="postponed_assignment_style"
     )

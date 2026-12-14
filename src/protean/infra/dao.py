@@ -6,9 +6,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from functools import partial
-from typing import TYPE_CHECKING, Any, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, cast, override
 
 from protean._deprecation import deprecated_from_registry
 from protean.core.aggregate import BaseAggregate
@@ -673,11 +671,12 @@ class DAO:
         return dao_read.exists(self, excludes_, **filters)
 
     def create(self, *args: Any, **kwargs: Any) -> BaseEntity:
-        """Build an entity from ``args`` and ``kwargs`` and write it as a new row.
+        """Build an entity from ``kwargs`` and write it as a new row.
 
         Inside a Unit of Work, the DAO tracks an aggregate in it as saved.
 
         Raises:
+            TypeError: A positional argument is passed.
             ValidationError: A field value fails validation, or a unique
                 field's value is taken.
         """

@@ -9,11 +9,10 @@ from collections.abc import Mapping
 from enum import Enum
 from functools import partial
 from types import TracebackType
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, TypeVar, cast
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, cast, override
 
 from pydantic import Field as PydanticField
 from pydantic import PrivateAttr
-from typing_extensions import override
 
 from protean._deprecation import (
     external_stacklevel,
@@ -48,10 +47,11 @@ from protean.utils import (
     Processing,
     _derive_element_class,
     _generate_identity,
+    _refuse_positional,
     fqn,
     inflection,
 )
-from protean.utils.class_form import check_held
+from protean.utils.class_form import FRAMEWORK_BUILT, check_held
 from protean.utils.container import DerivedDefault
 from protean.utils.eventing import DomainMeta, MessageEnvelope, MessageHeaders, Metadata
 from protean.utils.globals import current_domain
@@ -184,8 +184,11 @@ class BaseAggregate(BaseEntity):
     | ``reserved`` | ``tuple`` of ``str`` | ``()`` | Names of removed fields that no field may use again. Registration raises ``IncorrectUsageError`` when a declared field uses one. On an event-sourced aggregate, ``protean ir diff`` rates the removal of a reserved field as safe. Replay drops an assignment to a reserved name and a call to its ``add_<name>`` or ``remove_<name>`` helper, with the child entities that call would add. |
 
     Args:
-        *args: Dicts of field values. Keyword arguments override their values.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values.
+
+    Raises:
+        TypeError: A positional argument is passed.
     """
 
     element_type: ClassVar[str] = DomainObjects.AGGREGATE
@@ -290,19 +293,16 @@ class BaseAggregate(BaseEntity):
         setattr(cls, _FIELDS, fields_dict)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if args:
+            _refuse_positional(type(self))
         # ``_version`` is a private attribute, and ``extra="forbid"`` would
-        # reject it. This method removes it from the kwargs and template dicts
-        # before Pydantic init.
+        # reject it. This method removes it from the kwargs before Pydantic
+        # init.
         version = kwargs.pop("_version", None)
-        if version is None:
-            for arg in args:
-                if isinstance(arg, dict) and "_version" in arg:
-                    version = arg.pop("_version")
-                    break
         if version is None:
             version = -1
 
-        super().__init__(*args, **kwargs)
+        super().__init__(**kwargs)
 
         self._version = version
 
@@ -428,7 +428,7 @@ class BaseAggregate(BaseEntity):
         metadata = _run_event_enrichers(event, self, metadata)
 
         event_with_metadata = event.__class__(
-            event.payload,
+            **event.payload,
             _expected_version=self._event_position,
             _metadata=metadata,
         )
@@ -752,7 +752,7 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
             if finfo:
                 _project_resolved_field(key, value, finfo, annotations, namespace)
 
-    ns = {"__annotations__": annotations, **namespace}
+    ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}
     event_cls = type(
         f"{element_cls.__name__}FactEvent",
         (BaseEvent,),
@@ -807,10 +807,7 @@ def _fact_event_association(
     return list_descriptor
 
 
-_T = TypeVar("_T")
-
-
-def aggregate_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build an aggregate class from ``element_cls`` and the decorator options.
 
     Domain registration calls it. The returned class records its
@@ -1102,7 +1099,7 @@ class atomic_change:
         for snapshot in self._entity_snapshots:
             entity = snapshot.entity
             for fname, fobj in getattr(entity.__class__, _FIELDS, {}).items():
-                if isinstance(fobj, ResolvedField) and fobj.transitions:
+                if isinstance(fobj, ResolvedField) and fobj.transitions is not None:
                     _check_status_transition(
                         fname,
                         snapshot.values.get(fname),
@@ -1112,16 +1109,19 @@ class atomic_change:
 
 
 def _check_status_transition(
-    fname: str, start_value: Any, end_value: Any, transitions: dict[str, list[str]]
+    fname: str, start_value: Any, end_value: Any, transitions: dict[Any, list[Any]]
 ) -> None:
     """Raise ``ValidationError`` when ``transitions`` forbids the move from start to end.
 
     An unchanged value, or a start of ``None``, passes.
     """
+    if start_value is None:
+        return
+
     start = start_value.value if isinstance(start_value, Enum) else start_value
     end = end_value.value if isinstance(end_value, Enum) else end_value
 
-    if start == end or start is None:
+    if start == end:
         return
 
     if start not in transitions:
@@ -1139,7 +1139,7 @@ def _check_status_transition(
 
     allowed = transitions[start]
     if end not in allowed:
-        allowed_str = ", ".join(allowed)
+        allowed_str = ", ".join(str(state) for state in allowed)
         raise ValidationError(
             {
                 fname: [
@@ -1241,10 +1241,7 @@ class _pre_persist_change(atomic_change):
             raise
 
 
-_F = TypeVar("_F", bound=typing.Callable[..., None])
-
-
-def apply(fn: _F) -> _F:
+def apply[F: typing.Callable[..., None]](fn: F) -> F:
     """Mark a method that applies one event type to an event-sourced aggregate.
 
     The method changes the aggregate's state for its event. It must take a

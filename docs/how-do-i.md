@@ -317,8 +317,8 @@ need by what you're trying to accomplish.
 | Use Message DB as an event store                | [Message DB](./reference/adapters/eventstore/message-db.md) |
 | Write an event-store adapter                    | [Write an Event-Store Adapter](./guides/write-an-adapter/event-store.md) |
 | Write a cache adapter                           | [Write a Cache Adapter](./guides/write-an-adapter/cache.md) |
+| Write a broker adapter                          | [Write a Broker Adapter](./guides/write-an-adapter/broker.md) |
 | Build a custom database adapter                 | [Custom Databases](./reference/adapters/database/custom-databases.md) |
-| Build a custom broker adapter                   | [Custom Brokers](./reference/adapters/broker/custom-brokers.md) |
 | Check what capabilities a database supports     | [Database Capabilities](./reference/adapters/database/index.md#database-capabilities) |
 | Test a custom adapter for conformance           | [Conformance Testing](./reference/testing/conformance.md) |
 
@@ -337,6 +337,6 @@ need by what you're trying to accomplish.
 | Generate the IR for my domain                  | [Inspecting the IR](./guides/compose-a-domain/inspecting-the-ir.md) |
 | Understand the IR format and compatibility     | [IR Specification](./concepts/internals/ir-specification.md) |
 | Understand how the field system works           | [Field System](./concepts/internals/field-system.md) |
-| Learn why three field definition styles exist   | [Field System](./concepts/internals/field-system.md) |
+| Learn why four field definition styles exist    | [Field System](./concepts/internals/field-system.md) |
 | Understand how the query system works internally | [Query System](./concepts/internals/query-system.md) |
 | Understand causation chain traversal internals  | [Event Sourcing Internals](./concepts/internals/event-sourcing.md#causation-chain-traversal) |

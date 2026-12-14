@@ -95,9 +95,7 @@ import ast
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import partial
-from typing import TYPE_CHECKING
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, override
 
 from protean.ir.analysis.element_index import ElementIndex, FunctionNode
 from protean.ir.analysis.source_provider import SourceProvider
@@ -224,10 +222,9 @@ class ConstructionFact:
     #: Whether the construction passes a ``**kwargs`` argument.
     dynamic_kwargs: bool
     #: Whether the construction passes a positional argument. A domain element
-    #: reads it as a template mapping (``Projection(data, key=...)``) and fills
-    #: in its keys with the keywords. Those keys are not visible here. A rule
-    #: that reads :attr:`field_names` as the complete field set must treat this
-    #: flag as it treats :attr:`dynamic_kwargs`.
+    #: takes keyword arguments only, so the call raises ``TypeError`` at
+    #: runtime. A rule that reads :attr:`field_names` as the complete field set
+    #: must treat this flag as it treats :attr:`dynamic_kwargs`.
     positional_template: bool
     location: SourceLocation
 

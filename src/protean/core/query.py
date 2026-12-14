@@ -3,11 +3,11 @@
 import contextlib
 import inspect
 import json
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, cast, override
 
 from pydantic import BaseModel, ConfigDict
 from pydantic import ValidationError as PydanticValidationError
-from typing_extensions import TypeVar, override
+from typing_extensions import TypeVar
 
 from protean.exceptions import (
     IncorrectUsageError,
@@ -17,12 +17,17 @@ from protean.fields.association import Association, Reference
 from protean.fields.base import FieldBase
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.resolved import ResolvedField, validation_error_from_pydantic
-from protean.fields.spec import FieldSpec, resolve_fieldspecs
+from protean.fields.spec import (
+    FieldSpec,
+    _FieldDeclaration,
+    refuse_transitions,
+    resolve_fieldspecs,
+)
 from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
     _derive_element_class,
-    _ensure_template_dict,
+    _refuse_positional,
     _reject_invariants,
 )
 from protean.utils.class_form import ElementModelMetaclass, check_held
@@ -67,17 +72,17 @@ class BaseQuery(
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this query. |
 
     Args:
-        *args: Template dicts of field values. Keyword arguments take
-            precedence over template values.
+        *args: Not accepted. A positional argument raises ``TypeError``.
         **kwargs: Field values for the query.
 
     Raises:
+        TypeError: A positional argument is passed.
         ValidationError: When a field value fails validation.
 
     Example::
 
         GetOrdersByCustomer(customer_id="abc", status="pending")
-        GetOrdersByCustomer({"customer_id": "abc"}, page=2)
+        GetOrdersByCustomer(**(template | {"page": 2}))
     """
 
     element_type: ClassVar[str] = DomainObjects.QUERY
@@ -126,6 +131,7 @@ class BaseQuery(
         validate_default=True,
         ignored_types=(
             FieldSpec,
+            _FieldDeclaration,
             FieldBase,
             str,
             int,
@@ -172,10 +178,10 @@ class BaseQuery(
             for name, value in vars(cls).items()
             if isinstance(value, ValueObjectField)
         }
-        defaults_to_set = _annotate_value_object_fields(own_annots, assigned)
+        defaults_to_set = _annotate_value_object_fields(own_annots, assigned, vars(cls))
 
         defaults_to_set.update(
-            _annotate_value_object_fields(own_annots, dict(own_annots))
+            _annotate_value_object_fields(own_annots, dict(own_annots), vars(cls))
         )
 
         for name in assigned:
@@ -191,6 +197,7 @@ class BaseQuery(
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
         resolve_fieldspecs(cls)
+        refuse_transitions(cls, "A query")
 
     @classmethod
     def __validate_for_basic_field_types(cls) -> None:
@@ -215,12 +222,7 @@ class BaseQuery(
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
-            merged: dict[str, Any] = {}
-            for template in args:
-                _ensure_template_dict(template)
-                merged.update(template)
-            merged.update(kwargs)
-            kwargs = merged
+            _refuse_positional(type(self))
 
         try:
             super().__init__(**kwargs)
@@ -261,17 +263,14 @@ class BaseQuery(
         return self.payload.copy()
 
 
-_T = TypeVar("_T")
-
-
-def query_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def query_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build a query class from ``element_cls`` and the decorator options."""
     base_cls = BaseQuery
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
 
     # The cast exposes ``meta_`` to type checkers. The function returns
-    # ``element_cls`` to keep the unbounded ``_T`` return type.
+    # ``element_cls`` to keep the unbounded ``T`` return type.
     query_cls = cast("type[BaseQuery[Any]]", element_cls)
 
     if not query_cls.meta_.part_of and not query_cls.meta_.abstract:

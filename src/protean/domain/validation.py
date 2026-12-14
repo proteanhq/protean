@@ -7,7 +7,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from protean.core.aggregate import refuse_unique_fields_under_event_sourcing
-from protean.core.index import validate_indexes
+from protean.core.index import (
+    refuse_unique_indexes_under_event_sourcing,
+    validate_indexes,
+)
 from protean.core.projection import validate_order_by
 from protean.domain.helpers import get_env
 from protean.exceptions import (
@@ -228,6 +231,7 @@ class DomainValidator:
         self._validate_outbox_subscription_consistency()
         self._validate_priority_lanes_config()
         self._validate_indexes()
+        self._validate_event_sourced_unique_indexes()
         self._validate_projection_order_by()
         self._warn_low_pool_size()
         self._warn_unhandled_commands()
@@ -259,6 +263,7 @@ class DomainValidator:
             self._validate_outbox_subscription_consistency,
             self._validate_priority_lanes_config,
             self._validate_indexes,
+            self._validate_event_sourced_unique_indexes,
             self._validate_projection_order_by,
             self._validate_upcaster_chains,
         ]
@@ -547,6 +552,24 @@ class DomainValidator:
         ):
             for record in registry._elements[element_type].values():
                 validate_indexes(record.cls)
+
+    def _validate_event_sourced_unique_indexes(self) -> None:
+        """Reject a unique ``Index`` on an event-sourced aggregate or its entities.
+
+        It runs after :meth:`_validate_indexes`, so ``domain.init()`` reports
+        a malformed ``indexes`` option first. Abstract elements are checked too,
+        the same as in the unique field check.
+        """
+        registry = self._domain.registry
+        for record in registry._elements[DomainObjects.AGGREGATE.value].values():
+            if record.cls.meta_.is_event_sourced:
+                refuse_unique_indexes_under_event_sourcing(record.cls, record.cls)
+
+        for record in registry._elements[DomainObjects.ENTITY.value].values():
+            # The cluster root also covers an entity nested under another entity.
+            aggregate_cls = record.cls.meta_.aggregate_cluster
+            if aggregate_cls is not None and aggregate_cls.meta_.is_event_sourced:
+                refuse_unique_indexes_under_event_sourcing(record.cls, aggregate_cls)
 
     def _validate_projection_order_by(self) -> None:
         """Validate the ``order_by`` option on each projection."""

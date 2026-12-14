@@ -16,7 +16,7 @@ Instance            Entry-point group         Port type
 import logging
 from collections.abc import Callable
 from importlib import import_module, metadata
-from typing import TYPE_CHECKING, Generic, TypeVar, cast
+from typing import TYPE_CHECKING, cast
 
 from protean.exceptions import ConfigurationError
 from protean.port.dao import REQUIRED_LOOKUPS, LookupPort
@@ -30,10 +30,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-PortT = TypeVar("PortT")
 
-
-class AdapterRegistry(Generic[PortT]):
+class AdapterRegistry[PortT]:
     """Registry of the adapter classes that implement one port.
 
     Registration stores a dotted class path and imports nothing. The first

@@ -26,6 +26,12 @@ def _constraints_summary(field: dict[str, Any]) -> str:
         parts.append(f"max_value={field['max_value']}")
     if field.get("min_value") is not None:
         parts.append(f"min_value={field['min_value']}")
+    if field.get("less_than") is not None:
+        parts.append(f"less_than={field['less_than']}")
+    if field.get("greater_than") is not None:
+        parts.append(f"greater_than={field['greater_than']}")
+    if field.get("pattern") is not None:
+        parts.append(f"pattern={field['pattern']}")
     if field.get("choices"):
         parts.append(f"choices={field['choices']}")
     return ", ".join(parts) if parts else "\u2014"
@@ -42,7 +48,8 @@ def _render_field_table(fields: dict[str, dict[str, Any]]) -> list[str]:
     for fname, fspec in sorted(fields.items()):
         ftype = field_type_label(fspec)
         required = "Yes" if fspec.get("required") else "No"
-        constraints = _constraints_summary(fspec)
+        # A ``|`` in a pattern or a choice would end the Markdown table cell.
+        constraints = _constraints_summary(fspec).replace("|", "\\|")
         lines.append(f"| {fname} | {ftype} | {required} | {constraints} |")
     lines.append("")
     return lines

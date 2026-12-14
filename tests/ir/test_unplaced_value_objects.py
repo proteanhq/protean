@@ -10,7 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from protean import Domain
-from protean._deprecation import RemovedInProtean020Warning
+from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
 from protean.core.aggregate import BaseAggregate
 from protean.core.projection import BaseProjection
@@ -225,7 +225,7 @@ class TestGenerators:
         assert record["namespace"] == ShippingAddress.__module__
 
     def test_protobuf_message_carries_the_fields(self):
-        with pytest.warns(RemovedInProtean020Warning):
+        with pytest.warns(RemovedInProtean021Warning):
             schemas = generate_proto_schemas(_projection_only_ir())
 
         card = schemas[fqn(CustomerCard)]
