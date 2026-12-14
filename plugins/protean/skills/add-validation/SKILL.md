@@ -8,7 +8,7 @@ metadata:
   version: "0.1"
   category: workflow
   composes: [aggregate, value-object, entity, command-handler, custom-validator]
-  diagnostic_codes: [AGGREGATE_NO_INVARIANTS, VALUE_OBJECT_INVARIANT_FAILED]
+  diagnostic_codes: [AGGREGATE_NO_INVARIANTS, POST_INIT_NEVER_CALLED, VALUE_OBJECT_INVARIANT_FAILED]
 ---
 
 # Add Validation
@@ -194,6 +194,12 @@ consistency boundary, so one that enforces no rule is usually an anemic data hol
 business rules it must always satisfy, or reconsider whether the concept is an aggregate: a
 plain value-carrier is often better modelled as a value object or as an entity inside another
 aggregate.
+
+**A check in `__post_init__`**: Protean never calls `__post_init__` on an aggregate, entity,
+value object, command, event, query, projection or process manager, so a
+rule written there never runs. `check` reports `POST_INIT_NEVER_CALLED` for such an element. Move
+the rule into an `@invariant.post` method on an aggregate, entity or value object. On a command,
+event, query, projection or process manager, state it as a field option such as `required` or `max_length`.
 
 ## Layer 4: Handler/service guards
 

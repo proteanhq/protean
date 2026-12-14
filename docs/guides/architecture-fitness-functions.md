@@ -69,6 +69,7 @@ its full entry (rationale, fix, and configuration) in the
 | [`CROSS_AGGREGATE_REFERENCE`](../reference/fitness-functions.md#cross-aggregate-reference) | warning | A `Reference` to another aggregate's root (violates Vernon's Rule 3). |
 | [`ES_AGGREGATE_NO_EVENTS`](../reference/fitness-functions.md#es-aggregate-no-events) | warning | Event-sourced aggregate with no events registered. |
 | [`VALUE_OBJECT_MUTABLE_FIELD`](../reference/fitness-functions.md#value-object-mutable-field) | warning | Value object with a `List`/`Dict` field (breaks immutability). |
+| [`POST_INIT_NEVER_CALLED`](../reference/fitness-functions.md#post-init-never-called) | warning | Aggregate, entity, value object, command, event, query, projection or process manager that defines or inherits `__post_init__`, which Protean never calls. |
 | [`AGGREGATE_TOO_LARGE`](../reference/fitness-functions.md#aggregate-too-large) | info | Aggregate exceeding `[lint].aggregate_size_limit` entities. |
 | [`HANDLER_TOO_BROAD`](../reference/fitness-functions.md#handler-too-broad) | info | Handler exceeding `[lint].handler_breadth_limit` message types. |
 | [`EVENT_WITHOUT_DATA`](../reference/fitness-functions.md#event-without-data) | info | Event with no fields. |

@@ -89,6 +89,64 @@ the collection onto the containing entity or aggregate. If the values form a
 concept with its own identity, model them as an entity referenced by the
 aggregate instead.
 
+### POST_INIT_NEVER_CALLED { #post-init-never-called }
+
+| | |
+|---|---|
+| **Category** | `aggregate_design` |
+| **Level** | `warning` |
+
+**Why.** Protean builds aggregates, entities, value objects, commands, events,
+queries, projections and process managers on Pydantic models. Pydantic never
+calls `__post_init__` on a model, so the method and every check in it never run.
+The rule also reports a `__post_init__` that the element inherits from a base
+class or a mixin.
+
+**Fix.** On an aggregate, entity or value object, move a validation rule into an
+`@invariant.post` method. On a command, event, query, projection or process
+manager, state the rule as a field option such as `required` or `max_length`.
+Move other setup into a field default or into the code that creates the element.
+
+The check in this `__post_init__` never runs:
+
+```python
+# fragment
+@domain.value_object
+class EmailAddress:
+    address = String(max_length=254)
+
+    def __post_init__(self):
+        if "@" not in self.address:
+            raise ValueError("Invalid email address")
+```
+
+Protean runs the invariant each time it builds the value object:
+
+```python
+from protean import Domain, invariant
+from protean.exceptions import ValidationError
+from protean.fields import String
+
+domain = Domain(name="Mailing")
+
+
+@domain.value_object
+class EmailAddress:
+    address = String(max_length=254, required=True)
+
+    @invariant.post
+    def address_has_an_at_sign(self):
+        if "@" not in self.address:
+            raise ValidationError({"address": ["Invalid email address"]})
+```
+
+The rule reads the class and never the method bodies. A `model_post_init`
+override that calls `super().model_post_init(context)` and then
+`self.__post_init__()` makes the method run, and the rule still reports the
+element. Add `POST_INIT_NEVER_CALLED` to the element's `suppress_checks` option
+in that case. The option does not pass from an abstract base to its subclasses,
+so set it on each concrete element.
+
 ### AGGREGATE_TOO_LARGE { #aggregate-too-large }
 
 | | |

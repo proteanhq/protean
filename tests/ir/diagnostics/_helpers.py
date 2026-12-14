@@ -47,6 +47,7 @@ _BUILTIN_CODES = frozenset(
         "EVENT_NOT_PAST_TENSE",
         "COMMAND_NOT_IMPERATIVE",
         "AGGREGATE_NOT_NOUN",
+        "POST_INIT_NEVER_CALLED",
     }
 )
 
@@ -110,10 +111,10 @@ def build_all_categories_domain() -> Domain:
 
 
 def _build_aggregate_design_domain() -> Domain:
-    """Build a domain that emits the four aggregate-design fitness-function codes.
+    """Build a domain that emits the aggregate-design fitness-function codes.
 
     No aggregate here has an invariant, which emits ``AGGREGATE_NO_INVARIANTS``.
-    The shared schema-enrichment assertions then cover all four emit sites.
+    The shared schema-enrichment assertions then cover each of the emit sites.
     """
     domain = Domain(name="AggregateDesign", root_path=".")
 
@@ -134,6 +135,9 @@ def _build_aggregate_design_domain() -> Domain:
     class ShippingLabel:
         carrier = String()
         tags = List()  # VALUE_OBJECT_MUTABLE_FIELD
+
+        def __post_init__(self):  # POST_INIT_NEVER_CALLED
+            pass
 
     domain.init(traverse=False)
     return domain
