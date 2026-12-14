@@ -3495,11 +3495,14 @@ class SADAO(
     def raw(
         self, session: SessionProtocol, query: typing.Any, data: typing.Any = None
     ) -> ResultSet:
-        """Run the SQL string ``query`` and return the rows as entities."""
+        """Run the SQL string ``query`` and return the rows as entities.
+
+        ``data`` binds to the query's named placeholders, such as ``:name``.
+        """
         assert isinstance(query, str)
 
         try:
-            results = typing.cast(Session, session).execute(text(query))
+            results = typing.cast(Session, session).execute(text(query), data or {})
 
             entity_items = []
             for item in results:

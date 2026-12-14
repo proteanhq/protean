@@ -437,16 +437,16 @@ class QuerySet:
         """Run a raw query on the database and return the matching entities.
 
         Protean sends the query to the database without checking it. Any error from the
-        adapter or the database is raised unchanged. The bundled adapters
-        ignore ``data``. To bind values to placeholders, use the provider's
-        ``raw()``.
+        adapter or the database is raised unchanged. The SQLAlchemy adapter
+        binds ``data`` to the query's named placeholders, such as ``:name``.
 
         ``order_by``, ``offset``, ``limit`` and any ``only()`` selection do not
         apply. The result always holds full entities, never ``Record``
         objects.
 
         Raises:
-            NotSupportedError: The provider does not support raw queries.
+            NotSupportedError: The provider does not support raw queries, or
+                the adapter cannot bind ``data`` and ``data`` is not empty.
         """
         logger.debug(
             f"Query `{self.__class__.__name__}` objects with raw query {query}"

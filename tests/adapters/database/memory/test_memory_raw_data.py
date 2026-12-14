@@ -1,0 +1,43 @@
+import pytest
+
+from protean.core.aggregate import BaseAggregate
+from protean.exceptions import NotSupportedError
+from protean.fields import String
+
+
+class Person(BaseAggregate):
+    name: String(max_length=50)
+
+
+@pytest.fixture
+def dao(test_domain):
+    test_domain.register(Person)
+    test_domain.init(traverse=False)
+    dao = test_domain.repository_for(Person)._dao
+    dao.create(name="John")
+    dao.create(name="Jane")
+    return dao
+
+
+def test_raw_with_data_raises_not_supported(dao):
+    with pytest.raises(NotSupportedError, match="memory adapter cannot bind"):
+        dao.query.raw('{"name": "John"}', {"name": "John"})
+
+
+@pytest.mark.parametrize("data", [None, {}, []])
+def test_raw_with_empty_data_runs_the_query(dao, data):
+    result = dao.query.raw('{"name": "John"}', data)
+
+    assert [item.name for item in result.items] == ["John"]
+
+
+def test_raise_leaves_the_result_cache_unchanged(dao):
+    queryset = dao.query
+    queryset.raw('{"name": "John"}')
+    cached = queryset._result_cache
+    assert cached is not None
+
+    with pytest.raises(NotSupportedError):
+        queryset.raw('{"name": "Jane"}', {"name": "Jane"})
+
+    assert queryset._result_cache is cached

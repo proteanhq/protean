@@ -721,6 +721,11 @@ The query format is database-specific: a JSON string for the memory adapter,
 SQL for SQLAlchemy, etc. All other query options (`order_by`, `offset`,
 `limit`) are ignored for raw queries.
 
+On SQLAlchemy, `raw(query, data)` binds the values in `data` to named
+placeholders such as `:name`, so pass user input through `data`. The memory
+adapter has no placeholders and raises `NotSupportedError` when `data` is not
+empty.
+
 !!! warning
     Raw queries bypass Protean's query abstraction and are tied to a specific
     database technology. Use them sparingly and only when the QuerySet API
