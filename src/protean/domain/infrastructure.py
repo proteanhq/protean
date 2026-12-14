@@ -202,8 +202,9 @@ class InfrastructureManager:
     def truncate_database(self) -> None:
         """Delete all rows from every table without dropping the tables.
 
-        Clears the aggregate and projection tables of managed providers and the
-        event store messages table. Databases with ``managed = false`` are
+        Clears the event store messages table and, in managed providers, the
+        tables for aggregates, entities, projections, the outbox and the
+        consume-side idempotency marker. Databases with ``managed = false`` are
         skipped.
         """
         domain = self._domain
