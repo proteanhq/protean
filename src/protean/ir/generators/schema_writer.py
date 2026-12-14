@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import posixpath
 import shutil
+import urllib.parse
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -161,11 +162,11 @@ def _import_lookups(
     """Return the import lookup of each element, keyed by FQN, for Protobuf and Avro.
 
     The lookup maps a target FQN to its file's path under ``schemas/``.
-    ``protoc`` rejects files that import each other in a cycle. Entities that
-    refer to each other through ``HasOne`` or ``HasMany`` produce one. An
-    element therefore never imports a file from its own cycle. The lookup
-    returns ``None`` for those targets, and the generator defines them as
-    nested messages or records.
+    ``protoc`` rejects files that import each other in a cycle. Value objects
+    or entities that refer to each other produce one. An element therefore
+    never imports a file from its own cycle. The lookup returns ``None`` for
+    those targets, and the generator defines them as nested messages or
+    records.
     """
     import_paths = {fqn: path.as_posix() for fqn, path in paths.items()}
     graph = {fqn: _file_references(fqn, flat, paths) for fqn in paths}
@@ -187,9 +188,10 @@ def _json_ref_lookups(
     """Return the ``$ref`` lookup of each element, keyed by FQN, for JSON Schema.
 
     The lookup maps a target FQN to its file's path relative to the
-    referencing file's directory. A JSON Schema ``$ref`` may form a cycle, so
-    entities that refer to each other point to each other's files. A
-    reference to the element itself resolves to its own file name.
+    referencing file's directory, percent-encoded as a URI reference. A JSON
+    Schema ``$ref`` may form a cycle, so elements that refer to each other
+    point to each other's files. A reference to the element itself resolves
+    to its own file name.
     """
 
     def lookup_for(fqn: str) -> Callable[[str], str | None]:
@@ -198,7 +200,9 @@ def _json_ref_lookups(
         def lookup(target: str) -> str | None:
             if target not in paths:
                 return None
-            return posixpath.relpath(paths[target].as_posix(), base)
+            # A validator resolves the $ref as a URI, so a non-ASCII class
+            # name must be percent-encoded to match the file's URI.
+            return urllib.parse.quote(posixpath.relpath(paths[target].as_posix(), base))
 
         return lookup
 
@@ -261,7 +265,7 @@ def write_schemas(
     A value object that no cluster places goes under the top-level
     ``value_objects/`` directory. A value object that only projections hold is
     one such case. Each file refers to the file of every value object and
-    entity it uses, and defines it nowhere else:
+    entity it uses, except in the cycle case below:
 
     - A JSON Schema file holds a ``$ref`` to the file's path, relative to the
       referencing file.
@@ -270,8 +274,8 @@ def write_schemas(
     - A ``.proto`` file imports the file. The import path is relative to
       ``schemas/``, so compile the tree with ``protoc -I <output_dir>/schemas``.
 
-    In Avro and Protobuf, a record inside a ``HasOne`` or ``HasMany`` cycle
-    stays nested in the files of its cycle.
+    In Avro and Protobuf, elements that refer to each other form a cycle. Each
+    file of a cycle defines every record or message of the cycle, nested.
 
     Args:
         ir: The IR that ``IRBuilder.build()`` returns.

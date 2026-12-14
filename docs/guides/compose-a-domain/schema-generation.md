@@ -194,8 +194,9 @@ entry from `additionalProperties`:
 ```
 
 A value object that a `Dict` field and a `ValueObject` field both use gets one
-`$defs` entry. Avro writes the field as a `map` whose `values` is the `Address`
-record, and Protobuf as a `map` whose value type is the `Address` message. An
+`$defs` entry. The in-memory Avro schema writes the field as a `map` whose
+`values` is the `Address` record. The in-memory Protobuf schema writes a `map`
+whose value type is the `Address` message. An
 untyped `Dict()` stays a map of untyped values: `{"type": "object"}`,
 `{"type": "map", "values": "string"}` and `map<string, string>`.
 
@@ -229,16 +230,20 @@ class PriceBook:
 }
 ```
 
-Avro writes `geo` as the `Geo` record and Protobuf as a `Geo` message field. A
+The in-memory Avro schema writes `geo` as the `Geo` record, and the in-memory
+Protobuf schema writes a `Geo` message field. The files that
+`protean schema generate` writes refer to the `Geo` file instead, as
+[References between written files](#references-between-written-files) shows. A
 value object can refer to itself, such as `parent: "Node | None" = None`. The
 field refers to the value object's own `$defs` entry, record or message.
 
 ### References between written files
 
 `protean schema generate` writes each value object and entity to its own file.
-Every other file that holds one refers to that file and defines it nowhere
-else. `protean schema show`, `generate_schemas` and `generate_avro_schemas`
-keep the self-contained form, with `$defs` and nested records.
+Every other file that holds one refers to that file, except within a cycle, as
+[Cycles](#cycles) describes. `protean schema show`, `generate_schemas` and
+`generate_avro_schemas` keep the self-contained form, with `$defs` and nested
+records.
 
 A written JSON Schema file holds a `$ref` to the referenced file's path,
 relative to the referencing file:
@@ -275,12 +280,22 @@ the file that names its record. These loaders take the files in that order:
 - **Confluent Schema Registry:** register each referenced file first, and list
   it in the `references` of the schema that names its record.
 
-Entities that refer to each other through `HasOne` or `HasMany` form a cycle.
-In Avro and Protobuf, the file of each entity nests the other entity. In JSON
-Schema, each file holds a `$ref` to the other file, because a `$ref` may form a
-cycle. A file that names both entities of a cycle needs only one of their Avro
-files, since that file defines both records. Load one of the two files and
-skip the other. The Java Avro parser rejects a record defined twice.
+#### Cycles
+
+Value objects or entities that refer to each other form a cycle, such as two
+entities that hold each other through `HasOne` or `HasMany`. A JSON Schema
+`$ref` may form a cycle, so a JSON Schema file in a cycle refers to the other
+files as any other file does.
+
+In Avro and Protobuf, each file of a cycle defines every record or message of
+the cycle, nested. `protoc` rejects files that import each other in a cycle. For a cycle of `X` and `Y`,
+`X.v1.avsc` defines `X` with a nested `Y`, and `Y.v1.avsc` defines `Y` with a
+nested `X`. A file outside the cycle names any member by its full name.
+
+Load one file per cycle into an Avro parser, and skip the other files of that
+cycle. That one file defines every member, so it serves each file that names
+any member. With a Confluent Schema Registry, list that one file once in the
+`references` of a schema that names any member.
 
 ### Optional fields
 

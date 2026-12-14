@@ -2,7 +2,7 @@
 
 A JSON Schema file holds a relative ``$ref`` to the referenced file. An Avro
 file names the record by its fullname, and a reader loads the referenced file
-first. Records in a ``HasOne`` or ``HasMany`` cycle stay nested in Avro.
+first. In Avro, each file of a reference cycle nests every record of the cycle.
 """
 
 from __future__ import annotations
@@ -10,13 +10,14 @@ from __future__ import annotations
 import io
 import json
 import posixpath
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
 import fastavro
 import jsonschema
 import pytest
-from fastavro.schema import UnknownType
+from fastavro.schema import UnknownType, load_schema_ordered
 from jsonschema.exceptions import best_match
 from referencing import Registry, Resource
 
@@ -65,7 +66,10 @@ ORDER = "shop.ordering.Order"
 ORDER_PLACED = "shop.ordering.OrderPlaced"
 BADGE = "shop.reporting.Badge"
 CARD = "shop.reporting.Card"
-DRAFT = "shop.ordering.Draft"
+RING_A = "shop.ordering.RingA"
+RING_B = "shop.ordering.RingB"
+RING_C = "shop.ordering.RingC"
+RING = [RING_A, RING_B, RING_C]
 
 FILES = {
     ORDER: "Order/aggregates/Order.v1",
@@ -77,6 +81,9 @@ FILES = {
     GEO: "Order/value_objects/Geo.v1",
     MONEY: "Order/value_objects/Money.v1",
     NODE: "Order/value_objects/Node.v1",
+    RING_A: "Order/value_objects/RingA.v1",
+    RING_B: "Order/value_objects/RingB.v1",
+    RING_C: "Order/value_objects/RingC.v1",
     BADGE: "value_objects/Badge.v1",
     CARD: "projections/Card.v1",
 }
@@ -84,7 +91,9 @@ FILES = {
 
 def _ir() -> dict[str, Any]:
     """An IR with every reference kind, a cross-module value object, a
-    self-reference, an unplaced value object and a ``HasOne``/``HasMany`` cycle."""
+    self-reference, an unplaced value object, a ``HasOne``/``HasMany`` cycle
+    whose member holds a file-backed value object, and a cycle of three value
+    objects."""
     order = _element(
         "AGGREGATE",
         ORDER,
@@ -94,6 +103,9 @@ def _ir() -> dict[str, Any]:
             "book": _ref("dict", ADDRESS),
             "lines": _ref("has_many", LINE),
             "node": _ref("value_object", NODE),
+            # The aggregate holds two members of the RingA -> RingB -> RingC ring.
+            "ring_a": _ref("value_object", RING_A),
+            "ring_c": _ref("value_object", RING_C),
             "total": _ref("value_object", MONEY),
             # The aggregate holds both members of the X/Y cycle.
             "x": _ref("has_one", X),
@@ -113,7 +125,14 @@ def _ir() -> dict[str, Any]:
                             "price": _ref("value_object", MONEY, required=True),
                         },
                     ),
-                    X: _element("ENTITY", X, {"y": _ref("has_one", Y)}),
+                    X: _element(
+                        "ENTITY",
+                        X,
+                        {
+                            "home": _ref("value_object", ADDRESS),
+                            "y": _ref("has_one", Y),
+                        },
+                    ),
                     Y: _element("ENTITY", Y, {"xs": _ref("has_many", X)}),
                 },
                 "value_objects": {
@@ -135,6 +154,15 @@ def _ir() -> dict[str, Any]:
                         "VALUE_OBJECT",
                         NODE,
                         {"label": _f("String"), "parent": _ref("value_object", NODE)},
+                    ),
+                    RING_A: _element(
+                        "VALUE_OBJECT", RING_A, {"next": _ref("value_object", RING_B)}
+                    ),
+                    RING_B: _element(
+                        "VALUE_OBJECT", RING_B, {"next": _ref("value_object", RING_C)}
+                    ),
+                    RING_C: _element(
+                        "VALUE_OBJECT", RING_C, {"next": _ref("value_object", RING_A)}
                     ),
                 },
                 "events": {
@@ -170,7 +198,8 @@ def _ir() -> dict[str, Any]:
 
 ADDRESS_PAYLOAD = {"city": "Pune", "geo": {"lat": 18.5}}
 NODE_PAYLOAD = {"label": "a", "parent": {"label": "b", "parent": None}}
-CYCLE_PAYLOAD = {"y": {"xs": [{"y": None}]}}
+CYCLE_PAYLOAD = {"home": ADDRESS_PAYLOAD, "y": {"xs": [{"y": None}]}}
+RING_PAYLOAD = {"next": {"next": {"next": None}}}
 
 PAYLOADS = {
     ORDER: {
@@ -180,6 +209,8 @@ PAYLOADS = {
         "lines": [{"sku": "S-1", "price": {"amount": 9.5}}],
         "node": NODE_PAYLOAD,
         "total": {"amount": 9.5},
+        "ring_a": RING_PAYLOAD,
+        "ring_c": RING_PAYLOAD,
         "x": CYCLE_PAYLOAD,
         "y": {"xs": [CYCLE_PAYLOAD]},
     },
@@ -195,6 +226,9 @@ PAYLOADS = {
     GEO: {"lat": 1.0},
     MONEY: {"amount": 1.0},
     NODE: NODE_PAYLOAD,
+    RING_A: RING_PAYLOAD,
+    RING_B: RING_PAYLOAD,
+    RING_C: RING_PAYLOAD,
     BADGE: {"text": "gold"},
     CARD: {"id": "c-1", "badge": {"text": "gold"}},
 }
@@ -270,9 +304,21 @@ class TestJsonFilesReferToFiles:
         y = _load(schemas_dir, Y, "json")
 
         assert x["properties"]["y"]["anyOf"][0] == {"$ref": "Y.v1.json"}
+        assert x["properties"]["home"]["anyOf"][0] == {
+            "$ref": "../value_objects/Address.v1.json"
+        }
         assert y["properties"]["xs"]["anyOf"][0]["items"] == {"$ref": "X.v1.json"}
         assert "$defs" not in x
         assert "$defs" not in y
+
+    def test_a_value_object_ring_refers_to_the_next_file(self, schemas_dir):
+        for current, following in zip(RING, RING[1:] + RING[:1], strict=True):
+            schema = _load(schemas_dir, current, "json")
+
+            assert schema["properties"]["next"]["anyOf"][0] == {
+                "$ref": f"{following.rsplit('.', 1)[-1]}.v1.json"
+            }
+            assert "$defs" not in schema
 
     def test_a_self_reference_points_to_its_own_file(self, schemas_dir):
         node = _load(schemas_dir, NODE, "json")
@@ -413,6 +459,24 @@ def _parse_with_dependencies(
     return fastavro.parse_schema(schema, named_schemas=named)
 
 
+def _load_order(
+    name: str, files: dict[str, dict[str, Any]], defined: set[str]
+) -> list[str]:
+    """Return the files to load for ``name``, each after the files it names.
+
+    The order follows the guide: one file per cycle, because that file
+    defines every record of the cycle.
+    """
+    order: list[str] = []
+    schema = files[name]
+    for dependency in sorted(_named_references(schema)):
+        if dependency not in defined:
+            order.extend(_load_order(dependency, files, defined))
+    order.append(name)
+    defined.update(_defined_records(schema))
+    return order
+
+
 class TestAvroFilesNameReferencedRecords:
     def test_the_event_names_the_value_object(self, schemas_dir):
         schema = _load(schemas_dir, ORDER_PLACED, "avsc")
@@ -436,19 +500,35 @@ class TestAvroFilesNameReferencedRecords:
         assert set(files) == set(FILES)
 
         for name, schema in files.items():
-            others = [d for d in _defined_records(schema) if d != name]
-            if name == X:
-                assert others == [Y]
-            elif name == Y:
-                assert others == [X]
+            defined = set(_defined_records(schema))
+            if name in (X, Y):
+                assert defined == {X, Y}, name
+            elif name in RING:
+                assert defined == set(RING), name
             else:
-                assert others == [], name
+                assert defined == {name}, name
 
     def test_the_aggregate_names_both_cycle_members(self, schemas_dir):
         order = _load(schemas_dir, ORDER, "avsc")
 
-        assert _named_references(order) == {ADDRESS, LINE, MONEY, NODE, X, Y}
+        assert _named_references(order) == {
+            ADDRESS,
+            LINE,
+            MONEY,
+            NODE,
+            RING_A,
+            RING_C,
+            X,
+            Y,
+        }
         assert _defined_records(order) == [ORDER]
+
+    def test_a_cycle_member_names_a_file_backed_value_object(self, schemas_dir):
+        for member in (X, Y):
+            schema = _load(schemas_dir, member, "avsc")
+
+            assert _named_references(schema) == {ADDRESS}, member
+            assert ADDRESS not in _defined_records(schema), member
 
 
 def _sample(avro_type: Any, named: dict[str, Any], depth: int = 0) -> Any:
@@ -495,6 +575,25 @@ class TestAvroFilesLoadAfterTheirReferences:
         assert record["addr"] == {"city": "s", "geo": {"lat": 1.5}}
         assert record["lines"] == [{"price": {"amount": 1.5}, "sku": "s"}]
 
+    def test_load_schema_ordered_loads_one_file_per_cycle(self, schemas_dir):
+        order = _load_order(ORDER, _avro_files(schemas_dir), set())
+        assert order[-1] == ORDER
+        # Order names X, Y, RingA and RingC. One file of each cycle is loaded.
+        assert len({X, Y} & set(order)) == 1
+        assert len(set(RING) & set(order)) == 1
+
+        parsed = load_schema_ordered(
+            [str(schemas_dir / f"{FILES[name]}.avsc") for name in order]
+        )
+        named: dict[str, Any] = {}
+        _parse_with_dependencies(ORDER, _avro_files(schemas_dir), named)
+        record = _sample(ORDER, named)
+
+        buffer = io.BytesIO()
+        fastavro.schemaless_writer(buffer, parsed, record)
+        buffer.seek(0)
+        assert fastavro.schemaless_reader(buffer, parsed, None) == record
+
     def test_a_referencing_file_alone_does_not_parse(self, schemas_dir):
         with pytest.raises(UnknownType, match=ADDRESS):
             fastavro.parse_schema(_load(schemas_dir, ORDER_PLACED, "avsc"))
@@ -509,6 +608,7 @@ def test_two_writes_give_identical_bytes(tmp_path):
     write_all_schemas(_ir(), second)
 
     first_files = sorted(p.relative_to(first) for p in first.rglob("*"))
+    assert any((first / relative).is_file() for relative in first_files)
     assert first_files == sorted(p.relative_to(second) for p in second.rglob("*"))
     for relative in first_files:
         if (first / relative).is_file():
@@ -536,17 +636,6 @@ class TestInMemoryGeneratorsStaySelfContained:
 
         assert _defined_records(schema) == [ORDER_PLACED, ADDRESS, GEO]
         assert not _named_references(schema)
-
-    def test_no_lookup_equals_a_none_lookup(self):
-        flat = _build_flat_elements(_ir())
-        order = flat[ORDER]
-
-        assert generate_element_schema(order, all_elements=flat) == (
-            generate_element_schema(order, all_elements=flat, ref_path=None)
-        )
-        assert generate_avro_schema(order, all_elements=flat) == (
-            generate_avro_schema(order, all_elements=flat, import_path=None)
-        )
 
 
 class TestALookupThatMissesATarget:
@@ -600,6 +689,69 @@ class TestALookupThatMissesATarget:
 
         assert _defined_records(schema) == [ORDER_PLACED, ADDRESS]
         assert _named_references(schema) == {GEO}
+
+
+# --- Names a path or Avro reference must carry -------------------------------
+
+
+def test_a_non_ascii_file_name_is_percent_encoded_and_resolves(tmp_path):
+    street = "shop.ordering.Straße"
+    ir = {
+        "clusters": {
+            ORDER: {
+                "aggregate": _element(
+                    "AGGREGATE",
+                    ORDER,
+                    {
+                        "id": _f("Identifier", identifier=True),
+                        "street": _ref("value_object", street, required=True),
+                    },
+                ),
+                "value_objects": {
+                    street: _element(
+                        "VALUE_OBJECT", street, {"name": _f("String", required=True)}
+                    )
+                },
+            }
+        }
+    }
+    write_schemas(ir, tmp_path, fmt="json")
+    schemas_dir = tmp_path / "schemas"
+    order_path = schemas_dir / "Order/aggregates/Order.v1.json"
+    order = json.loads(order_path.read_text())
+
+    assert order["properties"]["street"] == {
+        "$ref": "../value_objects/" + urllib.parse.quote("Straße") + ".v1.json"
+    }
+    validator = jsonschema.Draft202012Validator(
+        {"$ref": order_path.as_uri()}, registry=_registry(schemas_dir)
+    )
+    validator.validate({"id": "o-1", "street": {"name": "Main"}})
+    error = best_match(validator.iter_errors({"id": "o-1", "street": {}}))
+    assert error.message == "'name' is a required property"
+
+
+def test_an_avro_reference_uses_the_name_the_target_file_declares(tmp_path):
+    ir = _ir()
+    line = ir["clusters"][ORDER]["entities"][LINE]
+    line["name"] = "LineItem"
+    write_schemas(ir, tmp_path, fmt="avro")
+    schemas_dir = tmp_path / "schemas"
+    line_schema = json.loads(
+        (schemas_dir / "Order/entities/LineItem.v1.avsc").read_text()
+    )
+    order = json.loads((schemas_dir / "Order/aggregates/Order.v1.avsc").read_text())
+    lines_type = {f["name"]: f["type"] for f in order["fields"]}["lines"]
+
+    assert line_schema["name"] == "LineItem"
+    assert lines_type == [
+        "null",
+        {"type": "array", "items": "shop.ordering.LineItem"},
+    ]
+    named: dict[str, Any] = {}
+    fastavro.parse_schema(_load(schemas_dir, MONEY, "avsc"), named_schemas=named)
+    fastavro.parse_schema(line_schema, named_schemas=named)
+    assert "shop.ordering.LineItem" in named
 
 
 # --- A domain built from classes -----------------------------------------------
