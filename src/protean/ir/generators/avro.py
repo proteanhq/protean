@@ -10,12 +10,14 @@ Conventions:
   identifier can hold any string and is not limited to a UUID.
 - A nested value object or entity becomes a named record. The schema defines it
   once and refers to it by fullname (``namespace.Name``) after that, so a value
-  object reused across namespaces still resolves.
+  object reused across namespaces still resolves. When the ``import_path`` lookup
+  gives the target a file, the schema names it by fullname and does not define it.
 - Fields appear in sorted order, so the output is deterministic.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -43,6 +45,10 @@ _TYPE_MAP: dict[str, Any] = {
 
 def _avro_namespace(element: dict[str, Any]) -> str:
     return module_path(element.get("fqn", "")) or "protean"
+
+
+def _avro_name(element: dict[str, Any], fqn: str) -> str:
+    return element.get("name", "") or short_name(fqn)
 
 
 def _scalar_avro_type(field: dict[str, Any]) -> Any:
@@ -131,10 +137,14 @@ def has_emittable_default(field: dict[str, Any]) -> bool:
     return _required_field_default(field, _scalar_avro_type(field)) is not _NO_DEFAULT
 
 
+ImportPath = Callable[[str], str | None]
+
+
 def _field_to_avro_type(
     field: dict[str, Any],
     all_elements: dict[str, dict[str, Any]],
     defined: set[str],
+    import_path: ImportPath | None = None,
 ) -> Any:
     """Return the Avro type of an IR field, without the optional union.
 
@@ -145,12 +155,16 @@ def _field_to_avro_type(
     kind = field.get("kind", "standard")
 
     if kind in ("value_object", "has_one"):
-        return _named_record(field.get("target", ""), all_elements, defined)
+        return _named_record(
+            field.get("target", ""), all_elements, defined, import_path
+        )
 
     if kind in ("value_object_list", "has_many"):
         return {
             "type": "array",
-            "items": _named_record(field.get("target", ""), all_elements, defined),
+            "items": _named_record(
+                field.get("target", ""), all_elements, defined, import_path
+            ),
         }
 
     if kind == "reference":
@@ -166,7 +180,7 @@ def _field_to_avro_type(
         if target:
             return {
                 "type": "map",
-                "values": _named_record(target, all_elements, defined),
+                "values": _named_record(target, all_elements, defined, import_path),
             }
         return {"type": "map", "values": "string"}
 
@@ -177,8 +191,12 @@ def _named_record(
     target_fqn: str,
     all_elements: dict[str, dict[str, Any]],
     defined: set[str],
+    import_path: ImportPath | None = None,
 ) -> Any:
-    """Return a nested element's Avro record, or its fullname once ``defined`` holds it.
+    """Return a nested element's Avro record, or its fullname.
+
+    The fullname comes back once ``defined`` holds the record, or when
+    ``import_path`` gives the target a file of its own.
 
     ``defined`` holds records by their Avro fullname (``namespace.Name``). A
     reference by the bare short name fails when the nested record's namespace
@@ -186,14 +204,16 @@ def _named_record(
     the enclosing namespace. A shared-kernel value object reused across clusters
     would then resolve to a type that does not exist.
     """
-    ref_name = short_name(target_fqn)
-    if not ref_name:
+    if not short_name(target_fqn):
         return {"type": "map", "values": "string"}
 
     target = all_elements.get(target_fqn, {})
+    # The target's own file declares this name and namespace, so a reference to
+    # that file resolves to the record it defines.
+    ref_name = _avro_name(target, target_fqn)
     namespace = _avro_namespace(target)
     fullname = f"{namespace}.{ref_name}"
-    if fullname in defined:
+    if fullname in defined or (import_path is not None and import_path(target_fqn)):
         return fullname
     defined.add(fullname)
 
@@ -201,7 +221,9 @@ def _named_record(
         "type": "record",
         "name": ref_name,
         "namespace": namespace,
-        "fields": _build_avro_fields(target.get("fields", {}), all_elements, defined),
+        "fields": _build_avro_fields(
+            target.get("fields", {}), all_elements, defined, import_path
+        ),
     }
 
 
@@ -209,10 +231,11 @@ def _build_avro_fields(
     fields: dict[str, dict[str, Any]],
     all_elements: dict[str, dict[str, Any]],
     defined: set[str],
+    import_path: ImportPath | None = None,
 ) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     for fname, fspec in sorted(fields.items()):
-        avro_type = _field_to_avro_type(fspec, all_elements, defined)
+        avro_type = _field_to_avro_type(fspec, all_elements, defined, import_path)
         entry: dict[str, Any] = {"name": fname}
 
         is_required = fspec.get("required") or fspec.get("identifier")
@@ -246,10 +269,23 @@ def generate_avro_schema(
     element: dict[str, Any],
     *,
     all_elements: dict[str, dict[str, Any]] | None = None,
+    import_path: ImportPath | None = None,
 ) -> dict[str, Any]:
-    """Generate an Avro record schema dict for a single IR element."""
+    """Generate an Avro record schema dict for a single IR element.
+
+    Args:
+        element: The IR element to emit as the schema's main record.
+        all_elements: An index from FQN to IR element, used to look up the
+            fields of referenced value objects and entities.
+        import_path: A lookup from a target FQN to the path of the ``.avsc``
+            file that defines it, relative to the ``schemas/`` root. When the
+            lookup returns a path, the schema names the target by its fullname
+            and does not define it, so a reader loads that file first. When it
+            returns ``None`` or ``""``, or no lookup is given, the schema
+            defines the target as a nested record.
+    """
     flat = all_elements or {}
-    name = element.get("name", "") or short_name(element.get("fqn", ""))
+    name = _avro_name(element, element.get("fqn", ""))
     namespace = _avro_namespace(element)
     # ``defined`` starts with this record's fullname. The generator then emits a
     # value object field that points back to this record by name.
@@ -259,7 +295,9 @@ def generate_avro_schema(
         "type": "record",
         "name": name,
         "namespace": namespace,
-        "fields": _build_avro_fields(element.get("fields", {}), flat, defined),
+        "fields": _build_avro_fields(
+            element.get("fields", {}), flat, defined, import_path
+        ),
     }
     if element.get("description"):
         schema["doc"] = element["description"]

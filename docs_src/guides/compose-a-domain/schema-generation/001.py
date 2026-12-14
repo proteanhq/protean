@@ -50,3 +50,24 @@ payload = {
 
 jsonschema.validate(payload, schema)  # Passes
 # --8<-- [end:validate]
+
+# --8<-- [start:registry]
+from pathlib import Path
+
+from referencing import Registry, Resource
+
+schemas = Path(".protean/schemas").resolve()
+registry = Registry().with_resources(
+    (path.as_uri(), Resource.from_contents(json.loads(path.read_text())))
+    for path in schemas.rglob("*.json")
+)
+order_schema = {"$ref": (schemas / "Order/aggregates/Order.v1.json").as_uri()}
+
+order = {
+    "id": "order-123",
+    "customer_name": "Alice",
+    "shipping_address": {"street": "1 Main Street", "city": "Pune"},
+}
+
+jsonschema.validate(order, order_schema, registry=registry)  # Passes
+# --8<-- [end:registry]

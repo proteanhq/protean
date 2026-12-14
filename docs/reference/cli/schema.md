@@ -48,8 +48,9 @@ Either `--domain` or `--ir` is required; they are mutually exclusive.
 unions for optionals, so optional fields default to `null`;
 `date`/`timestamp-millis` logical types, `Identifier` fields as a plain
 `string`, and the `decimal` logical type for a `Decimal` field that sets a
-positive `precision` no smaller than its `scale`; nested value objects become
-named records referenced by fullname). `--format protobuf` emits proto3
+positive `precision` no smaller than its `scale`; a value object or entity
+outside a `HasOne` or `HasMany` cycle is named by fullname, so a reader loads
+its file first). `--format protobuf` emits proto3
 `{name}.v{version}.proto` messages with `optional`/`repeated` labels,
 `.google.protobuf.Timestamp` for dates, and `string` for a `Decimal` field.
 Protean assigns field numbers deterministically in sorted field-name order, so

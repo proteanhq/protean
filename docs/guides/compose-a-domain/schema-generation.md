@@ -156,7 +156,8 @@ metadata in `x-protean-*` extension fields:
 
 ### Nested structures
 
-Value objects and entities referenced by an aggregate, value objects
+`protean schema show` and `generate_schemas` return one self-contained schema
+per element. Value objects and entities referenced by an aggregate, value objects
 referenced by a command or event, and value objects referenced by another value
 object in an aggregate's cluster, are resolved as `$defs` with `$ref` pointers.
 Each `$defs` key is the referenced element's fully qualified name:
@@ -232,6 +233,55 @@ Avro writes `geo` as the `Geo` record and Protobuf as a `Geo` message field. A
 value object can refer to itself, such as `parent: "Node | None" = None`. The
 field refers to the value object's own `$defs` entry, record or message.
 
+### References between written files
+
+`protean schema generate` writes each value object and entity to its own file.
+Every other file that holds one refers to that file and defines it nowhere
+else. `protean schema show`, `generate_schemas` and `generate_avro_schemas`
+keep the self-contained form, with `$defs` and nested records.
+
+A written JSON Schema file holds a `$ref` to the referenced file's path,
+relative to the referencing file:
+
+```json
+{
+  "properties": {
+    "shipping_address": { "$ref": "../value_objects/ShippingAddress.v1.json" }
+  }
+}
+```
+
+JSON Schema 2020-12 resolves a relative `$ref` against the location of the file
+that holds it. A validator therefore needs every file of the tree, keyed by its
+location. With Python's `jsonschema`, load the tree into a
+`referencing.Registry`, as [Validating payloads](#validating-payloads) shows.
+
+A written Avro file names the referenced record by its full name,
+`namespace.Name`, and leaves out its definition:
+
+```json
+{ "name": "shipping_address", "type": "my_app.ordering.ShippingAddress" }
+```
+
+Avro has no import between files. A reader parses each referenced file before
+the file that names its record. These loaders take the files in that order:
+
+- **fastavro:** `fastavro.schema.load_schema_ordered()` takes a list of paths.
+  Put each referenced file before the file that names its record.
+  `fastavro.schema.load_schema()` looks for a named record only in a file
+  called `<namespace>.<Name>.avsc`, so it does not find the written files.
+- **Avro IDL:** add an `import schema "<path>.avsc";` line for each referenced
+  file.
+- **Confluent Schema Registry:** register each referenced file first, and list
+  it in the `references` of the schema that names its record.
+
+Entities that refer to each other through `HasOne` or `HasMany` form a cycle.
+In Avro and Protobuf, the file of each entity nests the other entity. In JSON
+Schema, each file holds a `$ref` to the other file, because a `$ref` may form a
+cycle. A file that names both entities of a cycle needs only one of their Avro
+files, since that file defines both records. Load one of the two files and
+skip the other. The Java Avro parser rejects a record defined twice.
+
 ### Optional fields
 
 Optional fields use the `anyOf` pattern with `null`:
@@ -298,6 +348,14 @@ Python's `jsonschema` library:
 
 ```python
 --8<-- "guides/compose-a-domain/schema-generation/001.py:validate"
+```
+
+The `Order` schema refers to the `ShippingAddress` file. To validate an `Order`
+payload, load every written file into a `referencing.Registry` under its file
+URI. Then validate against a `$ref` to the `Order` file:
+
+```python
+--8<-- "guides/compose-a-domain/schema-generation/001.py:registry"
 ```
 
 ---
