@@ -129,6 +129,7 @@ def public_options(cls: "type[OptionsMixin]") -> list[str]:
         and name not in _FRAMEWORK_SET_OPTIONS
         and name not in _STORAGE_ONLY_OPTIONS
         and name not in _derived_options(cls)
+        and name not in cls._moved_options
     ]
     if "is_event_sourced" in defaults:
         names.append("event_sourced")
@@ -141,7 +142,9 @@ def _check_class_keywords(cls: "type[OptionsMixin]", keywords: dict[str, Any]) -
     moved = sorted(set(keywords) & cls._moved_options.keys())
     if moved:
         moves = ", ".join(
-            f"`{name}` is now set on {cls._moved_options[name]}" for name in moved
+            f"`{name}` is now set on "
+            f"{cls._moved_options[name].format(name=cls.__name__)}"
+            for name in moved
         )
         raise ConfigurationError(f"Moved option(s) on `{cls.__name__}`: {moves}")
 

@@ -24,6 +24,19 @@ RENDERED_INDEX_DIALECTS = frozenset(
     {"postgresql", "sqlite", "mssql", "mysql", "mariadb"}
 )
 
+# The raw index dialects each built-in database type applies. MariaDB has no
+# database type of its own, so the ``mysql`` type serves both servers. A
+# database type outside this map, such as one a plugin adapter adds, is not
+# checked.
+_RAW_INDEX_DIALECTS_BY_DATABASE_TYPE: dict[str, frozenset[str]] = {
+    "elasticsearch": frozenset(),
+    "memory": frozenset(),
+    "mssql": frozenset({"mssql"}),
+    "mysql": frozenset({"mysql", "mariadb"}),
+    "postgresql": frozenset({"postgresql"}),
+    "sqlite": frozenset({"sqlite"}),
+}
+
 
 @dataclass(frozen=True, init=False)
 class Index:
@@ -106,7 +119,7 @@ class Index:
             @domain.database_model(part_of=Order, indexes=[
                 Index.from_sql(
                     "postgresql",
-                    "CREATE INDEX ix_tags_gin ON order USING gin (tags)",
+                    'CREATE INDEX ix_tags_gin ON "order" USING gin (tags)',
                 ),
             ])
             class OrderModel:
@@ -130,8 +143,8 @@ class Index:
 class RawIndex:
     """Verbatim index DDL for one SQL dialect, built by :meth:`Index.from_sql`.
 
-    A database model's ``indexes`` option holds it. Only the adapter whose dialect matches ``dialect`` applies it. Every other
-    adapter ignores it.
+    A database model's ``indexes`` option holds it. Only the adapter whose
+    dialect matches ``dialect`` applies it. Every other adapter ignores it.
     """
 
     dialect: str
@@ -146,8 +159,12 @@ def reject_raw_indexes(element_cls: type) -> None:
     index belongs on a database model. The check reads only the type of each
     entry, so it runs at registration, before field references resolve.
     """
-    indexes = getattr(getattr(element_cls, "meta_", None), "indexes", ()) or ()
-    if not isinstance(indexes, (list, tuple)):
+    indexes = getattr(getattr(element_cls, "meta_", None), "indexes", ())
+    if isinstance(indexes, RawIndex):
+        indexes = (indexes,)
+    # A generator is left unread here. ``validate_indexes`` refuses it at
+    # ``Domain.init()``.
+    if not isinstance(indexes, (list, tuple, set, frozenset)):
         return
     raw = next((index for index in indexes if isinstance(index, RawIndex)), None)
     if raw is not None:
@@ -171,9 +188,14 @@ def validate_model_indexes(model_cls: type) -> None:
               portable :class:`Index`.
             - A :class:`RawIndex` names a dialect outside
               :data:`RENDERED_INDEX_DIALECTS`.
+            - A :class:`RawIndex` names a dialect that the model's built-in
+              ``database_type`` never applies, such as ``sqlite`` on a
+              ``postgresql`` model.
     """
     meta = getattr(model_cls, "meta_", None)
-    indexes = getattr(meta, "indexes", ()) or ()
+    indexes = getattr(meta, "indexes", ())
+    if indexes is None:
+        indexes = ()
 
     if not isinstance(indexes, (list, tuple)):
         raise IncorrectUsageError(
@@ -209,7 +231,9 @@ def validate_indexes(element_cls: type) -> None:
             - A ``desc`` entry is not also in ``fields``.
     """
     meta = getattr(element_cls, "meta_", None)
-    indexes = getattr(meta, "indexes", ()) or ()
+    indexes = getattr(meta, "indexes", ())
+    if indexes is None:
+        indexes = ()
 
     if not isinstance(indexes, (list, tuple)):
         raise IncorrectUsageError(
@@ -243,9 +267,9 @@ def refuse_unique_indexes_under_event_sourcing(
 
     ``aggregate_cls`` is the event-sourced aggregate whose cluster holds
     ``element_cls``. Pass the aggregate as both arguments to check the
-    aggregate's own indexes. A non-unique :class:`Index`, a
-    :class:`RawIndex` and an ``indexes`` option that is not a list or tuple
-    pass, because :func:`validate_indexes` reports a malformed option.
+    aggregate's own indexes. A non-unique :class:`Index` passes. Any other
+    entry, and an ``indexes`` option that is not a list or tuple, passes too,
+    because :func:`validate_indexes` reports a malformed option.
 
     Raises:
         IncorrectUsageError: When an :class:`Index` declares ``unique=True``.
@@ -277,13 +301,25 @@ def refuse_unique_indexes_under_event_sourcing(
 
 
 def _validate_raw_index(model_cls: type, index: RawIndex) -> None:
+    identifier = index.name or index.ddl
     if index.dialect not in RENDERED_INDEX_DIALECTS:
-        identifier = index.name or index.ddl
         raise IncorrectUsageError(
             f"RawIndex '{identifier}' on '{model_cls.__name__}' "
             f"targets unknown dialect '{index.dialect}'. The framework "
             f"renders index DDL only for "
             f"{sorted(RENDERED_INDEX_DIALECTS)}."
+        )
+
+    database_type = getattr(getattr(model_cls, "meta_", None), "database_type", None)
+    if database_type is None:
+        return
+    applied = _RAW_INDEX_DIALECTS_BY_DATABASE_TYPE.get(database_type)
+    if applied is not None and index.dialect not in applied:
+        raise IncorrectUsageError(
+            f"RawIndex '{identifier}' on '{model_cls.__name__}' targets "
+            f"dialect '{index.dialect}', which a '{database_type}' database "
+            f"never applies. Declare it on a database model for that "
+            f"dialect's database type, or on one with no `database_type`."
         )
 
 

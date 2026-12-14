@@ -226,7 +226,8 @@ in the default index names and in the output file name. The renderer reads
 the model registered for the dialect's database type, or a model registered
 with no database type. For the `mariadb` dialect, the renderer reads the model
 registered for `mysql`. The same model supplies the `Index.from_sql` statements
-for the dialect, after the portable indexes.
+whose dialect matches the requested dialect exactly, after the portable
+indexes. A raw index renders for MariaDB only when it names `mariadb`.
 
 **Output structure**
 

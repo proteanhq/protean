@@ -8,9 +8,10 @@ from typing import Any, ClassVar, override
 logger = logging.getLogger(__name__)
 
 
-# The ``_moved_options`` entry of the aggregate, entity and projection.
+# The ``_moved_options`` entry of the aggregate, entity and projection. The
+# check formats ``{name}`` with the element's class name.
 SCHEMA_NAME_MOVED: Mapping[str, str] = {
-    "schema_name": "`@domain.database_model(part_of=<Element>)`"
+    "schema_name": "`@domain.database_model(part_of={name})`"
 }
 
 

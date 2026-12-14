@@ -54,8 +54,8 @@ domain.register(MyProjection, database=None, cache=None)
 
 ### Custom database models
 
-`ProductCatalog.meta_.schema_name` holds the
-underscore-cased class name (`ProductInventory` becomes `product_inventory`)
+`ProductInventory.meta_.schema_name` holds the
+underscore-cased class name (`product_inventory`)
 and is **not inherited** by subclasses: each subclass gets its own derived
 name.
 

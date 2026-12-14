@@ -352,7 +352,7 @@ _CLUSTER_SUBSECTIONS = (
     "application_services",
 )
 
-_PROJECTION_SUBSECTIONS = ("projectors", "queries", "query_handlers")
+_PROJECTION_SUBSECTIONS = ("database_models", "projectors", "queries", "query_handlers")
 
 _FLOW_SUBSECTIONS = ("domain_services", "process_managers", "subscribers")
 

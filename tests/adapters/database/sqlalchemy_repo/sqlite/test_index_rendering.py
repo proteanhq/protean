@@ -318,11 +318,14 @@ class TestRenderUsesTheDatabaseModelTable:
         provider.create_schema()
         try:
             assert dao.has_table() is True
+            tables = inspect(provider._engine).get_table_names()
             indexes = inspect(provider._engine).get_indexes("crm_customers")
         finally:
             provider.drop_schema()
 
         assert [index["name"] for index in indexes] == [rendered_name]
+        assert "crm_customers" in tables
+        assert "customer" not in tables
 
     def test_an_aggregate_with_no_model_renders_against_its_own_name(self, test_domain):
         test_domain.register(Customer, indexes=[Index("email")])
@@ -412,6 +415,19 @@ class TestCreateSchemaAppliesModelRawIndexes:
 
     def test_a_generated_model_creates_only_portable_indexes(self, test_domain):
         test_domain.register(Customer, indexes=[Index("email")])
+        # A model for another database type leaves SQLite to generate its own
+        # model, which takes neither this model's table name nor its raw index.
+        register_customer_model(
+            test_domain,
+            schema_name="customers",
+            database_type="postgresql",
+            indexes=[
+                Index.from_sql(
+                    "postgresql",
+                    "CREATE INDEX ix_customers_gin ON customers USING gin (email)",
+                )
+            ],
+        )
         test_domain.init(traverse=False)
 
         assert self._live_index_names(test_domain, "customer") == [

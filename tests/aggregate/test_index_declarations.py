@@ -151,8 +151,9 @@ class TestIndexValidation:
         with pytest.raises(IncorrectUsageError, match="Index"):
             test_domain.init(traverse=False)
 
-    def test_indexes_must_be_a_list(self, test_domain):
-        @test_domain.aggregate(indexes=Index("status"))
+    @pytest.mark.parametrize("indexes", [Index("status"), False, 0, "", set()])
+    def test_indexes_must_be_a_list(self, test_domain, indexes):
+        @test_domain.aggregate(indexes=indexes)
         class Job(BaseAggregate):
             status = String(max_length=32)
 
@@ -210,6 +211,16 @@ class TestRawIndexOnDomainElementRefused:
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.register(Order, indexes=[self.RAW])
+
+        self._assert_names_the_database_model(exc, "Order")
+
+    @pytest.mark.parametrize("wrap", [lambda raw: raw, lambda raw: {raw}])
+    def test_a_raw_index_outside_a_list(self, test_domain, wrap):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @test_domain.aggregate(indexes=wrap(self.RAW))
+            class Order(BaseAggregate):
+                name = String(max_length=32)
 
         self._assert_names_the_database_model(exc, "Order")
 
@@ -278,19 +289,39 @@ class TestDatabaseModelIndexes:
         assert "OrderModel" in message
         assert "Declare a portable `Index` in `indexes` on 'Order'." in message
 
-    def test_indexes_must_be_a_list(self, test_domain):
+    @pytest.mark.parametrize(
+        "indexes",
+        [
+            Index.from_sql("sqlite", "CREATE INDEX x ON order (status)"),
+            False,
+            0,
+            "",
+            set(),
+        ],
+    )
+    def test_indexes_must_be_a_list(self, test_domain, indexes):
         @test_domain.aggregate
         class Order(BaseAggregate):
             status = String(max_length=32)
 
         with pytest.raises(IncorrectUsageError, match="must be a list"):
 
-            @test_domain.database_model(
-                part_of=Order,
-                indexes=Index.from_sql("sqlite", "CREATE INDEX x ON order (status)"),
-            )
+            @test_domain.database_model(part_of=Order, indexes=indexes)
             class OrderModel(BaseDatabaseModel):
                 pass
+
+    def test_indexes_of_none_means_no_index(self, test_domain):
+        @test_domain.aggregate
+        class Order(BaseAggregate):
+            status = String(max_length=32)
+
+        @test_domain.database_model(part_of=Order, indexes=None)
+        class OrderModel(BaseDatabaseModel):
+            pass
+
+        test_domain.init(traverse=False)
+
+        assert OrderModel.meta_.indexes is None
 
 
 class TestRawIndexDialectValidation:
@@ -370,3 +401,64 @@ class TestRawIndexDialectValidation:
             )
 
         assert f"targets unknown dialect '{dialect}'." in str(exc.value)
+
+
+class TestRawIndexDialectAgainstDatabaseType:
+    """A raw index names a dialect that the model's ``database_type`` applies."""
+
+    def _register(self, test_domain, database_type, dialect):
+        @test_domain.aggregate
+        class Job(BaseAggregate):
+            status = String(max_length=32)
+
+        @test_domain.database_model(
+            part_of=Job,
+            database_type=database_type,
+            indexes=[Index.from_sql(dialect, "CREATE INDEX x ON job (status)")],
+        )
+        class JobModel(BaseDatabaseModel):
+            pass
+
+        return JobModel
+
+    @pytest.mark.parametrize(
+        "database_type, dialect",
+        [
+            ("postgresql", "sqlite"),
+            ("sqlite", "postgresql"),
+            ("mysql", "mssql"),
+            ("mssql", "mysql"),
+            ("memory", "postgresql"),
+            ("elasticsearch", "postgresql"),
+        ],
+    )
+    def test_a_dialect_the_database_type_never_applies_is_refused(
+        self, test_domain, database_type, dialect
+    ):
+        with pytest.raises(IncorrectUsageError) as exc:
+            self._register(test_domain, database_type, dialect)
+
+        assert (
+            f"targets dialect '{dialect}', which a '{database_type}' database "
+            f"never applies." in str(exc.value)
+        )
+
+    @pytest.mark.parametrize(
+        "database_type, dialect",
+        [
+            ("postgresql", "postgresql"),
+            ("sqlite", "sqlite"),
+            ("mysql", "mysql"),
+            ("mysql", "mariadb"),
+            ("mssql", "mssql"),
+            (None, "sqlite"),
+            ("plugin_database", "postgresql"),
+        ],
+    )
+    def test_a_dialect_the_database_type_applies_is_kept(
+        self, test_domain, database_type, dialect
+    ):
+        model_cls = self._register(test_domain, database_type, dialect)
+
+        (raw,) = model_cls.meta_.indexes
+        assert raw.dialect == dialect

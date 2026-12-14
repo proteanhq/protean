@@ -136,8 +136,8 @@ The MySQL column above covers MariaDB too, because one provider serves both.
   matching PostgreSQL/SQLite). Non-unique indexes are advisory, so you can
   develop against the memory provider and switch to a SQL backend without code
   changes.
-- **Elasticsearch** does not map relational indexes; use ES field mappings or
-  `Index.from_sql` where applicable.
+- **Elasticsearch** does not map relational indexes. Use Elasticsearch field
+  mappings.
 - **Non-SQL backends** (memory, Elasticsearch, and cache stores such as Redis
   for cache-backed projections) **silently ignore** non-unique index
   declarations. No warning is emitted (memory being the exception that enforces
@@ -160,7 +160,9 @@ declarations after reference resolution, and raises `IncorrectUsageError` on:
 - a field that is not declared on the element (in `fields`, `desc`, or
   `include`);
 - a `desc` entry not present in `fields`;
-- a list entry that is not an `Index`.
+- a list entry that is not an `Index`;
+- an `Index` with `unique=True` on an event-sourced aggregate or on an entity
+  in its cluster.
 
 Registering a database model raises `IncorrectUsageError` on:
 
@@ -168,8 +170,10 @@ Registering a database model raises `IncorrectUsageError` on:
 - an entry that is not a `RawIndex`;
 - a `RawIndex` whose `dialect` is not one the framework renders DDL for
   (`mariadb`, `mssql`, `mysql`, `postgresql`, `sqlite`);
-- an `Index` with `unique=True` on an event-sourced aggregate or on an entity
-  in its cluster.
+- a `RawIndex` whose `dialect` the model's `database_type` never applies.
+  A `mysql` model takes `mysql` and `mariadb`. A `memory` or `elasticsearch`
+  model takes none. A model with no `database_type`, or with a database type
+  from a plugin adapter, takes any rendered dialect.
 
 A `RawIndex`'s DDL string stays opaque: only its `dialect` is checked.
 Validation rejects a name outside the rendered set (a typo like `postgres`, or

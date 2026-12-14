@@ -1,12 +1,16 @@
 import pytest
+from jsonschema import validate
 
 from protean import Index, Q
 from protean.core.aggregate import BaseAggregate
 from protean.core.database_model import BaseDatabaseModel
 from protean.core.entity import BaseEntity
+from protean.core.projection import BaseProjection
 from protean.domain import Domain
-from protean.fields import Integer, String
+from protean.fields import Identifier, Integer, String
+from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
+from protean.ir.diff import diff_ir
 from protean.ir.generators.schema import generate_element_schema
 
 
@@ -145,3 +149,69 @@ class TestRawIndexesOnTheDatabaseModelEntry:
 
         assert model_entry["name"] == "PlainModel"
         assert "indexes" not in model_entry
+
+
+def _projection_domain(ddl):
+    domain = Domain(name="IRProjectionModel")
+
+    @domain.projection
+    class Summary(BaseProjection):
+        id = Identifier(identifier=True)
+        status = String(max_length=32)
+
+    @domain.database_model(
+        part_of=Summary,
+        schema_name="summaries",
+        indexes=[Index.from_sql("postgresql", ddl)],
+    )
+    class SummaryModel(BaseDatabaseModel):
+        pass
+
+    domain.init(traverse=False)
+    return domain
+
+
+@pytest.mark.no_test_domain
+class TestProjectionDatabaseModelEntry:
+    def test_projection_group_carries_its_database_model(self):
+        ir = _projection_domain("CREATE INDEX c ON summaries (status)").to_ir()
+
+        (group,) = ir["projections"].values()
+        (model_entry,) = group["database_models"].values()
+
+        assert model_entry["name"] == "SummaryModel"
+        assert model_entry["part_of"] == group["projection"]["fqn"]
+        assert model_entry["schema_name"] == "summaries"
+        assert model_entry["indexes"] == [
+            {
+                "ddl": "CREATE INDEX c ON summaries (status)",
+                "dialect": "postgresql",
+                "raw": True,
+            }
+        ]
+        assert "indexes" not in group["projection"]
+        validate(instance=ir, schema=load_schema())
+
+    def test_projection_without_a_database_model_has_no_section(self):
+        domain = Domain(name="IRProjectionNoModel")
+
+        @domain.projection
+        class Summary(BaseProjection):
+            id = Identifier(identifier=True)
+
+        domain.init(traverse=False)
+
+        (group,) = domain.to_ir()["projections"].values()
+
+        assert "database_models" not in group
+
+    def test_diff_reports_a_raw_index_change_on_a_projection_model(self):
+        left = _projection_domain("CREATE INDEX c ON summaries (status)").to_ir()
+        right = _projection_domain("CREATE INDEX d ON summaries (status)").to_ir()
+
+        (group_delta,) = diff_ir(left, right)["projections"]["changed"].values()
+
+        (model_delta,) = group_delta["database_models"]["changed"].values()
+        indexes = model_delta["attributes"]["changed"]["indexes"]
+        assert indexes["left"][0]["ddl"] == "CREATE INDEX c ON summaries (status)"
+        assert indexes["right"][0]["ddl"] == "CREATE INDEX d ON summaries (status)"

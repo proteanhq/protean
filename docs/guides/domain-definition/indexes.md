@@ -92,7 +92,7 @@ Protean raises `IncorrectUsageError` for `Index(..., unique=True)` on an
 event-sourced aggregate or on any entity in its cluster. The event store keeps
 one stream per aggregate, and it cannot check a value across aggregates.
 `domain.init()` raises the error, and `protean check` reports it. A non-unique
-`Index` and a `RawIndex` pass. The same rule covers
+`Index` passes. The same rule covers
 [`unique=True` on a field](fields.md#enforcing-uniqueness).
 
 ---

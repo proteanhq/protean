@@ -356,7 +356,8 @@ and type as on command handlers.
 attributes plus `part_of`. Database models additionally carry `database` and
 `schema_name`. A database model that declares `Index.from_sql` entries carries
 an `indexes` list. Each entry holds `raw: true`, `dialect` and `ddl`, and
-`name` when the declaration gives one.
+`name` when the declaration gives one. The aggregate, entity and projection
+entries list only portable indexes.
 
 ### Method Edges
 
@@ -588,6 +589,7 @@ aggregate streams.
 {
   "projections": {
     "<projection_fqn>": {
+      "database_models": { },
       "projection": { },
       "projectors": { },
       "queries": { },
@@ -610,6 +612,10 @@ local read-side operations, not cross-context messages. Format:
 `{Domain}.{ClassName}`.
 
 **Query handlers** have standard handler maps keyed by query `__type__`.
+
+**Database models** registered with `part_of` naming the projection have the
+shape of a cluster's database models, with `part_of` set to the projection FQN.
+The `database_models` key is absent when the projection has no database model.
 
 ---
 

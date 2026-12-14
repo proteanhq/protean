@@ -369,6 +369,33 @@ class TestRawIndexesFromTheDatabaseModel:
         assert "ix_orders_status" in statements[0]
         assert statements[1] == "CREATE FULLTEXT INDEX ft_tags ON orders (tags)"
 
+    def test_the_mariadb_dialect_reads_the_mysql_model(self, test_domain):
+        from protean.adapters.database.sqlalchemy import render_index_ddl
+
+        order_cls = self._order(test_domain)
+
+        @test_domain.database_model(
+            part_of=order_cls,
+            database_type="mysql",
+            schema_name="orders",
+            indexes=[
+                Index.from_sql("mysql", "CREATE INDEX ix_mysql ON orders (tags)"),
+                Index.from_sql("mariadb", "CREATE INDEX ix_mariadb ON orders (tags)"),
+            ],
+        )
+        class OrderMysqlModel(BaseDatabaseModel):
+            pass
+
+        test_domain.init(traverse=False)
+
+        statements = render_index_ddl(order_cls, "mariadb")
+
+        # The raw index for ``mysql`` stays out: a dialect renders only the raw
+        # indexes that name it, as ``create_schema`` applies them.
+        assert len(statements) == 2
+        assert "ix_orders_status ON orders" in statements[0]
+        assert statements[1] == "CREATE INDEX ix_mariadb ON orders (tags)"
+
     @pytest.mark.no_test_domain
     def test_render_index_ddl_without_a_domain_context_renders_portable_only(self):
         from protean.adapters.database.sqlalchemy import render_index_ddl

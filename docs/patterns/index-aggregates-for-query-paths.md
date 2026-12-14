@@ -135,8 +135,8 @@ the wrong order is an index the query cannot use.
 A GIN index on a JSON blob is storage-specific and only meaningful on
 PostgreSQL. Inline dialect-only DDL adds options that only one database
 understands to the portable declaration. Declare tuning that only one backend
-understands with `Index.from_sql` on the database model. The aggregate refuses
-an `Index.from_sql` entry with `IncorrectUsageError`.
+understands with `Index.from_sql` on the database model. Registering an
+aggregate with an `Index.from_sql` entry raises `IncorrectUsageError`.
 
 ## When Not to Use / Trade-offs
 

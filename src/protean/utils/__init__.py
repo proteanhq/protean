@@ -711,12 +711,15 @@ def _normalize_deprecated(value: str | dict[str, Any] | None) -> dict[str, str] 
     )
 
 
-def _check_element_options(base_cls: type[OptionsMixin], opts: dict[str, Any]) -> None:
+def _check_element_options(
+    base_cls: type[OptionsMixin], opts: dict[str, Any], element_name: str
+) -> None:
     """Raise ``ConfigurationError`` for a moved, renamed, unknown or framework-set option."""
     moved_supplied = sorted(set(opts) & base_cls._moved_options.keys())
     if moved_supplied:
         moves = ", ".join(
-            f"`{name}` is now set on {base_cls._moved_options[name]}"
+            f"`{name}` is now set on "
+            f"{base_cls._moved_options[name].format(name=element_name)}"
             for name in moved_supplied
         )
         raise ConfigurationError(f"Moved option(s): {moves}")
@@ -849,7 +852,7 @@ def _derive_element_class[T](
     raw_deprecated = opts.pop("deprecated", None)
     normalized_deprecated = _normalize_deprecated(raw_deprecated)
 
-    _check_element_options(base_cls, opts)
+    _check_element_options(base_cls, opts, element_cls.__name__)
 
     if not issubclass(element_cls, base_cls):
         # The rebuilt class drops the user's bases, so scan them first.

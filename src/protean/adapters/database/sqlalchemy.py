@@ -2016,8 +2016,10 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     In an active domain context, the function reads the database model
     registered for the dialect's database type, or a model registered with no
     database type. The model's ``schema_name`` names the table and the default
-    index names, and the model's raw indexes for ``dialect_name`` follow the
-    entity's portable indexes. With no context, or no such model, the table
+    index names, and the model's raw indexes whose dialect is exactly
+    ``dialect_name`` follow the entity's portable indexes. The ``mariadb``
+    dialect reads the ``mysql`` model and renders only its ``mariadb`` raw
+    indexes. With no context, or no such model, the table
     name is the entity's schema name and no raw index is rendered.
 
     Returns:

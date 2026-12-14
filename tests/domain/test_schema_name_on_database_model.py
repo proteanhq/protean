@@ -11,10 +11,12 @@ from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 
 
-def _assert_moved(exc: pytest.ExceptionInfo[ConfigurationError]) -> None:
+def _assert_moved(
+    exc: pytest.ExceptionInfo[ConfigurationError], element_name: str
+) -> None:
     message = str(exc.value)
     assert "schema_name" in message
-    assert "@domain.database_model(part_of=<Element>)" in message
+    assert f"@domain.database_model(part_of={element_name})" in message
 
 
 class TestSchemaNameRefusedThroughTheDecorator:
@@ -25,7 +27,7 @@ class TestSchemaNameRefusedThroughTheDecorator:
             class Order(BaseAggregate):
                 name = String(max_length=50)
 
-        _assert_moved(exc)
+        _assert_moved(exc, "Order")
 
     def test_entity(self, test_domain):
         @test_domain.aggregate
@@ -38,7 +40,7 @@ class TestSchemaNameRefusedThroughTheDecorator:
             class OrderItem(BaseEntity):
                 sku = String(max_length=50)
 
-        _assert_moved(exc)
+        _assert_moved(exc, "OrderItem")
 
     def test_projection(self, test_domain):
         with pytest.raises(ConfigurationError) as exc:
@@ -47,7 +49,7 @@ class TestSchemaNameRefusedThroughTheDecorator:
             class Summary(BaseProjection):
                 id = Identifier(identifier=True)
 
-        _assert_moved(exc)
+        _assert_moved(exc, "Summary")
 
 
 class TestSchemaNameRefusedThroughRegister:
@@ -58,7 +60,7 @@ class TestSchemaNameRefusedThroughRegister:
         with pytest.raises(ConfigurationError) as exc:
             test_domain.register(Order, schema_name="orders")
 
-        _assert_moved(exc)
+        _assert_moved(exc, "Order")
 
     def test_entity(self, test_domain):
         class Order(BaseAggregate):
@@ -71,7 +73,7 @@ class TestSchemaNameRefusedThroughRegister:
         with pytest.raises(ConfigurationError) as exc:
             test_domain.register(OrderItem, part_of=Order, schema_name="order_items")
 
-        _assert_moved(exc)
+        _assert_moved(exc, "OrderItem")
 
     def test_projection(self, test_domain):
         class Summary(BaseProjection):
@@ -80,7 +82,7 @@ class TestSchemaNameRefusedThroughRegister:
         with pytest.raises(ConfigurationError) as exc:
             test_domain.register(Summary, schema_name="summaries")
 
-        _assert_moved(exc)
+        _assert_moved(exc, "Summary")
 
 
 class TestSchemaNameRefusedAsAClassKeyword:
@@ -91,7 +93,7 @@ class TestSchemaNameRefusedAsAClassKeyword:
             class Summary(base, schema_name="summaries"):
                 id = Identifier(identifier=True)
 
-        _assert_moved(exc)
+        _assert_moved(exc, "Summary")
         # The moved check runs before the generic framework-set check.
         assert "Moved option(s) on `Summary`" in str(exc.value)
 
@@ -105,7 +107,7 @@ class TestSchemaNameRefusedAsAClassKeyword:
             class OrderItem(BaseEntity, part_of=Order, schema_name="order_items"):
                 sku = String(max_length=50)
 
-        _assert_moved(exc)
+        _assert_moved(exc, "OrderItem")
 
 
 class TestDerivedSchemaName:

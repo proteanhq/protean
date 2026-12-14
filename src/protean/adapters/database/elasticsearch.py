@@ -492,21 +492,12 @@ def _lookup_expression(
 
 
 def _custom_index_options(
-    database_model_cls: _Any, schema_name: str, config: TypingMapping[str, _Any]
+    schema_name: str, config: TypingMapping[str, _Any]
 ) -> dict[str, _Any]:
-    options = {}
-
-    index_name = (
-        database_model_cls._index._name
-        if hasattr(database_model_cls, "_index")
-        else None
-    )
     # ``schema_name`` arrives with the namespace prefix applied, and holds the
-    # model's own ``schema_name`` when the model sets one.
-    if database_model_cls.meta_.schema_name:
-        options["name"] = schema_name
-    else:
-        options["name"] = index_name or schema_name
+    # model's own ``schema_name`` when the model sets one. A model with a named
+    # inner ``Index`` never reaches here, so that name stays as given.
+    options: dict[str, _Any] = {"name": schema_name}
 
     if config.get("SETTINGS"):
         options["settings"] = config["SETTINGS"]
@@ -1091,9 +1082,7 @@ class ESDatabase(BaseDatabase, DatabasePort):
             if database_model_cls._index._name is None:
                 # A subclass with no inner ``Index`` shares its base's unnamed
                 # index, and a search on an unnamed index reads every index.
-                options = _custom_index_options(
-                    database_model_cls, schema_name, self.config
-                )
+                options = _custom_index_options(schema_name, self.config)
                 index = Index(name=options["name"])
                 index.settings(**options.get("settings", {}))
                 index.document(database_model_cls)
@@ -1106,9 +1095,7 @@ class ESDatabase(BaseDatabase, DatabasePort):
                 if key not in ["Meta", "__module__", "__doc__", "__weakref__"]
             }
 
-            options = _custom_index_options(
-                database_model_cls, schema_name, self.config
-            )
+            options = _custom_index_options(schema_name, self.config)
 
             index_cls = type("Index", (object,), options)
 

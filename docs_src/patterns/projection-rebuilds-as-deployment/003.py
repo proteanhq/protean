@@ -55,7 +55,7 @@ class OrderSummary:
     status: String(max_length=20)
 
 
-# The new projection -- its database model names a new table, same data
+# The new projection. Its database model names a new table for the same data.
 @domain.projection
 class OrderSummaryV2:
     order_id: Identifier(identifier=True)

@@ -1605,9 +1605,10 @@ class IRBuilder:
         entry["module"] = cls.__module__
         entry["name"] = cls.__name__
 
-        agg_cls = self._resolve_aggregate_cls(cls)
-        if agg_cls is not None:
-            entry["part_of"] = fqn(agg_cls)
+        # A projection's model has no aggregate, so it names its projection.
+        owner = self._resolve_aggregate_cls(cls) or getattr(cls.meta_, "part_of", None)
+        if isinstance(owner, type):
+            entry["part_of"] = fqn(owner)
 
         schema_name = getattr(cls.meta_, "schema_name", None)
         if schema_name is not None:
@@ -1749,6 +1750,7 @@ class IRBuilder:
             proj_cls = record.cls
             proj_fqn = fqn(proj_cls)
             projections[proj_fqn] = {
+                "database_models": {},
                 "projection": self._extract_projection(proj_cls, record),
                 "projectors": {},
                 "queries": {},
@@ -1772,10 +1774,27 @@ class IRBuilder:
             "query_handlers",
             self._extract_query_handler,
         )
+        self._attach_to_projections(
+            projections,
+            "DATABASE_MODEL",
+            "part_of",
+            "database_models",
+            self._extract_database_model,
+        )
 
         for proj in projections.values():
-            for section in ("projectors", "queries", "query_handlers"):
-                proj[section] = dict(sorted(proj[section].items()))
+            # A projection with no database model carries no section, so the
+            # IR of a domain that registers none is unchanged.
+            if not proj["database_models"]:
+                del proj["database_models"]
+            for section in (
+                "database_models",
+                "projectors",
+                "queries",
+                "query_handlers",
+            ):
+                if section in proj:
+                    proj[section] = dict(sorted(proj[section].items()))
 
         return dict(sorted(projections.items()))
 
@@ -4398,7 +4417,12 @@ class IRBuilder:
         """Yield each projection, then its projectors, queries and handlers."""
         for proj_entry in ir["projections"].values():
             yield proj_entry["projection"]
-            for section in ("projectors", "queries", "query_handlers"):
+            for section in (
+                "database_models",
+                "projectors",
+                "queries",
+                "query_handlers",
+            ):
                 yield from proj_entry.get(section, {}).values()
 
     def _check_element_deprecated(self, element: dict[str, Any]) -> None:

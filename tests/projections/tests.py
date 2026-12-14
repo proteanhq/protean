@@ -235,13 +235,11 @@ class TestProjectionMeta:
         assert hasattr(ConcretePerson.meta_, "abstract")
         assert ConcretePerson.meta_.abstract is False
 
-    def test_default_and_overridden_schema_name_in_meta(self):
+    def test_a_database_model_leaves_the_derived_schema_name(self):
         assert Person.meta_.schema_name == "person"
         assert DbPersonModel.meta_.schema_name == "peoples"
-
-    def test_schema_name_can_be_overridden_in_projection_subclass(self):
-        assert hasattr(SqlPersonModel.meta_, "schema_name")
-        assert SqlPersonModel.meta_.schema_name == "people"
+        assert DbPerson.meta_.schema_name == "db_person"
+        assert SqlPerson.meta_.schema_name == "sql_person"
 
     def test_default_and_overridden_provider_in_meta(self):
         assert Person.meta_.database == "default"
@@ -259,8 +257,8 @@ class TestProjectionMeta:
         assert hasattr(OrderedPersonSubclass.meta_, "order_by")
         assert OrderedPersonSubclass.meta_.order_by == ("last_name",)
 
-    def test_that_schema_is_not_inherited(self):
-        assert Person.meta_.schema_name != Adult.meta_.schema_name
+    def test_a_subclass_derives_its_own_schema_name(self):
+        assert Adult.meta_.schema_name == "adult"
 
     def test_error_when_neither_database_nor_cache_provider_is_specified(
         self, test_domain
