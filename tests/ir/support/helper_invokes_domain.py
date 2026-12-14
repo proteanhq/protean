@@ -98,6 +98,26 @@ class ProbeShipment(BaseCommand):
     shipment_id = Identifier()
 
 
+class ShadowByParameter(BaseCommand):
+    shipment_id = Identifier()
+
+
+class ShadowByAssignment(BaseCommand):
+    shipment_id = Identifier()
+
+
+class ShadowByNestedDef(BaseCommand):
+    shipment_id = Identifier()
+
+
+class ShadowInHelper(BaseCommand):
+    shipment_id = Identifier()
+
+
+class ShadowByGlobal(BaseCommand):
+    shipment_id = Identifier()
+
+
 def cancel_shipment(shipment):
     shipment.cancel()
 
@@ -152,6 +172,11 @@ def Refunder(shipment):
 class Refunder:  # noqa: F811
     def __init__(self, shipment):
         shipment.refund()
+
+
+def track_through(shipment, track_ping):
+    # The parameter shadows the module's ``track_ping``.
+    track_ping(shipment)
 
 
 class ShipmentCommandHandler(BaseCommandHandler):
@@ -223,6 +248,46 @@ class ShipmentCommandHandler(BaseCommandHandler):
 
     def _refund_privately(self, shipment):
         refund_unused(shipment)
+
+
+class ShadowingCommandHandler(BaseCommandHandler):
+    """Each method calls a local name that shares a module helper's name.
+
+    The local name is not the module helper, so no method follows the helper.
+    """
+
+    @handle(ShadowByParameter)
+    def handle_parameter(self, command, cancel_shipment=None):
+        shipment = Shipment(name="x")
+        cancel_shipment(shipment)
+
+    @handle(ShadowByAssignment)
+    def handle_assignment(self, command):
+        shipment = Shipment(name="x")
+        reserve_outer = lambda s: s
+        reserve_outer(shipment)
+
+    @handle(ShadowByNestedDef)
+    def handle_nested_def(self, command):
+        shipment = Shipment(name="x")
+
+        def hold_until_done(s, depth):
+            return s
+
+        hold_until_done(shipment, 1)
+
+    @handle(ShadowInHelper)
+    def handle_in_helper(self, command):
+        shipment = Shipment(name="x")
+        track_through(shipment, lambda s: s)
+
+    @handle(ShadowByGlobal)
+    def handle_global(self, command):
+        global hold_until_done
+        shipment = Shipment(name="x")
+        if command.shipment_id is None:
+            hold_until_done = cancel_shipment
+        hold_until_done(shipment, 1)
 
 
 class Dispatcher(BaseProcessManager):

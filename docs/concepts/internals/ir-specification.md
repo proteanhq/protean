@@ -387,11 +387,12 @@ reading method bodies:
   process manager is scoped to aggregate and entity method names, so it rarely
   carries a real edge. The calls of a handler method include those it reaches,
   at any depth, through a function defined at the top level of the same module
-  and through a private method of the handler class called on `self`. Each
-  function body is read once per handler method, so recursion ends. The edge
-  is recorded under the calling handler method, and the private method keeps
-  its own key with its own edges. A helper imported from another module is not
-  followed.
+  and through a private method of the handler class called on `self`. The
+  builder reads each function body once per handler, so recursion ends. The
+  edge is recorded under the calling handler method, and the private method
+  keeps its own key with its own edges. A helper imported from another module
+  is not followed. A call is not followed when the calling function binds the
+  helper's name itself, for example as a parameter or a local variable.
 
 Both edges are read from the source as written, so they are a guide rather than
 a proven fact. The map is sparse: a method with no edge is absent, an element

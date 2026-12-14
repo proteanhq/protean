@@ -7,7 +7,7 @@ import pytest
 
 from protean import Domain
 from protean.ir import load_schema
-from protean.ir.builder import IRBuilder
+from protean.ir.builder import IRBuilder, _ReachedTargets
 from protean.utils import fqn
 from tests.ir.support import helper_invokes_domain as h
 
@@ -29,9 +29,15 @@ def _build_domain() -> Domain:
         h.ReleaseShipment,
         h.DispatchShipment,
         h.ProbeShipment,
+        h.ShadowByParameter,
+        h.ShadowByAssignment,
+        h.ShadowByNestedDef,
+        h.ShadowInHelper,
+        h.ShadowByGlobal,
     ):
         domain.register(command, part_of=h.Shipment)
     domain.register(h.ShipmentCommandHandler, part_of=h.Shipment)
+    domain.register(h.ShadowingCommandHandler, part_of=h.Shipment)
     domain.register(h.Dispatcher)
     domain.register(h.ShipmentView)
     domain.register(
@@ -86,6 +92,12 @@ class TestPrivateMethods:
         assert _invoked(edges, "handle_release") == {"release"}
         assert _invoked(edges, "_release") == {"release"}
 
+    def test_each_private_method_in_a_cycle_records_the_whole_cycle(self, ir):
+        edges = _handler_edges(ir)
+
+        assert _invoked(edges, "_loop_back") == {"release"}
+        assert _invoked(edges, "_loop_again") == {"release"}
+
 
 class TestCallsNotFollowed:
     def test_only_the_async_helper_is_followed_from_the_probe(self, ir):
@@ -98,6 +110,34 @@ class TestCallsNotFollowed:
 
         assert _invoked(edges, "archive_publicly") == {"archive"}
         assert _invoked(edges, "_refund_privately") == {"refund"}
+
+
+class TestShadowedHelperNames:
+    # ``handle_cancel`` calls the same helpers unshadowed and records their edges.
+
+    @pytest.fixture
+    def edges(self, ir) -> dict:
+        cluster = ir["clusters"][SHIPMENT]
+        handler = cluster["command_handlers"][fqn(h.ShadowingCommandHandler)]
+        return handler.get("method_edges", {})
+
+    def test_a_parameter_named_like_a_helper_is_not_followed(self, edges):
+        assert "handle_parameter" not in edges
+
+    def test_a_local_assignment_named_like_a_helper_is_not_followed(self, edges):
+        assert "handle_assignment" not in edges
+
+    def test_a_nested_def_named_like_a_helper_is_not_followed(self, edges):
+        assert "handle_nested_def" not in edges
+
+    def test_a_helper_parameter_named_like_another_helper_is_not_followed(self, edges):
+        assert "handle_in_helper" not in edges
+
+    def test_a_global_declaration_of_a_helper_name_is_not_followed(self, edges):
+        assert "handle_global" not in edges
+
+    def test_the_unshadowed_handler_still_follows_the_same_helpers(self, ir):
+        assert _invoked(_handler_edges(ir), "handle_cancel") == {"cancel", "reserve"}
 
 
 class TestOtherHandlerKinds:
@@ -131,3 +171,50 @@ class TestSchema:
         assert "same module" in description
         assert "private method" in description
         assert "imported from another module" in description
+
+
+class TestReachedTargets:
+    """``a`` calls ``b``. ``b`` and ``c`` call each other, and ``c`` calls ``d``."""
+
+    FOLLOWS = {"a": ["b"], "b": ["c"], "c": ["b", "d"], "d": []}
+    EXPECTED = {
+        "a": {"a", "b", "c", "d"},
+        "b": {"b", "c", "d"},
+        "c": {"b", "c", "d"},
+        "d": {"d"},
+    }
+
+    @pytest.fixture
+    def graph(self):
+        nodes = {name: type(name, (), {})() for name in self.FOLLOWS}
+        names = {id(node): name for name, node in nodes.items()}
+        reads: list[str] = []
+
+        def direct(function):
+            name = names[id(function[0])]
+            reads.append(name)
+            own = {("Shipment", name)}
+            return own, [(nodes[n], False) for n in self.FOLLOWS[name]]
+
+        return nodes, _ReachedTargets(direct), reads
+
+    @pytest.mark.parametrize(
+        "order", [["a", "b", "c", "d"], ["d", "c", "b", "a"], ["c", "a", "d", "b"]]
+    )
+    def test_every_root_gets_its_targets_in_any_order(self, graph, order):
+        nodes, reach, _ = graph
+
+        reached = {
+            name: {method for _, method in reach.targets((nodes[name], True))}
+            for name in order
+        }
+
+        assert reached == self.EXPECTED
+
+    def test_each_function_is_read_once_across_roots(self, graph):
+        nodes, reach, reads = graph
+
+        for name in ["a", "b", "c", "d", "a"]:
+            reach.targets((nodes[name], True))
+
+        assert sorted(reads) == ["a", "b", "c", "d"]

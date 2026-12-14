@@ -206,6 +206,7 @@ class MethodScope:
         module: str,
         bindings: dict[str, _LocalBinding],
         shadowed: frozenset[_Position],
+        local_names: frozenset[str] = frozenset(),
     ) -> None:
         self._resolver = resolver
         self._module = module
@@ -213,6 +214,18 @@ class MethodScope:
         # Positions of name uses inside a comprehension that binds the name as
         # one of its own targets.
         self._shadowed = shadowed
+        self._local_names = local_names
+
+    def binds_locally(self, node: ast.expr) -> bool:
+        """Return whether the method binds the root name of ``node`` other than by an import.
+
+        A parameter, an assignment, a nested ``def`` or ``class`` and a
+        ``global`` declaration all bind a name. :meth:`resolve` still answers
+        such a name from the module table, so a caller that needs the module's
+        own function checks this first.
+        """
+        root = _root_name(node)
+        return isinstance(root, ast.Name) and root.id in self._local_names
 
     def resolve(self, node: ast.expr) -> str | None:
         """Return the FQN that a use-site expression in this method names, or ``None``.
@@ -301,7 +314,13 @@ class SymbolResolver:
             # The name is also bound to a value this static scope cannot follow,
             # so no single FQN is right for every use after the import.
             bindings[name] = _LocalBinding(bindings[name].position, None)
-        return MethodScope(self, module, bindings, frozenset(walk.shadowed))
+        return MethodScope(
+            self,
+            module,
+            bindings,
+            frozenset(walk.shadowed),
+            frozenset(walk.rebound | _parameter_names(method)),
+        )
 
     def _walk_method_body(
         self, walk: _MethodWalk, module: str, method: FunctionNode

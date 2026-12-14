@@ -17,6 +17,7 @@ from collections import deque
 from collections.abc import Callable, Iterator
 from datetime import datetime
 from enum import Enum
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
@@ -304,12 +305,14 @@ def _followed_helper(
 
     The result pairs the function node with whether it is a method of the
     handler class. A call to a top-level function of the handler's module
-    follows into it. From a method of the class, ``self._name(...)`` follows
-    into the private method the class body defines. A dunder, a public method,
-    an inherited method and a call on any other receiver are not followed.
+    follows into it, unless the calling function binds that name itself (as a
+    parameter, an assignment, a nested ``def`` or a ``global`` declaration).
+    From a method of the class, ``self._name(...)`` follows into the private
+    method the class body defines. A dunder, a public method, an inherited
+    method and a call on any other receiver are not followed.
     """
     if call.callee_fqn is not None and call.callee_fqn in helpers:
-        return helpers[call.callee_fqn], False
+        return None if call.local_callee else (helpers[call.callee_fqn], False)
     name = call.method
     if not in_class or call.receiver != "self" or name is None:
         return None
@@ -317,6 +320,80 @@ def _followed_helper(
         return None
     method = entry.method(name)
     return (method.node, True) if method is not None else None
+
+
+_Target = tuple[str, str]
+_Followed = tuple[_HelperNode, bool]
+
+
+class _ReachedTargets:
+    """Return the ``invokes`` targets each function of one handler reaches.
+
+    ``direct`` returns a function's own targets and the functions it follows
+    into. The walk groups the functions into strongly connected components
+    with Tarjan's algorithm, so every function in a cycle of helpers gets the
+    targets of the whole cycle. The walk reads each function once and stores a
+    component's targets only when the component is complete, so the result
+    does not depend on the order in which the handler's methods ask.
+    """
+
+    def __init__(
+        self, direct: Callable[[_Followed], tuple[set[_Target], list[_Followed]]]
+    ) -> None:
+        self._direct = direct
+        self._edges: dict[int, tuple[set[_Target], list[_Followed]]] = {}
+        # Tarjan's visit order and low-link of each function, by node identity.
+        self._order: dict[int, int] = {}
+        self._low: dict[int, int] = {}
+        self._stack: list[int] = []
+        self._on_stack: set[int] = set()
+        self._done: dict[int, frozenset[_Target]] = {}
+
+    def targets(self, root: _Followed) -> frozenset[_Target]:
+        work: list[tuple[int, Iterator[_Followed]]] = []
+        if id(root[0]) not in self._order:
+            self._enter(root, work)
+        while work:
+            key, successors = work[-1]
+            successor = next(successors, None)
+            if successor is None:
+                work.pop()
+                self._leave(key, work[-1][0] if work else None)
+            elif id(successor[0]) not in self._order:
+                self._enter(successor, work)
+            elif id(successor[0]) in self._on_stack:
+                self._low[key] = min(self._low[key], self._order[id(successor[0])])
+        return self._done[id(root[0])]
+
+    def _enter(
+        self, function: _Followed, work: list[tuple[int, Iterator[_Followed]]]
+    ) -> None:
+        key = id(function[0])
+        self._edges[key] = self._direct(function)
+        self._order[key] = self._low[key] = len(self._order)
+        self._stack.append(key)
+        self._on_stack.add(key)
+        work.append((key, iter(self._edges[key][1])))
+
+    def _leave(self, key: int, parent: int | None) -> None:
+        if parent is not None:
+            self._low[parent] = min(self._low[parent], self._low[key])
+        if self._low[key] != self._order[key]:
+            return
+        members: list[int] = []
+        while not members or members[-1] != key:
+            members.append(self._stack.pop())
+            self._on_stack.discard(members[-1])
+        reached: set[_Target] = set()
+        for member in members:
+            own, successors = self._edges[member]
+            reached |= own
+            # A successor outside the component finished before it.
+            for successor in successors:
+                reached |= self._done.get(id(successor[0]), frozenset())
+        result = frozenset(reached)
+        for member in members:
+            self._done[member] = result
 
 
 _ADAPTERS_PACKAGE = "protean.adapters"
@@ -2218,24 +2295,18 @@ class IRBuilder:
         edge when the name maps to exactly one ``(element_fqn, method)`` pair. A
         name that maps to more than one pair is ambiguous. The builder records
         no edge for it. The reached calls are the method's own calls and the
-        calls of every helper :meth:`_reachable_calls` follows from it. Edges
-        are de-duplicated and sorted by ``(element, method)`` for a stable
+        calls of every helper :func:`_followed_helper` follows from it, at any
+        depth. Edges are de-duplicated and sorted by ``(element, method)`` for a stable
         baseline. A handler whose source cannot be read gets no edges.
         """
         entry = self.view.element_class_entry(cls)
         if entry is None:
             return {}
         helpers = self._module_helpers(entry.module)
+        reach = _ReachedTargets(partial(self._direct_targets, entry, helpers, surface))
         edges: dict[str, dict[str, list[dict[str, str]]]] = {}
         for method in entry.methods:
-            targets: set[tuple[str, str]] = set()
-            for call in self._reachable_calls(entry, helpers, method.node):
-                if call.method is None:
-                    continue
-                matches = surface.get(call.method)
-                if not matches or len(matches) != 1:
-                    continue
-                targets.add(matches[0])
+            targets = reach.targets((method.node, True))
             if targets:
                 edges[method.name] = {
                     "invokes": [
@@ -2245,34 +2316,30 @@ class IRBuilder:
                 }
         return dict(sorted(edges.items()))
 
-    def _reachable_calls(
+    def _direct_targets(
         self,
         entry: ClassEntry,
         helpers: dict[str, _HelperNode],
-        root: _HelperNode,
-    ) -> list[CallFact]:
-        """Return the calls of ``root`` and of every helper it reaches.
+        surface: dict[str, list[tuple[str, str]]],
+        function: _Followed,
+    ) -> tuple[set[_Target], list[_Followed]]:
+        """Return the targets one function calls itself, and the functions it follows.
 
-        The walk follows two kinds of call at any depth. A call whose callee
-        resolves to a function defined at the top level of the handler's module
-        follows into that function. A call on ``self`` to a private method of
-        the handler class follows into that method, but only from a method of
-        the class. A helper imported from another module resolves to that
-        module and is not followed. Each function body is read once per walk,
-        so recursion and mutual recursion end.
+        A call is a target when its trailing name maps to exactly one
+        ``(element_fqn, method)`` pair of ``surface``. :func:`_followed_helper`
+        decides which calls the walk follows.
         """
-        calls: list[CallFact] = []
-        visited = {id(root)}
-        stack: list[tuple[_HelperNode, bool]] = [(root, True)]
-        while stack:
-            node, in_class = stack.pop()
-            for call in self.view.method_facts(entry.module, node).calls:
-                calls.append(call)
-                followed = _followed_helper(entry, helpers, call, in_class)
-                if followed is not None and id(followed[0]) not in visited:
-                    visited.add(id(followed[0]))
-                    stack.append(followed)
-        return calls
+        node, in_class = function
+        targets: set[_Target] = set()
+        followed: list[_Followed] = []
+        for call in self.view.method_facts(entry.module, node).calls:
+            matches = surface.get(call.method) if call.method is not None else None
+            if matches and len(matches) == 1:
+                targets.add(matches[0])
+            helper = _followed_helper(entry, helpers, call, in_class)
+            if helper is not None:
+                followed.append(helper)
+        return targets, followed
 
     def _module_helpers(self, module: str) -> dict[str, _HelperNode]:
         """Return ``<module>.<name>`` -> node for a module's top-level functions.

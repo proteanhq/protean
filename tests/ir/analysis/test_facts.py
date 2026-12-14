@@ -1152,3 +1152,55 @@ class TestCallReceiver:
             ("go", None),
             ("make", None),
         ]
+
+
+class TestLocalCallee:
+    def test_a_call_records_whether_the_method_binds_its_callee(self, tmp_path):
+        catalog, index = _walked_catalog(
+            _make_pkg(
+                tmp_path,
+                """
+                import os
+
+                def helper(order):
+                    pass
+
+                def other(order):
+                    pass
+
+                def kept(order):
+                    pass
+
+                class Service:
+                    def run(self, order, helper, *args, **kwargs):
+                        global other
+                        assigned = make
+                        from os import path
+                        helper(order)
+                        other(order)
+                        assigned(order)
+                        args(order)
+                        nested(order)
+                        path.join()
+                        kept(order)
+                        os.getcwd()
+                        [kept(x) for x in order]
+
+                        def nested(o):
+                            kept = o
+                """,
+            )
+        )
+        facts = _method_facts(catalog, index, "pkg.mod", "Service", "run")
+
+        assert [(c.method, c.local_callee) for c in facts.calls] == [
+            ("helper", True),
+            ("other", True),
+            ("assigned", True),
+            ("args", True),
+            ("nested", True),
+            ("join", False),
+            ("kept", False),
+            ("getcwd", False),
+            ("kept", False),
+        ]

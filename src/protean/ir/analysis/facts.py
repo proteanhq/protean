@@ -182,6 +182,10 @@ class CallFact:
     #: ``self._release(...)``), or ``None`` for a bare-name call or a more
     #: complex receiver expression.
     receiver: str | None = None
+    #: Whether the method binds the callee's root name itself, other than by an
+    #: import: as a parameter, an assignment, a nested ``def`` or a ``global``
+    #: declaration. ``callee_fqn`` still resolves that name from the module.
+    local_callee: bool = False
 
     @override
     def __repr__(self) -> str:
@@ -394,6 +398,7 @@ class FactCatalog:
                 dynamic,
                 location,
                 _receiver_name(node.func),
+                scope.binds_locally(node.func),
             )
         )
 
