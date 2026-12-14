@@ -498,7 +498,7 @@ class TestLeftUnchanged:
 
         result = _upgrade(tree)
 
-        assert "two domain files share one folder" in result.stdout
+        assert "more than one domain file shares this folder" in result.stdout
         assert result.exit_code == 1
         assert _snapshot(tree) == before
 

@@ -178,7 +178,7 @@ it was:
   `Aggregate`, to a class other than Protean's.
 - A decorator, or a `register()` call, that names a domain other than the one
   whose folder holds the module.
-- The classes of two domain files in one folder, when neither calls
+- The classes of a folder where more than one domain file does not call
   `init(traverse=False)`.
 - The classes of a `Domain(...)` whose `root_path` is set to a value other
   than `__file__` or `None`.
