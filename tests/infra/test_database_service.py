@@ -127,6 +127,31 @@ class TestCapabilityPortCheck:
             "but RawFlagAdapter does not subclass RawQueryDatabasePort."
         )
 
+    def test_domain_init_closes_the_refused_adapter_and_the_built_providers(
+        self, monkeypatch
+    ):
+        closed = []
+        monkeypatch.setattr(RawFlagAdapter, "close", lambda self: closed.append(self))
+        monkeypatch.setattr(MemoryDatabase, "close", lambda self: closed.append(self))
+        monkeypatch.setitem(
+            database_registry._paths,
+            "raw_without_port",
+            f"{__name__}.RawFlagAdapter",
+        )
+        domain = Domain(name="Raw-Without-Port-Cleanup")
+        domain.config["databases"] = {
+            "default": {"provider": "memory"},
+            "raw": {"provider": "raw_without_port"},
+        }
+
+        with pytest.raises(ConfigurationError, match="RawQueryDatabasePort"):
+            domain.init(traverse=False)
+
+        assert [type(adapter) for adapter in closed] == [
+            RawFlagAdapter,
+            MemoryDatabase,
+        ]
+
     def test_a_port_without_its_flag_is_accepted(self, test_domain):
         class NoRawMemoryDatabase(MemoryDatabase):
             capabilities = DatabaseCapabilities.BASIC_STORAGE

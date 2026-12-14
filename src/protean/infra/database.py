@@ -314,6 +314,15 @@ def _accepted_database_types(element_cls: type[Any], known: set[str]) -> str:
     return f"Leave it unset or use one of: {types}"
 
 
+def _close_quietly(name: str, adapter: DatabasePort) -> None:
+    try:
+        adapter.close()
+    # Cleanup on the way to re-raising a configuration error: a failure here
+    # is logged and must not replace that error.
+    except Exception:
+        logger.exception("Error closing provider '%s'", name)
+
+
 class Databases(collections.abc.MutableMapping[str, Database]):
     """The domain's `Database` services, keyed by provider name."""
 
@@ -409,23 +418,32 @@ class Databases(collections.abc.MutableMapping[str, Database]):
                 raise ConfigurationError("You must define a 'default' provider")
 
             for provider_name, config in configured_providers.items():
-                provider_type = config.get("provider")
-                provider_cls = database_registry.get(provider_type)
-                provider = Database(
-                    self.domain,
-                    provider_name,
-                    provider_cls(provider_name, self.domain, config),
-                )
-
-                if connect and not provider.ping():
-                    raise ConfigurationError(
-                        "Could not connect to database at "
-                        f"{_without_password(config['database_uri'])}"
+                provider_cls = database_registry.get(config.get("provider"))
+                adapter = provider_cls(provider_name, self.domain, config)
+                try:
+                    provider_objects[provider_name] = self._build_provider(
+                        provider_name, adapter, config
                     )
-
-                provider_objects[provider_name] = provider
+                except ConfigurationError:
+                    # The failed adapter and the providers built before it never
+                    # reach `self._databases`, so `close()` would not see them.
+                    _close_quietly(provider_name, adapter)
+                    for built_name, built in provider_objects.items():
+                        _close_quietly(built_name, built._adapter)
+                    raise
 
         self._databases = provider_objects
+
+    def _build_provider(
+        self, name: str, adapter: DatabasePort, config: Mapping[str, Any]
+    ) -> Database:
+        provider = Database(self.domain, name, adapter)
+        if self._connect and not provider.ping():
+            raise ConfigurationError(
+                "Could not connect to database at "
+                f"{_without_password(config['database_uri'])}"
+            )
+        return provider
 
     def validate_identity_capacity(self) -> None:
         """Refuse an identity a SQL provider cannot store.
