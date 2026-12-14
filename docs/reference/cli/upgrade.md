@@ -84,8 +84,9 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   or a new one. A new line goes before the first import outside the standard
   library. With no such import, it follows the last import or the module
   docstring, after a blank line. In a module with neither, it opens the module,
-  followed by the blank lines that ruff's formatter puts after an import. An import of a `Base*` name from `protean.core` moves to
-  `from protean import ...`. The command deletes the import of the domain
+  followed by the blank lines that ruff's formatter puts after an import. An
+  import of a `Base*` name from any `protean` submodule, such as
+  `protean.core.aggregate`, moves to `from protean import ...`. The command deletes the import of the domain
   object when the rewrite removed its last use and the module's `__all__` does
   not list it.
 - **The `ValueObject` field:** in a module where the rewrite adds the
@@ -93,11 +94,16 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   `protean.fields` or `protean.fields.embedded` becomes an import of
   `ValueObjectField`, so the name `ValueObject` stays free for the base.
 
-The command keeps every other line byte for byte, with two exceptions. It
-removes the blank lines before a deleted call when a blank line or the end of
-the file follows the call. It puts blank lines before an added `register()`
-line: two at module level and one in an indented block, such as a function
-body.
+The command keeps every other line byte for byte, with these exceptions:
+
+- It removes the blank lines before a deleted call when a blank line or the
+  end of the file follows the call.
+- It writes `pass` in place of a deleted call that is the only statement in
+  its block, or that shares its line with other code.
+- It writes the class name in place of a deleted call whose result the module
+  assigns to another name, such as `Order2 = shop.aggregate(Order)`.
+- It puts blank lines before an added `register()` line: two at module level
+  and one in an indented block, such as a function body.
 
 ## Where each class gets its domain
 
