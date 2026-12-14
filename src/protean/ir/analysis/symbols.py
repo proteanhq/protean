@@ -241,15 +241,18 @@ class MethodScope:
     def rebinds(self, node: ast.expr) -> bool:
         """Return whether the body rebinds the root name of ``node`` at that use.
 
-        For example, an assignment, a ``for``, ``with`` or ``except`` target, a
-        walrus, a ``del``, a nested ``def`` or ``class``, a bare annotation, or a
-        ``nonlocal`` declaration anywhere in the body rebinds a name. So does a
+        For example, an import, an assignment, a ``for``, ``with`` or ``except``
+        target, a walrus, a ``del``, a nested ``def`` or ``class``, a bare
+        annotation, or a ``nonlocal`` declaration anywhere in the body rebinds a
+        name. So does a
         comprehension that binds the name as a target, for a use inside it. A
         parameter and a ``global`` declaration alone do not count.
         """
         root = _root_name(node)
         return isinstance(root, ast.Name) and (
-            root.id in self._rebound or _position_of(root) in self._shadowed
+            root.id in self._rebound
+            or root.id in self._bindings
+            or _position_of(root) in self._shadowed
         )
 
     def resolve(self, node: ast.expr) -> str | None:

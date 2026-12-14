@@ -1250,6 +1250,24 @@ class TestReboundReceiver:
             ("_rebound", True),
         ]
 
+    def test_an_import_rebinds_the_receiver(self, tmp_path):
+        catalog, index = _walked_catalog(
+            _make_pkg(
+                tmp_path,
+                """
+                class Service:
+                    def run(self, order):
+                        from elsewhere import worker as self
+                        self._release(order)
+                """,
+            )
+        )
+        facts = _method_facts(catalog, index, "pkg.mod", "Service", "run")
+
+        assert [(c.method, c.rebound_receiver) for c in facts.calls] == [
+            ("_release", True)
+        ]
+
     def test_a_parameter_is_not_a_rebound_receiver(self, tmp_path):
         catalog, index = _walked_catalog(
             _make_pkg(
