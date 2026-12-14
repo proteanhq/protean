@@ -227,6 +227,11 @@ class TestOverviewPage:
             "tbody.innerHTML = '';",
             "tbody.innerHTML = unhealthy.map(sub => {",
         ]
+        lines = [line.strip() for line in update.splitlines()]
+        assert "const isLagging = sub.status === 'lagging';" in lines
+        assert "const hasDlq = (sub.dlq_depth || 0) > 0;" in lines
+        condition = lines.index("if (isLagging || hasDlq) {")
+        assert lines[condition + 1] == "unhealthy.push(sub);"
 
     def test_includes_overview_js(self, client):
         html = client.get("/").text

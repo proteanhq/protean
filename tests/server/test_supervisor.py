@@ -1090,6 +1090,7 @@ class TestWorkerEntryLoggingFlags:
         ],
         ids=["level", "format", "level-and-format"],
     )
+    @pytest.mark.no_test_domain
     def test_flags_give_the_root_logging_the_parent_gets(self, domain_module, flags):
         config = {"logging": {"level": "INFO", "redact": ["secret"]}}
         apply_domain_logging(
