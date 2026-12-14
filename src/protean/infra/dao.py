@@ -782,6 +782,15 @@ class DAO:
         """
         return dao_write.save_if_absent(self, entity_obj, apply_hooks=apply_hooks)
 
+    def _save_all_if_absent(self, entities: Sequence[Any]) -> None:
+        """Save each new entity unless another row holds its unique key.
+
+        The entities' pre-persist hooks have already run. The adapter writes
+        the rows in one savepoint when it can. Otherwise, or when the database
+        rejects a row, each entity goes through :meth:`save_if_absent`.
+        """
+        dao_write._save_all_if_absent(self, entities)
+
     def _save_if_key_free(self, entity_obj: Any, *, apply_hooks: bool) -> Any:
         """Check for ``entity_obj``'s unique key, then save it when no row holds it.
 

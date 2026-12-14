@@ -270,6 +270,19 @@ class InsertIfAbsentPort(Protocol):
             a key.
         """
 
+    def _insert_all_in_savepoint(
+        self, session: SessionProtocol, models: Sequence[Any]
+    ) -> bool | None:
+        """Write ``models`` as new rows inside one savepoint.
+
+        Returns:
+            ``True`` when every row was written. ``False`` when the database
+            rejected a row: the savepoint rolled back and no row was written.
+            ``None`` when the adapter cannot write rows in one savepoint, which
+            is the default.
+        """
+        return None
+
 
 class NativeClaimPort(Protocol):
     """A DAO that claims rows in one statement.

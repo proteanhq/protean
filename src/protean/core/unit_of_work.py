@@ -1194,9 +1194,14 @@ def _save_outbox_rows(outbox_rows: list[tuple["OutboxRepository", "Outbox"]]) ->
     # context, so they enlist in its sessions and commit with them. Their
     # hooks already ran when they were built. A reconcile sweep that
     # runs after the append can write a row first. That row is kept,
-    # and this commit skips its own copy instead of failing.
+    # and this commit skips its own copy instead of failing. The rows of
+    # one outbox go in one savepoint. When the database rejects one, the
+    # rows are saved one at a time, so only the swept row is skipped.
+    rows_by_repo: dict[OutboxRepository, list[Outbox]] = {}
     for outbox_repo, outbox_row in outbox_rows:
-        outbox_repo._dao.save_if_absent(outbox_row, apply_hooks=False)
+        rows_by_repo.setdefault(outbox_repo, []).append(outbox_row)
+    for outbox_repo, rows in rows_by_repo.items():
+        outbox_repo._dao._save_all_if_absent(rows)
 
 
 def _commit_sessions(uow: UnitOfWork) -> None:
