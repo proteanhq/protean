@@ -2969,8 +2969,9 @@ class SADAO(
     ) -> bool:
         """Add ``models`` as new rows and flush them inside one savepoint.
 
-        Returns ``False`` when the database rejects a row. The savepoint then
-        rolled back every row, and the caller decides row by row.
+        Returns ``False`` when a unique index or another constraint rejects a
+        row. The savepoint has then rolled back every row, and the caller
+        decides row by row. Any other database error is raised.
         """
         conn = typing.cast(Session, session)
         self._prepare_savepoint(conn)
@@ -2994,8 +2995,9 @@ class SADAO(
 
     def _forget_created(self, session: Session, models: Sequence[typing.Any]) -> None:
         """Drop ``models`` from the rows ``occ_trace`` records as created."""
-        # The savepoint rolled back the inserts, so a row with one of these
-        # keys is another transaction's and its updates are version-checked.
+        # The savepoint rolled back the inserts, so these models are no longer
+        # rows this transaction inserted, and updates to their keys are
+        # version-checked.
         created = session.info.get(_OCC_TRACE_CREATED)
         if created:
             created[:] = [

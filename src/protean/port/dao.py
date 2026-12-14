@@ -234,10 +234,13 @@ class RawQueryDAOPort(Protocol):
 class InsertIfAbsentPort(Protocol):
     """A DAO that writes a row only when no other row holds its unique key.
 
-    A DAO class subclasses this port when it implements both members. The
-    provider declares ``DatabaseCapabilities.INSERT_IF_ABSENT``, and
-    ``DAO.save_if_absent`` then writes through these members instead of
-    checking the key and saving in two steps.
+    A DAO class subclasses this port when it implements both abstract
+    members. The provider declares ``DatabaseCapabilities.INSERT_IF_ABSENT``,
+    and ``DAO.save_if_absent`` then writes through these members instead of
+    checking the key and saving in two steps. A DAO class that also overrides
+    ``_insert_all_in_savepoint`` lets a Unit of Work commit write its outbox
+    rows in one savepoint. The default returns ``None``, and the commit then
+    writes the rows one at a time.
 
     The unique key is the values of the fields of each ``Index`` the entity
     declares with ``unique=True`` and no ``where`` predicate. Each member makes
@@ -276,10 +279,10 @@ class InsertIfAbsentPort(Protocol):
         """Write ``models`` as new rows inside one savepoint.
 
         Returns:
-            ``True`` when every row was written. ``False`` when the database
-            rejected a row: the savepoint rolled back and no row was written.
-            ``None`` when the adapter cannot write rows in one savepoint, which
-            is the default.
+            ``True`` when every row was written. ``False`` when a unique
+            index or another constraint rejected a row: the savepoint rolled
+            back and no row was written. ``None`` when the adapter cannot
+            write rows in one savepoint, which is the default.
         """
         return None
 

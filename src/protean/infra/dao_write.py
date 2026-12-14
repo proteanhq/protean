@@ -481,92 +481,88 @@ def save_if_absent(dao: DAO, entity_obj: Any, *, apply_hooks: bool = True) -> An
         return None
 
 
-def _save_all_if_absent(dao: DAO, entities: Sequence[Any]) -> None:
-    """Save each new entity in ``entities`` unless another row holds its unique key.
+def _save_all_if_absent(dao: DAO, aggregates: Sequence[Any]) -> None:
+    """Save each aggregate in ``aggregates`` unless another row holds its unique key.
 
-    The entities' pre-persist hooks have already run. When the adapter can,
-    it writes every row in one savepoint. When it cannot, the database
-    rejects a row, or a row fails a unique-field check, each entity goes
-    through ``save_if_absent`` on its own, so only an entity whose key is
-    taken is skipped.
-
-    Raises:
-        IncorrectUsageError: An entity's aggregate is inside an open
-            ``atomic_change`` block.
+    `DAO._save_all_if_absent` states the contract.
     """
-    if _can_write_in_one_savepoint(dao, entities):
+    if _can_write_in_one_savepoint(dao, aggregates):
         with dao._adapter.claim_lock():
-            written = _insert_all(dao, entities)
+            written = _insert_all(dao, aggregates)
         if written:
             return
     # The call goes through the DAO method, so a patch of
     # `DAO.save_if_absent` applies here.
-    for entity_obj in entities:
-        dao.save_if_absent(entity_obj, apply_hooks=False)
+    for aggregate in aggregates:
+        dao.save_if_absent(aggregate, apply_hooks=False)
 
 
-def _can_write_in_one_savepoint(dao: DAO, entities: Sequence[Any]) -> bool:
+def _can_write_in_one_savepoint(dao: DAO, aggregates: Sequence[Any]) -> bool:
     # One row costs the same savepoint either way, and the row-by-row path
     # needs no rollback before it can skip a taken key.
     return (
-        len(entities) > 1
+        len(aggregates) > 1
         and DatabaseCapabilities.INSERT_IF_ABSENT in dao.provider.capabilities
-        and not any(entity_obj.state_.is_persisted for entity_obj in entities)
+        and _overrides_insert_all(dao._adapter)
     )
 
 
-def _insert_all(dao: DAO, entities: Sequence[Any]) -> bool:
-    """Insert ``entities`` in one savepoint and mark each saved.
+def _overrides_insert_all(adapter: Any) -> bool:
+    # An adapter that keeps the port's default writes nothing in one
+    # savepoint, so preparing a batch for it would only repeat each row's work.
+    return (
+        getattr(type(adapter), "_insert_all_in_savepoint", None)
+        is not InsertIfAbsentPort._insert_all_in_savepoint
+    )
 
-    Returns ``False`` when nothing was written. Each entity is then as it was
-    before the call.
+
+def _insert_all(dao: DAO, aggregates: Sequence[Any]) -> bool:
+    """Insert ``aggregates`` in one savepoint and mark each saved.
+
+    Returns ``False`` when nothing was written. Each aggregate then has the
+    ``_version`` it had before the call.
     """
-    for entity_obj in entities:
-        _reject_save_inside_atomic_change(entity_obj)
-    versions = [_advance_new_version(entity_obj) for entity_obj in entities]
+    for aggregate in aggregates:
+        _reject_save_inside_atomic_change(aggregate)
+    # Read every version before any advance, so an aggregate listed twice
+    # gets back the version it had before the call.
+    versions = [aggregate._version for aggregate in aggregates]
+    for aggregate in aggregates:
+        _validate_and_update_version(aggregate)
     try:
-        models = _write_all(dao, entities)
-    except Exception:
-        _restore_versions(entities, versions)
+        models = _write_all(dao, aggregates)
+    except Exception as exc:
+        _restore_versions(aggregates, versions)
+        _log_save_failure(exc)
         raise
     if models is None:
-        _restore_versions(entities, versions)
+        _restore_versions(aggregates, versions)
         return False
 
-    for entity_obj, model_obj in zip(entities, models, strict=True):
-        _reflect_auto_fields(entity_obj, model_obj)
-        _mark_written(dao, entity_obj)
+    for aggregate, model_obj in zip(aggregates, models, strict=True):
+        _reflect_auto_fields(aggregate, model_obj)
+        _mark_written(dao, aggregate)
     return True
 
 
-def _write_all(dao: DAO, entities: Sequence[Any]) -> list[Any] | None:
-    """Return the models of ``entities`` once written, or ``None`` when nothing was."""
+def _write_all(dao: DAO, aggregates: Sequence[Any]) -> list[Any] | None:
+    """Return the models of ``aggregates`` once written, or ``None`` when nothing was."""
     try:
-        for entity_obj in entities:
-            _validate_unique(dao, entity_obj)
+        for aggregate in aggregates:
+            _validate_unique(dao, aggregate)
     except ValidationError:
         # ``save_if_absent`` tells a taken key from a real error, row by row.
         return None
-    models = [dao.database_model_cls.from_entity(e) for e in entities]
+    models = [dao.database_model_cls.from_entity(a) for a in aggregates]
     with dao._write_scope() as session:
         adapter = cast(InsertIfAbsentPort, dao._adapter)
         written = adapter._insert_all_in_savepoint(session, models)
     return models if written else None
 
 
-def _restore_versions(entities: Sequence[Any], versions: list[int | None]) -> None:
-    for entity_obj, version in zip(entities, versions, strict=True):
-        if version is not None:
-            entity_obj._version = version
-
-
-def _advance_new_version(entity_obj: Any) -> int | None:
-    """Advance a new aggregate's ``_version`` and return the value it replaced."""
-    if entity_obj.element_type != DomainObjects.AGGREGATE:
-        return None
-    version: int = entity_obj._version
-    _validate_and_update_version(entity_obj)
-    return version
+def _restore_versions(aggregates: Sequence[Any], versions: list[int]) -> None:
+    for aggregate, version in zip(aggregates, versions, strict=True):
+        aggregate._version = version
 
 
 def _save_if_key_free(dao: DAO, entity_obj: Any, *, apply_hooks: bool) -> Any:

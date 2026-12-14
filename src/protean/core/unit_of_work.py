@@ -1197,7 +1197,7 @@ def _save_outbox_rows(outbox_rows: list[tuple["OutboxRepository", "Outbox"]]) ->
     # and this commit skips its own copy instead of failing. The rows of
     # one outbox go in one savepoint. When the database rejects one, or one
     # fails a unique-field check, the rows are saved one at a time, so only
-    # the swept row is skipped.
+    # a row whose key another row holds is skipped.
     rows_by_repo: dict[OutboxRepository, list[Outbox]] = {}
     for outbox_repo, outbox_row in outbox_rows:
         rows_by_repo.setdefault(outbox_repo, []).append(outbox_row)

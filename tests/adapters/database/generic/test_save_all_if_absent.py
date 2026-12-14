@@ -1,16 +1,20 @@
 """A commit saves its outbox rows in one savepoint, and row by row when a key is taken."""
 
+import logging
 from contextlib import contextmanager
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from protean.core.aggregate import BaseAggregate
+from protean.adapters.database.sqlalchemy import _OCC_TRACE_CREATED
+from protean.core.aggregate import BaseAggregate, atomic_change
 from protean.core.event import BaseEvent
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
+from protean.exceptions import IncorrectUsageError
 from protean.fields import Auto, Identifier, String
 from protean.port.dao import InsertIfAbsentPort
+from protean.utils import occ_trace
 from tests.shared import provider_adapter
 
 
@@ -96,7 +100,7 @@ def _keys(test_domain):
 
 @contextmanager
 def _savepoints(test_domain):
-    """Yield the list of SAVEPOINT statements the default database runs."""
+    """Yield the list of savepoints the default database opens."""
     engine = getattr(provider_adapter(test_domain, "default"), "_engine", None)
     if engine is None:
         pytest.skip("only a SQL database runs SAVEPOINT statements")
@@ -106,7 +110,8 @@ def _savepoints(test_domain):
     statements: list[str] = []
 
     def record(conn, cursor, statement, parameters, context, many):
-        if statement.lstrip().upper().startswith("SAVEPOINT"):
+        # MSSQL opens a savepoint with SAVE TRANSACTION.
+        if statement.lstrip().upper().startswith(("SAVEPOINT", "SAVE TRANSACTION")):
             statements.append(statement)
 
     event.listen(engine, "before_cursor_execute", record)
@@ -125,6 +130,9 @@ class TestSaveAllIfAbsent:
 
         assert _keys(test_domain) == [("m1", "b", None), ("m2", "b", None)]
         assert all(row.state_.is_persisted for row in rows)
+        assert [row._version for row in rows] == [0, 0]
+        stored = [_dao(test_domain).get(row.id)._version for row in rows]
+        assert stored == [0, 0]
 
     def test_skips_only_the_row_whose_key_is_taken(self, test_domain):
         _dao(test_domain).save(KeyedRow(key_a="m2", key_b="b", note="first"))
@@ -174,6 +182,15 @@ class TestSaveAllIfAbsent:
 
         assert _keys(test_domain) == [("m1", "b", "new"), ("m2", "b", None)]
 
+    def test_a_row_inside_an_open_atomic_change_is_rejected(self, test_domain):
+        rows = [KeyedRow(key_a="m1", key_b="b"), KeyedRow(key_a="m2", key_b="b")]
+
+        with pytest.raises(IncorrectUsageError), atomic_change(rows[0]):
+            _dao(test_domain)._save_all_if_absent(rows)
+
+        assert _keys(test_domain) == []
+        assert [row._version for row in rows] == [-1, -1]
+
     def test_the_port_default_writes_nothing_and_returns_none(self):
         class Adapter(InsertIfAbsentPort):
             def insert_if_absent(self, session, model):
@@ -216,6 +233,15 @@ class TestOneSavepointPerCommit:
         ]
         # The rejected batch, then one savepoint per row.
         assert len(savepoints) == 4
+
+    def test_a_single_taken_row_opens_one_savepoint(self, test_domain):
+        _dao(test_domain).save(KeyedRow(key_a="m1", key_b="b", note="first"))
+
+        with _savepoints(test_domain) as savepoints, UnitOfWork():
+            _dao(test_domain)._save_all_if_absent([KeyedRow(key_a="m1", key_b="b")])
+
+        assert _keys(test_domain) == [("m1", "b", "first")]
+        assert len(savepoints) == 1
 
     def test_a_batch_copies_generated_keys_onto_its_entities(self, test_domain):
         rows = [CountedRow(code="a"), CountedRow(code="b")]
@@ -268,3 +294,51 @@ class TestSaveAllIfAbsentAtomicity:
             (-1, False),
         ]
         assert _keys(test_domain) == []
+
+    def test_a_pending_write_error_is_raised_before_the_batch_and_logged(
+        self, test_domain, caplog
+    ):
+        raw_dao = _dao(test_domain, RawKeyedRow)
+        raw_dao.save(RawKeyedRow(token="t1"))
+        # Each key is still unassigned, so the unique-field check sends no
+        # query and the batch's own flush is the first to run the duplicate.
+        rows = [CountedRow(code="a"), CountedRow(code="b")]
+
+        with (
+            caplog.at_level(logging.ERROR, logger="protean.infra.dao"),
+            pytest.raises(IntegrityError),
+            UnitOfWork(),
+        ):
+            raw_dao.save(RawKeyedRow(token="t1"))
+            _dao(test_domain, CountedRow)._save_all_if_absent(rows)
+
+        assert [(row._version, row.state_.is_persisted) for row in rows] == [
+            (-1, False),
+            (-1, False),
+        ]
+        failures = [
+            r.message
+            for r in caplog.records
+            if r.message.startswith("Failed saving entity because")
+        ]
+        assert len(failures) == 1
+
+
+@pytest.mark.atomic_transactions
+class TestSaveAllIfAbsentOCCTrace:
+    def test_a_rejected_batch_leaves_only_the_written_rows_recorded_as_created(
+        self, test_domain
+    ):
+        _dao(test_domain).save(KeyedRow(key_a="m2", key_b="b"))
+        rows = [
+            KeyedRow(key_a="m1", key_b="b"),
+            KeyedRow(key_a="m2", key_b="b"),
+            KeyedRow(key_a="m3", key_b="b"),
+        ]
+
+        with occ_trace.capture(), UnitOfWork() as uow:
+            _dao(test_domain)._save_all_if_absent(rows)
+            created = uow._sessions["default"].info[_OCC_TRACE_CREATED]
+            recorded = [model.key_a for _, model in created]
+
+        assert recorded == ["m1", "m3"]
