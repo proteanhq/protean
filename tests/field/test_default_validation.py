@@ -12,7 +12,13 @@ from enum import Enum
 from typing import Annotated, Any, ClassVar, ForwardRef, Literal, Optional
 
 import pytest
-from pydantic import BaseModel, ConfigDict, field_validator, validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    field_serializer,
+    field_validator,
+    validator,
+)
 from pydantic import Field as PydanticField
 
 from protean.core.aggregate import BaseAggregate
@@ -971,6 +977,19 @@ def test_an_after_validator_leaves_the_default_check_in_place():
             @field_validator("quantity")
             @classmethod
             def convert(cls, value: Any) -> Any:
+                return value
+
+    assert "Field `quantity` has the default `'one'`" in str(exc.value)
+
+
+def test_a_field_serializer_leaves_the_default_check_in_place():
+    with pytest.raises(IncorrectUsageError) as exc:
+
+        class Order(BaseAggregate):
+            quantity: int = "one"
+
+            @field_serializer("quantity")
+            def serialize(self, value: Any) -> Any:
                 return value
 
     assert "Field `quantity` has the default `'one'`" in str(exc.value)

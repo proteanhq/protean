@@ -47,6 +47,7 @@ from pydantic import ValidationError as PydanticValidationError
 from pydantic._internal._decorators import (
     DecoratorInfos,
     FieldValidatorDecoratorInfo,
+    PydanticDescriptorProxy,
     ValidatorDecoratorInfo,
 )
 from pydantic.fields import FieldInfo
@@ -1944,10 +1945,33 @@ def _fields_with_input_validators(cls: type) -> set[str]:
     builds for ``cls``, where a validator overrides a base's of the same name.
     ``"*"`` stands for every field.
     """
-    decorators = DecoratorInfos.build(cls, replace_wrapped_methods=False)
+    field_validators: dict[str, FieldValidatorDecoratorInfo] = {}
+    validators: dict[str, ValidatorDecoratorInfo] = {}
+    # ``DecoratorInfos.build`` would do this walk, but before Pydantic 2.13 it
+    # replaces the validator descriptors on the class, and the metaclass then
+    # finds no validators to collect.
+    for klass in reversed(cls.__mro__):
+        built: DecoratorInfos | None = klass.__dict__.get("__pydantic_decorators__")
+        if built is not None:
+            field_validators.update(
+                (name, decorator.info)
+                for name, decorator in built.field_validators.items()
+            )
+            validators.update(
+                (name, decorator.info) for name, decorator in built.validators.items()
+            )
+            continue
+        for name, value in vars(klass).items():
+            if not isinstance(value, PydanticDescriptorProxy):
+                continue
+            info = value.decorator_info
+            if isinstance(info, FieldValidatorDecoratorInfo):
+                field_validators[name] = info
+            elif isinstance(info, ValidatorDecoratorInfo):
+                validators[name] = info
     infos: list[FieldValidatorDecoratorInfo | ValidatorDecoratorInfo] = [
-        *(decorator.info for decorator in decorators.field_validators.values()),
-        *(decorator.info for decorator in decorators.validators.values()),
+        *field_validators.values(),
+        *validators.values(),
     ]
     return {name for info in infos if info.mode != "after" for name in info.fields}
 
