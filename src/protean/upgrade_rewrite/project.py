@@ -143,6 +143,26 @@ class Project:
             return None
         return self.find_domain(*origin, seen | {key})
 
+    def class_file(
+        self, file: Path, name: str, seen: frozenset[tuple[Path, str]] = frozenset()
+    ) -> Path | None:
+        """Return the file whose module-level class statement declares ``name``, through the re-exports of ``file``.
+
+        ``None`` means the command cannot find that class statement.
+        """
+        key = (file.resolve(), name)
+        source = self.parse(file).source
+        if source is None or key in seen:
+            return None
+        if any(
+            isinstance(s, ast.ClassDef) and s.name == name for s in source.tree.body
+        ):
+            return key[0]
+        origin = self._imported_from(file, name)
+        if origin is None:
+            return None
+        return self.class_file(*origin, seen | {key})
+
     def _imported_from(self, file: Path, name: str) -> tuple[Path, str] | None:
         """Return the module and the name that a module-level ``from`` import binds to ``name``."""
         source = self.parse(file).source

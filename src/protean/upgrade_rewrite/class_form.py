@@ -177,19 +177,25 @@ class _Rewriter:
         decorator = next((f for f in declaring if f.is_decorator), None)
         if decorator is not None:
             self._place_plan(plan, decorator)
-        registered = plan.domain is not None or plan.register is not None
         for form in plain:
-            placement = self.placer.place(form)
-            if placement is Placement.FOLDER or (
-                registered and isinstance(placement, Placement)
-            ):
-                form.placement = placement
-                plan.forms.append(form)
+            self._plan_plain(plan, form)
         if not plan.forms:
             return None
         if plan.kind and not self._has_kind(cls, plan.kind):
             self._need(plan.kind)
         return plan
+
+    def _plan_plain(self, plan: _Plan, form: Form) -> None:
+        """Add a ``register()`` call with no options to ``plan`` when the rewrite deletes it."""
+        registered = plan.domain is not None or plan.register is not None
+        placement = self.placer.place(form)
+        if placement is Placement.FOLDER or (
+            registered and isinstance(placement, Placement)
+        ):
+            form.placement = placement
+            plan.forms.append(form)
+        elif isinstance(placement, str):
+            self._leave_in_folder(form, placement)
 
     def _settled(self, cls: ast.ClassDef, declaring: list[Form]) -> bool:
         """Return whether the placed forms give ``cls`` one kind and one set of options.
@@ -252,23 +258,38 @@ class _Rewriter:
             self._leave(form, left_unpacked(form.class_name))
         elif form.options or form.kind is not None:
             self._leave(form, left_other_module(form))
-        elif self.placer.place(form) is Placement.FOLDER:
-            origin = self._class_file(form.class_name)
-            folder = self.project.folder_domains(self.source.path)
-            if origin is None:
-                form.code = codes.OLD_REGISTER_IN_FOLDER
-                self._leave(form, left_other_module(form))
-            elif self.project.folder_domains(origin) == folder:
-                form.placement = Placement.FOLDER
-                self._delete_call(form)
+        else:
+            placement = self.placer.place(form)
+            if isinstance(placement, str):
+                self._leave_in_folder(form, placement)
+            elif placement is Placement.FOLDER:
+                origin = self._class_file(form.class_name)
+                folder = self.project.folder_domains(self.source.path)
+                if origin is None:
+                    form.code = codes.OLD_REGISTER_IN_FOLDER
+                    self._leave(form, left_other_module(form))
+                elif self.project.folder_domains(origin) == folder:
+                    form.placement = Placement.FOLDER
+                    self._delete_call(form)
+
+    def _leave_in_folder(self, form: Form, reason: str) -> None:
+        """List a ``register()`` call with no options that the command cannot place.
+
+        Outside every domain folder such a call is how the class form registers
+        a class, so only a call inside a folder is an old form.
+        """
+        if self.project.folder_domains(self.source.path):
+            form.code = codes.OLD_REGISTER_IN_FOLDER
+            self._leave(form, reason)
 
     def _class_file(self, name: str) -> Path | None:
-        """Return the file that a module-level ``from`` import of ``name`` names."""
+        """Return the file that declares the class a module-level ``from`` import binds to ``name``."""
         imported = self.scope.imported.get(name)
         if imported is None:
             return None
-        module, level, _ = imported
-        return self.project.resolve_import(self.source.path, module, level)
+        module, level, imported_name = imported
+        file = self.project.resolve_import(self.source.path, module, level)
+        return self.project.class_file(file, imported_name) if file else None
 
     # --- names -----------------------------------------------------------
 
@@ -277,6 +298,9 @@ class _Rewriter:
         if isinstance(base, ast.Name):
             if base.id in self.base_bindings:
                 return self.base_bindings[base.id]
+            binding = self._module_binding(base.id)
+            if binding is not None and _is_protean(binding[0]):
+                return BASE_NAMES.get(binding[1], binding[1])
             return None if self._foreign(base.id) else base.id
         if isinstance(base, ast.Attribute):
             root = base.value
@@ -335,14 +359,20 @@ class _Rewriter:
 
         ``within`` is the function of a local import, or ``None`` for the module.
         """
-        for node in ast.walk(within or self.source.tree):
-            if not (isinstance(node, ast.Name) and node.id == name):
-                continue
-            if within is None and self.scope.is_local(name, node):
-                continue
+        for node in self._loads(name, within):
             start = self.source.start(node)
             self.rename_nodes[start] = node
             into.append(Edit(start, self.source.end(node), new))
+
+    def _loads(self, name: str, within: ast.AST | None) -> list[ast.Name]:
+        """Return each use of ``name`` that the binding at ``within`` holds."""
+        return [
+            node
+            for node in ast.walk(within or self.source.tree)
+            if isinstance(node, ast.Name)
+            and node.id == name
+            and not self.scope.is_local(name, node, within)
+        ]
 
     # --- Base* imports ---------------------------------------------------
 
@@ -398,6 +428,12 @@ class _Rewriter:
         short = BASE_NAMES[alias.name]
         self.base_bindings[alias.asname or alias.name] = short
         if alias.asname is None:
+            # A use where a function binds the short name keeps the old name as an alias.
+            if any(
+                self.scope.is_local(short, node, within, inclusive=True)
+                for node in self._loads(alias.name, within)
+            ):
+                return short, alias.name
             self._rename_loads(alias.name, short, within, self.base_renames)
         return short, alias.asname if alias.asname != short else None
 

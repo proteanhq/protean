@@ -48,9 +48,23 @@ class Scope:
         """Return whether ``node`` sits inside a function."""
         return bool(self.enclosing_functions(node))
 
-    def is_local(self, name: str, node: ast.AST) -> bool:
-        """Return whether a function around ``node`` binds ``name``."""
-        return any(name in self._bound_in(f) for f in self.enclosing_functions(node))
+    def is_local(
+        self,
+        name: str,
+        node: ast.AST,
+        within: ast.AST | None = None,
+        *,
+        inclusive: bool = False,
+    ) -> bool:
+        """Return whether a function around ``node`` binds ``name``.
+
+        Given ``within``, a function that holds ``node``, only the functions
+        inside ``within`` count, and ``within`` too when ``inclusive``.
+        """
+        functions = self.enclosing_functions(node)
+        if within is not None:
+            functions = functions[: functions.index(within) + inclusive]
+        return any(name in self._bound_in(f) for f in functions)
 
     def _bound_in(self, function: ast.AST) -> set[str]:
         if function not in self._bindings:

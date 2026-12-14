@@ -992,6 +992,58 @@ class TestEdges:
         assert "Declare Sample at module level." in " ".join(result.stdout.split())
         assert "@test_domain.aggregate" in path.read_text()
 
+    def test_register_on_another_domain_in_the_folder_is_listed(self, tree):
+        path = tree / "pkgdomain" / "foreign_register.py"
+        before = path.read_text()
+
+        result = _upgrade("--check", path)
+
+        out = " ".join(result.stdout.split())
+        assert result.exit_code == 1
+        assert out.count("OLD_REGISTER_IN_FOLDER Left unchanged: `d` is not") == 2
+        _upgrade(path)
+        assert path.read_text() == before
+
+    def test_register_follows_a_re_export_to_the_class(self, tree):
+        path = tree / "pkgdomain" / "reexported.py"
+
+        _upgrade(path)
+
+        text = path.read_text()
+        assert "domain.register(Order)\n" not in text
+        assert "domain.register(Shared)\n" in text
+
+    def test_aliased_public_base_gets_no_second_kind(self, tree):
+        path = tree / "outside" / "public_alias.py"
+
+        _upgrade(path)
+
+        assert "class Order(Agg, domain=shop):\n" in path.read_text()
+
+    def test_local_import_keeps_a_shadowing_parameter(self, tree):
+        path = tree / "outside" / "local_shadow.py"
+
+        _upgrade(path)
+
+        assert path.read_text() == (
+            "def build():\n"
+            "    from protean import Aggregate\n\n"
+            "    def echo(BaseAggregate):\n"
+            "        return BaseAggregate\n\n"
+            "    return Aggregate, echo\n"
+        )
+
+    def test_short_name_a_function_binds_keeps_the_old_name(self, tree):
+        path = tree / "outside" / "captured.py"
+
+        _upgrade(path)
+
+        assert path.read_text() == (
+            "from protean import Command as BaseCommand\n\n\n"
+            "def resolve(Command):\n"
+            "    return BaseCommand\n"
+        )
+
     def test_titles_of_the_old_form_codes(self, tree, monkeypatch):
         monkeypatch.chdir(tree)
 

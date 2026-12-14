@@ -62,7 +62,8 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
 
 - **Decorators:** each of the 18 element decorators becomes its base:
   `@shop.event` becomes `Event`, `@shop.value_object` becomes `ValueObject`, and
-  so on. A class that already names the base, or the matching `Base*` name,
+  so on. A class that already names the base, under its own name or an alias
+  such as `from protean import Aggregate as Agg`, or the matching `Base*` name,
   lists it once.
 - **Kind calls:** a call such as `shop.aggregate(Cart, stream_category="carts")`
   that is not a decorator changes the same way as `register()` with options.
@@ -73,13 +74,18 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   into one class statement.
 - **`register()` without options:** inside the domain's folder the command
   deletes the call when the class is declared in the same module. It also
-  deletes the call when an import names the class and the imported module sits
-  in the same domain's folder.
+  deletes the call when an import names the class and the module that declares
+  the class sits in the same domain's folder. The command follows a name that
+  the imported module imports from another module.
 - **Renamed options:** `is_event_sourced=` becomes `event_sourced=`. When both
   are given, `event_sourced=` wins.
 - **`Base*` names:** each `Base*` name becomes the name `protean` exports, such
   as `Aggregate` for `BaseAggregate`, in class headers and in every other use in
-  the module, such as `isinstance(message, Command)`.
+  the module, such as `isinstance(message, Command)`. A use inside a function
+  that binds the old name, such as a parameter called `BaseAggregate`, stays as
+  it was. When a function around a use binds the new name, such as a parameter
+  called `Command`, the module imports the new name under the old one, as in
+  `from protean import Command as BaseCommand`, and keeps each use.
 - **Imports:** the added bases join the module's `from protean import ...` line,
   or a new one. A new line goes before the first import outside the standard
   library. With no such import, it follows the last import or the module
@@ -155,12 +161,12 @@ it was:
   arguments with `*` or `**`.
 - A `register()` call with options, or a call such as `shop.aggregate(Order)`,
   on a class declared in another module.
-- A `register()` call in a domain's folder on a class whose module the command
-  cannot find under the project root.
+- A `register()` call in a domain's folder on a class whose class statement the
+  command cannot find under the project root.
 - A class in a module that binds the name of the added base, such as
   `Aggregate`, to a class other than Protean's.
-- A decorator that names a domain other than the one whose folder holds the
-  module.
+- A decorator, or a `register()` call, that names a domain other than the one
+  whose folder holds the module.
 - The classes of two domain files in one folder, when neither calls
   `init(traverse=False)`.
 - The classes of a `Domain(...)` whose `root_path` is set to a value other
