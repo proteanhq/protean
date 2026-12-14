@@ -216,8 +216,8 @@ def _shared_provider(
             "own database."
         )
     database = domain.databases["default"]
-    provider = database._adapter
-    if not isinstance(provider, SADatabase) or provider.database_type not in _BACKENDS:
+    adapter = database._adapter
+    if not isinstance(adapter, SADatabase) or adapter.database_type not in _BACKENDS:
         raise ConfigurationError(
             f"Event store '{name}' uses provider 'sql' without a database_uri, "
             "so it shares the 'default' database, and that database uses "
@@ -225,7 +225,7 @@ def _shared_provider(
             f"shares a 'default' database on {' or '.join(_BACKENDS)}. Set "
             "database_uri under [event_store] to give the store its own database."
         )
-    if provider.database_type == "sqlite" and _is_in_memory(provider._engine.url):
+    if adapter.database_type == "sqlite" and _is_in_memory(adapter._engine.url):
         raise ConfigurationError(
             f"Event store '{name}' shares the 'default' database, which is an "
             "in-memory SQLite database. The sql event store needs a SQLite "
@@ -233,12 +233,12 @@ def _shared_provider(
             "[event_store] to give the store its own SQLite file."
         )
     subject = f"Database 'default', which event store '{name}' shares,"
-    _check_isolation_level(subject, provider.database_type, provider.config)
+    _check_isolation_level(subject, adapter.database_type, adapter.config)
     # A domain initialized with ``connect=False`` renders SQL offline, so the
     # database may be unreachable.
-    if provider.database_type == "postgresql" and domain.databases._connect:
-        _check_connection_isolation_level(subject, provider._engine)
-    return provider
+    if adapter.database_type == "postgresql" and domain.databases._connect:
+        _check_connection_isolation_level(subject, adapter._engine)
+    return adapter
 
 
 def _check_connection_isolation_level(subject: str, engine: Engine) -> None:
