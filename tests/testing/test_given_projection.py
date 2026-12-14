@@ -2,16 +2,14 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Event, Projection, Projector
+from protean.core.projector import on
 from protean.fields import Float, Identifier, String
 from protean.testing import EventSequence, ProjectionResult, given
 from protean.utils.globals import current_domain
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email = String()
     name = String()
 
@@ -22,13 +20,13 @@ class User(BaseAggregate):
         return user
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=User):
     user_id = Identifier()
     email = String()
     name = String()
 
 
-class Transaction(BaseAggregate):
+class Transaction(Aggregate):
     user_id = Identifier()
     amount = Float()
 
@@ -39,18 +37,22 @@ class Transaction(BaseAggregate):
         return transaction
 
 
-class Transacted(BaseEvent):
+class Transacted(Event, part_of=Transaction):
     user_id = Identifier()
     amount = Float()
 
 
-class Balances(BaseProjection):
+class Balances(Projection):
     user_id = Identifier(identifier=True)
     name = String()
     balance = Float()
 
 
-class TransactionProjector(BaseProjector):
+class TransactionProjector(
+    Projector,
+    projector_for=Balances,
+    aggregates=[Transaction, User],
+):
     @on(Registered)
     def on_registered(self, event: Registered):
         balance = Balances(user_id=event.user_id, name=event.name, balance=0)
@@ -67,12 +69,10 @@ class TransactionProjector(BaseProjector):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.register(Transaction)
-    test_domain.register(Transacted, part_of=Transaction)
-    test_domain.register(
-        TransactionProjector, projector_for=Balances, aggregates=[Transaction, User]
-    )
+    test_domain.register(Transacted)
+    test_domain.register(TransactionProjector)
     test_domain.register(Balances)
     test_domain.init(traverse=False)
 

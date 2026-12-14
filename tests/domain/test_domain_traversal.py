@@ -8,7 +8,7 @@ import pytest
 
 from protean import Domain
 from protean.utils.domain_discovery import derive_domain
-from tests.shared import change_working_directory_to
+from tests.shared import change_working_directory_to, close_support_domains
 
 
 def _purge_test_modules(*prefixes: str) -> None:
@@ -44,6 +44,7 @@ class TestDomainTraversal:
     def clean_modules(self):
         _purge_test_modules(*self._MODULE_PREFIXES)
         yield
+        close_support_domains()
         _purge_test_modules(*self._MODULE_PREFIXES)
 
     @pytest.mark.no_test_domain
@@ -59,8 +60,12 @@ class TestDomainTraversal:
 
         assert publishing7.domain is not None
         publishing7.domain.init()
-        # Post comes from traversal, and Article from publishing7.py.
-        assert len(publishing7.domain.registry.aggregates) == 2
+        # Post comes from traversal, and Article from publishing7.py. The check
+        # names both classes because a test7 domain that an earlier test closed
+        # keeps its copy of ``Article`` alive, and traversal claims that copy too.
+        aggregates = publishing7.domain.registry.aggregates
+        assert aggregates[f"{publishing7.__name__}.Article"].cls is publishing7.Article
+        assert "test7.post7.Post" in aggregates
 
     @pytest.mark.no_test_domain
     def test_loading_nested_domain_with_init(self):

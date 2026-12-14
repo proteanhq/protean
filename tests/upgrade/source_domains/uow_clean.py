@@ -1,11 +1,10 @@
-from protean import Domain, UnitOfWork
+from protean import Aggregate, Domain, UnitOfWork
 from protean.fields import String
 
 domain = Domain(name="Scan")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate, domain=domain):
     status = String()
 
 

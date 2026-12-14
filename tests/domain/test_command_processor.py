@@ -4,30 +4,32 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils.mixins import handle
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_id: Identifier(identifier=True)
     name: String(required=True)
 
 
-class OpenAccount(BaseCommand):
+class OpenAccount(Command, part_of=Account):
     account_id: Identifier(identifier=True)
     name: String(required=True)
 
 
-class CloseAccount(BaseCommand):
+class CloseAccount(Command, part_of=Account):
     account_id: Identifier(identifier=True)
 
 
-class AccountCommandHandler(BaseCommandHandler):
+class UnknownCommand(Command):
+    foo: String()
+
+
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(OpenAccount)
     def open(self, command: OpenAccount):
         return {"opened": command.account_id}
@@ -36,9 +38,9 @@ class AccountCommandHandler(BaseCommandHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Account)
-    test_domain.register(OpenAccount, part_of=Account)
-    test_domain.register(CloseAccount, part_of=Account)
-    test_domain.register(AccountCommandHandler, part_of=Account)
+    test_domain.register(OpenAccount)
+    test_domain.register(CloseAccount)
+    test_domain.register(AccountCommandHandler)
     test_domain.init(traverse=False)
 
 
@@ -96,10 +98,6 @@ class TestProcess:
 
     def test_unregistered_command_raises_error(self, test_domain):
         """Instantiating the unregistered command raises ``IncorrectUsageError``."""
-
-        class UnknownCommand(BaseCommand):
-            foo: String()
-
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.process(UnknownCommand(foo="bar"))
 

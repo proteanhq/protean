@@ -1,25 +1,25 @@
 import pytest
 
-from protean.core.projection import BaseProjection
+from protean import Projection
 from protean.exceptions import ObjectNotFoundError
 from protean.fields import Identifier, String
 from protean.port.cache import CacheCapabilities
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection, cache="default"):
     order_id: Identifier(identifier=True)
     status: String(required=True)
 
 
-class CustomerSummary(BaseProjection):
+class CustomerSummary(Projection, cache="default"):
     customer_id: Identifier(identifier=True)
     name: String(required=True)
 
 
 @pytest.fixture
 def domain(test_domain):
-    test_domain.register(OrderSummary, cache="default")
-    test_domain.register(CustomerSummary, cache="default")
+    test_domain.register(OrderSummary)
+    test_domain.register(CustomerSummary)
     # A plain `init()` here would also tear down and rebuild every cache
     # adapter. Clearing the pending registration wait is enough to let
     # these projections build and run.

@@ -31,6 +31,10 @@ class Invoice(Aggregate):
     number = String()
 
 
+class Shipped(Event):
+    order_id = Identifier()
+
+
 @pytest.fixture
 def domains() -> Iterator[list[Domain]]:
     built: list[Domain] = []
@@ -108,9 +112,6 @@ class TestInitAfterClose:
     def test_a_failed_init_leaves_every_class_released(
         self, domains: list[Domain]
     ) -> None:
-        class Shipped(Event):
-            order_id = Identifier()
-
         alpha = _domain(domains, "Alpha")
         alpha.register(Order)
         alpha.register_external_event(Shipped, "Ship.Shipped.v1")
@@ -176,9 +177,6 @@ class TestInitAfterClose:
     def test_an_external_event_mapping_makes_the_domain_live_again(
         self, domains: list[Domain]
     ) -> None:
-        class Shipped(Event):
-            order_id = Identifier()
-
         alpha = _domain(domains, "Alpha")
         alpha.register(Order)
         alpha.init(traverse=False)
@@ -196,9 +194,6 @@ class TestInitAfterClose:
     def test_a_refused_external_event_mapping_leaves_the_domain_closed(
         self, domains: list[Domain]
     ) -> None:
-        class Shipped(Event):
-            order_id = Identifier()
-
         alpha = _domain(domains, "Alpha")
         alpha.register(Order)
         alpha.init(traverse=False)

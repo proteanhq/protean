@@ -1,37 +1,57 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
+from protean import Aggregate, Command
 from protean.exceptions import IncorrectUsageError, NotSupportedError, ValidationError
 from protean.fields import Integer, String
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import fields
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
     password_hash: String()
     address: String()
 
 
-class UserRegistrationCommand(BaseCommand):
+class UserRegistrationCommand(Command, part_of=User):
     email: String(required=True, identifier=True, max_length=250)
     username: String(required=True, max_length=50)
     password: String(required=True, max_length=255)
     age: Integer(default=21)
 
 
+class ChangePasswordCommand(Command, part_of=User):
+    old_password: String(required=True, max_length=255)
+    new_password: String(required=True, max_length=255)
+
+
+class AbstractCommand(Command):
+    foo: String()
+
+
+class AbstractCommand2(Command, abstract=True):
+    foo: String()
+
+
+class ConcreteCommand2(AbstractCommand2, Command, part_of=User):
+    bar: String()
+
+
+class ConcreteCommand3(AbstractCommand, Command, part_of=User):
+    bar: String()
+
+
 class TestCommandInitialization:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(User)
-        test_domain.register(UserRegistrationCommand, part_of=User)
+        test_domain.register(UserRegistrationCommand)
         test_domain.init(traverse=False)
 
     def test_that_command_object_class_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError):
-            BaseCommand()
+            Command()
 
     def test_that_a_concrete_dto_can_be_instantiated(self):
         command = UserRegistrationCommand(
@@ -74,7 +94,7 @@ class TestCommandInitialization:
 
 class TestCommandRegistration:
     def test_that_command_can_be_registered_with_domain(self, test_domain):
-        test_domain.register(UserRegistrationCommand, part_of=User)
+        test_domain.register(UserRegistrationCommand)
 
         assert (
             _fully_qualified_name(UserRegistrationCommand)
@@ -82,10 +102,8 @@ class TestCommandRegistration:
         )
 
     def test_that_command_can_be_registered_via_annotations(self, test_domain):
-        @test_domain.command(part_of=User)
-        class ChangePasswordCommand:
-            old_password: String(required=True, max_length=255)
-            new_password: String(required=True, max_length=255)
+        """A command that names its aggregate with the `part_of` class keyword registers."""
+        test_domain.register(ChangePasswordCommand)
 
         assert (
             _fully_qualified_name(ChangePasswordCommand)
@@ -97,7 +115,7 @@ class TestCommandProperties:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(User)
-        test_domain.register(UserRegistrationCommand, part_of=User)
+        test_domain.register(UserRegistrationCommand)
         test_domain.init(traverse=False)
 
     def test_two_commands_with_equal_values_are_considered_equal(self):
@@ -149,9 +167,6 @@ class TestCommandProperties:
 
 
 class TestCommandInheritance:
-    class AbstractCommand(BaseCommand):
-        foo: String()
-
     class ConcreteCommand(AbstractCommand):
         bar: String()
 
@@ -162,13 +177,7 @@ class TestCommandInheritance:
         )
 
     def test_inheritance_of_parent_fields_with_annotations(self, test_domain):
-        @test_domain.command(abstract=True)
-        class AbstractCommand2:
-            foo: String()
-
-        @test_domain.command(part_of=User)
-        class ConcreteCommand2(AbstractCommand2):
-            bar: String()
+        test_domain.register(ConcreteCommand2)
 
         assert all(
             field_name in fields(ConcreteCommand2) for field_name in ["foo", "bar"]
@@ -177,9 +186,7 @@ class TestCommandInheritance:
     def test_inheritance_of_parent_fields_with_child_annotation_alone(
         self, test_domain
     ):
-        @test_domain.command(part_of=User)
-        class ConcreteCommand3(TestCommandInheritance.AbstractCommand):
-            bar: String()
+        test_domain.register(ConcreteCommand3)
 
         assert all(
             field_name in fields(ConcreteCommand3) for field_name in ["foo", "bar"]

@@ -7,44 +7,41 @@ every replayed event is skipped as a redelivery and the projection stays empty.
 
 import pytest
 
-from protean import current_domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Event, Projection, Projector, current_domain
+from protean.core.projector import on
 from protean.exceptions import ObjectNotFoundError
 from protean.fields import Identifier, Integer, String
 from protean.utils import fqn
 from protean.utils.projection_rebuilder import _truncate_projection
 
 
-class Counter(BaseAggregate):
+class Counter(Aggregate):
     name = String()
 
     def increment(self) -> None:
         self.raise_(Incremented(counter_id=self.id))
 
 
-class Incremented(BaseEvent):
+class Incremented(Event, part_of=Counter):
     counter_id = Identifier()
 
 
-class Tally(BaseProjection):
+class Tally(Projection):
     counter_id = Identifier(identifier=True)
     count = Integer(default=0)
 
 
-class OtherTally(BaseProjection):
+class OtherTally(Projection):
     counter_id = Identifier(identifier=True)
     count = Integer(default=0)
 
 
-class CachedTally(BaseProjection):
+class CachedTally(Projection, cache="default"):
     counter_id = Identifier(identifier=True)
     count = Integer(default=0)
 
 
-def _bump(projection_cls: type[BaseProjection], counter_id: str) -> None:
+def _bump(projection_cls: type[Projection], counter_id: str) -> None:
     """Accumulate, so a replayed-and-skipped event shows up as a wrong count."""
     repo = current_domain.repository_for(projection_cls)
     try:
@@ -55,19 +52,37 @@ def _bump(projection_cls: type[BaseProjection], counter_id: str) -> None:
     repo.add(row)
 
 
-class TallyProjector(BaseProjector):
+class TallyProjector(
+    Projector, projector_for=Tally, aggregates=[Counter], idempotent=True
+):
     @on(Incremented)
     def on_incremented(self, event: Incremented) -> None:
         _bump(Tally, event.counter_id)
 
 
-class OtherTallyProjector(BaseProjector):
+class TallyProjectorNotIdempotent(Projector, projector_for=Tally, aggregates=[Counter]):
+    @on(Incremented)
+    def on_incremented(self, event: Incremented) -> None:
+        _bump(Tally, event.counter_id)
+
+
+class OtherTallyProjector(
+    Projector,
+    projector_for=OtherTally,
+    aggregates=[Counter],
+    idempotent=True,
+):
     @on(Incremented)
     def on_incremented(self, event: Incremented) -> None:
         _bump(OtherTally, event.counter_id)
 
 
-class CachedTallyProjector(BaseProjector):
+class CachedTallyProjector(
+    Projector,
+    projector_for=CachedTally,
+    aggregates=[Counter],
+    idempotent=True,
+):
     @on(Incremented)
     def on_incremented(self, event: Incremented) -> None:
         cache = current_domain.cache_for(CachedTally)
@@ -75,26 +90,17 @@ class CachedTallyProjector(BaseProjector):
 
 
 TALLY_HANDLER = fqn(TallyProjector.on_incremented)
+NOT_IDEMPOTENT_TALLY_HANDLER = fqn(TallyProjectorNotIdempotent.on_incremented)
 OTHER_HANDLER = fqn(OtherTallyProjector.on_incremented)
 
 
 def _register(test_domain, *, idempotent: bool = True) -> None:
     test_domain.register(Counter)
-    test_domain.register(Incremented, part_of=Counter)
+    test_domain.register(Incremented)
     test_domain.register(Tally)
-    test_domain.register(
-        TallyProjector,
-        projector_for=Tally,
-        aggregates=[Counter],
-        idempotent=idempotent,
-    )
+    test_domain.register(TallyProjector if idempotent else TallyProjectorNotIdempotent)
     test_domain.register(OtherTally)
-    test_domain.register(
-        OtherTallyProjector,
-        projector_for=OtherTally,
-        aggregates=[Counter],
-        idempotent=True,
-    )
+    test_domain.register(OtherTallyProjector)
     test_domain.init(traverse=False)
     # The `db` fixture creates tables before in-test registration, so the
     # projection and marker tables are created here.
@@ -114,7 +120,7 @@ def _populate() -> tuple[str, str]:
     return first.id, second.id
 
 
-def _counts(projection_cls: type[BaseProjection]) -> dict[str, int]:
+def _counts(projection_cls: type[Projection]) -> dict[str, int]:
     rows = current_domain.repository_for(projection_cls)._dao.query.all().items
     return {row.counter_id: row.count for row in rows}
 
@@ -190,20 +196,20 @@ class TestRebuildIdempotentProjector:
         _register(test_domain, idempotent=False)
         _populate()
         marker_repo = current_domain._get_processed_message_repo("default")
-        marker_repo.mark("seeded-message", TALLY_HANDLER)
+        marker_repo.mark("seeded-message", NOT_IDEMPOTENT_TALLY_HANDLER)
 
         result = test_domain.rebuild_projection(Tally)
 
         assert result.success
-        assert marker_repo.is_processed("seeded-message", TALLY_HANDLER)
+        assert marker_repo.is_processed("seeded-message", NOT_IDEMPOTENT_TALLY_HANDLER)
 
     def test_marker_store_is_not_touched_without_idempotent_projectors(
         self, test_domain, monkeypatch
     ):
         test_domain.register(Counter)
-        test_domain.register(Incremented, part_of=Counter)
+        test_domain.register(Incremented)
         test_domain.register(Tally)
-        test_domain.register(TallyProjector, projector_for=Tally, aggregates=[Counter])
+        test_domain.register(TallyProjectorNotIdempotent)
         test_domain.init(traverse=False)
         first_id, second_id = _populate()
 
@@ -244,14 +250,9 @@ class TestRebuildIdempotentProjector:
         self, test_domain, monkeypatch
     ):
         test_domain.register(Counter)
-        test_domain.register(Incremented, part_of=Counter)
-        test_domain.register(CachedTally, cache="default")
-        test_domain.register(
-            CachedTallyProjector,
-            projector_for=CachedTally,
-            aggregates=[Counter],
-            idempotent=True,
-        )
+        test_domain.register(Incremented)
+        test_domain.register(CachedTally)
+        test_domain.register(CachedTallyProjector)
         test_domain.init(traverse=False)
         first_id, _ = _populate()
         cache = test_domain.cache_for(CachedTally)

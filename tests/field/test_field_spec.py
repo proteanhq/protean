@@ -4,10 +4,11 @@ from enum import Enum
 
 import pytest
 
+from protean import Aggregate, ValueObject
 from protean._deprecation import ProteanDeprecationWarning
-from protean.core.aggregate import BaseAggregate
 from protean.exceptions import ValidationError
-from protean.fields import List, String, ValueObject
+from protean.fields import List, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import (
     _UNSET,
     _UNSET_TYPE,
@@ -97,6 +98,19 @@ class TestFieldSpecResolveFieldKwargs:
         assert "max_length" not in kwargs
 
 
+def no_spaces(v):
+    if " " in v:
+        raise ValidationError({"field": ["No spaces allowed"]})
+
+
+class Validated(Aggregate):
+    code: String(max_length=50, validators=[no_spaces])
+
+
+class Addr(ValueObject):
+    street: str | None = None
+
+
 class TestFieldSpecWithValidators:
     def test_resolve_annotated_with_validators(self):
         def my_validator(v):
@@ -109,14 +123,6 @@ class TestFieldSpecWithValidators:
 
     def test_validator_raises_validation_error(self, test_domain):
         """Protean converts a validator's ``ValidationError`` into the ``ValueError`` Pydantic expects."""
-
-        def no_spaces(v):
-            if " " in v:
-                raise ValidationError({"field": ["No spaces allowed"]})
-
-        class Validated(BaseAggregate):
-            code: String(max_length=50, validators=[no_spaces])
-
         test_domain.register(Validated)
         test_domain.init(traverse=False)
 
@@ -337,15 +343,10 @@ class TestListPickledRemoved:
             List(String(), True)
 
     def test_list_without_pickled_does_not_warn(self):
-        from protean.core.value_object import BaseValueObject
-
-        class Addr(BaseValueObject):
-            street: str | None = None
-
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             List(String())
-            List(content_type=ValueObject(Addr))
+            List(content_type=ValueObjectField(Addr))
             List()
 
         assert not [

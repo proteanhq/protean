@@ -3,15 +3,12 @@
 The database-backed and cache-backed projections cover both truncation paths.
 """
 
-from protean import current_domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Event, Projection, Projector, current_domain
+from protean.core.projector import on
 from protean.fields import Float, Identifier, String
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
@@ -22,20 +19,20 @@ class User(BaseAggregate):
         return user
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=User):
     user_id: Identifier()
     email: String()
     name: String()
 
 
-class ProfileUpdated(BaseEvent):
+class ProfileUpdated(Event, part_of=User):
     """A user changed their profile name. No projector handles this event, so a rebuild skips it."""
 
     user_id: Identifier()
     new_name: String()
 
 
-class Transaction(BaseAggregate):
+class Transaction(Aggregate):
     user_id: Identifier()
     amount: Float()
 
@@ -46,18 +43,20 @@ class Transaction(BaseAggregate):
         return transaction
 
 
-class Transacted(BaseEvent):
+class Transacted(Event, part_of=Transaction):
     user_id: Identifier()
     amount: Float()
 
 
-class Balances(BaseProjection):
+class Balances(Projection):
     user_id: Identifier(identifier=True)
     name: String()
     balance: Float(default=0.0)
 
 
-class TransactionProjector(BaseProjector):
+class TransactionProjector(
+    Projector, projector_for=Balances, aggregates=[Transaction, User]
+):
     @on(Registered)
     def on_registered(self, event: Registered):
         balance = Balances(user_id=event.user_id, name=event.name, balance=0)
@@ -73,34 +72,34 @@ class TransactionProjector(BaseProjector):
         current_domain.repository_for(Balances).add(balance)
 
 
-class UserDirectory(BaseProjection):
+class UserDirectory(Projection):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class UserDirectoryProjector(BaseProjector):
+class UserDirectoryProjector(Projector, projector_for=UserDirectory, aggregates=[User]):
     @on(Registered)
     def on_registered(self, event: Registered):
         entry = UserDirectory(user_id=event.user_id, email=event.email, name=event.name)
         current_domain.repository_for(UserDirectory).add(entry)
 
 
-class CachedSummary(BaseProjection):
+class CachedSummary(Projection, cache="default"):
     """A user summary held in a cache. A rebuild removes its entries from the cache."""
 
     user_id: Identifier(identifier=True)
     name: String()
 
 
-class CachedSummaryProjector(BaseProjector):
+class CachedSummaryProjector(Projector):
     @on(Registered)
     def on_registered(self, event: Registered):
         entry = CachedSummary(user_id=event.user_id, name=event.name)
         current_domain.cache_for(CachedSummary).add(entry)
 
 
-class FailingProjector(BaseProjector):
+class FailingProjector(Projector):
     """A projector that raises an exception on every event it handles."""
 
     @on(Registered)

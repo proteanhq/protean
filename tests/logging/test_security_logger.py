@@ -2,9 +2,7 @@ import logging
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.core.entity import invariant
 from protean.exceptions import (
     InvalidOperationError,
@@ -15,7 +13,7 @@ from protean.fields import Identifier, Integer
 from protean.utils.mixins import handle
 
 
-class Balance(BaseAggregate):
+class Balance(Aggregate):
     account_id = Identifier(identifier=True)
     amount = Integer(default=0)
 
@@ -25,7 +23,7 @@ class Balance(BaseAggregate):
             raise ValidationError({"amount": ["Balance must be non-negative"]})
 
 
-class Wallet(BaseAggregate):
+class Wallet(Aggregate):
     wallet_id = Identifier(identifier=True)
     amount = Integer(default=0)
 
@@ -40,24 +38,24 @@ class Wallet(BaseAggregate):
             raise ValidationError({"amount": ["Amount must be even"]})
 
 
-class Spend(BaseCommand):
+class Spend(Command, part_of=Wallet):
     wallet_id = Identifier(identifier=True)
     amount = Integer()
 
 
-class SpendHandler(BaseCommandHandler):
+class SpendHandler(CommandHandler, part_of=Wallet):
     @handle(Spend)
     def spend(self, command: Spend) -> None:
         wallet = Wallet(wallet_id=command.wallet_id, amount=100)
         wallet.amount = 100 - command.amount
 
 
-class Debit(BaseCommand):
+class Debit(Command, part_of=Balance):
     account_id = Identifier(identifier=True)
     amount = Integer()
 
 
-class DebitHandler(BaseCommandHandler):
+class DebitHandler(CommandHandler, part_of=Balance):
     @handle(Debit)
     def debit(self, command: Debit) -> None:
         from protean.utils.globals import current_domain
@@ -68,12 +66,12 @@ class DebitHandler(BaseCommandHandler):
         repo.add(balance)
 
 
-class DebitWithInternalRetry(BaseCommand):
+class DebitWithInternalRetry(Command, part_of=Balance):
     account_id = Identifier(identifier=True)
     amount = Integer()
 
 
-class DebitWithInternalRetryHandler(BaseCommandHandler):
+class DebitWithInternalRetryHandler(CommandHandler, part_of=Balance):
     @handle(DebitWithInternalRetry)
     def debit(self, command: DebitWithInternalRetry) -> None:
         from protean.utils.globals import current_domain
@@ -90,21 +88,21 @@ class DebitWithInternalRetryHandler(BaseCommandHandler):
         repo.add(balance)
 
 
-class RaiseInvalidOperation(BaseCommand):
+class RaiseInvalidOperation(Command, part_of=Balance):
     account_id = Identifier(identifier=True)
 
 
-class RaiseInvalidOperationHandler(BaseCommandHandler):
+class RaiseInvalidOperationHandler(CommandHandler, part_of=Balance):
     @handle(RaiseInvalidOperation)
     def do_raise(self, command: RaiseInvalidOperation) -> None:
         raise InvalidOperationError("operation not allowed")
 
 
-class RaiseInvalidState(BaseCommand):
+class RaiseInvalidState(Command, part_of=Balance):
     account_id = Identifier(identifier=True)
 
 
-class RaiseInvalidStateHandler(BaseCommandHandler):
+class RaiseInvalidStateHandler(CommandHandler, part_of=Balance):
     @handle(RaiseInvalidState)
     def do_raise(self, command: RaiseInvalidState) -> None:
         raise InvalidStateError("state conflict")
@@ -113,8 +111,8 @@ class RaiseInvalidStateHandler(BaseCommandHandler):
 class TestInvariantFailureLogged:
     def test_invariant_failure_emits_warning_during_handler(self, test_domain, caplog):
         test_domain.register(Balance)
-        test_domain.register(Debit, part_of=Balance)
-        test_domain.register(DebitHandler, part_of=Balance)
+        test_domain.register(Debit)
+        test_domain.register(DebitHandler)
         test_domain.init(traverse=False)
 
         with caplog.at_level(logging.WARNING, logger="protean.security"):
@@ -153,8 +151,8 @@ class TestInvariantFailureLogged:
 
     def test_each_failed_invariant_is_logged_once(self, test_domain, caplog):
         test_domain.register(Wallet)
-        test_domain.register(Spend, part_of=Wallet)
-        test_domain.register(SpendHandler, part_of=Wallet)
+        test_domain.register(Spend)
+        test_domain.register(SpendHandler)
         test_domain.init(traverse=False)
 
         with caplog.at_level(logging.WARNING, logger="protean.security"):
@@ -170,8 +168,8 @@ class TestInvariantFailureLogged:
 
     def test_invariant_failure_includes_correlation(self, test_domain, caplog):
         test_domain.register(Balance)
-        test_domain.register(Debit, part_of=Balance)
-        test_domain.register(DebitHandler, part_of=Balance)
+        test_domain.register(Debit)
+        test_domain.register(DebitHandler)
         test_domain.init(traverse=False)
 
         with caplog.at_level(logging.WARNING, logger="protean.security"):
@@ -194,8 +192,8 @@ class TestInvariantFailureLogged:
 class TestValidationFailureAtBoundary:
     def test_validation_failure_at_domain_boundary(self, test_domain, caplog):
         test_domain.register(Balance)
-        test_domain.register(Debit, part_of=Balance)
-        test_domain.register(DebitHandler, part_of=Balance)
+        test_domain.register(Debit)
+        test_domain.register(DebitHandler)
         test_domain.init(traverse=False)
 
         with caplog.at_level(logging.WARNING, logger="protean.security"):
@@ -217,8 +215,8 @@ class TestValidationFailureAtBoundary:
         self, test_domain, caplog
     ):
         test_domain.register(Balance)
-        test_domain.register(DebitWithInternalRetry, part_of=Balance)
-        test_domain.register(DebitWithInternalRetryHandler, part_of=Balance)
+        test_domain.register(DebitWithInternalRetry)
+        test_domain.register(DebitWithInternalRetryHandler)
         test_domain.init(traverse=False)
 
         with caplog.at_level(logging.WARNING, logger="protean.security"):
@@ -242,8 +240,8 @@ class TestInvalidOperationAndStateLogged:
         self, test_domain, caplog
     ):
         test_domain.register(Balance)
-        test_domain.register(RaiseInvalidOperation, part_of=Balance)
-        test_domain.register(RaiseInvalidOperationHandler, part_of=Balance)
+        test_domain.register(RaiseInvalidOperation)
+        test_domain.register(RaiseInvalidOperationHandler)
         test_domain.init(traverse=False)
 
         with caplog.at_level(logging.WARNING, logger="protean.security"):
@@ -263,8 +261,8 @@ class TestInvalidOperationAndStateLogged:
         self, test_domain, caplog
     ):
         test_domain.register(Balance)
-        test_domain.register(RaiseInvalidState, part_of=Balance)
-        test_domain.register(RaiseInvalidStateHandler, part_of=Balance)
+        test_domain.register(RaiseInvalidState)
+        test_domain.register(RaiseInvalidStateHandler)
         test_domain.init(traverse=False)
 
         with caplog.at_level(logging.WARNING, logger="protean.security"):

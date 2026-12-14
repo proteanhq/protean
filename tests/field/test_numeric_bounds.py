@@ -16,7 +16,7 @@ import pytest
 from annotated_types import Ge, Gt
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import ValidationError
 from protean.fields import Auto, Custom, Date, Decimal, Float, Integer
 
@@ -31,6 +31,10 @@ def _error(declare) -> tuple[str, str]:
     assert len(messages) == 1
     ((key, (message,)),) = messages.items()
     return key, message
+
+
+class AccountWithFiniteBound(Aggregate):
+    x: Annotated[float, Field(le=1.5)]
 
 
 class TestNonFiniteBound:
@@ -290,20 +294,11 @@ class TestPydanticConstraint:
         def declare():
             type(
                 "Account",
-                (BaseAggregate,),
+                (Aggregate,),
                 {"__module__": __name__, "__annotations__": {"x": annotation}},
             )
 
         assert _error(declare) == (key, message)
 
     def test_a_finite_bound_is_kept(self):
-        account = type(
-            "Account",
-            (BaseAggregate,),
-            {
-                "__module__": __name__,
-                "__annotations__": {"x": Annotated[float, Field(le=1.5)]},
-            },
-        )
-
-        assert account.__container_fields__["x"].max_value == 1.5
+        assert AccountWithFiniteBound.__container_fields__["x"].max_value == 1.5

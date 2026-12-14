@@ -12,6 +12,7 @@ import sys
 
 import pytest
 
+from protean import Aggregate
 from protean.adapters.database.elasticsearch import ElasticsearchDAO, ESDatabase
 from protean.adapters.database.memory import DictDAO, MemoryDatabase, MemorySession
 from protean.adapters.database.sqlalchemy import (
@@ -22,7 +23,6 @@ from protean.adapters.database.sqlalchemy import (
     SADatabase,
     SqliteDatabase,
 )
-from protean.core.aggregate import BaseAggregate
 from protean.fields import Integer, String
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
@@ -177,7 +177,7 @@ class TestInsertIfAbsentDeclared:
         assert DatabaseCapabilities.INSERT_IF_ABSENT not in provider.capabilities
 
 
-class Note(BaseAggregate):
+class Note(Aggregate):
     title = String(max_length=50)
     rank = Integer(default=0)
 

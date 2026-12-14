@@ -2,18 +2,11 @@ from enum import Enum
 
 import pytest
 
-from protean import atomic_change
+from protean import Aggregate, Entity, Event, ValueObject, atomic_change
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import (
-    DateTime,
-    Float,
-    HasMany,
-    Identifier,
-    Status,
-    String,
-    ValueObject,
-)
+from protean.fields import DateTime, Float, HasMany, Identifier, Status, String
+from protean.fields import ValueObject as ValueObjectField
 
 
 class OrderStatus(Enum):
@@ -34,15 +27,221 @@ TRANSITIONS = {
 }
 
 
+class ItemStatus(Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    ON_HOLD = "ON_HOLD"
+
+
+ITEM_TRANSITIONS = {
+    ItemStatus.PENDING: [ItemStatus.APPROVED, ItemStatus.REJECTED],
+    # APPROVED, REJECTED and ON_HOLD are terminal
+}
+
+
+class PaymentStatus(Enum):
+    PENDING = "PENDING"
+    PAID = "PAID"
+    REFUNDED = "REFUNDED"
+
+
+class FulfillmentStatus(Enum):
+    UNFULFILLED = "UNFULFILLED"
+    FULFILLED = "FULFILLED"
+    RETURNED = "RETURNED"
+
+
+class ShipStatus(Enum):
+    WAITING = "WAITING"
+    SHIPPED = "SHIPPED"
+
+
+class OrderWithAmount(Aggregate):
+    status = Status(OrderStatus, default="DRAFT", transitions=TRANSITIONS)
+    amount = Float(default=0.0)
+
+
+class OrderReenteringCancelled(Aggregate):
+    status = Status(
+        OrderStatus,
+        default="DRAFT",
+        transitions={
+            OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
+            OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
+            OrderStatus.CONFIRMED: [OrderStatus.SHIPPED],
+            OrderStatus.SHIPPED: [OrderStatus.DELIVERED],
+            OrderStatus.CANCELLED: [OrderStatus.CANCELLED],
+        },
+    )
+
+
+class OrderReenteringDraft(Aggregate):
+    status = Status(
+        OrderStatus,
+        default="DRAFT",
+        transitions={OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.DRAFT]},
+    )
+
+
+class Task(Aggregate):
+    status = Status(OrderStatus, transitions=TRANSITIONS)
+
+
+class OrderPlaced(Event, part_of="ESOrderWithStatus"):
+    order_id = Identifier(required=True)
+
+
+class OrderShipped(Event, part_of="ESOrderWithStatus"):
+    order_id = Identifier(required=True)
+
+
+class ESOrderWithStatus(Aggregate, event_sourced=True):
+    order_id = Identifier(identifier=True)
+    status = Status(
+        OrderStatus,
+        default="DRAFT",
+        transitions=TRANSITIONS,
+    )
+
+    def place(self):
+        self.raise_(OrderPlaced(order_id=self.order_id))
+
+    def ship(self):
+        self.raise_(OrderShipped(order_id=self.order_id))
+
+    @apply
+    def on_placed(self, event: OrderPlaced) -> None:
+        self.status = "PLACED"
+
+    @apply
+    def on_shipped(self, event: OrderShipped) -> None:
+        self.status = "SHIPPED"
+
+
+class OrderWithPaymentAndFulfillment(Aggregate):
+    payment = Status(
+        PaymentStatus,
+        default="PENDING",
+        transitions={
+            PaymentStatus.PENDING: [PaymentStatus.PAID],
+            PaymentStatus.PAID: [PaymentStatus.REFUNDED],
+        },
+    )
+    fulfillment = Status(
+        FulfillmentStatus,
+        default="UNFULFILLED",
+        transitions={
+            FulfillmentStatus.UNFULFILLED: [FulfillmentStatus.FULFILLED],
+            FulfillmentStatus.FULFILLED: [FulfillmentStatus.RETURNED],
+        },
+    )
+
+
+class OrderWithPaymentAndShipping(Aggregate):
+    payment = Status(
+        PaymentStatus,
+        default="PENDING",
+        transitions={PaymentStatus.PENDING: [PaymentStatus.PAID]},
+    )
+    shipping = Status(
+        ShipStatus,
+        default="WAITING",
+        transitions={ShipStatus.WAITING: [ShipStatus.SHIPPED]},
+    )
+
+
+class Order(Aggregate):
+    status = Status(OrderStatus, default="DRAFT", transitions=TRANSITIONS)
+    name = String(default="test")
+
+
+class OrderWithoutTransitions(Aggregate):
+    status = Status(OrderStatus, default="DRAFT")
+
+
+class Memo(Aggregate):
+    note: str | None = None
+
+
+class Address(ValueObject):
+    city = String()
+
+
+class Customer(Aggregate):
+    address = ValueObjectField(Address)
+
+
+class OrderWithLineItems(Aggregate):
+    items = HasMany("LineItem")
+
+
+class LineItem(Entity, part_of=OrderWithLineItems):
+    status = Status(OrderStatus, default="DRAFT", transitions=TRANSITIONS)
+
+
+class NamedLineItem(Entity, part_of="OrderWithoutStatus"):
+    item_status = Status(ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS)
+    name = String(default="item")
+
+
+class OrderWithoutStatus(Aggregate):
+    name = String(default="order")
+
+
+class LineItemWithReviewStatus(Entity, part_of="OrderWithOrderStatus"):
+    item_status = Status(ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS)
+    review_status = Status(ItemStatus, transitions=ITEM_TRANSITIONS)
+    updated_at = DateTime(auto_now=True)
+
+
+class OrderRenamed(Event, part_of="OrderWithOrderStatus"):
+    name = String()
+
+
+class OrderWithOrderStatus(Aggregate):
+    name = String(default="order")
+    order_status = Status(ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS)
+    items = HasMany(LineItemWithReviewStatus)
+
+
+class ItemReopened(Event, part_of="ESOrderWithItems"):
+    order_id = Identifier(required=True)
+
+
+class ItemApproved(Event, part_of="ESOrderWithItems"):
+    order_id = Identifier(required=True)
+
+
+class ESLineItem(Entity, part_of="ESOrderWithItems"):
+    item_status = Status(ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS)
+
+
+class ESOrderWithItems(Aggregate, event_sourced=True):
+    order_id = Identifier(identifier=True)
+    items = HasMany(ESLineItem)
+
+    def approve_item(self):
+        self.raise_(ItemApproved(order_id=self.order_id))
+
+    def reopen_item(self):
+        self.raise_(ItemReopened(order_id=self.order_id))
+
+    @apply
+    def on_approved(self, event: ItemApproved) -> None:
+        self.items[0].item_status = "APPROVED"
+
+    @apply
+    def on_reopened(self, event: ItemReopened) -> None:
+        self.items[0].item_status = "PENDING"
+
+
 class TestDirectMutation:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            status = Status(OrderStatus, default="DRAFT", transitions=TRANSITIONS)
-            amount = Float(default=0.0)
+        test_domain.register(OrderWithAmount)
 
-        self.Order = Order
+        self.Order = OrderWithAmount
         test_domain.init(traverse=False)
 
     def test_valid_transition(self):
@@ -94,23 +293,11 @@ class TestDirectMutation:
         )
 
     def test_same_value_allowed_when_in_own_targets(self, test_domain):
-        idempotent_transitions = {
-            OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
-            OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
-            OrderStatus.CONFIRMED: [OrderStatus.SHIPPED],
-            OrderStatus.SHIPPED: [OrderStatus.DELIVERED],
-            OrderStatus.CANCELLED: [OrderStatus.CANCELLED],
-        }
-
-        @test_domain.aggregate
-        class IdempotentOrder:
-            status = Status(
-                OrderStatus, default="DRAFT", transitions=idempotent_transitions
-            )
+        test_domain.register(OrderReenteringCancelled)
 
         test_domain.init(traverse=False)
 
-        order = IdempotentOrder()
+        order = OrderReenteringCancelled()
         order.status = "CANCELLED"
         # Re-entry allowed because CANCELLED lists itself
         order.status = "CANCELLED"
@@ -126,9 +313,7 @@ class TestDirectMutation:
         assert "terminal state" in str(exc.value.messages["status"])
 
     def test_none_to_any_allowed(self, test_domain):
-        @test_domain.aggregate
-        class Task:
-            status = Status(OrderStatus, transitions=TRANSITIONS)
+        test_domain.register(Task)
 
         test_domain.init(traverse=False)
 
@@ -179,12 +364,9 @@ class TestDirectMutation:
 class TestAtomicChange:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            status = Status(OrderStatus, default="DRAFT", transitions=TRANSITIONS)
-            amount = Float(default=0.0)
+        test_domain.register(OrderWithAmount)
 
-        self.Order = Order
+        self.Order = OrderWithAmount
         test_domain.init(traverse=False)
 
     def test_valid_transition_in_atomic(self):
@@ -266,38 +448,11 @@ class TestAtomicChange:
 class TestEventSourcedAggregate:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        @test_domain.event(part_of="ESOrder")
-        class OrderPlaced:
-            order_id = Identifier(required=True)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderShipped)
+        test_domain.register(ESOrderWithStatus)
 
-        @test_domain.event(part_of="ESOrder")
-        class OrderShipped:
-            order_id = Identifier(required=True)
-
-        @test_domain.aggregate(event_sourced=True)
-        class ESOrder:
-            order_id = Identifier(identifier=True)
-            status = Status(
-                OrderStatus,
-                default="DRAFT",
-                transitions=TRANSITIONS,
-            )
-
-            def place(self):
-                self.raise_(OrderPlaced(order_id=self.order_id))
-
-            def ship(self):
-                self.raise_(OrderShipped(order_id=self.order_id))
-
-            @apply
-            def on_placed(self, event: OrderPlaced) -> None:
-                self.status = "PLACED"
-
-            @apply
-            def on_shipped(self, event: OrderShipped) -> None:
-                self.status = "SHIPPED"
-
-        self.ESOrder = ESOrder
+        self.ESOrder = ESOrderWithStatus
         self.OrderPlaced = OrderPlaced
         self.OrderShipped = OrderShipped
         test_domain.init(traverse=False)
@@ -336,38 +491,11 @@ class TestEventSourcedAggregate:
 
 class TestMultipleStatusFields:
     def test_two_independent_status_fields(self, test_domain):
-        class PaymentStatus(Enum):
-            PENDING = "PENDING"
-            PAID = "PAID"
-            REFUNDED = "REFUNDED"
-
-        class FulfillmentStatus(Enum):
-            UNFULFILLED = "UNFULFILLED"
-            FULFILLED = "FULFILLED"
-            RETURNED = "RETURNED"
-
-        @test_domain.aggregate
-        class Order:
-            payment = Status(
-                PaymentStatus,
-                default="PENDING",
-                transitions={
-                    PaymentStatus.PENDING: [PaymentStatus.PAID],
-                    PaymentStatus.PAID: [PaymentStatus.REFUNDED],
-                },
-            )
-            fulfillment = Status(
-                FulfillmentStatus,
-                default="UNFULFILLED",
-                transitions={
-                    FulfillmentStatus.UNFULFILLED: [FulfillmentStatus.FULFILLED],
-                    FulfillmentStatus.FULFILLED: [FulfillmentStatus.RETURNED],
-                },
-            )
+        test_domain.register(OrderWithPaymentAndFulfillment)
 
         test_domain.init(traverse=False)
 
-        order = Order()
+        order = OrderWithPaymentAndFulfillment()
 
         order.payment = "PAID"
         assert order.payment == "PAID"
@@ -381,30 +509,11 @@ class TestMultipleStatusFields:
         assert "payment" in exc.value.messages
 
     def test_atomic_captures_all_status_fields(self, test_domain):
-        class PaymentStatus(Enum):
-            PENDING = "PENDING"
-            PAID = "PAID"
-
-        class ShipStatus(Enum):
-            WAITING = "WAITING"
-            SHIPPED = "SHIPPED"
-
-        @test_domain.aggregate
-        class Order:
-            payment = Status(
-                PaymentStatus,
-                default="PENDING",
-                transitions={PaymentStatus.PENDING: [PaymentStatus.PAID]},
-            )
-            shipping = Status(
-                ShipStatus,
-                default="WAITING",
-                transitions={ShipStatus.WAITING: [ShipStatus.SHIPPED]},
-            )
+        test_domain.register(OrderWithPaymentAndShipping)
 
         test_domain.init(traverse=False)
 
-        order = Order()
+        order = OrderWithPaymentAndShipping()
         with atomic_change(order):
             order.payment = "PAID"
             order.shipping = "SHIPPED"
@@ -416,10 +525,7 @@ class TestMultipleStatusFields:
 class TestCanTransitionTo:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            status = Status(OrderStatus, default="DRAFT", transitions=TRANSITIONS)
-            name = String(default="test")
+        test_domain.register(Order)
 
         self.Order = Order
         test_domain.init(traverse=False)
@@ -443,25 +549,15 @@ class TestCanTransitionTo:
         assert order.can_transition_to("status", "DRAFT") is False
 
     def test_same_value_returns_true_when_in_own_targets(self, test_domain):
-        idempotent_transitions = {
-            OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.DRAFT],
-        }
-
-        @test_domain.aggregate
-        class IdempotentOrder:
-            status = Status(
-                OrderStatus, default="DRAFT", transitions=idempotent_transitions
-            )
+        test_domain.register(OrderReenteringDraft)
 
         test_domain.init(traverse=False)
 
-        order = IdempotentOrder()
+        order = OrderReenteringDraft()
         assert order.can_transition_to("status", "DRAFT") is True
 
     def test_none_returns_true(self, test_domain):
-        @test_domain.aggregate
-        class Task:
-            status = Status(OrderStatus, transitions=TRANSITIONS)
+        test_domain.register(Task)
 
         test_domain.init(traverse=False)
 
@@ -474,13 +570,11 @@ class TestCanTransitionTo:
         assert order.can_transition_to("name", "anything") is True
 
     def test_no_transitions_returns_true(self, test_domain):
-        @test_domain.aggregate
-        class Order2:
-            status = Status(OrderStatus, default="DRAFT")
+        test_domain.register(OrderWithoutTransitions)
 
         test_domain.init(traverse=False)
 
-        order = Order2()
+        order = OrderWithoutTransitions()
         assert order.can_transition_to("status", "SHIPPED") is True
 
     def test_accepts_enum_member(self):
@@ -501,22 +595,15 @@ class TestCanTransitionTo:
         assert str(exc.value) == "Order has no field `to_dict`"
 
     def test_optional_plain_field_returns_true(self, test_domain):
-        @test_domain.aggregate
-        class Memo:
-            note: str | None = None
+        test_domain.register(Memo)
 
         test_domain.init(traverse=False)
 
         assert Memo().can_transition_to("note", "x") is True
 
     def test_value_object_field_returns_true(self, test_domain):
-        @test_domain.value_object
-        class Address:
-            city = String()
-
-        @test_domain.aggregate
-        class Customer:
-            address = ValueObject(Address)
+        test_domain.register(Address)
+        test_domain.register(Customer)
 
         test_domain.init(traverse=False)
 
@@ -530,15 +617,10 @@ class TestCanTransitionTo:
 class TestCanTransitionToOnChildEntity:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            items = HasMany("LineItem")
+        test_domain.register(OrderWithLineItems)
+        test_domain.register(LineItem)
 
-        @test_domain.entity(part_of=Order)
-        class LineItem:
-            status = Status(OrderStatus, default="DRAFT", transitions=TRANSITIONS)
-
-        self.Order = Order
+        self.Order = OrderWithLineItems
         self.LineItem = LineItem
         test_domain.init(traverse=False)
 
@@ -559,40 +641,23 @@ class TestCanTransitionToOnChildEntity:
 
     def test_reference_field_returns_true(self):
         item = self.LineItem()
-        assert item.can_transition_to("order", None) is True
+        assert item.can_transition_to("order_with_line_items", None) is True
 
     def test_reference_shadow_attribute_raises(self):
         item = self.LineItem()
         with pytest.raises(IncorrectUsageError) as exc:
-            item.can_transition_to("order_id", None)
-        assert str(exc.value) == "LineItem has no field `order_id`"
+            item.can_transition_to("order_with_line_items_id", None)
+        assert str(exc.value) == "LineItem has no field `order_with_line_items_id`"
 
 
 class TestStatusOnEntity:
     def test_entity_transitions_enforced(self, test_domain):
-        class ItemStatus(Enum):
-            PENDING = "PENDING"
-            APPROVED = "APPROVED"
-            REJECTED = "REJECTED"
-
-        @test_domain.entity(part_of="Order")
-        class LineItem:
-            item_status = Status(
-                ItemStatus,
-                default="PENDING",
-                transitions={
-                    ItemStatus.PENDING: [ItemStatus.APPROVED, ItemStatus.REJECTED],
-                },
-            )
-            name = String(default="item")
-
-        @test_domain.aggregate
-        class Order:
-            name = String(default="order")
+        test_domain.register(NamedLineItem)
+        test_domain.register(OrderWithoutStatus)
 
         test_domain.init(traverse=False)
 
-        item = LineItem()
+        item = NamedLineItem()
         assert item.item_status == "PENDING"
 
         item.item_status = "APPROVED"
@@ -602,44 +667,15 @@ class TestStatusOnEntity:
             item.item_status = "PENDING"  # APPROVED is terminal
 
 
-class ItemStatus(Enum):
-    PENDING = "PENDING"
-    APPROVED = "APPROVED"
-    REJECTED = "REJECTED"
-    ON_HOLD = "ON_HOLD"
-
-
-ITEM_TRANSITIONS = {
-    ItemStatus.PENDING: [ItemStatus.APPROVED, ItemStatus.REJECTED],
-    # APPROVED, REJECTED and ON_HOLD are terminal
-}
-
-
 class TestStatusOnEntityInAtomicChange:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        @test_domain.entity(part_of="Order")
-        class LineItem:
-            item_status = Status(
-                ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS
-            )
-            review_status = Status(ItemStatus, transitions=ITEM_TRANSITIONS)
-            updated_at = DateTime(auto_now=True)
+        test_domain.register(LineItemWithReviewStatus)
+        test_domain.register(OrderRenamed)
+        test_domain.register(OrderWithOrderStatus)
 
-        @test_domain.event(part_of="Order")
-        class OrderRenamed:
-            name = String()
-
-        @test_domain.aggregate
-        class Order:
-            name = String(default="order")
-            order_status = Status(
-                ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS
-            )
-            items = HasMany(LineItem)
-
-        self.Order = Order
-        self.LineItem = LineItem
+        self.Order = OrderWithOrderStatus
+        self.LineItem = LineItemWithReviewStatus
         self.OrderRenamed = OrderRenamed
         test_domain.init(traverse=False)
 
@@ -783,7 +819,7 @@ class TestStatusOnEntityInAtomicChange:
 
         assert "item_status" in exc.value.messages
         assert exc.value.location == (
-            f"aggregate enricher {__name__}.{reopen_items.__qualname__} on Order"
+            f"aggregate enricher {__name__}.{reopen_items.__qualname__} on OrderWithOrderStatus"
         )
         assert order.items[0].item_status == "APPROVED"
 
@@ -840,40 +876,12 @@ class TestStatusOnEntityInAtomicChange:
 class TestStatusOnEntityInEventSourcedAggregate:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        @test_domain.event(part_of="ESOrder")
-        class ItemReopened:
-            order_id = Identifier(required=True)
+        test_domain.register(ItemReopened)
+        test_domain.register(ItemApproved)
+        test_domain.register(ESLineItem)
+        test_domain.register(ESOrderWithItems)
 
-        @test_domain.event(part_of="ESOrder")
-        class ItemApproved:
-            order_id = Identifier(required=True)
-
-        @test_domain.entity(part_of="ESOrder")
-        class ESLineItem:
-            item_status = Status(
-                ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS
-            )
-
-        @test_domain.aggregate(event_sourced=True)
-        class ESOrder:
-            order_id = Identifier(identifier=True)
-            items = HasMany(ESLineItem)
-
-            def approve_item(self):
-                self.raise_(ItemApproved(order_id=self.order_id))
-
-            def reopen_item(self):
-                self.raise_(ItemReopened(order_id=self.order_id))
-
-            @apply
-            def on_approved(self, event: ItemApproved) -> None:
-                self.items[0].item_status = "APPROVED"
-
-            @apply
-            def on_reopened(self, event: ItemReopened) -> None:
-                self.items[0].item_status = "PENDING"
-
-        self.ESOrder = ESOrder
+        self.ESOrder = ESOrderWithItems
         self.ESLineItem = ESLineItem
         test_domain.init(traverse=False)
 

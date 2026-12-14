@@ -1,49 +1,47 @@
 """Shipping messages whose class names repeat in ``billing``."""
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Command, Event, ProcessManager
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
+from tests.domain.duplicate_names.aggregates import Account, Shipment
 
 
-class Created(BaseEvent):
+class Created(Event, part_of=Shipment):
     shipment_id = Identifier(required=True)
 
 
-class Archived(BaseCommand):
+class Archived(Command, part_of=Shipment):
     shipment_id = Identifier(required=True)
 
 
-class Close(BaseCommand):
+class Close(Command, part_of=Shipment):
     shipment_id = Identifier(required=True)
 
 
-class Placed(BaseEvent):
+class Placed(Event, part_of=Account):
     __version__ = 2
     shipment_id = Identifier(required=True)
 
 
-class Renamed(BaseEvent):
+class Renamed(Event, part_of=Shipment):
     __version__ = 3
     shipment_id = Identifier(required=True)
 
 
-class Shipped(BaseEvent):
+class Shipped(Event, part_of=Shipment):
     __version__ = 2
     shipment_id = Identifier(required=True)
 
 
-class Dispatched(BaseEvent):
+class Dispatched(Event, part_of=Shipment):
     shipment_id = Identifier(required=True)
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate, fact_events=True):
     name = String()
 
 
-class Flow(BaseProcessManager):
+class Flow(ProcessManager):
     shipment_id = Identifier()
 
     @handle(Dispatched, start=True, correlate="shipment_id")

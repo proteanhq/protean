@@ -1,7 +1,6 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
     ExpectedVersionError,
@@ -13,14 +12,14 @@ from protean.infra.dao import DAO
 from protean.infra.event_store import EventStore
 
 
-class Ticket(BaseAggregate):
+class Ticket(Aggregate):
     title = String()
 
     def open(self) -> None:
         self.raise_(TicketOpened(title=self.title))
 
 
-class TicketOpened(BaseEvent):
+class TicketOpened(Event, part_of=Ticket):
     title = String()
 
 
@@ -34,7 +33,7 @@ def register_elements(test_domain):
     test_domain.config["enable_outbox"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.register(Ticket)
-    test_domain.register(TicketOpened, part_of=Ticket)
+    test_domain.register(TicketOpened)
     test_domain.init(traverse=False)
 
 

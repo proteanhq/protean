@@ -5,8 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.fields import Float, Identifier, Integer, String
@@ -21,7 +20,7 @@ from protean.utils.eventing import (
 from protean.utils.outbox import Outbox, OutboxStatus
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer_id: Identifier()
     total: Float()
 
@@ -37,7 +36,7 @@ class Order(BaseAggregate):
         self.raise_(OrderCancelled(order_id=str(self.id)))
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order, published=True):
     """A customer placed an order. The event is published as part of the bounded context's public API."""
 
     order_id: Identifier(required=True)
@@ -45,13 +44,13 @@ class OrderPlaced(BaseEvent):
     total: Float(required=True)
 
 
-class OrderCancelled(BaseEvent):
+class OrderCancelled(Event, part_of=Order):
     """An order was cancelled. The event stays inside the bounded context."""
 
     order_id: Identifier(required=True)
 
 
-class Inventory(BaseAggregate):
+class Inventory(Aggregate):
     sku: String(max_length=50, required=True)
     qty: Integer(default=0)
 
@@ -60,7 +59,7 @@ class Inventory(BaseAggregate):
         self.raise_(StockAdjusted(sku=self.sku, qty=self.qty))
 
 
-class StockAdjusted(BaseEvent):
+class StockAdjusted(Event, part_of=Inventory):
     sku: String(required=True)
     qty: Integer(required=True)
 
@@ -83,10 +82,10 @@ def register_elements(request, test_domain):
     if "no_test_domain" in request.keywords:
         return
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order, published=True)
-    test_domain.register(OrderCancelled, part_of=Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(OrderCancelled)
     test_domain.register(Inventory)
-    test_domain.register(StockAdjusted, part_of=Inventory)
+    test_domain.register(StockAdjusted)
     test_domain.init(traverse=False)
 
 
@@ -539,7 +538,7 @@ class TestValidationWarning:
         domain = self._make_domain(external_brokers=[])
         with domain.domain_context():
             domain.register(Order)
-            domain.register(OrderPlaced, part_of=Order, published=True)
+            domain.register(OrderPlaced)
             with caplog.at_level(logging.WARNING):
                 domain.init(traverse=False)
         domain.close()
@@ -554,7 +553,7 @@ class TestValidationWarning:
         domain.config["brokers"]["ext"] = {"provider": "inline"}
         with domain.domain_context():
             domain.register(Order)
-            domain.register(OrderPlaced, part_of=Order, published=True)
+            domain.register(OrderPlaced)
             with caplog.at_level(logging.WARNING):
                 domain.init(traverse=False)
         domain.close()
@@ -568,7 +567,7 @@ class TestValidationWarning:
         domain = self._make_domain(external_brokers=[])
         with domain.domain_context():
             domain.register(Inventory)
-            domain.register(StockAdjusted, part_of=Inventory)
+            domain.register(StockAdjusted)
             with caplog.at_level(logging.WARNING):
                 domain.init(traverse=False)
         domain.close()

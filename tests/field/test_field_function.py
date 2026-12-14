@@ -15,15 +15,18 @@ from typing import Annotated, ClassVar
 import pytest
 from pydantic import Field
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.value_object import BaseValueObject, value_object_from_entity
+from protean import (
+    Aggregate,
+    Command,
+    Domain,
+    Entity,
+    Event,
+    ProcessManager,
+    Projection,
+    Query,
+    ValueObject,
+)
+from protean.core.value_object import value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
     Boolean,
@@ -34,10 +37,10 @@ from protean.fields import (
     Identifier,
     Integer,
     String,
-    ValueObject,
     field,
 )
 from protean.fields import Decimal as DecimalField
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import FieldSpec, resolve_fieldspecs
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
@@ -65,7 +68,7 @@ def _ir_fields(test_domain, aggregate_cls) -> dict:
     return ir["clusters"][fqn(aggregate_cls)]["aggregate"]["fields"]
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(max_length=50)
 
 
@@ -117,7 +120,7 @@ class TestFieldCall:
     def test_a_factory_with_a_required_parameter_raises_in_the_class_body(self):
         with pytest.raises(IncorrectUsageError, match="`x`"):
 
-            class Counter(BaseAggregate):
+            class Counter(Aggregate):
                 value: int = field(default_factory=lambda x: x)
 
     @pytest.mark.parametrize(
@@ -132,7 +135,7 @@ class TestFieldCall:
     def test_field_accepts_a_factory_callable_with_no_arguments(
         self, test_domain, factory
     ):
-        class Holder(BaseAggregate):
+        class Holder(Aggregate):
             value: dict | int = field(default_factory=factory)
 
         test_domain.register(Holder)
@@ -160,85 +163,102 @@ class TestFieldCall:
             FieldSpec(list, required=True, default_factory=list)
 
 
+class CustomerWithRequiredName(Aggregate):
+    name: str = field()
+
+
+class CustomerWithCount(Aggregate):
+    count: int
+
+
+class CustomerWithLoyalty(Aggregate):
+    loyalty: int = 0
+
+
+class CustomerWithLevel(Aggregate):
+    level: int = field(default=3)
+
+
+class CustomerWithOptionalNotes(Aggregate):
+    notes: str | None = field()
+
+
+class CustomerWithOptionalRemark(Aggregate):
+    remark: str | None = None
+
+
+class CustomerWithTagsAndMeta(Aggregate):
+    tags: list[str] = field(default_factory=list)
+    meta: dict[str, int] = field(default_factory=dict)
+
+
+numbers = iter(())
+
+
+def next_number() -> int:
+    return next(numbers)
+
+
+class Counter(Aggregate):
+    value = Integer(default=next_number)
+
+
 class TestRequiredAndOptional:
     def test_field_call_declares_a_required_field(self):
-        class Customer(BaseAggregate):
-            name: str = field()
-
-        assert _types_and_required(Customer, "name") == {"name": (str, True)}
+        assert _types_and_required(CustomerWithRequiredName, "name") == {
+            "name": (str, True)
+        }
         with pytest.raises(ValidationError) as exc_info:
-            Customer()
+            CustomerWithRequiredName()
         assert _errors(exc_info)["name"] == ["is required"]
 
     def test_bare_annotation_declares_a_required_field(self):
-        class Customer(BaseAggregate):
-            count: int
-
         with pytest.raises(ValidationError) as exc_info:
-            Customer()
+            CustomerWithCount()
         assert _errors(exc_info)["count"] == ["is required"]
 
     def test_plain_default_fills_a_missing_value(self, test_domain):
-        class Customer(BaseAggregate):
-            loyalty: int = 0
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithLoyalty)
         test_domain.init(traverse=False)
 
-        assert _meta(Customer)["loyalty"].default == 0
-        assert Customer().loyalty == 0
+        assert _meta(CustomerWithLoyalty)["loyalty"].default == 0
+        assert CustomerWithLoyalty().loyalty == 0
 
     def test_field_default_fills_a_missing_value(self, test_domain):
-        class Customer(BaseAggregate):
-            level: int = field(default=3)
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithLevel)
         test_domain.init(traverse=False)
 
-        assert Customer().level == 3
+        assert CustomerWithLevel().level == 3
 
     def test_optional_annotation_with_field_call_is_required_and_accepts_none(
         self, test_domain
     ):
-        class Customer(BaseAggregate):
-            notes: str | None = field()
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithOptionalNotes)
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError) as exc_info:
-            Customer()
+            CustomerWithOptionalNotes()
         assert _errors(exc_info)["notes"] == ["is required"]
-        assert Customer(notes=None).notes is None
+        assert CustomerWithOptionalNotes(notes=None).notes is None
 
     def test_optional_annotation_with_none_default_is_optional(self, test_domain):
-        class Customer(BaseAggregate):
-            remark: str | None = None
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithOptionalRemark)
         test_domain.init(traverse=False)
 
-        spec = _meta(Customer)["remark"]
+        spec = _meta(CustomerWithOptionalRemark)["remark"]
         assert spec.required is False
-        assert Customer().remark is None
+        assert CustomerWithOptionalRemark().remark is None
 
     def test_plain_annotation_refuses_none(self):
-        class Customer(BaseAggregate):
-            name: str = field()
-
         with pytest.raises(ValidationError) as exc_info:
-            Customer(name=None)
+            CustomerWithRequiredName(name=None)
         assert "name" in _errors(exc_info)
 
     def test_default_factory_gives_each_instance_its_own_object(self, test_domain):
-        class Customer(BaseAggregate):
-            tags: list[str] = field(default_factory=list)
-            meta: dict[str, int] = field(default_factory=dict)
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithTagsAndMeta)
         test_domain.init(traverse=False)
 
-        first, second = Customer(), Customer()
+        first, second = CustomerWithTagsAndMeta(), CustomerWithTagsAndMeta()
         first.tags.append("vip")
         first.meta["visits"] = 1
 
@@ -254,19 +274,15 @@ class TestRequiredAndOptional:
 
         with pytest.raises(IncorrectUsageError, match="default_factory"):
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 name: str = field(default=make_name)
 
         assert calls == []
 
-    def test_callable_default_in_a_factory_is_still_called(self, test_domain):
-        numbers = iter(range(10, 20))
-
-        def next_number() -> int:
-            return next(numbers)
-
-        class Counter(BaseAggregate):
-            value = Integer(default=next_number)
+    def test_callable_default_in_a_factory_is_still_called(
+        self, test_domain, monkeypatch
+    ):
+        monkeypatch.setitem(globals(), "numbers", iter(range(10, 20)))
 
         test_domain.register(Counter)
         test_domain.init(traverse=False)
@@ -275,82 +291,98 @@ class TestRequiredAndOptional:
         assert Counter().value == 11
 
 
+class CustomerWithRatio(Aggregate):
+    ratio: float
+
+
+class CustomerWithBareName(Aggregate):
+    name: str
+
+
+class CustomerWithLabel(Aggregate):
+    label: str = "none"
+
+
+class Color(enum.StrEnum):
+    RED = "RED"
+    TAG = "<a>"
+
+
+class Swatch(ValueObject):
+    color: Color = field()
+
+
+class BareDateTimeHolder(Aggregate):
+    at: datetime.datetime
+
+
+class FactoryDateTimeHolder(Aggregate):
+    at = DateTime(required=True)
+
+
+class Note(ValueObject):
+    content: str
+
+
+class BareNameHolder(Aggregate):
+    name: str
+
+
+class FactoryNameHolder(Aggregate):
+    name: String(required=True)
+
+
 class TestValidationMatchesTheFactories:
     def test_bare_int_refuses_a_bool(self):
-        class Customer(BaseAggregate):
-            count: int
-
         with pytest.raises(ValidationError) as exc_info:
-            Customer(count=True)
+            CustomerWithCount(count=True)
         assert "count" in _errors(exc_info)
 
     def test_bare_float_refuses_a_bool(self):
-        class Customer(BaseAggregate):
-            ratio: float
-
         with pytest.raises(ValidationError) as exc_info:
-            Customer(ratio=True)
+            CustomerWithRatio(ratio=True)
         assert "ratio" in _errors(exc_info)
 
     def test_required_str_refuses_an_empty_string(self):
-        class Customer(BaseAggregate):
-            name: str = field()
-
         with pytest.raises(ValidationError) as exc_info:
-            Customer(name="")
+            CustomerWithRequiredName(name="")
         assert "name" in _errors(exc_info)
 
     def test_bare_str_refuses_an_empty_string(self):
-        class Customer(BaseAggregate):
-            name: str
-
         with pytest.raises(ValidationError) as exc_info:
-            Customer(name="")
+            CustomerWithBareName(name="")
         assert "name" in _errors(exc_info)
 
     def test_str_with_a_plain_default_accepts_an_empty_string(self, test_domain):
-        class Customer(BaseAggregate):
-            label: str = "none"
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithLabel)
         test_domain.init(traverse=False)
 
-        assert Customer(label="").label == ""
+        assert CustomerWithLabel(label="").label == ""
 
     @pytest.mark.no_test_domain
     def test_str_enum_keeps_its_type_under_sanitize(self):
-        class Color(enum.StrEnum):
-            RED = "RED"
-            TAG = "<a>"
-
-        class Swatch(BaseValueObject):
-            color: Color = field()
-
         domain = Domain(
             name="StrEnumSanitize", config={"field_defaults": {"sanitize": True}}
         )
-        domain.register(Swatch)
-        domain.init(traverse=False)
+        try:
+            domain.register(Swatch)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            tagged = Swatch(color=Color.TAG).color
-            red = Swatch(color="RED").color
-        assert tagged is Color.TAG
-        assert red is Color.RED
+            with domain.domain_context():
+                tagged = Swatch(color=Color.TAG).color
+                red = Swatch(color="RED").color
+            assert tagged is Color.TAG
+            assert red is Color.RED
+        finally:
+            domain.close()
 
     def test_bare_datetime_gets_a_stdlib_time_zone_like_the_factory(self, test_domain):
-        class Bare(BaseAggregate):
-            at: datetime.datetime
-
-        class Factory(BaseAggregate):
-            at = DateTime(required=True)
-
-        test_domain.register(Bare)
-        test_domain.register(Factory)
+        test_domain.register(BareDateTimeHolder)
+        test_domain.register(FactoryDateTimeHolder)
         test_domain.init(traverse=False)
 
-        bare = Bare(at="2026-01-01T12:00:00+05:30").at
-        factory = Factory(at="2026-01-01T12:00:00+05:30").at
+        bare = BareDateTimeHolder(at="2026-01-01T12:00:00+05:30").at
+        factory = FactoryDateTimeHolder(at="2026-01-01T12:00:00+05:30").at
 
         assert type(bare.tzinfo) is datetime.timezone
         assert bare == factory
@@ -359,52 +391,47 @@ class TestValidationMatchesTheFactories:
 
     @pytest.mark.no_test_domain
     def test_bare_str_sanitizes_under_the_domain_default(self):
-        class Note(BaseValueObject):
-            content: str
-
         domain = Domain(
             name="BareSanitize", config={"field_defaults": {"sanitize": True}}
         )
-        domain.register(Note)
-        domain.init(traverse=False)
+        try:
+            domain.register(Note)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            note = Note(content="an <script>evil()</script> example")
-        assert note.content == "an &lt;script&gt;evil()&lt;/script&gt; example"
+            with domain.domain_context():
+                note = Note(content="an <script>evil()</script> example")
+            assert note.content == "an &lt;script&gt;evil()&lt;/script&gt; example"
+        finally:
+            domain.close()
 
     def test_bare_str_has_no_max_length_unlike_the_factory(self, test_domain):
-        class Bare(BaseAggregate):
-            name: str
-
-        class Factory(BaseAggregate):
-            name: String(required=True)
-
-        test_domain.register(Bare)
-        test_domain.register(Factory)
+        test_domain.register(BareNameHolder)
+        test_domain.register(FactoryNameHolder)
         test_domain.init(traverse=False)
 
-        assert _meta(Bare)["name"].max_length is None
-        assert Bare(name="x" * 300).name == "x" * 300
+        assert _meta(BareNameHolder)["name"].max_length is None
+        assert BareNameHolder(name="x" * 300).name == "x" * 300
         with pytest.raises(ValidationError) as exc_info:
-            Factory(name="x" * 300)
+            FactoryNameHolder(name="x" * 300)
         assert "name" in _errors(exc_info)
+
+
+class CustomerWithEllipsisName(Aggregate):
+    name: str = ...
 
 
 class TestEllipsisDefault:
     def test_ellipsis_declares_a_required_field(self, test_domain):
-        class Customer(BaseAggregate):
-            name: str = ...
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithEllipsisName)
         test_domain.init(traverse=False)
 
-        assert "name" not in vars(Customer)
+        assert "name" not in vars(CustomerWithEllipsisName)
         with pytest.raises(ValidationError) as exc_info:
-            Customer()
+            CustomerWithEllipsisName()
         assert _errors(exc_info)["name"] == ["is required"]
         with pytest.raises(ValidationError):
-            Customer(name="")
-        assert _ir_fields(test_domain, Customer)["name"] == {
+            CustomerWithEllipsisName(name="")
+        assert _ir_fields(test_domain, CustomerWithEllipsisName)["name"] == {
             "kind": "standard",
             "min_length": 1,
             "required": True,
@@ -412,50 +439,63 @@ class TestEllipsisDefault:
         }
 
 
+class AccountWithFactEvents(Aggregate, fact_events=True):
+    code: Annotated[str, Field(max_length=10)]
+
+
+class AccountWithTagsAndFactEvents(Aggregate, fact_events=True):
+    tags: list[str] = field(default_factory=list)
+
+
+class OrderWithShortSkuItems(Aggregate):
+    items = HasMany("ShortSkuLineItem")
+
+
+class ShortSkuLineItem(Entity, part_of=OrderWithShortSkuItems):
+    sku = String(max_length=5)
+
+
 class TestGeneratedElements:
     def test_fact_event_keeps_the_source_annotation(self, test_domain):
-        @test_domain.aggregate(fact_events=True)
-        class Account:
-            code: Annotated[str, Field(max_length=10)]
+        test_domain.register(AccountWithFactEvents)
 
         test_domain.init(traverse=False)
 
-        test_domain.repository_for(Account).add(Account(code=""))
+        test_domain.repository_for(AccountWithFactEvents).add(
+            AccountWithFactEvents(code="")
+        )
 
-        fact_event_cls = Account._fact_event_cls
+        fact_event_cls = AccountWithFactEvents._fact_event_cls
         assert "code" not in getattr(fact_event_cls, "__protean_field_meta__", {})
         assert fact_event_cls(id="1", code="").code == ""
 
+    @pytest.mark.no_test_domain
     def test_fact_event_with_an_outbox_takes_a_list_factory(self):
         domain = Domain(name="Outbox")
         domain.config["enable_outbox"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
+        try:
+            domain.register(AccountWithTagsAndFactEvents)
 
-        @domain.aggregate(fact_events=True)
-        class Account:
-            tags: list[str] = field(default_factory=list)
+            with domain.domain_context():
+                domain.init(traverse=False)
 
-        with domain.domain_context():
-            domain.init(traverse=False)
+                first = AccountWithTagsAndFactEvents()
+                second = AccountWithTagsAndFactEvents()
+                first.tags.append("vip")
 
-            first, second = Account(), Account()
-            first.tags.append("vip")
-
-            assert second.tags == []
-            assert Account._fact_event_cls(id="1").tags == []
+                assert second.tags == []
+                fact_event_cls = AccountWithTagsAndFactEvents._fact_event_cls
+                assert fact_event_cls(id="1").tags == []
+        finally:
+            domain.close()
 
     def test_value_object_from_entity_keeps_the_source_annotation(self, test_domain):
-        class Order(BaseAggregate):
-            items = HasMany("LineItem")
-
-        class LineItem(BaseEntity):
-            sku = String(max_length=5)
-
-        test_domain.register(Order)
-        test_domain.register(LineItem, part_of=Order)
+        test_domain.register(OrderWithShortSkuItems)
+        test_domain.register(ShortSkuLineItem)
         test_domain.init(traverse=False)
 
-        projected = value_object_from_entity(LineItem)
+        projected = value_object_from_entity(ShortSkuLineItem)
 
         assert "sku" not in getattr(projected, "__protean_field_meta__", {})
         assert projected(sku="").sku == ""
@@ -480,7 +520,7 @@ class TestEachType:
         ],
     )
     def test_each_type_builds_a_required_spec(self, test_domain, annotation, value):
-        class Holder(BaseAggregate):
+        class Holder(Aggregate):
             __annotations__ = {"value": annotation}
 
         test_domain.register(Holder)
@@ -506,7 +546,7 @@ class TestEachType:
         ],
     )
     def test_each_type_with_none_accepts_none(self, test_domain, annotation):
-        class Holder(BaseAggregate):
+        class Holder(Aggregate):
             __annotations__ = {"value": annotation | None}
             value = None
 
@@ -518,18 +558,78 @@ class TestEachType:
         assert Holder(value=None).value is None
 
 
+class Order(Aggregate):
+    items = HasMany("LineItem")
+
+
+class LineItem(Entity, part_of=Order):
+    sku: str = field()
+    quantity: int
+    note: str | None = None
+
+
+class Money(ValueObject):
+    currency: str = field()
+    amount: float
+    rounding: int = 2
+
+
+class Register(Command, part_of=CustomerWithBareName):
+    name: str = field()
+    count: int
+    source: str = "web"
+
+
+class Registered(Event, part_of=CustomerWithBareName):
+    name: str = field()
+    count: int
+    source: str = "web"
+
+
+class Summary(Projection):
+    summary_id = Identifier(identifier=True)
+    name: str = field()
+    count: int
+    visits: int = 0
+
+
+class QueriedSummary(Projection):
+    summary_id = Identifier(identifier=True)
+
+
+class FindSummaries(Query, part_of=QueriedSummary):
+    name: str = field()
+    limit: int
+    page: int = 1
+
+
+class NamedOrder(Aggregate):
+    name: str
+
+
+class OrderPlaced(Event, part_of=NamedOrder):
+    order_id = Identifier()
+
+
+class OrderPM(ProcessManager, stream_categories=["test::order"]):
+    order_id: str = field()
+    count: int
+    status: str = "new"
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_placed(self, event: OrderPlaced) -> None:
+        self.order_id = event.order_id
+
+
+class CustomerWithNameAndCount(Aggregate):
+    name: str = field()
+    count: int
+
+
 class TestElementKinds:
     def test_entity(self, test_domain):
-        class Order(BaseAggregate):
-            items = HasMany("LineItem")
-
-        class LineItem(BaseEntity):
-            sku: str = field()
-            quantity: int
-            note: str | None = None
-
         test_domain.register(Order)
-        test_domain.register(LineItem, part_of=Order)
+        test_domain.register(LineItem)
         test_domain.init(traverse=False)
 
         assert _types_and_required(LineItem, "sku", "quantity", "note") == {
@@ -543,11 +643,6 @@ class TestElementKinds:
             LineItem(sku="A1", quantity=True)
 
     def test_value_object(self):
-        class Money(BaseValueObject):
-            currency: str = field()
-            amount: float
-            rounding: int = 2
-
         assert _types_and_required(Money, "currency", "amount", "rounding") == {
             "currency": (str, True),
             "amount": (float, True),
@@ -559,16 +654,8 @@ class TestElementKinds:
             Money(currency="", amount=1.5)
 
     def test_command(self, test_domain):
-        class Customer(BaseAggregate):
-            name: str
-
-        class Register(BaseCommand):
-            name: str = field()
-            count: int
-            source: str = "web"
-
-        test_domain.register(Customer)
-        test_domain.register(Register, part_of=Customer)
+        test_domain.register(CustomerWithBareName)
+        test_domain.register(Register)
         test_domain.init(traverse=False)
 
         assert _types_and_required(Register, "name", "count", "source") == {
@@ -582,16 +669,8 @@ class TestElementKinds:
             Register(name="Ann")
 
     def test_event(self, test_domain):
-        class Customer(BaseAggregate):
-            name: str
-
-        class Registered(BaseEvent):
-            name: str = field()
-            count: int
-            source: str = "web"
-
-        test_domain.register(Customer)
-        test_domain.register(Registered, part_of=Customer)
+        test_domain.register(CustomerWithBareName)
+        test_domain.register(Registered)
         test_domain.init(traverse=False)
 
         assert _types_and_required(Registered, "name", "count", "source") == {
@@ -605,12 +684,6 @@ class TestElementKinds:
             Registered(name="Ann", count=True)
 
     def test_projection(self, test_domain):
-        class Summary(BaseProjection):
-            summary_id = Identifier(identifier=True)
-            name: str = field()
-            count: int
-            visits: int = 0
-
         test_domain.register(Summary)
         test_domain.init(traverse=False)
 
@@ -625,16 +698,8 @@ class TestElementKinds:
             Summary(summary_id="1", name="Ann")
 
     def test_query(self, test_domain):
-        class Summary(BaseProjection):
-            summary_id = Identifier(identifier=True)
-
-        class FindSummaries(BaseQuery):
-            name: str = field()
-            limit: int
-            page: int = 1
-
-        test_domain.register(Summary)
-        test_domain.register(FindSummaries, part_of=Summary)
+        test_domain.register(QueriedSummary)
+        test_domain.register(FindSummaries)
         test_domain.init(traverse=False)
 
         assert _types_and_required(FindSummaries, "name", "limit", "page") == {
@@ -647,25 +712,10 @@ class TestElementKinds:
         with pytest.raises(ValidationError):
             FindSummaries(name="Ann")
 
-    def test_process_manager_base_class(self, test_domain):
-        class Order(BaseAggregate):
-            name: str
-
-        class OrderPlaced(BaseEvent):
-            order_id = Identifier()
-
-        class OrderPM(BaseProcessManager):
-            order_id: str = field()
-            count: int
-            status: str = "new"
-
-            @handle(OrderPlaced, start=True, correlate="order_id")
-            def on_placed(self, event: OrderPlaced) -> None:
-                self.order_id = event.order_id
-
-        test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderPM, stream_categories=["test::order"])
+    def test_process_manager(self, test_domain):
+        test_domain.register(NamedOrder)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderPM)
         test_domain.init(traverse=False)
 
         assert _types_and_required(OrderPM, "order_id", "count", "status") == {
@@ -678,107 +728,78 @@ class TestElementKinds:
         with pytest.raises(ValidationError):
             OrderPM(order_id="1", count=True)
 
-    def test_process_manager_decorator(self, test_domain):
-        class Order(BaseAggregate):
-            name: str
-
-        class OrderPlaced(BaseEvent):
-            order_id = Identifier()
-
-        test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-
-        @test_domain.process_manager(stream_categories=["test::order"])
-        class OrderPM:
-            order_id: str = field()
-            count: int
-            status: str = "new"
-
-            @handle(OrderPlaced, start=True, correlate="order_id")
-            def on_placed(self, event: OrderPlaced) -> None:
-                self.order_id = event.order_id
+    def test_aggregate_keeps_its_injected_id(self, test_domain):
+        test_domain.register(CustomerWithNameAndCount)
 
         test_domain.init(traverse=False)
 
-        assert _types_and_required(OrderPM, "order_id", "count", "status") == {
-            "order_id": (str, True),
-            "count": (int, True),
-            "status": (str, False),
-        }
-        manager = OrderPM(order_id="1", count=1)
-        assert manager.status == "new"
-        with pytest.raises(ValidationError):
-            OrderPM(order_id="1", count=True)
-
-    def test_aggregate_decorator_keeps_its_injected_id(self, test_domain):
-        @test_domain.aggregate
-        class Customer:
-            name: str = field()
-            count: int
-
-        test_domain.init(traverse=False)
-
-        assert _types_and_required(Customer, "name", "count") == {
+        assert _types_and_required(CustomerWithNameAndCount, "name", "count") == {
             "name": (str, True),
             "count": (int, True),
         }
-        customer = Customer(name="Ann", count=1)
+        customer = CustomerWithNameAndCount(name="Ann", count=1)
         assert customer.id
-        assert "id" in declared_fields(Customer)
+        assert "id" in declared_fields(CustomerWithNameAndCount)
         with pytest.raises(ValidationError):
-            Customer(name="Ann", count=True)
+            CustomerWithNameAndCount(name="Ann", count=True)
+
+
+class CustomerWithExcludedNames(Aggregate):
+    name: str
+    _cache: int = 0
+    limit: ClassVar[int] = 5
+    address: Address | None = None
+    md: Annotated[dict, Field(default_factory=dict)]
+    code: str = Field(max_length=10)
+
+
+class CustomerWithBareId(Aggregate):
+    id: str
+    name: str
 
 
 class TestExclusions:
     def test_names_that_build_no_spec(self, test_domain):
-        class Customer(BaseAggregate):
-            name: str
-            _cache: int = 0
-            limit: ClassVar[int] = 5
-            address: Address | None = None
-            md: Annotated[dict, Field(default_factory=dict)]
-            code: str = Field(max_length=10)
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithExcludedNames)
         test_domain.init(traverse=False)
 
-        meta = _meta(Customer)
+        meta = _meta(CustomerWithExcludedNames)
         for name in ("_cache", "limit", "address", "md", "code"):
             assert name not in meta
-        assert Customer.limit == 5
+        assert CustomerWithExcludedNames.limit == 5
 
-        customer = Customer(name="Ann", code="X")
+        customer = CustomerWithExcludedNames(name="Ann", code="X")
         assert customer.md == {}
         with pytest.raises(ValidationError):
-            Customer(name="Ann", code="X" * 11)
+            CustomerWithExcludedNames(name="Ann", code="X" * 11)
 
     @pytest.mark.parametrize(
         "annotation",
         [Address, list[Address], dict[str, Address], Address | None],
     )
     def test_value_object_annotation_builds_no_spec(self, annotation):
-        class Customer(BaseAggregate):
+        class Customer(Aggregate):
             __annotations__ = {"address": annotation}
 
         assert "address" not in getattr(Customer, "__protean_field_meta__", {})
 
     def test_bare_id_annotation_keeps_its_identity_behaviour(self):
-        class Customer(BaseAggregate):
-            id: str
-            name: str
-
-        assert _meta(Customer)["id"].identifier is False
-        assert id_field(Customer) is None
+        assert _meta(CustomerWithBareId)["id"].identifier is False
+        assert id_field(CustomerWithBareId) is None
         with pytest.raises(ValidationError) as exc_info:
-            Customer(name="Ann")
+            CustomerWithBareId(name="Ann")
         assert _errors(exc_info)["id"] == ["is required"]
+
+
+class Account(Aggregate):
+    code: str
 
 
 class TestFieldCallRefusals:
     def test_no_annotation(self):
         with pytest.raises(IncorrectUsageError) as exc_info:
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 name = field()
 
         assert "`name`" in str(exc_info.value)
@@ -786,7 +807,7 @@ class TestFieldCallRefusals:
     def test_value_object_annotation(self):
         with pytest.raises(IncorrectUsageError) as exc_info:
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 address: Address = field()
 
         message = str(exc_info.value)
@@ -796,25 +817,25 @@ class TestFieldCallRefusals:
     def test_value_object_annotation_in_a_list(self):
         with pytest.raises(IncorrectUsageError, match="`addresses`"):
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 addresses: list[Address] = field(default_factory=list)
 
     def test_classvar_annotation(self):
         with pytest.raises(IncorrectUsageError, match="`limit`"):
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 limit: ClassVar[int] = field()
 
     def test_annotated_annotation(self):
         with pytest.raises(IncorrectUsageError, match="`code`"):
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 code: Annotated[str, Field(max_length=10)] = field()
 
     def test_underscore_name(self):
         with pytest.raises(IncorrectUsageError, match="`_cache`"):
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 _cache: int = field()
 
     @pytest.mark.parametrize(
@@ -823,23 +844,20 @@ class TestFieldCallRefusals:
     def test_value_object_annotation_in_a_tuple_or_set(self, annotation):
         with pytest.raises(IncorrectUsageError, match="`addresses`"):
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 __annotations__ = {"addresses": annotation}
                 addresses = field()
 
     def test_aggregate_annotation_names_an_aggregate(self):
-        class Account(BaseAggregate):
-            code: str
-
         with pytest.raises(IncorrectUsageError, match="an aggregate"):
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 account: Account = field()
 
     def test_association_annotation(self):
         with pytest.raises(IncorrectUsageError, match="`items`"):
 
-            class Order(BaseAggregate):
+            class Order(Aggregate):
                 items: HasMany("LineItem") = field()
 
     def test_default_factory_that_is_not_callable(self):
@@ -849,7 +867,7 @@ class TestFieldCallRefusals:
     def test_none_default_on_an_annotation_without_none(self):
         with pytest.raises(IncorrectUsageError) as exc_info:
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 nickname: str = field(default=None)
 
         message = str(exc_info.value)
@@ -859,29 +877,29 @@ class TestFieldCallRefusals:
     def test_field_declaration_annotation(self):
         with pytest.raises(IncorrectUsageError, match="`email`"):
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 email: String(max_length=50) = field()
 
     @pytest.mark.parametrize(
         "base",
-        [BaseCommand, BaseEvent, BaseQuery, BaseValueObject, BaseProjection],
+        [Command, Event, Query, ValueObject, Projection],
         ids=["command", "event", "query", "value_object", "projection"],
     )
     def test_value_object_field_annotation_on_each_kind(self, base):
         with pytest.raises(IncorrectUsageError, match="`address`"):
 
             class Element(base):
-                address: ValueObject(Address) = field()
+                address: ValueObjectField(Address) = field()
 
     @pytest.mark.parametrize(
         "base",
         [
-            BaseCommand,
-            BaseEvent,
-            BaseQuery,
-            BaseValueObject,
-            BaseProjection,
-            BaseProcessManager,
+            Command,
+            Event,
+            Query,
+            ValueObject,
+            Projection,
+            ProcessManager,
         ],
         ids=["command", "event", "query", "value_object", "projection", "pm"],
     )
@@ -897,32 +915,44 @@ class TestFieldCallRefusals:
                 _cache: int = field()
 
 
+class CustomerWithStatus(Aggregate):
+    status: Status = field(default=Status.ACTIVE)
+
+
 class TestStrEnum:
     def test_field_call_on_a_str_enum(self, test_domain):
-        class Customer(BaseAggregate):
-            status: Status = field(default=Status.ACTIVE)
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithStatus)
         test_domain.init(traverse=False)
 
-        assert Customer().status == Status.ACTIVE
-        assert Customer(status="INACTIVE").status == Status.INACTIVE
+        assert CustomerWithStatus().status == Status.ACTIVE
+        assert CustomerWithStatus(status="INACTIVE").status == Status.INACTIVE
         with pytest.raises(ValidationError):
-            Customer(status="UNKNOWN")
+            CustomerWithStatus(status="UNKNOWN")
+
+
+class CustomerWithMixedStyles(Aggregate):
+    name: str = field()
+    age = Integer()
+    email: String(max_length=50)
+
+
+class Reference(Aggregate):
+    age = Integer()
+    email: String(max_length=50)
+
+
+class Parent(Aggregate):
+    code = String(max_length=5)
+    label = String(max_length=5)
+
+
+class Child(Parent):
+    code: int
 
 
 class TestMixedAndInherited:
     def test_mixed_class_matches_each_style(self):
-        class Customer(BaseAggregate):
-            name: str = field()
-            age = Integer()
-            email: String(max_length=50)
-
-        class Reference(BaseAggregate):
-            age = Integer()
-            email: String(max_length=50)
-
-        meta = _meta(Customer)
+        meta = _meta(CustomerWithMixedStyles)
         assert {"name", "age", "email"} <= set(meta)
         assert repr(meta["age"]) == repr(_meta(Reference)["age"])
         assert repr(meta["email"]) == repr(_meta(Reference)["email"])
@@ -931,7 +961,7 @@ class TestMixedAndInherited:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 name: String(max_length=10) = String(max_length=20)
 
         assert any("both assignment and annotation" in str(w.message) for w in caught)
@@ -950,33 +980,27 @@ class TestMixedAndInherited:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
 
-            class Customer(BaseAggregate):
+            class Customer(Aggregate):
                 name: str = String(max_length=20)
 
         assert not [w for w in caught if "both assignment" in str(w.message)]
         assert _meta(Customer)["name"].max_length == 20
 
     def test_subclass_bare_annotation_replaces_the_parent_spec(self):
-        class Parent(BaseAggregate):
-            code = String(max_length=5)
-            label = String(max_length=5)
-
-        class Child(Parent):
-            code: int
-
         assert _meta(Child)["code"].python_type is int
         assert _meta(Child)["label"].max_length == 5
 
 
+class CustomerWithTags(Aggregate):
+    tags: list[str] = field(default_factory=list)
+
+
 class TestIR:
     def test_field_call_ir_entry(self, test_domain):
-        class Customer(BaseAggregate):
-            name: str = field()
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithRequiredName)
         test_domain.init(traverse=False)
 
-        assert _ir_fields(test_domain, Customer)["name"] == {
+        assert _ir_fields(test_domain, CustomerWithRequiredName)["name"] == {
             "kind": "standard",
             "min_length": 1,
             "required": True,
@@ -995,11 +1019,11 @@ class TestIR:
         ],
     )
     def test_field_call_ir_matches_the_factory(self, test_domain, annotation, factory):
-        class ByField(BaseAggregate):
+        class ByField(Aggregate):
             __annotations__ = {"value": annotation}
             value = field()
 
-        class ByFactory(BaseAggregate):
+        class ByFactory(Aggregate):
             value = factory(required=True)
 
         test_domain.register(ByField)
@@ -1012,22 +1036,21 @@ class TestIR:
         )
 
     def test_default_factory_ir_entry(self, test_domain):
-        class Customer(BaseAggregate):
-            tags: list[str] = field(default_factory=list)
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithTags)
         test_domain.init(traverse=False)
 
-        assert _ir_fields(test_domain, Customer)["tags"]["default"] == "<callable>"
+        assert (
+            _ir_fields(test_domain, CustomerWithTags)["tags"]["default"] == "<callable>"
+        )
 
     def test_optional_none_default_has_no_ir_default(self, test_domain):
-        class Customer(BaseAggregate):
-            remark: str | None = None
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithOptionalRemark)
         test_domain.init(traverse=False)
 
-        assert "default" not in _ir_fields(test_domain, Customer)["remark"]
+        assert (
+            "default"
+            not in _ir_fields(test_domain, CustomerWithOptionalRemark)["remark"]
+        )
 
 
 class TestDeferredAnnotations:
@@ -1087,74 +1110,82 @@ class TestDeferredAnnotations:
         assert id_field(deferred.Account).field_name == "code"
         assert "id" not in declared_fields(deferred.Account)
 
-    def test_identifier_in_annotation_position_with_the_decorator(self, test_domain):
-        ledger_cls = deferred.declare_an_identifier_with_the_decorator(test_domain)
+    def test_identifier_in_annotation_position_after_registration(self, test_domain):
+        test_domain.register(deferred.Ledger)
 
-        assert id_field(ledger_cls).field_name == "code"
-        assert "id" not in declared_fields(ledger_cls)
+        assert id_field(deferred.Ledger).field_name == "code"
+        assert "id" not in declared_fields(deferred.Ledger)
+
+
+class HolderWithIntList(Aggregate):
+    tags: list[int]
+
+
+class HolderWithBareList(Aggregate):
+    values: typing.List = field(default_factory=list)  # noqa: UP006 - the bare typing.List is the case under test
+
+
+class HolderWithDicts(Aggregate):
+    names: dict[str, int]
+    counts: dict[int, int]
+
+
+class CustomerWithUnionCode(Aggregate):
+    code: int | str
+
+
+class CustomerWithBadges(Aggregate):
+    badges: set[str] = field(default_factory=set)
 
 
 class TestOtherTypes:
     def test_list_records_its_element_type(self):
-        class Holder(BaseAggregate):
-            tags: list[int]
-
-        assert _meta(Holder)["tags"].content_type is int
+        assert _meta(HolderWithIntList)["tags"].content_type is int
 
     def test_list_without_an_element_type(self, test_domain):
-        class Holder(BaseAggregate):
-            values: typing.List = field(default_factory=list)  # noqa: UP006 - the bare typing.List is the case under test
-
-        test_domain.register(Holder)
+        test_domain.register(HolderWithBareList)
         test_domain.init(traverse=False)
 
-        assert _meta(Holder)["values"].content_type is None
-        assert Holder().values == []
+        assert _meta(HolderWithBareList)["values"].content_type is None
+        assert HolderWithBareList().values == []
 
     def test_list_plain_default_raises(self):
         with pytest.raises(IncorrectUsageError, match="default_factory"):
 
-            class Holder(BaseAggregate):
+            class Holder(Aggregate):
                 tags: list[int] = [1]
 
     def test_dict_with_keys_other_than_str_builds_no_spec(self):
-        class Holder(BaseAggregate):
-            names: dict[str, int]
-            counts: dict[int, int]
-
-        assert "names" in _meta(Holder)
-        assert "counts" not in _meta(Holder)
+        assert "names" in _meta(HolderWithDicts)
+        assert "counts" not in _meta(HolderWithDicts)
 
     def test_bare_union_without_none_builds_no_spec(self, test_domain):
-        class Customer(BaseAggregate):
-            code: int | str
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithUnionCode)
         test_domain.init(traverse=False)
 
-        assert "code" not in getattr(Customer, "__protean_field_meta__", {})
-        assert Customer(code="A1").code == "A1"
+        assert "code" not in getattr(
+            CustomerWithUnionCode, "__protean_field_meta__", {}
+        )
+        assert CustomerWithUnionCode(code="A1").code == "A1"
 
     def test_field_call_on_a_type_outside_the_factory_list(self, test_domain):
-        class Customer(BaseAggregate):
-            badges: set[str] = field(default_factory=set)
-
-        test_domain.register(Customer)
+        test_domain.register(CustomerWithBadges)
         test_domain.init(traverse=False)
 
-        first, second = Customer(), Customer()
+        first, second = CustomerWithBadges(), CustomerWithBadges()
         first.badges.add("gold")
 
-        assert _meta(Customer)["badges"].python_type == set[str]
+        assert _meta(CustomerWithBadges)["badges"].python_type == set[str]
         assert second.badges == set()
+
+
+class CustomerWithDefaultName(Aggregate):
+    name: str = field(default="Ann")
 
 
 class TestRepr:
     def test_value_default_shows_as_its_value(self):
-        class Customer(BaseAggregate):
-            name: str = field(default="Ann")
-
-        assert "default='Ann'" in repr(_meta(Customer)["name"])
+        assert "default='Ann'" in repr(_meta(CustomerWithDefaultName)["name"])
 
     def test_callable_factory_default_shows_its_name(self):
         def next_number() -> int:

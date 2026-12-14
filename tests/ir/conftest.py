@@ -4,6 +4,8 @@ import os
 
 import pytest
 
+from tests.shared import close_support_domains
+
 _GIT_IDENTITY = {
     "GIT_AUTHOR_NAME": "test",
     "GIT_AUTHOR_EMAIL": "test@test.com",
@@ -35,3 +37,10 @@ def isolated_git(monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", os.devnull)
     for key, value in _GIT_IDENTITY.items():
         monkeypatch.setenv(key, value)
+
+
+@pytest.fixture(autouse=True)
+def _close_support_domains():
+    """Close the domains that the IR tests load from ``tests/support/domains``."""
+    yield
+    close_support_domains()

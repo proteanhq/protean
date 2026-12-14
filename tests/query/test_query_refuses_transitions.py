@@ -4,7 +4,7 @@ from enum import Enum
 
 import pytest
 
-from protean.core.query import BaseQuery
+from protean import Query
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Status, field
 
@@ -20,7 +20,7 @@ TRANSITIONS = {OrderStatus.DRAFT: [OrderStatus.PLACED]}
 def test_field_form_raises():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class PlaceOrder(BaseQuery):
+        class PlaceOrder(Query):
             status: OrderStatus = field(transitions=TRANSITIONS)
 
     assert str(exc.value) == (
@@ -33,7 +33,7 @@ def test_field_form_raises():
 def test_status_form_raises():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class PlaceOrder(BaseQuery):
+        class PlaceOrder(Query):
             status = Status(OrderStatus, transitions=TRANSITIONS)
 
     assert "Field `status` of `PlaceOrder` declares `transitions`" in str(exc.value)
@@ -42,12 +42,12 @@ def test_status_form_raises():
 def test_empty_map_raises():
     with pytest.raises(IncorrectUsageError):
 
-        class PlaceOrder(BaseQuery):
+        class PlaceOrder(Query):
             status: OrderStatus = field(transitions={})
 
 
 def test_status_field_with_no_map_is_accepted():
-    class PlaceOrder(BaseQuery):
+    class PlaceOrder(Query):
         status = Status(OrderStatus)
         kind: OrderStatus = field(default=OrderStatus.DRAFT)
 

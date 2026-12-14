@@ -89,7 +89,7 @@ class TestUUIDIdentityContract:
         # uuid is a string too.
         domain = test_domain_with_uuid_identity
         domain.register(Order)
-        domain.register(LineItem, part_of=Order)
+        domain.register(LineItem)
         domain.init(traverse=False)
 
         order = Order(number="O-1", items=[LineItem(product="Widget")])

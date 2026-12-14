@@ -884,32 +884,29 @@ class TestEscapeProperty:
 _SKILLS_ROOT = Path(protean.__file__).parent / "dx" / "pack" / "skills"
 
 _ONE_AGGREGATE = """
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 
 domain = Domain({args})
 
 
-@domain.aggregate
-class {name}:
+class {name}(Aggregate, domain=domain):
     title = String()
 """
 
 _COMMAND_VERBS_DOMAIN = """
-from protean import Domain
+from protean import Aggregate, Command, Domain
 from protean.fields import Identifier, String
 
 domain = Domain(__name__)
 domain.config["lint"]["command_verbs"] = {verbs!r}
 
 
-@domain.aggregate
-class Stock:
+class Stock(Aggregate, domain=domain):
     title = String()
 
 
-@domain.command(part_of=Stock)
-class AdjustStock:
+class AdjustStock(Command, part_of=Stock, domain=domain):
     stock_id = Identifier(identifier=True)
 """
 

@@ -1,32 +1,46 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.projection import BaseProjection
-from protean.core.repository import BaseRepository
-from protean.core.subscriber import BaseSubscriber
+from protean import (
+    Aggregate,
+    DatabaseModel,
+    Projection,
+    Repository,
+    Subscriber,
+)
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name = String()
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
 
 
-class PaymentSubscriber(BaseSubscriber):
+class PaymentSubscriber(Subscriber):
     def __call__(self, payload: dict) -> None:
         pass
 
 
-class OrderRepository(BaseRepository):
+class OrderRepository(Repository):
     pass
 
 
-class OrderModel(BaseDatabaseModel):
+class OrderModel(DatabaseModel):
+    pass
+
+
+class ReportingInvoice(Aggregate, database="reporting"):
+    number = String()
+
+
+class Invoice(Aggregate):
+    number = String()
+
+
+class InvoiceRepository(Repository, part_of=Invoice, database_type="memory"):
     pass
 
 
@@ -60,32 +74,27 @@ def test_database_option_names_database_type(test_domain, element_cls):
     assert exc.value.args[0] == "Renamed option(s): `database` is now `database_type`"
 
 
-def test_decorator_rejects_the_provider_option(test_domain):
+def test_a_class_keyword_rejects_the_provider_option():
     with pytest.raises(ConfigurationError) as exc:
 
-        @test_domain.aggregate(provider="default")
-        class Invoice:
+        class Invoice(Aggregate, provider="default"):
             number = String()
 
-    assert exc.value.args[0] == "Renamed option(s): `provider` is now `database`"
+    assert (
+        exc.value.args[0]
+        == "Renamed option(s) on `Invoice`: `provider` is now `database`"
+    )
 
 
 def test_database_option_registers_on_an_aggregate(test_domain):
-    @test_domain.aggregate(database="reporting")
-    class Invoice:
-        number = String()
+    test_domain.register(ReportingInvoice)
 
-    assert Invoice.meta_.database == "reporting"
+    assert ReportingInvoice.meta_.database == "reporting"
 
 
 def test_database_type_option_registers_on_a_repository(test_domain):
-    @test_domain.aggregate
-    class Invoice:
-        number = String()
-
-    @test_domain.repository(part_of=Invoice, database_type="memory")
-    class InvoiceRepository:
-        pass
+    test_domain.register(Invoice)
+    test_domain.register(InvoiceRepository)
 
     assert InvoiceRepository.meta_.database_type == "memory"
 

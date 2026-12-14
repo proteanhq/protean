@@ -7,9 +7,20 @@ import pytest
 from typer.testing import CliRunner
 
 from protean.cli import app
-from tests.shared import change_working_directory_to, module_unavailable
+from tests.shared import (
+    change_working_directory_to,
+    close_support_domains,
+    module_unavailable,
+)
 
 runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def _close_loaded_domains():
+    """Close the domain each test loads, so the next load can claim its folder."""
+    yield
+    close_support_domains()
 
 
 @pytest.fixture(autouse=True)

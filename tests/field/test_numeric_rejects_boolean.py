@@ -12,11 +12,7 @@ from typing import Literal
 import pytest
 from pydantic_core import PydanticCustomError
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean.exceptions import ValidationError
 from protean.fields import (
     Boolean,
@@ -30,7 +26,7 @@ from protean.fields import (
 from protean.fields.spec import _numeric_list_depth, _reject_bool, _reject_bool_each
 
 
-class Reading(BaseAggregate):
+class Reading(Aggregate):
     temperature = Float()
     count = Integer()
     floats = List(content_type=Float)
@@ -46,22 +42,22 @@ class Reading(BaseAggregate):
     samples = HasMany("Sample")
 
 
-class Sample(BaseEntity):
+class Sample(Entity, part_of=Reading):
     temperature = Float()
     count = Integer()
 
 
-class Measure(BaseValueObject):
+class Measure(ValueObject):
     temperature = Float()
     count = Integer()
 
 
-class RecordReading(BaseCommand):
+class RecordReading(Command, part_of=Reading):
     temperature = Float()
     count = Integer()
 
 
-class ReadingRecorded(BaseEvent):
+class ReadingRecorded(Event, part_of=Reading):
     temperature = Float()
     count = Integer()
 
@@ -69,10 +65,10 @@ class ReadingRecorded(BaseEvent):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Reading)
-    test_domain.register(Sample, part_of=Reading)
+    test_domain.register(Sample)
     test_domain.register(Measure)
-    test_domain.register(RecordReading, part_of=Reading)
-    test_domain.register(ReadingRecorded, part_of=Reading)
+    test_domain.register(RecordReading)
+    test_domain.register(ReadingRecorded)
     test_domain.init(traverse=False)
 
 

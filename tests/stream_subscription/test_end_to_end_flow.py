@@ -5,11 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.fields import Identifier, Integer, String
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
@@ -21,7 +17,7 @@ from protean.utils.mixins import handle
 failed_count = 0
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String(identifier=True)
     name: String()
     password_hash: String()
@@ -42,17 +38,17 @@ class User(BaseAggregate):
         return user
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event, part_of=User):
     email: String(required=True)
     name: String(required=True)
 
 
-class SendWelcomeEmail(BaseCommand):
+class SendWelcomeEmail(Command, part_of="Notification"):
     email: String(required=True)
     name: String(required=True)
 
 
-class Notification(BaseAggregate):
+class Notification(Aggregate):
     notification_id: Identifier(identifier=True)
     user_email: String()
     message: String()
@@ -70,7 +66,7 @@ class Notification(BaseAggregate):
         self.sent_count += 1
 
 
-class WelcomeEmailHandler(BaseEventHandler):
+class WelcomeEmailHandler(EventHandler, part_of=User):
     """Send a SendWelcomeEmail command when a user registers."""
 
     @handle(UserRegistered)
@@ -83,7 +79,7 @@ class WelcomeEmailHandler(BaseEventHandler):
         )
 
 
-class NotificationCommandHandler(BaseCommandHandler):
+class NotificationCommandHandler(CommandHandler, part_of=Notification):
     """Store a sent notification for each SendWelcomeEmail command."""
 
     @handle(SendWelcomeEmail)
@@ -96,13 +92,13 @@ class NotificationCommandHandler(BaseCommandHandler):
         current_domain.repository_for(Notification).add(notification)
 
 
-class AlwaysFailingHandler(BaseEventHandler):
+class AlwaysFailingHandler(EventHandler, part_of=User):
     @handle(UserRegistered)
     def process(self, event):
         raise Exception("Always fails")
 
 
-class FailingHandler(BaseEventHandler):
+class FailingHandler(EventHandler, part_of=User):
     @handle(UserRegistered)
     def process(self, event):
         global failed_count
@@ -120,13 +116,13 @@ class TestEndToEndFlow:
         test_domain.register(User)
         test_domain.register(Notification)
 
-        test_domain.register(UserRegistered, part_of=User)
-        test_domain.register(AlwaysFailingHandler, part_of=User)
-        test_domain.register(FailingHandler, part_of=User)
-        test_domain.register(SendWelcomeEmail, part_of=Notification)
+        test_domain.register(UserRegistered)
+        test_domain.register(AlwaysFailingHandler)
+        test_domain.register(FailingHandler)
+        test_domain.register(SendWelcomeEmail)
 
-        test_domain.register(WelcomeEmailHandler, part_of=User)
-        test_domain.register(NotificationCommandHandler, part_of=Notification)
+        test_domain.register(WelcomeEmailHandler)
+        test_domain.register(NotificationCommandHandler)
 
         test_domain.init(traverse=False)
 

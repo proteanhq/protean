@@ -17,21 +17,10 @@ from pathlib import Path
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Boolean,
-    Float,
-    Identifier,
-    Integer,
-    String,
-    ValueObject,
-)
+from protean.fields import Boolean, Float, Identifier, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.resolved import ResolvedField
 from protean.utils.reflection import declared_fields
 
@@ -41,119 +30,119 @@ class Status(enum.Enum):
     INACTIVE = "INACTIVE"
 
 
-class AggAssign(BaseAggregate):
+class AggAssign(Aggregate):
     name = String(max_length=50, required=True)
     age = Integer(default=21)
     active = Boolean(default=True)
 
 
-class AggAnnot(BaseAggregate):
+class AggAnnot(Aggregate):
     name: String(max_length=50, required=True)
     age: Integer(default=21)
     active: Boolean(default=True)
 
 
-class AggPlain(BaseAggregate):
+class AggPlain(Aggregate):
     name: str
     age: int = 21
     active: bool = True
 
 
-class EntAssign(BaseEntity):
+class EntAssign(Entity, part_of=AggAssign):
     label = String(max_length=30, required=True)
     weight = Float(default=0.0)
 
 
-class EntAnnot(BaseEntity):
+class EntAnnot(Entity, part_of=AggAnnot):
     label: String(max_length=30, required=True)
     weight: Float(default=0.0)
 
 
-class EntPlain(BaseEntity):
+class EntPlain(Entity, part_of=AggPlain):
     label: str
     weight: float = 0.0
 
 
-class VOAssign(BaseValueObject):
+class VOAssign(ValueObject):
     street = String(max_length=100, required=True)
     zip_code = String(max_length=10)
 
 
-class VOAnnot(BaseValueObject):
+class VOAnnot(ValueObject):
     street: String(max_length=100, required=True)
     zip_code: String(max_length=10)
 
 
-class VOPlain(BaseValueObject):
+class VOPlain(ValueObject):
     street: str
     zip_code: str | None = None
 
 
-class CmdAssign(BaseCommand):
+class CmdAssign(Command, part_of=AggAssign):
     user_id = Identifier(identifier=True)
     email = String(required=True)
 
 
-class CmdAnnot(BaseCommand):
+class CmdAnnot(Command, part_of=AggAnnot):
     user_id: Identifier(identifier=True)
     email: String(required=True)
 
 
-class CmdPlain(BaseCommand):
+class CmdPlain(Command, part_of=AggPlain):
     user_id: str
     email: str
 
 
-class CmdVOAssign(BaseCommand):
+class CmdVOAssign(Command, part_of=AggAssign):
     user_id = Identifier(identifier=True)
     email = String(required=True)
-    address = ValueObject(VOAssign)
+    address = ValueObjectField(VOAssign)
 
 
-class CmdVOPlain(BaseCommand):
+class CmdVOPlain(Command, part_of=AggPlain):
     user_id: Identifier(identifier=True)
     email: String(required=True)
     address: VOPlain | None = None
 
 
-class EvtAssign(BaseEvent):
+class EvtAssign(Event, part_of=AggAssign):
     user_id = Identifier(identifier=True)
     email = String(required=True)
 
 
-class EvtAnnot(BaseEvent):
+class EvtAnnot(Event, part_of=AggAnnot):
     user_id: Identifier(identifier=True)
     email: String(required=True)
 
 
-class EvtPlain(BaseEvent):
+class EvtPlain(Event, part_of=AggPlain):
     user_id: str
     email: str
 
 
-class EvtVOAssign(BaseEvent):
+class EvtVOAssign(Event, part_of=AggAssign):
     user_id = Identifier(identifier=True)
     email = String(required=True)
-    address = ValueObject(VOAssign)
+    address = ValueObjectField(VOAssign)
 
 
-class EvtVOPlain(BaseEvent):
+class EvtVOPlain(Event, part_of=AggPlain):
     user_id: Identifier(identifier=True)
     email: String(required=True)
     address: VOPlain | None = None
 
 
-class ProjAssign(BaseProjection):
+class ProjAssign(Projection):
     proj_id = Identifier(identifier=True)
     title = String(max_length=100, required=True)
 
 
-class ProjAnnot(BaseProjection):
+class ProjAnnot(Projection):
     proj_id: Identifier(identifier=True)
     title: String(max_length=100, required=True)
 
 
-class ProjPlain(BaseProjection):
+class ProjPlain(Projection):
     proj_id: str = Field(json_schema_extra={"identifier": True})
     title: str
 
@@ -164,25 +153,25 @@ def register_elements(test_domain):
     test_domain.register(AggAnnot)
     test_domain.register(AggPlain)
 
-    test_domain.register(EntAssign, part_of=AggAssign)
-    test_domain.register(EntAnnot, part_of=AggAnnot)
-    test_domain.register(EntPlain, part_of=AggPlain)
+    test_domain.register(EntAssign)
+    test_domain.register(EntAnnot)
+    test_domain.register(EntPlain)
 
     test_domain.register(VOAssign)
     test_domain.register(VOAnnot)
     test_domain.register(VOPlain)
 
-    test_domain.register(CmdAssign, part_of=AggAssign)
-    test_domain.register(CmdAnnot, part_of=AggAnnot)
-    test_domain.register(CmdPlain, part_of=AggPlain)
-    test_domain.register(CmdVOAssign, part_of=AggAssign)
-    test_domain.register(CmdVOPlain, part_of=AggPlain)
+    test_domain.register(CmdAssign)
+    test_domain.register(CmdAnnot)
+    test_domain.register(CmdPlain)
+    test_domain.register(CmdVOAssign)
+    test_domain.register(CmdVOPlain)
 
-    test_domain.register(EvtAssign, part_of=AggAssign)
-    test_domain.register(EvtAnnot, part_of=AggAnnot)
-    test_domain.register(EvtPlain, part_of=AggPlain)
-    test_domain.register(EvtVOAssign, part_of=AggAssign)
-    test_domain.register(EvtVOPlain, part_of=AggPlain)
+    test_domain.register(EvtAssign)
+    test_domain.register(EvtAnnot)
+    test_domain.register(EvtPlain)
+    test_domain.register(EvtVOAssign)
+    test_domain.register(EvtVOPlain)
 
     test_domain.register(ProjAssign)
     test_domain.register(ProjAnnot)
@@ -530,109 +519,132 @@ class TestCrossStyleEquivalence:
         assert set(df_assign.keys()) == set(df_annot.keys())
 
 
+class AggWithAssignedIdentifier(Aggregate):
+    my_id = Identifier(identifier=True)
+    name = String()
+
+
+class AggWithAnnotatedIdentifier(Aggregate):
+    my_id: Identifier(identifier=True)
+    name: String()
+
+
 class TestIdentifierFieldStyles:
     def test_assign_identifier_on_aggregate(self):
-        class MyAgg(BaseAggregate):
-            my_id = Identifier(identifier=True)
-            name = String()
-
-        df = declared_fields(MyAgg)
+        df = declared_fields(AggWithAssignedIdentifier)
         assert df["my_id"].identifier is True
         assert "id" not in df
 
     def test_annot_identifier_on_aggregate(self):
-        class MyAgg(BaseAggregate):
-            my_id: Identifier(identifier=True)
-            name: String()
-
-        df = declared_fields(MyAgg)
+        df = declared_fields(AggWithAnnotatedIdentifier)
         assert df["my_id"].identifier is True
         assert "id" not in df
 
 
+class VOMinCountAssign(ValueObject):
+    count = Integer(min_value=0)
+
+
+class VOMinCountAnnot(ValueObject):
+    count: Integer(min_value=0)
+
+
+class VOMaxCountAssign(ValueObject):
+    count = Integer(max_value=100)
+
+
+class VOMaxCountAnnot(ValueObject):
+    count: Integer(max_value=100)
+
+
+class VOScoreAssign(ValueObject):
+    score = Float(min_value=0.0, max_value=10.0)
+
+
+class VOScoreAnnot(ValueObject):
+    score: Float(min_value=0.0, max_value=10.0)
+
+
+class VOCodeAssign(ValueObject):
+    code = String(min_length=3, max_length=10)
+
+
+class VOCodeAnnot(ValueObject):
+    code: String(min_length=3, max_length=10)
+
+
+class VOStatusAssign(ValueObject):
+    status = String(max_length=10, choices=Status)
+
+
+class VOStatusAnnot(ValueObject):
+    status: String(max_length=10, choices=Status)
+
+
 class TestConstraintEnforcement:
     def test_integer_min_value_assign(self):
-        class VO(BaseValueObject):
-            count = Integer(min_value=0)
-
         with pytest.raises(ValidationError):
-            VO(count=-1)
+            VOMinCountAssign(count=-1)
 
     def test_integer_min_value_annot(self):
-        class VO(BaseValueObject):
-            count: Integer(min_value=0)
-
         with pytest.raises(ValidationError):
-            VO(count=-1)
+            VOMinCountAnnot(count=-1)
 
     def test_integer_max_value_assign(self):
-        class VO(BaseValueObject):
-            count = Integer(max_value=100)
-
         with pytest.raises(ValidationError):
-            VO(count=101)
+            VOMaxCountAssign(count=101)
 
     def test_integer_max_value_annot(self):
-        class VO(BaseValueObject):
-            count: Integer(max_value=100)
-
         with pytest.raises(ValidationError):
-            VO(count=101)
+            VOMaxCountAnnot(count=101)
 
     def test_float_constraints_assign(self):
-        class VO(BaseValueObject):
-            score = Float(min_value=0.0, max_value=10.0)
-
         with pytest.raises(ValidationError):
-            VO(score=11.0)
+            VOScoreAssign(score=11.0)
 
     def test_float_constraints_annot(self):
-        class VO(BaseValueObject):
-            score: Float(min_value=0.0, max_value=10.0)
-
         with pytest.raises(ValidationError):
-            VO(score=11.0)
+            VOScoreAnnot(score=11.0)
 
     def test_string_min_length_assign(self):
-        class VO(BaseValueObject):
-            code = String(min_length=3, max_length=10)
-
         with pytest.raises(ValidationError):
-            VO(code="AB")
+            VOCodeAssign(code="AB")
 
     def test_string_min_length_annot(self):
-        class VO(BaseValueObject):
-            code: String(min_length=3, max_length=10)
-
         with pytest.raises(ValidationError):
-            VO(code="AB")
+            VOCodeAnnot(code="AB")
 
     def test_choices_assign(self):
-        class VO(BaseValueObject):
-            status = String(max_length=10, choices=Status)
-
-        vo = VO(status="ACTIVE")
+        vo = VOStatusAssign(status="ACTIVE")
         assert vo.status == "ACTIVE"
         with pytest.raises(ValidationError):
-            VO(status="UNKNOWN")
+            VOStatusAssign(status="UNKNOWN")
 
     def test_choices_annot(self):
-        class VO(BaseValueObject):
-            status: String(max_length=10, choices=Status)
-
-        vo = VO(status="ACTIVE")
+        vo = VOStatusAnnot(status="ACTIVE")
         assert vo.status == "ACTIVE"
         with pytest.raises(ValidationError):
-            VO(status="UNKNOWN")
+            VOStatusAnnot(status="UNKNOWN")
+
+
+class MixedAgg(Aggregate):
+    name = String(max_length=50, required=True)
+    description: str | None = None
+    count = Integer(default=0)
+
+
+class MixedVO(ValueObject):
+    label = String(max_length=30, required=True)
+    note: str | None = None
+
+
+class MixedConstrainedAgg(Aggregate):
+    constrained = String(max_length=5, required=True)
+    unconstrained: str | None = None
 
 
 class TestMixedStyles:
     def test_mixed_assign_and_plain_on_aggregate(self, test_domain):
-        class MixedAgg(BaseAggregate):
-            name = String(max_length=50, required=True)
-            description: str | None = None
-            count = Integer(default=0)
-
         test_domain.register(MixedAgg)
         test_domain.init(traverse=False)
 
@@ -647,26 +659,18 @@ class TestMixedStyles:
         assert "count" in df
 
     def test_mixed_assign_and_plain_on_value_object(self):
-        class MixedVO(BaseValueObject):
-            label = String(max_length=30, required=True)
-            note: str | None = None
-
         vo = MixedVO(label="Hello", note="World")
         assert vo.label == "Hello"
         assert vo.note == "World"
 
     def test_mixed_constraint_enforcement(self, test_domain):
-        class MixedAgg(BaseAggregate):
-            constrained = String(max_length=5, required=True)
-            unconstrained: str | None = None
-
-        test_domain.register(MixedAgg)
+        test_domain.register(MixedConstrainedAgg)
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError):
-            MixedAgg(constrained="too long string")
+            MixedConstrainedAgg(constrained="too long string")
 
-        obj = MixedAgg(constrained="ok", unconstrained="X" * 1000)
+        obj = MixedConstrainedAgg(constrained="ok", unconstrained="X" * 1000)
         assert len(obj.unconstrained) == 1000
 
 
@@ -728,57 +732,137 @@ class TestDeferredAnnotations:
             Label(name="x" * 51)
 
 
+class AggWithCustomId(Aggregate):
+    custom_id: Identifier(identifier=True)
+    name: String(max_length=50)
+
+
+class OrderAggWithoutAutoId(Aggregate, auto_add_id_field=False):
+    order_id: Identifier(identifier=True)
+    total: Float(default=0.0)
+
+
+class OrderAgg(Aggregate):
+    order_id: Identifier(identifier=True)
+    total: Float(default=0.0)
+
+
+class NamedOrderAgg(Aggregate):
+    order_id: Identifier(identifier=True)
+    name: String(max_length=50)
+
+
+class OrderView(Projection):
+    order_id: Identifier(identifier=True)
+    customer_name: String(max_length=100)
+
+
+class DashboardView(Projection):
+    view_id: Identifier(identifier=True)
+    title: String(max_length=100)
+    count: Integer(default=0)
+
+
+class ProjA(Projection):
+    pid = Identifier(identifier=True)
+    label = String(max_length=50)
+
+
+class ProjB(Projection):
+    pid: Identifier(identifier=True)
+    label: String(max_length=50)
+
+
+class UnattachedEnt(Entity):
+    ent_id: Identifier(identifier=True)
+    label: String(max_length=30)
+
+
+class Parent(Aggregate):
+    name: String(max_length=30)
+
+
+class Ent(Entity, part_of=Parent):
+    ent_id: Identifier(identifier=True)
+    label: String(max_length=30)
+
+
+class Cmd(Command):
+    cmd_id: Identifier(identifier=True)
+    body: String(max_length=200)
+
+
+class Evt(Event):
+    evt_id: Identifier(identifier=True)
+    detail: String(max_length=200)
+
+
+class AggWithCustomIdAndRequiredName(Aggregate):
+    custom_id: Identifier(identifier=True)
+    name: String(max_length=50, required=True)
+
+
+class AggA(Aggregate):
+    my_id = Identifier(identifier=True)
+    name = String(max_length=50, required=True)
+
+
+class AggB(Aggregate):
+    my_id: Identifier(identifier=True)
+    name: String(max_length=50, required=True)
+
+
+class AggWithAnnotatedFields(Aggregate):
+    agg_id: Identifier(identifier=True)
+    name: String(max_length=100, required=True)
+    score: Float(min_value=0.0, max_value=100.0)
+    count: Integer(default=0)
+    active: Boolean(default=True)
+
+
+class AggWithAnnotatedIdAndAssignedFields(Aggregate):
+    agg_id: Identifier(identifier=True)
+    name = String(max_length=50, required=True)
+    count = Integer(default=0)
+
+
+class AggWithAssignedIdAndAnnotatedFields(Aggregate):
+    agg_id = Identifier(identifier=True)
+    name: String(max_length=50, required=True)
+    count: Integer(default=0)
+
+
 class TestAnnotationIdentifier:
     def test_annot_identifier_suppresses_auto_id(self):
-        class Agg(BaseAggregate):
-            custom_id: Identifier(identifier=True)
-            name: String(max_length=50)
-
-        df = declared_fields(Agg)
+        df = declared_fields(AggWithCustomId)
         assert df["custom_id"].identifier is True
         assert "id" not in df
 
     def test_annot_identifier_with_auto_add_id_field_false(self):
-        class Agg(BaseAggregate, auto_add_id_field=False):
-            order_id: Identifier(identifier=True)
-            total: Float(default=0.0)
-
-        df = declared_fields(Agg)
+        df = declared_fields(OrderAggWithoutAutoId)
         assert df["order_id"].identifier is True
         assert "id" not in df
 
     def test_annot_identifier_instantiation(self, test_domain):
-        class Agg(BaseAggregate):
-            order_id: Identifier(identifier=True)
-            total: Float(default=0.0)
-
-        test_domain.register(Agg)
+        test_domain.register(OrderAgg)
         test_domain.init(traverse=False)
 
-        obj = Agg(order_id="ORD-001", total=99.99)
+        obj = OrderAgg(order_id="ORD-001", total=99.99)
         assert obj.order_id == "ORD-001"
         assert obj.total == 99.99
 
     def test_annot_identifier_auto_generated(self, test_domain):
-        class Agg(BaseAggregate):
-            order_id: Identifier(identifier=True)
-            name: String(max_length=50)
-
-        test_domain.register(Agg)
+        test_domain.register(NamedOrderAgg)
         test_domain.init(traverse=False)
 
-        obj = Agg(name="Test")
+        obj = NamedOrderAgg(name="Test")
         assert obj.order_id is not None
 
     def test_annot_identifier_in_to_dict(self, test_domain):
-        class Agg(BaseAggregate):
-            order_id: Identifier(identifier=True)
-            name: String(max_length=50)
-
-        test_domain.register(Agg)
+        test_domain.register(NamedOrderAgg)
         test_domain.init(traverse=False)
 
-        obj = Agg(order_id="ORD-001", name="Test")
+        obj = NamedOrderAgg(order_id="ORD-001", name="Test")
         d = obj.to_dict()
         assert d["order_id"] == "ORD-001"
         assert "id" not in d
@@ -788,11 +872,6 @@ class TestAnnotationIdentifier:
 
         An annotation-style identifier counts as one.
         """
-
-        class OrderView(BaseProjection):
-            order_id: Identifier(identifier=True)
-            customer_name: String(max_length=100)
-
         test_domain.register(OrderView)
         test_domain.init(traverse=False)
 
@@ -800,11 +879,6 @@ class TestAnnotationIdentifier:
         assert df["order_id"].identifier is True
 
     def test_annot_identifier_projection_instantiation(self, test_domain):
-        class DashboardView(BaseProjection):
-            view_id: Identifier(identifier=True)
-            title: String(max_length=100)
-            count: Integer(default=0)
-
         test_domain.register(DashboardView)
         test_domain.init(traverse=False)
 
@@ -814,14 +888,6 @@ class TestAnnotationIdentifier:
         assert obj.count == 42
 
     def test_assign_vs_annot_identifier_projection_equivalence(self, test_domain):
-        class ProjA(BaseProjection):
-            pid = Identifier(identifier=True)
-            label = String(max_length=50)
-
-        class ProjB(BaseProjection):
-            pid: Identifier(identifier=True)
-            label: String(max_length=50)
-
         test_domain.register(ProjA)
         test_domain.register(ProjB)
         test_domain.init(traverse=False)
@@ -832,24 +898,13 @@ class TestAnnotationIdentifier:
         assert df_a["pid"].identifier == df_b["pid"].identifier
 
     def test_annot_identifier_on_entity(self):
-        class Ent(BaseEntity):
-            ent_id: Identifier(identifier=True)
-            label: String(max_length=30)
-
-        df = declared_fields(Ent)
+        df = declared_fields(UnattachedEnt)
         assert df["ent_id"].identifier is True
         assert "id" not in df
 
     def test_annot_identifier_entity_instantiation(self, test_domain):
-        class Parent(BaseAggregate):
-            name: String(max_length=30)
-
-        class Ent(BaseEntity):
-            ent_id: Identifier(identifier=True)
-            label: String(max_length=30)
-
         test_domain.register(Parent)
-        test_domain.register(Ent, part_of=Parent)
+        test_domain.register(Ent)
         test_domain.init(traverse=False)
 
         obj = Ent(ent_id="e1", label="Widget")
@@ -857,29 +912,17 @@ class TestAnnotationIdentifier:
         assert obj.label == "Widget"
 
     def test_annot_identifier_on_command(self):
-        class Cmd(BaseCommand):
-            cmd_id: Identifier(identifier=True)
-            body: String(max_length=200)
-
         df = declared_fields(Cmd)
         assert df["cmd_id"].identifier is True
 
     def test_annot_identifier_on_event(self):
-        class Evt(BaseEvent):
-            evt_id: Identifier(identifier=True)
-            detail: String(max_length=200)
-
         df = declared_fields(Evt)
         assert df["evt_id"].identifier is True
 
     def test_annot_fieldspec_metadata_preserved(self):
         from protean.fields.spec import FieldSpec
 
-        class Agg(BaseAggregate):
-            custom_id: Identifier(identifier=True)
-            name: String(max_length=50, required=True)
-
-        meta = getattr(Agg, "__protean_field_meta__", {})
+        meta = getattr(AggWithCustomIdAndRequiredName, "__protean_field_meta__", {})
         assert "custom_id" in meta
         assert "name" in meta
         assert isinstance(meta["custom_id"], FieldSpec)
@@ -889,14 +932,6 @@ class TestAnnotationIdentifier:
 
     def test_annot_fieldspec_metadata_matches_assignment_style(self):
         from protean.fields.spec import FieldSpec
-
-        class AggA(BaseAggregate):
-            my_id = Identifier(identifier=True)
-            name = String(max_length=50, required=True)
-
-        class AggB(BaseAggregate):
-            my_id: Identifier(identifier=True)
-            name: String(max_length=50, required=True)
 
         meta_a = getattr(AggA, "__protean_field_meta__", {})
         meta_b = getattr(AggB, "__protean_field_meta__", {})
@@ -910,21 +945,14 @@ class TestAnnotationIdentifier:
             assert meta_a[name].required == meta_b[name].required
 
     def test_annot_multiple_fields_all_resolved(self, test_domain):
-        class Agg(BaseAggregate):
-            agg_id: Identifier(identifier=True)
-            name: String(max_length=100, required=True)
-            score: Float(min_value=0.0, max_value=100.0)
-            count: Integer(default=0)
-            active: Boolean(default=True)
-
-        test_domain.register(Agg)
+        test_domain.register(AggWithAnnotatedFields)
         test_domain.init(traverse=False)
 
-        df = declared_fields(Agg)
+        df = declared_fields(AggWithAnnotatedFields)
         assert df["agg_id"].identifier is True
         assert "id" not in df
 
-        obj = Agg(agg_id="a1", name="Test", score=85.5)
+        obj = AggWithAnnotatedFields(agg_id="a1", name="Test", score=85.5)
         assert obj.agg_id == "a1"
         assert obj.name == "Test"
         assert obj.score == 85.5
@@ -932,24 +960,14 @@ class TestAnnotationIdentifier:
         assert obj.active is True
 
     def test_mixed_annot_identifier_with_assignment_fields(self):
-        class Agg(BaseAggregate):
-            agg_id: Identifier(identifier=True)
-            name = String(max_length=50, required=True)
-            count = Integer(default=0)
-
-        df = declared_fields(Agg)
+        df = declared_fields(AggWithAnnotatedIdAndAssignedFields)
         assert df["agg_id"].identifier is True
         assert "id" not in df
         assert "name" in df
         assert "count" in df
 
     def test_assignment_identifier_with_annot_fields(self):
-        class Agg(BaseAggregate):
-            agg_id = Identifier(identifier=True)
-            name: String(max_length=50, required=True)
-            count: Integer(default=0)
-
-        df = declared_fields(Agg)
+        df = declared_fields(AggWithAssignedIdAndAnnotatedFields)
         assert df["agg_id"].identifier is True
         assert "id" not in df
         assert "name" in df

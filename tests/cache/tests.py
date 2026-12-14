@@ -2,14 +2,13 @@ import time
 
 import pytest
 
-from protean import Domain
+from protean import Domain, Projection
 from protean.adapters.cache.memory import MemoryCache, TTLDict
-from protean.core.projection import BaseProjection
 from protean.fields import Identifier, String
 from protean.infra.cache import DEFAULT_TTL
 
 
-class Token(BaseProjection):
+class Token(Projection):
     key: Identifier(identifier=True)
     user_id: Identifier(required=True)
     email: String(required=True)

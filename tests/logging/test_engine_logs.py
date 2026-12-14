@@ -2,25 +2,23 @@ import logging
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.fields import Identifier, String
 from protean.server.engine import Engine
 from protean.utils.mixins import handle
 
 
-class Widget(BaseAggregate):
+class Widget(Aggregate):
     widget_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class WidgetCreated(BaseEvent):
+class WidgetCreated(Event, part_of=Widget):
     widget_id = Identifier()
     name = String()
 
 
-class WidgetEventHandler(BaseEventHandler):
+class WidgetEventHandler(EventHandler, part_of=Widget):
     @handle(WidgetCreated)
     def on_created(self, event: WidgetCreated) -> None:
         pass
@@ -30,8 +28,8 @@ class TestEngineLifecycleLogs:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Widget)
-        test_domain.register(WidgetCreated, part_of=Widget)
-        test_domain.register(WidgetEventHandler, part_of=Widget)
+        test_domain.register(WidgetCreated)
+        test_domain.register(WidgetEventHandler)
         test_domain.init(traverse=False)
 
     def test_engine_start_and_stop_logs(self, test_domain, caplog):
@@ -94,8 +92,8 @@ class TestEngineExceptionHandlerLogs:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Widget)
-        test_domain.register(WidgetCreated, part_of=Widget)
-        test_domain.register(WidgetEventHandler, part_of=Widget)
+        test_domain.register(WidgetCreated)
+        test_domain.register(WidgetEventHandler)
         test_domain.init(traverse=False)
 
     def test_exception_handler_with_exception_logs_exc_info(self, test_domain, caplog):

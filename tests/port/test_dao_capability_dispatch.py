@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from protean import Aggregate
 from protean.adapters.database.elasticsearch import ElasticsearchDAO, ESDatabase
 from protean.adapters.database.memory import DictDAO, MemoryDatabase, MemorySession
 from protean.adapters.database.sqlalchemy import (
@@ -13,7 +14,6 @@ from protean.adapters.database.sqlalchemy import (
     PostgresqlDatabase,
     SqliteDatabase,
 )
-from protean.core.aggregate import BaseAggregate
 from protean.exceptions import ConfigurationError
 from protean.fields import Integer, String
 from protean.infra.dao import DAO, portable_claim, portable_delete_top
@@ -22,7 +22,7 @@ from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
-class Task(BaseAggregate):
+class Task(Aggregate):
     status = String(max_length=20, default="ready")
     key = String(max_length=20)
     seq = Integer(default=0)

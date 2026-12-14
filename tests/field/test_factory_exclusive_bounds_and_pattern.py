@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
     Boolean,
@@ -110,29 +110,31 @@ class TestAMisfitRaises:
         assert "does not compile inside an anchor" in str(exc.value)
 
 
+class OrderWithCount(Aggregate):
+    count = Integer(greater_than=0)
+
+
+class OrderWithCode(Aggregate):
+    code = String(pattern="A|B")
+
+
 class TestAFittingDeclarationWorks:
     def test_integer_greater_than_bounds_the_value(self, test_domain):
-        class Order(BaseAggregate):
-            count = Integer(greater_than=0)
-
-        test_domain.register(Order)
+        test_domain.register(OrderWithCount)
         test_domain.init(traverse=False)
 
-        assert Order(count=1).count == 1
+        assert OrderWithCount(count=1).count == 1
         with pytest.raises(ValidationError) as exc:
-            Order(count=0)
+            OrderWithCount(count=0)
         assert list(exc.value.messages) == ["count"]
 
     def test_string_pattern_matches_the_whole_value(self, test_domain):
-        class Order(BaseAggregate):
-            code = String(pattern="A|B")
-
-        test_domain.register(Order)
+        test_domain.register(OrderWithCode)
         test_domain.init(traverse=False)
 
-        assert Order(code="A").code == "A"
+        assert OrderWithCode(code="A").code == "A"
         with pytest.raises(ValidationError) as exc:
-            Order(code="AB")
+            OrderWithCode(code="AB")
         assert exc.value.messages == {"code": ["String should match pattern 'A|B'"]}
 
 

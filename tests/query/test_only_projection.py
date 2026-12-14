@@ -2,38 +2,36 @@
 
 import pytest
 
-from protean import Record
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Entity, Record, ValueObject
 from protean.exceptions import NotSupportedError
-from protean.fields import Float, HasMany, Integer, String, ValueObject
+from protean.fields import Float, HasMany, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Task(BaseEntity):
+class Task(Entity, part_of="Document"):
     title: String(max_length=50)
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     currency: String(max_length=3)
     amount: Float()
 
 
-class Document(BaseAggregate):
+class Document(Aggregate):
     title: String(max_length=50, required=True)
     status: String(max_length=20, default="draft")
     # The tests exclude this large column with ``only()``.
     body: String(max_length=5000)
     revision: Integer(default=1)
     # Stored as the ``price_currency`` and ``price_amount`` attributes.
-    price = ValueObject(Money)
+    price = ValueObjectField(Money)
     tasks: HasMany(Task)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Document)
-    test_domain.register(Task, part_of=Document)
+    test_domain.register(Task)
     test_domain.init(traverse=False)
 
 
@@ -133,7 +131,7 @@ class TestOnlyProjection:
     def test_records_are_not_entities(self, seeded_repo):
         record = seeded_repo.query.only("status").all().first
 
-        assert not isinstance(record, BaseAggregate)
+        assert not isinstance(record, Aggregate)
         assert not hasattr(record, "state_")
 
     def test_update_with_only_raises(self, seeded_repo):

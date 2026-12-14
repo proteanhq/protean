@@ -6,7 +6,7 @@ from unittest import mock
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.domain import Domain
 from protean.domain.context import _domain_ctx_stack
 from protean.fields import String
@@ -172,11 +172,11 @@ def _restore_ctx_stack(top):
     assert _domain_ctx_stack.top is top
 
 
-class _ItemA(BaseAggregate):
+class _ItemA(Aggregate):
     name = String(max_length=50)
 
 
-class _ItemB(BaseAggregate):
+class _ItemB(Aggregate):
     name = String(max_length=50)
 
 
@@ -226,26 +226,30 @@ class TestDomainContextIsolation:
     def test_leaked_context_keeps_the_other_domain_data(self):
         domain_a = _memory_domain("domain_a", _ItemA)
         domain_b = _memory_domain("domain_b", _ItemB)
-        bed_a = DomainFixture(domain_a)
-
-        with domain_b.domain_context():
-            domain_b.repository_for(_ItemB).add(_ItemB(name="b"))
-
-        top_before = _domain_ctx_stack.top
         try:
-            with (
-                pytest.raises(AssertionError, match="Popped wrong domain context"),
-                bed_a.domain_context(),
-            ):
-                domain_a.repository_for(_ItemA).add(_ItemA(name="a"))
-                assert _count(domain_a, _ItemA) == 1
+            bed_a = DomainFixture(domain_a)
 
-                domain_b.domain_context().push()
+            with domain_b.domain_context():
+                domain_b.repository_for(_ItemB).add(_ItemB(name="b"))
+
+            top_before = _domain_ctx_stack.top
+            try:
+                with (
+                    pytest.raises(AssertionError, match="Popped wrong domain context"),
+                    bed_a.domain_context(),
+                ):
+                    domain_a.repository_for(_ItemA).add(_ItemA(name="a"))
+                    assert _count(domain_a, _ItemA) == 1
+
+                    domain_b.domain_context().push()
+            finally:
+                _restore_ctx_stack(top_before)
+
+            assert _count(domain_a, _ItemA) == 0
+            assert _count(domain_b, _ItemB) == 1
         finally:
-            _restore_ctx_stack(top_before)
-
-        assert _count(domain_a, _ItemA) == 0
-        assert _count(domain_b, _ItemB) == 1
+            domain_a.close()
+            domain_b.close()
 
     def test_leaked_context_leaves_stack_below_untouched(self, domain):
         _mock_stores(domain)

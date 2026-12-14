@@ -4,9 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import (
     InvalidDataError,
     InvalidOperationError,
@@ -23,17 +21,17 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class Widget(BaseAggregate):
+class Widget(Aggregate):
     widget_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class CreateWidget(BaseCommand):
+class CreateWidget(Command, part_of=Widget):
     widget_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class WidgetCommandHandler(BaseCommandHandler):
+class WidgetCommandHandler(CommandHandler, part_of=Widget):
     @handle(CreateWidget)
     def create(self, command: CreateWidget) -> None:
         Widget(widget_id=command.widget_id, name=command.name)
@@ -101,8 +99,8 @@ def register_elements(test_domain, request):
     if "no_test_domain" in request.keywords:
         return
     test_domain.register(Widget)
-    test_domain.register(CreateWidget, part_of=Widget)
-    test_domain.register(WidgetCommandHandler, part_of=Widget)
+    test_domain.register(CreateWidget)
+    test_domain.register(WidgetCommandHandler)
     test_domain.init(traverse=False)
 
 

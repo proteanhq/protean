@@ -37,19 +37,17 @@ _FAILING_MODULE = _NOISE + 'raise RuntimeError("boom")\n'
 _LOADING_MODULE = (
     _NOISE
     + """
-from protean import Domain
+from protean import Aggregate, Domain, Event
 from protean.fields import String
 
 domain = Domain(name="Noisy")
 
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     name = String(max_length=50)
 
 
-@domain.event(part_of=Account)
-class AccountOpened:
+class AccountOpened(Event, part_of=Account):
     name = String(max_length=50)
 """
 )

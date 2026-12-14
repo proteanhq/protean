@@ -20,6 +20,10 @@ from protean.utils.class_form import CLASS_DOMAIN
 pytestmark = pytest.mark.no_test_domain
 
 
+class RegisteredOrder(Aggregate):
+    name = String()
+
+
 def test_a_class_takes_the_domain_of_its_part_of_class():
     shop = Domain(name="Shop")
 
@@ -115,17 +119,16 @@ def test_a_decorated_part_of_class_passes_no_domain():
 
 def test_a_registered_base_passes_no_domain():
     shop = Domain(name="Shop")
+    try:
+        shop.register(RegisteredOrder)
 
-    class Order(Aggregate):
-        name = String()
+        class Special(RegisteredOrder):
+            code = String()
 
-    shop.register(Order)
-
-    class Special(Order):
-        code = String()
-
-    registered = [record.cls for record in shop.registry.aggregates.values()]
-    assert registered == [Order]
+        registered = [record.cls for record in shop.registry.aggregates.values()]
+        assert registered == [RegisteredOrder]
+    finally:
+        shop.close()
 
 
 def test_a_decorated_event_on_a_class_form_aggregate_registers_once():

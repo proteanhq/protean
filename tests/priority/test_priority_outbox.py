@@ -1,18 +1,17 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.fields import Integer, String
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import Outbox, OutboxStatus
 
 
-class DummyAggregate(BaseAggregate):
+class DummyAggregate(Aggregate):
     name: String(max_length=50, required=True)
     count: Integer(default=0)
 
 
-class DummyEvent(BaseEvent):
+class DummyEvent(Event, part_of=DummyAggregate):
     aggregate_id: String(required=True)
     name: String(required=True)
     count: Integer(required=True)
@@ -42,7 +41,7 @@ def outbox_domain(test_domain):
     test_domain.config["server"]["default_subscription_type"] = "stream"
 
     test_domain.register(DummyAggregate)
-    test_domain.register(DummyEvent, part_of=DummyAggregate)
+    test_domain.register(DummyEvent)
     test_domain.init(traverse=False)
 
     return test_domain

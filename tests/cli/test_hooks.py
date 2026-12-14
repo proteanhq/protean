@@ -23,7 +23,7 @@ from protean.cli.hooks import (
 )
 from protean.ir import SCHEMA_VERSION
 from protean.ir.config import CompatConfig
-from tests.shared import change_working_directory_to
+from tests.shared import change_working_directory_to, close_support_domains
 
 
 def _write_ir(directory: Path, ir_dict: dict) -> Path:
@@ -40,13 +40,28 @@ def _write_config(directory: Path, toml_content: str) -> Path:
     return path
 
 
-def _live_ir_for_test7() -> dict:
+@pytest.fixture(autouse=True)
+def _close_loaded_domains():
+    """Close the domain each test loads, so the next load can claim its folder."""
+    yield
+    close_support_domains()
+
+
+@pytest.fixture
+def live_ir():
+    """Yield the IR of the test7 domain, loaded and initialised as the CLI does it.
+
+    The test's working directory must be ``support/domains/test7``.
+    """
     from protean.ir.builder import IRBuilder
     from protean.utils.domain_discovery import derive_domain
 
     domain = derive_domain("publishing7.py")
-    domain.init(traverse=False)
-    return IRBuilder(domain).build()
+    domain.init()
+    try:
+        yield IRBuilder(domain).build()
+    finally:
+        domain.close()
 
 
 @pytest.mark.no_test_domain
@@ -300,8 +315,7 @@ class TestCheckStalenessHookFresh:
         sys.path[:] = original_path
         os.chdir(cwd)
 
-    def test_exits_0_when_fresh(self):
-        live_ir = _live_ir_for_test7()
+    def test_exits_0_when_fresh(self, live_ir):
         _write_ir(self._protean_dir, live_ir)
 
         with patch(
@@ -846,8 +860,7 @@ class TestCheckStalenessHookFix:
         captured = capsys.readouterr()
         assert "failed to regenerate" in captured.err.lower()
 
-    def test_fix_skips_fresh_ir(self):
-        live_ir = _live_ir_for_test7()
+    def test_fix_skips_fresh_ir(self, live_ir):
         _write_ir(self._protean_dir, live_ir)
 
         staged_paths: list[Path] = []
@@ -888,8 +901,7 @@ class TestCheckStalenessHookMultiDomain:
         sys.path[:] = original_path
         os.chdir(cwd)
 
-    def test_checks_all_configured_domains(self, capsys):
-        live_ir = _live_ir_for_test7()
+    def test_checks_all_configured_domains(self, live_ir, capsys):
 
         _write_config(
             self._protean_dir,
@@ -972,8 +984,7 @@ class TestCheckStalenessSingle:
         sys.path[:] = original_path
         os.chdir(cwd)
 
-    def test_returns_true_when_fresh(self):
-        live_ir = _live_ir_for_test7()
+    def test_returns_true_when_fresh(self, live_ir):
         _write_ir(self._protean_dir, live_ir)
         config = CompatConfig()
         assert (
@@ -1027,8 +1038,7 @@ class TestCheckCompatHookNoBreaking:
         sys.path[:] = self._original_path
         os.chdir(self._cwd)
 
-    def test_exits_0_when_no_changes(self):
-        live_ir = _live_ir_for_test7()
+    def test_exits_0_when_no_changes(self, live_ir):
 
         with patch("protean.ir.git.load_ir_from_commit", return_value=live_ir):
             with patch(
@@ -1057,8 +1067,7 @@ class TestCheckCompatHookBreaking:
         sys.path[:] = self._original_path
         os.chdir(self._cwd)
 
-    def test_exits_1_when_breaking_changes(self, capsys):
-        live_ir = _live_ir_for_test7()
+    def test_exits_1_when_breaking_changes(self, live_ir, capsys):
 
         # The baseline gains a required field, so the live domain appears to have
         # removed it.
@@ -1092,8 +1101,9 @@ class TestCheckCompatHookBreaking:
         captured = capsys.readouterr()
         assert "breaking" in captured.err.lower()
 
-    def test_exits_1_when_baseline_holds_a_numeric_removal_version(self, capsys):
-        live_ir = _live_ir_for_test7()
+    def test_exits_1_when_baseline_holds_a_numeric_removal_version(
+        self, live_ir, capsys
+    ):
         baseline_ir = json.loads(json.dumps(live_ir))
         assert len(baseline_ir["clusters"]) > 0
         cluster = next(iter(baseline_ir["clusters"].values()))
@@ -1160,8 +1170,7 @@ class TestCheckCompatHookErrors:
                 check_compat_hook()
             assert exc_info.value.code == 1
 
-    def test_exits_0_on_non_breaking_changes(self):
-        live_ir = _live_ir_for_test7()
+    def test_exits_0_on_non_breaking_changes(self, live_ir):
 
         # The baseline drops an optional field, so the live domain appears to add it.
         baseline_ir = json.loads(json.dumps(live_ir))
@@ -1251,8 +1260,7 @@ class TestCheckCompatHookMultiDomain:
         sys.path[:] = self._original_path
         os.chdir(self._cwd)
 
-    def test_multi_domain_checks_all(self):
-        live_ir = _live_ir_for_test7()
+    def test_multi_domain_checks_all(self, live_ir):
 
         with patch("protean.ir.git.load_ir_from_commit", return_value=live_ir):
             with patch(
@@ -1299,9 +1307,8 @@ class TestCheckCompatSingle:
 
     @pytest.mark.parametrize("strictness", ["strict", "warn"])
     def test_returns_false_on_removal_version_written_as_a_number(
-        self, capsys, strictness
+        self, live_ir, capsys, strictness
     ):
-        live_ir = _live_ir_for_test7()
         baseline_ir = json.loads(json.dumps(live_ir))
         assert len(baseline_ir["clusters"]) > 0
         cluster = next(iter(baseline_ir["clusters"].values()))
@@ -1330,8 +1337,7 @@ class TestCheckCompatSingle:
         assert '"removal": "0.20"' in err
         assert "Fix .protean/ir.json at HEAD by hand, or regenerate it." in err
 
-    def test_warn_mode_returns_true_for_breaking(self, capsys):
-        live_ir = _live_ir_for_test7()
+    def test_warn_mode_returns_true_for_breaking(self, live_ir, capsys):
         baseline_ir = json.loads(json.dumps(live_ir))
         baseline_ir["checksum"] = "sha256:modified"
         for cluster in baseline_ir.get("clusters", {}).values():
@@ -1356,8 +1362,7 @@ class TestCheckCompatSingle:
         captured = capsys.readouterr()
         assert "warn" in captured.err.lower()
 
-    def test_exclude_filters_breaking_changes(self):
-        live_ir = _live_ir_for_test7()
+    def test_exclude_filters_breaking_changes(self, live_ir):
         baseline_ir = json.loads(json.dumps(live_ir))
         baseline_ir["checksum"] = "sha256:modified"
 
@@ -1382,8 +1387,7 @@ class TestCheckCompatSingle:
             )
         assert result is True
 
-    def test_returns_true_on_non_breaking_changes(self):
-        live_ir = _live_ir_for_test7()
+    def test_returns_true_on_non_breaking_changes(self, live_ir):
         baseline_ir = json.loads(json.dumps(live_ir))
         baseline_ir["checksum"] = "sha256:modified"
         # The baseline drops optional fields, so the live domain appears to add them.

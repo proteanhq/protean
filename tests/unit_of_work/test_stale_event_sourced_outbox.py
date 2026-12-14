@@ -17,8 +17,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.exceptions import (
@@ -31,16 +31,16 @@ from protean.utils.globals import current_uow
 from tests.shared import MESSAGE_DB_URI, POSTGRES_URI, provider_adapter
 
 
-class Opened(BaseEvent):
+class Opened(Event, part_of="Account"):
     account_id = Identifier(required=True)
 
 
-class Deposited(BaseEvent):
+class Deposited(Event, part_of="Account", published=True):
     account_id = Identifier(required=True)
     amount = Integer(required=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     account_id = Identifier(identifier=True)
     balance = Integer(default=0)
 
@@ -63,12 +63,12 @@ class Account(BaseAggregate):
         self.balance += event.amount
 
 
-class Renamed(BaseEvent):
+class Renamed(Event, part_of="Wallet"):
     wallet_id = Identifier(required=True)
     name = String(required=True)
 
 
-class Wallet(BaseAggregate):
+class Wallet(Aggregate):
     """A state-based aggregate, so the relational version guard catches its stale write before the event store."""
 
     name = String(max_length=50)
@@ -91,11 +91,11 @@ def _make_domain(databases=None, event_store=None, external_brokers=None, outbox
         domain.config["outbox"]["external_brokers"] = external_brokers
         for broker in external_brokers:
             domain.config["brokers"][broker] = {"provider": "inline"}
-    domain.register(Account, event_sourced=True)
-    domain.register(Opened, part_of=Account)
-    domain.register(Deposited, part_of=Account, published=True)
+    domain.register(Account)
+    domain.register(Opened)
+    domain.register(Deposited)
     domain.register(Wallet)
-    domain.register(Renamed, part_of=Wallet)
+    domain.register(Renamed)
     domain.init(traverse=False)
     return domain
 

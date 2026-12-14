@@ -2,33 +2,30 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, Event, apply
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils.eventing import Message
 
 
-class Register(BaseCommand):
+class Register(Command, part_of="User"):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Activate(BaseCommand):
+class Activate(Command):
     id: Identifier()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email: String()
     name: String()
 
@@ -38,13 +35,13 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class SendEmail(BaseAggregate):
+class SendEmail(Aggregate, event_sourced=True):
     to: String()
     subject: String()
     content: String()
 
 
-class SendEmailCommand(BaseCommand):
+class SendEmailCommand(Command, part_of=SendEmail):
     to: String()
     subject: String()
     content: String()
@@ -52,11 +49,11 @@ class SendEmailCommand(BaseCommand):
 
 @pytest.fixture(autouse=True)
 def register(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(SendEmail, event_sourced=True)
-    test_domain.register(SendEmailCommand, part_of=SendEmail)
+    test_domain.register(User)
+    test_domain.register(Register)
+    test_domain.register(Registered)
+    test_domain.register(SendEmail)
+    test_domain.register(SendEmailCommand)
     test_domain.init(traverse=False)
 
 

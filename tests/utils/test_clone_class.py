@@ -1,7 +1,29 @@
+from datetime import datetime
+
 import pytest
 
+from protean import Aggregate
+from protean.fields import DateTime, Integer, String
 from protean.utils import clone_class
 from protean.utils.container import Element
+
+
+class User(Aggregate):
+    name: String(max_length=50, required=True)
+    email: String(max_length=100, required=True, unique=True)
+    age: Integer(default=18)
+    created_at: DateTime(default=datetime.now)
+
+    @classmethod
+    def create_user(cls, name, email):
+        return cls(name=name, email=email)
+
+    def get_display_name(self):
+        return f"{self.name} <{self.email}>"
+
+    @property
+    def is_adult(self):
+        return self.age >= 18
 
 
 class TestCloneClass:
@@ -315,28 +337,6 @@ class TestCloneClass:
         assert instance.method(42) == "42"
 
     def test_clone_domain_aggregate(self, test_domain):
-        from datetime import datetime
-
-        from protean.core.aggregate import BaseAggregate
-        from protean.fields import DateTime, Integer, String
-
-        class User(BaseAggregate):
-            name: String(max_length=50, required=True)
-            email: String(max_length=100, required=True, unique=True)
-            age: Integer(default=18)
-            created_at: DateTime(default=datetime.now)
-
-            @classmethod
-            def create_user(cls, name, email):
-                return cls(name=name, email=email)
-
-            def get_display_name(self):
-                return f"{self.name} <{self.email}>"
-
-            @property
-            def is_adult(self):
-                return self.age >= 18
-
         test_domain.register(User)
 
         cloned_aggregate = clone_class(User, "UserClone")
@@ -346,7 +346,7 @@ class TestCloneClass:
         assert cloned_aggregate.__qualname__ == "UserClone"
         assert cloned_aggregate is not User
 
-        assert issubclass(cloned_aggregate, BaseAggregate)
+        assert issubclass(cloned_aggregate, Aggregate)
 
         assert cloned_aggregate.element_type == User.element_type
 

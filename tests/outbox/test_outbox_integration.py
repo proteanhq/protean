@@ -1,7 +1,7 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Float, Identifier, Integer, String
@@ -9,7 +9,7 @@ from protean.utils.inflection import camelize
 from protean.utils.outbox import OutboxStatus
 
 
-class DummyAggregate(BaseAggregate):
+class DummyAggregate(Aggregate):
     name: String(max_length=50, required=True)
     count: Integer(default=0)
 
@@ -18,23 +18,23 @@ class DummyAggregate(BaseAggregate):
         self.raise_(DummyEvent(aggregate_id=self.id, name=self.name, count=self.count))
 
 
-class DummyEvent(BaseEvent):
+class DummyEvent(Event, part_of=DummyAggregate):
     aggregate_id: String(required=True)
     name: String(required=True)
     count: Integer(required=True)
 
 
-class ESOrderPlaced(BaseEvent):
+class ESOrderPlaced(Event, part_of="ESOrder"):
     order_id: Identifier()
     customer_id: Identifier()
     total: Float()
 
 
-class ESOrderConfirmed(BaseEvent):
+class ESOrderConfirmed(Event, part_of="ESOrder"):
     order_id: Identifier()
 
 
-class ESOrder(BaseAggregate):
+class ESOrder(Aggregate, event_sourced=True):
     customer_id: Identifier()
     total: Float()
     status: String(default="new")
@@ -60,11 +60,11 @@ class ESOrder(BaseAggregate):
         self.status = "confirmed"
 
 
-class AnotherAggregate(BaseAggregate):
+class AnotherAggregate(Aggregate):
     description: String(max_length=100)
 
 
-class AnotherEvent(BaseEvent):
+class AnotherEvent(Event, part_of=AnotherAggregate):
     aggregate_id: String(required=True)
     description: String(required=True)
 
@@ -86,9 +86,9 @@ def test_domain():
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(DummyAggregate)
-    test_domain.register(DummyEvent, part_of=DummyAggregate)
+    test_domain.register(DummyEvent)
     test_domain.register(AnotherAggregate)
-    test_domain.register(AnotherEvent, part_of=AnotherAggregate)
+    test_domain.register(AnotherEvent)
     test_domain.init(traverse=False)
 
 
@@ -293,9 +293,9 @@ class TestEventSourcedAggregateOutbox:
 
     @pytest.fixture(autouse=True)
     def register_es_elements(self, test_domain):
-        test_domain.register(ESOrder, event_sourced=True)
-        test_domain.register(ESOrderPlaced, part_of=ESOrder)
-        test_domain.register(ESOrderConfirmed, part_of=ESOrder)
+        test_domain.register(ESOrder)
+        test_domain.register(ESOrderPlaced)
+        test_domain.register(ESOrderConfirmed)
         test_domain.init(traverse=False)
 
     def test_es_aggregate_events_written_to_outbox(self, test_domain):
@@ -411,10 +411,10 @@ class TestMixedAggregateOutbox:
     @pytest.fixture(autouse=True)
     def register_mixed_elements(self, test_domain):
         test_domain.register(DummyAggregate)
-        test_domain.register(DummyEvent, part_of=DummyAggregate)
-        test_domain.register(ESOrder, event_sourced=True)
-        test_domain.register(ESOrderPlaced, part_of=ESOrder)
-        test_domain.register(ESOrderConfirmed, part_of=ESOrder)
+        test_domain.register(DummyEvent)
+        test_domain.register(ESOrder)
+        test_domain.register(ESOrderPlaced)
+        test_domain.register(ESOrderConfirmed)
         test_domain.init(traverse=False)
 
     def test_mixed_es_and_regular_aggregates_in_same_uow_are_refused(self, test_domain):

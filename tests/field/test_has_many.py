@@ -1,25 +1,28 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError
 from protean.fields import HasMany, String
 from protean.utils.reflection import attributes, declared_fields
 
 
-class Post(BaseAggregate):
+class Post(Aggregate):
     content: String()
     comments = HasMany("Comment")
 
 
-class Comment(BaseEntity):
+class Comment(Entity, part_of=Post):
     content: String()
+
+
+class InvalidAggregate(Aggregate):
+    post = HasMany(Post)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
-    test_domain.register(Comment, part_of=Post)
+    test_domain.register(Comment)
     test_domain.init(traverse=False)
 
 
@@ -39,9 +42,6 @@ class TestHasManyFieldInProperties:
 
 class TestHasManyField:
     def test_that_has_many_field_cannot_be_linked_to_aggregates(self, test_domain):
-        class InvalidAggregate(BaseAggregate):
-            post = HasMany(Post)
-
         test_domain.register(InvalidAggregate)
         with pytest.raises(IncorrectUsageError):
             test_domain._validate_domain()

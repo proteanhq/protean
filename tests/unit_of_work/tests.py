@@ -48,7 +48,7 @@ class TestUnitOfWorkAdditionalCoverage:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
-        test_domain.register(PersonRepository, part_of=Person)
+        test_domain.register(PersonRepository)
         test_domain.init(traverse=False)
 
     def test_context_manager_with_exception_triggers_rollback(self, test_domain):

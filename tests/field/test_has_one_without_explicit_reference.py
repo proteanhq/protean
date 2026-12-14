@@ -1,24 +1,23 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.fields import HasOne, String
 from protean.utils.reflection import attributes, declared_fields
 
 
-class Book(BaseAggregate):
+class Book(Aggregate):
     title: String(required=True, max_length=100)
     author = HasOne("Author")
 
 
-class Author(BaseEntity):
+class Author(Entity, part_of=Book):
     name: String(required=True, max_length=50)
 
 
 @pytest.fixture(autouse=True)
 def register(test_domain):
     test_domain.register(Book)
-    test_domain.register(Author, part_of=Book)
+    test_domain.register(Author)
     test_domain.init(traverse=False)
 
 

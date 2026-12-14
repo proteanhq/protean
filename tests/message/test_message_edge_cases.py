@@ -3,9 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, Event
 from protean.exceptions import DeserializationError
 from protean.fields import Identifier, String
 from protean.utils.eventing import (
@@ -19,24 +17,30 @@ from protean.utils.eventing import (
 )
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=User):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class UnregisteredCommand(BaseCommand):
+class UserFactEvent(Event, part_of=User):
+    id: Identifier(identifier=True)
+    email: String()
+    name: String()
+
+
+class UnregisteredCommand(Command):
     """A command that is never registered with the domain."""
 
     id: Identifier(identifier=True)
@@ -45,9 +49,9 @@ class UnregisteredCommand(BaseCommand):
 
 @pytest.fixture(autouse=True)
 def register(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Register)
+    test_domain.register(Registered)
     test_domain.init(traverse=False)
 
 
@@ -379,16 +383,11 @@ class TestMessageFromDomainObjectEdgeCases:
         result = Message._determine_expected_version(cmd)
         assert result is None
 
-    def test_determine_expected_version_for_fact_event(self, test_domain):
-        class UserFactEvent(BaseEvent):
-            id: Identifier(identifier=True)
-            email: String()
-            name: String()
-
+    def test_determine_expected_version_for_fact_event(self, test_domain, monkeypatch):
         # The framework sets ``is_fact_event`` when it generates a fact event.
         # ``register`` does not accept it, so the test sets it after registration.
-        test_domain.register(UserFactEvent, part_of=User)
-        UserFactEvent.meta_.is_fact_event = True
+        test_domain.register(UserFactEvent)
+        monkeypatch.setattr(UserFactEvent.meta_, "is_fact_event", True)
         test_domain.init(traverse=False)
 
         metadata_dict = {

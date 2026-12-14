@@ -3,9 +3,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
+from protean.core.aggregate import apply
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import EventStoreSubscription
@@ -16,14 +15,14 @@ from protean.utils.mixins import handle
 counter = 0
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String()
     password_hash = String()
@@ -50,7 +49,7 @@ def count_up():
     counter += 1
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def send_notification(self, event: Registered) -> None:
         count_up()
@@ -64,9 +63,9 @@ async def test_that_subscription_invokes_engine_handler_on_message(
 ):
     test_domain.config["event_processing"] = Processing.ASYNC.value
 
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(UserEventHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(UserEventHandler)
     test_domain.init(traverse=False)
 
     identifier = str(uuid4())

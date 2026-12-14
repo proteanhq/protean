@@ -9,14 +9,10 @@ import re
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Domain, Entity, Event, ValueObject
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import String
 from protean.utils import PART_OF_KINDS, DomainObjects
-from protean.utils.mixins import handle
 
 from . import elements
 
@@ -52,13 +48,13 @@ def register_target(domain, kind):
         target = elements.order_aggregate()
         domain.register(target)
     elif kind == ES_AGGREGATE:
-        target = elements.account_es_aggregate()
-        domain.register(target, event_sourced=True)
+        target = elements.account_es_aggregate(event_sourced=True)
+        domain.register(target)
     elif kind == ENTITY:
         order = elements.order_aggregate()
         domain.register(order)
-        target = elements.line_item_entity()
-        domain.register(target, part_of=order)
+        target = elements.line_item_entity(part_of=order)
+        domain.register(target)
     elif kind == VALUE_OBJECT:
         target = elements.money_value_object()
         domain.register(target)
@@ -68,10 +64,12 @@ def register_target(domain, kind):
     elif kind == PROCESS_MANAGER:
         order = elements.order_aggregate()
         domain.register(order)
-        shipped = elements.order_shipped_event()
-        domain.register(shipped, part_of=order)
-        target = elements.fulfillment_process_manager(shipped)
-        domain.register(target, stream_categories=["test::order"])
+        shipped = elements.order_shipped_event(part_of=order)
+        domain.register(shipped)
+        target = elements.fulfillment_process_manager(
+            shipped, stream_categories=["test::order"]
+        )
+        domain.register(target)
     else:  # pragma: no cover - guards the table below
         raise AssertionError(f"unknown target kind {kind}")
     return target
@@ -182,7 +180,7 @@ def test_allowed_class_target_registers_and_initializes(test_domain, row, kind):
     builder, _, _, _ = ROWS[row]
     target = register_target(test_domain, kind)
 
-    element_cls = test_domain.register(builder(), part_of=target)
+    element_cls = test_domain.register(builder(part_of=target))
     test_domain.init(traverse=False)
 
     assert element_cls.meta_.part_of is target
@@ -192,10 +190,10 @@ def test_allowed_class_target_registers_and_initializes(test_domain, row, kind):
 def test_disallowed_class_target_is_rejected_at_registration(test_domain, row, kind):
     builder, label, _, phrase = ROWS[row]
     target = register_target(test_domain, kind)
-    element_cls = builder()
+    element_cls = builder(part_of=target)
 
     with pytest.raises(IncorrectUsageError) as exc:
-        test_domain.register(element_cls, part_of=target)
+        test_domain.register(element_cls)
 
     assert str(exc.value) == (
         f"{label} `{element_cls.__name__}` can only be associated with "
@@ -223,7 +221,7 @@ class TestRepositoryChecksAreUnchanged:
         target = register_target(test_domain, ENTITY)
 
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(elements.repository(), part_of=target)
+            test_domain.register(elements.repository(part_of=target))
 
         assert str(exc.value) == (
             "Repository `OrderRepository` can only be associated with an Aggregate"
@@ -233,7 +231,7 @@ class TestRepositoryChecksAreUnchanged:
         self, test_domain
     ):
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(elements.repository(), part_of=object())
+            test_domain.register(elements.repository(part_of=object()))
 
         assert str(exc.value) == (
             "Repository `OrderRepository` can only be associated with an Aggregate"
@@ -241,7 +239,7 @@ class TestRepositoryChecksAreUnchanged:
 
     def test_repository_accepts_an_aggregate(self, test_domain):
         target = register_target(test_domain, AGGREGATE)
-        repository_cls = test_domain.register(elements.repository(), part_of=target)
+        repository_cls = test_domain.register(elements.repository(part_of=target))
         test_domain.init(traverse=False)
 
         assert repository_cls.meta_.part_of is target
@@ -252,7 +250,7 @@ class TestRepositoryChecksAreUnchanged:
         target = register_target(test_domain, AGGREGATE)
 
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(elements.event_sourced_repository(), part_of=target)
+            test_domain.register(elements.event_sourced_repository(part_of=target))
 
         assert str(exc.value) == (
             "Repository `AccountRepository` can only be associated with an "
@@ -266,7 +264,7 @@ class TestTargetsThatAreNotDomainElements:
             pass
 
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(elements.event(), part_of=Order)
+            test_domain.register(elements.event(part_of=Order))
 
         assert str(exc.value) == (
             "Event `OrderPlaced` can only be associated with an Aggregate or a "
@@ -275,7 +273,7 @@ class TestTargetsThatAreNotDomainElements:
 
     def test_an_instance_is_rejected(self, test_domain):
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(elements.entity(), part_of=42)
+            test_domain.register(elements.entity(part_of=42))
 
         assert str(exc.value) == (
             "Entity `Note` can only be associated with an Aggregate or an "
@@ -286,7 +284,7 @@ class TestTargetsThatAreNotDomainElements:
         query_cls = elements.query()
 
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(elements.value_object(), part_of=query_cls)
+            test_domain.register(elements.value_object(part_of=query_cls))
 
         assert str(exc.value) == (
             "Value Object `Price` can only be associated with an Aggregate; "
@@ -308,7 +306,7 @@ class TestTargetsThatAreNotDomainElements:
             element_type = []
 
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(elements.event(), part_of=Order)
+            test_domain.register(elements.event(part_of=Order))
 
         assert str(exc.value) == (
             "Event `OrderPlaced` can only be associated with an Aggregate or a "
@@ -318,21 +316,20 @@ class TestTargetsThatAreNotDomainElements:
 
 class TestAbstractTargets:
     def test_entity_cannot_belong_to_an_abstract_aggregate(self, test_domain):
-        order = elements.order_aggregate()
-        test_domain.register(order, abstract=True)
+        order = elements.order_aggregate(abstract=True)
 
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(elements.entity(), part_of=order)
+            test_domain.register(elements.entity(part_of=order))
 
         assert str(exc.value) == (
             "Entity `Note` can only be associated with an Aggregate or an "
             "Entity; `Order` is abstract"
         )
 
-    @pytest.mark.parametrize("base", [BaseAggregate, BaseEntity])
+    @pytest.mark.parametrize("base", [Aggregate, Entity])
     def test_entity_cannot_belong_to_a_base_class(self, test_domain, base):
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(elements.entity(), part_of=base)
+            test_domain.register(elements.entity(part_of=base))
 
         assert str(exc.value) == (
             "Entity `Note` can only be associated with an Aggregate or an "
@@ -341,7 +338,7 @@ class TestAbstractTargets:
 
     def test_entity_cannot_name_an_abstract_aggregate_by_string(self, test_domain):
         test_domain.register(elements.order_aggregate(), abstract=True)
-        test_domain.register(elements.entity(), part_of="Order")
+        test_domain.register(elements.entity(part_of="Order"))
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -355,10 +352,9 @@ class TestAbstractTargets:
     def test_event_and_value_object_may_belong_to_an_abstract_aggregate(
         self, test_domain, builder
     ):
-        order = elements.order_aggregate()
-        test_domain.register(order, abstract=True)
+        order = elements.order_aggregate(abstract=True)
 
-        element_cls = test_domain.register(builder(), part_of=order)
+        element_cls = test_domain.register(builder(part_of=order))
         test_domain.init(traverse=False)
 
         assert element_cls.meta_.part_of is order
@@ -378,7 +374,7 @@ class TestElementsWithoutAnOwner:
 
     def test_event_handler_on_a_stream_still_registers(self, test_domain):
         handler_cls = test_domain.register(
-            elements.event_handler(), stream_category="test::order"
+            elements.event_handler(stream_category="test::order")
         )
         test_domain.init(traverse=False)
 
@@ -395,35 +391,41 @@ class TestElementsWithoutAnOwner:
             assert test_domain.repository_for(projection_cls) is not None
 
 
+class Order(Aggregate):
+    name: String()
+
+
+class Money(ValueObject):
+    amount: String()
+
+
+class OrderPlaced(Event, part_of=Money):
+    order_id: String()
+
+
 @pytest.mark.no_test_domain
 def test_issue_repro_raises_incorrect_usage_at_registration():
     domain = Domain(name="Repro")
+    try:
+        domain.register(Order)
+        domain.register(Money)
 
-    @domain.aggregate
-    class Order:
-        name: String()
+        with pytest.raises(IncorrectUsageError) as exc:
+            domain.register(OrderPlaced)
 
-    @domain.value_object
-    class Money:
-        amount: String()
-
-    with pytest.raises(IncorrectUsageError) as exc:
-
-        @domain.event(part_of=Money)
-        class OrderPlaced:
-            order_id: String()
-
-    assert str(exc.value) == (
-        "Event `OrderPlaced` can only be associated with an Aggregate or a "
-        "Process Manager; `Money` is a Value Object"
-    )
+        assert str(exc.value) == (
+            "Event `OrderPlaced` can only be associated with an Aggregate or a "
+            "Process Manager; `Money` is a Value Object"
+        )
+    finally:
+        domain.close()
 
 
 class TestStringTargets:
     def test_entity_names_a_parent_entity(self, test_domain):
         order = register_target(test_domain, AGGREGATE)
-        line_item = test_domain.register(elements.line_item_entity(), part_of=order)
-        note = test_domain.register(elements.entity(), part_of="LineItem")
+        line_item = test_domain.register(elements.line_item_entity(part_of=order))
+        note = test_domain.register(elements.entity(part_of="LineItem"))
         test_domain.init(traverse=False)
 
         assert note.meta_.part_of is line_item
@@ -431,8 +433,8 @@ class TestStringTargets:
 
     def test_entity_naming_a_parent_entity_matches_the_class_form(self, test_domain):
         order = register_target(test_domain, AGGREGATE)
-        line_item = test_domain.register(elements.line_item_entity(), part_of=order)
-        note = test_domain.register(elements.entity(), part_of="LineItem")
+        line_item = test_domain.register(elements.line_item_entity(part_of=order))
+        note = test_domain.register(elements.entity(part_of="LineItem"))
         test_domain.init(traverse=False)
 
         reference = note.__dict__["line_item"]
@@ -441,7 +443,7 @@ class TestStringTargets:
     @pytest.mark.parametrize("builder", [elements.event, elements.command])
     def test_event_and_command_name_a_process_manager(self, test_domain, builder):
         pm_cls = register_target(test_domain, PROCESS_MANAGER)
-        element_cls = test_domain.register(builder(), part_of="Fulfillment")
+        element_cls = test_domain.register(builder(part_of="Fulfillment"))
         test_domain.init(traverse=False)
 
         assert element_cls.meta_.part_of is pm_cls
@@ -451,7 +453,7 @@ class TestStringTargets:
     def test_string_naming_an_allowed_kind_resolves(self, test_domain, row, kind):
         builder, _, _, _ = ROWS[row]
         target = register_target(test_domain, kind)
-        element_cls = test_domain.register(builder(), part_of=TARGET_NAMES[kind])
+        element_cls = test_domain.register(builder(part_of=TARGET_NAMES[kind]))
         test_domain.init(traverse=False)
 
         assert element_cls.meta_.part_of is target
@@ -461,7 +463,7 @@ class TestStringTargets:
         builder, _, _, _ = ROWS[row]
         register_target(test_domain, kind)
         target_name = TARGET_NAMES[kind]
-        element_cls = test_domain.register(builder(), part_of=target_name)
+        element_cls = test_domain.register(builder(part_of=target_name))
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -477,7 +479,7 @@ class TestStringTargets:
         self, test_domain, kind
     ):
         register_target(test_domain, kind)
-        test_domain.register(elements.repository(), part_of=TARGET_NAMES[kind])
+        test_domain.register(elements.repository(part_of=TARGET_NAMES[kind]))
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -489,7 +491,7 @@ class TestStringTargets:
 
     def test_repository_string_naming_an_aggregate_resolves(self, test_domain):
         order = register_target(test_domain, AGGREGATE)
-        repository_cls = test_domain.register(elements.repository(), part_of="Order")
+        repository_cls = test_domain.register(elements.repository(part_of="Order"))
         test_domain.init(traverse=False)
 
         assert repository_cls.meta_.part_of is order
@@ -498,7 +500,7 @@ class TestStringTargets:
         self, test_domain
     ):
         register_target(test_domain, AGGREGATE)
-        test_domain.register(elements.event_sourced_repository(), part_of="Order")
+        test_domain.register(elements.event_sourced_repository(part_of="Order"))
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -513,17 +515,12 @@ class TestStringTargets:
         self, test_domain, builder
     ):
         order = register_target(test_domain, AGGREGATE)
-        shipped = test_domain.register(elements.order_shipped_event(), part_of=order)
+        shipped = test_domain.register(elements.order_shipped_event(part_of=order))
 
-        class Order(BaseProcessManager):
-            order_id: Identifier()
-
-            @handle(shipped, start=True, correlate="order_id")
-            def on_shipped(self, event):
-                pass
-
-        test_domain.register(Order, stream_categories=["test::order"])
-        element_cls = test_domain.register(builder(), part_of="Order")
+        test_domain.register(
+            elements.order_process_manager(shipped, stream_categories=["test::order"])
+        )
+        element_cls = test_domain.register(builder(part_of="Order"))
         test_domain.init(traverse=False)
 
         assert element_cls.meta_.part_of is order
@@ -532,25 +529,13 @@ class TestStringTargets:
         self, test_domain
     ):
         order = register_target(test_domain, AGGREGATE)
-        shipped = test_domain.register(elements.order_shipped_event(), part_of=order)
-
-        class Order(BaseAggregate):
-            name: String()
+        shipped = test_domain.register(elements.order_shipped_event(part_of=order))
 
         test_domain.register(Order)
-
-        def order_manager():
-            class Order(BaseProcessManager):
-                order_id: Identifier()
-
-                @handle(shipped, start=True, correlate="order_id")
-                def on_shipped(self, event):
-                    pass
-
-            return Order
-
-        test_domain.register(order_manager(), stream_categories=["test::order"])
-        event_cls = test_domain.register(elements.event(), part_of="Order")
+        test_domain.register(
+            elements.order_process_manager(shipped, stream_categories=["test::order"])
+        )
+        event_cls = test_domain.register(elements.event(part_of="Order"))
 
         with pytest.raises(ConfigurationError):
             test_domain.init(traverse=False)
@@ -558,14 +543,22 @@ class TestStringTargets:
         assert event_cls.meta_.part_of == "Order"
 
 
+class Loop(Entity, part_of="Loop"):
+    text: String()
+
+
+class First(Entity, part_of="Second"):
+    text: String()
+
+
+class Second(Entity, part_of="First"):
+    text: String()
+
+
 class TestPartOfCycles:
     def test_entity_naming_itself_fails_init(self, test_domain):
         register_target(test_domain, AGGREGATE)
-
-        class Loop(BaseEntity):
-            text: String()
-
-        test_domain.register(Loop, part_of="Loop")
+        test_domain.register(Loop)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -576,15 +569,8 @@ class TestPartOfCycles:
 
     def test_entities_naming_each_other_fail_init(self, test_domain):
         register_target(test_domain, AGGREGATE)
-
-        class First(BaseEntity):
-            text: String()
-
-        class Second(BaseEntity):
-            text: String()
-
-        test_domain.register(First, part_of="Second")
-        test_domain.register(Second, part_of="First")
+        test_domain.register(First)
+        test_domain.register(Second)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -594,7 +580,7 @@ class TestPartOfCycles:
     def test_entity_given_itself_as_a_class_fails_init(self, test_domain):
         register_target(test_domain, AGGREGATE)
 
-        class Loop(BaseEntity):
+        class Loop(Entity):
             text: String()
 
         test_domain.register(Loop, part_of=Loop)

@@ -7,9 +7,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
+from protean.core.aggregate import apply
 from protean.fields import DateTime, String
 from protean.server import Engine
 from protean.utils import Processing, fqn
@@ -20,12 +19,12 @@ def dummy(*args):
     pass
 
 
-class Sent(BaseEvent):
+class Sent(Event, part_of="Email"):
     email = String()
     sent_at = DateTime()
 
 
-class Email(BaseAggregate):
+class Email(Aggregate, event_sourced=True):
     email = String()
     sent_at = DateTime()
 
@@ -35,7 +34,7 @@ class Email(BaseAggregate):
         self.sent_at = event.sent_at
 
 
-class EmailEventHandler(BaseEventHandler):
+class EmailEventHandler(EventHandler, stream_category="email"):
     @handle(Sent)
     def record_sent_email(self, event: Sent) -> None:
         pass
@@ -45,9 +44,9 @@ class EmailEventHandler(BaseEventHandler):
 def register_elements(test_domain):
     test_domain.config["event_processing"] = Processing.ASYNC.value
 
-    test_domain.register(Email, event_sourced=True)
-    test_domain.register(Sent, part_of=Email)
-    test_domain.register(EmailEventHandler, stream_category="email")
+    test_domain.register(Email)
+    test_domain.register(Sent)
+    test_domain.register(EmailEventHandler)
     test_domain.init(traverse=False)
 
 

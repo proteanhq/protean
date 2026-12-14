@@ -5,19 +5,14 @@ from uuid import uuid4
 
 import pytest
 
-from protean import handle
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler, handle
 from protean.fields import Boolean, Identifier, Integer, String
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.eventing import Message
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     """A bank account that takes deposits and can be deactivated."""
 
     account_id: Identifier(identifier=True)
@@ -55,14 +50,14 @@ class Account(BaseAggregate):
             self.raise_(AccountDeactivated(account_id=self.account_id))
 
 
-class AccountCreated(BaseEvent):
+class AccountCreated(Event, part_of=Account):
     """A new account opened with its holder's email address."""
 
     account_id: Identifier(required=True)
     email: String()
 
 
-class MoneyDeposited(BaseEvent):
+class MoneyDeposited(Event, part_of=Account):
     """A deposit raised the balance of an active account."""
 
     account_id: Identifier(required=True)
@@ -71,27 +66,27 @@ class MoneyDeposited(BaseEvent):
     old_balance: Integer()
 
 
-class AccountDeactivated(BaseEvent):
+class AccountDeactivated(Event, part_of=Account):
     """An active account was closed to further deposits."""
 
     account_id: Identifier(required=True)
 
 
-class SendWelcomeEmail(BaseCommand):
+class SendWelcomeEmail(Command, part_of=Account):
     """Send a welcome email to the holder of a new account."""
 
     account_id: Identifier(required=True)
     email: String()
 
 
-class UpdateAccountStatus(BaseCommand):
+class UpdateAccountStatus(Command, part_of=Account):
     """Activate or deactivate an account."""
 
     account_id: Identifier(required=True)
     is_active: Boolean()
 
 
-class AccountNotificationHandler(BaseEventHandler):
+class AccountNotificationHandler(EventHandler, part_of=Account):
     """Notify the account holder of a new account or a deposit."""
 
     notifications_sent = []
@@ -121,7 +116,7 @@ class AccountNotificationHandler(BaseEventHandler):
         )
 
 
-class AccountAuditHandler(BaseEventHandler):
+class AccountAuditHandler(EventHandler, part_of=Account):
     """Record an audit entry for each account event."""
 
     audit_logs = []
@@ -153,7 +148,7 @@ class AccountAuditHandler(BaseEventHandler):
         )
 
 
-class EmailCommandHandler(BaseCommandHandler):
+class EmailCommandHandler(CommandHandler, part_of=Account):
     """Send the welcome email for a new account."""
 
     emails_sent = []
@@ -176,14 +171,14 @@ class EmailCommandHandler(BaseCommandHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Account)
-    test_domain.register(AccountCreated, part_of=Account)
-    test_domain.register(MoneyDeposited, part_of=Account)
-    test_domain.register(AccountDeactivated, part_of=Account)
-    test_domain.register(SendWelcomeEmail, part_of=Account)
-    test_domain.register(UpdateAccountStatus, part_of=Account)
-    test_domain.register(AccountNotificationHandler, part_of=Account)
-    test_domain.register(AccountAuditHandler, part_of=Account)
-    test_domain.register(EmailCommandHandler, part_of=Account)
+    test_domain.register(AccountCreated)
+    test_domain.register(MoneyDeposited)
+    test_domain.register(AccountDeactivated)
+    test_domain.register(SendWelcomeEmail)
+    test_domain.register(UpdateAccountStatus)
+    test_domain.register(AccountNotificationHandler)
+    test_domain.register(AccountAuditHandler)
+    test_domain.register(EmailCommandHandler)
     test_domain.init(traverse=False)
 
 

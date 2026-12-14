@@ -7,15 +7,18 @@ from types import SimpleNamespace
 
 import pytest
 
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+)
 from protean._deprecation import RemovedInProtean020Warning
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean.core.projector import on
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.domain.handler_setup import HandlerConfigurator
@@ -25,7 +28,7 @@ from protean.port.broker import BrokerCapabilities
 from protean.utils.mixins import handle
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     client_id: String(max_length=50)
 
     def place(self, client_id):
@@ -33,17 +36,17 @@ class Order(BaseAggregate):
         self.raise_(OrderPlaced(order_id=str(self.id), client_id=client_id))
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier()
     client_id: String(max_length=50)
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     order_id: Identifier()
     client_id: String(max_length=50)
 
 
-class Widget(BaseAggregate):
+class Widget(Aggregate):
     label: String(max_length=50)
 
     def create(self, label):
@@ -51,12 +54,12 @@ class Widget(BaseAggregate):
         self.raise_(WidgetCreated(widget_id=str(self.id), label=label))
 
 
-class WidgetCreated(BaseEvent):
+class WidgetCreated(Event, part_of=Widget):
     widget_id: Identifier()
     label: String(max_length=50)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     tenant: Integer()
 
     def open(self, tenant):
@@ -64,35 +67,256 @@ class Account(BaseAggregate):
         self.raise_(AccountOpened(account_id=str(self.id), tenant=tenant))
 
 
-class AccountOpened(BaseEvent):
+class AccountOpened(Event, part_of=Account):
     account_id: Identifier()
     tenant: Integer()
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     product_id: Identifier()
 
 
-class ProductCreated(BaseEvent):
-    product_id: Identifier()
-    sku: String(max_length=50)
-
-
-class ProductActivated(BaseEvent):
+class ProductCreated(Event, part_of=Product):
     product_id: Identifier()
     sku: String(max_length=50)
 
 
-class ProductRetired(BaseEvent):
+class ProductActivated(Event, part_of=Product):
+    product_id: Identifier()
+    sku: String(max_length=50)
+
+
+class ProductRetired(Event, part_of=Product):
     product_id: Identifier()
 
 
-class ProductSummary(BaseProjection):
+class ProductSummary(Projection):
     product_id: Identifier(identifier=True)
 
 
-def _product_projector():
-    class ProductSummaryProjector(BaseProjector):
+class CreateWidget(Command, part_of=Widget):
+    widget_id: Identifier()
+
+
+class OrderEventHandler(EventHandler, part_of=Order, sequential_by="client_id"):
+    @handle(OrderPlaced)
+    def on_placed(self, event):
+        pass
+
+
+class OtherOrderEventHandler(EventHandler, part_of=Order, sequential_by="client_id"):
+    @handle(OrderPlaced)
+    def on_placed(self, event):
+        pass
+
+
+class OrderEventHandlerByOrderId(EventHandler, part_of=Order, sequential_by="order_id"):
+    @handle(OrderPlaced)
+    def on_placed(self, event):
+        pass
+
+
+class OrderEventHandlerWithMissingField(
+    EventHandler, part_of=Order, sequential_by="nonexistent"
+):
+    @handle(OrderPlaced)
+    def on_placed(self, event):
+        pass
+
+
+class PlainOrderHandler(EventHandler, part_of=Order):
+    @handle(OrderPlaced)
+    def on_placed(self, event):
+        pass
+
+
+class OrderCommandHandler(CommandHandler, part_of=Order, sequential_by="client_id"):
+    @handle(PlaceOrder)
+    def on_place(self, command):
+        pass
+
+
+class OrderCommandHandlerWithMissingField(
+    CommandHandler, part_of=Order, sequential_by="nonexistent"
+):
+    @handle(PlaceOrder)
+    def on_place(self, command):
+        pass
+
+
+class PlainCommandHandler(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def on_place(self, command):
+        pass
+
+
+class OrderPM(ProcessManager, sequential_by=True):
+    order_id = Identifier(identifier=True)
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_placed(self, event):
+        pass
+
+
+class UnpartitionedOrderPM(ProcessManager, sequential_by=False):
+    order_id = Identifier(identifier=True)
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_placed(self, event):
+        pass
+
+
+class PlainPM(ProcessManager):
+    order_id = Identifier(identifier=True)
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_placed(self, event):
+        pass
+
+
+class OrderPMWithMissingCorrelateField(ProcessManager, sequential_by=True):
+    order_id = Identifier(identifier=True)
+
+    @handle(OrderPlaced, start=True, correlate={"order_id": "missing_field"})
+    def on_placed(self, event):
+        pass
+
+
+# A list is truthy, so handler wiring accepts it, but it names no field to
+# partition by.
+class ListCorrelatePM(ProcessManager, sequential_by=True):
+    order_id = Identifier(identifier=True)
+
+    @handle(OrderPlaced, start=True, correlate=["order_id"])
+    def on_placed(self, event):
+        pass
+
+
+class MixedPM(ProcessManager, sequential_by=True):
+    order_id = Identifier(identifier=True)
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def a_on_placed(self, event):
+        pass
+
+    @handle(CreateWidget, correlate="widget_id")
+    def b_on_create(self, command):
+        pass
+
+
+class AccountEventHandler(EventHandler, part_of=Account, sequential_by="tenant"):
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        pass
+
+
+class ProductSummaryProjector(
+    Projector,
+    projector_for=ProductSummary,
+    aggregates=[Product],
+    sequential_by="product_id",
+):
+    @on(ProductCreated)
+    def on_created(self, event):
+        pass
+
+    @on(ProductActivated)
+    def on_activated(self, event):
+        pass
+
+
+class UnpartitionedProductSummaryProjector(
+    Projector, projector_for=ProductSummary, aggregates=[Product]
+):
+    @on(ProductCreated)
+    def on_created(self, event):
+        pass
+
+    @on(ProductActivated)
+    def on_activated(self, event):
+        pass
+
+
+class ProductSummaryProjectorOnStreamCategories(
+    Projector,
+    projector_for=ProductSummary,
+    stream_categories=["other::cat"],
+    sequential_by="product_id",
+):
+    @on(ProductCreated)
+    def on_created(self, event):
+        pass
+
+    @on(ProductActivated)
+    def on_activated(self, event):
+        pass
+
+
+class ProductSummaryProjectorWithMissingField(
+    Projector,
+    projector_for=ProductSummary,
+    aggregates=[Product],
+    sequential_by="missing",
+):
+    @on(ProductCreated)
+    def on_created(self, event):
+        pass
+
+
+# Handler methods are discovered in name order, so the event without the field
+# is checked second.
+class ProductSummaryProjectorBySku(
+    Projector,
+    projector_for=ProductSummary,
+    aggregates=[Product],
+    sequential_by="sku",
+):
+    @on(ProductCreated)
+    def a_on_created(self, event):
+        pass
+
+    @on(ProductRetired)
+    def b_on_retired(self, event):
+        pass
+
+
+class WildcardProjector(
+    Projector,
+    projector_for=ProductSummary,
+    aggregates=[Product],
+    sequential_by="product_id",
+):
+    @on("$any")
+    def on_any(self, event):
+        pass
+
+    @on(ProductCreated)
+    def on_created(self, event):
+        pass
+
+
+class LooseProductCreated(Event, part_of="Product"):
+    product_id: Identifier()
+
+
+class LooseProjector(
+    Projector,
+    projector_for=ProductSummary,
+    stream_categories=["test::product"],
+    sequential_by="product_id",
+):
+    @on(LooseProductCreated)
+    def on_created(self, event):
+        pass
+
+
+def _product_projector(sequential_by):
+    class ProductSummaryProjector(
+        Projector,
+        projector_for=ProductSummary,
+        aggregates=[Product],
+        sequential_by=sequential_by,
+    ):
         @on(ProductCreated)
         def on_created(self, event):
             pass
@@ -104,8 +328,10 @@ def _product_projector():
     return ProductSummaryProjector
 
 
-def _product_event_handler():
-    class ProductEventHandler(BaseEventHandler):
+def _product_event_handler(sequential_by):
+    class ProductEventHandler(
+        EventHandler, part_of=Product, sequential_by=sequential_by
+    ):
         @handle(ProductCreated)
         def on_created(self, event):
             pass
@@ -113,11 +339,22 @@ def _product_event_handler():
     return ProductEventHandler
 
 
+def _order_pm(sequential_by):
+    class OrderPM(ProcessManager, sequential_by=sequential_by):
+        order_id = Identifier(identifier=True)
+
+        @handle(OrderPlaced, start=True, correlate="order_id")
+        def on_placed(self, event):
+            pass
+
+    return OrderPM
+
+
 def _register_product(domain):
     domain.register(Product)
-    domain.register(ProductCreated, part_of=Product)
-    domain.register(ProductActivated, part_of=Product)
-    domain.register(ProductRetired, part_of=Product)
+    domain.register(ProductCreated)
+    domain.register(ProductActivated)
+    domain.register(ProductRetired)
     domain.register(ProductSummary)
 
 
@@ -135,59 +372,33 @@ class _StubBroker:
 
 class TestOptionStorage:
     def test_event_handler_stores_sequential_by(self, test_domain):
-        class OrderEventHandler(BaseEventHandler):
-            @handle(OrderPlaced)
-            def on_placed(self, event):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(
-            OrderEventHandler, part_of=Order, sequential_by="client_id"
-        )
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderEventHandler)
         test_domain.init(traverse=False)
 
         assert OrderEventHandler.meta_.sequential_by == "client_id"
 
     def test_event_handler_defaults_to_none(self, test_domain):
-        class PlainOrderHandler(BaseEventHandler):
-            @handle(OrderPlaced)
-            def on_placed(self, event):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(PlainOrderHandler, part_of=Order)
+        test_domain.register(OrderPlaced)
+        test_domain.register(PlainOrderHandler)
         test_domain.init(traverse=False)
 
         assert PlainOrderHandler.meta_.sequential_by is None
 
     def test_command_handler_stores_sequential_by(self, test_domain):
-        class OrderCommandHandler(BaseCommandHandler):
-            @handle(PlaceOrder)
-            def on_place(self, command):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(
-            OrderCommandHandler, part_of=Order, sequential_by="client_id"
-        )
+        test_domain.register(PlaceOrder)
+        test_domain.register(OrderCommandHandler)
         test_domain.init(traverse=False)
 
         assert OrderCommandHandler.meta_.sequential_by == "client_id"
 
     def test_process_manager_stores_sequential_by(self, test_domain):
-        class OrderPM(BaseProcessManager):
-            order_id = Identifier(identifier=True)
-
-            @handle(OrderPlaced, start=True, correlate="order_id")
-            def on_placed(self, event):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderPM, sequential_by=True)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderPM)
         test_domain.init(traverse=False)
 
         assert OrderPM.meta_.sequential_by is True
@@ -195,77 +406,44 @@ class TestOptionStorage:
 
 class TestFieldExistenceValidation:
     def test_missing_field_on_event_handler_raises(self, test_domain):
-        class BadHandler(BaseEventHandler):
-            @handle(OrderPlaced)
-            def on_placed(self, event):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(BadHandler, part_of=Order, sequential_by="nonexistent")
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderEventHandlerWithMissingField)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
         assert "nonexistent" in str(exc.value)
 
     def test_present_field_on_event_handler_passes(self, test_domain):
-        class GoodHandler(BaseEventHandler):
-            @handle(OrderPlaced)
-            def on_placed(self, event):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(GoodHandler, part_of=Order, sequential_by="client_id")
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderEventHandler)
         test_domain.init(traverse=False)
 
         assert test_domain._partition_keys["test::order"] == "client_id"
 
     def test_missing_field_on_command_handler_raises(self, test_domain):
-        class BadCommandHandler(BaseCommandHandler):
-            @handle(PlaceOrder)
-            def on_place(self, command):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(
-            BadCommandHandler, part_of=Order, sequential_by="nonexistent"
-        )
+        test_domain.register(PlaceOrder)
+        test_domain.register(OrderCommandHandlerWithMissingField)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
         assert "nonexistent" in str(exc.value)
 
     def test_missing_correlate_field_on_pm_raises(self, test_domain):
-        class BadPM(BaseProcessManager):
-            order_id = Identifier(identifier=True)
-
-            @handle(OrderPlaced, start=True, correlate={"order_id": "missing_field"})
-            def on_placed(self, event):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(BadPM, sequential_by=True)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderPMWithMissingCorrelateField)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
         assert "missing_field" in str(exc.value)
 
     def test_pm_correlate_that_names_no_field_raises(self, test_domain):
-        # A list is truthy, so handler wiring accepts it, but it names no field
-        # to partition by.
-        class ListCorrelatePM(BaseProcessManager):
-            order_id = Identifier(identifier=True)
-
-            @handle(OrderPlaced, start=True, correlate=["order_id"])
-            def on_placed(self, event):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(ListCorrelatePM, sequential_by=True)
+        test_domain.register(OrderPlaced)
+        test_domain.register(ListCorrelatePM)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -275,25 +453,11 @@ class TestFieldExistenceValidation:
     def test_retried_init_rejects_a_pm_handler_on_a_command_again(self, test_domain):
         # A failed init leaves the event handler wired. The retry must still
         # reject the command handler.
-        class CreateWidget(BaseCommand):
-            widget_id: Identifier()
-
-        class MixedPM(BaseProcessManager):
-            order_id = Identifier(identifier=True)
-
-            @handle(OrderPlaced, start=True, correlate="order_id")
-            def a_on_placed(self, event):
-                pass
-
-            @handle(CreateWidget, correlate="widget_id")
-            def b_on_create(self, command):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.register(Widget)
-        test_domain.register(CreateWidget, part_of=Widget)
-        test_domain.register(MixedPM, sequential_by=True)
+        test_domain.register(CreateWidget)
+        test_domain.register(MixedPM)
 
         for _ in range(2):
             with pytest.raises(
@@ -302,16 +466,9 @@ class TestFieldExistenceValidation:
                 test_domain.init(traverse=False)
 
     def test_pm_partitions_by_correlate_field(self, test_domain):
-        class OrderPM(BaseProcessManager):
-            order_id = Identifier(identifier=True)
-
-            @handle(OrderPlaced, start=True, correlate="order_id")
-            def on_placed(self, event):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderPM, sequential_by=True)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderPM)
         test_domain.init(traverse=False)
 
         assert test_domain._partition_keys["test::order"] == "order_id"
@@ -323,16 +480,10 @@ class TestFieldExistenceValidation:
     def test_pm_non_boolean_is_deprecated_and_coerced(
         self, test_domain, value, enabled
     ):
-        class OrderPM(BaseProcessManager):
-            order_id = Identifier(identifier=True)
-
-            @handle(OrderPlaced, start=True, correlate="order_id")
-            def on_placed(self, event):
-                pass
-
+        order_pm = _order_pm(value)
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderPM, sequential_by=value)
+        test_domain.register(OrderPlaced)
+        test_domain.register(order_pm)
 
         with pytest.warns(RemovedInProtean020Warning) as caught:
             test_domain.init(traverse=False)
@@ -340,21 +491,14 @@ class TestFieldExistenceValidation:
         message = str(caught[0].message)
         assert f"`sequential_by={value!r}` on Process Manager `OrderPM`" in message
         assert "Set `sequential_by=True`" in message
-        assert OrderPM.meta_.sequential_by is enabled
+        assert order_pm.meta_.sequential_by is enabled
         expected = {"test::order": "order_id"} if enabled else {}
         assert test_domain._partition_keys == expected
 
     def test_pm_with_false_does_not_partition(self, test_domain):
-        class OrderPM(BaseProcessManager):
-            order_id = Identifier(identifier=True)
-
-            @handle(OrderPlaced, start=True, correlate="order_id")
-            def on_placed(self, event):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderPM, sequential_by=False)
+        test_domain.register(OrderPlaced)
+        test_domain.register(UnpartitionedOrderPM)
         test_domain.init(traverse=False)
 
         assert test_domain._partition_keys == {}
@@ -362,40 +506,20 @@ class TestFieldExistenceValidation:
 
 class TestOneKeyPerCategory:
     def test_conflicting_keys_on_same_category_raise(self, test_domain):
-        class HandlerA(BaseEventHandler):
-            @handle(OrderPlaced)
-            def on_placed(self, event):
-                pass
-
-        class HandlerB(BaseEventHandler):
-            @handle(OrderPlaced)
-            def on_placed(self, event):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(HandlerA, part_of=Order, sequential_by="client_id")
-        test_domain.register(HandlerB, part_of=Order, sequential_by="order_id")
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderEventHandler)
+        test_domain.register(OrderEventHandlerByOrderId)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
         assert "conflicting" in str(exc.value).lower()
 
     def test_same_key_on_same_category_passes(self, test_domain):
-        class HandlerA(BaseEventHandler):
-            @handle(OrderPlaced)
-            def on_placed(self, event):
-                pass
-
-        class HandlerB(BaseEventHandler):
-            @handle(OrderPlaced)
-            def on_placed(self, event):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(HandlerA, part_of=Order, sequential_by="client_id")
-        test_domain.register(HandlerB, part_of=Order, sequential_by="client_id")
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderEventHandler)
+        test_domain.register(OtherOrderEventHandler)
         test_domain.init(traverse=False)
 
         assert test_domain._partition_keys["test::order"] == "client_id"
@@ -404,14 +528,15 @@ class TestOneKeyPerCategory:
 def _init_domain_with_partitioned_handler(name):
     domain = Domain(name=name)
 
-    class OrderEventHandler(BaseEventHandler):
+    class OrderEventHandler(
+        EventHandler, domain=domain, part_of=Order, sequential_by="client_id"
+    ):
         @handle(OrderPlaced)
         def on_placed(self, event):
             pass
 
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
-    domain.register(OrderEventHandler, part_of=Order, sequential_by="client_id")
+    domain.register(OrderPlaced)
     with domain.domain_context():
         domain.init(traverse=False)
     return domain
@@ -461,16 +586,17 @@ def _make_outbox_domain(name, backfill_suffix="backfill"):
     }
     domain = Domain(name=name, config=config)
 
-    class OrderEventHandler(BaseEventHandler):
+    class OrderEventHandler(
+        EventHandler, domain=domain, part_of=Order, sequential_by="client_id"
+    ):
         @handle(OrderPlaced)
         def on_placed(self, event):
             pass
 
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
-    domain.register(OrderEventHandler, part_of=Order, sequential_by="client_id")
+    domain.register(OrderPlaced)
     domain.register(Widget)
-    domain.register(WidgetCreated, part_of=Widget)
+    domain.register(WidgetCreated)
     domain.init(traverse=False)
     return domain
 
@@ -508,18 +634,12 @@ class TestUnitOfWorkExtraction:
             },
         }
         domain = Domain(name="UoWIntKey", config=config)
-
-        class AccountEventHandler(BaseEventHandler):
-            @handle(AccountOpened)
-            def on_opened(self, event):
-                pass
-
-        domain.register(Account)
-        domain.register(AccountOpened, part_of=Account)
-        domain.register(AccountEventHandler, part_of=Account, sequential_by="tenant")
-        domain.init(traverse=False)
-
         try:
+            domain.register(Account)
+            domain.register(AccountOpened)
+            domain.register(AccountEventHandler)
+            domain.init(traverse=False)
+
             with domain.domain_context():
                 account = Account(tenant=0)
                 account.open(7)
@@ -597,28 +717,16 @@ class TestUnitOfWorkKeyRejection:
 
 class TestNonPartitionedHandlersSkipped:
     def test_plain_command_handler_is_skipped(self, test_domain):
-        class PlainCommandHandler(BaseCommandHandler):
-            @handle(PlaceOrder)
-            def on_place(self, command):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(PlainCommandHandler, part_of=Order)
+        test_domain.register(PlaceOrder)
+        test_domain.register(PlainCommandHandler)
         test_domain.init(traverse=False)
 
         assert test_domain._partition_keys == {}
 
     def test_plain_process_manager_is_skipped(self, test_domain):
-        class PlainPM(BaseProcessManager):
-            order_id = Identifier(identifier=True)
-
-            @handle(OrderPlaced, start=True, correlate="order_id")
-            def on_placed(self, event):
-                pass
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.register(PlainPM)
         test_domain.init(traverse=False)
 
@@ -660,54 +768,32 @@ class TestStaticHelperEdges:
 
 class TestProjectorSequentialBy:
     def test_projector_stores_sequential_by(self, test_domain):
-        projector = _product_projector()
         _register_product(test_domain)
-        test_domain.register(
-            projector,
-            projector_for=ProductSummary,
-            aggregates=[Product],
-            sequential_by="product_id",
-        )
+        test_domain.register(ProductSummaryProjector)
         test_domain.init(traverse=False)
 
-        assert projector.meta_.sequential_by == "product_id"
+        assert ProductSummaryProjector.meta_.sequential_by == "product_id"
 
     def test_projector_defaults_to_none_and_adds_no_partition(self, test_domain):
-        projector = _product_projector()
         _register_product(test_domain)
-        test_domain.register(
-            projector, projector_for=ProductSummary, aggregates=[Product]
-        )
+        test_domain.register(UnpartitionedProductSummaryProjector)
         test_domain.init(traverse=False)
 
-        assert projector.meta_.sequential_by is None
+        assert UnpartitionedProductSummaryProjector.meta_.sequential_by is None
         assert test_domain._partition_keys == {}
 
     def test_decorator_accepts_sequential_by(self, test_domain):
+        """A projector takes `sequential_by` as a class keyword."""
         _register_product(test_domain)
 
-        @test_domain.projector(
-            projector_for=ProductSummary,
-            aggregates=[Product],
-            sequential_by="product_id",
-        )
-        class DecoratedProjector:
-            @on(ProductCreated)
-            def on_created(self, event):
-                pass
-
+        test_domain.register(ProductSummaryProjector)
         test_domain.init(traverse=False)
 
         assert test_domain._partition_keys == {"test::product": "product_id"}
 
     def test_projector_partitions_its_events_category(self, test_domain):
         _register_product(test_domain)
-        test_domain.register(
-            _product_projector(),
-            projector_for=ProductSummary,
-            aggregates=[Product],
-            sequential_by="product_id",
-        )
+        test_domain.register(ProductSummaryProjector)
         test_domain.init(traverse=False)
 
         assert test_domain._partition_keys == {"test::product": "product_id"}
@@ -716,29 +802,14 @@ class TestProjectorSequentialBy:
         # The Unit of Work reads the key at commit from the category each event
         # is published to. The projector's subscribed categories carry no key.
         _register_product(test_domain)
-        test_domain.register(
-            _product_projector(),
-            projector_for=ProductSummary,
-            stream_categories=["other::cat"],
-            sequential_by="product_id",
-        )
+        test_domain.register(ProductSummaryProjectorOnStreamCategories)
         test_domain.init(traverse=False)
 
         assert test_domain._partition_keys == {"test::product": "product_id"}
 
     def test_missing_field_on_projector_raises(self, test_domain):
-        class ProductSummaryProjector(BaseProjector):
-            @on(ProductCreated)
-            def on_created(self, event):
-                pass
-
         _register_product(test_domain)
-        test_domain.register(
-            ProductSummaryProjector,
-            projector_for=ProductSummary,
-            aggregates=[Product],
-            sequential_by="missing",
-        )
+        test_domain.register(ProductSummaryProjectorWithMissingField)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -748,25 +819,9 @@ class TestProjectorSequentialBy:
         assert "`missing`" in message
 
     def test_every_handled_event_must_carry_the_field(self, test_domain):
-        # Handler methods are discovered in name order, so the event without
-        # the field is checked second. Checking only the first event would
-        # let this projector through.
-        class ProductSummaryProjector(BaseProjector):
-            @on(ProductCreated)
-            def a_on_created(self, event):
-                pass
-
-            @on(ProductRetired)
-            def b_on_retired(self, event):
-                pass
-
+        # Checking only the first event would let this projector through.
         _register_product(test_domain)
-        test_domain.register(
-            ProductSummaryProjector,
-            projector_for=ProductSummary,
-            aggregates=[Product],
-            sequential_by="sku",
-        )
+        test_domain.register(ProductSummaryProjectorBySku)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -777,12 +832,7 @@ class TestProjectorSequentialBy:
         self, test_domain, value
     ):
         _register_product(test_domain)
-        test_domain.register(
-            _product_projector(),
-            projector_for=ProductSummary,
-            aggregates=[Product],
-            sequential_by=value,
-        )
+        test_domain.register(_product_projector(value))
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -794,9 +844,7 @@ class TestProjectorSequentialBy:
 
     def test_event_handler_rejects_the_boolean_form(self, test_domain):
         _register_product(test_domain)
-        test_domain.register(
-            _product_event_handler(), part_of=Product, sequential_by=True
-        )
+        test_domain.register(_product_event_handler(True))
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -804,15 +852,8 @@ class TestProjectorSequentialBy:
 
     def test_conflicting_keys_with_event_handler_raise(self, test_domain):
         _register_product(test_domain)
-        test_domain.register(
-            _product_projector(),
-            projector_for=ProductSummary,
-            aggregates=[Product],
-            sequential_by="product_id",
-        )
-        test_domain.register(
-            _product_event_handler(), part_of=Product, sequential_by="sku"
-        )
+        test_domain.register(ProductSummaryProjector)
+        test_domain.register(_product_event_handler("sku"))
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -823,15 +864,8 @@ class TestProjectorSequentialBy:
 
     def test_same_key_as_event_handler_passes(self, test_domain):
         _register_product(test_domain)
-        test_domain.register(
-            _product_projector(),
-            projector_for=ProductSummary,
-            aggregates=[Product],
-            sequential_by="product_id",
-        )
-        test_domain.register(
-            _product_event_handler(), part_of=Product, sequential_by="product_id"
-        )
+        test_domain.register(ProductSummaryProjector)
+        test_domain.register(_product_event_handler("product_id"))
         test_domain.init(traverse=False)
 
         assert test_domain._partition_keys == {"test::product": "product_id"}
@@ -840,22 +874,8 @@ class TestProjectorSequentialBy:
         # ``setup_projectors`` rejects a wildcard method during ``init()``, so
         # call the validation directly to check that it skips the method
         # instead of reading event fields off the "$any" string.
-        class WildcardProjector(BaseProjector):
-            @on("$any")
-            def on_any(self, event):
-                pass
-
-            @on(ProductCreated)
-            def on_created(self, event):
-                pass
-
         _register_product(test_domain)
-        test_domain.register(
-            WildcardProjector,
-            projector_for=ProductSummary,
-            aggregates=[Product],
-            sequential_by="product_id",
-        )
+        test_domain.register(WildcardProjector)
 
         test_domain._handler_configurator.validate_sequential_by()
 
@@ -864,22 +884,9 @@ class TestProjectorSequentialBy:
     def test_event_without_a_resolved_category_adds_no_key(self, test_domain):
         # Before ``init()`` resolves it, a string ``part_of`` has no stream
         # category, so no key can be recorded for the event.
-        class LooseProductCreated(BaseEvent):
-            product_id: Identifier()
-
-        class LooseProjector(BaseProjector):
-            @on(LooseProductCreated)
-            def on_created(self, event):
-                pass
-
-        test_domain.register(LooseProductCreated, part_of="Product")
+        test_domain.register(LooseProductCreated)
         test_domain.register(ProductSummary)
-        test_domain.register(
-            LooseProjector,
-            projector_for=ProductSummary,
-            stream_categories=["test::product"],
-            sequential_by="product_id",
-        )
+        test_domain.register(LooseProjector)
 
         test_domain._handler_configurator.validate_sequential_by()
 
@@ -887,20 +894,15 @@ class TestProjectorSequentialBy:
 
     def test_non_partitioning_broker_rejects_projector(self):
         domain = Domain(name="CapProjector")
-        _register_product(domain)
-        domain.register(
-            _product_projector(),
-            projector_for=ProductSummary,
-            aggregates=[Product],
-            sequential_by="product_id",
-        )
-        with domain.domain_context():
-            domain.init(traverse=False)
-        domain.brokers._brokers["default"] = _StubBroker(
-            "default", BrokerCapabilities.RELIABLE_MESSAGING
-        )
-
         try:
+            _register_product(domain)
+            domain.register(ProductSummaryProjector)
+            with domain.domain_context():
+                domain.init(traverse=False)
+            domain.brokers._brokers["default"] = _StubBroker(
+                "default", BrokerCapabilities.RELIABLE_MESSAGING
+            )
+
             with pytest.raises(IncorrectUsageError) as exc:
                 domain._handler_configurator.validate_sequential_by_capabilities()
             message = str(exc.value)

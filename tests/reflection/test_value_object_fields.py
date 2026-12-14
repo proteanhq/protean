@@ -1,39 +1,55 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Float, Integer, String, ValueObject
+from protean.fields import Float, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import value_object_fields
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(max_length=100)
     city: String(max_length=50)
     postal_code: String(max_length=10)
 
 
-class Balance(BaseValueObject):
+class Balance(ValueObject):
     amount: Float(required=True)
     currency: String(max_length=3, default="USD")
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     name: String(max_length=50, required=True)
     age: Integer()
-    address = ValueObject(Address)
+    address = ValueObjectField(Address)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     email: String(max_length=255, required=True)
-    balance = ValueObject(Balance)
-    primary_address = ValueObject(Address)
+    balance = ValueObjectField(Balance)
+    primary_address = ValueObjectField(Address)
 
 
-class PersonWithoutValueObjects(BaseAggregate):
+class PersonWithoutValueObjects(Aggregate):
     name: String(max_length=50, required=True)
     age: Integer()
+
+
+class ProductWithStringRef(Aggregate):
+    name: String(max_length=100)
+    shipping_address = ValueObjectField("Address")
+
+
+class OrderItem(Entity):
+    name: String(max_length=100)
+    price = ValueObjectField(Balance)
+
+
+class ComplexEntity(Aggregate):
+    name: String(max_length=100)
+    age: Integer()
+    address = ValueObjectField(Address)
+    balance = ValueObjectField(Balance)
 
 
 def test_value_object_fields():
@@ -41,7 +57,7 @@ def test_value_object_fields():
 
     assert len(vo_fields) == 1
     assert "address" in vo_fields
-    assert isinstance(vo_fields["address"], ValueObject)
+    assert isinstance(vo_fields["address"], ValueObjectField)
 
 
 def test_value_object_fields_multiple_value_objects():
@@ -50,7 +66,7 @@ def test_value_object_fields_multiple_value_objects():
     assert len(vo_fields) == 2
     assert "balance" in vo_fields
     assert "primary_address" in vo_fields
-    assert all(isinstance(field, ValueObject) for field in vo_fields.values())
+    assert all(isinstance(field, ValueObjectField) for field in vo_fields.values())
 
 
 def test_value_object_fields_on_element_without_value_objects():
@@ -67,7 +83,7 @@ def test_value_object_fields_on_instance(test_domain):
 
     assert len(vo_fields) == 1
     assert "address" in vo_fields
-    assert isinstance(vo_fields["address"], ValueObject)
+    assert isinstance(vo_fields["address"], ValueObjectField)
 
 
 def test_value_object_fields_excludes_non_value_object_fields():
@@ -77,7 +93,7 @@ def test_value_object_fields_excludes_non_value_object_fields():
     assert "address" in vo_fields
     assert "name" not in vo_fields
     assert "age" not in vo_fields
-    assert isinstance(vo_fields["address"], ValueObject)
+    assert isinstance(vo_fields["address"], ValueObjectField)
 
 
 def test_value_object_fields_on_non_element():
@@ -94,35 +110,24 @@ def test_value_object_fields_on_non_element():
 
 
 def test_value_object_fields_with_string_reference():
-    class ProductWithStringRef(BaseAggregate):
-        name: String(max_length=100)
-        shipping_address = ValueObject("Address")
 
     vo_fields = value_object_fields(ProductWithStringRef)
 
     assert len(vo_fields) == 1
     assert "shipping_address" in vo_fields
-    assert isinstance(vo_fields["shipping_address"], ValueObject)
+    assert isinstance(vo_fields["shipping_address"], ValueObjectField)
 
 
 def test_value_object_fields_on_entity():
-    class OrderItem(BaseEntity):
-        name: String(max_length=100)
-        price = ValueObject(Balance)
 
     vo_fields = value_object_fields(OrderItem)
 
     assert len(vo_fields) == 1
     assert "price" in vo_fields
-    assert isinstance(vo_fields["price"], ValueObject)
+    assert isinstance(vo_fields["price"], ValueObjectField)
 
 
 def test_value_object_fields_mixed_with_other_fields():
-    class ComplexEntity(BaseAggregate):
-        name: String(max_length=100)
-        age: Integer()
-        address = ValueObject(Address)
-        balance = ValueObject(Balance)
 
     vo_fields = value_object_fields(ComplexEntity)
 
@@ -131,4 +136,4 @@ def test_value_object_fields_mixed_with_other_fields():
     assert "balance" in vo_fields
     assert "name" not in vo_fields
     assert "age" not in vo_fields
-    assert all(isinstance(field, ValueObject) for field in vo_fields.values())
+    assert all(isinstance(field, ValueObjectField) for field in vo_fields.values())

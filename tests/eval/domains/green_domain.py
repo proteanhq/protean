@@ -1,12 +1,19 @@
-from protean import Domain, current_domain, handle, invariant
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    current_domain,
+    handle,
+    invariant,
+)
 from protean.exceptions import ValidationError
 from protean.fields import String
 
 domain = Domain(name="Store")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_name = String(max_length=100, required=True)
     status = String(max_length=20, default="PLACED")
 
@@ -20,13 +27,11 @@ class Order:
             raise ValidationError({"customer_name": ["Customer name is required"]})
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     customer_name = String(max_length=100, required=True)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> None:
         order = Order.place(customer_name=command.customer_name)

@@ -8,54 +8,51 @@ from uuid import uuid4
 import pytest
 import structlog
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler, Domain
 from protean.fields import Identifier, String
 from protean.utils.logging import TailSamplingFilter, TailSamplingProcessor
 from protean.utils.mixins import handle
 
 
-class Widget(BaseAggregate):
+class Widget(Aggregate):
     widget_id = Identifier(identifier=True)
     name = String()
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Widget):
     widget_id = Identifier(identifier=True)
     name = String()
 
 
-class UpdateProfile(BaseCommand):
+class UpdateProfile(Command, part_of=Widget):
     widget_id = Identifier(identifier=True)
     name = String()
 
 
-class FailingCommand(BaseCommand):
+class FailingCommand(Command, part_of=Widget):
     widget_id = Identifier(identifier=True)
 
 
-class SuccessHandler(BaseCommandHandler):
+class SuccessHandler(CommandHandler, part_of=Widget):
     @handle(PlaceOrder)
     def handle_place(self, command: PlaceOrder) -> None:
         pass
 
 
-class UpdateHandler(BaseCommandHandler):
+class UpdateHandler(CommandHandler, part_of=Widget):
     @handle(UpdateProfile)
     def handle_update(self, command: UpdateProfile) -> None:
         pass
 
 
-class SlowHandler(BaseCommandHandler):
+class SlowHandler(CommandHandler, part_of=Widget):
     @handle(PlaceOrder)
     def handle_slow(self, command: PlaceOrder) -> None:
         # 60 ms exceeds the 10 ms threshold that TestSamplingKeepsSlow sets.
         time.sleep(0.06)
 
 
-class FailingHandler(BaseCommandHandler):
+class FailingHandler(CommandHandler, part_of=Widget):
     @handle(FailingCommand)
     def handle_fail(self, command: FailingCommand) -> None:
         raise ValueError("boom")
@@ -355,8 +352,8 @@ class TestSamplingDisabledByDefault:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Widget)
-        test_domain.register(PlaceOrder, part_of=Widget)
-        test_domain.register(SuccessHandler, part_of=Widget)
+        test_domain.register(PlaceOrder)
+        test_domain.register(SuccessHandler)
         test_domain.init(traverse=False)
 
     def test_all_events_emit_when_disabled(self, test_domain, caplog):
@@ -378,8 +375,8 @@ class TestSamplingKeepsErrors:
     def register_elements(self, test_domain, install_sampling_filter):
         install_sampling_filter(default_rate=0.0)
         test_domain.register(Widget)
-        test_domain.register(FailingCommand, part_of=Widget)
-        test_domain.register(FailingHandler, part_of=Widget)
+        test_domain.register(FailingCommand)
+        test_domain.register(FailingHandler)
         test_domain.init(traverse=False)
 
     def test_error_wide_event_emitted(self, test_domain, caplog):
@@ -404,8 +401,8 @@ class TestSamplingKeepsSlow:
         install_sampling_filter(default_rate=0.0)
         test_domain.config["logging"]["slow_handler_threshold_ms"] = 10
         test_domain.register(Widget)
-        test_domain.register(PlaceOrder, part_of=Widget)
-        test_domain.register(SlowHandler, part_of=Widget)
+        test_domain.register(PlaceOrder)
+        test_domain.register(SlowHandler)
         test_domain.init(traverse=False)
 
     def test_slow_wide_event_emitted(self, test_domain, caplog):
@@ -428,10 +425,10 @@ class TestSamplingKeepsCriticalStream:
         # "Test.PlaceOrder.v1". The glob matches that shape for any version.
         install_sampling_filter(default_rate=0.0, critical_streams=["*.PlaceOrder.*"])
         test_domain.register(Widget)
-        test_domain.register(PlaceOrder, part_of=Widget)
-        test_domain.register(UpdateProfile, part_of=Widget)
-        test_domain.register(SuccessHandler, part_of=Widget)
-        test_domain.register(UpdateHandler, part_of=Widget)
+        test_domain.register(PlaceOrder)
+        test_domain.register(UpdateProfile)
+        test_domain.register(SuccessHandler)
+        test_domain.register(UpdateHandler)
         test_domain.init(traverse=False)
 
     def test_critical_stream_kept_non_match_dropped(self, test_domain, caplog):
@@ -459,8 +456,8 @@ class TestRandomSamplingRateExtremes:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Widget)
-        test_domain.register(PlaceOrder, part_of=Widget)
-        test_domain.register(SuccessHandler, part_of=Widget)
+        test_domain.register(PlaceOrder)
+        test_domain.register(SuccessHandler)
         test_domain.init(traverse=False)
 
     def test_full_rate_keeps_everything(
@@ -501,8 +498,8 @@ class TestRandomSamplingMetadata:
     def register_elements(self, test_domain, install_sampling_filter):
         install_sampling_filter(default_rate=0.05)
         test_domain.register(Widget)
-        test_domain.register(PlaceOrder, part_of=Widget)
-        test_domain.register(SuccessHandler, part_of=Widget)
+        test_domain.register(PlaceOrder)
+        test_domain.register(SuccessHandler)
         test_domain.init(traverse=False)
 
     def test_random_kept_metadata(self, test_domain, caplog):

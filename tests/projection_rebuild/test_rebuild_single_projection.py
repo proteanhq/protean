@@ -18,22 +18,14 @@ from .elements import (
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(ProfileUpdated, part_of=User)
+    test_domain.register(Registered)
+    test_domain.register(ProfileUpdated)
     test_domain.register(Transaction)
-    test_domain.register(Transacted, part_of=Transaction)
+    test_domain.register(Transacted)
     test_domain.register(Balances)
-    test_domain.register(
-        TransactionProjector,
-        projector_for=Balances,
-        aggregates=[Transaction, User],
-    )
+    test_domain.register(TransactionProjector)
     test_domain.register(UserDirectory)
-    test_domain.register(
-        UserDirectoryProjector,
-        projector_for=UserDirectory,
-        aggregates=[User],
-    )
+    test_domain.register(UserDirectoryProjector)
     test_domain.init(traverse=False)
 
 

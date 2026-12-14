@@ -10,12 +10,12 @@ from unittest.mock import Mock
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import String
 from protean.server.outbox_processor import OutboxProcessor
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate):
     name: String(max_length=50)
 
 

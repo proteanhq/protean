@@ -1,14 +1,13 @@
 import contextlib
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.exceptions import ValidationError
 from protean.fields import String
 
 domain = Domain(name="Quiet")
 
 
-@domain.aggregate
-class Person:
+class Person(Aggregate, domain=domain):
     name = String(required=True)
 
 

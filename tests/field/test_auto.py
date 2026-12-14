@@ -5,17 +5,114 @@ from uuid import UUID
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.projection import BaseProjection
+from protean import Aggregate, Projection
 from protean.fields import Auto, String
 from tests.shared import assert_int_is_uuid, assert_str_is_uuid
 
 
+def gen_ids() -> str:
+    timestamp = int(time.time() * 1000)
+    return f"id-{timestamp}-{random.randint(0, 1000)}"
+
+
+def gen_ids2() -> str:
+    timestamp = int(time.time() * 1000)
+    return f"foo-{timestamp}-{random.randint(0, 1000)}"
+
+
+def gen_ids3() -> int:
+    return int(time.time() * 1000)
+
+
+class AutoTest(Aggregate):
+    auto_field: Auto(identifier=True)
+
+
+class AutoTestWithTwoAutoFields(Aggregate):
+    auto_field1: Auto()
+    auto_field2: Auto()
+
+
+class AutoTestWithIncrementingIdentifier(Aggregate):
+    auto_field: Auto(identifier=True, increment=True)
+
+
+class AutoTestWithIncrementingField(Aggregate):
+    auto_field: Auto(increment=True)
+
+
+class AutoTestProjection(Projection):
+    auto_field1: Auto(identifier=True)
+
+
+class AutoTestProjectionWithAutoField(Projection):
+    identifier: Auto(identifier=True)
+    auto_field1: Auto()
+
+
+class AutoTestWithStringIdentity(Aggregate):
+    auto_field: Auto(identifier=True, identity_type="string")
+
+
+class AutoTestWithIntegerIdentity(Aggregate):
+    auto_field: Auto(identifier=True, identity_type="integer")
+
+
+class AutoTestWithUuidIdentity(Aggregate):
+    auto_field: Auto(identifier=True, identity_type="uuid")
+
+
+class AutoTestWithFunctionStrategy(Aggregate):
+    auto_field: Auto(identifier=True, identity_strategy="function")
+
+
+class AutoTestWithIdentityFunction(Aggregate):
+    auto_field: Auto(
+        identifier=True,
+        identity_strategy="function",
+        identity_function=gen_ids2,
+    )
+
+
+class AutoTestWithIntegerIdentityFunction(Aggregate):
+    auto_field: Auto(
+        identifier=True,
+        identity_strategy="function",
+        identity_function=gen_ids3,
+        identity_type="integer",
+    )
+
+
+class DefaultIdAggregate(Aggregate):
+    name: String()
+
+
+class UuidAggregate(Aggregate):
+    auto_id: Auto(identifier=True, identity_type="uuid")
+
+
+class StrAggregate(Aggregate):
+    auto_id: Auto(identifier=True, identity_type="string")
+
+
+class CoerceAggregate(Aggregate):
+    auto_id: Auto(identifier=True)
+
+
+class RoundTripAggregate(Aggregate):
+    name: String()
+
+
+class UuidRoundTrip(Aggregate):
+    auto_id: Auto(identifier=True, identity_type="uuid")
+
+
+class EqualityAggregate(Aggregate):
+    name: String()
+
+
 class TestValueGeneration:
     def test_automatic_uuid_generation_of_identity_field(self, test_domain):
-        class AutoTest(BaseAggregate):
-            auto_field: Auto(identifier=True)
-
         test_domain.register(AutoTest)
 
         auto = AutoTest()
@@ -25,13 +122,9 @@ class TestValueGeneration:
         assert auto.to_dict() == {"_version": -1, "auto_field": str(auto.auto_field)}
 
     def test_automatic_uuid_generation_of_non_identifier_fields(self, test_domain):
-        class AutoTest(BaseAggregate):
-            auto_field1: Auto()
-            auto_field2: Auto()
+        test_domain.register(AutoTestWithTwoAutoFields)
 
-        test_domain.register(AutoTest)
-
-        auto = AutoTest()
+        auto = AutoTestWithTwoAutoFields()
 
         assert_str_is_uuid(str(auto.auto_field1))
         assert_str_is_uuid(str(auto.auto_field2))
@@ -44,50 +137,57 @@ class TestValueGeneration:
         }
 
     def test_automatic_incrementing_of_identifier_field(self, test_domain):
-        class AutoTest(BaseAggregate):
-            auto_field: Auto(identifier=True, increment=True)
+        test_domain.register(AutoTestWithIncrementingIdentifier)
 
-        test_domain.register(AutoTest)
-
-        auto1 = AutoTest()
+        auto1 = AutoTestWithIncrementingIdentifier()
         assert auto1.auto_field is None
-        test_domain.repository_for(AutoTest).add(auto1)
-        refreshed_auto1 = test_domain.repository_for(AutoTest).query.all().items[0]
+        test_domain.repository_for(AutoTestWithIncrementingIdentifier).add(auto1)
+        refreshed_auto1 = (
+            test_domain.repository_for(AutoTestWithIncrementingIdentifier)
+            .query.all()
+            .items[0]
+        )
         assert refreshed_auto1.auto_field == 1
 
-        auto2 = AutoTest()
-        test_domain.repository_for(AutoTest).add(auto2)
+        auto2 = AutoTestWithIncrementingIdentifier()
+        test_domain.repository_for(AutoTestWithIncrementingIdentifier).add(auto2)
         # The memory provider keeps rows in insertion order.
-        refreshed_auto2 = test_domain.repository_for(AutoTest).query.all().items[1]
+        refreshed_auto2 = (
+            test_domain.repository_for(AutoTestWithIncrementingIdentifier)
+            .query.all()
+            .items[1]
+        )
         assert refreshed_auto2.auto_field == 2
 
     def test_automatic_incrementing_of_non_identifier_fields(self, test_domain):
-        class AutoTest(BaseAggregate):
-            auto_field: Auto(increment=True)
+        test_domain.register(AutoTestWithIncrementingField)
 
-        test_domain.register(AutoTest)
-
-        auto1 = AutoTest()
+        auto1 = AutoTestWithIncrementingField()
         assert auto1.auto_field is None
-        test_domain.repository_for(AutoTest).add(auto1)
-        refreshed_auto1 = test_domain.repository_for(AutoTest).query.all().items[0]
+        test_domain.repository_for(AutoTestWithIncrementingField).add(auto1)
+        refreshed_auto1 = (
+            test_domain.repository_for(AutoTestWithIncrementingField)
+            .query.all()
+            .items[0]
+        )
         assert refreshed_auto1.auto_field == 1
 
-        auto2 = AutoTest()
-        test_domain.repository_for(AutoTest).add(auto2)
+        auto2 = AutoTestWithIncrementingField()
+        test_domain.repository_for(AutoTestWithIncrementingField).add(auto2)
         # The memory provider keeps rows in insertion order.
-        refreshed_auto2 = test_domain.repository_for(AutoTest).query.all().items[1]
+        refreshed_auto2 = (
+            test_domain.repository_for(AutoTestWithIncrementingField)
+            .query.all()
+            .items[1]
+        )
         assert refreshed_auto2.auto_field == 2
 
     def test_automatic_uuid_generation_of_identifier_fields_in_projections(
         self, test_domain
     ):
-        class AutoTest(BaseProjection):
-            auto_field1: Auto(identifier=True)
+        test_domain.register(AutoTestProjection)
 
-        test_domain.register(AutoTest)
-
-        auto = AutoTest()
+        auto = AutoTestProjection()
 
         assert_str_is_uuid(str(auto.auto_field1))
 
@@ -98,13 +198,9 @@ class TestValueGeneration:
     def test_automatic_uuid_generation_of_non_identifier_fields_in_projections(
         self, test_domain
     ):
-        class AutoTest(BaseProjection):
-            identifier: Auto(identifier=True)
-            auto_field1: Auto()
+        test_domain.register(AutoTestProjectionWithAutoField)
 
-        test_domain.register(AutoTest)
-
-        auto = AutoTest()
+        auto = AutoTestProjectionWithAutoField()
 
         assert_str_is_uuid(str(auto.auto_field1))
 
@@ -114,9 +210,6 @@ class TestValueGeneration:
         }
 
     def test_specifying_explicit_values_for_auto_field(self, test_domain):
-        class AutoTest(BaseAggregate):
-            auto_field: Auto(identifier=True)
-
         test_domain.register(AutoTest)
 
         uuid1 = "123e4567-e89b-12d3-a456-426614174000"
@@ -126,9 +219,6 @@ class TestValueGeneration:
 
 class TestCustomIdentityType:
     def test_default_identity_type(self, test_domain):
-        class AutoTest(BaseAggregate):
-            auto_field: Auto(identifier=True)
-
         test_domain.register(AutoTest)
         test_domain.init(traverse=False)
 
@@ -139,27 +229,21 @@ class TestCustomIdentityType:
             assert_str_is_uuid(auto.auto_field)
 
     def test_str_identity_type(self, test_domain):
-        class AutoTest(BaseAggregate):
-            auto_field: Auto(identifier=True, identity_type="string")
-
-        test_domain.register(AutoTest)
+        test_domain.register(AutoTestWithStringIdentity)
         test_domain.init(traverse=False)
 
         with test_domain.domain_context():
-            auto = AutoTest()
+            auto = AutoTestWithStringIdentity()
 
             assert isinstance(auto.auto_field, str)
             assert_str_is_uuid(auto.auto_field)
 
     def test_integer_identity_type(self, test_domain):
-        class AutoTest(BaseAggregate):
-            auto_field: Auto(identifier=True, identity_type="integer")
-
-        test_domain.register(AutoTest)
+        test_domain.register(AutoTestWithIntegerIdentity)
         test_domain.init(traverse=False)
 
         with test_domain.domain_context():
-            auto = AutoTest()
+            auto = AutoTestWithIntegerIdentity()
 
             # identity_type="integer" generates ``uuid4().int``. The field's
             # python_type is str, so ``validate_default`` coerces the value to a
@@ -168,14 +252,11 @@ class TestCustomIdentityType:
             assert_int_is_uuid(int(auto.auto_field))
 
     def test_uuid_identity_type(self, test_domain):
-        class AutoTest(BaseAggregate):
-            auto_field: Auto(identifier=True, identity_type="uuid")
-
-        test_domain.register(AutoTest)
+        test_domain.register(AutoTestWithUuidIdentity)
         test_domain.init(traverse=False)
 
         with test_domain.domain_context():
-            auto = AutoTest()
+            auto = AutoTestWithUuidIdentity()
 
             # identity_type="uuid" generates a UUID. The field's python_type is
             # str, so ``validate_default`` coerces the value to a string. A value
@@ -185,51 +266,30 @@ class TestCustomIdentityType:
 
 
 class TestCustomIdentityStrategy:
-    def gen_ids() -> str:
-        timestamp = int(time.time() * 1000)
-        return f"id-{timestamp}-{random.randint(0, 1000)}"
-
-    def gen_ids2() -> str:
-        timestamp = int(time.time() * 1000)
-        return f"foo-{timestamp}-{random.randint(0, 1000)}"
-
-    def gen_ids3() -> int:
-        return int(time.time() * 1000)
-
     @pytest.fixture(autouse=True)
     def customized_domain(self, test_domain):
         test_domain.config["identity_strategy"] = "function"
-        test_domain._identity_function = TestCustomIdentityStrategy.gen_ids
+        test_domain._identity_function = gen_ids
         return test_domain
 
     def test_function_identity_strategy_with_default_domain_identity_function(
         self, customized_domain
     ):
-        class AutoTest(BaseAggregate):
-            auto_field: Auto(identifier=True, identity_strategy="function")
-
-        customized_domain.register(AutoTest)
+        customized_domain.register(AutoTestWithFunctionStrategy)
         customized_domain.init(traverse=False)
 
         with customized_domain.domain_context():
-            auto = AutoTest()
+            auto = AutoTestWithFunctionStrategy()
 
             assert isinstance(auto.auto_field, str)
             assert bool(re.match(r"^id-\d{13}-\d+$", auto.auto_field)) is True
 
     def test_custom_identity_strategy_with_lambda(self, customized_domain):
-        class AutoTest(BaseAggregate):
-            auto_field: Auto(
-                identifier=True,
-                identity_strategy="function",
-                identity_function=TestCustomIdentityStrategy.gen_ids2,
-            )
-
-        customized_domain.register(AutoTest)
+        customized_domain.register(AutoTestWithIdentityFunction)
         customized_domain.init(traverse=False)
 
         with customized_domain.domain_context():
-            auto = AutoTest()
+            auto = AutoTestWithIdentityFunction()
 
             assert isinstance(auto.auto_field, str)
             assert bool(re.match(r"^foo-\d{13}-\d+$", auto.auto_field)) is True
@@ -237,19 +297,11 @@ class TestCustomIdentityStrategy:
     def test_function_identity_strategy_with_custom_identity_type_and_custom_function(
         self, customized_domain
     ):
-        class AutoTest(BaseAggregate):
-            auto_field: Auto(
-                identifier=True,
-                identity_strategy="function",
-                identity_function=TestCustomIdentityStrategy.gen_ids3,
-                identity_type="integer",
-            )
-
-        customized_domain.register(AutoTest)
+        customized_domain.register(AutoTestWithIntegerIdentityFunction)
         customized_domain.init(traverse=False)
 
         with customized_domain.domain_context():
-            auto = AutoTest()
+            auto = AutoTestWithIntegerIdentityFunction()
 
             # The custom function returns int. The field's python_type is str,
             # so ``validate_default`` coerces the value to str.
@@ -261,9 +313,6 @@ class TestIdentityCoercionConsistency:
     """``FieldSpec`` sets ``validate_default=True``, so an identity is a str in memory and after a database load."""
 
     def test_default_identity_type_is_str(self, test_domain):
-        class DefaultIdAggregate(BaseAggregate):
-            name: String()
-
         test_domain.register(DefaultIdAggregate)
         test_domain.init(traverse=False)
 
@@ -272,9 +321,6 @@ class TestIdentityCoercionConsistency:
             assert isinstance(agg.id, str)
 
     def test_uuid_identity_type_coerced_to_str(self, test_domain):
-        class UuidAggregate(BaseAggregate):
-            auto_id: Auto(identifier=True, identity_type="uuid")
-
         test_domain.register(UuidAggregate)
         test_domain.init(traverse=False)
 
@@ -285,9 +331,6 @@ class TestIdentityCoercionConsistency:
             assert parsed.version == 4
 
     def test_string_identity_type_is_str(self, test_domain):
-        class StrAggregate(BaseAggregate):
-            auto_id: Auto(identifier=True, identity_type="string")
-
         test_domain.register(StrAggregate)
         test_domain.init(traverse=False)
 
@@ -297,9 +340,6 @@ class TestIdentityCoercionConsistency:
 
     def test_explicit_uuid_value_coerced_to_str(self, test_domain):
         from uuid import uuid4
-
-        class CoerceAggregate(BaseAggregate):
-            auto_id: Auto(identifier=True)
 
         test_domain.register(CoerceAggregate)
         test_domain.init(traverse=False)
@@ -315,9 +355,6 @@ class TestIdentityConsistencyAcrossPersistence:
     """These tests use the default memory provider and need no external database."""
 
     def test_identity_type_consistent_after_round_trip(self, test_domain):
-        class RoundTripAggregate(BaseAggregate):
-            name: String()
-
         test_domain.register(RoundTripAggregate)
         test_domain.init(traverse=False)
 
@@ -333,9 +370,6 @@ class TestIdentityConsistencyAcrossPersistence:
             assert type(loaded.id) is type(original_id)
 
     def test_uuid_identity_consistent_after_round_trip(self, test_domain):
-        class UuidRoundTrip(BaseAggregate):
-            auto_id: Auto(identifier=True, identity_type="uuid")
-
         test_domain.register(UuidRoundTrip)
         test_domain.init(traverse=False)
 
@@ -352,10 +386,6 @@ class TestIdentityConsistencyAcrossPersistence:
 
     def test_identity_equality_after_round_trip(self, test_domain):
         """A UUID in memory and a str loaded from the database would compare unequal."""
-
-        class EqualityAggregate(BaseAggregate):
-            name: String()
-
         test_domain.register(EqualityAggregate)
         test_domain.init(traverse=False)
 

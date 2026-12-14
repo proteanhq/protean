@@ -1,14 +1,12 @@
-from protean import Domain
+from protean import Aggregate, Command, Domain
 from protean.fields import Identifier, String
 
 domain = Domain()
 
 
-@domain.aggregate
-class Stock:
+class Stock(Aggregate):
     title = String()
 
 
-@domain.command(part_of=Stock)
-class AdjustStock:
+class AdjustStock(Command, part_of=Stock):
     stock_id = Identifier(identifier=True)

@@ -14,8 +14,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Integer, String
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
@@ -24,7 +23,7 @@ from protean.utils.outbox import Outbox, OutboxStatus
 BASE_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 
 
-class Counter(BaseAggregate):
+class Counter(Aggregate):
     name: String(max_length=50, required=True)
     count: Integer(default=0)
 
@@ -34,7 +33,7 @@ class Counter(BaseAggregate):
             self.raise_(Bumped(counter_id=self.id, count=self.count))
 
 
-class Bumped(BaseEvent):
+class Bumped(Event, part_of=Counter):
     counter_id: String(required=True)
     count: Integer(required=True)
 
@@ -44,7 +43,7 @@ def register_elements(test_domain):
     test_domain.config["enable_outbox"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.register(Counter)
-    test_domain.register(Bumped, part_of=Counter)
+    test_domain.register(Bumped)
     test_domain.init(traverse=False)
 
 
@@ -279,7 +278,7 @@ class TestSequenceNumberPerCommit:
             assert numbers == sorted(numbers)
 
 
-class Tally(BaseAggregate):
+class Tally(Aggregate, database="secondary"):
     name: String(max_length=50, required=True)
     count: Integer(default=0)
 
@@ -289,7 +288,7 @@ class Tally(BaseAggregate):
             self.raise_(Tallied(tally_id=self.id, count=self.count))
 
 
-class Tallied(BaseEvent):
+class Tallied(Event, part_of=Tally):
     tally_id: String(required=True)
     count: Integer(required=True)
 
@@ -297,8 +296,8 @@ class Tallied(BaseEvent):
 @pytest.mark.transactional
 def test_numbering_restarts_for_each_provider(test_domain):
     test_domain.config["databases"]["secondary"] = {"provider": "memory"}
-    test_domain.register(Tally, database="secondary")
-    test_domain.register(Tallied, part_of=Tally)
+    test_domain.register(Tally)
+    test_domain.register(Tallied)
     test_domain.init(traverse=False)
 
     counter = Counter(name="c")

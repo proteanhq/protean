@@ -2,8 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.domain import Domain
 from protean.fields import Integer, String
 from protean.server.outbox_processor import OutboxProcessor
@@ -18,14 +17,14 @@ class MockEngine:
         self.emitter = Mock()
 
 
-class DummyAggregate(BaseAggregate):
+class DummyAggregate(Aggregate):
     """An aggregate that owns the outbox messages in these tests."""
 
     name: String(max_length=50, required=True)
     count: Integer(default=0)
 
 
-class DummyEvent(BaseEvent):
+class DummyEvent(Event, part_of=DummyAggregate):
     """An event whose outbox rows the processor routes to a lane."""
 
     aggregate_id: String(required=True)
@@ -67,7 +66,7 @@ def _make_domain_with_lanes(
     }
     domain = Domain(name=name, config=config)
     domain.register(DummyAggregate)
-    domain.register(DummyEvent, part_of=DummyAggregate)
+    domain.register(DummyEvent)
     domain.init(traverse=False)
     return domain
 
@@ -78,7 +77,7 @@ def outbox_domain(test_domain):
     test_domain.config["server"]["default_subscription_type"] = "stream"
 
     test_domain.register(DummyAggregate)
-    test_domain.register(DummyEvent, part_of=DummyAggregate)
+    test_domain.register(DummyEvent)
     test_domain.init(traverse=False)
 
     return test_domain
