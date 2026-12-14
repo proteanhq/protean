@@ -787,7 +787,8 @@ class DAO:
 
         The entities' pre-persist hooks have already run. The adapter writes
         the rows in one savepoint when it can. Otherwise, or when the database
-        rejects a row, each entity goes through :meth:`save_if_absent`.
+        rejects a row, or a row fails a unique-field check, each entity goes
+        through :meth:`save_if_absent`.
         """
         dao_write._save_all_if_absent(self, entities)
 

@@ -485,9 +485,10 @@ def _save_all_if_absent(dao: DAO, entities: Sequence[Any]) -> None:
     """Save each new entity in ``entities`` unless another row holds its unique key.
 
     The entities' pre-persist hooks have already run. When the adapter can,
-    it writes every row in one savepoint. When it cannot, or the database
-    rejects a row, each entity goes through ``save_if_absent`` on its own, so
-    only an entity whose key is taken is skipped.
+    it writes every row in one savepoint. When it cannot, the database
+    rejects a row, or a row fails a unique-field check, each entity goes
+    through ``save_if_absent`` on its own, so only an entity whose key is
+    taken is skipped.
 
     Raises:
         IncorrectUsageError: An entity's aggregate is inside an open
