@@ -134,6 +134,9 @@ snapshot like this:
   Every passing run rewrites the file, so you commit the rewritten file with
   your change. CI fails when the committed snapshot differs from the
   rewritten one.
+- CI compares the snapshot with the one on the base commit. It fails when a
+  change adds a function to the snapshot or raises a listed function's
+  number. `scripts/check_complexity_snapshot.py` runs the comparison.
 
 The check counts a function marked `# noqa: complexipy` or
 `# complexipy: ignore` like any other. When a function fails the check, split

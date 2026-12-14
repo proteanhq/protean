@@ -321,6 +321,25 @@ jobs:
           uv run complexipy --failed --color no
           git diff --exit-code complexipy-snapshot.json
 
+      # The diff step passes a snapshot entry added at the function's current
+      # complexity, so this step compares the snapshot with the one on the
+      # base commit: the PR's base, or the commit before a push. A push that
+      # creates a branch has no commit before it.
+      - name: Snapshot adds no function
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE_SHA" ] || [ -z "${BASE_SHA//0/}" ]; then
+            echo "No base commit to compare the snapshot with."
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          base_snapshot="$RUNNER_TEMP/base-snapshot.json"
+          if git cat-file -e "$BASE_SHA:complexipy-snapshot.json" 2>/dev/null; then
+            git show "$BASE_SHA:complexipy-snapshot.json" > "$base_snapshot"
+          fi
+          uv run python scripts/check_complexity_snapshot.py --base "$base_snapshot"
+
       # Also covered by tests/test_changelog_page_is_current.py, but that runs
       # in the 30-minute matrix. A stale page is a one-command fix, so it is
       # worth failing in seconds.
