@@ -178,6 +178,19 @@ class CallFact:
     #: set may be incomplete.
     dynamic_kwargs: bool
     location: SourceLocation
+    #: Receiver name when the receiver is a plain name (``self`` for
+    #: ``self._release(...)``), or ``None`` for a bare-name call or a more
+    #: complex receiver expression.
+    receiver: str | None = None
+    #: Whether the method binds the callee's root name itself, other than by an
+    #: import: for example as a parameter, an assignment, a loop target, a nested
+    #: ``def`` or a bare annotation. A ``global`` declaration alone does not
+    #: count. ``callee_fqn`` still resolves that name from the module.
+    local_callee: bool = False
+    #: Whether the method rebinds ``receiver`` at this call, other than as a
+    #: parameter: anywhere in its body, or in a comprehension around the call
+    #: that binds the name as a target.
+    rebound_receiver: bool = False
 
     @override
     def __repr__(self) -> str:
@@ -389,6 +402,9 @@ class FactCatalog:
                 field_names,
                 dynamic,
                 location,
+                _receiver_name(node.func),
+                scope.binds_locally(node.func),
+                _receiver_name(node.func) is not None and scope.rebinds(node.func),
             )
         )
 
@@ -569,6 +585,13 @@ def _callee_name(func: ast.expr) -> str | None:
         return func.attr
     if isinstance(func, ast.Name):
         return func.id
+    return None
+
+
+def _receiver_name(func: ast.expr) -> str | None:
+    """Return the receiver name of ``name.method(...)``, or ``None``."""
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+        return func.value.id
     return None
 
 

@@ -120,6 +120,14 @@ and `OrderCommandHandler` carries:
   missing. A unique name is recorded even when the real receiver is something
   else, so an edge can be wrong. A projector or process manager is scoped to
   aggregate and entity method names, so it rarely carries a real edge.
+  A handler method's calls include the calls it reaches through two kinds of
+  helper, at any depth: a function defined at the top level of the handler's
+  own module, and a private method of the handler class called on `self`, such
+  as `self._release(order)`. The edge is recorded under the calling handler
+  method, and the private method also keeps its own key. A helper imported
+  from another module is not followed. The
+  [IR specification](../../concepts/internals/ir-specification.md#method-edges)
+  lists every other call the builder does not follow.
 
 Both edges are read from the source as written, not proven, so treat them as a
 guide to the domain's behavior. A method with no edge is absent from the map.

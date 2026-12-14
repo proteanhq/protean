@@ -13,10 +13,11 @@ import logging
 import math
 import types as _types
 import typing
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Iterator
 from datetime import datetime
 from enum import Enum
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
@@ -36,10 +37,12 @@ from protean.ir.analysis import (
     RAISE_METHOD,
     AsynchronousArgument,
     BehavioralView,
+    CallFact,
     ElementIndex,
     ReceiverRole,
     SourceProvider,
 )
+from protean.ir.analysis.symbols import names_bound_by, names_rebound_through_global
 from protean.ir.constants import (
     VOLATILE_IR_KEYS,
     is_external_io_call,
@@ -289,6 +292,186 @@ def _is_value_object_class(candidate: Any) -> bool:
     return isinstance(candidate, type) and issubclass(candidate, BaseValueObject)
 
 
+_HelperNode = ast.FunctionDef | ast.AsyncFunctionDef
+
+
+def _defined_functions(
+    body: list[ast.stmt], rebound: frozenset[str] = frozenset()
+) -> dict[str, _HelperNode]:
+    """Return name -> node for the functions a module or class body defines.
+
+    A name maps to the last ``def`` or ``async def`` statement of the body that
+    binds it. The node is the function as written, so a decorator that returns
+    another callable is not seen. A name is left out when ``rebound`` holds it
+    or when any other binding of the body names it, wherever that binding
+    sits: a ``def`` under an ``if`` or ``try``, an assignment, a loop target, a
+    walrus, a ``del``, an import, a ``class``, or a walrus in a decorator,
+    default or annotation of a ``def``. A ``*`` import can bind any name, so a
+    body with one defines no function here.
+    """
+    functions: dict[str, _HelperNode] = {}
+    others: set[str] = set(rebound)
+    for statement in body:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            functions[statement.name] = statement
+            # The ``def`` binds its own name after its decorators, defaults and
+            # annotations run, so only their other bindings count.
+            others |= names_bound_by(statement) - {statement.name}
+        else:
+            others |= names_bound_by(statement)
+    if "*" in others:
+        return {}
+    return {name: node for name, node in functions.items() if name not in others}
+
+
+def _class_functions(body: list[ast.stmt]) -> dict[str, _HelperNode]:
+    """Return name -> node for the functions a class body defines exactly once.
+
+    A method defined twice is left out. The method's own key reports its first
+    definition, and Python calls the last, so following either one would make
+    the caller and the method's own key disagree.
+    """
+    defined = Counter(
+        statement.name
+        for statement in body
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))
+    )
+    return {
+        name: node
+        for name, node in _defined_functions(body).items()
+        if defined[name] == 1
+    }
+
+
+def _receiver_parameter(node: _HelperNode) -> str | None:
+    """Return the first positional parameter of a method of the handler class.
+
+    The parameter receives the instance, or the class for a ``classmethod``. A
+    method decorated with ``staticmethod`` or ``<module>.staticmethod`` has
+    none. A ``staticmethod`` bound to another name is not recognised.
+    """
+    positional = [*node.args.posonlyargs, *node.args.args]
+    if not positional or any(
+        _decorator_last_name(decorator) == "staticmethod"
+        for decorator in node.decorator_list
+    ):
+        return None
+    return positional[0].arg
+
+
+def _decorator_last_name(decorator: ast.expr) -> str | None:
+    if isinstance(decorator, ast.Name):
+        return decorator.id
+    if isinstance(decorator, ast.Attribute):
+        return decorator.attr
+    return None
+
+
+def _followed_helper(
+    helpers: dict[str, _HelperNode],
+    methods: dict[str, _HelperNode],
+    call: CallFact,
+    receiver: str | None,
+) -> tuple[_HelperNode, bool] | None:
+    """Return the function a handler's ``invokes`` walk follows a call into.
+
+    The result pairs the function node with whether it is a method of the
+    handler class. ``helpers`` and ``methods`` hold the module's and the class's
+    functions as :func:`_defined_functions` returns them. A call to a top-level
+    function of the handler's module follows into it, unless the calling
+    function binds that name itself (for example as a parameter or an
+    assignment). From a method of the class, a call on ``receiver``, the
+    method's first parameter, follows into the private method the class body
+    defines, unless the method rebinds that name. A dunder, a public method, an
+    inherited method and a call on any other receiver are not followed.
+    """
+    if call.callee_fqn is not None and call.callee_fqn in helpers:
+        return None if call.local_callee else (helpers[call.callee_fqn], False)
+    name = call.method
+    if receiver is None or call.receiver != receiver or call.rebound_receiver:
+        return None
+    if name is None or not name.startswith("_"):
+        return None
+    if name.startswith("__") and name.endswith("__"):
+        return None
+    method = methods.get(name)
+    return (method, True) if method is not None else None
+
+
+_Target = tuple[str, str]
+_Followed = tuple[_HelperNode, bool]
+
+
+class _ReachedTargets:
+    """Return the ``invokes`` targets each function of one handler reaches.
+
+    ``direct`` returns a function's own targets and the functions it follows
+    into. The walk groups the functions into strongly connected components
+    with Tarjan's algorithm, so every function in a cycle of helpers gets the
+    targets of the whole cycle. The walk reads each function once and stores a
+    component's targets only when the component is complete, so the result
+    does not depend on the order in which the handler's methods ask.
+    """
+
+    def __init__(
+        self, direct: Callable[[_Followed], tuple[set[_Target], list[_Followed]]]
+    ) -> None:
+        self._direct = direct
+        self._edges: dict[int, tuple[set[_Target], list[_Followed]]] = {}
+        # Tarjan's visit order and low-link of each function, by node identity.
+        self._order: dict[int, int] = {}
+        self._low: dict[int, int] = {}
+        self._stack: list[int] = []
+        self._on_stack: set[int] = set()
+        self._done: dict[int, frozenset[_Target]] = {}
+
+    def targets(self, root: _Followed) -> frozenset[_Target]:
+        work: list[tuple[int, Iterator[_Followed]]] = []
+        if id(root[0]) not in self._order:
+            self._enter(root, work)
+        while work:
+            key, successors = work[-1]
+            successor = next(successors, None)
+            if successor is None:
+                work.pop()
+                self._leave(key, work[-1][0] if work else None)
+            elif id(successor[0]) not in self._order:
+                self._enter(successor, work)
+            elif id(successor[0]) in self._on_stack:
+                self._low[key] = min(self._low[key], self._order[id(successor[0])])
+        return self._done[id(root[0])]
+
+    def _enter(
+        self, function: _Followed, work: list[tuple[int, Iterator[_Followed]]]
+    ) -> None:
+        key = id(function[0])
+        self._edges[key] = self._direct(function)
+        self._order[key] = self._low[key] = len(self._order)
+        self._stack.append(key)
+        self._on_stack.add(key)
+        work.append((key, iter(self._edges[key][1])))
+
+    def _leave(self, key: int, parent: int | None) -> None:
+        if parent is not None:
+            self._low[parent] = min(self._low[parent], self._low[key])
+        if self._low[key] != self._order[key]:
+            return
+        members: list[int] = []
+        while not members or members[-1] != key:
+            members.append(self._stack.pop())
+            self._on_stack.discard(members[-1])
+        reached: set[_Target] = set()
+        for member in members:
+            own, successors = self._edges[member]
+            reached |= own
+            # A successor outside the component finished before it.
+            for successor in successors:
+                reached |= self._done.get(id(successor[0]), frozenset())
+        result = frozenset(reached)
+        for member in members:
+            self._done[member] = result
+
+
 _ADAPTERS_PACKAGE = "protean.adapters"
 
 
@@ -438,6 +621,7 @@ class IRBuilder:
         self._source: SourceProvider | None = None
         self._index: ElementIndex | None = None
         self._view: BehavioralView | None = None
+        self._helper_tables: dict[str, dict[str, _HelperNode]] = {}
 
     @property
     def source(self) -> SourceProvider:
@@ -2037,7 +2221,10 @@ class IRBuilder:
         co-location: an EVENT constructed in a method that also calls
         ``raise_``. Command handlers, event handlers, projectors and process
         managers get ``invokes`` edges when a call's method name matches exactly
-        one method of the elements in scope. Both derivations fail open: an
+        one method of the elements in scope. A handler method's calls include
+        those it reaches through top-level functions of its own module and
+        through private methods of its class called on its instance. Both
+        derivations fail open: an
         element whose source cannot be read yields no edges, and the build still
         succeeds.
         """
@@ -2179,31 +2366,85 @@ class IRBuilder:
     ) -> dict[str, dict[str, list[dict[str, str]]]]:
         """Return method name -> ``{"invokes": [...]}`` for a handler's methods.
 
-        For each call in a handler method, the builder looks up the call's
+        For each call a handler method reaches, the builder looks up the call's
         trailing method name in the scope's name surface. The builder records an
         edge when the name maps to exactly one ``(element_fqn, method)`` pair. A
         name that maps to more than one pair is ambiguous. The builder records
-        no edge for it. Edges are de-duplicated and sorted by ``(element,
-        method)`` for a stable baseline.
+        no edge for it. The reached calls are the method's own calls and the
+        calls of every helper :func:`_followed_helper` follows from it, at any
+        depth. Edges are de-duplicated and sorted by ``(element, method)`` for a stable
+        baseline. A handler whose source cannot be read gets no edges.
         """
+        entry = self.view.element_class_entry(cls)
+        if entry is None:
+            return {}
+        # A function around a class defined inside a function can define a
+        # helper's name, and the call then reaches that function.
+        nested = "<locals>" in entry.qualname
+        helpers = {} if nested else self._module_helpers(entry.module)
+        methods = _class_functions(entry.node.body)
+        reach = _ReachedTargets(
+            partial(self._direct_targets, entry.module, helpers, methods, surface)
+        )
         edges: dict[str, dict[str, list[dict[str, str]]]] = {}
-        for method_name, facts in self.view.element_facts(cls).items():
-            targets: set[tuple[str, str]] = set()
-            for call in facts.calls:
-                if call.method is None:
-                    continue
-                matches = surface.get(call.method)
-                if not matches or len(matches) != 1:
-                    continue
-                targets.add(matches[0])
+        for method in entry.methods:
+            targets = reach.targets((method.node, True))
             if targets:
-                edges[method_name] = {
+                edges[method.name] = {
                     "invokes": [
                         {"element": elem_fqn, "method": target_method}
                         for elem_fqn, target_method in sorted(targets)
                     ]
                 }
         return dict(sorted(edges.items()))
+
+    def _direct_targets(
+        self,
+        module: str,
+        helpers: dict[str, _HelperNode],
+        methods: dict[str, _HelperNode],
+        surface: dict[str, list[tuple[str, str]]],
+        function: _Followed,
+    ) -> tuple[set[_Target], list[_Followed]]:
+        """Return the targets one function calls itself, and the functions it follows.
+
+        A call is a target when its trailing name maps to exactly one
+        ``(element_fqn, method)`` pair of ``surface``. :func:`_followed_helper`
+        decides which calls the walk follows.
+        """
+        node, in_class = function
+        receiver = _receiver_parameter(node) if in_class else None
+        targets: set[_Target] = set()
+        followed: list[_Followed] = []
+        for call in self.view.method_facts(module, node).calls:
+            matches = surface.get(call.method) if call.method is not None else None
+            if matches and len(matches) == 1:
+                targets.add(matches[0])
+            helper = _followed_helper(helpers, methods, call, receiver)
+            if helper is not None:
+                followed.append(helper)
+        return targets, followed
+
+    def _module_helpers(self, module: str) -> dict[str, _HelperNode]:
+        """Return ``<module>.<name>`` -> node for a module's top-level functions.
+
+        The functions are those :func:`_defined_functions` returns for the
+        module body. A name that a function or class body of the module rebinds
+        under a ``global`` declaration is left out. A module whose source cannot
+        be read has no helpers.
+        """
+        table = self._helper_tables.get(module)
+        if table is not None:
+            return table
+        tree = self.source.tree(module)
+        functions = (
+            _defined_functions(tree.body, frozenset(names_rebound_through_global(tree)))
+            if tree is not None
+            else {}
+        )
+        table = {f"{module}.{name}": node for name, node in functions.items()}
+        self._helper_tables[module] = table
+        return table
 
     def _build_elements_index(self) -> dict[str, list[str]]:
         """Return ``{element_type: sorted([FQN, ...])}`` of non-internal elements."""

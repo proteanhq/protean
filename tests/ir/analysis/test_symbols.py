@@ -6,6 +6,7 @@ import pytest
 
 from protean import Domain
 from protean.ir.analysis import SourceProvider, SymbolResolver
+from protean.ir.analysis.symbols import names_bound_by, names_rebound_through_global
 from protean.ir.builder import IRBuilder
 from tests.ir.support import behavioral_domain
 from tests.ir.support.behavioral_domain import elements, helpers
@@ -980,3 +981,63 @@ class TestBuilderWiring:
             assert fqn == f"{ELEMENTS_MODULE}.Wallet"
         finally:
             domain.close()
+
+
+class TestNamesBoundBy:
+    @pytest.mark.parametrize(
+        ("source", "names"),
+        [
+            ("a = b = 1", {"a", "b"}),
+            ("a, *b = c", {"a", "b"}),
+            ("a += 1", {"a"}),
+            ("a: int = 1", {"a"}),
+            ("a: int", set()),
+            ("del a", {"a"}),
+            ("for a in b:\n    c = a", {"a", "c"}),
+            ("with b as a:\n    pass", {"a"}),
+            ("try:\n    pass\nexcept E as a:\n    pass", {"a"}),
+            ("match b:\n    case [a, *c]:\n        pass", {"a", "c"}),
+            ("(a := 1)", {"a"}),
+            ("import a.b, c as d", {"a", "d"}),
+            ("from a import b, c as d", {"b", "d"}),
+            ("from a import *", {"*"}),
+            ("if b:\n    def a():\n        c = 1", {"a"}),
+            ("class A(b := C):\n    c = 1", {"A", "b"}),
+            ("def a(x=(b := 1)):\n    c = 1", {"a", "b"}),
+            ("x = [a for a in b]", {"x"}),
+            ("x = [(c := a) for a in b]", {"x", "c"}),
+            ("x = lambda: (a := 1)", {"x"}),
+            ("global a", set()),
+        ],
+    )
+    def test_the_names_a_statement_binds_in_its_own_scope(self, source, names):
+        assert names_bound_by(ast.parse(source).body[0]) == names
+
+
+class TestNamesReboundThroughGlobal:
+    def test_a_body_that_declares_and_binds_a_name_rebinds_it(self):
+        tree = ast.parse(
+            dedent(
+                """
+                def assigns():
+                    global a, b
+                    a = 1
+
+                def declares_only():
+                    global c
+                    c()
+
+                class Holder:
+                    global d
+                    d = 1
+
+                def outer():
+                    def inner():
+                        global e
+                        for e in ():
+                            pass
+                """
+            )
+        )
+
+        assert names_rebound_through_global(tree) == {"a", "d", "e"}
