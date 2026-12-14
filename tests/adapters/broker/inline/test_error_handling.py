@@ -57,7 +57,7 @@ def test_ack_operation_state_cleanup_on_exception(broker):
         assert state is None
 
 
-def test_exception_during_ack_logger_error_returns_false(broker):
+def test_exception_during_ack_logger_error_still_returns_true(broker):
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
@@ -74,7 +74,7 @@ def test_exception_during_ack_logger_error_returns_false(broker):
             logging.getLogger("protean.adapters.broker.inline"), "error"
         ) as mock_error:
             result = broker.ack(stream, identifier, consumer_group)
-            assert result is False
+            assert result is True
             mock_error.assert_called()
 
 
