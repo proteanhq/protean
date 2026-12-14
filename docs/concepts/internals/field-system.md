@@ -262,14 +262,28 @@ given value. Each instance then gets its own list or dict.
 
 A field declared by its annotation gets a check at class creation instead.
 Protean raises `IncorrectUsageError` for a `list`, `dict` or `set` default,
-for a function or class passed as the default, and for a default the
-annotation's type rejects. The check builds a Pydantic `TypeAdapter` for the
-annotation and validates the default with it. Protean skips every check for
-an annotation that does not evaluate at class creation, such as a string that
-names a class declared later in the module. For an annotation that evaluates
-but holds a string inside it, such as `list["Order"]`, Protean runs the
-`list`, `dict`, `set` and callable checks and skips the type check. It also skips classes the framework builds, such as fact
-events, because their defaults copy the source element's defaults.
+for a function or class passed as the default, and for a default the field
+rejects. The check reads a default from the class attribute and from a
+Pydantic `Field(...)`, in the attribute or in `Annotated[...]`. It covers the
+class's own annotations and two cases where Pydantic takes a field from a
+base: an inherited field that the class body assigns with no annotation, and
+an annotated attribute of a base that is not a Pydantic model.
+
+The type check builds a Pydantic `TypeAdapter` for the field, with the
+class's `model_config`, and validates the default with it. Protean evaluates
+each string inside the annotation, such as the `"Order"` in
+`list["Order"]`, against the class's module. It skips the type check in five
+cases, and Pydantic validates the default when it builds an instance:
+
+- A string in the annotation names a class declared later in the module.
+- A string sits inside a form other than a union, `Annotated[...]` or a
+  builtin generic such as `list[...]`. `typing.Tuple["int"]` and
+  `Callable[["int"], int]` are two such forms.
+- Pydantic cannot build a validator for the annotation yet, for example when
+  it names a value object whose own annotation does not evaluate.
+- The `Field(...)` sets `validate_default=False`.
+- The class is one the framework builds, such as a fact event, whose
+  defaults copy the source element's. Protean skips every check for it.
 
 ### `String()` with no arguments
 

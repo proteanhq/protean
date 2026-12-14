@@ -104,9 +104,10 @@ Out[2]:
 ### Mutable object defaults
 
 Protean copies a `list` or `dict` default of a field function for each
-instance, so `List(default=[])` and `Dict(default={})` are safe. The copy is shallow: objects nested
-inside the list or dict are still shared between instances. When the default
-holds mutable objects, wrap it in a callable that builds a new one each time.
+instance, so `List(default=[])` and `Dict(default={})` are safe. The copy is
+shallow: objects nested inside the list or dict are still shared between
+instances. When the default holds mutable objects, wrap it in a callable that
+builds a new one each time.
 
 For example, to give a `List` field a default list of topics, use a function:
 

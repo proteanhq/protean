@@ -98,7 +98,8 @@ Protean raises `IncorrectUsageError` when `field()` sits on:
 
 Protean also raises `IncorrectUsageError` for `field(default=None)` on an
 annotation that does not accept `None`, such as `str`. Annotate the field as
-`str | None`.
+`str | None`. Declare a value object field with `ValueObject(...)`, and an
+entity with `HasOne(...)` or `HasMany(...)`.
 
 Protean checks each default when it creates the class, and raises
 `IncorrectUsageError` when the default is:
@@ -106,13 +107,17 @@ Protean checks each default when it creates the class, and raises
 - a `list`, `dict` or `set`. Declare `field(default_factory=list)`
   instead.
 - a function or a class. Pass it as `field(default_factory=...)`.
-- a value the field's type rejects, such as `quantity: int = "one"`.
+- a value the field rejects, such as `quantity: int = "one"`.
 
-The same check covers a plain default such as `tags: list[str] = []`.
+The same check covers a plain default such as `tags: list[str] = []`, and a
+default given in a Pydantic `Field(...)`. A default whose annotation names a
+class declared later in the module gets no type check at class creation.
+Pydantic validates it when it builds an instance.
+
 `field(default_factory=...)` raises `IncorrectUsageError` when the function
-has a parameter with no default. Protean never calls the factory at class
-creation. It validates the factory's return value when it builds an instance. Declare a value object field with `ValueObject(...)`, and an
-entity with `HasOne(...)` or `HasMany(...)`.
+has a positional or keyword parameter with no default. A function that takes
+only `*args` or `**kwargs` passes. Protean never calls the factory at class
+creation. It validates the factory's return value when it builds an instance.
 
 ## Raw Pydantic style
 

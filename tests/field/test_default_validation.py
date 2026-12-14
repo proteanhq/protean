@@ -4,10 +4,16 @@
 """
 
 import datetime
+import sys
+import types
+from collections import defaultdict
+from collections.abc import Callable
 from enum import Enum
-from typing import Any, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, ForwardRef, Literal, Optional
 
 import pytest
+from pydantic import BaseModel, ConfigDict
+from pydantic import Field as PydanticField
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.command import BaseCommand
@@ -27,6 +33,7 @@ from protean.fields import (
     String,
     field,
 )
+from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.mixins import handle
 
 KINDS = [
@@ -310,6 +317,39 @@ def test_a_callable_default_raises_at_creation(test_domain, kind, annotation, va
     assert "default_factory" in message
 
 
+def test_a_callable_default_hint_shows_how_to_hold_the_callable(module):
+    class Carrier:
+        pass
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        _define(module, "Order", BaseAggregate, _declare(type, Carrier, "carrier"))
+
+    assert "`field(default_factory=lambda: Carrier)`" in str(exc.value)
+
+
+class Priority(Enum):
+    LOW = 1
+
+    def __call__(self) -> int:
+        return self.value
+
+
+def test_a_callable_value_that_is_not_a_function_or_class_is_a_value(test_domain):
+    cls = _build(test_domain, "aggregate", _declare(Priority, Priority.LOW))
+
+    assert _construct(cls).quantity is Priority.LOW
+
+
+def test_a_mutable_default_hint_names_the_default_type(test_domain):
+    message = _creation_error(
+        test_domain,
+        "aggregate",
+        _declare(dict[str, list[str]], defaultdict(list), name="index"),
+    )
+
+    assert "field(default_factory=defaultdict)" in message
+
+
 @pytest.mark.parametrize("kind", ALL_KINDS)
 def test_a_default_of_the_wrong_type_raises_at_creation_on_the_annotation_form(
     test_domain, kind
@@ -327,6 +367,7 @@ def test_a_default_of_none_raises_when_the_annotation_does_not_accept_none(
     message = _creation_error(test_domain, kind, _declare(int, None))
 
     assert "`quantity`" in message
+    assert "which the field rejects: Input should be a valid integer" in message
 
 
 def test_a_default_that_fails_the_field_pattern_raises(test_domain):
@@ -422,102 +463,336 @@ def test_a_list_factory_gives_each_instance_its_own_list(test_domain):
     assert second.tags == []
 
 
-class _Order(BaseAggregate):
-    status: "OrderStatus" = "UNKNOWN"
+@pytest.fixture
+def module(monkeypatch) -> types.ModuleType:
+    """Return an empty module that test classes resolve their annotations against."""
+    scratch = types.ModuleType("tests.field.forward_references")
+    monkeypatch.setitem(sys.modules, scratch.__name__, scratch)
+    return scratch
 
 
-class OrderStatus(Enum):
-    PLACED = "PLACED"
+def _define(module: types.ModuleType, name: str, base: type, namespace: dict) -> Any:
+    """Create a class in ``module``, so its string annotations resolve there."""
+    cls = type(name, (base,), {"__module__": module.__name__, **namespace})
+    setattr(module, name, cls)
+    return cls
 
 
-def test_a_default_on_a_class_defined_later_is_checked_at_instance_build(test_domain):
-    test_domain.register(_Order)
+def test_a_default_on_a_class_defined_later_is_checked_at_instance_build(
+    test_domain, module
+):
+    order = _define(
+        module, "Order", BaseAggregate, _declare("OrderStatus", "UNKNOWN", "status")
+    )
+    module.OrderStatus = Enum("OrderStatus", {"PLACED": "PLACED"})
+    test_domain.register(order)
     test_domain.init(traverse=False)
 
     with pytest.raises(ValidationError) as exc:
-        _Order()
+        order()
 
     assert list(exc.value.messages) == ["status"]
 
 
-class _Shipment(BaseAggregate):
-    parcels: list["_Parcel"] | None = None
-
-
-class _Parcel(BaseValueObject):
-    weight: int | None = None
-
-
 def test_a_default_under_a_nested_forward_reference_is_checked_at_instance_build(
-    test_domain,
+    test_domain, module
 ):
-    test_domain.register(_Shipment)
-    test_domain.register(_Parcel)
+    shipment = _define(
+        module,
+        "Shipment",
+        BaseAggregate,
+        _declare(list[ForwardRef("Parcel")] | None, None),
+    )
+    parcel = _define(module, "Parcel", BaseValueObject, _declare(int | None, None))
+    test_domain.register(shipment)
+    test_domain.register(parcel)
     test_domain.init(traverse=False)
 
-    assert _Shipment().parcels is None
-
-
-class _Leg(BaseValueObject):
-    next_leg: "_NextLeg | None" = None
-
-
-class _Route(BaseAggregate):
-    first_leg: _Leg | None = None
-
-
-class _NextLeg(BaseValueObject):
-    label: str | None = None
+    assert shipment().quantity is None
 
 
 def test_a_default_of_a_class_pydantic_cannot_build_yet_is_checked_at_instance_build(
-    test_domain,
+    test_domain, module
 ):
-    test_domain.register(_Route)
-    test_domain.register(_Leg)
-    test_domain.register(_NextLeg)
+    leg = _define(
+        module, "Leg", BaseValueObject, _declare("NextLeg | None", None, "next_leg")
+    )
+    route = _define(module, "Route", BaseAggregate, _declare(leg | None, None, "leg"))
+    next_leg = _define(
+        module, "NextLeg", BaseValueObject, _declare(str | None, None, "label")
+    )
+    for cls in (route, leg, next_leg):
+        test_domain.register(cls)
     test_domain.init(traverse=False)
 
-    route = _Route(first_leg=_Leg(next_leg=_NextLeg(label="dock")))
+    built = route(leg=leg(next_leg=next_leg(label="dock")))
 
-    assert _Route().first_leg is None
-    assert route.first_leg.next_leg.label == "dock"
-
-
-class _Stop(BaseValueObject):
-    city: str | None = None
+    assert route().leg is None
+    assert built.leg.next_leg.label == "dock"
 
 
-class _Itinerary(BaseAggregate):
-    stop: _Stop = ...
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        pytest.param("int", id="string"),
+        pytest.param(Optional["int"], id="nested-string"),
+        pytest.param(list["int"] | None, id="string-in-a-generic"),
+    ],
+)
+def test_a_string_annotation_that_resolves_is_checked_at_creation(
+    test_domain, module, annotation
+):
+    with pytest.raises(IncorrectUsageError) as exc:
+        _define(module, "Order", BaseAggregate, _declare(annotation, "one"))
+
+    assert "`quantity`" in str(exc.value)
+    assert "which the field rejects" in str(exc.value)
+
+
+def test_a_string_inside_annotated_is_checked_at_creation(module):
+    annotation = Annotated["int", PydanticField(ge=5)]
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        _define(module, "Order", BaseAggregate, _declare(annotation, 1))
+
+    assert "greater than or equal to 5" in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        pytest.param(Callable[[ForwardRef("int")], int] | None, id="callable"),
+        pytest.param(
+            Annotated[ForwardRef("Later"), PydanticField(ge=1)], id="annotated"
+        ),
+    ],
+)
+def test_a_string_annotation_that_cannot_be_rebuilt_defers_its_check(
+    module, annotation
+):
+    order = _define(module, "Order", BaseAggregate, _declare(annotation, None))
+
+    assert order.model_fields["quantity"].default is None
+
+
+def test_an_alias_that_refers_to_itself_reaches_pydantic(module):
+    # The check stops at the repeated name and leaves the alias to Pydantic.
+    module.Tags = list[ForwardRef("Tags")]
+
+    with pytest.raises(RecursionError, match="recursive type alias"):
+        _define(module, "Order", BaseAggregate, _declare("Tags", None))
+
+
+def test_a_mutable_default_raises_when_the_annotation_does_not_resolve(module):
+    with pytest.raises(IncorrectUsageError) as exc:
+        _define(module, "Order", BaseAggregate, _declare("Later", [], "tags"))
+
+    assert "mutable default" in str(exc.value)
+
+
+def test_a_class_variable_string_that_does_not_resolve_keeps_its_default(module):
+    order = _define(
+        module, "Order", BaseAggregate, _declare("ClassVar[list[Later]]", [], "tags")
+    )
+
+    assert order.tags == []
 
 
 def test_an_ellipsis_default_on_an_annotation_without_a_spec_is_required(
     test_domain,
 ):
-    test_domain.register(_Itinerary)
-    test_domain.register(_Stop)
+    class Stop(BaseValueObject):
+        city: str | None = None
+
+    class Itinerary(BaseAggregate):
+        stop: Stop = ...
+
+    test_domain.register(Itinerary)
+    test_domain.register(Stop)
     test_domain.init(traverse=False)
 
     with pytest.raises(ValidationError) as exc:
-        _Itinerary()
+        Itinerary()
 
     assert list(exc.value.messages) == ["stop"]
-    assert _Itinerary(stop=_Stop(city="Pune")).stop.city == "Pune"
-
-
-class _Gauge(BaseAggregate):
-    reading: int = property(lambda self: 7)
+    assert Itinerary(stop=Stop(city="Pune")).stop.city == "Pune"
 
 
 def test_a_descriptor_default_is_checked_at_instance_build(test_domain):
-    test_domain.register(_Gauge)
+    class Gauge(BaseAggregate):
+        reading: int = property(lambda self: 7)
+
+    test_domain.register(Gauge)
     test_domain.init(traverse=False)
 
     with pytest.raises(ValidationError) as exc:
-        _Gauge()
+        Gauge()
 
     assert list(exc.value.messages) == ["reading"]
+
+
+PYDANTIC_FIELD_DEFAULTS = [
+    pytest.param(list[str], PydanticField(default=[]), "mutable default", id="list"),
+    pytest.param(int, PydanticField(default="one"), "field rejects", id="wrong-type"),
+    pytest.param(
+        Annotated[list[str], PydanticField(default=[])],
+        ...,
+        "mutable default",
+        id="annotated-list",
+    ),
+    pytest.param(
+        Annotated[int, PydanticField(default="one")],
+        ...,
+        "field rejects",
+        id="annotated-wrong-type",
+    ),
+    pytest.param(
+        Annotated[int, PydanticField(ge=5)], 1, "field rejects", id="annotated-rule"
+    ),
+]
+
+
+@pytest.mark.parametrize(("annotation", "value", "reason"), PYDANTIC_FIELD_DEFAULTS)
+def test_a_pydantic_field_default_is_checked_at_creation(
+    test_domain, annotation, value, reason
+):
+    message = _creation_error(test_domain, "aggregate", _declare(annotation, value))
+
+    assert "`quantity`" in message
+    assert reason in message
+    assert "FieldInfo" not in message
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param(PydanticField(default_factory=lambda: "one"), id="factory"),
+        pytest.param(
+            PydanticField(default="one", validate_default=False),
+            id="validate-default-off",
+        ),
+    ],
+)
+def test_a_pydantic_field_default_that_pydantic_does_not_validate_builds(
+    test_domain, value
+):
+    cls = _build(test_domain, "aggregate", _declare(int, value))
+
+    assert cls.model_fields["quantity"].annotation is int
+
+
+def test_a_plain_default_beside_annotated_validate_default_off_builds(test_domain):
+    annotation = Annotated[int, PydanticField(validate_default=False)]
+    cls = _build(test_domain, "aggregate", _declare(annotation, "one"))
+
+    assert cls.model_fields["quantity"].default == "one"
+
+
+def test_the_check_applies_the_class_model_config(test_domain):
+    namespace = _declare(str, 5)
+    namespace["model_config"] = ConfigDict(coerce_numbers_to_str=True)
+    cls = _build(test_domain, "aggregate", namespace)
+
+    assert _construct(cls).quantity == "5"
+
+
+def test_a_strict_model_config_refuses_a_default_it_would_coerce(test_domain):
+    namespace = _declare(int, "5")
+    namespace["model_config"] = ConfigDict(strict=True)
+
+    message = _creation_error(test_domain, "aggregate", namespace)
+
+    assert "Input should be a valid integer" in message
+
+
+def test_a_subclass_that_assigns_an_inherited_field_a_mutable_default_raises():
+    class Parent(BaseAggregate):
+        tags: list[str] = field(default_factory=list)
+
+    with pytest.raises(IncorrectUsageError) as exc:
+
+        class Child(Parent):
+            tags = []
+
+    assert "Field `tags` has the mutable default" in str(exc.value)
+
+
+class _Point(BaseModel):
+    x: int = 0
+
+
+def test_a_default_of_a_pydantic_model_is_checked_with_its_own_config(test_domain):
+    cls = _build(test_domain, "aggregate", _declare(_Point, _Point(x=1), "origin"))
+
+    assert _construct(cls).origin.x == 1
+
+
+def test_a_subclass_that_assigns_an_inherited_field_a_wrong_value_raises():
+    class Parent(BaseAggregate):
+        code: str = field(max_length=3)
+
+    with pytest.raises(IncorrectUsageError) as exc:
+
+        class Child(Parent):
+            code = "toolong"
+
+    assert "Field `code` has the default `'toolong'`" in str(exc.value)
+
+
+def test_a_subclass_that_redeclares_an_inherited_field_with_a_field_function_builds(
+    test_domain,
+):
+    class Parent(BaseAggregate):
+        label: str = "draft"
+
+    class Child(Parent):
+        label = String(default="final")
+
+    test_domain.register(Child)
+    test_domain.init(traverse=False)
+
+    assert Child().label == "final"
+
+
+class _Tagged:
+    tags: list[str] = []
+
+
+class _Labelled:
+    label: str = "draft"
+    note: str | None
+    _cache: dict = {}
+    registry: ClassVar[list[str]] = []
+    code = String(default="A1")
+
+
+def test_a_mixin_field_with_a_mutable_default_raises():
+    with pytest.raises(IncorrectUsageError) as exc:
+
+        class Order(BaseAggregate, _Tagged):
+            pass
+
+    assert "Field `tags` has the mutable default" in str(exc.value)
+
+
+def test_a_mixin_field_with_a_valid_default_builds(test_domain):
+    class Order(BaseAggregate, _Labelled):
+        pass
+
+    test_domain.register(Order)
+    test_domain.init(traverse=False)
+
+    assert Order(note="gift").label == "draft"
+
+
+def _framework_built(name: str, base: type, namespace: dict) -> type:
+    return type(name, (base,), {FRAMEWORK_BUILT: True, **namespace})
+
+
+def test_a_class_the_framework_builds_keeps_its_copied_defaults():
+    cls = _framework_built("Copied", BaseAggregate, _declare(list[str], [], "tags"))
+
+    assert cls.model_fields["tags"].default == []
 
 
 OLD_FORM_DEFAULTS = [
@@ -572,3 +847,14 @@ def test_a_subclass_inherits_a_valid_default(test_domain):
     test_domain.init(traverse=False)
 
     assert Child().quantity == 3
+
+
+def test_a_subclass_checks_only_the_defaults_it_declares():
+    # The check refuses ``tags = []``, so a check that read inherited defaults
+    # would raise for the child.
+    parent = _framework_built("Parent", BaseAggregate, _declare(list[str], [], "tags"))
+
+    class Child(parent):
+        label: str = "draft"
+
+    assert Child.model_fields["tags"].default == []
