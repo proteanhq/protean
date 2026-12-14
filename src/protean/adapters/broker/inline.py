@@ -317,13 +317,10 @@ class InlineBroker(DeadLetterQueuePort):
                     f"Message '{message_id}' acknowledged by consumer group '{consumer_group}'"
                 )
             except Exception:
-                # Logging failure shouldn't cause ACK to fail
+                # A logging error must not fail the ack.
                 logger.exception(
                     "broker.inline.ack_log_failed", extra={"identifier": message_id}
                 )
-                # Clean up operation state since we can't reliably track the operation
-                self._clear_operation_state(consumer_group, message_id)
-                return False
 
             return True
 
