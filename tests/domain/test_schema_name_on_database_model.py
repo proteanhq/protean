@@ -189,5 +189,5 @@ class TestMemoryProviderStoresUnderTheModelTableName:
 
             dao = domain.repository_for(Order)._dao
             assert dao.schema_name == "orders"
-            assert list(dao.provider._databases["orders"]) == [str(order.id)]
-            assert "order" not in dao.provider._databases
+            assert list(dao.provider._adapter._databases["orders"]) == [str(order.id)]
+            assert "order" not in dao.provider._adapter._databases
