@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import time
 from typing import Any
 from unittest.mock import MagicMock, PropertyMock, patch
 
@@ -1090,6 +1091,172 @@ class TestStatsEndpointStreamAggregation:
 
         assert data["message_counts"]["total_messages"] == 0
         assert data["message_counts"]["in_flight"] == 0
+
+
+class TestPartialReadFailures:
+    """A failed read of one stream or group leaves the later ones in the response."""
+
+    def _two_streams(self, domain: Domain) -> MagicMock:
+        redis_conn = _stand_in_redis(domain)
+        redis_conn.scan.return_value = (0, [b"orders::order", b"payments::payment"])
+        return redis_conn
+
+    def test_streams_keeps_the_streams_after_one_whose_length_fails(self, test_domain):
+        redis_conn = self._two_streams(test_domain)
+        redis_conn.xlen.side_effect = [redis.ResponseError("WRONGTYPE"), 7]
+        redis_conn.xinfo_groups.return_value = [
+            {"name": "PaymentHandler", "pending": 3, "lag": 1}
+        ]
+
+        client = TestClient(Observatory(domains=[test_domain]).app)
+        data = client.get("/api/streams").json()
+
+        assert data["message_counts"]["total_messages"] == 7
+        assert data["message_counts"]["in_flight"] == 3
+        assert data["streams"] == {
+            "count": 2,
+            "names": ["orders::order", "payments::payment"],
+        }
+        assert data["consumer_groups"] == {
+            "PaymentHandler": {"stream": "payments::payment", "pending": 3, "lag": 1}
+        }
+        assert [c.args for c in redis_conn.xlen.call_args_list] == [
+            ("orders::order",),
+            ("payments::payment",),
+        ]
+        redis_conn.xinfo_groups.assert_called_once_with("payments::payment")
+
+    def test_queue_depth_keeps_the_streams_after_one_whose_length_fails(
+        self, test_domain
+    ):
+        redis_conn = self._two_streams(test_domain)
+        redis_conn.xlen.side_effect = [redis.ResponseError("WRONGTYPE"), 7]
+        redis_conn.xinfo_groups.return_value = [
+            {"name": "PaymentHandler", "pending": 3, "lag": 4}
+        ]
+
+        client = TestClient(Observatory(domains=[test_domain]).app)
+        data = client.get("/api/queue-depth").json()
+
+        assert data["streams"] == {
+            "payments::payment": {
+                "length": 7,
+                "consumer_groups": {"PaymentHandler": {"pending": 3, "lag": 4}},
+            }
+        }
+        assert data["totals"]["stream_depth"] == 4
+        assert data["totals"]["consumer_pending"] == 3
+
+    def test_consumers_keeps_the_groups_after_one_whose_consumers_fail(
+        self, test_domain
+    ):
+        redis_conn = _stand_in_redis(test_domain)
+        redis_conn.scan.return_value = (0, [b"orders::order"])
+        redis_conn.xinfo_groups.return_value = [
+            {"name": "OrderHandler", "pending": 0, "lag": 0},
+            {"name": "OrderProjector", "pending": 0, "lag": 0},
+        ]
+        redis_conn.xinfo_consumers.side_effect = [
+            redis.ResponseError("NOGROUP"),
+            [{"name": "OrderProjector-host1-1000-abc", "pending": 1, "idle": 10}],
+        ]
+
+        client = TestClient(Observatory(domains=[test_domain]).app)
+        data = client.get("/api/consumers").json()
+
+        assert [(c["group"], c["consumer_name"]) for c in data["consumers"]] == [
+            ("OrderProjector", "OrderProjector-host1-1000-abc")
+        ]
+        redis_conn.xinfo_groups.assert_called_once_with("orders::order")
+
+    def test_consumers_skip_a_nameless_group_and_keep_the_next(self, test_domain):
+        redis_conn = _stand_in_redis(test_domain)
+        redis_conn.scan.return_value = (0, [b"orders::order"])
+        redis_conn.xinfo_groups.return_value = [
+            {"name": "", "pending": 0, "lag": 0},
+            {"name": "OrderHandler", "pending": 0, "lag": 0},
+        ]
+        redis_conn.xinfo_consumers.return_value = [
+            {"name": "OrderHandler-host1-1000-abc", "pending": 0, "idle": 10}
+        ]
+
+        client = TestClient(Observatory(domains=[test_domain]).app)
+        data = client.get("/api/consumers").json()
+
+        assert [c["group"] for c in data["consumers"]] == ["OrderHandler"]
+        redis_conn.xinfo_consumers.assert_called_once_with(
+            "orders::order", "OrderHandler"
+        )
+
+
+class TestHandlerReads:
+    """Each handler reads the stream range its body covers, and stamps the read time."""
+
+    def test_traces_with_a_filter_reads_three_times_the_count(self, test_domain):
+        from protean.server.tracing import TRACE_STREAM
+
+        redis_conn = _stand_in_redis(test_domain)
+        redis_conn.xrevrange.return_value = []
+
+        client = TestClient(Observatory(domains=[test_domain]).app)
+        client.get("/api/traces?count=10&domain=identity")
+
+        redis_conn.xrevrange.assert_called_once_with(TRACE_STREAM, count=30)
+
+    def test_traces_for_a_message_id_reads_up_to_the_cap(self, test_domain):
+        from protean.server.tracing import TRACE_STREAM
+
+        redis_conn = _stand_in_redis(test_domain)
+        redis_conn.xrevrange.return_value = []
+
+        client = TestClient(Observatory(domains=[test_domain]).app)
+        client.get("/api/traces?count=10&message_id=m1")
+
+        redis_conn.xrevrange.assert_called_once_with(TRACE_STREAM, count=5000)
+
+    def test_overview_reads_from_the_start_of_the_window(self, test_domain):
+        from protean.server.tracing import TRACE_STREAM
+
+        redis_conn = _stand_in_redis(test_domain)
+        redis_conn.xrange.return_value = []
+
+        client = TestClient(Observatory(domains=[test_domain]).app)
+        before_ms = int(time.time() * 1000)
+        client.get("/api/traces/overview?window=5m")
+        after_ms = int(time.time() * 1000)
+
+        redis_conn.xrange.assert_called_once()
+        args, kwargs = redis_conn.xrange.call_args
+        assert args == (TRACE_STREAM,)
+        assert before_ms - 300_000 <= int(kwargs["min"]) <= after_ms - 300_000
+
+    def test_workers_read_the_traces_of_the_throughput_window(self, test_domain):
+        from protean.server.tracing import TRACE_STREAM
+
+        redis_conn = _stand_in_redis(test_domain)
+        redis_conn.scan.return_value = (0, [])
+        redis_conn.xrange.return_value = []
+
+        client = TestClient(Observatory(domains=[test_domain]).app)
+        before_ms = int(time.time() * 1000)
+        client.get("/api/workers")
+        after_ms = int(time.time() * 1000)
+
+        redis_conn.xrange.assert_called_once()
+        args, kwargs = redis_conn.xrange.call_args
+        assert args == (TRACE_STREAM,)
+        assert before_ms - 300_000 <= int(kwargs["min"]) <= after_ms - 300_000
+
+    def test_queue_depth_timestamp_is_the_read_time_in_ms(self, test_domain):
+        redis_conn = _stand_in_redis(test_domain)
+        redis_conn.scan.return_value = (0, [])
+
+        client = TestClient(Observatory(domains=[test_domain]).app)
+        before_ms = time.time() * 1000
+        data = client.get("/api/queue-depth").json()
+        after_ms = time.time() * 1000
+
+        assert before_ms <= data["timestamp"] <= after_ms
 
 
 class _StreamRedis(redis.Redis):
