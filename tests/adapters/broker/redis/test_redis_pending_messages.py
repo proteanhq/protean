@@ -120,8 +120,8 @@ class TestRedisReadReturnsPendingFirst:
 
     @pytest.mark.parametrize(
         "payload",
-        ["1" * 5000, "[" * 100_000 + "]" * 100_000],
-        ids=["int-over-digit-limit", "deep-nesting"],
+        ["1" * 5000, "[" * 100_000 + "]" * 100_000, "[1, 2]"],
+        ids=["int-over-digit-limit", "deep-nesting", "not-an-object"],
     )
     def test_a_payload_json_cannot_load_does_not_block_later_reads(
         self, redis_broker, payload

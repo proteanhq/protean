@@ -458,21 +458,30 @@ class RedisBroker(
         return []
 
     def _deserialize_message(self, fields: dict[Any, Any]) -> dict[str, Any]:
-        """Return the JSON message in the ``data`` field, or ``{}`` when it is missing or invalid."""
+        """Return the JSON object in the ``data`` field, or ``{}`` when it is missing, invalid or not an object."""
         data_field = self._extract_data_field(fields)
         if data_field is None:
             return {}
 
         try:
             data_str = self._decode_if_bytes(data_field)
-            result: dict[str, Any] = json.loads(data_str)
-            return result
+            result = json.loads(data_str)
         except (ValueError, RecursionError):
             # ValueError covers JSONDecodeError, UnicodeDecodeError and the
-            # int-digit limit. RecursionError comes from deep nesting. An entry
-            # that raised here would stay pending and fail every later read.
+            # int-digit limit. RecursionError comes from deep nesting, but only
+            # when the C stack is too small for it, so it depends on the
+            # machine. An entry that raised here would stay pending and fail
+            # every later read.
             logger.exception("broker.redis.deserialize_failed")
             return {}
+
+        if not isinstance(result, dict):
+            logger.error(
+                "broker.redis.deserialize_not_an_object",
+                extra={"json_type": type(result).__name__},
+            )
+            return {}
+        return result
 
     def _extract_data_field(self, fields: dict[Any, Any]) -> Any:
         for key, value in fields.items():
