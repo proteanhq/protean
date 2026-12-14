@@ -221,6 +221,25 @@ class TestManaged:
         assert Database(test_domain, "default", adapter)._managed is False
 
 
+class TestTheMapping:
+    def test_a_service_stored_next_to_others_is_kept(self, test_domain):
+        database = Database(test_domain, "extra", _memory_adapter(test_domain))
+
+        test_domain.databases["extra"] = database
+
+        assert test_domain.databases["extra"] is database
+        assert "default" in test_domain.databases
+
+    @pytest.mark.no_test_domain
+    def test_a_domain_without_databases_builds_no_service(self):
+        domain = Domain(name="No-Databases")
+        domain.config["databases"] = {}
+
+        domain.databases._initialize()
+
+        assert len(domain.databases) == 0
+
+
 RESULT = object()
 
 # Each service member, the adapter member it calls and the arguments it passes.
