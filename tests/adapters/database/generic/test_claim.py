@@ -329,7 +329,7 @@ def _skip_unless_postgresql(test_domain) -> None:
 
 def _skip_if_postgresql(test_domain) -> None:
     dao = test_domain.repository_for(KeyedJob)._dao
-    engine = getattr(getattr(dao, "provider", None), "_engine", None)
+    engine = getattr(dao.provider._adapter, "_engine", None)
     if engine is not None and engine.dialect.name == "postgresql":
         pytest.skip("PostgreSQL claims in one statement, with no guarded update")
 
@@ -535,7 +535,7 @@ class TestClaimHoldBack:
         # SQL Server allows 2,100 bound parameters in one statement, so a claim
         # that binds one per row fails on a large batch.
         dao = test_domain.repository_for(KeyedJob)._dao
-        engine = getattr(getattr(dao, "provider", None), "_engine", None)
+        engine = getattr(dao.provider._adapter, "_engine", None)
         if engine is None:
             pytest.skip("only a SQL adapter binds parameters")
         # SQLAlchemy is an optional extra, absent when only memory is tested.
