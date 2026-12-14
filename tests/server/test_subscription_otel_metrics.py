@@ -31,6 +31,9 @@ from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 from protean.utils.telemetry import (
     _DOMAIN_METRICS_KEY,
+    DomainMetrics,
+    _NoOpCounter,
+    _NoOpHistogram,
     get_domain_metrics,
 )
 
@@ -221,6 +224,11 @@ class TestStreamSubscriptionMessagesProcessed:
         assert len(error_points) == 1
         assert error_points[0].value == 1
 
+        durations = _get_metric_data_points(
+            metric_reader, "protean.subscription.processing_duration"
+        )
+        assert [d.count for d in durations] == [1]
+
 
 class TestStreamSubscriptionRetries:
     @pytest.fixture(autouse=True)
@@ -369,6 +377,11 @@ class TestBrokerSubscriptionMessagesProcessed:
         assert len(error_points) == 1
         assert error_points[0].value == 1
 
+        durations = _get_metric_data_points(
+            metric_reader, "protean.subscription.processing_duration"
+        )
+        assert [d.count for d in durations] == [1]
+
         retries = _get_metric_data_points(metric_reader, "protean.subscription.retries")
         assert len(retries) >= 1
         assert retries[0].value == 1
@@ -473,6 +486,14 @@ class TestSubscriptionMetricsInDomainMetrics:
         yield metric_reader
         if hasattr(test_domain, _DOMAIN_METRICS_KEY):
             delattr(test_domain, _DOMAIN_METRICS_KEY)
+
+    def test_every_instrument_is_noop_without_otel(self, test_domain):
+        with patch("protean.utils.telemetry._OTEL_AVAILABLE", False):
+            metrics = DomainMetrics(test_domain)
+
+        instruments = list(vars(metrics).values())
+        assert instruments
+        assert all(isinstance(i, _NoOpCounter | _NoOpHistogram) for i in instruments)
 
     def test_subscription_counters_accept_attributes(self, test_domain, telemetry):
         metric_reader = telemetry

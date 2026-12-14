@@ -225,7 +225,16 @@ class TestCanonicalIR:
         ir2 = self.domain.to_ir()
         ir2["generated_at"] = "2099-01-01T00:00:00Z"
         assert ir2 != self.ir
-        assert canonical_ir(ir2) == canonical_ir(self.ir)
+        assert canonical_ir_json(ir2) == canonical_ir_json(self.ir)
+
+    def test_changes_when_the_contract_changes(self):
+        @self.domain.aggregate
+        class Ledger:
+            name = String(max_length=50)
+
+        self.domain.init(traverse=False)
+
+        assert canonical_ir_json(self.domain.to_ir()) != canonical_ir_json(self.ir)
 
     def test_checksum_survives_canonicalization(self):
         """The staleness check reads ``checksum`` from the canonical baseline."""

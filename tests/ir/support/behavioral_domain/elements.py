@@ -66,25 +66,17 @@ class Wallet(BaseAggregate):
         """Count as aggregate behavior: a public method with no ``@apply``."""
         self.balance = label
 
-    def _normalize(self) -> None:
-        """Carry no role, because the method is private."""
+    def _normalize(self) -> None: ...
 
     @apply
-    def opened(self, event: WalletOpened) -> None:
-        """Count as event application because of ``@apply``, though the method is public."""
+    def opened(self, event: WalletOpened) -> None: ...
 
     @apply
     @audited
-    def deposited(self, event: FundsDeposited) -> None:
-        """Count as an apply when another named decorator is beside ``@apply``."""
+    def deposited(self, event: FundsDeposited) -> None: ...
 
     @invariant.post
-    def balance_non_negative(self) -> None:
-        """Carry no behavior role, because an invariant is no behavior.
-
-        The trailing-segment rule reads this decorator as ``post``. For that
-        reason the index never gives a decorated method a role based on its name.
-        """
+    def balance_non_negative(self) -> None: ...
 
     @property
     def label(self) -> str:
@@ -110,57 +102,42 @@ class Wallet(BaseAggregate):
 
 
 class WalletRepository(BaseRepository):
-    def find_by_label(self, label: str) -> None:
-        """Count as a repository method, because the method is public."""
+    def find_by_label(self, label: str) -> None: ...
 
     def _cache_key(self, label: str) -> str:
         return label
 
 
 class WalletEventSourcedRepository(BaseEventSourcedRepository):
-    def find_snapshot(self, wallet_id: str) -> None:
-        """Count as a repository method on the event-sourced repository type.
-
-        That type is a separate ``DomainObjects`` member.
-        """
+    def find_snapshot(self, wallet_id: str) -> None: ...
 
 
 class WalletCommandHandler(BaseCommandHandler):
     @handle(OpenWallet)
-    def open_wallet(self, command: OpenWallet) -> None:
-        """Count as a command-handler method."""
+    def open_wallet(self, command: OpenWallet) -> None: ...
 
     @on(CloseWallet)
-    def close_wallet(self, command: CloseWallet) -> None:
-        """Count as a command-handler method, because ``on`` is an alias of ``handle``."""
+    def close_wallet(self, command: CloseWallet) -> None: ...
 
     @_DECORATORS["noop"]
-    def audit(self, command: OpenWallet) -> None:
-        """Stay untagged, because the decorator reduces to no name and there is no ``@handle``."""
+    def audit(self, command: OpenWallet) -> None: ...
 
 
 class WalletEventHandler(BaseEventHandler):
     @handle(FundsDeposited)
-    async def on_deposit(self, event: FundsDeposited) -> None:
-        """Count as an event-handler method, the same as a sync handler."""
+    async def on_deposit(self, event: FundsDeposited) -> None: ...
 
     @handle(WalletOpened)
-    def _audit(self, event: WalletOpened) -> None:
-        """Count as an event-handler method despite the private name.
+    def _audit(self, event: WalletOpened) -> None: ...
 
-        Protean registers this method as a handler, so the index tags it as one.
-        """
-
-    def summarise(self) -> None:
-        """Carry no role, because a public method with no decorator is no handler method."""
+    def summarise(self) -> None: ...
 
 
 class WalletProcessManager(BaseProcessManager):
     wallet_id = Identifier(identifier=True)
 
     @handle(WalletOpened, start=True, correlate="wallet_id")
-    def on_opened(self, event: WalletOpened) -> None:
-        """Count as an event-handler method, because the roles have no tag for a process manager."""
+    def on_opened(self, event: WalletOpened) -> None: ...
 
 
 class WalletView(BaseProjection):
@@ -173,15 +150,12 @@ class WalletView(BaseProjection):
 
 class WalletProjector(BaseProjector):
     @on(WalletOpened)
-    def opened(self, event: WalletOpened) -> None:
-        """Count as a projector-on-event method, because ``on`` is an alias of ``handle``."""
+    def opened(self, event: WalletOpened) -> None: ...
 
     @handle(FundsDeposited)
-    def deposited(self, event: FundsDeposited) -> None:
-        """Count as a projector-on-event method through ``@handle``."""
+    def deposited(self, event: FundsDeposited) -> None: ...
 
-    def describe(self) -> None:
-        """Carry no role, because a public method with no decorator is no on-event method."""
+    def describe(self) -> None: ...
 
 
 class Purse(BaseAggregate):

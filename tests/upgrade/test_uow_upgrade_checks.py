@@ -79,6 +79,16 @@ class TestNestedDetection:
         src = "with UnitOfWork():\n    x = 1\n    with UnitOfWork():\n        pass"
         assert _lexically_nested(parse(src)) == [3]
 
+    def test_a_block_opened_in_a_called_function_is_missed(self):
+        src = (
+            "def inner():\n"
+            "    with UnitOfWork():\n"
+            "        pass\n"
+            "with UnitOfWork():\n"
+            "    inner()\n"
+        )
+        assert _lexically_nested(parse(src)) == []
+
 
 class TestExternalIoDetection:
     def test_module_level_http_call(self):

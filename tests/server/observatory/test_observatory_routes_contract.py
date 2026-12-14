@@ -60,7 +60,7 @@ _EXPECTED_ROUTES = [
         "/traces/stats",
         "get",
         "traces_stats_traces_stats_get",
-        "Aggregated trace statistics for a time window.",
+        "Return aggregated trace statistics for a time window.",
     ),
     (
         "/traces/timeline",
@@ -72,7 +72,7 @@ _EXPECTED_ROUTES = [
         "/traces/overview",
         "get",
         "traces_overview_traces_overview_get",
-        "Combined stats + timeline in a single XRANGE scan.",
+        "Return trace stats and the timeline from one XRANGE scan.",
     ),
     (
         "/traces/failed",

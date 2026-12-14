@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
 from protean.domain import Domain
 from protean.server.observatory import Observatory
+from tests.server.observatory.source_structure import js_function_body
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -196,8 +199,14 @@ class TestTimelineJSDeduplication:
         assert "_lastKnownPosition = latestPos" in timeline_js
 
     def test_updates_position_on_fetch(self, timeline_js):
-        assert "_lastKnownPosition" in timeline_js
-        assert "p > _lastKnownPosition" in timeline_js
+        body = js_function_body(timeline_js, "fetchEvents")
+
+        assert re.search(
+            r"var p = _events\[k\]\.global_position;\s*"
+            r"if \(p != null && p > _lastKnownPosition\) \{\s*"
+            r"_lastKnownPosition = p;",
+            body,
+        )
 
 
 class TestTimelineJSHighlight:
@@ -231,10 +240,20 @@ class TestTimelineJSToast:
         assert "$toast.addEventListener('click', _scrollToTopAndDismiss)" in timeline_js
 
     def test_auto_dismiss_on_scroll_up(self, timeline_js):
-        assert "_dismissToast()" in timeline_js
+        body = js_function_body(timeline_js, "init")
+
+        assert re.search(
+            r"window\.addEventListener\('scroll', function \(\) \{\s*"
+            r"if \(!_isScrolledDown\(\) && _pendingNewEvents > 0\) \{\s*"
+            r"_dismissToast\(\);",
+            body,
+        )
 
     def test_toast_dom_ref(self, timeline_js):
-        assert "document.getElementById('sse-toast')" in timeline_js
+        body = js_function_body(timeline_js, "init")
+
+        lookup = body.index("$toast = document.getElementById('sse-toast');")
+        assert lookup < body.index("$toast.addEventListener('click'")
 
     def test_toast_label_updated(self, timeline_js):
         assert "toast-label" in timeline_js
@@ -262,9 +281,20 @@ class TestTimelineJSStatsPoller:
 
 class TestTimelineJSSSERefreshesStats:
     def test_calls_fetch_stats_on_trace(self, timeline_js):
-        assert "fetchStats()" in timeline_js
+        body = js_function_body(timeline_js, "_onTraceEvent")
+
+        assert re.search(
+            r"_sseDebounceTimer = setTimeout\(function \(\) \{[^}]*fetchStats\(\);",
+            body,
+        )
 
 
 class TestTimelineJSAscendingRefresh:
     def test_asc_order_full_refresh(self, timeline_js):
-        assert "fetchEvents(false)" in timeline_js
+        body = js_function_body(timeline_js, "_fetchLatestEvent")
+        ascending = body[body.index("if (_order === 'desc') {") :]
+
+        assert re.search(
+            r"\} else \{\s*(//[^\n]*\s*)?fetchEvents\(false\);\s*\}\s*\} catch",
+            ascending,
+        )

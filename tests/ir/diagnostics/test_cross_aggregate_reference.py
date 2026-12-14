@@ -80,6 +80,43 @@ class TestCrossAggregateReference:
         codes = [d["code"] for d in ir["diagnostics"]]
         assert "CROSS_AGGREGATE_REFERENCE" not in codes
 
+    def test_associations_are_never_flagged_whatever_the_target(self):
+        # Protean refuses an association to an aggregate root at init, so the
+        # test points the built IR's association targets at another root.
+        domain = Domain(name="AssocRetarget", root_path=".")
+
+        @domain.aggregate
+        class Shelf:
+            name = String()
+
+        @domain.aggregate
+        class Basket:
+            label = String()
+            item = HasOne("BasketItem")
+            extras = HasMany("BasketExtra")
+
+        @domain.entity(part_of=Basket)
+        class BasketItem:
+            sku = String()
+
+        @domain.entity(part_of=Basket)
+        class BasketExtra:
+            note = String()
+
+        domain.init(traverse=False)
+        builder = IRBuilder(domain)
+        ir = builder.build()
+
+        fields = ir["clusters"][fqn(Basket)]["aggregate"]["fields"]
+        fields["item"]["target"] = fqn(Shelf)
+        fields["extras"]["target"] = fqn(Shelf)
+
+        builder._diagnostics = []
+        builder._diagnose_cross_aggregate_reference(ir)
+
+        codes = [d["code"] for d in builder._diagnostics]
+        assert "CROSS_AGGREGATE_REFERENCE" not in codes
+
     def test_reference_to_entity_not_flagged(self):
         # The rule flags a Reference only when its target is an aggregate root.
         # Deleting the ``target in cluster_keys`` guard fails this test.

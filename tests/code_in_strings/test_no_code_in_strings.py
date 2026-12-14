@@ -124,11 +124,21 @@ EXEMPT: dict[str, str] = {
     "test_a_reference_to_another_aggregate_is_reported#1": _FIELD_CHECK_INPUT,
     "tests/dx/test_foundation_skill_fields.py::"
     "test_a_reference_to_the_entitys_parent_is_accepted#1": _FIELD_CHECK_INPUT,
+    "tests/eval/test_ir_probe.py::"
+    "test_build_ir_returns_empty_for_a_domain_that_will_not_import#1": (
+        "broken on purpose: the domain raises on import, so build_ir returns {}"
+    ),
+    "tests/eval/test_ir_probe.py::test_build_ir_returns_empty_on_a_timeout#1": (
+        "broken on purpose: the domain sleeps past the IR timeout, so build_ir "
+        "returns {}"
+    ),
     "tests/ext/test_mypy_plugin_strict.py::_CHILDREN_MODULE": _MYPY_INPUT,
     "tests/ext/test_mypy_plugin_strict.py::_PARENTS_MODULE": _MYPY_INPUT,
     "tests/scaffold/test_add_plan.py::_write_project#1": _ADD_PLAN_INPUT,
     "tests/scaffold/test_add_plan.py::"
     "test_resolves_annotated_and_attribute_form_domain_construction#1": _ADD_PLAN_INPUT,
+    "tests/scaffold/test_add_plan.py::"
+    "test_resolves_the_project_without_importing_domain_py#1": _ADD_PLAN_INPUT,
     "tests/scaffold/test_manifest.py::"
     "test_non_literal_domain_name_reads_as_drift_against_stored_literal#1": _MANIFEST_INPUT,
     "tests/scaffold/test_manifest.py::"

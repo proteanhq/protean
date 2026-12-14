@@ -347,7 +347,7 @@ class TestDiffCLIWithConfig:
             "Compatibility checking is disabled (strictness=off)."
         )
 
-    def test_diff_warn_mode_exits_0_on_breaking(self):
+    def test_diff_warn_mode_warns_and_exits_0_on_breaking(self):
         live_ir = _live_ir_for_test7()
 
         # The live domain lacks this baseline field, so the diff reports a breaking
@@ -378,6 +378,10 @@ class TestDiffCLIWithConfig:
             ],
         )
         assert result.exit_code == 0
+        assert (
+            "Warning: Breaking changes detected (strictness=warn, not blocking)."
+            in " ".join(result.output.split())
+        )
 
 
 @pytest.mark.no_test_domain

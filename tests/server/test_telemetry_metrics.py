@@ -497,6 +497,9 @@ class TestNoOpMetrics:
         )
         assert result == {"opened": account_id}
 
+        instruments = vars(get_domain_metrics(test_domain)).values()
+        assert not any(isinstance(i, Counter | Histogram) for i in instruments)
+
 
 class TestMetricsEndpoint:
     @pytest.mark.asyncio

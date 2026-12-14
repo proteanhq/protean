@@ -31,6 +31,10 @@ class TestRequiredValueObjectDescriptor:
         test_domain.register(Contact)
         test_domain.init(traverse=False)
 
+        with pytest.raises(ValidationError) as exc:
+            Contact(name="Alice")
+        assert "email" in exc.value.messages
+
         contact = Contact(name="Alice", email=Email(address="alice@example.com"))
         assert contact.email.address == "alice@example.com"
 

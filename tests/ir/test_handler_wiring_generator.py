@@ -378,13 +378,7 @@ class TestProcessManagers:
             process_managers=pm,
         )
         result = generate_handler_wiring_diagram(ir)
-        lines = result.split("\n")
-        pm_lines = [
-            line for line in lines if "SimplePM" in line and "subgraph" not in line
-        ]
-        for line in pm_lines:
-            if "pm_app_SimplePM" in line and "[" in line:
-                assert "(start" not in line
+        assert "        pm_app_SimplePM[SimplePM]" in result.split("\n")
 
 
 class TestProjectors:

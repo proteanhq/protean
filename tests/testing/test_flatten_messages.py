@@ -11,7 +11,10 @@ def test_flatten_messages_from_string():
     assert _flatten_messages("boom") == ["boom"]
 
 
-def test_flatten_messages_from_list():
-    result = _flatten_messages(["a", "b"])
+def test_flatten_messages_from_list_returns_a_new_list():
+    messages = ["a", "b"]
+
+    result = _flatten_messages(messages)
 
     assert result == ["a", "b"]
+    assert result is not messages

@@ -114,8 +114,11 @@ async def test_stream_subscription_runs_each_call_off_the_loop(
 async def test_stream_subscription_runs_the_calls_one_after_another(
     test_domain, monkeypatch
 ):
-    """Each call returns before the next starts, so the claim on a stream
-    finishes before its stale-consumer cleanup starts."""
+    """Each call returns before the next starts.
+
+    The claim on a stream therefore finishes before its stale-consumer cleanup
+    starts.
+    """
     sub = _lanes_subscription(test_domain)
     broker = test_domain.brokers["default"]
     events: list[tuple[str, str, str]] = []

@@ -322,8 +322,11 @@ def test_replay_without_upcasting_handles_both_versions():
 
 
 def test_the_naming_table_offers_no_namespaced_class_name():
-    """A namespaced class such as ``v2.OrderPlaced`` shares its class name with
-    ``OrderPlaced``, which ``domain.init()`` rejects."""
+    """``domain.init()`` rejects two event classes that share a class name.
+
+    A namespaced class such as ``v2.OrderPlaced`` shares its class name with
+    ``OrderPlaced``.
+    """
     page = (
         pathlib.Path(__file__).parents[3]
         / "docs"

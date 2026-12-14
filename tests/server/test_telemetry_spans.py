@@ -48,9 +48,13 @@ class FailingCommand(BaseCommand):
     account_id = Identifier(identifier=True)
 
 
+failing_handler_span_recording: list[bool] = []
+
+
 class FailingCommandHandler(BaseCommandHandler):
     @handle(FailingCommand)
     def fail(self, command: FailingCommand):
+        failing_handler_span_recording.append(trace.get_current_span().is_recording())
         raise RuntimeError("handler exploded")
 
 
@@ -192,6 +196,13 @@ def _process_open_account(domain, **kwargs):
 
 def _span(spans, name):
     return next(s for s in spans if s.name == name)
+
+
+def _parent_names(spans) -> list[tuple[str, str | None]]:
+    names = {s.context.span_id: s.name for s in spans}
+    return sorted(
+        (s.name, names[s.parent.span_id] if s.parent else None) for s in spans
+    )
 
 
 class TestCommandProcessSpan:
@@ -369,11 +380,15 @@ class TestQueryDispatchSpan:
 
 class TestNoOpWhenDisabled:
     def test_failing_handler_propagates_without_telemetry(self, test_domain):
+        failing_handler_span_recording.clear()
+
         with pytest.raises(RuntimeError, match="handler exploded"):
             test_domain.process(
                 FailingCommand(account_id=str(uuid4())),
                 asynchronous=False,
             )
+
+        assert failing_handler_span_recording == [False]
 
 
 class TestUoWCommitSpan:
@@ -388,9 +403,7 @@ class TestUoWCommitSpan:
 
         assert uow_span.attributes["protean.uow.event_count"] >= 0
         assert uow_span.attributes["protean.uow.session_count"] >= 0
-        # UoW commit is a descendant of handler (parent chain goes through repository.add)
-        assert uow_span.parent is not None
-        assert uow_span.context.trace_id == handler_span.context.trace_id
+        assert uow_span.parent.span_id == handler_span.context.span_id
 
 
 class TestUoWCommitSpanOnError:
@@ -480,8 +493,7 @@ class TestEventStoreAppendSpan:
         assert append_span.attributes["protean.event_store.stream"] != ""
         assert "protean.event_store.message_type" in append_span.attributes
         assert "protean.event_store.position" in append_span.attributes
-        assert append_span.parent is not None
-        assert append_span.context.trace_id == process_span.context.trace_id
+        assert append_span.parent.span_id == process_span.context.span_id
 
 
 class TestSpanTree:
@@ -501,16 +513,14 @@ class TestSpanTree:
         } <= span_names
 
         assert len({s.context.trace_id for s in spans}) == 1
-
-        process_span = _span(spans, "protean.command.process")
-        assert (
-            _span(spans, "protean.command.enrich").parent.span_id
-            == process_span.context.span_id
-        )
-        assert (
-            _span(spans, "protean.handler.execute").parent.span_id
-            == process_span.context.span_id
-        )
+        assert _parent_names(spans) == [
+            ("protean.command.enrich", "protean.command.process"),
+            ("protean.command.process", None),
+            ("protean.event_store.append", "protean.command.process"),
+            ("protean.handler.execute", "protean.command.process"),
+            ("protean.repository.add", "protean.handler.execute"),
+            ("protean.uow.commit", "protean.handler.execute"),
+        ]
 
     def test_es_full_span_tree(self, test_domain, span_exporter):
         test_domain.process(
@@ -529,6 +539,15 @@ class TestSpanTree:
             "protean.event_store.append",
         } <= span_names
         assert len({s.context.trace_id for s in spans}) == 1
+        assert _parent_names(spans) == [
+            ("protean.command.enrich", "protean.command.process"),
+            ("protean.command.process", None),
+            ("protean.event_store.append", "protean.command.process"),
+            ("protean.event_store.append", "protean.uow.commit"),
+            ("protean.handler.execute", "protean.command.process"),
+            ("protean.repository.add", "protean.handler.execute"),
+            ("protean.uow.commit", "protean.handler.execute"),
+        ]
 
 
 def _event_sourced_span(spans, name):

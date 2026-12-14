@@ -1,6 +1,3 @@
-"""The MySQL index key width of an identifier, and of a column that links to it,
-comes from the identifier's own column type."""
-
 import pytest
 
 from protean.adapters.database.sqlalchemy import (

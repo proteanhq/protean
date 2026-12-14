@@ -1,6 +1,3 @@
-"""Each tool, workflow and skill that names a Python version starts at the floor
-that ``requires-python`` in ``pyproject.toml`` declares."""
-
 import ast
 import re
 import tomllib

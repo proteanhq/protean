@@ -1,7 +1,3 @@
-"""A link column takes the length, precision and timezone handling of the
-identifier it points to, and an identifier of several types stays a string
-column on every dialect."""
-
 import decimal
 from datetime import datetime
 from typing import Annotated

@@ -456,5 +456,6 @@ Design reasoning and internal architecture for contributors and advanced users.
 - [Community](./community/index.md): Get help and connect with other Protean users.
 - [Development Setup](./community/contributing/setup.md): Set up Protean locally for contributing.
 - [Testing Protean](./community/contributing/testing.md): Test strategy, fixtures, and running the suite.
+- [Writing Docstrings and Comments](./community/contributing/docstrings.md): When Protean code gets a docstring or a comment, how each reads, and the ruff rules that check them.
 - [Mutation Testing](./community/contributing/mutation-testing.md): Find under-asserted code paths with `make mutation` and close them with new tests.
 - [Building Adapters](./reference/adapters/building-adapters.md): Overview of creating custom adapters for databases, brokers, event stores, and caches with links to per-port guides.

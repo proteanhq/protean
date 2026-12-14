@@ -149,6 +149,10 @@ class TestLimitValueResolution:
         stmt = "SELECT id FROM t WHERE id > ? LIMIT ? OFFSET ?"
         assert list(_limit_values(stmt, (0, 50, 0))) == [50]
 
+    def test_positional_format_parameter_uses_placeholder_index(self):
+        stmt = "SELECT id FROM t WHERE id > %s LIMIT %s"
+        assert list(_limit_values(stmt, (0, 50))) == [50]
+
     def test_unresolvable_parameter_is_skipped(self):
         assert list(_limit_values("SELECT id FROM t LIMIT %(p)s", {})) == []
         assert list(_limit_values("SELECT id FROM t LIMIT ?", ("x",))) == []

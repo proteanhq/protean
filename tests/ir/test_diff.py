@@ -864,9 +864,11 @@ class TestDiffMethodEdges:
 
         result = diff_ir(left, right)
 
-        edges = result["clusters"]["changed"]["app.Order"]["aggregate"]["method_edges"]
+        agg_delta = result["clusters"]["changed"]["app.Order"]["aggregate"]
+        edges = agg_delta["method_edges"]
         assert edges["added"] == {"fresh": {"raises": ["app.OrderShipped"]}}
         assert edges["removed"] == {"gone": {"raises": ["app.OrderPlaced"]}}
+        assert "attributes" not in agg_delta
 
     def test_unchanged_method_is_left_out_of_the_delta(self):
         # Leaving out unchanged methods keeps a one-method change on a

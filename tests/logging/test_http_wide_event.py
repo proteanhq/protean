@@ -210,6 +210,14 @@ class TestIdHeaderSanitization:
         assert len(records) == 1
         assert len(records[0].correlation_id) == 200
 
+    def test_surrounding_whitespace_is_stripped_from_id(self, client, caplog):
+        with caplog.at_level(logging.DEBUG, logger="protean.access.http"):
+            response = client.post("/orders", headers={"X-Request-ID": "  req-1 \t"})
+        assert response.status_code == 200
+
+        assert response.headers["X-Request-ID"] == "req-1"
+        assert _http_records(caplog)[0].request_id == "req-1"
+
     def test_whitespace_only_id_auto_generates(self, client, caplog):
         with caplog.at_level(logging.DEBUG, logger="protean.access.http"):
             response = client.post(
@@ -667,21 +675,16 @@ class TestBindOutsideDomainContext:
 
         assert _http_wide_event_extras() is None
 
-    def test_extras_helper_handles_proxy_failures(self):
-        """When ``g.get`` raises AttributeError or RuntimeError, returns None."""
-        import protean.utils.globals as globals_mod
+    @pytest.mark.parametrize("error", [AttributeError, RuntimeError])
+    def test_extras_helper_returns_none_when_g_lookup_raises(self, error, monkeypatch):
         from protean.utils import logging as protean_logging
 
         class _BadProxy:
             def get(self, name):
-                raise RuntimeError("simulated proxy failure")
+                raise error("simulated proxy failure")
 
-        original_g = globals_mod.g
-        globals_mod.g = _BadProxy()
-        try:
-            assert protean_logging._http_wide_event_extras() is None
-        finally:
-            globals_mod.g = original_g
+        monkeypatch.setattr(protean_logging, "g", _BadProxy())
+        assert protean_logging._http_wide_event_extras() is None
 
 
 class TestUnbindEventContext:

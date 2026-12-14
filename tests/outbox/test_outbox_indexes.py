@@ -90,6 +90,10 @@ class TestOutboxIndexCreation:
                 "created_at",
                 "sequence_number",
             ]
+            assert not indexes["ix_outbox_correlation_id"]["unique"]
+
+            columns = {c["name"]: c for c in insp.get_columns("outbox")}
+            assert columns["target_broker"]["nullable"] is False
 
 
 @pytest.mark.sqlite

@@ -163,7 +163,10 @@ def test_process_manager_stream_categories_inferred_from_events(test_domain):
     test_domain.register(InferredPM)
     test_domain.init(traverse=False)
 
-    assert len(InferredPM.meta_.stream_categories) > 0
+    assert sorted(InferredPM.meta_.stream_categories) == [
+        Order.meta_.stream_category,
+        Payment.meta_.stream_category,
+    ]
 
 
 def test_process_manager_appears_in_registry(test_domain):

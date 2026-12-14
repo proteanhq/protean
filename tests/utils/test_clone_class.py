@@ -147,8 +147,7 @@ class TestCloneClass:
         assert cloned_class.custom_meta_method() == "meta_method_on_ClonedMeta"
 
     def test_clone_excludes_special_attributes(self):
-        class OriginalClass:
-            """Original docstring."""
+        class OriginalClass: ...
 
         OriginalClass.__module__ = "original_module"
 

@@ -816,7 +816,10 @@ class TestDownstreamConsumers:
         assert "Event Handlers" in result
         assert "Process Managers" in result
         assert "Projectors" in result
-        assert "OrderPlaced" in result
+        assert result.splitlines()[:2] == [
+            "flowchart LR",
+            "    evt_app_OrderPlaced([OrderPlaced])",
+        ]
         assert "|start, end|" in result
         assert "Dashboard" in result
 

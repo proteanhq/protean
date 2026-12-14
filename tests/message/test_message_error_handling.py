@@ -8,6 +8,7 @@ from protean.core.command import BaseCommand
 from protean.core.event import BaseEvent
 from protean.exceptions import ConfigurationError, DeserializationError
 from protean.fields import Identifier, String
+from protean.utils import fqn
 from protean.utils.eventing import (
     DomainMeta,
     EventStoreMeta,
@@ -149,16 +150,16 @@ class TestMessageErrorHandling:
 
     def test_malformed_data_raises_enhanced_error(self):
         message = Message(
-            # The data lacks the event's required fields.
+            # The data carries a field the registered event does not declare.
             data={"invalid_field": "value"},
             metadata=Metadata(
                 headers=MessageHeaders(
                     id="malformed-msg-1",
-                    type="test.registered",
+                    type=Registered.__type__,
                     stream="user-123",
                 ),
                 domain=DomainMeta(
-                    fqn="test.Registered",
+                    fqn=fqn(Registered),
                     kind="EVENT",
                 ),
             ),
@@ -169,13 +170,15 @@ class TestMessageErrorHandling:
 
         error = exc_info.value
         assert error.message_id == "malformed-msg-1"
+        assert "invalid_field" in error.error
 
         context = error.context
-        assert context["type"] == "test.registered"
+        assert context["type"] == Registered.__type__
         assert context.get("stream_name") == "user-123"
         assert context["metadata_kind"] == "EVENT"
-        assert context["metadata_type"] == "test.registered"
+        assert context["metadata_type"] == Registered.__type__
         assert context["data_keys"] == ["invalid_field"]
+        assert context["original_exception_type"] == "ValidationError"
 
     def test_missing_metadata_raises_enhanced_error(self):
         message_dict = {

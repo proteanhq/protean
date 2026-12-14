@@ -30,3 +30,13 @@ def test_the_thing_is_read_back_by_its_authored_id() -> None:
         "i",
         "r",
     )
+
+
+def test_the_thing_raises_its_created_event_with_the_authored_id() -> None:
+    thing = Thing.create(
+        id="thing-1", name="a name", Text="a", note="b", Identifier="i", ref="r"
+    )
+
+    assert [(type(event).__name__, event.thing_id) for event in thing._events] == [
+        ("ThingCreated", "thing-1")
+    ]

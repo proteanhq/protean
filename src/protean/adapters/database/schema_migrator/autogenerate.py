@@ -153,8 +153,10 @@ class _Comparison:
         return True
 
     def _is_expression_sort_index(self, index: Index, name: str | None) -> bool:
-        """Return True when the model gives ``index``'s table a sort index named
-        ``name`` that holds an expression."""
+        """Return True when ``name`` names a sort index that holds an expression.
+
+        The model gives ``index``'s table that sort index.
+        """
         if index.table is None:
             return False
         table = self.owned.table(index.table.schema, index.table.name)
@@ -390,8 +392,7 @@ def _is_primary_key_column(
 def _add_raw_indexes_to_new_tables(
     owned: _OwnedTables, upgrade: list[Any], sqlite: bool
 ) -> set[tuple[str | None, str]]:
-    """Put every raw index of a table, and on SQLite every sort index, right
-    after the op that creates it.
+    """Put each raw index, and on SQLite each sort index, right after its table's create op.
 
     Returns the schema, as reflection names it, and the name of each table the
     migration creates.
@@ -567,8 +568,7 @@ def _add_missing_indexes(
     script: Any,
     created: set[tuple[str | None, str]],
 ) -> None:
-    """Add the indexes that existing tables lack and autogenerate does not
-    detect to ``script``.
+    """Add to ``script`` each index an existing table lacks and autogenerate does not detect.
 
     A table exists when the database has it and the migration does not create
     it. Each index :func:`_missing_indexes` returns is created in the upgrade
@@ -588,10 +588,10 @@ def _missing_indexes(
     owned: _OwnedTables,
     created: set[tuple[str | None, str]],
 ) -> list[tuple[Table, str, Any]]:
-    """Return the table, name and create op of each index an existing table
-    lacks and autogenerate does not detect.
+    """Return the table, name and create op of each missing index.
 
-    Autogenerate detects neither a named raw index nor, on SQLite, a sort
+    A missing index is one an existing table lacks and autogenerate does not
+    detect. Autogenerate detects neither a named raw index nor, on SQLite, a sort
     index, which holds an expression. A table exists when
     :func:`_existing_tables` returns it and its schema and name are not in
     ``created``. An index is lacking when the table has no index of its name.
@@ -620,8 +620,10 @@ def _missing_indexes(
 def _existing_tables(
     connection: Connection, owned: _OwnedTables
 ) -> set[tuple[str | None, str]]:
-    """Return the schema and name of each table the database has in a schema
-    the model uses. A schema the database lacks has no tables."""
+    """Return the schema and name of each database table in a schema the model uses.
+
+    A schema the database lacks has no tables.
+    """
     inspector = inspect(connection)
     # Reflecting tables in a schema the database lacks raises on SQLite and
     # MySQL, and a declared schema may not exist yet.
@@ -674,9 +676,10 @@ def _copies_in(owned: _OwnedTables, container: Any, table: Table) -> bool:
 def _stale_sort_indexes(
     connection: Connection, owned: _OwnedTables
 ) -> list[tuple[Table, str, str]]:
-    """Return the table, name and stored statement of each SQLite sort index
-    that an existing table holds and the model no longer declares.
+    """Return the table, name and stored statement of each stale SQLite sort index.
 
+    A sort index is stale when an existing table holds it and the model no
+    longer declares it.
     A sort index is named ``<index>_nl`` and holds a NULL-placement key.
     SQLAlchemy does not reflect a SQLite expression index, so autogenerate
     never proposes to drop one. Other databases need no such step.

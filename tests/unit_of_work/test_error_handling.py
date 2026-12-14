@@ -100,7 +100,9 @@ class TestUnitOfWorkErrorHandling:
         assert exc_info.value.extra_info["original_message"] == "boom"
         assert isinstance(exc_info.value.__cause__, ValueError)
 
-    def test_exception_during_rollback_is_logged_but_not_raised(self, test_domain):
+    def test_exception_during_rollback_is_logged_and_cleanup_still_runs(
+        self, test_domain
+    ):
         uow = UnitOfWork()
         uow.start()
 
@@ -114,6 +116,9 @@ class TestUnitOfWorkErrorHandling:
 
             mock_logger.exception.assert_called_once()
             assert "uow.rollback_failed" in str(mock_logger.exception.call_args)
+
+        assert not uow.in_progress
+        assert uow._sessions == {}
 
     def test_rollback_when_uow_not_in_progress_raises_error(self, test_domain):
         uow = UnitOfWork()

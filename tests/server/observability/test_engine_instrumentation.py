@@ -165,6 +165,22 @@ class TestHandlerTraces:
         assert _message_context_is_clean(test_domain)
 
     @pytest.mark.asyncio
+    async def test_handler_started_is_emitted_before_the_handler_runs(
+        self, test_domain
+    ):
+        engine = Engine(domain=test_domain, test_mode=True)
+        _record_traces(engine)
+        # The emitter and the handler append to one list, which records their order.
+        engine.emitter._redis.traces = handler_calls
+
+        await engine.handle_message(UserEventHandler, _make_event_message(test_domain))
+
+        assert [
+            entry["event"] if isinstance(entry, dict) else type(entry).__name__
+            for entry in handler_calls
+        ] == ["handler.started", "Registered", "handler.completed"]
+
+    @pytest.mark.asyncio
     async def test_handler_failed_emitted_on_exception(self, test_domain):
         engine = Engine(domain=test_domain, test_mode=True)
         traces = _record_traces(engine)
@@ -284,7 +300,7 @@ class TestPMTransitionTrace:
         assert trace["message_type"] is not None
         assert trace["duration_ms"] >= 0
         assert trace["metadata"]["pm_type"] == "OrderFulfillmentPM"
-        assert trace["metadata"]["pm_stream_category"] is not None
+        assert trace["metadata"]["pm_stream_category"] == "test::order_fulfillment_pm"
 
     @pytest.mark.asyncio
     async def test_pm_transition_not_emitted_for_regular_handler(self, test_domain):

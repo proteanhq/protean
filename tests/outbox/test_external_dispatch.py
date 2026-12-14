@@ -1,5 +1,7 @@
 import asyncio
 import logging
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -9,6 +11,7 @@ from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.fields import Float, Identifier, Integer, String
 from protean.server import Engine
+from protean.server.outbox_processor import OutboxProcessor
 from protean.utils.eventing import (
     DomainMeta,
     Message,
@@ -595,3 +598,88 @@ class TestOutboxTargetBrokerField:
             metadata=Metadata(headers=MessageHeaders(id="test-id")),
         )
         assert msg.target_broker == DEFAULT_TARGET_BROKER
+
+
+def _processor(domain: Domain, is_external: bool) -> OutboxProcessor:
+    engine = SimpleNamespace(
+        domain=domain, loop=None, shutting_down=False, emitter=Mock()
+    )
+    processor = OutboxProcessor(
+        engine,
+        database_provider_name="default",
+        broker_provider_name="external" if is_external else "default",
+        is_external=is_external,
+    )
+    processor.broker = Mock(capabilities=set())
+    processor.broker.publish.return_value = "broker-id"
+    return processor
+
+
+def _low_priority_row() -> Outbox:
+    return Outbox.create_message(
+        message_id="msg-1",
+        stream_name="orders-1",
+        message_type=OrderPlaced.__type__,
+        data={"order_id": "1"},
+        metadata=Metadata(
+            headers=MessageHeaders(id="msg-1", type=OrderPlaced.__type__),
+            domain=DomainMeta(stream_category="orders", kind="EVENT"),
+        ),
+        priority=-100,
+    )
+
+
+class TestProcessorModeRouting:
+    @pytest.mark.parametrize(
+        "is_external, stream", [(False, "orders:backfill"), (True, "orders")]
+    )
+    def test_only_the_internal_processor_routes_to_the_backfill_lane(
+        self, test_domain, is_external, stream
+    ):
+        test_domain.config["server"]["priority_lanes"] = {"enabled": True}
+        processor = _processor(test_domain, is_external)
+
+        asyncio.run(processor._publish_message(_low_priority_row()))
+
+        assert processor.broker.publish.call_args.args[0] == stream
+
+    @pytest.mark.parametrize("is_external", [False, True])
+    def test_only_the_external_processor_publishes_the_external_envelope(
+        self, test_domain, is_external
+    ):
+        processor = _processor(test_domain, is_external)
+        row = _low_priority_row()
+
+        asyncio.run(processor._publish_message(row))
+
+        message = Message(data=row.data, metadata=row.metadata_)
+        expected = message.to_external_dict() if is_external else message.to_dict()
+        assert processor.broker.publish.call_args.args[1] == expected
+
+    @pytest.mark.parametrize(
+        "is_external, published, trace_event",
+        [
+            (False, True, "outbox.published"),
+            (True, True, "outbox.external_published"),
+            (False, False, "outbox.failed"),
+            (True, False, "outbox.external_failed"),
+        ],
+    )
+    def test_trace_event_names_the_processor_mode(
+        self, test_domain, is_external, published, trace_event
+    ):
+        processor = _processor(test_domain, is_external)
+        row = _low_priority_row()
+        processor.outbox_repo = Mock()
+        processor.outbox_repo.get.return_value = row
+
+        async def publish(message):
+            return (True, None) if published else (False, RuntimeError("down"))
+
+        processor._publish_message = publish
+        asyncio.run(processor._process_single_message(row))
+
+        emitted = [
+            c.kwargs["event"] for c in processor.engine.emitter.emit.call_args_list
+        ]
+        assert trace_event in emitted

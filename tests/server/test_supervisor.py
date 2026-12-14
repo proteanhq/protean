@@ -20,6 +20,8 @@ from uuid import uuid4
 import pytest
 
 from protean._deprecation import RemovedInProtean020Warning
+from protean.cli._helpers import CTX_LOG_FORMAT, CTX_LOG_LEVEL, apply_domain_logging
+from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.integrations.logging import ProteanRedactionFilter
 from protean.server.engine import Engine
@@ -923,16 +925,34 @@ def _redaction_keys() -> list[set[str]]:
     return [f._keys for f in root.filters if isinstance(f, ProteanRedactionFilter)]
 
 
+def _root_logging_state() -> tuple[int, bool, list[set[str]]]:
+    root = logging.getLogger()
+    record = logging.LogRecord("probe", logging.WARNING, "", 0, "probe-line", (), None)
+    lines = [handler.format(record) for handler in root.handlers]
+    return root.level, _renders_json({"lines": lines}), _redaction_keys()
+
+
 class TestWorkerEntry:
-    def test_worker_entry_success(self, domain_module, engine_calls):
-        # The worker loads the domain, applies its logging table and runs the engine to a
-        # clean exit.
+    def test_worker_entry_success(self, domain_module, engine_calls, monkeypatch):
+        # The worker loads and initializes the domain, applies its logging table and
+        # runs the engine to a clean exit.
         path = domain_module(_domain_source({"logging": {"redact": ["secret"]}}))
+        real_domain_init = Domain.init
+
+        def domain_init(self, *args, **kwargs):
+            engine_calls.append(("domain.init", None))
+            real_domain_init(self, *args, **kwargs)
+
+        monkeypatch.setattr(Domain, "init", domain_init)
 
         with pytest.raises(SystemExit, match="0"):
             _worker_entry(path, test_mode=True, worker_id=0)
 
-        assert engine_calls == [("init", {"test_mode": True}), ("run", None)]
+        assert engine_calls == [
+            ("domain.init", None),
+            ("init", {"test_mode": True}),
+            ("run", None),
+        ]
 
         keys = _redaction_keys()
         assert len(keys) == 1
@@ -1060,6 +1080,35 @@ class TestWorkerEntryLoggingFlags:
         )
         lines = [handler.format(record) for handler in root.handlers]
         assert _renders_json({"lines": lines})
+
+    @pytest.mark.parametrize(
+        "flags",
+        [
+            {"log_level": "WARNING"},
+            {"log_format": "json"},
+            {"log_level": "ERROR", "log_format": "json"},
+        ],
+        ids=["level", "format", "level-and-format"],
+    )
+    def test_flags_give_the_root_logging_the_parent_gets(self, domain_module, flags):
+        config = {"logging": {"level": "INFO", "redact": ["secret"]}}
+        apply_domain_logging(
+            Domain(name="Worker", config=config),
+            {
+                CTX_LOG_LEVEL: flags.get("log_level"),
+                CTX_LOG_FORMAT: flags.get("log_format"),
+            },
+        )
+        parent = _root_logging_state()
+        root = logging.getLogger()
+        root.handlers = []
+        root.filters = []
+        root.setLevel(logging.NOTSET)
+
+        with pytest.raises(SystemExit, match="0"):
+            _worker_entry(domain_module(_domain_source(config)), True, 0, **flags)
+
+        assert _root_logging_state() == parent
 
     def test_log_config_is_applied_and_logging_table_is_skipped(self, domain_module):
         path = domain_module(

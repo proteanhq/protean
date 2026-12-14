@@ -1,6 +1,3 @@
-"""A lookup with a ``UUID`` object finds the same rows as a lookup with its
-string, on a string identifier column and on a ``uuid`` identity column."""
-
 from uuid import UUID, uuid4
 
 import pytest

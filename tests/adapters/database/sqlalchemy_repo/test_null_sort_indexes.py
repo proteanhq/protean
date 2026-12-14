@@ -167,8 +167,7 @@ def _seed_pairs(domain):
 
 
 def _captured_selects(domain, run):
-    """Run ``run`` and return the ``(statement, parameters)`` of each
-    statement it sent that has an ``ORDER BY``."""
+    """Run ``run`` and return ``(statement, parameters)`` for each statement with ``ORDER BY``."""
     engine = provider_adapter(domain)._engine
     captured = []
 
@@ -548,8 +547,10 @@ def _many_column_element(count):
 
 
 class TestSortIndexesWithinInnoDBLimits:
-    """Each sort key adds a 4-byte key part, and InnoDB caps an index at 3072
-    bytes and 16 key parts."""
+    """InnoDB caps an index at 3072 bytes and 16 key parts.
+
+    Each sort key adds a 4-byte key part.
+    """
 
     @pytest.mark.parametrize("uri", INNODB_SERVERS)
     def test_a_sort_index_that_fills_the_byte_cap_is_built(self, uri):
@@ -634,8 +635,10 @@ def _mssql_index_names(element, index):
 
 @pytest.mark.mssql
 class TestSortIndexesWithinSqlServerLimits:
-    """Each sort key adds a 4-byte key column, and SQL Server caps a
-    nonclustered index key at 1700 bytes and 32 columns."""
+    """SQL Server caps a nonclustered index key at 1700 bytes and 32 columns.
+
+    Each sort key adds a 4-byte key column.
+    """
 
     def test_a_sort_index_that_fills_the_byte_cap_is_built(self):
         # 1696 one-byte characters and the 4-byte sort key take 1700 bytes.
@@ -820,8 +823,10 @@ def _differences(domain):
 
 
 def _upgrade(domain, downgrade=False):
-    """Generate a migration for the domain's tables and apply its upgrade, then
-    its downgrade when ``downgrade`` is set."""
+    """Generate a migration for the domain's tables and apply its upgrade.
+
+    When ``downgrade`` is set, apply its downgrade after the upgrade.
+    """
     provider = provider_adapter(domain)
     with provider._engine.connect() as conn:
         options = configure_options(

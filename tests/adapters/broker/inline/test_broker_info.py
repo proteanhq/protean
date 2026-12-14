@@ -208,6 +208,23 @@ def test_clear_removes_all_data(broker):
     assert len(broker._adapter._operation_states) == 0
 
 
+def test_clear_keeps_the_subscription_owned_marks(broker):
+    stream = "owned_stream"
+    consumer_group = "owned_group"
+    broker._mark_subscription_owned(stream, consumer_group)
+    broker._adapter._max_retries = 0
+    broker._adapter._retry_delay = 0
+
+    broker.clear()
+
+    identifier = broker.publish(stream, {"test": "data"})
+    broker.get_next(stream, consumer_group)
+    assert broker.nack(stream, identifier, consumer_group) is True
+    held = broker._adapter._failed_messages[f"{stream}:{consumer_group}"]
+    assert [entry[0] for entry in held] == [identifier]
+    assert broker.dlq_list([f"{stream}:dlq"]) == []
+
+
 def test_broker_capabilities(broker):
     from protean.port.broker import BrokerCapabilities
 

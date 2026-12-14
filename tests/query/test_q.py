@@ -88,7 +88,7 @@ class TestQ:
     def test_deconstruct_multiple_children(self):
         q = Q(name="Alice", age=30)
         _path, args, kwargs = q.deconstruct()
-        assert len(args) == 2
+        assert args == (("age", 30), ("name", "Alice"))
         assert kwargs == {}
 
     def test_deconstruct_non_default_connector(self):
@@ -159,6 +159,24 @@ class TestNodeNewInstance:
         assert type(node) is Q
         assert node.children == [("b", 2)]
         assert node.negated is True
+
+
+class TestNodeEquality:
+    def test_nodes_with_the_same_parts_are_equal(self):
+        assert Node([("a", 1)], "AND", False) == Node([("a", 1)], "AND", False)
+
+    @pytest.mark.parametrize(
+        "other",
+        [
+            Q(a=1),
+            Node([("a", 1)], "OR", False),
+            Node([("a", 1)], "AND", True),
+            Node([("a", 2)], "AND", False),
+        ],
+        ids=["class", "connector", "negated", "children"],
+    )
+    def test_nodes_that_differ_in_one_part_are_not_equal(self, other):
+        assert Node([("a", 1)], "AND", False) != other
 
 
 class TestNodeContains:

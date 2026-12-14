@@ -246,14 +246,21 @@ def test_reset_method():
         assert element_type.value in register._elements
 
 
-def test_element_registration_with_same_name():
+def test_element_registration_with_same_name(caplog):
     register = _DomainRegistry()
 
     register.register_element(User)
-    register.register_element(User)
+    with caplog.at_level(logging.DEBUG, logger="protean.domain.registry"):
+        register.register_element(User)
 
     assert len(register._elements[DomainObjects.AGGREGATE.value]) == 1
     assert len(register._elements_by_name["User"]) == 1
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (
+            logging.DEBUG,
+            "Element tests.test_registry.User was already in the registry",
+        )
+    ]
 
 
 def test_conflicting_duplicate_registration_replaces_with_warning(caplog):

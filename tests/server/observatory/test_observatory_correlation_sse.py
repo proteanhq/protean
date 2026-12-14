@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
 from protean.domain import Domain
 from protean.server.observatory import Observatory
+from tests.server.observatory.source_structure import js_function_body
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -230,8 +233,14 @@ class TestLiveBadgeJS:
     def test_hides_on_back_navigation(self, timeline_js):
         assert "_hideLiveBadge()" in timeline_js
 
-    def test_shows_badge_element(self, timeline_js):
-        assert "'correlation-live-badge'" in timeline_js
+    def test_show_removes_the_hidden_class_from_the_badge(self, timeline_js):
+        body = js_function_body(timeline_js, "_showLiveBadge")
+
+        assert re.search(
+            r"var \$badge = document\.getElementById\('correlation-live-badge'\);\s*"
+            r"if \(\$badge\) \$badge\.classList\.remove\('hidden'\);",
+            body,
+        )
 
     def test_clears_interval_on_hide(self, timeline_js):
         assert "clearInterval(_liveBadgeTimer)" in timeline_js
@@ -256,8 +265,15 @@ class TestCausationGraphUpdate:
     def test_applies_new_node_class(self, graph_js):
         assert "cg-node-new" in graph_js
 
-    def test_applies_new_link_class(self, graph_js):
-        assert "cg-link-new" in graph_js
+    def test_applies_new_link_class_to_links_into_new_nodes(self, graph_js):
+        body = js_function_body(graph_js, "update")
+
+        assert re.search(
+            r"_g\.selectAll\('\.cg-link'\)\.each\(function \(l\) \{\s*"
+            r"if \(newIdSet\[l\.target\.data\.message_id\]\) \{\s*"
+            r"d3\.select\(this\)\.classed\('cg-link-new', true\);",
+            body,
+        )
 
     def test_removes_highlight_after_timeout(self, graph_js):
         assert "cg-node-new" in graph_js

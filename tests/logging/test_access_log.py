@@ -281,6 +281,22 @@ class TestCorrelationAndCausationPresent:
         if event_records:
             assert event_records[0].correlation_id != ""
 
+    def test_event_handler_wide_event_inherits_command_correlation_id(
+        self, test_domain, caplog
+    ):
+        with caplog.at_level(logging.DEBUG, logger="protean.access"):
+            test_domain.process(
+                PlaceOrder(order_id=str(uuid4()), customer_name="Corr Test")
+            )
+
+        records = _access_records(caplog)
+        [cmd_record] = [r for r in records if r.kind == "command"]
+        event_records = [r for r in records if r.kind == "event"]
+        assert event_records
+
+        for record in event_records:
+            assert record.correlation_id == cmd_record.correlation_id
+
 
 class TestAccessLogEmissionFailureSafety:
     @pytest.fixture(autouse=True)
@@ -297,15 +313,19 @@ class TestAccessLogEmissionFailureSafety:
         from unittest.mock import patch
 
         order_id = str(uuid4())
-        with patch(
-            "protean.utils.logging._emit_wide_event",
-            side_effect=RuntimeError("broken emission"),
+        with (
+            caplog.at_level(logging.DEBUG, logger="protean.access"),
+            patch(
+                "protean.utils.logging._emit_wide_event",
+                side_effect=RuntimeError("broken emission"),
+            ),
         ):
             test_domain.process(
                 PlaceOrder(order_id=order_id, customer_name="Safe Test")
             )
 
         # process() returned without raising, so it swallowed the emission error.
+        assert _access_records(caplog) == []
 
 
 class TestAccessLogHelperFallbacks:

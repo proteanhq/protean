@@ -131,6 +131,7 @@ class TestStdlibJsonBridge:
         record = json.loads(output)
 
         assert "event" in record
+        assert record["key"] == "value"
         # structlog's format_exc_info processor turns the exception into a string.
         output_text = json.dumps(record)
         assert "ValueError" in output_text or "test error" in output_text

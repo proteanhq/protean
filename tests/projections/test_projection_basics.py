@@ -178,6 +178,12 @@ class TestProjectionInitialization:
         with pytest.raises(ValidationError):
             Person(person_id="123", first_name="John", age="old")
 
+    def test_missing_required_field_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Person(person_id="123")
+
+        assert exc.value.messages == {"first_name": ["is required"]}
+
 
 class TestProjectionFactory:
     def test_base_projection_has_no_defaults_hook(self):

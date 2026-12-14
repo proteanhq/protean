@@ -219,6 +219,8 @@ class TestAvroNeutralBreaksAreNamed:
         assert "Breaking Changes" in flat
         assert "Stream category changed" in flat
         assert "Avro compatibility: FULL" in flat
+        assert "breaks FORWARD" not in flat
+        assert "breaks BACKWARD" not in flat
 
     def test_a_moved_identity_field_is_named(self, tmp_path):
         left = self._es_ir()
@@ -1013,6 +1015,8 @@ class TestAvroVerdictCLI:
         assert "Avro compatibility" in result.output
         assert "FULL" in result.output
         assert "payload-compatible" in result.output
+        assert "breaks FORWARD" not in result.output
+        assert "breaks BACKWARD" not in result.output
 
 
 def _em_command(name, fields=None):

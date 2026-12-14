@@ -472,8 +472,7 @@ class _NoOpHistogram:
         pass
 
 
-class _NoOpObservableGauge:
-    """No-op observable gauge for when OTEL is not installed."""
+class _NoOpObservableGauge: ...
 
 
 class _NoOpMeter:

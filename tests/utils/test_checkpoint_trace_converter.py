@@ -5,6 +5,7 @@
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -61,10 +62,13 @@ def test_valid_log_converts_to_a_runnable_module(tmp_path):
     assert "TraceN == 3" in text
     assert 'TraceFate == [p \\in 1..3 |-> IF p \\in {1, 3} THEN "C" ELSE "R"]' in text
     # Position 3 appears in both batches and commits once.
-    assert text.count('kind |-> "commit"') == 2
-    assert '[kind |-> "abandon", pos |-> 2]' in text
-    assert text.count('kind |-> "advance"') == 2
-    assert '[kind |-> "advance", safe |-> 3]' in text
+    assert re.findall(r"\[kind \|-> [^]]*\]", text) == [
+        '[kind |-> "commit", pos |-> 1]',
+        '[kind |-> "commit", pos |-> 3]',
+        '[kind |-> "advance", safe |-> 1]',
+        '[kind |-> "abandon", pos |-> 2]',
+        '[kind |-> "advance", safe |-> 3]',
+    ]
 
 
 def test_no_progress_tick_is_dropped(tmp_path):

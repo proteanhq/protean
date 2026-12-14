@@ -55,18 +55,6 @@ class TestIsFactEventInEventSourcing:
         assert event.name == "MIT"
 
 
-class TestIsFactEventInDomainValidation:
-    """Domain validation uses `is_fact_event` to skip fact events when it checks for missing `@apply` handlers."""
-
-    def test_fact_events_skipped_in_apply_handler_warning(self, test_domain):
-        """Fact events should not trigger 'missing @apply handler' warnings."""
-        registry = test_domain.registry
-        event_records = registry._elements["EVENT"]
-        fact_events = [r for r in event_records.values() if r.cls.meta_.is_fact_event]
-        assert len(fact_events) >= 1
-        assert all(r.cls.meta_.is_fact_event is True for r in fact_events)
-
-
 class TestIsFactEventInVersionDetermination:
     def test_fact_event_expected_version_is_none(self, test_domain):
         from protean.utils.eventing import Message

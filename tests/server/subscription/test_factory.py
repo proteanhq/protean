@@ -360,8 +360,15 @@ class TestSubscriptionFactoryLogging:
                 stream_category="orders",
             )
 
+        configuration = [
+            record
+            for record in caplog.records
+            if record.getMessage().startswith(
+                "Subscription configuration for 'ProductionHandler': type=STREAM,"
+            )
+        ]
+        assert [record.levelno for record in configuration] == [logging.DEBUG]
         assert "Created StreamSubscription" in caplog.text
-        assert "ProductionHandler" in caplog.text
 
 
 class TestSubscriptionFactoryAttributes:

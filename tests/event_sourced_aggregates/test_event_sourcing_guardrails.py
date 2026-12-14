@@ -6,6 +6,7 @@ from protean.core.aggregate import BaseAggregate, apply
 from protean.core.event import BaseEvent
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, Integer, String
+from protean.utils import fqn
 
 
 class AccountCreated(BaseEvent):
@@ -108,7 +109,7 @@ class TestApplyHandlerExceptionType:
         with pytest.raises(IncorrectUsageError) as exc:
             acct.raise_(FundsWithdrawn(account_id=acct.account_id, amount=5))
 
-        assert "FundsWithdrawn" in exc.value.args[0]
+        assert f"`{fqn(FundsWithdrawn)}`" in exc.value.args[0]
 
     def test_error_message_includes_aggregate_name(self):
         acct = Account.open(account_id=str(uuid4()), owner="Eve")

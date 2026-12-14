@@ -62,10 +62,20 @@ class TestCustomLintRules:
         ],
         ids=["returns-a-string", "returns-a-non-dict-item", "path-without-a-module"],
     )
-    def test_unusable_rule_does_not_break_the_build(self, rule_path):
-        domain = _build_domain_with_rules([rule_path])
-        ir = IRBuilder(domain).build()
-        assert isinstance(ir["diagnostics"], list)
+    def test_unusable_rule_is_skipped_and_later_rules_still_run(
+        self, rule_path, caplog
+    ):
+        domain = _build_domain_with_rules([rule_path, f"{_FIXTURES}.good_rule"])
+        with caplog.at_level(logging.WARNING, logger="protean.ir.builder"):
+            ir = IRBuilder(domain).build()
+
+        assert any(
+            repr(rule_path) in r.getMessage() and "skipped" in r.getMessage()
+            for r in caplog.records
+        )
+        assert all(isinstance(d, dict) for d in ir["diagnostics"])
+        codes = [d["code"] for d in ir["diagnostics"]]
+        assert "CUSTOM_CHECK" in codes
 
     def test_raising_rule_is_skipped(self, caplog):
         domain = _build_domain_with_rules([f"{_FIXTURES}.raising_rule"])

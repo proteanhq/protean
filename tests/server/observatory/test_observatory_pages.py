@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
@@ -8,6 +10,7 @@ from protean.server.observatory.routes.pages import (
     _get_domain_names,
     create_page_router,
 )
+from tests.server.observatory.source_structure import div_block, js_function_body
 
 
 @pytest.fixture
@@ -207,8 +210,23 @@ class TestOverviewPage:
 
     def test_unhealthy_table_hidden_by_default(self, client):
         html = client.get("/").text
-        assert 'id="sub-unhealthy"' in html
-        assert "hidden" in html
+        assert '<div id="sub-unhealthy" class="hidden">' in html
+
+    def test_the_subscription_table_lists_only_unhealthy_subscriptions(self, client):
+        html = client.get("/").text
+        unhealthy = div_block(html, '<div id="sub-unhealthy" class="hidden">')
+        update = js_function_body(
+            client.get("/static/js/overview.js").text, "updateSubscriptions"
+        )
+
+        assert html.count('id="subscriptions-tbody"') == 1
+        assert 'id="subscriptions-tbody"' in unhealthy
+        assert [
+            line.strip() for line in update.splitlines() if "innerHTML" in line
+        ] == [
+            "tbody.innerHTML = '';",
+            "tbody.innerHTML = unhealthy.map(sub => {",
+        ]
 
     def test_includes_overview_js(self, client):
         html = client.get("/").text
@@ -234,9 +252,10 @@ class TestOverviewPage:
         assert "In Flight" in html
         assert "DLQ Depth" in html
 
-    def test_contains_sse_status_indicator(self, client):
+    def test_contains_sse_status_indicator_in_the_header(self, client):
         html = client.get("/").text
-        assert 'id="sse-dot"' in html
+        header = html[html.index("<header") : html.index("</header>")]
+        assert 'id="sse-dot"' in header
 
 
 class TestHandlersPage:
@@ -379,9 +398,19 @@ class TestActivityTimelineBootstrap:
 
     def test_overview_js_uses_server_buckets(self, client):
         js = client.get("/static/js/overview.js").text
-        assert "data.buckets" in js
-        assert "data.bucket_ms" in js
-        assert "_currentBucketMs" in js
+        rebuild = js_function_body(js, "rebuildActivityTimeline")
+
+        assert "_currentBucketMs = data.bucket_ms" in rebuild
+        assert re.search(
+            r"for \(const b of buckets\) \{\s*activityData\.push\(\{\s*time: b\.time_ms,",
+            rebuild,
+        )
+        assert "Math.floor" not in rebuild
+        assert "_bucketTrace" not in rebuild
+        assert (
+            "Math.floor(tsMs / _currentBucketMs) * _currentBucketMs"
+            in js_function_body(js, "_bucketTrace")
+        )
 
 
 class TestMultiDomainContext:
@@ -435,7 +464,13 @@ class TestBaseTemplateElements:
         assert "Protean Monitoring" in html
 
     def test_has_timeline_keyboard_shortcut(self, html):
-        assert "Go to Timeline" in html
+        start = html.index('<dialog id="shortcuts-modal"')
+        modal = html[start : html.index("</dialog>", start)]
+        assert re.search(
+            r"<tr><td><kbd[^>]*>g</kbd> then <kbd[^>]*>t</kbd></td>"
+            r"<td>Go to Timeline</td></tr>",
+            modal,
+        )
 
 
 class TestKeyboardShortcutsInCoreJS:

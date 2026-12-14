@@ -360,8 +360,11 @@ class TestAggregateResultProperties:
     def test_getattr_private_attribute_raises(self):
         result = given(Order)
 
-        with pytest.raises(AttributeError):
+        with pytest.raises(AttributeError) as exc_info:
             _ = result._some_private_attr
+
+        assert type(exc_info.value) is AttributeError
+        assert str(exc_info.value) == "_some_private_attr"
 
     def test_repr_pending(self):
         result = given(Order)

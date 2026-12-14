@@ -668,8 +668,9 @@ class TestCollectTimelineStatsMessageTimes:
         ):
             stats = collect_timeline_stats([event_domain])
         assert stats["total_events"] == 2
-        assert stats["last_event_time"] is not None
-        assert stats["events_per_minute"] is not None
+        assert stats["last_event_time"] == "2025-06-15T12:05:00"
+        # Two events over the five minutes from 12:00 to 12:05.
+        assert stats["events_per_minute"] == 0.4
 
     def test_invalid_time_format(self, event_domain, caplog):
         fake_messages = [
@@ -1333,7 +1334,6 @@ class TestMultiDomainDeduplication:
         assert stats_single["active_streams"] == stats_double["active_streams"]
 
     def test_shared_store_domains_not_duplicated_in_find(self, domain_with_events):
-        """find_event_by_id should not search the same store twice."""
         domain, _, _ = domain_with_events
         events, _ = collect_all_events([domain])
         msg_id = events[0]["message_id"]
@@ -1341,6 +1341,17 @@ class TestMultiDomainDeduplication:
         result = find_event_by_id([domain, domain], msg_id)
         assert result is not None
         assert result["message_id"] == msg_id
+
+    def test_find_reads_a_shared_store_once(self, domain_with_events):
+        domain, _, _ = domain_with_events
+        store = domain.event_store
+
+        with patch.object(
+            store, "_get_all_messages", wraps=store._get_all_messages
+        ) as read_all:
+            assert find_event_by_id([domain, domain], "no-such-message") is None
+
+        assert read_all.call_count == 1
 
     def test_distinct_stores_both_included(self, tmp_path):
         domain_a = Domain(name="DomainA", root_path=str(tmp_path / "a"))

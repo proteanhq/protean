@@ -15,8 +15,7 @@ from protean.fields import Decimal, Float, String
 domain = Domain()
 
 
-class InvalidTransferException(Exception):
-    """Raised when transfer violates business rules."""
+class InvalidTransferException(Exception): ...
 
 
 @domain.aggregate

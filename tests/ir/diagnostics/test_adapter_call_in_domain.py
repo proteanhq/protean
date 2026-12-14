@@ -4,6 +4,7 @@ from protean import Domain
 from protean.core.aggregate import BaseAggregate
 from protean.core.value_object import BaseValueObject
 from protean.fields.simple import String
+from protean.ir.analysis import SourceProvider
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from tests.ir.diagnostics._helpers import (
@@ -31,15 +32,20 @@ class TestAdapterCallInDomain:
         assert "ADAPTER_CALL_IN_DOMAIN" in codes
         assert "INFRA_IMPORT_IN_DOMAIN" not in codes
 
-    def test_default_off_emits_nothing(self):
-        """The fixture method calls an adapter.
-
-        Without the flag, the rule returns before it parses any body.
-        """
+    def test_default_off_emits_nothing_and_parses_no_body(self, monkeypatch):
+        """The fixture method calls an adapter."""
         domain = _build_adapter_call_domain("AdapterOff")
         ir = IRBuilder(domain).build()
 
         assert _adapter_findings(ir) == []
+
+        parsed = []
+        monkeypatch.setattr(
+            SourceProvider, "_parse", staticmethod(lambda path: parsed.append(path))
+        )
+        IRBuilder(domain)._diagnose_adapter_calls(ir)
+
+        assert parsed == []
 
     @pytest.mark.parametrize(
         "silent",

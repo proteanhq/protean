@@ -1,5 +1,5 @@
 from enum import Enum
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -323,7 +323,7 @@ class TestIdentity:
 class TestIdentityValues:
     def test_auto_generation_of_id_field_value(self):
         person = Person(first_name="John", last_name="Doe")
-        assert person.person_id is not None
+        assert UUID(str(person.person_id)).version == 4
 
     def test_assigning_explicit_id_during_initialization(self):
         person = Person(person_id=uuid4(), first_name="John", last_name="Doe")

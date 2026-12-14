@@ -16,7 +16,9 @@ def test_inactive_by_default():
     assert occ_trace.is_active() is False
 
 
-def test_record_is_a_noop_when_inactive():
+def test_record_returns_before_taking_the_lock_when_inactive(monkeypatch):
+    monkeypatch.setattr(occ_trace, "_lock", None)
+
     occ_trace.record(
         stream="s", writer="w", base=0, outcome="committed", version_after=1
     )

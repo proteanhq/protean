@@ -338,9 +338,10 @@ class BaseProcessManager(
 
     @override
     def __eq__(self, other: object) -> bool:
-        """Two instances are equal when they have the same class and the same
-        correlation value. An instance with no correlation value equals only
-        itself."""
+        """Return True for the same class and the same correlation value.
+
+        An instance with no correlation value equals only itself.
+        """
         if type(other) is not type(self):
             return False
         if self._correlation_value is None:

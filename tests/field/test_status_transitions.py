@@ -318,12 +318,13 @@ class TestEventSourcedAggregate:
 
     def test_es_replay_skips_validation(self):
         """from_events() runs outside atomic_change, so replay skips transition checks."""
-        # Create an order via the normal path to get enriched events
         order = self.ESOrder(order_id="order-1")
         order.place()
+        # PLACED to SHIPPED is not in TRANSITIONS.
+        shipped = self.OrderShipped(order_id="order-1")
 
-        replayed = self.ESOrder.from_events(order._events)
-        assert replayed.status == "PLACED"
+        replayed = self.ESOrder.from_events([*order._events, shipped])
+        assert replayed.status == "SHIPPED"
 
     def test_es_replay_full_lifecycle(self):
         order = self.ESOrder(order_id="order-1")

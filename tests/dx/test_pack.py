@@ -203,6 +203,14 @@ def test_license_check_rejects_non_apache_frontmatter():
     )
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["", "license: Apache-2.0\n# Title\n", "---\nlicense: Apache-2.0\n# Title\n"],
+)
+def test_frontmatter_is_empty_when_the_file_has_none(text):
+    assert _frontmatter(text) == ""
+
+
 @requires_pack_on_disk
 def test_every_teaching_skill_ships_a_references_layer():
     # A skill that loses its assets/ folder stays in this list and fails here.

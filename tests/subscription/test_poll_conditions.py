@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -6,6 +8,7 @@ from protean.core.event_handler import BaseEventHandler
 from protean.core.subscriber import BaseSubscriber
 from protean.fields import Identifier, String
 from protean.server import Engine
+from protean.server.subscription import TEST_MODE_MAX_TICK_PAUSE
 from protean.utils import fqn
 from protean.utils.mixins import handle
 
@@ -41,99 +44,71 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-@pytest.mark.asyncio
-async def test_subscription_test_mode_branch_explicitly(test_domain):
-    engine = Engine(test_domain, test_mode=True)
-    subscription = engine._subscriptions[fqn(UserEventHandler)]
+@pytest.fixture
+def pauses(monkeypatch) -> list[float]:
+    """Replace ``asyncio.sleep`` with a recorder that skips the wait, and return the delays."""
+    recorded: list[float] = []
+    real_sleep = asyncio.sleep
 
-    assert engine.test_mode is True
+    async def recording_sleep(delay: float, *args, **kwargs) -> None:
+        recorded.append(delay)
+        await real_sleep(0)
 
-    iteration_count = 0
+    monkeypatch.setattr(asyncio, "sleep", recording_sleep)
+    return recorded
 
-    async def controlled_tick():
-        nonlocal iteration_count
-        iteration_count += 1
-        # The poll() loop calls the second tick only after its test-mode sleep.
-        if iteration_count >= 2:
+
+def _stop_after(subscription, ticks: int) -> None:
+    count = 0
+
+    async def tick() -> None:
+        nonlocal count
+        count += 1
+        if count >= ticks:
             subscription.keep_going = False
 
-    subscription.tick = controlled_tick
-
-    await subscription.poll()
-
-    assert iteration_count >= 2
+    subscription.tick = tick
 
 
-@pytest.mark.asyncio
-async def test_broker_subscription_test_mode_branch_explicitly(test_domain):
-    engine = Engine(test_domain, test_mode=True)
-    subscription = engine._broker_subscriptions[fqn(DummyTestSubscriber)]
+def _event_store_subscription(engine):
+    return engine._subscriptions[fqn(UserEventHandler)]
 
-    assert engine.test_mode is True
 
-    iteration_count = 0
-
-    async def controlled_tick():
-        nonlocal iteration_count
-        iteration_count += 1
-        # The poll() loop calls the second tick only after its test-mode sleep.
-        if iteration_count >= 2:
-            subscription.keep_going = False
-
-    subscription.tick = controlled_tick
-
-    await subscription.poll()
-
-    assert iteration_count >= 2
+def _broker_subscription(engine):
+    return engine._broker_subscriptions[fqn(DummyTestSubscriber)]
 
 
 @pytest.mark.asyncio
-async def test_subscription_non_test_mode_branch(test_domain):
-    engine = Engine(test_domain, test_mode=False)
-    subscription = engine._subscriptions[fqn(UserEventHandler)]
-
-    assert engine.test_mode is False
-
-    iteration_count = 0
-
-    async def controlled_tick():
-        nonlocal iteration_count
-        iteration_count += 1
-        # Outside test mode, every tick is followed by a full tick_interval pause.
-        if iteration_count >= 1:
-            subscription.keep_going = False
-
-    subscription.tick = controlled_tick
-
-    # The one pause after the tick lasts tick_interval.
-    subscription.tick_interval = 0.001
+@pytest.mark.parametrize(
+    "get_subscription",
+    [_event_store_subscription, _broker_subscription],
+    ids=["event-store", "broker"],
+)
+async def test_test_mode_caps_the_pause_after_each_tick(
+    test_domain, pauses, get_subscription
+):
+    subscription = get_subscription(Engine(test_domain, test_mode=True))
+    subscription.tick_interval = 5
+    _stop_after(subscription, 2)
 
     await subscription.poll()
 
-    assert iteration_count >= 1
+    assert pauses == [TEST_MODE_MAX_TICK_PAUSE, TEST_MODE_MAX_TICK_PAUSE]
 
 
 @pytest.mark.asyncio
-async def test_broker_subscription_non_test_mode_branch(test_domain):
-    engine = Engine(test_domain, test_mode=False)
-    subscription = engine._broker_subscriptions[fqn(DummyTestSubscriber)]
-
-    assert engine.test_mode is False
-
-    iteration_count = 0
-
-    async def controlled_tick():
-        nonlocal iteration_count
-        iteration_count += 1
-        # Outside test mode, every tick is followed by a full tick_interval pause.
-        if iteration_count >= 1:
-            subscription.keep_going = False
-
-    subscription.tick = controlled_tick
-
-    # The one pause after the tick lasts tick_interval.
-    subscription.tick_interval = 0.001
+@pytest.mark.parametrize(
+    "get_subscription",
+    [_event_store_subscription, _broker_subscription],
+    ids=["event-store", "broker"],
+)
+async def test_outside_test_mode_the_pause_is_the_full_tick_interval(
+    test_domain, pauses, get_subscription
+):
+    subscription = get_subscription(Engine(test_domain, test_mode=False))
+    subscription.tick_interval = 5
+    _stop_after(subscription, 1)
 
     await subscription.poll()
 
-    assert iteration_count >= 1
+    assert pauses == [5]

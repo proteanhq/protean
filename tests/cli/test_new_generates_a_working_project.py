@@ -547,8 +547,7 @@ _SQL_EVENT_STORE_DATABASES = [
 
 @pytest.mark.parametrize("database", _SQL_EVENT_STORE_DATABASES)
 class TestSqlEventStoreProject:
-    """A project generated with `event_store=sql` keeps its events in its
-    own database."""
+    """A project generated with `event_store=sql` keeps its events in its own database."""
 
     def test_domain_initialises(self, tmp_path, database):
         with _sql_event_store_project(tmp_path, database) as (project, _, env):

@@ -1,6 +1,9 @@
 import pytest
+from sqlalchemy.exc import SQLAlchemyError
 
 from tests.shared import provider_adapter
+
+from .elements import Person
 
 
 @pytest.fixture
@@ -37,3 +40,21 @@ class TestSqliteGetSession:
         conn = provider.get_connection()
 
         assert conn.get_transaction() is transaction
+
+    def test_a_session_whose_flush_failed_is_inactive_until_rolled_back(
+        self, provider, test_domain
+    ):
+        test_domain.register(Person)
+        test_domain.init(traverse=False)
+        model_cls = test_domain.repository_for(Person)._dao.database_model_cls
+        session = provider.new_session()
+        session.add(model_cls(id="same", first_name="A", last_name="B", age=1))
+        session.add(model_cls(id="same", first_name="C", last_name="D", age=2))
+
+        with pytest.raises(SQLAlchemyError):
+            session.flush()
+        assert session.is_active is False
+
+        session.rollback()
+        assert session.is_active is True
+        session.close()

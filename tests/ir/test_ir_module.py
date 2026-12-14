@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 
@@ -7,6 +9,17 @@ class TestIRModuleGetattr:
 
         assert IRBuilder is not None
         assert IRBuilder.__name__ == "IRBuilder"
+
+    def test_irbuilder_is_imported_on_first_access(self, monkeypatch):
+        import protean.ir
+
+        monkeypatch.delitem(sys.modules, "protean.ir.builder")
+        monkeypatch.delattr(protean.ir, "builder")
+        assert "IRBuilder" not in vars(protean.ir)
+
+        builder_cls = protean.ir.IRBuilder
+
+        assert sys.modules["protean.ir.builder"].IRBuilder is builder_cls
 
     def test_import_diff_ir(self):
         from protean.ir import diff_ir

@@ -1655,7 +1655,6 @@ class TestOutboxProcessorAdaptiveBackoff:
         assert processor._base_tick_interval == 1.0
 
     def test_max_tick_interval_below_base_disables_backoff(self, outbox_test_domain):
-        """A cap at or below the base is silently treated as disabled."""
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(
             engine,

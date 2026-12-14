@@ -150,6 +150,25 @@ def _spans_by_name(spans, name):
     return [s for s in spans if s.name == name]
 
 
+def _label(span) -> str:
+    handler = span.attributes.get("protean.handler.name")
+    return f"{span.name}[{handler}]" if handler else span.name
+
+
+def _parent_labels(spans) -> list[tuple[str, str | None]]:
+    labels = {s.context.span_id: _label(s) for s in spans}
+    return sorted(
+        (_label(s), labels[s.parent.span_id] if s.parent else None) for s in spans
+    )
+
+
+def _attribute_keys(spans) -> dict[str, set[str]]:
+    keys: dict[str, set[str]] = {}
+    for span in spans:
+        keys.setdefault(_label(span), set()).update(span.attributes)
+    return keys
+
+
 class RecordingRedis:
     """Stands in for the Redis server that TraceEmitter writes traces to."""
 
@@ -204,6 +223,29 @@ def span_exporter(test_domain):
 
 
 class TestCommandProcessingSpanTree:
+    def test_process_is_the_root_of_the_span_tree(self, test_domain, span_exporter):
+        test_domain.process(
+            RegisterCustomer(customer_id=str(uuid4()), name="Ada", email="a@test.com"),
+            asynchronous=False,
+        )
+
+        process = "protean.command.process"
+        command_handler = "protean.handler.execute[CustomerCommandHandler]"
+        event_handler = "protean.handler.execute[CustomerEventHandler]"
+        assert _parent_labels(span_exporter.get_finished_spans()) == sorted(
+            [
+                (process, None),
+                ("protean.command.enrich", process),
+                ("protean.event_store.append", process),
+                (command_handler, process),
+                ("protean.repository.add", command_handler),
+                ("protean.uow.commit", command_handler),
+                ("protean.event_store.append", "protean.uow.commit"),
+                (event_handler, "protean.uow.commit"),
+                ("protean.uow.commit", event_handler),
+            ]
+        )
+
     def test_no_orphaned_spans(self, test_domain, span_exporter):
         test_domain.process(
             RegisterCustomer(
@@ -230,6 +272,40 @@ class TestCommandProcessingSpanTree:
 
 
 class TestComplementaryAttributes:
+    def test_each_layer_carries_its_own_attributes(self, test_domain, span_exporter):
+        test_domain.process(
+            RegisterCustomer(customer_id=str(uuid4()), name="Lin", email="l@test.com"),
+            asynchronous=False,
+        )
+
+        handler_keys = {
+            "protean.handler.name",
+            "protean.handler.type",
+            "protean.correlation_id",
+        }
+        assert _attribute_keys(span_exporter.get_finished_spans()) == {
+            "protean.command.process": {
+                "protean.command.type",
+                "protean.command.id",
+                "protean.stream",
+                "protean.correlation_id",
+            },
+            "protean.command.enrich": {"protean.command.type"},
+            "protean.handler.execute[CustomerCommandHandler]": handler_keys,
+            "protean.handler.execute[CustomerEventHandler]": handler_keys,
+            "protean.repository.add": {"protean.aggregate.type", "protean.provider"},
+            "protean.uow.commit": {
+                "protean.correlation_id",
+                "protean.uow.event_count",
+                "protean.uow.session_count",
+            },
+            "protean.event_store.append": {
+                "protean.event_store.stream",
+                "protean.event_store.message_type",
+                "protean.event_store.position",
+            },
+        }
+
     def test_event_store_span_attributes(self, test_domain, span_exporter):
         test_domain.process(
             RegisterCustomer(customer_id=str(uuid4()), name="ES", email="e@test.com"),
@@ -265,6 +341,39 @@ class TestEngineSpanHierarchy:
         assert "protean.subscription_type" in engine_span.attributes
         assert "protean.handler.type" in handler_span.attributes
         assert handler_span.attributes["protean.handler.type"] == "EVENT_HANDLER"
+
+    @pytest.mark.asyncio
+    async def test_engine_span_is_the_root_of_the_handler_tree(
+        self, test_domain, span_exporter, engine
+    ):
+        await engine.handle_message(
+            CustomerEventHandler, _make_event_message(test_domain)
+        )
+
+        engine_span = "protean.engine.handle_message[CustomerEventHandler]"
+        handler_span = "protean.handler.execute[CustomerEventHandler]"
+        spans = span_exporter.get_finished_spans()
+        assert _parent_labels(spans) == sorted(
+            [
+                (engine_span, None),
+                (handler_span, engine_span),
+                ("protean.uow.commit", handler_span),
+            ]
+        )
+        assert _attribute_keys(spans) == {
+            engine_span: {
+                "protean.handler.name",
+                "protean.message.type",
+                "protean.message.id",
+                "protean.stream_category",
+                "protean.subscription_type",
+            },
+            handler_span: {"protean.handler.name", "protean.handler.type"},
+            "protean.uow.commit": {
+                "protean.uow.event_count",
+                "protean.uow.session_count",
+            },
+        }
 
 
 class TestErrorSpanPropagation:
@@ -309,6 +418,19 @@ class TestObservatoryTraceAlignment:
             and t["handler"] == "CustomerCommandHandler"
         )
         assert completed["duration_ms"] >= 0
+
+        spans = span_exporter.get_finished_spans()
+        process_span = _span_by_name(spans, "protean.command.process")
+        handler_span = next(
+            s
+            for s in _spans_by_name(spans, "protean.handler.execute")
+            if s.parent.span_id == process_span.context.span_id
+        )
+        assert completed["handler"] == handler_span.attributes["protean.handler.name"]
+        assert completed["message_id"] == process_span.attributes["protean.command.id"]
+        assert (
+            completed["message_type"] == process_span.attributes["protean.command.type"]
+        )
 
     def test_observatory_error_traces_on_failure(self, test_domain, span_exporter):
         redis = _record_traces(test_domain.trace_emitter)

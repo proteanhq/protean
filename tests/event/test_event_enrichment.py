@@ -274,12 +274,6 @@ class TestSerializationRoundTrip:
 class TestFactEventEnrichment:
     """Enrichers also run for auto-generated fact events."""
 
-    @pytest.fixture(autouse=True)
-    def setup_fact_events(self, test_domain):
-        """Re-register User with fact_events=True."""
-        # Elements already registered by module-level fixture;
-        # we need a fresh domain with fact_events enabled.
-
     def test_enrichers_run_on_fact_events(self, test_domain):
         """Fact events raised during repository.add() also get enriched."""
 

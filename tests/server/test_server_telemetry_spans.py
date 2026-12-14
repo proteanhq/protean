@@ -8,7 +8,7 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider as SDKTracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from opentelemetry.trace import StatusCode
+from opentelemetry.trace import StatusCode, get_current_span
 
 from protean import apply
 from protean.core.aggregate import BaseAggregate
@@ -58,6 +58,15 @@ class FailingEventHandler(BaseEventHandler):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         raise RuntimeError("Handler exploded")
+
+
+span_recording: list[bool] = []
+
+
+class SpanProbeEventHandler(BaseEventHandler):
+    @handle(Registered)
+    def on_registered(self, event: Registered) -> None:
+        span_recording.append(get_current_span().is_recording())
 
 
 class Register(BaseCommand):
@@ -279,6 +288,7 @@ class TestEngineHandleMessageWithoutTelemetry:
         test_domain.register(Registered, part_of=User)
         test_domain.register(UserEventHandler, part_of=User)
         test_domain.register(FailingEventHandler, part_of=User)
+        test_domain.register(SpanProbeEventHandler, part_of=User)
         test_domain.init(traverse=False)
 
     @pytest.mark.asyncio
@@ -292,6 +302,17 @@ class TestEngineHandleMessageWithoutTelemetry:
 
         result = await engine.handle_message(handler_cls, message)
         assert result is expected
+
+    @pytest.mark.asyncio
+    async def test_handler_runs_in_a_non_recording_span(self, test_domain):
+        span_recording.clear()
+        engine = Engine(domain=test_domain, test_mode=True)
+
+        await engine.handle_message(
+            SpanProbeEventHandler, _make_event_message(test_domain)
+        )
+
+        assert span_recording == [False]
 
 
 @pytest.fixture()
@@ -430,3 +451,19 @@ class TestOutboxProcessorWithoutTelemetry:
         result = await _process_one_batch(await _new_processor(outbox_domain))
 
         assert result == 2
+
+    @pytest.mark.asyncio
+    async def test_publish_runs_in_a_non_recording_span(self, outbox_domain):
+        _persist_outbox_messages(outbox_domain, count=1)
+        processor = await _new_processor(outbox_domain)
+        publish = processor._publish_message
+        recording: list[bool] = []
+
+        async def _probe(message):
+            recording.append(get_current_span().is_recording())
+            return await publish(message)
+
+        processor._publish_message = _probe
+        await _process_one_batch(processor)
+
+        assert recording == [False]

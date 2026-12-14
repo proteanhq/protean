@@ -187,8 +187,10 @@ class Reference(FieldCacheMixin, Field):
         return reference_obj
 
     def _loading_owner(self, id_value: Any) -> Any:
-        """Return the innermost loading owner of class ``to_cls`` with identity
-        ``id_value``, or ``None`` when no loading owner matches."""
+        """Return the innermost loading owner of class ``to_cls`` with ``id_value``.
+
+        Returns ``None`` when no loading owner matches.
+        """
         if isinstance(self.to_cls, str):
             return None
         # A SQL adapter can hand the child a ``UUID`` while the owner holds a ``str``.

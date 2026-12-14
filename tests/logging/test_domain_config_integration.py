@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from pathlib import Path
@@ -189,6 +190,11 @@ class TestDomainTomlLoggingSection:
 
         root = logging.getLogger()
         assert len(root.handlers) > 0
+        record = logging.LogRecord(
+            "myapp", logging.WARNING, __file__, 0, "order placed", None, None
+        )
+        rendered = json.loads(root.handlers[0].format(record))
+        assert rendered["event"] == "order placed"
 
     def test_empty_level_uses_env_default(self):
         domain = Domain(

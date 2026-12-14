@@ -136,6 +136,8 @@ def test_replaying_flag_is_reset_when_a_handler_raises_mid_apply():
         order._apply(OrderTypoed(order_id=placed.order_id, value="oops"))
 
     assert order._replaying is False
+    with pytest.raises(PydanticValidationError, match="no_such_attribute"):
+        order.raise_(OrderNoted(order_id=placed.order_id, note="live write"))
 
 
 def test_declaring_a_field_over_a_reserved_name_raises(test_domain):

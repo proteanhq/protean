@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -347,7 +347,7 @@ class TestFailedPositionRecording:
         sub = _make_subscription(test_domain, AlwaysFailingEventHandler)
         msg = _create_message(global_position=1, asynchronous=False)
 
-        await sub.process_batch([msg])
+        assert await sub.process_batch([msg]) == 0
 
         assert handler_counter == 0
 
@@ -409,8 +409,19 @@ class TestRecoveryPass:
 
         # The third pass increments the retry count to 3, above max_retries=2, and
         # marks the position exhausted.
-        recovered = await sub.run_recovery_pass()
+        with patch.object(sub.engine.emitter, "emit") as emit:
+            recovered = await sub.run_recovery_pass()
         assert recovered == 0
+        emit.assert_called_once_with(
+            event="handler.failed",
+            stream=sub.stream_category,
+            message_id="pos-1",
+            message_type="recovery",
+            status="exhausted",
+            handler=sub.subscriber_class_name,
+            error="Exhausted after 2 retries",
+            worker_id=sub.subscription_id,
+        )
 
         failed_msgs = test_domain.event_store.read(
             sub.failed_positions_stream, position=0

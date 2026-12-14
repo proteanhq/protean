@@ -106,16 +106,6 @@ class TestEmitterSubscriberCheck:
 
 @pytest.mark.redis
 class TestEmitterEmit:
-    def test_emit_noop_when_no_subscribers(self, redis_domain):
-        emitter = TraceEmitter(redis_domain)
-
-        emitter.emit(
-            event="handler.started",
-            stream="test::user",
-            message_id="abc-123",
-            message_type="UserRegistered",
-        )
-
     def test_emit_publishes_when_subscriber_present(self, redis_domain):
         emitter = TraceEmitter(redis_domain)
         emitter._ensure_initialized()
@@ -368,3 +358,40 @@ class TestEmitterInitializationEdgeCases:
         assert (
             "TraceEmitter: subscriber check failed (Redis is down)" in caplog.messages
         )
+
+
+class _RecordingRedis:
+    def __init__(self):
+        self.calls = []
+
+    def pubsub_numsub(self, channel):
+        return [(channel, 0)]
+
+    def publish(self, channel, payload):
+        self.calls.append("publish")
+
+    def xadd(self, stream, fields, minid, approximate):
+        self.calls.append("xadd")
+
+
+@pytest.mark.no_test_domain
+class TestEmitWithoutSubscribers:
+    @pytest.mark.parametrize(
+        ("retention_days", "expected_calls"), [(0, []), (7, ["xadd"])]
+    )
+    def test_emit_publishes_nothing_without_a_subscriber(
+        self, inline_domain, retention_days, expected_calls
+    ):
+        emitter = TraceEmitter(inline_domain, trace_retention_days=retention_days)
+        recording = _RecordingRedis()
+        emitter._initialized = True
+        emitter._redis = recording
+
+        emitter.emit(
+            event="handler.started",
+            stream="test::user",
+            message_id="abc-123",
+            message_type="UserRegistered",
+        )
+
+        assert recording.calls == expected_calls

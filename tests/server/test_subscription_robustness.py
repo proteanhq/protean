@@ -239,7 +239,10 @@ async def test_subscription_process_batch_with_asynchronous_flag(test_domain, ca
         assert event_handler_counter == 1
         assert result == 1
 
-        assert async_message.metadata.headers.type in caplog.text
+        assert (
+            f"[CountingEventHandler] Received {async_message.metadata.headers.type}"
+            in caplog.text
+        )
 
         position_messages = test_domain.event_store.read(
             "position-tests.server.test_subscription_robustness.CountingEventHandler-test"
@@ -368,4 +371,4 @@ async def test_subscription_with_mixed_success_and_failure(test_domain, caplog):
         position_messages = test_domain.event_store.read(
             "position-tests.server.test_subscription_robustness.FailingEventHandler-test"
         )
-        assert len(position_messages) > 0
+        assert len(position_messages) == 2

@@ -44,6 +44,11 @@ class Order(BaseAggregate):
 
 
 class OrderRepository(BaseRepository):
+    # ``dynamic`` comes first in the source and third by name, so a test can
+    # tell name order from source order.
+    def dynamic(self, **filters: str) -> None:
+        self._dao.filter(**filters)
+
     def active(self) -> None:
         self._dao.filter(status="active")
 
@@ -60,9 +65,6 @@ class OrderRepository(BaseRepository):
 
     def by_reference(self, reference: str) -> None:
         self._dao.find(Q(reference=reference))
-
-    def dynamic(self, **filters: str) -> None:
-        self._dao.filter(**filters)
 
     def seed(self) -> None:
         Order(order_id="1", status="new")

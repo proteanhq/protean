@@ -1,5 +1,8 @@
-"""``setup_database`` creates the table of an aggregate whose ``Reference``
-names its target by class, and the row round-trips (#2296)."""
+"""``setup_database`` creates the table for a class-target ``Reference`` (#2296).
+
+The table belongs to an aggregate whose ``Reference`` names its target by
+class, and the row round-trips.
+"""
 
 import pytest
 
