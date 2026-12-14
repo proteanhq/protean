@@ -318,29 +318,31 @@ class TestStaleWriteWithOutbox:
     def test_outbox_rows_are_saved_inside_the_unit_of_work(
         self, make_domain, monkeypatch
     ):
-        # Each insert runs with the committing Unit of Work active, so the rows
-        # enlist in its sessions and commit with it.
+        # Each write scope opens with the committing Unit of Work active, so
+        # the rows enlist in its sessions and commit with it. A SQL database
+        # writes both rows in one scope, and memory opens one scope per row.
         domain = make_domain(external_brokers=["ext"])
         account, _ = _open_and_load_twice(domain)
+        outbox_before = _outbox_ids(domain)
 
         outbox_dao = domain._get_outbox_repo("default")._dao
-        real_insert = dao_write._write_insert
+        real_write_scope = outbox_dao._write_scope
         seen_uows = []
 
-        def recording_insert(dao, entity_obj, if_absent):
-            if dao is outbox_dao:
-                seen_uows.append(current_uow._get_current_object())
-            return real_insert(dao, entity_obj, if_absent)
+        def recording_write_scope():
+            seen_uows.append(current_uow._get_current_object())
+            return real_write_scope()
 
-        monkeypatch.setattr(dao_write, "_write_insert", recording_insert)
+        monkeypatch.setattr(outbox_dao, "_write_scope", recording_write_scope)
 
         with UnitOfWork() as uow:
             account.deposit(10)
             domain.repository_for(Account).add(account)
 
-        # One internal row and one external row for the published event.
-        assert len(seen_uows) == 2
+        assert seen_uows
         assert all(seen is uow for seen in seen_uows)
+        # One internal row and one external row for the published event.
+        assert len(_outbox_ids(domain)) == len(outbox_before) + 2
 
     def test_stale_state_based_write_appends_no_event(self, make_domain):
         # The write goes stale after ``add``. It fails on the relational version

@@ -782,6 +782,22 @@ class DAO:
         """
         return dao_write.save_if_absent(self, entity_obj, apply_hooks=apply_hooks)
 
+    def _save_all_if_absent(self, aggregates: Sequence[Any]) -> None:
+        """Save each aggregate unless another row holds its unique key.
+
+        The aggregates' pre-persist hooks have already run. The adapter writes
+        new aggregates in one savepoint when it can. Otherwise, or when the
+        database rejects a row, or a row fails a unique-field check, each
+        aggregate goes through :meth:`save_if_absent`, which saves a stored
+        aggregate again. A row-by-row save raises what :meth:`save_if_absent`
+        raises.
+
+        Raises:
+            IncorrectUsageError: An aggregate is inside an open
+                ``atomic_change`` block.
+        """
+        dao_write._save_all_if_absent(self, aggregates)
+
     def _save_if_key_free(self, entity_obj: Any, *, apply_hooks: bool) -> Any:
         """Check for ``entity_obj``'s unique key, then save it when no row holds it.
 

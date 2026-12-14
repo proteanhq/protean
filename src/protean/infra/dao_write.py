@@ -40,7 +40,7 @@ from __future__ import annotations
 import datetime
 import logging
 import operator
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from functools import reduce
 from typing import TYPE_CHECKING, Any, cast, get_args
@@ -359,22 +359,7 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
         else:
             _write_insert(dao, entity_obj, if_absent)
 
-        entity_obj.state_.mark_saved()
-
-        # A standalone write is already committed, so match what a reload
-        # would give. Under a UoW the commit advances ``_next_version``
-        # instead: until then, events raised on this instance belong to
-        # the version this transaction writes.
-        if dao.is_standalone and entity_obj.element_type == DomainObjects.AGGREGATE:
-            entity_obj._next_version = entity_obj._version + 1
-
-        # The Unit of Work tracks the aggregate, so its commit can persist the
-        # events the aggregate raised.
-        if current_uow and entity_obj.element_type == DomainObjects.AGGREGATE:
-            # The aggregate may have changed since it was loaded, so the Unit of
-            # Work keeps this latest copy.
-            current_uow._add_to_identity_map(entity_obj, saved=True)
-
+        _mark_written(dao, entity_obj)
         return entity_obj
     except Exception as exc:
         # Roll back the version advance so the entity stays consistent
@@ -388,6 +373,25 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
         ):
             _log_save_failure(exc)
         raise
+
+
+def _mark_written(dao: DAO, entity_obj: Any) -> None:
+    """Mark ``entity_obj`` saved once its row is written."""
+    entity_obj.state_.mark_saved()
+
+    # A standalone write is already committed, so match what a reload
+    # would give. Under a UoW the commit advances ``_next_version``
+    # instead: until then, events raised on this instance belong to
+    # the version this transaction writes.
+    if dao.is_standalone and entity_obj.element_type == DomainObjects.AGGREGATE:
+        entity_obj._next_version = entity_obj._version + 1
+
+    # The Unit of Work tracks the aggregate, so its commit can persist the
+    # events the aggregate raised.
+    if current_uow and entity_obj.element_type == DomainObjects.AGGREGATE:
+        # The aggregate may have changed since it was loaded, so the Unit of
+        # Work keeps this latest copy.
+        current_uow._add_to_identity_map(entity_obj, saved=True)
 
 
 def _write_insert(dao: DAO, entity_obj: Any, if_absent: bool) -> None:
@@ -475,6 +479,90 @@ def save_if_absent(dao: DAO, entity_obj: Any, *, apply_hooks: bool = True) -> An
         if version is not None:
             entity_obj._version = version
         return None
+
+
+def _save_all_if_absent(dao: DAO, aggregates: Sequence[Any]) -> None:
+    """Save each aggregate in ``aggregates`` unless another row holds its unique key.
+
+    `DAO._save_all_if_absent` states the contract.
+    """
+    if _can_write_in_one_savepoint(dao, aggregates):
+        with dao._adapter.claim_lock():
+            written = _insert_all(dao, aggregates)
+        if written:
+            return
+    # The call goes through the DAO method, so a patch of
+    # `DAO.save_if_absent` applies here.
+    for aggregate in aggregates:
+        dao.save_if_absent(aggregate, apply_hooks=False)
+
+
+def _can_write_in_one_savepoint(dao: DAO, aggregates: Sequence[Any]) -> bool:
+    # One row costs the same savepoint either way, and the row-by-row path
+    # needs no rollback before it can skip a taken key.
+    return (
+        len(aggregates) > 1
+        and DatabaseCapabilities.INSERT_IF_ABSENT in dao.provider.capabilities
+        and _overrides_insert_all(dao._adapter)
+    )
+
+
+def _overrides_insert_all(adapter: Any) -> bool:
+    # An adapter that keeps the port's default writes nothing in one
+    # savepoint, so preparing a batch for it would only repeat each row's work.
+    return (
+        getattr(type(adapter), "_insert_all_in_savepoint", None)
+        is not InsertIfAbsentPort._insert_all_in_savepoint
+    )
+
+
+def _insert_all(dao: DAO, aggregates: Sequence[Any]) -> bool:
+    """Insert ``aggregates`` in one savepoint and mark each saved.
+
+    Returns ``False`` when nothing was written. Each aggregate then has the
+    ``_version`` it had before the call.
+    """
+    for aggregate in aggregates:
+        _reject_save_inside_atomic_change(aggregate)
+    # Read every version before any advance, so an aggregate listed twice
+    # gets back the version it had before the call.
+    versions = [aggregate._version for aggregate in aggregates]
+    for aggregate in aggregates:
+        _validate_and_update_version(aggregate)
+    try:
+        models = _write_all(dao, aggregates)
+    except Exception as exc:
+        _restore_versions(aggregates, versions)
+        _log_save_failure(exc)
+        raise
+    if models is None:
+        _restore_versions(aggregates, versions)
+        return False
+
+    for aggregate, model_obj in zip(aggregates, models, strict=True):
+        _reflect_auto_fields(aggregate, model_obj)
+        _mark_written(dao, aggregate)
+    return True
+
+
+def _write_all(dao: DAO, aggregates: Sequence[Any]) -> list[Any] | None:
+    """Return the models of ``aggregates`` once written, or ``None`` when nothing was."""
+    try:
+        for aggregate in aggregates:
+            _validate_unique(dao, aggregate)
+    except ValidationError:
+        # ``save_if_absent`` tells a taken key from a real error, row by row.
+        return None
+    models = [dao.database_model_cls.from_entity(a) for a in aggregates]
+    with dao._write_scope() as session:
+        adapter = cast(InsertIfAbsentPort, dao._adapter)
+        written = adapter._insert_all_in_savepoint(session, models)
+    return models if written else None
+
+
+def _restore_versions(aggregates: Sequence[Any], versions: list[int]) -> None:
+    for aggregate, version in zip(aggregates, versions, strict=True):
+        aggregate._version = version
 
 
 def _save_if_key_free(dao: DAO, entity_obj: Any, *, apply_hooks: bool) -> Any:

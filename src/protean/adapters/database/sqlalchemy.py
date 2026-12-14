@@ -2949,11 +2949,7 @@ class SADAO(
         Returns ``False`` when the database rejects the write and another row
         holds a unique key of ``model``.
         """
-        self._begin_sqlite_transaction(session)
-        # ``begin_nested`` flushes pending writes before it opens the
-        # savepoint. Flush them here, so an error in an earlier write is
-        # raised as it is and not taken for this row's key collision.
-        self.provider.flush(session)
+        self._prepare_savepoint(session)
         try:
             with session.begin_nested():
                 write()
@@ -2961,15 +2957,54 @@ class SADAO(
                 # rolls back the savepoint and not the whole transaction.
                 self.provider.flush(session)
         except IntegrityError:
-            # The savepoint rolled back the insert, so the row with this key is
-            # another transaction's and its updates are version-checked.
-            created = session.info.get(_OCC_TRACE_CREATED)
-            if created:
-                created[:] = [entry for entry in created if entry[1] is not model]
+            self._forget_created(session, [model])
             if not self._key_held_elsewhere(session, model):
                 raise
             return False
         return True
+
+    @override
+    def _insert_all_in_savepoint(
+        self, session: SessionProtocol, models: Sequence[typing.Any]
+    ) -> bool:
+        """Add ``models`` as new rows and flush them inside one savepoint.
+
+        Returns ``False`` when a unique index or another constraint rejects a
+        row. The savepoint has then rolled back every row, and the caller
+        decides row by row. Any other database error is raised.
+        """
+        conn = typing.cast(Session, session)
+        self._prepare_savepoint(conn)
+        try:
+            with conn.begin_nested():
+                for model in models:
+                    self.insert(conn, model)
+                self.provider.flush(conn)
+        except IntegrityError:
+            self._forget_created(conn, models)
+            return False
+        return True
+
+    def _prepare_savepoint(self, session: Session) -> None:
+        """Open the SQLite transaction and flush pending writes before a savepoint."""
+        self._begin_sqlite_transaction(session)
+        # ``begin_nested`` flushes pending writes before it opens the
+        # savepoint. Flush them here, so an error in an earlier write is
+        # raised as it is and not taken for a key collision in the savepoint.
+        self.provider.flush(session)
+
+    def _forget_created(self, session: Session, models: Sequence[typing.Any]) -> None:
+        """Drop ``models`` from the rows ``occ_trace`` records as created."""
+        # The savepoint rolled back the inserts, so these models are no longer
+        # rows this transaction inserted, and updates to their keys are
+        # version-checked.
+        created = session.info.get(_OCC_TRACE_CREATED)
+        if created:
+            created[:] = [
+                entry
+                for entry in created
+                if not any(entry[1] is model for model in models)
+            ]
 
     def _key_held_elsewhere(self, session: Session, model: typing.Any) -> bool:
         criteria = _unique_key_criteria(self.entity_cls, self.database_model_cls, model)
