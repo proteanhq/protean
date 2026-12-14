@@ -24,7 +24,7 @@ from tests.shared import (
 
 # The folder assignment tests copy these trees into `tmp_path` and import the
 # copies. Collecting the originals would run their class statements.
-collect_ignore = ["support/folder_trees"]
+collect_ignore = ["support/folder_trees", "support/upgrade_trees"]
 
 
 def pytest_configure(config):

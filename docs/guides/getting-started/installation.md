@@ -100,7 +100,7 @@ guide between your current version and the one you are moving to.
 Then let the framework tell you what your own code needs:
 
 ```shell
-$ protean upgrade-check --domain=my_app
+$ protean upgrade --check . --domain=my_app
 ```
 
 The upgrade check inspects your domain, and your live schema when it can reach

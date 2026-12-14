@@ -1,0 +1,239 @@
+"""A parsed Python file, with its text positions and its edits."""
+
+from __future__ import annotations
+
+import ast
+import io
+import re
+import tokenize
+from dataclasses import dataclass
+from pathlib import Path
+
+_LINE_RE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$")
+
+# The statements whose first line is a header that ends with a colon.
+COMPOUND = (
+    ast.ClassDef,
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.If,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.With,
+    ast.AsyncWith,
+    ast.Try,
+    ast.TryStar,
+    ast.Match,
+    ast.ExceptHandler,
+    ast.match_case,
+)
+
+
+@dataclass(frozen=True)
+class Edit:
+    """Replace the text from character offset ``start`` to ``end`` with ``text``."""
+
+    start: int
+    end: int
+    text: str
+
+
+class SourceFile:
+    """The text and syntax tree of one ``.py`` file.
+
+    Every offset the class returns counts characters of ``text``. ``ast``
+    reports columns in UTF-8 bytes, and the class converts them.
+    """
+
+    def __init__(
+        self, path: Path, text: str, tree: ast.Module, *, encoding: str = "utf-8"
+    ) -> None:
+        self.path = path
+        # The encoding of the file on disk. ``utf-8-sig`` keeps a byte order mark.
+        self.encoding = encoding
+        self.text = text
+        self.tree = tree
+        self._lines: list[str] = _LINE_RE.findall(text)
+        self._starts: list[int] = []
+        offset = 0
+        for line in self._lines:
+            self._starts.append(offset)
+            offset += len(line)
+        self._starts.append(offset)
+        self.newline = _first_newline(self._lines)
+        self.parents: dict[ast.AST, ast.AST] = {}
+        for node in ast.walk(tree):
+            for child in ast.iter_child_nodes(node):
+                self.parents[child] = node
+        self._tokens: list[tokenize.TokenInfo] | None = None
+
+    # --- positions -------------------------------------------------------
+
+    def line_start(self, lineno: int) -> int:
+        """Return the offset of the first character of line ``lineno``."""
+        index = min(max(lineno - 1, 0), len(self._starts) - 1)
+        return self._starts[index]
+
+    def offset(self, lineno: int, col: int) -> int:
+        """Return the offset of byte column ``col`` on line ``lineno``."""
+        line = self.line(lineno)
+        chars = len(line.encode("utf-8")[:col].decode("utf-8", errors="ignore"))
+        return self.line_start(lineno) + chars
+
+    def line(self, lineno: int) -> str:
+        """Return line ``lineno`` with its line break."""
+        if 1 <= lineno <= len(self._lines):
+            return self._lines[lineno - 1]
+        return ""
+
+    def indent(self, lineno: int) -> str:
+        """Return the spaces and tabs that start line ``lineno``."""
+        line = self.line(lineno)
+        return line[: len(line) - len(line.lstrip(" \t"))]
+
+    def start(self, node: ast.AST) -> int:
+        """Return the character offset where ``node`` starts."""
+        return self.offset(node.lineno, node.col_offset)  # type: ignore[attr-defined]
+
+    def end(self, node: ast.AST) -> int:
+        """Return the character offset where ``node`` ends."""
+        return self.offset(node.end_lineno, node.end_col_offset)  # type: ignore[attr-defined]
+
+    def segment(self, node: ast.AST) -> str:
+        """Return the source text of ``node``."""
+        return self.text[self.start(node) : self.end(node)]
+
+    def lineno_of(self, offset: int) -> int:
+        """Return the line number that holds ``offset``."""
+        low, high = 0, len(self._starts) - 1
+        while low < high:
+            middle = (low + high + 1) // 2
+            if self._starts[middle] <= offset:
+                low = middle
+            else:
+                high = middle - 1
+        return low + 1
+
+    # --- tokens ----------------------------------------------------------
+
+    def tokens(self) -> list[tokenize.TokenInfo]:
+        """Return the tokens of the file, read once."""
+        if self._tokens is None:
+            readline = io.StringIO(self.text).readline
+            self._tokens = list(tokenize.generate_tokens(readline))
+        return self._tokens
+
+    def token_offset(self, position: tuple[int, int]) -> int:
+        """Return the offset of a ``tokenize`` position, whose column counts characters."""
+        return self.line_start(position[0]) + position[1]
+
+    def header_start(self, node: ast.AST) -> int:
+        """Return the offset where the header of compound statement ``node`` starts."""
+        if isinstance(node, ast.match_case):
+            pattern_start = self.start(node.pattern)
+            keyword = None
+            for token in self.tokens():
+                if self.token_offset(token.start) >= pattern_start:
+                    break
+                if token.type == tokenize.NAME and token.string == "case":
+                    keyword = token
+            return self.token_offset(keyword.start) if keyword else pattern_start
+        return self.start(node)
+
+    def header_end(self, node: ast.AST) -> int:
+        """Return the offset just after the colon that ends the header of ``node``."""
+        start = self.header_start(node)
+        depth = 0
+        for token in self.tokens():
+            if self.token_offset(token.start) < start or token.type != tokenize.OP:
+                continue
+            if token.string in "([{":
+                depth += 1
+            elif token.string in ")]}":
+                depth -= 1
+            elif token.string == ":" and depth == 0:
+                return self.token_offset(token.end)
+        return self.end(node)
+
+    def class_name_end(self, node: ast.ClassDef) -> int:
+        """Return the offset after the class name and its type parameters, if any."""
+        start = self.start(node)
+        tokens = [t for t in self.tokens() if self.token_offset(t.start) >= start]
+        index = next(
+            i
+            for i, token in enumerate(tokens)
+            if token.type == tokenize.NAME and token.string == node.name
+        )
+        if not getattr(node, "type_params", None):
+            return self.token_offset(tokens[index].end)
+        return self._bracket_end(tokens[index + 1 :])
+
+    def _bracket_end(self, tokens: list[tokenize.TokenInfo]) -> int:
+        """Return the offset after the ``]`` that closes the ``[`` opening ``tokens``."""
+        depth = 0
+        for token in tokens:
+            if token.type == tokenize.OP:
+                depth += {"[": 1, "]": -1}.get(token.string, 0)
+            if depth == 0:
+                return self.token_offset(token.end)
+        raise ValueError("unclosed type parameter list")
+
+    # --- edits -----------------------------------------------------------
+
+    def statement_lines(self, node: ast.stmt) -> tuple[int, int]:
+        """Return the offsets of the whole lines that statement ``node`` spans."""
+        return self.line_start(node.lineno), self.line_start(node.end_lineno + 1)  # type: ignore[operator]
+
+    def apply(self, edits: list[Edit], start: int = 0, end: int | None = None) -> str:
+        """Return ``text[start:end]`` with every edit that lies inside it applied.
+
+        Raises:
+            ValueError: When edits overlap.
+        """
+        end = len(self.text) if end is None else end
+        inside = sorted(
+            (e for e in edits if start <= e.start and e.end <= end),
+            key=lambda e: (e.start, e.end),
+        )
+        parts = []
+        cursor = start
+        for edit in inside:
+            if edit.start < cursor:
+                raise ValueError(f"Edits overlap at offset {edit.start} of {self.path}")
+            parts.append(self.text[cursor : edit.start])
+            parts.append(edit.text)
+            cursor = edit.end
+        parts.append(self.text[cursor:end])
+        return "".join(parts)
+
+
+def _first_newline(lines: list[str]) -> str:
+    for line in lines:
+        for ending in ("\r\n", "\r", "\n"):
+            if line.endswith(ending):
+                return ending
+    return "\n"
+
+
+def read_source(path: Path) -> SourceFile:
+    """Read and parse the file at ``path``, in the encoding its first lines declare.
+
+    Raises:
+        SyntaxError: When the file does not decode in its encoding or Python
+            cannot parse it.
+        OSError: When the file cannot be read.
+    """
+    raw = path.read_bytes()
+    encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
+    try:
+        text = raw.decode(encoding)
+    except UnicodeDecodeError as exc:
+        raise SyntaxError(f"the file is not {encoding} text: {exc.reason}") from exc
+    tree = ast.parse(text, filename=str(path))
+    return SourceFile(path, text, tree, encoding=encoding)
+
+
+def write_source(source: SourceFile, text: str) -> None:
+    """Write ``text`` over the file of ``source``, in the encoding it was read in."""
+    source.path.write_bytes(text.encode(source.encoding))

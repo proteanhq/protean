@@ -194,8 +194,8 @@ unchanged.
 - The store declares `SCHEMA_MANAGEMENT`. `protean db setup` creates its tables
   for development and tests.
 - For production, Protean prints the DDL for a person to review and run.
-- For later schema changes, `protean upgrade-check` reads the live schema and
-  prints the SQL, as for the outbox.
+- For later schema changes, `protean upgrade --check` with `--domain` reads the
+  live schema and prints the SQL, as for the outbox.
 - The store registers its tables in the provider's SQLAlchemy `MetaData`,
   exposed through the provider's public `metadata` property, so migration tools
   such as Alembic see them with the application's tables.

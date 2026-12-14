@@ -346,7 +346,7 @@ nav:
       - "CLI Conventions": reference/cli/conventions.md
       - reference/cli/check.md
       - reference/cli/verify.md
-      - reference/cli/upgrade-check.md
+      - reference/cli/upgrade.md
       - Project:
         - reference/cli/project/index.md
         - reference/cli/project/new.md

@@ -1,0 +1,9 @@
+# -*- coding: latin-1 -*-
+from pkgdomain import domain
+
+GREETING = "café"
+
+
+@domain.aggregate
+class Order:
+    pass

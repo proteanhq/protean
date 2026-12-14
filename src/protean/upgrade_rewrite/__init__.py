@@ -1,0 +1,121 @@
+"""Find and rewrite the old forms that ``protean upgrade`` handles.
+
+The command reads source text and imports none of it. Each pass in
+:data:`PASSES` takes one parsed module and returns the edits that rewrite it
+and one finding per old form. The class form is the first pass.
+"""
+
+from __future__ import annotations
+
+import ast
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Protocol
+
+from protean.upgrade_rewrite.class_form import ClassFormPass, ModuleContext
+from protean.upgrade_rewrite.findings import OldForm, syntax_error, unreadable
+from protean.upgrade_rewrite.scope import load_project
+from protean.upgrade_rewrite.source import Edit, SourceFile, write_source
+
+__all__ = ["PASSES", "FileResult", "OldForm", "RewritePass", "scan", "write"]
+
+
+class RewritePass(Protocol):
+    """One rewrite the command applies to each module."""
+
+    def run(self, module: ModuleContext) -> tuple[list[Edit], list[OldForm]]:
+        """Return the edits for ``module`` and the old forms it holds."""
+        ...
+
+
+PASSES: list[RewritePass] = [ClassFormPass()]
+
+
+@dataclass
+class FileResult:
+    """The old forms of one file and its text after the rewrite."""
+
+    path: Path
+    source: SourceFile | None
+    forms: list[OldForm] = field(default_factory=list)
+    rewritten: str | None = None
+
+    @property
+    def changed(self) -> bool:
+        """Return whether the rewrite changes the text of the file."""
+        return self.source is not None and self.rewritten not in (
+            None,
+            self.source.text,
+        )
+
+    @property
+    def left(self) -> list[OldForm]:
+        """Return the old forms the command leaves unchanged."""
+        return [form for form in self.forms if form.left]
+
+
+def scan(target: Path) -> list[FileResult]:
+    """Return the old forms of each ``.py`` file under ``target``, with its rewritten text.
+
+    A file that Python cannot parse gives one ``SYNTAX_ERROR`` finding and no
+    rewritten text. A file or folder that the command cannot read gives one
+    ``UNREADABLE_PATH`` finding. When the rewritten text would not parse, the
+    file keeps its text and each of its old forms is listed as left.
+    """
+    project = load_project(target)
+    results = [
+        FileResult(folder, None, [unreadable(folder, exc, folder=True)])
+        for folder, exc in project.unreadable
+    ]
+    for path in project.targets:
+        parsed = project.parse(path)
+        if isinstance(parsed.error, OSError):
+            results.append(FileResult(path, None, [unreadable(path, parsed.error)]))
+            continue
+        if parsed.source is None:
+            error = parsed.error or SyntaxError("the file cannot be read")
+            results.append(FileResult(path, None, [syntax_error(path, error)]))
+            continue
+        result = FileResult(path, parsed.source)
+        edits: list[Edit] = []
+        module = ModuleContext(parsed.source, project)
+        for rewrite_pass in PASSES:
+            pass_edits, forms = rewrite_pass.run(module)
+            edits.extend(pass_edits)
+            result.forms.extend(forms)
+        if edits:
+            result.rewritten = parsed.source.apply(edits)
+            _check_parses(result)
+        results.append(result)
+    return results
+
+
+def _check_parses(result: FileResult) -> None:
+    """Drop the rewritten text of ``result`` and leave its forms when the text does not parse."""
+    try:
+        ast.parse(result.rewritten or "")
+    except SyntaxError as exc:
+        reason = (
+            "Left unchanged: the rewritten file would not parse "
+            f"({exc.msg}, line {exc.lineno}). Rewrite this form by hand."
+        )
+        result.rewritten = None
+        result.forms = [
+            form
+            if form.left
+            else replace(
+                form, left=True, finding=replace(form.finding, remediation=reason)
+            )
+            for form in result.forms
+        ]
+
+
+def write(results: list[FileResult]) -> list[FileResult]:
+    """Write each changed file and return the results of the files written."""
+    written = []
+    for result in results:
+        if result.changed:
+            assert result.source is not None and result.rewritten is not None
+            write_source(result.source, result.rewritten)
+            written.append(result)
+    return written

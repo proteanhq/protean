@@ -1,0 +1,3 @@
+"""Greetings."""
+
+GREETING = "café"

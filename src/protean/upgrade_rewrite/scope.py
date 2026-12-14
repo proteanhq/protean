@@ -1,0 +1,366 @@
+"""Name lookups in one module: what a name is bound to at a given node."""
+
+from __future__ import annotations
+
+import ast
+import re
+from collections.abc import Iterator
+from functools import cached_property
+from pathlib import Path
+
+from protean.upgrade_rewrite.project import (
+    DomainInfo,
+    FolderStatus,
+    Project,
+    is_init_without_traverse,
+    mark_shared,
+    module_domains,
+    read_project,
+)
+from protean.upgrade_rewrite.source import SourceFile
+
+FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+
+# The nodes whose bodies bind names in a scope of their own.
+_SCOPES = (
+    *FUNCTIONS,
+    ast.ClassDef,
+    ast.ListComp,
+    ast.SetComp,
+    ast.DictComp,
+    ast.GeneratorExp,
+)
+
+# The words of a dotted or snake-case name, so that ``test_domain`` holds ``domain``
+# and ``subdomain`` does not.
+_WORDS = re.compile(r"[A-Za-z][a-z0-9]*")
+
+
+class Scope:
+    """Answer which binding a name has at a node of one module."""
+
+    def __init__(self, source: SourceFile, project: Project) -> None:
+        self.source = source
+        self.project = project
+        self._bindings: dict[ast.AST, set[str]] = {}
+        self._classes: dict[ast.AST, dict[str, list[ast.ClassDef]]] = {}
+
+    def enclosing_functions(self, node: ast.AST) -> list[ast.AST]:
+        """Return the functions that hold ``node``, innermost first."""
+        found: list[ast.AST] = []
+        current = self.source.parents.get(node)
+        while current is not None:
+            if isinstance(current, FUNCTIONS):
+                found.append(current)
+            current = self.source.parents.get(current)
+        return found
+
+    def in_function(self, node: ast.AST) -> bool:
+        """Return whether ``node`` sits inside a function."""
+        return bool(self.enclosing_functions(node))
+
+    def is_local(
+        self,
+        name: str,
+        node: ast.AST,
+        within: ast.AST | None = None,
+        *,
+        inclusive: bool = False,
+    ) -> bool:
+        """Return whether a function around ``node`` binds ``name``.
+
+        Given ``within``, a function that holds ``node``, only the functions
+        inside ``within`` count, and ``within`` too when ``inclusive``.
+        """
+        functions = self.enclosing_functions(node)
+        if within is not None:
+            functions = functions[: functions.index(within) + inclusive]
+        return any(name in self._bound_in(f) for f in functions)
+
+    def _bound_in(self, function: ast.AST) -> set[str]:
+        if function not in self._bindings:
+            names = self._parameters(function)
+            for node in _walk_scope(function):
+                names.update(_bound_names(node, function))
+            self._bindings[function] = names
+        return self._bindings[function]
+
+    @staticmethod
+    def _parameters(function: ast.AST) -> set[str]:
+        arguments = function.args  # type: ignore[attr-defined]
+        return {
+            arg.arg
+            for arg in (
+                *arguments.posonlyargs,
+                *arguments.args,
+                *arguments.kwonlyargs,
+                arguments.vararg,
+                arguments.kwarg,
+            )
+            if arg is not None
+        }
+
+    @cached_property
+    def imported(self) -> dict[str, tuple[str | None, int, str]]:
+        """Return each module-level ``from`` import: local name to module, level and name."""
+        found = {}
+        for statement in self.source.tree.body:
+            if isinstance(statement, ast.ImportFrom):
+                for alias in statement.names:
+                    found[alias.asname or alias.name] = (
+                        statement.module,
+                        statement.level,
+                        alias.name,
+                    )
+        return found
+
+    @cached_property
+    def modules(self) -> dict[str, str]:
+        """Return each name a module-level ``import`` binds, with the module it names."""
+        found = {}
+        for statement in _statements(self.source.tree.body):
+            if isinstance(statement, ast.Import):
+                for alias in statement.names:
+                    if alias.asname:
+                        found[alias.asname] = alias.name
+                    else:
+                        root = alias.name.split(".")[0]
+                        found[root] = root
+        return found
+
+    @cached_property
+    def module_names(self) -> set[str]:
+        """Return the names that module-level statements bind, imports aside."""
+        names: set[str] = set()
+        for statement in _statements(self.source.tree.body):
+            if isinstance(statement, (*FUNCTIONS[:2], ast.ClassDef)):
+                names.add(statement.name)
+            targets: list[ast.AST] = []
+            if isinstance(statement, ast.Assign):
+                targets = list(statement.targets)
+            elif isinstance(statement, (ast.AnnAssign, ast.AugAssign, ast.For)):
+                targets = [statement.target]
+            elif isinstance(statement, ast.With):
+                targets = [i.optional_vars for i in statement.items if i.optional_vars]
+            for target in targets:
+                names.update(n.id for n in ast.walk(target) if isinstance(n, ast.Name))
+        return names
+
+    @cached_property
+    def local_domains(self) -> set[str]:
+        """Return the names the module binds to a ``Domain(...)`` call."""
+        return set(module_domains(self.source.tree))
+
+    def trace(self, receiver: ast.expr, at: ast.AST) -> DomainInfo | None:
+        """Return the module-level ``Domain(...)`` that ``receiver`` names at ``at``.
+
+        ``receiver`` is a name, or a dotted name that starts at an imported
+        module. ``None`` means the source does not trace it, as for a fixture
+        argument or ``self.domain``.
+        """
+        parts = _dotted(receiver)
+        if not parts or self.is_local(parts[0], at):
+            return None
+        if len(parts) == 1:
+            if parts[0] in self.local_domains:
+                return self.project.domain(self.source.path, parts[0])
+            imported = self.imported.get(parts[0])
+            if imported is None:
+                return None
+            module, level, name = imported
+            return self._find(module, level, name)
+        module_parts, level = self._module_of(parts[0])
+        if module_parts is None:
+            return None
+        module = ".".join([*module_parts, *parts[1:-1]]) or None
+        return self._find(module, level, parts[-1])
+
+    def _module_of(self, name: str) -> tuple[list[str] | None, int]:
+        """Return the module that the module-level ``name`` binds, and its import level."""
+        if name in self.modules:
+            return self.modules[name].split("."), 0
+        imported = self.imported.get(name)
+        if imported is None:
+            return None, 0
+        module, level, imported_name = imported
+        return [*(module.split(".") if module else []), imported_name], level
+
+    def _find(self, module: str | None, level: int, name: str) -> DomainInfo | None:
+        file = self.project.resolve_import(self.source.path, module, level)
+        return self.project.find_domain(file, name) if file else None
+
+    def may_be_domain(self, receiver: ast.expr, at: ast.AST) -> bool:
+        """Return whether ``receiver`` can name a domain at ``at``.
+
+        A receiver that traces to a domain can, and so can a name that a function
+        around ``at`` binds, such as a ``test_domain`` fixture. A name that a
+        module-level ``import`` binds cannot, as for ``atexit.register(f)``. A
+        name that a module-level statement such as ``bus = Bus()`` binds can only
+        when one of its words is ``domain``. That rule also covers a name that a
+        ``from`` import brings from a project module that binds it this way, a
+        dotted name, and any other expression. Any other name can.
+        """
+        if self.trace(receiver, at) is not None:
+            return True
+        parts = _dotted(receiver)
+        text = ".".join(parts) if parts else self.source.segment(receiver)
+        named_domain = "domain" in (word.lower() for word in _WORDS.findall(text))
+        if len(parts) != 1:
+            return named_domain
+        name = parts[0]
+        if self.is_local(name, at):
+            return True
+        if name in self.imported:
+            return named_domain or not self._imported_binding(*self.imported[name])
+        if name in self.modules:
+            return False
+        return named_domain or name not in self.module_names
+
+    def _imported_binding(self, module: str | None, level: int, name: str) -> bool:
+        """Return whether the project module that an import names binds ``name`` itself."""
+        file = self.project.resolve_import(self.source.path, module, level)
+        source = self.project.parse(file).source if file else None
+        return source is not None and name in Scope(source, self.project).module_names
+
+    def find_class(self, name: str, at: ast.AST) -> ast.ClassDef | None:
+        """Return the class statement that ``name`` names at ``at`` in this module."""
+        scopes = [*self.enclosing_functions(at), self.source.tree]
+        for scope in scopes:
+            candidates = self._classes_in(scope).get(name)
+            if candidates:
+                before = [c for c in candidates if c.lineno <= at.lineno]  # type: ignore[attr-defined]
+                return before[-1] if before else candidates[0]
+            if scope is not self.source.tree and name in self._bound_in(scope):
+                return None
+        return None
+
+    def late_names(self, expr: ast.expr, cls: ast.ClassDef, at: ast.AST) -> list[str]:
+        """Return the names in ``expr`` at ``at`` that the class statement ``cls`` cannot read.
+
+        A name fails when a function that holds ``at`` and not ``cls`` binds it,
+        when the scope of ``cls`` binds it only from ``cls`` on, or when that
+        scope binds it again between ``cls`` and ``at``.
+        """
+        class_functions = self.enclosing_functions(cls)
+        home = class_functions[0] if class_functions else self.source.tree
+        at_functions = self.enclosing_functions(at)
+        inner = (
+            at_functions[: at_functions.index(home)]
+            if class_functions
+            else at_functions
+        )
+        names = [
+            node.id
+            for node in ast.walk(expr)
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+        ]
+        return [
+            name
+            for name in names
+            if any(name in self._bound_in(f) for f in inner)
+            or self._rebound(name, home, cls.lineno, at.lineno)  # type: ignore[attr-defined]
+        ]
+
+    def _rebound(self, name: str, home: ast.AST, start: int, end: int) -> bool:
+        """Return whether ``home`` binds ``name`` only from line ``start`` on, or again before ``end``."""
+        body = home.body if isinstance(home.body, list) else []  # type: ignore[attr-defined]
+        lines = [s.lineno for s in _statements(body) if name in _own_bindings(s)]
+        if home is not self.source.tree and name in self._parameters(home):
+            lines.append(0)
+        return bool(lines) and (
+            min(lines) >= start or any(start <= n < end for n in lines)
+        )
+
+    def _classes_in(self, scope: ast.AST) -> dict[str, list[ast.ClassDef]]:
+        if scope not in self._classes:
+            found: dict[str, list[ast.ClassDef]] = {}
+            body = scope.body if isinstance(scope.body, list) else []  # type: ignore[attr-defined]
+            for node in _statements(body):
+                if isinstance(node, ast.ClassDef):
+                    found.setdefault(node.name, []).append(node)
+            self._classes[scope] = found
+        return self._classes[scope]
+
+
+def _dotted(node: ast.expr) -> list[str]:
+    """Return the parts of a dotted name such as ``a.b.c``, or ``[]`` for any other expression."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return []
+    parts.append(node.id)
+    return parts[::-1]
+
+
+def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+        return {node.id}
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return {(a.asname or a.name).split(".")[0] for a in node.names}
+    if isinstance(node, (*FUNCTIONS[:2], ast.ClassDef)) and node is not function:
+        return {node.name}
+    return set()
+
+
+def _walk_scope(node: ast.AST, *, statements: bool = True) -> Iterator[ast.AST]:
+    """Yield the nodes under ``node`` that run in its scope, and each nested scope itself.
+
+    Without ``statements``, the nodes of the statements nested in ``node`` are left out.
+    """
+    stack = list(ast.iter_child_nodes(node))
+    while stack:
+        child = stack.pop()
+        if not statements and isinstance(child, ast.stmt):
+            continue
+        yield child
+        if not isinstance(child, _SCOPES):
+            stack.extend(ast.iter_child_nodes(child))
+
+
+def _own_bindings(statement: ast.stmt) -> set[str]:
+    """Return the names ``statement`` binds itself, leaving out its nested statements."""
+    if isinstance(statement, (*FUNCTIONS[:2], ast.ClassDef)):
+        return {statement.name}
+    if isinstance(statement, (ast.Import, ast.ImportFrom)):
+        return _bound_names(statement, statement)
+    return {
+        node.id
+        for node in _walk_scope(statement, statements=False)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    }
+
+
+def _statements(body: list[ast.stmt]) -> list[ast.stmt]:
+    """Return the statements of ``body``, with those of nested blocks, outside nested scopes."""
+    found: list[ast.stmt] = []
+    for statement in body:
+        found.append(statement)
+        if isinstance(statement, (*FUNCTIONS[:2], ast.ClassDef)):
+            continue
+        for name in ("body", "orelse", "finalbody"):
+            found.extend(_statements(getattr(statement, name, None) or []))
+        for handler in getattr(statement, "handlers", None) or []:
+            found.extend(_statements(handler.body))
+        for case in getattr(statement, "cases", None) or []:
+            found.extend(_statements(case.body))
+    return found
+
+
+def load_project(target: Path) -> Project:
+    """Read the project around ``target`` and settle the folder of each domain.
+
+    A domain that any module calls ``init(traverse=False)`` on has no folder.
+    """
+    project = read_project(target)
+    for source in project.sources:
+        scope = Scope(source, project)
+        for node in ast.walk(source.tree):
+            if not is_init_without_traverse(node):
+                continue
+            domain = scope.trace(node.func.value, node)  # type: ignore[attr-defined]
+            if domain is not None and domain.status is FolderStatus.OWN:
+                domain.status = FolderStatus.NONE
+    mark_shared(project.domains)
+    return project

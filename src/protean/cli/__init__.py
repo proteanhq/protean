@@ -45,7 +45,7 @@ from protean.cli.shell import shell
 from protean.cli.snapshot import app as snapshot_app
 from protean.cli.subscriptions import app as subscriptions_app
 from protean.cli.test import app as test_app
-from protean.cli.upgrade import upgrade_check
+from protean.cli.upgrade import upgrade
 from protean.cli.verify import verify
 from protean.exceptions import NoDomainException
 from protean.server.engine import Engine
@@ -64,7 +64,7 @@ app.command()(add)
 app.command()(check)
 app.command()(verify)
 app.command()(recover)
-app.command()(upgrade_check)
+app.command()(upgrade)
 app.command()(new)
 app.command()(observatory)
 app.command()(mcp)

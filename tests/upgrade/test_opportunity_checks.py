@@ -1,4 +1,4 @@
-"""Most cases run the AST helpers of the `protean upgrade-check --opportunities` detectors over short snippets.
+"""Most cases run the AST helpers of the `protean upgrade --check --opportunities` detectors over short snippets.
 
 The detectors read the domain's source, so a snippet needs no domain, as in
 `test_uow_upgrade_checks.py`. People learn to ignore a detector that fires on correct code, so the near-miss cases
