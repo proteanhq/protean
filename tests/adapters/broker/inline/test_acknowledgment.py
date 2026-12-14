@@ -306,9 +306,10 @@ def test_ack_with_logging_failure(broker):
 
     group_key = f"{stream}:{consumer_group}"
     assert identifier not in broker._adapter._in_flight.get(group_key, {})
-
-    # The operation state stays ACKNOWLEDGED, so a second ack is idempotent.
-    assert broker.ack(stream, identifier, consumer_group) is False
+    assert (
+        broker._adapter._get_operation_state(consumer_group, identifier)
+        == OperationState.ACKNOWLEDGED
+    )
 
 
 def test_nack_with_logging_failure(broker):

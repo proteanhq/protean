@@ -71,11 +71,13 @@ def test_exception_during_ack_logger_error_still_returns_true(broker):
         side_effect=Exception("Logger failed"),
     ):
         with patch.object(
-            logging.getLogger("protean.adapters.broker.inline"), "error"
-        ) as mock_error:
+            logging.getLogger("protean.adapters.broker.inline"), "exception"
+        ) as mock_exception:
             result = broker.ack(stream, identifier, consumer_group)
             assert result is True
-            mock_error.assert_called()
+            mock_exception.assert_called_once_with(
+                "broker.inline.ack_log_failed", extra={"identifier": identifier}
+            )
 
 
 def test_exception_during_nack_returns_false(broker):

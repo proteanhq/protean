@@ -1,5 +1,6 @@
 """The inline broker, which keeps messages in process memory."""
 
+import contextlib
 import functools
 import logging
 import threading
@@ -59,6 +60,21 @@ def _locked[**P, R](
             return method(self, *args, **kwargs)
 
     return wrapper
+
+
+def _log_after_state_change(
+    log: Callable[..., None], failure_event: str, identifier: str, msg: str, *args: Any
+) -> None:
+    """Call ``log(msg, *args)`` and never raise.
+
+    A failure in the log call is reported as ``failure_event`` at ERROR level.
+    """
+    try:
+        log(msg, *args)
+    except Exception:
+        # A handler or filter that fails on one record can fail on this one too.
+        with contextlib.suppress(Exception):
+            logger.exception(failure_event, extra={"identifier": identifier})
 
 
 class OperationState(Enum):
@@ -254,23 +270,32 @@ class InlineBroker(DeadLetterQueuePort):
         """Acknowledge a message, or a nacked one still in the failed-message queue.
 
         Returns ``False`` when the group already acknowledged the message, when
-        the message was not delivered to the group, and when the
-        acknowledgement raises.
+        the message was not delivered to the group, and when a state update
+        raises. A log call that raises does not change the result.
         """
         try:
             self._cleanup_expired_operation_states()
 
             current_state = self._get_operation_state(consumer_group, message_id)
             if current_state == OperationState.ACKNOWLEDGED:
-                logger.debug(
-                    f"Message '{message_id}' already acknowledged by consumer group '{consumer_group}' (idempotent)"
+                _log_after_state_change(
+                    logger.debug,
+                    "broker.inline.ack_log_failed",
+                    message_id,
+                    "Message '%s' already acknowledged by consumer group '%s' (idempotent)",
+                    message_id,
+                    consumer_group,
                 )
                 return False
             elif current_state == OperationState.NACKED:
                 # Redis Streams lets a consumer acknowledge a nacked message,
                 # which stays pending, and this broker matches it.
-                logger.debug(
-                    f"Message '{message_id}' was previously nacked, now acknowledging (similar to Redis Streams behavior)"
+                _log_after_state_change(
+                    logger.debug,
+                    "broker.inline.ack_log_failed",
+                    message_id,
+                    "Message '%s' was previously nacked, now acknowledging (similar to Redis Streams behavior)",
+                    message_id,
                 )
 
             if not self._validate_consumer_group(consumer_group):
@@ -290,8 +315,12 @@ class InlineBroker(DeadLetterQueuePort):
                     if self._handle_nacked_message_for_ack(
                         stream, consumer_group, message_id
                     ):
-                        logger.debug(
-                            f"Moved NACKed message '{message_id}' back to in-flight for acknowledgment"
+                        _log_after_state_change(
+                            logger.debug,
+                            "broker.inline.ack_log_failed",
+                            message_id,
+                            "Moved NACKed message '%s' back to in-flight for acknowledgment",
+                            message_id,
                         )
                     else:
                         logger.warning(
@@ -312,15 +341,14 @@ class InlineBroker(DeadLetterQueuePort):
             self._remove_failed_message(stream, consumer_group, message_id)
             self._cleanup_message_ownership(message_id, consumer_group)
 
-            try:
-                logger.debug(
-                    f"Message '{message_id}' acknowledged by consumer group '{consumer_group}'"
-                )
-            except Exception:
-                # A logging error must not fail the ack.
-                logger.exception(
-                    "broker.inline.ack_log_failed", extra={"identifier": message_id}
-                )
+            _log_after_state_change(
+                logger.debug,
+                "broker.inline.ack_log_failed",
+                message_id,
+                "Message '%s' acknowledged by consumer group '%s'",
+                message_id,
+                consumer_group,
+            )
 
             return True
 
@@ -447,15 +475,16 @@ class InlineBroker(DeadLetterQueuePort):
                 next_retry_time,
             )
 
-            try:
-                logger.debug(
-                    f"Message '{identifier}' nacked, retry {new_retry_count}/{self._max_retries} in {delay:.2f}s"
-                )
-            except Exception:
-                # A logging error must not fail the nack.
-                logger.exception(
-                    "broker.inline.nack_log_failed", extra={"identifier": identifier}
-                )
+            _log_after_state_change(
+                logger.debug,
+                "broker.inline.nack_log_failed",
+                identifier,
+                "Message '%s' nacked, retry %d/%d in %.2fs",
+                identifier,
+                new_retry_count,
+                self._max_retries,
+                delay,
+            )
 
             return True
 
@@ -491,12 +520,22 @@ class InlineBroker(DeadLetterQueuePort):
                     "max_retries_exceeded",
                     new_retry_count,
                 )
-                logger.warning(
-                    f"Message '{identifier}' moved to DLQ after {self._max_retries} retries"
+                _log_after_state_change(
+                    logger.warning,
+                    "broker.inline.nack_log_failed",
+                    identifier,
+                    "Message '%s' moved to DLQ after %d retries",
+                    identifier,
+                    self._max_retries,
                 )
             else:
-                logger.warning(
-                    f"Message '{identifier}' discarded after {self._max_retries} retries"
+                _log_after_state_change(
+                    logger.warning,
+                    "broker.inline.nack_log_failed",
+                    identifier,
+                    "Message '%s' discarded after %d retries",
+                    identifier,
+                    self._max_retries,
                 )
 
             self._remove_in_flight_message(stream, consumer_group, identifier)
@@ -1119,7 +1158,13 @@ def _expire_stale_message(
             "timeout",
             broker._get_retry_count(stream, consumer_group, identifier),
         )
-        logger.warning(f"Message '{identifier}' moved to DLQ due to timeout")
+        _log_after_state_change(
+            logger.warning,
+            "broker.inline.timeout_log_failed",
+            identifier,
+            "Message '%s' moved to DLQ due to timeout",
+            identifier,
+        )
 
     broker._remove_retry_count(stream, consumer_group, identifier)
     broker._cleanup_message_ownership(identifier, consumer_group)

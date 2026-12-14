@@ -1,0 +1,116 @@
+"""InlineBroker keeps its state when every log record raises.
+
+A real ``logging.Filter`` on the broker's logger raises for each record, so the
+log call and the report of its failure both raise.
+"""
+
+import logging
+
+import pytest
+
+from protean.adapters.broker.inline import OperationState
+
+STREAM = "test_stream"
+GROUP = "test_consumer_group"
+GROUP_KEY = f"{STREAM}:{GROUP}"
+DLQ_STREAM = f"{STREAM}:dlq"
+
+
+class _RaiseOnEveryRecord(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        raise RuntimeError("logging failed")
+
+
+@pytest.fixture
+def failing_logging():
+    broker_logger = logging.getLogger("protean.adapters.broker.inline")
+    level = broker_logger.level
+    log_filter = _RaiseOnEveryRecord()
+    broker_logger.setLevel(logging.DEBUG)
+    broker_logger.addFilter(log_filter)
+    yield
+    broker_logger.removeFilter(log_filter)
+    broker_logger.setLevel(level)
+
+
+def _deliver(broker):
+    identifier = broker.publish(STREAM, {"foo": "bar"})
+    assert broker.get_next(STREAM, GROUP) is not None
+    return identifier
+
+
+def test_the_filter_raises_for_a_broker_log_call(failing_logging):
+    with pytest.raises(RuntimeError, match="logging failed"):
+        logging.getLogger("protean.adapters.broker.inline").debug("probe")
+
+
+def test_ack_returns_true_and_keeps_the_acknowledged_state(broker, failing_logging):
+    identifier = _deliver(broker)
+
+    assert broker.ack(STREAM, identifier, GROUP) is True
+
+    assert identifier not in broker._adapter._in_flight[GROUP_KEY]
+    assert (
+        broker._adapter._get_operation_state(GROUP, identifier)
+        == OperationState.ACKNOWLEDGED
+    )
+
+
+def test_a_repeated_ack_keeps_the_acknowledged_state(broker, failing_logging):
+    identifier = _deliver(broker)
+    assert broker.ack(STREAM, identifier, GROUP) is True
+
+    assert broker.ack(STREAM, identifier, GROUP) is False
+
+    assert (
+        broker._adapter._get_operation_state(GROUP, identifier)
+        == OperationState.ACKNOWLEDGED
+    )
+
+
+def test_ack_of_a_nacked_message_settles_it(broker, failing_logging):
+    broker._adapter._retry_delay = 60.0
+    identifier = _deliver(broker)
+    assert broker.nack(STREAM, identifier, GROUP) is True
+
+    assert broker.ack(STREAM, identifier, GROUP) is True
+
+    assert identifier not in broker._adapter._in_flight[GROUP_KEY]
+    assert broker._adapter._failed_messages[GROUP_KEY] == []
+    assert broker.ack(STREAM, identifier, GROUP) is False
+
+
+def test_nack_past_the_retry_limit_writes_one_dlq_entry(broker, failing_logging):
+    broker._adapter._max_retries = 0
+    identifier = _deliver(broker)
+
+    assert broker.nack(STREAM, identifier, GROUP) is True
+
+    assert identifier not in broker._adapter._in_flight[GROUP_KEY]
+    assert not broker._adapter._validate_message_ownership(identifier, GROUP)
+    [entry] = broker.dlq_list([DLQ_STREAM])
+    assert entry.original_id == identifier
+
+
+def test_nack_past_the_retry_limit_without_a_dlq_settles_it(broker, failing_logging):
+    broker._adapter._max_retries = 0
+    broker._adapter._enable_dlq = False
+    identifier = _deliver(broker)
+
+    assert broker.nack(STREAM, identifier, GROUP) is True
+
+    assert identifier not in broker._adapter._in_flight[GROUP_KEY]
+    assert (
+        broker._adapter._get_operation_state(GROUP, identifier) == OperationState.FAILED
+    )
+
+
+def test_a_timed_out_message_is_dead_lettered_once(broker, failing_logging):
+    identifier = _deliver(broker)
+
+    broker._adapter._cleanup_stale_messages(GROUP, -1.0)
+    broker._adapter._cleanup_stale_messages(GROUP, -1.0)
+
+    assert identifier not in broker._adapter._in_flight[GROUP_KEY]
+    [entry] = broker.dlq_list([DLQ_STREAM])
+    assert entry.failure_reason == "timeout"
