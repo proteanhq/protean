@@ -375,9 +375,10 @@ class InlineBroker(DeadLetterQueuePort):
             return True
 
         except Exception:  # ack reports False on any failure and clears state; logged
-            logger.exception(
-                "broker.inline.ack_failed", extra={"identifier": message_id}
-            )
+            with contextlib.suppress(Exception):
+                logger.exception(
+                    "broker.inline.ack_failed", extra={"identifier": message_id}
+                )
             self._clear_operation_state(consumer_group, message_id)
             return False
 
@@ -476,9 +477,10 @@ class InlineBroker(DeadLetterQueuePort):
                 )
 
         except Exception:  # nack reports False on any failure and clears state; logged
-            logger.exception(
-                "broker.inline.nack_failed", extra={"identifier": message_id}
-            )
+            with contextlib.suppress(Exception):
+                logger.exception(
+                    "broker.inline.nack_failed", extra={"identifier": message_id}
+                )
             self._clear_operation_state(consumer_group, message_id)
             return False
 
@@ -537,9 +539,10 @@ class InlineBroker(DeadLetterQueuePort):
             return True
 
         except Exception:  # retry setup reports False and clears state; logged
-            logger.exception(
-                "broker.inline.nack_retry_failed", extra={"identifier": identifier}
-            )
+            with contextlib.suppress(Exception):
+                logger.exception(
+                    "broker.inline.nack_retry_failed", extra={"identifier": identifier}
+                )
             self._clear_operation_state(consumer_group, identifier)
             return False
 
@@ -591,9 +594,10 @@ class InlineBroker(DeadLetterQueuePort):
             return True
 
         except Exception:  # discard step reports False and clears state; logged
-            logger.exception(
-                "broker.inline.max_retries_failed", extra={"identifier": identifier}
-            )
+            with contextlib.suppress(Exception):
+                logger.exception(
+                    "broker.inline.max_retries_failed", extra={"identifier": identifier}
+                )
             self._clear_operation_state(consumer_group, identifier)
             return False
 
@@ -830,9 +834,10 @@ class InlineBroker(DeadLetterQueuePort):
 
             return False
         except Exception:  # a failed nack lookup reports False; logged with traceback
-            logger.exception(
-                "broker.inline.nack_handle_failed", extra={"identifier": identifier}
-            )
+            with contextlib.suppress(Exception):
+                logger.exception(
+                    "broker.inline.nack_handle_failed", extra={"identifier": identifier}
+                )
             return False
 
     def _cleanup_expired_operation_states(self) -> None:

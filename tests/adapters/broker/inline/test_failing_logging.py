@@ -206,3 +206,55 @@ def test_dlq_replay_returns_true_after_the_replay(broker, failing_logging):
 
     assert broker.dlq_depth(DLQ_STREAM) == 0
     assert broker.dlq_replay(DLQ_STREAM, entry.dlq_id, STREAM) is False
+
+
+def _raise(*args, **kwargs):
+    raise RuntimeError("state update failed")
+
+
+def test_ack_returns_false_when_a_state_update_raises(broker, failing_logging):
+    identifier = _deliver(broker)
+
+    with patch.object(broker._adapter, "_is_in_flight_message", side_effect=_raise):
+        assert broker.ack(STREAM, identifier, GROUP) is False
+
+    assert broker._adapter._get_operation_state(GROUP, identifier) is None
+
+
+def test_ack_of_a_nacked_message_returns_false_when_its_requeue_raises(
+    broker, failing_logging
+):
+    broker._adapter._retry_delay = 60.0
+    identifier = _deliver(broker)
+    assert broker.nack(STREAM, identifier, GROUP) is True
+
+    with patch.object(broker._adapter, "_store_in_flight_message", side_effect=_raise):
+        assert broker.ack(STREAM, identifier, GROUP) is False
+
+
+def test_nack_returns_false_when_a_state_update_raises(broker, failing_logging):
+    identifier = _deliver(broker)
+
+    with patch.object(broker._adapter, "_get_retry_count", side_effect=_raise):
+        assert broker.nack(STREAM, identifier, GROUP) is False
+
+    assert broker._adapter._get_operation_state(GROUP, identifier) is None
+
+
+def test_nack_returns_false_when_the_retry_setup_raises(broker, failing_logging):
+    identifier = _deliver(broker)
+
+    with patch.object(broker._adapter, "_store_failed_message", side_effect=_raise):
+        assert broker.nack(STREAM, identifier, GROUP) is False
+
+    assert broker._adapter._get_operation_state(GROUP, identifier) is None
+
+
+def test_nack_returns_false_when_the_dlq_write_raises(broker, failing_logging):
+    broker._adapter._max_retries = 0
+    identifier = _deliver(broker)
+
+    with patch.object(broker._adapter, "_store_dlq_message", side_effect=_raise):
+        assert broker.nack(STREAM, identifier, GROUP) is False
+
+    assert broker._adapter._get_operation_state(GROUP, identifier) is None
