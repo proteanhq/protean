@@ -42,8 +42,9 @@ Access Object. The DAO is constructed lazily and cached:
 ```
 BaseRepository._dao
     → DAO(domain, provider, adapter)
-        adapter = provider.dao_for(entity_cls, model_cls)
-            → ConcreteDAO(provider, entity_cls, model_cls)
+        adapter = provider._dao_for(entity_cls, model_cls)
+            → provider._adapter.dao_for(entity_cls, model_cls)
+                → ConcreteDAO(database_adapter, entity_cls, model_cls)
 ```
 
 The `DAO` service wraps the adapter DAO that the provider returns. The service
@@ -259,8 +260,8 @@ resolve `gte` into a concrete comparison operation for the target database.
 ### Parsing the lookup key
 
 `split_lookup_key` in `protean.utils.query` splits a composite key into the
-field name and the lookup name. The provider's `get_lookup` then returns the
-lookup class registered under that name:
+field name and the lookup name. The database adapter's `get_lookup` then
+returns the lookup class registered under that name:
 
 ```python
 # fragment
@@ -270,7 +271,7 @@ split_lookup_key("age__gte")
 split_lookup_key("name")
 # → ("name", "exact")  # default when no suffix
 
-provider.get_lookup("gte")
+adapter.get_lookup("gte")
 # → GteLookup
 ```
 
