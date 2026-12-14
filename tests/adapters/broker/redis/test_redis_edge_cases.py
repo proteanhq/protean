@@ -1,6 +1,7 @@
 import json
 import logging
-from types import SimpleNamespace
+import os
+import socket
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -11,6 +12,7 @@ from protean.adapters.broker.redis import (
     RedisBroker,
     get_field_value,
 )
+from protean.server.observatory.api import _parse_worker_key
 from tests.shared import REDIS_URI
 
 
@@ -235,18 +237,19 @@ class TestRedisEdgeCases:
         with pytest.raises(redis.ConnectionError, match="Connection lost"):
             broker.read("test-stream", "test-group", 2)
 
-    def test_brokers_built_in_the_same_millisecond_get_distinct_consumer_names(
-        self, test_domain, monkeypatch
-    ):
-        # Freeze the clock that the adapter module sees, and only that one.
-        frozen = SimpleNamespace(time=lambda: 1_700_000_000.0)
-        monkeypatch.setattr("protean.adapters.broker.redis.time", frozen)
-
+    def test_two_brokers_get_distinct_consumer_names(self, test_domain):
         first = RedisBroker("a", test_domain, {"URI": f"{REDIS_URI}/0"})
         second = RedisBroker("b", test_domain, {"URI": f"{REDIS_URI}/0"})
 
-        assert first._consumer_name.startswith("consumer-1700000000000-")
         assert first._consumer_name != second._consumer_name
+
+    def test_observatory_files_the_consumer_under_its_worker(self, test_domain):
+        broker = RedisBroker("a", test_domain, {"URI": f"{REDIS_URI}/0"})
+
+        assert _parse_worker_key(broker._consumer_name) == (
+            socket.gethostname(),
+            str(os.getpid()),
+        )
 
     def test_read_blocking_with_pending_messages(self, test_domain):
         broker = RedisBroker("test_redis", test_domain, {"URI": f"{REDIS_URI}/0"})

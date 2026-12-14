@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import secrets
+import socket
 import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -318,10 +319,13 @@ class RedisBroker(
         }
         self.redis_instance: redis.Redis[Any] | None = None
         self._connect()
-        # The PID and the random suffix keep two brokers built in the same
-        # millisecond from sharing a consumer and each other's pending entries.
+        # The random suffix keeps two brokers from sharing a consumer and each
+        # other's pending entries. The name takes the subscription's
+        # {ClassName}-{hostname}-{pid}-{random_hex} shape, so the Observatory
+        # files this consumer under the worker that runs it.
         self._consumer_name = (
-            f"consumer-{int(time.time() * 1000)}-{os.getpid()}-{secrets.token_hex(4)}"
+            f"{type(self).__name__}-{socket.gethostname()}-{os.getpid()}"
+            f"-{secrets.token_hex(4)}"
         )
         self._created_groups_set: set[str] = set()
         self._group_creation_times: dict[str, float] = {}
