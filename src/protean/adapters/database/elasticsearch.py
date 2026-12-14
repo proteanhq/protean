@@ -73,7 +73,7 @@ from protean.utils.class_form import (
     register_class_statement,
 )
 from protean.utils.container import Options
-from protean.utils.globals import current_domain, current_uow
+from protean.utils.globals import current_uow
 from protean.utils.query import F, Q, split_lookup_key
 from protean.utils.reflection import attributes, id_field
 
@@ -1195,22 +1195,27 @@ class ESDatabase(BaseDatabase, DatabasePort):
 
         return database_model_cls
 
+    def _owned_element_classes(self) -> list[type]:
+        """Return every aggregate, entity and projection this provider owns.
+
+        Reads the registry's raw element map, so Protean's internal aggregates
+        (the per-provider outbox and ``processed_message``) are included.
+        Abstract elements are left out: they are base classes and have no index.
+        """
+        elements = self.domain.registry._elements
+        return [
+            record.cls
+            for element_type in ("AGGREGATE", "ENTITY", "PROJECTION")
+            for record in elements.get(element_type, {}).values()
+            if not record.cls.meta_.abstract and self.owns(record.cls)
+        ]
+
     @override
     def clear(self) -> None:
         """Delete every document from the provider's indices, and keep the indices."""
         conn = self.get_connection()
 
-        elements = {
-            **self.domain.registry.aggregates,
-            **self.domain.registry.entities,
-            **self.domain.registry.projections,
-        }
-
-        for element_record in elements.values():
-            cls = element_record.cls
-            if not self.owns(cls):
-                continue
-
+        for cls in self._owned_element_classes():
             repo = self.domain.repository_for(cls)
             database_model_cls = _index_model(repo._database_model)
             if conn.indices.exists(index=database_model_cls._index._name):
@@ -1233,39 +1238,19 @@ class ESDatabase(BaseDatabase, DatabasePort):
         """Create each missing index, with its mapping."""
         conn = self.get_connection()
 
-        # ``_elements`` holds internal elements too, which the ``aggregates``,
-        # ``entities`` and ``projections`` properties leave out.
-        elements = {}
-
-        for element_type in ["AGGREGATE", "ENTITY", "PROJECTION"]:
-            if element_type in self.domain.registry._elements:
-                elements.update(self.domain.registry._elements[element_type])
-
-        for element_record in elements.values():
-            cls = element_record.cls
-            if not self.owns(cls):
-                continue
-
+        for cls in self._owned_element_classes():
             database_model_cls = _index_model(
-                current_domain.repository_for(cls)._database_model
+                self.domain.repository_for(cls)._database_model
             )
             if not database_model_cls._index.exists(using=conn):
                 database_model_cls.init(using=conn)
 
     @override
     def drop_schema(self) -> None:
+        """Delete each index the provider owns."""
         conn = self.get_connection()
 
-        elements = {
-            **self.domain.registry.aggregates,
-            **self.domain.registry.entities,
-            **self.domain.registry.projections,
-        }
-        for element_record in elements.values():
-            cls = element_record.cls
-            if not self.owns(cls):
-                continue
-
+        for cls in self._owned_element_classes():
             database_model_cls = _index_model(
                 self.domain.repository_for(cls)._database_model
             )

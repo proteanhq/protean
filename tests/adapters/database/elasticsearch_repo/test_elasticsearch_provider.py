@@ -8,6 +8,7 @@ from protean.adapters.database.elasticsearch import ESDatabase
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.core.projection import BaseProjection
+from protean.core.subscriber import BaseSubscriber
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields import HasMany, Identifier, Integer, String
 from tests.shared import initialize_domain, provider_adapter
@@ -185,6 +186,148 @@ class TestCreateArtifactsCacheBackedProjectionFilter:
                 assert conn.indices.exists(index=person_model._index._name)
             finally:
                 provider.drop_schema()
+                domain.close()
+
+
+class ESAuditLog(BaseSubscriber):
+    def __call__(self, payload: dict) -> None:
+        pass
+
+
+class ESAbstractRecord(BaseAggregate):
+    label: String()
+
+
+def _domain_with_prefix(name: str, prefix: str) -> Domain:
+    """Build a test domain whose index names start with ``prefix``.
+
+    The prefix keeps the domain's indices apart from the module's shared indices.
+    """
+    domain = initialize_domain(name=name, root_path=__file__)
+    domain.config["databases"]["default"]["NAMESPACE_PREFIX"] = prefix
+    return domain
+
+
+def _prefixed_indices(conn: Elasticsearch, prefix: str) -> list[str]:
+    return sorted(conn.indices.get(index=f"{prefix}_*").keys())
+
+
+def _delete_prefixed_indices(conn: Elasticsearch, prefix: str) -> None:
+    for index in _prefixed_indices(conn, prefix):
+        conn.indices.delete(index=index)
+
+
+@pytest.mark.elasticsearch
+@pytest.mark.no_test_domain
+class TestSchemaCommandsCoverInternalIndices:
+    """``drop_schema`` and ``clear`` reach the internal indices ``create_schema`` makes."""
+
+    def test_drop_schema_deletes_the_outbox_index(self):
+        prefix = "es_outbox_drop"
+        domain = _domain_with_prefix("ES-Outbox-Drop-Test", prefix)
+        domain.config["server"]["default_subscription_type"] = "stream"
+        domain.register(Person)
+        domain.init(traverse=False)
+
+        with domain.domain_context():
+            provider = provider_adapter(domain, "default")
+            conn = provider.get_connection()
+
+            try:
+                provider.create_schema()
+
+                outbox_index = domain._get_outbox_repo("default")._database_model
+                outbox_name = outbox_index._index._name
+                assert outbox_name.startswith(f"{prefix}_")
+                assert conn.indices.exists(index=outbox_name)
+
+                provider.drop_schema()
+
+                assert _prefixed_indices(conn, prefix) == []
+            finally:
+                _delete_prefixed_indices(conn, prefix)
+                domain.close()
+
+    def test_clear_empties_the_outbox_index(self):
+        prefix = "es_outbox_clear"
+        domain = _domain_with_prefix("ES-Outbox-Clear-Test", prefix)
+        domain.config["server"]["default_subscription_type"] = "stream"
+        domain.register(Person)
+        domain.init(traverse=False)
+
+        with domain.domain_context():
+            provider = provider_adapter(domain, "default")
+            conn = provider.get_connection()
+
+            try:
+                provider.create_schema()
+
+                outbox_model = domain._get_outbox_repo("default")._database_model
+                outbox_name = outbox_model._index._name
+                conn.index(
+                    index=outbox_name, document={"type": "Test.Event"}, refresh=True
+                )
+                assert conn.count(index=outbox_name)["count"] == 1
+
+                provider.clear()
+
+                assert conn.indices.exists(index=outbox_name)
+                assert conn.count(index=outbox_name)["count"] == 0
+            finally:
+                _delete_prefixed_indices(conn, prefix)
+                domain.close()
+
+    def test_drop_schema_deletes_the_processed_message_index(self):
+        prefix = "es_processed_drop"
+        domain = _domain_with_prefix("ES-Processed-Message-Drop-Test", prefix)
+        domain.register(Person)
+        domain.register(ESAuditLog, stream="audit", idempotent=True)
+        domain.init(traverse=False)
+
+        with domain.domain_context():
+            provider = provider_adapter(domain, "default")
+            conn = provider.get_connection()
+
+            try:
+                provider.create_schema()
+
+                marker_model = domain._get_processed_message_repo(
+                    "default"
+                )._database_model
+                marker_name = marker_model._index._name
+                assert marker_name.startswith(f"{prefix}_")
+                assert conn.indices.exists(index=marker_name)
+
+                provider.drop_schema()
+
+                assert _prefixed_indices(conn, prefix) == []
+            finally:
+                _delete_prefixed_indices(conn, prefix)
+                domain.close()
+
+    def test_schema_commands_skip_an_abstract_aggregate(self):
+        prefix = "es_abstract"
+        domain = _domain_with_prefix("ES-Abstract-Aggregate-Test", prefix)
+        domain.register(Person)
+        domain.register(ESAbstractRecord, abstract=True)
+        domain.init(traverse=False)
+
+        with domain.domain_context():
+            provider = provider_adapter(domain, "default")
+            conn = provider.get_connection()
+
+            try:
+                provider.create_schema()
+
+                person_model = domain.repository_for(Person)._database_model
+                assert _prefixed_indices(conn, prefix) == [person_model._index._name]
+
+                provider.clear()
+                provider.drop_schema()
+
+                assert _prefixed_indices(conn, prefix) == []
+            finally:
+                _delete_prefixed_indices(conn, prefix)
                 domain.close()
 
 
