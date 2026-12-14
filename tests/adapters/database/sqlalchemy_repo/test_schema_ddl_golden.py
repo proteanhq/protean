@@ -555,20 +555,23 @@ def generate_ddl(dialects):
     ddl = {}
     for case_name, config, registrations, models in CASES:
         domain = build_domain(case_name, config, registrations, models)
-        with domain.domain_context():
-            for dialect_name, provider_cls, uri, _ in dialects:
-                provider = provider_cls(
-                    name=dialect_name,
-                    domain=domain,
-                    config={"provider": dialect_name, "database_uri": uri},
-                )
-                for element, kwargs in registrations:
-                    entry = {
-                        "model": model_entry(provider, element, models.get(element))
-                    }
-                    if kwargs.get("indexes"):
-                        entry["rendered"] = rendered_entry(element, dialect_name)
-                    ddl[f"{dialect_name}/{case_name}/{element.__name__}"] = entry
+        try:
+            with domain.domain_context():
+                for dialect_name, provider_cls, uri, _ in dialects:
+                    provider = provider_cls(
+                        name=dialect_name,
+                        domain=domain,
+                        config={"provider": dialect_name, "database_uri": uri},
+                    )
+                    for element, kwargs in registrations:
+                        entry = {
+                            "model": model_entry(provider, element, models.get(element))
+                        }
+                        if kwargs.get("indexes"):
+                            entry["rendered"] = rendered_entry(element, dialect_name)
+                        ddl[f"{dialect_name}/{case_name}/{element.__name__}"] = entry
+        finally:
+            domain.close()
     return ddl
 
 

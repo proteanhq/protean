@@ -94,6 +94,26 @@ class Audited(BaseEvent):
     account_id = Identifier(required=True)
 
 
+_built_domains: list[Domain] = []
+
+
+def _new_domain(**kwargs):
+    """Return a new domain that ``_close_built_domains`` closes after the test."""
+    domain = Domain(**kwargs)
+    _built_domains.append(domain)
+    return domain
+
+
+@pytest.fixture(autouse=True)
+def _close_built_domains():
+    """Close each domain a test left open, so the next test can register its classes."""
+    yield
+    while _built_domains:
+        domain = _built_domains.pop()
+        if not domain._closed:
+            domain.close()
+
+
 def _register_wallet_and_account(domain):
     domain.register(Wallet, event_sourced=True)
     domain.register(Funded, part_of=Wallet)
@@ -103,7 +123,7 @@ def _register_wallet_and_account(domain):
 
 def _make_domain(tmp_path, event_store=None):
     db_path = tmp_path / "reconcile.db"
-    domain = Domain(name="Reconcile")
+    domain = _new_domain(name="Reconcile")
     domain.config["databases"]["default"] = {
         "provider": "sqlite",
         "database_uri": f"sqlite:///{db_path}",
@@ -152,7 +172,10 @@ def domain_and_repo(tmp_path):
         domain.repository_for(Account)._dao
         domain._get_outbox_repo("default")._dao
         provider._metadata.create_all(provider._engine)
-        yield domain, domain._get_outbox_repo("default")
+        try:
+            yield domain, domain._get_outbox_repo("default")
+        finally:
+            domain.close()
 
 
 @pytest.mark.no_test_domain
@@ -278,7 +301,7 @@ class TestOutboxReconciliation:
 
     def test_reconcile_noop_when_outbox_disabled(self):
         """Reconcile returns before it enters a domain context, so the test enters none."""
-        domain = Domain(name="NoOutbox")
+        domain = _new_domain(name="NoOutbox")
         domain.init(traverse=False)
         assert reconcile_outbox(domain) == 0
 
@@ -441,6 +464,7 @@ class TestOutboxReconciliationOnMessageDB:
             provider._metadata.create_all(provider._engine)
             yield domain, domain._get_outbox_repo("default")
             domain.event_store._adapter.close()
+            domain.close()
 
     def test_reconcile_recreates_missing_row_from_message_db(self, domain_and_repo):
         domain, outbox_repo = domain_and_repo
@@ -523,7 +547,7 @@ class TestReconcileBesideALiveUnitOfWorkOnPostgres:
 
     @pytest.fixture
     def domain(self):
-        domain = Domain(name="ReconcileLive")
+        domain = _new_domain(name="ReconcileLive")
         domain.config["databases"]["default"] = {
             "provider": "postgresql",
             "database_uri": POSTGRES_URI,
@@ -556,6 +580,7 @@ class TestReconcileBesideALiveUnitOfWorkOnPostgres:
                     conn.execute(text(f"DROP SCHEMA IF EXISTS {self.SCHEMA} CASCADE"))
                 provider.close()
                 domain.event_store._adapter.close()
+                domain.close()
 
     def test_the_live_commit_succeeds_and_one_row_is_kept(self, domain, monkeypatch):
         store = domain.event_store
@@ -655,7 +680,7 @@ class Report(BaseAggregate):
 
 def _make_foreign_domain(**config):
     """Return a domain whose events stand in for another bounded context in a shared event store."""
-    domain = Domain(name="Other", config=config or None)
+    domain = _new_domain(name="Other", config=config or None)
     domain.register(Shipment)
     domain.register(Shipped, part_of=Shipment)
     domain.init(traverse=False)
@@ -691,7 +716,7 @@ def _funded_message_ids(domain):
 
 def _make_domain_with(tmp_path, *elements, before_init=None):
     db_path = tmp_path / "reconcile.db"
-    domain = Domain(name="Reconcile")
+    domain = _new_domain(name="Reconcile")
     domain.config["databases"]["default"] = {
         "provider": "sqlite",
         "database_uri": f"sqlite:///{db_path}",
@@ -851,7 +876,10 @@ class TestReconcileSkipsCommands:
             (WalletCommandHandler, {"part_of": Wallet}),
         )
         with domain.domain_context():
-            yield domain, _create_tables(domain)
+            try:
+                yield domain, _create_tables(domain)
+            finally:
+                domain.close()
 
     def _process_fund(self, domain):
         command = Fund(wallet_id="acc-1", amount=10)
@@ -895,7 +923,10 @@ class TestReconcileSkipsProcessManagerTransitions:
             (FundTrackerPM, {"stream_categories": ["reconcile::wallet"]}),
         )
         with domain.domain_context():
-            yield domain, _create_tables(domain)
+            try:
+                yield domain, _create_tables(domain)
+            finally:
+                domain.close()
 
     def _transition_id(self, domain):
         """Return the id of the transition event the process manager appended for the funding event.
@@ -947,7 +978,10 @@ class TestReconcilePartitionKey:
             (Posted, {"part_of": Ledger}),
         )
         with domain.domain_context():
-            yield domain, _create_tables(domain)
+            try:
+                yield domain, _create_tables(domain)
+            finally:
+                domain.close()
 
     def _fund_keyed(self, domain, key):
         """Raise a funding event whose ``sequential_by`` field differs from the aggregate id.
@@ -1108,7 +1142,10 @@ class TestReconcileHonorsTheProvider:
             provider = provider_adapter(domain, "analytics")
             domain._get_outbox_repo("analytics")._dao
             provider._metadata.create_all(provider._engine)
-            yield domain
+            try:
+                yield domain
+            finally:
+                domain.close()
 
     def _file_report(self, domain):
         report = Report(title="Q3")
@@ -1148,16 +1185,18 @@ class TestReconcileHonorsTheProvider:
 class TestReconcileRejectsAnUnknownProvider:
     def test_unknown_provider_raises_configuration_error(self, tmp_path):
         domain = _make_domain(tmp_path)
+        try:
+            with pytest.raises(
+                ConfigurationError, match=r"^No outbox for provider 'nope'\.$"
+            ) as exc_info:
+                reconcile_outbox(domain, provider_name="nope")
 
-        with pytest.raises(
-            ConfigurationError, match=r"^No outbox for provider 'nope'\.$"
-        ) as exc_info:
-            reconcile_outbox(domain, provider_name="nope")
-
-        assert isinstance(exc_info.value.__cause__, KeyError)
+            assert isinstance(exc_info.value.__cause__, KeyError)
+        finally:
+            domain.close()
 
     def test_unknown_provider_raises_with_only_state_based_aggregates(self, tmp_path):
-        domain = Domain(name="Reconcile")
+        domain = _new_domain(name="Reconcile")
         domain.config["databases"]["default"] = {
             "provider": "sqlite",
             "database_uri": f"sqlite:///{tmp_path / 'reconcile.db'}",
@@ -1168,11 +1207,14 @@ class TestReconcileRejectsAnUnknownProvider:
         domain.register(Deposited, part_of=Account)
         domain.init(traverse=False)
 
-        with pytest.raises(ConfigurationError, match="'nope'"):
-            reconcile_outbox(domain, provider_name="nope")
+        try:
+            with pytest.raises(ConfigurationError, match="'nope'"):
+                reconcile_outbox(domain, provider_name="nope")
+        finally:
+            domain.close()
 
     def test_known_provider_with_no_aggregates_returns_zero(self, tmp_path):
-        domain = Domain(name="Reconcile")
+        domain = _new_domain(name="Reconcile")
         domain.config["databases"]["default"] = {
             "provider": "sqlite",
             "database_uri": f"sqlite:///{tmp_path / 'reconcile.db'}",
@@ -1184,16 +1226,19 @@ class TestReconcileRejectsAnUnknownProvider:
         assert reconcile_outbox(domain, provider_name="default") == 0
 
     def test_domain_without_an_outbox_returns_zero_for_any_provider(self, tmp_path):
-        domain = Domain(name="Reconcile")
+        domain = _new_domain(name="Reconcile")
         domain.config["databases"]["default"] = {
             "provider": "sqlite",
             "database_uri": f"sqlite:///{tmp_path / 'reconcile.db'}",
         }
         _register_wallet_and_account(domain)
         domain.init(traverse=False)
-        assert not domain.has_outbox
+        try:
+            assert not domain.has_outbox
 
-        assert reconcile_outbox(domain, provider_name="nope") == 0
+            assert reconcile_outbox(domain, provider_name="nope") == 0
+        finally:
+            domain.close()
 
 
 class UpcastWithdrawn(BaseUpcaster):
@@ -1220,7 +1265,7 @@ class TestReconcileRepairsOlderEventVersions:
         class Wallet(BaseAggregate):
             balance = Integer(default=0)
 
-        old_domain = Domain(name="Reconcile")
+        old_domain = _new_domain(name="Reconcile")
         old_domain.register(Wallet)
         old_domain.register(Withdrawn, part_of=Wallet)
         old_domain.init(traverse=False)
@@ -1821,7 +1866,7 @@ class TestReconcileSkipsStateBasedAggregates:
     def test_provider_without_an_event_sourced_aggregate_reads_nothing(
         self, tmp_path, monkeypatch
     ):
-        domain = Domain(name="Reconcile")
+        domain = _new_domain(name="Reconcile")
         domain.config["databases"]["default"] = {
             "provider": "sqlite",
             "database_uri": f"sqlite:///{tmp_path / 'reconcile.db'}",
@@ -1909,7 +1954,7 @@ def _make_memory_domain(*brokers):
     On that provider ``save_if_absent`` holds an outbox row in the session until
     the commit.
     """
-    domain = Domain(name="ReconcileMemory")
+    domain = _new_domain(name="ReconcileMemory")
     domain.config["enable_outbox"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     _register_wallet_and_account(domain)

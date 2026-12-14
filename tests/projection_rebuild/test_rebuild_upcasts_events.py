@@ -52,14 +52,21 @@ def _v1_opened_message() -> Message:
     old_domain.register(Account)
     old_domain.register(Opened, part_of=Account)
     old_domain.init(traverse=False)
-    with old_domain.domain_context():
-        account = Account(name="Old")
-        account.raise_(Opened(account_id=account.id, name="Old"))
-        return Message.from_domain_object(account._events[-1])
+    try:
+        with old_domain.domain_context():
+            account = Account(name="Old")
+            account.raise_(Opened(account_id=account.id, name="Old"))
+            return Message.from_domain_object(account._events[-1])
+    finally:
+        old_domain.close()
 
 
 @pytest.mark.no_test_domain
 def test_rebuild_replays_an_older_event_version_through_its_upcaster():
+    # Both domains register ``Account``, so the old one closes first.
+    message = _v1_opened_message()
+    assert message.metadata.headers.type == "Rebuild.Opened.v1"
+
     domain = Domain(name="Rebuild")
     domain.register(Account)
     domain.register(Opened, part_of=Account)
@@ -70,21 +77,21 @@ def test_rebuild_replays_an_older_event_version_through_its_upcaster():
     )
     domain.init(traverse=False)
 
-    message = _v1_opened_message()
-    assert message.metadata.headers.type == "Rebuild.Opened.v1"
+    try:
+        with domain.domain_context():
+            domain.event_store._adapter.write_message(
+                message.metadata.headers.stream,
+                message.metadata.headers.type,
+                message.data,
+                metadata=message.metadata.to_dict(),
+            )
 
-    with domain.domain_context():
-        domain.event_store._adapter.write_message(
-            message.metadata.headers.stream,
-            message.metadata.headers.type,
-            message.data,
-            metadata=message.metadata.to_dict(),
-        )
+            result = domain.rebuild_projection(AccountView)
 
-        result = domain.rebuild_projection(AccountView)
-
-        assert result.success
-        view = current_domain.repository_for(AccountView).get(
-            message.data["account_id"]
-        )
-        assert view.currency == "USD"
+            assert result.success
+            view = current_domain.repository_for(AccountView).get(
+                message.data["account_id"]
+            )
+            assert view.currency == "USD"
+    finally:
+        domain.close()

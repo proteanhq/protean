@@ -57,6 +57,7 @@ class TestDomainCheckClean:
         assert result["counts"]["errors"] == 0
         assert result["counts"]["warnings"] == 0
         assert result["counts"]["infos"] == 0
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_check_returns_expected_keys(self):
@@ -73,6 +74,7 @@ class TestDomainCheckClean:
         }
         assert set(result.keys()) == expected_keys
         assert set(result["counts"].keys()) == {"errors", "warnings", "infos"}
+        domain.close()
 
 
 class TestDomainCheckWarnings:
@@ -91,6 +93,7 @@ class TestDomainCheckWarnings:
 
         codes = [d["code"] for d in result["diagnostics"]]
         assert "UNUSED_COMMAND" in codes
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_es_event_missing_apply_produces_warning(self):
@@ -109,6 +112,7 @@ class TestDomainCheckWarnings:
         assert result["status"] == "warn"
         codes = [d["code"] for d in result["diagnostics"]]
         assert "ES_EVENT_MISSING_APPLY" in codes
+        domain.close()
 
 
 class TestDomainCheckErrors:
@@ -123,6 +127,7 @@ class TestDomainCheckErrors:
         assert result["status"] == "fail"
         assert result["counts"]["errors"] > 0
         assert any("Identity Strategy" in e["message"] for e in result["errors"])
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_cross_aggregate_has_one_error(self):
@@ -145,6 +150,7 @@ class TestDomainCheckErrors:
 
         assert result["status"] == "fail"
         assert result["counts"]["errors"] > 0
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_errors_prevent_diagnostics(self):
@@ -161,6 +167,7 @@ class TestDomainCheckErrors:
         assert result["counts"]["errors"] > 0
         assert result["diagnostics"] == []
         assert result["counts"]["warnings"] == 0
+        domain.close()
 
 
 class TestDomainCheckDiagnostics:
@@ -177,6 +184,7 @@ class TestDomainCheckDiagnostics:
         # The IR builder decides whether the list holds entries, so the test
         # checks only its type.
         assert isinstance(result["diagnostics"], list)
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_diagnostics_empty_when_errors_present(self):
@@ -190,6 +198,7 @@ class TestDomainCheckDiagnostics:
         assert result["diagnostics"] == []
         assert result["counts"]["warnings"] == 0
         assert result["counts"]["infos"] == 0
+        domain.close()
 
 
 class TestDomainCheckIRFailure:
@@ -231,6 +240,7 @@ class TestDomainCheckIRFailure:
         assert all(
             r.exc_info is None for r in caplog.records if r.name == "protean.domain"
         )
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_no_warning_when_ir_builds(self, caplog):
@@ -241,6 +251,7 @@ class TestDomainCheckIRFailure:
         domain.check(traverse=False)
 
         assert [r for r in caplog.records if r.name == "protean.domain"] == []
+        domain.close()
 
 
 class TestDomainCheckRootPathFallback:
@@ -264,15 +275,19 @@ class TestDomainCheckRootPathFallback:
             "directory or file; checking the domain without traversal"
         )
         assert records[0].exc_info is None
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_matches_check_without_traversal(self):
         traversed = Domain(name="ModuleRoot", root_path="no_such_dir_1685")
         traversed.register(Order)
+        traversed_result = traversed.check()
+        traversed.close()
         untraversed = Domain(name="ModuleRoot", root_path="no_such_dir_1685")
         untraversed.register(Order)
 
-        assert traversed.check() == untraversed.check(traverse=False)
+        assert traversed_result == untraversed.check(traverse=False)
+        untraversed.close()
 
     @pytest.mark.no_test_domain
     def test_existing_root_directory_still_traverses(self, tmp_path, caplog):
@@ -288,6 +303,7 @@ class TestDomainCheckRootPathFallback:
         ]
         assert f"Loading domain from {tmp_path}..." in messages
         assert not any("without traversal" in m for m in messages)
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_init_on_a_missing_root_path_claims_no_folder_and_warns(self, caplog):
@@ -354,6 +370,7 @@ class TestDomainCheckInfoStatus:
 
         codes = [d["code"] for d in result["diagnostics"]]
         assert "EVENT_WITHOUT_DATA" in codes
+        domain.close()
 
 
 class TestPrepareRefactoring:
@@ -367,6 +384,7 @@ class TestPrepareRefactoring:
         domain.register(PlaceOrderHandler, part_of=Order)
 
         domain.init(traverse=False)
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_init_still_raises_on_error(self):
@@ -378,3 +396,4 @@ class TestPrepareRefactoring:
 
         with pytest.raises(Exception):
             domain.init(traverse=False)
+        domain.close()

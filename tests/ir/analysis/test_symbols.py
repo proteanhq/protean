@@ -54,7 +54,8 @@ def _walked_resolver(root):
     return SymbolResolver(domain, provider)
 
 
-@pytest.fixture(scope="module")
+# Function scope: inline tests register the same classes in their own domains.
+@pytest.fixture
 def element_domain():
     domain = Domain(name="Behavioral", root_path=PACKAGE_ROOT)
     domain.register(elements.Wallet, event_sourced=True)
@@ -66,7 +67,8 @@ def element_domain():
     domain.register(elements.WalletRepository, part_of=elements.Purse)
     domain.register(elements.WalletCommandHandler, part_of=elements.Wallet)
     domain.init(traverse=False)
-    return domain
+    yield domain
+    domain.close()
 
 
 class TestImportBindings:
@@ -896,20 +898,23 @@ class TestDomainElementClassification:
     def test_the_element_set_is_snapshotted_on_first_use(self):
         """The resolver reads the element FQNs once, to match its lifetime of one build."""
         domain = Domain(name="Snapshot", root_path=PACKAGE_ROOT)
-        domain.register(elements.Wallet, event_sourced=True)
-        domain.register(elements.WalletOpened, part_of=elements.Wallet)
-        domain.register(elements.FundsDeposited, part_of=elements.Wallet)
-        domain.register(elements.Purse)
-        domain.init(traverse=False)
-        resolver = SymbolResolver(domain)
-        assert resolver.is_domain_element(f"{ELEMENTS_MODULE}.Wallet")
+        try:
+            domain.register(elements.Wallet, event_sourced=True)
+            domain.register(elements.WalletOpened, part_of=elements.Wallet)
+            domain.register(elements.FundsDeposited, part_of=elements.Wallet)
+            domain.register(elements.Purse)
+            domain.init(traverse=False)
+            resolver = SymbolResolver(domain)
+            assert resolver.is_domain_element(f"{ELEMENTS_MODULE}.Wallet")
 
-        domain.register(elements.WalletRepository, part_of=elements.Purse)
+            domain.register(elements.WalletRepository, part_of=elements.Purse)
 
-        assert not resolver.is_domain_element(f"{ELEMENTS_MODULE}.WalletRepository")
-        assert SymbolResolver(domain).is_domain_element(
-            f"{ELEMENTS_MODULE}.WalletRepository"
-        )
+            assert not resolver.is_domain_element(f"{ELEMENTS_MODULE}.WalletRepository")
+            assert SymbolResolver(domain).is_domain_element(
+                f"{ELEMENTS_MODULE}.WalletRepository"
+            )
+        finally:
+            domain.close()
 
 
 class TestFailOpen:
@@ -962,13 +967,16 @@ class TestBuilderWiring:
     def test_resolver_shares_the_builders_provider(self):
         """A resolver built on a builder's provider reads a module the builder already parsed without parsing it again."""
         domain = Domain(name="Wiring", root_path=PACKAGE_ROOT)
-        domain.register(elements.Wallet, event_sourced=True)
-        domain.init(traverse=False)
-        builder = IRBuilder(domain)
-        resolver = SymbolResolver(domain, builder.source)
+        try:
+            domain.register(elements.Wallet, event_sourced=True)
+            domain.init(traverse=False)
+            builder = IRBuilder(domain)
+            resolver = SymbolResolver(domain, builder.source)
 
-        tree = builder.source.tree(ELEMENTS_MODULE)
-        fqn = resolver.resolve(ELEMENTS_MODULE, _use_site("Wallet"))
+            tree = builder.source.tree(ELEMENTS_MODULE)
+            fqn = resolver.resolve(ELEMENTS_MODULE, _use_site("Wallet"))
 
-        assert tree is not None
-        assert fqn == f"{ELEMENTS_MODULE}.Wallet"
+            assert tree is not None
+            assert fqn == f"{ELEMENTS_MODULE}.Wallet"
+        finally:
+            domain.close()

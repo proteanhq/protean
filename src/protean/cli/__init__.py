@@ -380,7 +380,7 @@ def _refuse_event_store_subscriptions(
         try:
             offenders = event_store_subscription_handlers(derived_domain)
         finally:
-            derived_domain.close()
+            derived_domain._close_adapters()
     # The check is best effort. A worker reports the init error when it starts.
     except Exception:
         logger.debug(

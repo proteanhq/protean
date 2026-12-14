@@ -54,9 +54,9 @@ embedders can call directly.
    Tasks that finish within the window complete normally; tasks still
    running after the window are cancelled. The bound is hard-coded,
    not configurable.
-4. **Close the domain**: `domain.close()` runs. Each adapter registry
-   (`event_store`, `brokers`, `caches`, `providers`) is closed in
-   reverse initialisation order. Every `close()` is wrapped in
+4. **Close the domain's adapters**: The domain stays live and keeps its
+   classes. Each adapter registry (`event_store`, `brokers`, `caches`,
+   `providers`) is closed in reverse initialisation order. Every `close()` is wrapped in
    `try/except`: one adapter's failure to close cannot prevent the
    rest from closing.
 
@@ -77,6 +77,10 @@ embedders can call directly.
   provider/event-store base classes. Adapters
   that hold sockets, file handles, or background threads must
   override.
+- Classes: after the adapters close, `Domain.close()` releases the
+  domain's classes, so another domain can register them
+  ([ADR-0051](0051-declare-an-element-with-a-class-statement.md), decision 7).
+  Engine shutdown closes only the adapters.
 
 **Kubernetes contract:**
 

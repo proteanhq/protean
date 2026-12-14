@@ -518,3 +518,38 @@ def db_config():
         )
         assert result.returncode == 0, result.stdout + result.stderr
         assert "passed" in result.stdout
+
+
+class TestEachTestDomainReleasesItsClasses:
+    def test_two_tests_register_one_aggregate(self, tmp_path: Path):
+        (tmp_path / "conftest.py").write_text(DOCS_OPT_IN)
+        (tmp_path / "pytest.ini").write_text("[pytest]\n")
+        shutil.copy(
+            Path(__file__).parent / "support/register_one_aggregate_twice.py",
+            tmp_path / "test_register_twice.py",
+        )
+
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-c",
+                "pytest.ini",
+                "-p",
+                "no:cacheprovider",
+                "-p",
+                "no:randomly",
+                "-q",
+                "test_register_twice.py",
+                "--db=MEMORY",
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(tmp_path),
+            timeout=60,
+            check=False,
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "2 passed" in result.stdout

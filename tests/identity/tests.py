@@ -12,12 +12,14 @@ class TestIdentityType:
         person = Person(first_name="John", last_name="Doe")
         assert person.id is not None
         assert isinstance(person.id, str)
+        test_domain_with_string_identity.close()
 
     def test_int_identity(self, test_domain_with_int_identity):
         test_domain_with_int_identity.register(Person)
         person = Person(first_name="John", last_name="Doe")
         assert person.id is not None
         assert isinstance(person.id, int)
+        test_domain_with_int_identity.close()
 
     def test_uuid_identity(self, test_domain_with_uuid_identity):
         test_domain_with_uuid_identity.register(Person)
@@ -29,6 +31,7 @@ class TestIdentityType:
         # UUID is not JSON-serializable. It is still a valid UUID.
         assert isinstance(person.id, str)
         assert UUID(person.id)  # raises ValueError if not a valid UUID
+        test_domain_with_uuid_identity.close()
 
 
 class TestUUIDIdentityContract:
@@ -39,6 +42,7 @@ class TestUUIDIdentityContract:
         person = Person(first_name="John", last_name="Doe")
         assert isinstance(person.id, str)
         assert UUID(person.id)
+        test_domain_with_uuid_identity.close()
 
     def test_to_dict_under_uuid_is_json_serializable(
         self, test_domain_with_uuid_identity
@@ -48,6 +52,7 @@ class TestUUIDIdentityContract:
         # json.dumps with "Object of type UUID is not JSON serializable".
         person = Person(first_name="John", last_name="Doe")
         json.dumps(person.to_dict())  # must not raise
+        test_domain_with_uuid_identity.close()
 
     def test_explicit_and_auto_injected_uuid_ids_agree(
         self, test_domain_with_uuid_identity
@@ -59,6 +64,7 @@ class TestUUIDIdentityContract:
         assert isinstance(auto.id, str)
         assert isinstance(explicit.ref, str)
         assert type(auto.id) is type(explicit.ref)
+        test_domain_with_uuid_identity.close()
 
     def test_decorator_registered_aggregate_uuid_id_is_a_string(
         self, test_domain_with_uuid_identity
@@ -76,6 +82,7 @@ class TestUUIDIdentityContract:
         widget = Widget(name="x")
         assert isinstance(widget.id, str)
         assert UUID(widget.id)
+        domain.close()
 
     def test_nested_entity_uuid_id_is_a_string(self, test_domain_with_uuid_identity):
         # Entities draw identity from the same generator, so a child id under
@@ -89,6 +96,7 @@ class TestUUIDIdentityContract:
 
         assert isinstance(order.id, str)
         assert isinstance(order.items[0].id, str)
+        domain.close()
 
     def test_a_provided_uuid_value_is_coerced_to_str(
         self, test_domain_with_uuid_identity
@@ -101,6 +109,7 @@ class TestUUIDIdentityContract:
         person = Person(first_name="John", last_name="Doe", id=provided)
         assert isinstance(person.id, str)
         assert person.id == str(provided)
+        test_domain_with_uuid_identity.close()
 
     def test_uuid_identity_round_trips_through_the_repository_as_a_string(
         self, test_domain_with_uuid_identity
@@ -118,3 +127,4 @@ class TestUUIDIdentityContract:
 
         assert retrieved.id == person.id
         assert isinstance(retrieved.id, str)
+        domain.close()

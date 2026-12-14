@@ -10,3 +10,5 @@ def test_domain():
 
     with domain.domain_context():
         yield domain
+
+    domain.close()

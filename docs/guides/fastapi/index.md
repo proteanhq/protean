@@ -152,7 +152,8 @@ FastAPI's [lifespan events](https://fastapi.tiangolo.com/advanced/events/)
 let you run setup and teardown logic that wraps the entire application
 lifetime. This is the recommended place to initialize domains and set up
 database schemas. On shutdown, the lifespan calls `domain.close()`, which
-releases the provider, broker, cache and event store connections.
+releases the provider, broker, cache and event store connections and the
+domain's classes.
 
 ### Using the lifespan context manager
 
@@ -167,7 +168,7 @@ releases the provider, broker, cache and event store connections.
 |---------|-------|-----|
 | `domain.init()` | Startup (lifespan) | Traverses elements, resolves references, connects adapters, once per process |
 | `domain.setup_database()` | Startup (lifespan) | Creates tables and outbox, once per deployment |
-| `domain.close()` | Shutdown (lifespan `finally`) | Releases adapter connections. Once `init()` has finished, runs even when the app exits through an exception |
+| `domain.close()` | Shutdown (lifespan `finally`) | Releases adapter connections and the domain's classes. Once `init()` has finished, runs even when the app exits through an exception |
 | Domain context push/pop | Middleware | Each request needs its own context for thread-local state |
 | Exception mapping | App setup | Registered once at import time |
 

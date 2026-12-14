@@ -77,6 +77,7 @@ def domain(request):
         yield domain
         domain.event_store._adapter.clear()
         domain.event_store._adapter.close()
+    domain.close()
 
 
 def _subscription(

@@ -252,7 +252,7 @@ sequenceDiagram
     Note over Sub: positions persisted,<br/>consumer-group state flushed
     Eng->>Eng: gather in-flight tasks (10s bound)
     Eng->>Eng: cancel stragglers
-    Eng->>Dom: domain.close()
+    Eng->>Dom: close the adapters, keep the classes held
     Dom->>Adp: event store → brokers → caches → providers
     Note over Adp: each close() wrapped in try/except<br/>so one failure cannot block the rest
     Eng->>OS: loop.stop()
@@ -271,6 +271,8 @@ This sequence gives two guarantees:
   the Domain so a misbehaving adapter cannot prevent the rest from
   closing. Custom adapters inherit a no-op `close()`; override it when
   the adapter holds sockets, file handles, or background threads.
+  `domain.close()` also releases the domain's classes, so another domain
+  can register them. Engine shutdown closes only the adapters.
 
 For the `terminationGracePeriodSeconds` you need in Kubernetes and for the full
 shutdown reference, see [Server Hardening

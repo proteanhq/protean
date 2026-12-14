@@ -292,6 +292,11 @@ def test_domain(
     with domain.domain_context():
         yield domain
 
+    # ``run_around_tests`` depends on this fixture, so its teardown has closed
+    # the providers by now. Closing releases the domain's classes, so the next
+    # test's domain can register them.
+    domain.close()
+
 
 @pytest.fixture
 def db(test_domain: Domain) -> Iterator[None]:

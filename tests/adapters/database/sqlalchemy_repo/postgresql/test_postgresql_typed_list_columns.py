@@ -39,7 +39,7 @@ def domain():
             yield domain
         finally:
             domain.drop_database()
-            domain.databases.close()
+            domain.close()
 
 
 def column_type(domain, aggregate_cls, attribute):

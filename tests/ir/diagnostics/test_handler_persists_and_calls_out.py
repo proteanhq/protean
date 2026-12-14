@@ -2,6 +2,7 @@
 
 import pytest
 
+from protean import Domain
 from protean.ir.builder import IRBuilder
 from protean.ir.diagnostics import REGISTRY, DiagnosticCode
 from protean.utils import fqn
@@ -9,6 +10,25 @@ from tests.ir.diagnostics._helpers import _build_handler_io_domain, _findings
 from tests.ir.support import handler_io_domain
 
 CODE = DiagnosticCode.HANDLER_PERSISTS_AND_CALLS_OUT
+
+
+@pytest.fixture(autouse=True)
+def _close_domains_built_in_this_module():
+    """Close every ``Domain`` this module's tests build, so later tests can reuse the shared classes."""
+    created = []
+    original_init = Domain.__init__
+
+    def tracking_init(self, *args, **kwargs):
+        created.append(self)
+        original_init(self, *args, **kwargs)
+
+    Domain.__init__ = tracking_init
+    try:
+        yield
+    finally:
+        Domain.__init__ = original_init
+        for domain in created:
+            domain.close()
 
 
 class TestHandlerPersistsAndCallsOut:

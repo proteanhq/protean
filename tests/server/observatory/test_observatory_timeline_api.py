@@ -115,6 +115,7 @@ def timeline_domain(tmp_path):
 
     with domain.domain_context():
         yield domain
+    domain.close()
 
 
 @pytest.fixture
@@ -139,6 +140,7 @@ def event_domain(tmp_path):
 
     with domain.domain_context():
         yield domain
+    domain.close()
 
 
 @pytest.fixture
@@ -891,6 +893,7 @@ def correlated_domain(tmp_path):
         )
 
         yield domain, corr_id, user_id, stream
+    domain.close()
 
 
 @pytest.fixture
@@ -1343,31 +1346,43 @@ class TestMultiDomainDeduplication:
         assert result["message_id"] == msg_id
 
     def test_distinct_stores_both_included(self, tmp_path):
+        # A class belongs to one live domain, so the second domain gets its own.
+        class Member(BaseAggregate):
+            name = String(required=True)
+
+        class MemberJoined(BaseEvent):
+            member_id = Identifier(required=True)
+
         domain_a = Domain(name="DomainA", root_path=str(tmp_path / "a"))
-        domain_a._initialize()
-        domain_a.register(User)
-        domain_a.register(UserRegistered, part_of=User)
-        domain_a.init(traverse=False)
-
         domain_b = Domain(name="DomainB", root_path=str(tmp_path / "b"))
-        domain_b._initialize()
-        domain_b.register(User)
-        domain_b.register(UserRegistered, part_of=User)
-        domain_b.init(traverse=False)
+        try:
+            domain_a._initialize()
+            domain_a.register(User)
+            domain_a.register(UserRegistered, part_of=User)
+            domain_a.init(traverse=False)
 
-        with domain_a.domain_context():
-            u1 = User.register(str(uuid.uuid4()), "Alice")
-            domain_a.event_store.append(u1._events[0])
+            domain_b._initialize()
+            domain_b.register(Member)
+            domain_b.register(MemberJoined, part_of=Member)
+            domain_b.init(traverse=False)
 
-        with domain_b.domain_context():
-            u2 = User.register(str(uuid.uuid4()), "Bob")
-            domain_b.event_store.append(u2._events[0])
+            with domain_a.domain_context():
+                u1 = User.register(str(uuid.uuid4()), "Alice")
+                domain_a.event_store.append(u1._events[0])
 
-        with domain_a.domain_context(), domain_b.domain_context():
-            events, _ = collect_all_events([domain_a, domain_b])
+            with domain_b.domain_context():
+                member = Member(name="Bob")
+                member.raise_(MemberJoined(member_id=member.id))
+                domain_b.event_store.append(member._events[0])
 
-        # The two stores have different id() keys, so both events appear.
-        assert len(events) == 2
+            with domain_a.domain_context(), domain_b.domain_context():
+                events, _ = collect_all_events([domain_a, domain_b])
+
+            # The two stores have different id() keys, so both events appear.
+            assert len(events) == 2
+        finally:
+            domain_a.close()
+            domain_b.close()
 
 
 class TestCausationTreeTimestampFormatting:

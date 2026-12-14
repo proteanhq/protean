@@ -223,6 +223,7 @@ def _serving(domain):
         finally:
             loop.run_until_complete(hs.stop())
             loop.close()
+    domain.close()
 
 
 @pytest.fixture
@@ -708,153 +709,178 @@ class TestSubscriptionHealthBlock:
 
     async def test_block_reports_lag_and_status_per_subscription(self):
         domain = _handler_domain(HealthUserHandler, HealthUserAuditHandler)
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            _write_events(domain, 10)
-            _set_lag(domain, 7)
-            _set_lag(domain, 0, handler=HealthUserAuditHandler)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                _write_events(domain, 10)
+                _set_lag(domain, 7)
+                _set_lag(domain, 0, handler=HealthUserAuditHandler)
 
-            result = await _readiness(engine)
+                result = await _readiness(engine)
 
-            details = result["checks"]["subscriptions"]["details"]
-            assert len(details) == 2
+                details = result["checks"]["subscriptions"]["details"]
+                assert len(details) == 2
 
-            by_name = {d["name"]: d for d in details}
-            assert by_name[HANDLER]["lag"] == 7
-            assert by_name[HANDLER]["pending"] == 0
-            assert by_name[HANDLER]["status"] == "lagging"
-            assert by_name[HANDLER]["handler_name"] == "HealthUserHandler"
-            assert by_name[HANDLER]["stream_category"] == "test::health_user"
-            assert by_name[AUDIT_HANDLER]["lag"] == 0
-            assert by_name[AUDIT_HANDLER]["status"] == "ok"
+                by_name = {d["name"]: d for d in details}
+                assert by_name[HANDLER]["lag"] == 7
+                assert by_name[HANDLER]["pending"] == 0
+                assert by_name[HANDLER]["status"] == "lagging"
+                assert by_name[HANDLER]["handler_name"] == "HealthUserHandler"
+                assert by_name[HANDLER]["stream_category"] == "test::health_user"
+                assert by_name[AUDIT_HANDLER]["lag"] == 0
+                assert by_name[AUDIT_HANDLER]["status"] == "ok"
+        finally:
+            domain.close()
 
     async def test_lag_seconds_survives_position_field_strip(self):
         domain = _handler_domain()
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            _write_events(domain, 5)
-            _set_lag(domain, 5, lag_seconds=12.5)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                _write_events(domain, 5)
+                _set_lag(domain, 5, lag_seconds=12.5)
 
-            result = await _readiness(engine)
+                result = await _readiness(engine)
 
-            detail = result["checks"]["subscriptions"]["details"][0]
-            assert detail["status"] == "lagging"
-            assert detail["lag_seconds"] == 12.5
-            # ``lag_seconds`` is health data and stays. ``last_updated`` is a
-            # read-position field, so the probe removes it.
-            assert "last_updated" not in detail
-            # The checkpoint/recovery streams are bookkeeping, not health, so the
-            # readiness probe drops them too and its shape does not change.
-            assert "position_stream" not in detail
-            assert "recovery_checkpoint_stream" not in detail
-            assert "failed_positions_stream" not in detail
+                detail = result["checks"]["subscriptions"]["details"][0]
+                assert detail["status"] == "lagging"
+                assert detail["lag_seconds"] == 12.5
+                # ``lag_seconds`` is health data and stays. ``last_updated`` is a
+                # read-position field, so the probe removes it.
+                assert "last_updated" not in detail
+                # The checkpoint/recovery streams are bookkeeping, not health, so the
+                # readiness probe drops them too and its shape does not change.
+                assert "position_stream" not in detail
+                assert "recovery_checkpoint_stream" not in detail
+                assert "failed_positions_stream" not in detail
+        finally:
+            domain.close()
 
     async def test_unknown_lag_is_reported_as_null_not_zero(self):
         domain = _handler_domain()
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
 
-            # No event has been written, so the store has no head position.
-            result = await _readiness(engine)
+                # No event has been written, so the store has no head position.
+                result = await _readiness(engine)
 
-            detail = result["checks"]["subscriptions"]["details"][0]
-            assert detail["lag"] is None
-            assert detail["status"] == "unknown"
+                detail = result["checks"]["subscriptions"]["details"][0]
+                assert detail["lag"] is None
+                assert detail["status"] == "unknown"
+        finally:
+            domain.close()
 
     async def test_breaker_with_no_matching_status_is_still_reported(self):
         # The engine keys a ``sequential_by`` process manager as
         # ``{name}-partitioned``. The status collector reports the same process
         # manager per stream category. Its breaker therefore matches no status entry.
         domain = _handler_domain()
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            engine._subscriptions["OrderProcessManager-partitioned"] = (
-                _breaker_subscription(engine, CircuitBreakerState.OPEN)
-            )
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                engine._subscriptions["OrderProcessManager-partitioned"] = (
+                    _breaker_subscription(engine, CircuitBreakerState.OPEN)
+                )
 
-            result = await _readiness(engine)
+                result = await _readiness(engine)
 
-            details = result["checks"]["subscriptions"]["details"]
-            by_name = {d["name"]: d for d in details}
+                details = result["checks"]["subscriptions"]["details"]
+                by_name = {d["name"]: d for d in details}
 
-            assert "circuit_state" not in by_name[HANDLER]
+                assert "circuit_state" not in by_name[HANDLER]
 
-            orphan = by_name["OrderProcessManager-partitioned"]
-            assert orphan["circuit_state"] == "open"
-            assert orphan["status"] == "unknown"
-            # Nothing is known about this key, so every count is null. A 0 here
-            # would read as "no backlog" rather than "no data".
-            assert orphan["lag"] is None
-            assert orphan["lag_seconds"] is None
-            assert orphan["pending"] is None
-            assert orphan["dlq_depth"] is None
+                orphan = by_name["OrderProcessManager-partitioned"]
+                assert orphan["circuit_state"] == "open"
+                assert orphan["status"] == "unknown"
+                # Nothing is known about this key, so every count is null. A 0 here
+                # would read as "no backlog" rather than "no data".
+                assert orphan["lag"] is None
+                assert orphan["lag_seconds"] is None
+                assert orphan["pending"] is None
+                assert orphan["dlq_depth"] is None
+        finally:
+            domain.close()
 
     async def test_lagging_subscription_does_not_make_engine_unready(self):
         domain = _handler_domain()
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            _write_events(domain, 50)
-            _set_lag(domain, 50)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                _write_events(domain, 50)
+                _set_lag(domain, 50)
 
-            result = await _readiness(engine)
+                result = await _readiness(engine)
 
-            assert result["checks"]["subscriptions"]["details"][0]["lag"] == 50
-            assert (
-                result["checks"]["subscriptions"]["details"][0]["status"] == "lagging"
-            )
-            assert result["status"] == "ok"
+                assert result["checks"]["subscriptions"]["details"][0]["lag"] == 50
+                assert (
+                    result["checks"]["subscriptions"]["details"][0]["status"]
+                    == "lagging"
+                )
+                assert result["status"] == "ok"
+        finally:
+            domain.close()
 
     async def test_open_circuit_breaker_does_not_make_engine_unready(self):
         domain = _handler_domain()
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            # The probe reads breaker state from the engine's live subscriptions.
-            engine._subscriptions[HANDLER] = _breaker_subscription(
-                engine, CircuitBreakerState.OPEN
-            )
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                # The probe reads breaker state from the engine's live subscriptions.
+                engine._subscriptions[HANDLER] = _breaker_subscription(
+                    engine, CircuitBreakerState.OPEN
+                )
 
-            result = await _readiness(engine)
+                result = await _readiness(engine)
 
-            detail = result["checks"]["subscriptions"]["details"][0]
-            assert detail["name"] == HANDLER
-            assert detail["circuit_state"] == "open"
-            assert result["status"] == "ok"
+                detail = result["checks"]["subscriptions"]["details"][0]
+                assert detail["name"] == HANDLER
+                assert detail["circuit_state"] == "open"
+                assert result["status"] == "ok"
+        finally:
+            domain.close()
 
     async def test_collection_failure_degrades_gracefully(self):
         domain = self._domain()
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            # The collector turns every backend error into an "unknown" row, so
-            # a real store cannot make it raise; the patch stands in for that.
-            with patch(
-                "protean.server.health.collect_subscription_statuses",
-                side_effect=RuntimeError("redis is down"),
-            ):
-                result = await _readiness(engine)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                # The collector turns every backend error into an "unknown" row, so
+                # a real store cannot make it raise; the patch stands in for that.
+                with patch(
+                    "protean.server.health.collect_subscription_statuses",
+                    side_effect=RuntimeError("redis is down"),
+                ):
+                    result = await _readiness(engine)
 
-            block = result["checks"]["subscriptions"]
-            assert result["status"] == "ok"
-            assert block["collection_error"] is True
-            assert block["details"] == []
+                block = result["checks"]["subscriptions"]
+                assert result["status"] == "ok"
+                assert block["collection_error"] is True
+                assert block["details"] == []
+        finally:
+            domain.close()
 
     async def test_total_counts_every_subscription_kind(self):
         domain = self._domain()
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            engine._subscriptions["a"] = _subscription_without_breaker(engine)
-            engine._broker_subscriptions["b"] = BrokerSubscription(
-                engine,
-                domain.brokers["default"],
-                "health_user_events",
-                HealthUserSubscriber,
-            )
-            engine._outbox_processors["c"] = OutboxProcessor(
-                engine, "default", "default"
-            )
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                engine._subscriptions["a"] = _subscription_without_breaker(engine)
+                engine._broker_subscriptions["b"] = BrokerSubscription(
+                    engine,
+                    domain.brokers["default"],
+                    "health_user_events",
+                    HealthUserSubscriber,
+                )
+                engine._outbox_processors["c"] = OutboxProcessor(
+                    engine, "default", "default"
+                )
 
-            result = await _readiness(engine)
+                result = await _readiness(engine)
 
-            assert result["checks"]["subscriptions"]["total"] == 3
+                assert result["checks"]["subscriptions"]["total"] == 3
+        finally:
+            domain.close()
 
 
 @pytest.mark.no_test_domain
@@ -930,24 +956,27 @@ class TestSubscriptionBlockRefresher:
 
     async def test_a_failed_refresh_keeps_the_previous_block(self):
         domain = _handler_domain()
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = _SubscriptionBlockRefresher(engine)
-            _write_events(domain, 3)
-            _set_lag(domain, 3)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = _SubscriptionBlockRefresher(engine)
+                _write_events(domain, 3)
+                _set_lag(domain, 3)
 
-            await refresher._refresh_once()
-            assert refresher.block["details"][0]["lag"] == 3
-
-            # Every error inside the collection is already caught and reported
-            # in the block, so only a patch can make the refresh itself raise.
-            with patch(
-                "protean.server.health._snapshot_and_collect",
-                side_effect=RuntimeError("collection blew up"),
-            ):
                 await refresher._refresh_once()
+                assert refresher.block["details"][0]["lag"] == 3
 
-            assert refresher.block["details"][0]["lag"] == 3
+                # Every error inside the collection is already caught and reported
+                # in the block, so only a patch can make the refresh itself raise.
+                with patch(
+                    "protean.server.health._snapshot_and_collect",
+                    side_effect=RuntimeError("collection blew up"),
+                ):
+                    await refresher._refresh_once()
+
+                assert refresher.block["details"][0]["lag"] == 3
+        finally:
+            domain.close()
 
     async def test_block_reports_its_age_once_refreshes_stop_landing(self):
         domain = Domain(name="Test")
@@ -980,33 +1009,36 @@ class TestSubscriptionBlockRefresher:
             details = refresher.block["details"]
             return details[0]["lag"] if details else None
 
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = _SubscriptionBlockRefresher(engine, interval=0.01)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = _SubscriptionBlockRefresher(engine, interval=0.01)
 
-            await refresher.start()
-            try:
-                for _ in range(500):
-                    if "collection_pending" not in refresher.block:
-                        break
-                    await asyncio.sleep(0.01)
-                # A completed refresh is adopted, so the block is real by now.
-                assert "collection_pending" not in refresher.block
-                assert _lag() is None
+                await refresher.start()
+                try:
+                    for _ in range(500):
+                        if "collection_pending" not in refresher.block:
+                            break
+                        await asyncio.sleep(0.01)
+                    # A completed refresh is adopted, so the block is real by now.
+                    assert "collection_pending" not in refresher.block
+                    assert _lag() is None
 
-                # Only a later refresh can see this lag.
-                _write_events(domain, 3)
-                _set_lag(domain, 3)
-                for _ in range(500):
-                    if _lag() == 3:
-                        break
-                    await asyncio.sleep(0.01)
-            finally:
-                await refresher.stop()
+                    # Only a later refresh can see this lag.
+                    _write_events(domain, 3)
+                    _set_lag(domain, 3)
+                    for _ in range(500):
+                        if _lag() == 3:
+                            break
+                        await asyncio.sleep(0.01)
+                finally:
+                    await refresher.stop()
 
-            assert _lag() == 3, (
-                "the refresher did not collect again; the loop is not repeating"
-            )
+                assert _lag() == 3, (
+                    "the refresher did not collect again; the loop is not repeating"
+                )
+        finally:
+            domain.close()
 
     async def test_start_is_idempotent_and_stop_cancels(self):
         domain = Domain(name="Test")
@@ -1044,12 +1076,15 @@ class TestSubscriptionBlockRefresher:
                 seen.append(threading.current_thread())
                 return super().now()
 
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = _SubscriptionBlockRefresher(engine)
-            domain.clock = _ThreadRecordingClock(_POSITION_TIME)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = _SubscriptionBlockRefresher(engine)
+                domain.clock = _ThreadRecordingClock(_POSITION_TIME)
 
-            await refresher._refresh_once()
+                await refresher._refresh_once()
+        finally:
+            domain.close()
 
         assert refresher.block["details"][0]["name"] == HANDLER
         assert seen
@@ -1114,159 +1149,183 @@ class TestLagDrainRate:
     async def test_draining_lag_yields_a_negative_rate(self):
         domain = self._domain()
         clock = [1000.0]
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = self._refresher(engine, clock)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = self._refresher(engine, clock)
 
-            # One sample: a rate is meaningless, so it stays null.
-            await self._refresh_with(refresher, domain, 20.0)
-            assert self._rate(refresher) is None
+                # One sample: a rate is meaningless, so it stays null.
+                await self._refresh_with(refresher, domain, 20.0)
+                assert self._rate(refresher) is None
 
-            # Two samples 2s apart, 20 → 16: slope is -2.0 lag-seconds/second.
-            clock[0] += 2.0
-            await self._refresh_with(refresher, domain, 16.0)
-            assert self._rate(refresher) == pytest.approx(-2.0)
+                # Two samples 2s apart, 20 → 16: slope is -2.0 lag-seconds/second.
+                clock[0] += 2.0
+                await self._refresh_with(refresher, domain, 16.0)
+                assert self._rate(refresher) == pytest.approx(-2.0)
 
-            # A third on the same line holds the slope at -2.0.
-            clock[0] += 2.0
-            await self._refresh_with(refresher, domain, 12.0)
-            assert self._rate(refresher) == pytest.approx(-2.0)
+                # A third on the same line holds the slope at -2.0.
+                clock[0] += 2.0
+                await self._refresh_with(refresher, domain, 12.0)
+                assert self._rate(refresher) == pytest.approx(-2.0)
+        finally:
+            domain.close()
 
     async def test_steady_caught_up_lag_yields_a_zero_rate(self):
         domain = self._domain()
         clock = [1000.0]
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = self._refresher(engine, clock)
-            _set_lag(domain, 0)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = self._refresher(engine, clock)
+                _set_lag(domain, 0)
 
-            rates = []
-            for _ in range(4):
-                await refresher._refresh_once()
-                assert refresher.block["details"][0]["lag_seconds"] == 0.0
-                rates.append(self._rate(refresher))
-                clock[0] += 2.0
+                rates = []
+                for _ in range(4):
+                    await refresher._refresh_once()
+                    assert refresher.block["details"][0]["lag_seconds"] == 0.0
+                    rates.append(self._rate(refresher))
+                    clock[0] += 2.0
 
-            # First is null (one sample); the rest are exactly zero, never a
-            # fabricated non-zero rate.
-            assert rates[0] is None
-            for rate in rates[1:]:
-                assert rate == pytest.approx(0.0, abs=1e-9)
+                # First is null (one sample); the rest are exactly zero, never a
+                # fabricated non-zero rate.
+                assert rates[0] is None
+                for rate in rates[1:]:
+                    assert rate == pytest.approx(0.0, abs=1e-9)
+        finally:
+            domain.close()
 
     async def test_rising_backlog_yields_a_positive_rate(self):
         domain = self._domain()
         clock = [1000.0]
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = self._refresher(engine, clock)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = self._refresher(engine, clock)
 
-            await self._refresh_with(refresher, domain, 4.0)
-            clock[0] += 2.0
-            await self._refresh_with(refresher, domain, 8.0)
-            clock[0] += 2.0
-            await self._refresh_with(refresher, domain, 12.0)
+                await self._refresh_with(refresher, domain, 4.0)
+                clock[0] += 2.0
+                await self._refresh_with(refresher, domain, 8.0)
+                clock[0] += 2.0
+                await self._refresh_with(refresher, domain, 12.0)
 
-            # 4 → 8 → 12 over 2s steps: +2.0 lag-seconds/second.
-            assert self._rate(refresher) == pytest.approx(2.0)
+                # 4 → 8 → 12 over 2s steps: +2.0 lag-seconds/second.
+                assert self._rate(refresher) == pytest.approx(2.0)
+        finally:
+            domain.close()
 
     async def test_state_is_bounded_by_the_sample_window(self):
         domain = self._domain()
         clock = [1000.0]
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = self._refresher(engine, clock)
-            _set_lag(domain, 5, lag_seconds=9.0)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = self._refresher(engine, clock)
+                _set_lag(domain, 5, lag_seconds=9.0)
 
-            # Far more refreshes than the window can hold.
-            for _ in range(100):
-                await refresher._refresh_once()
-                clock[0] += 2.0
+                # Far more refreshes than the window can hold.
+                for _ in range(100):
+                    await refresher._refresh_once()
+                    clock[0] += 2.0
 
-            window = refresher._samples[HANDLER]
-            assert window.maxlen == 30
-            assert len(window) == 30
+                window = refresher._samples[HANDLER]
+                assert window.maxlen == 30
+                assert len(window) == 30
+        finally:
+            domain.close()
 
     async def test_unknown_lag_stays_null_and_records_no_sample(self):
         domain = _handler_domain()
         clock = [1000.0]
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = self._refresher(engine, clock)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = self._refresher(engine, clock)
 
-            # No event has been written, so the lag cannot be measured.
-            await refresher._refresh_once()
-            clock[0] += 2.0
-            await refresher._refresh_once()
+                # No event has been written, so the lag cannot be measured.
+                await refresher._refresh_once()
+                clock[0] += 2.0
+                await refresher._refresh_once()
 
-            detail = refresher.block["details"][0]
-            assert detail["status"] == "unknown"
-            assert detail["lag_seconds"] is None
-            assert detail["lag_drain_rate"] is None
-            # A 0 sample would later read as a real drain rate, so the refresher
-            # records no sample.
-            assert HANDLER not in refresher._samples
+                detail = refresher.block["details"][0]
+                assert detail["status"] == "unknown"
+                assert detail["lag_seconds"] is None
+                assert detail["lag_drain_rate"] is None
+                # A 0 sample would later read as a real drain rate, so the refresher
+                # records no sample.
+                assert HANDLER not in refresher._samples
+        finally:
+            domain.close()
 
     async def test_a_gap_in_readable_lag_restarts_the_window(self):
         domain = self._domain()
         clock = [1000.0]
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = self._refresher(engine, clock)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = self._refresher(engine, clock)
 
-            await self._refresh_with(refresher, domain, 20.0)
-            clock[0] += 2.0
-            await self._refresh_with(refresher, domain, 20.0)
-            assert self._rate(refresher) == 0.0
+                await self._refresh_with(refresher, domain, 20.0)
+                clock[0] += 2.0
+                await self._refresh_with(refresher, domain, 20.0)
+                assert self._rate(refresher) == 0.0
 
-            # The store loses every event, so the lag goes unreadable.
-            domain.event_store._adapter.clear()
-            clock[0] += 2.0
-            await refresher._refresh_once()
-            assert refresher.block["details"][0]["lag_seconds"] is None
-            assert self._rate(refresher) is None
-            assert HANDLER not in refresher._samples
+                # The store loses every event, so the lag goes unreadable.
+                domain.event_store._adapter.clear()
+                clock[0] += 2.0
+                await refresher._refresh_once()
+                assert refresher.block["details"][0]["lag_seconds"] is None
+                assert self._rate(refresher) is None
+                assert HANDLER not in refresher._samples
 
-            # Readings return an hour later.  The first one has nothing to
-            # compare against, so it reads null rather than a slope smeared
-            # across the outage.
-            _write_events(domain, 5)
-            clock[0] += 3600.0
-            await self._refresh_with(refresher, domain, 10.0)
-            assert self._rate(refresher) is None
+                # Readings return an hour later.  The first one has nothing to
+                # compare against, so it reads null rather than a slope smeared
+                # across the outage.
+                _write_events(domain, 5)
+                clock[0] += 3600.0
+                await self._refresh_with(refresher, domain, 10.0)
+                assert self._rate(refresher) is None
 
-            clock[0] += 2.0
-            await self._refresh_with(refresher, domain, 8.0)
+                clock[0] += 2.0
+                await self._refresh_with(refresher, domain, 8.0)
 
-            # The slope comes from the two post-gap readings only.
-            assert self._rate(refresher) == pytest.approx(-1.0)
+                # The slope comes from the two post-gap readings only.
+                assert self._rate(refresher) == pytest.approx(-1.0)
+        finally:
+            domain.close()
 
     async def test_a_row_without_a_name_gets_a_null_rate(self):
         domain = self._domain()
         clock = [1000.0]
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = self._refresher(engine, clock)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = self._refresher(engine, clock)
 
-            # The refresher keys each sample window by row name, so a row with no
-            # name gets no window.
-            block = {"total": 1, "details": [{"lag_seconds": 9.0}]}
-            refresher._annotate_lag_drain_rates(block)
+                # The refresher keys each sample window by row name, so a row with no
+                # name gets no window.
+                block = {"total": 1, "details": [{"lag_seconds": 9.0}]}
+                refresher._annotate_lag_drain_rates(block)
 
-            assert block["details"][0]["lag_drain_rate"] is None
-            assert refresher._samples == {}
+                assert block["details"][0]["lag_drain_rate"] is None
+                assert refresher._samples == {}
+        finally:
+            domain.close()
 
     async def test_zero_time_variance_yields_null_not_a_crash(self):
         domain = self._domain()
         clock = [1000.0]
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = self._refresher(engine, clock)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = self._refresher(engine, clock)
 
-            await self._refresh_with(refresher, domain, 20.0)
-            await self._refresh_with(refresher, domain, 16.0)
+                await self._refresh_with(refresher, domain, 20.0)
+                await self._refresh_with(refresher, domain, 16.0)
 
-            # Two samples share one instant, so the slope is undefined, not 0.
-            assert self._rate(refresher) is None
+                # Two samples share one instant, so the slope is undefined, not 0.
+                assert self._rate(refresher) is None
+        finally:
+            domain.close()
 
     async def test_a_dropped_subscription_is_pruned_from_the_window(self):
         domain = Domain(name="Test")
@@ -1304,55 +1363,64 @@ class TestLagDrainRate:
         # would end the refresher.
         domain = self._domain()
         clock = [1000.0]
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = self._refresher(engine, clock)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = self._refresher(engine, clock)
 
-            block = {
-                "total": 2,
-                "details": [
-                    "not-a-row",
-                    MappingProxyType({"name": "frozen", "lag_seconds": 4.0}),
-                    {"name": "orders-handler", "lag_seconds": 9.0},
-                ],
-            }
-            refresher._annotate_lag_drain_rates(block)
+                block = {
+                    "total": 2,
+                    "details": [
+                        "not-a-row",
+                        MappingProxyType({"name": "frozen", "lag_seconds": 4.0}),
+                        {"name": "orders-handler", "lag_seconds": 9.0},
+                    ],
+                }
+                refresher._annotate_lag_drain_rates(block)
 
-            assert block["details"][0] == "not-a-row"
-            assert "lag_drain_rate" not in block["details"][1]
-            # The good row is still annotated, and only it holds a window.
-            assert block["details"][2]["lag_drain_rate"] is None
-            assert set(refresher._samples) == {"orders-handler"}
+                assert block["details"][0] == "not-a-row"
+                assert "lag_drain_rate" not in block["details"][1]
+                # The good row is still annotated, and only it holds a window.
+                assert block["details"][2]["lag_drain_rate"] is None
+                assert set(refresher._samples) == {"orders-handler"}
+        finally:
+            domain.close()
 
     async def test_a_block_without_a_list_of_details_is_left_alone(self):
         domain = self._domain()
         clock = [1000.0]
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            refresher = self._refresher(engine, clock)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                refresher = self._refresher(engine, clock)
 
-            missing = {"total": 0}
-            refresher._annotate_lag_drain_rates(missing)
-            assert missing == {"total": 0}
+                missing = {"total": 0}
+                refresher._annotate_lag_drain_rates(missing)
+                assert missing == {"total": 0}
 
-            not_a_list = {"total": 0, "details": "boom"}
-            refresher._annotate_lag_drain_rates(not_a_list)
-            assert not_a_list == {"total": 0, "details": "boom"}
+                not_a_list = {"total": 0, "details": "boom"}
+                refresher._annotate_lag_drain_rates(not_a_list)
+                assert not_a_list == {"total": 0, "details": "boom"}
 
-            assert refresher._samples == {}
+                assert refresher._samples == {}
+        finally:
+            domain.close()
 
     async def test_rate_field_is_present_on_the_readiness_block(self):
         domain = self._domain()
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            _set_lag(domain, 5, lag_seconds=9.0)
+        try:
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                _set_lag(domain, 5, lag_seconds=9.0)
 
-            result = await _readiness(engine)
+                result = await _readiness(engine)
 
-            detail = result["checks"]["subscriptions"]["details"][0]
-            assert detail["lag_seconds"] == 9.0
-            assert "lag_drain_rate" in detail
-            assert detail["lag_drain_rate"] is None
+                detail = result["checks"]["subscriptions"]["details"][0]
+                assert detail["lag_seconds"] == 9.0
+                assert "lag_drain_rate" in detail
+                assert detail["lag_drain_rate"] is None
+        finally:
+            domain.close()
 
     async def test_rate_is_not_a_subscription_status_field(self):
         # The CLI and Observatory read SubscriptionStatus. The rate belongs to the

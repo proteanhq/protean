@@ -22,10 +22,15 @@ class SharedVolatileCache(MemoryCache):
         global _open_adapters
         super().__init__(name, domain, config)
         self._db = _store
+        self._closed = False
         _open_adapters += 1
 
     def close(self) -> None:
         global _open_adapters
+        # The plugin closes the adapter, and the domain's close reaches it again.
+        if self._closed:
+            return
+        self._closed = True
         _open_adapters -= 1
         if _open_adapters == 0:
             _store.clear()

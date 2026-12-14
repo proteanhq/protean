@@ -93,6 +93,7 @@ def async_domain():
     domain = _build_domain("async")
     with domain.domain_context():
         yield domain
+    domain.close()
 
 
 @pytest.fixture
@@ -100,6 +101,7 @@ def sync_domain():
     domain = _build_domain("sync")
     with domain.domain_context():
         yield domain
+    domain.close()
 
 
 def _stored_command(domain, gadget_id):

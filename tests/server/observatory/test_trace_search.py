@@ -182,6 +182,7 @@ def trace_domain(tmp_path):
         )
 
         yield domain, user_id, order_id
+    domain.close()
 
 
 @pytest.fixture
@@ -201,6 +202,7 @@ def empty_domain(tmp_path):
 
     with domain.domain_context():
         yield domain
+    domain.close()
 
 
 class TestGroupByCorrelation:

@@ -38,12 +38,15 @@ class TestCrossAggregateHasManyGuard:
             # OrderItem belongs to Order, so Invoice cannot hold it.
             line_items = HasMany("OrderItem")
 
-        domain.register(Order)
-        domain.register(OrderItem, part_of=Order)
-        domain.register(Invoice)
+        try:
+            domain.register(Order)
+            domain.register(OrderItem, part_of=Order)
+            domain.register(Invoice)
 
-        with pytest.raises(IncorrectUsageError, match="different aggregate"):
-            domain.init(traverse=False)
+            with pytest.raises(IncorrectUsageError, match="different aggregate"):
+                domain.init(traverse=False)
+        finally:
+            domain.close()
 
     def test_has_many_within_same_cluster_is_valid(self, test_domain):
         test_domain.register(Order)
@@ -63,12 +66,15 @@ class TestCrossAggregateHasOneGuard:
             # Address belongs to Customer, so Warehouse cannot hold it.
             primary_address = HasOne("Address")
 
-        domain.register(Customer)
-        domain.register(Address, part_of=Customer)
-        domain.register(Warehouse)
+        try:
+            domain.register(Customer)
+            domain.register(Address, part_of=Customer)
+            domain.register(Warehouse)
 
-        with pytest.raises(IncorrectUsageError, match="different aggregate"):
-            domain.init(traverse=False)
+            with pytest.raises(IncorrectUsageError, match="different aggregate"):
+                domain.init(traverse=False)
+        finally:
+            domain.close()
 
     def test_has_one_within_same_cluster_is_valid(self, test_domain):
         test_domain.register(Customer)
@@ -93,13 +99,16 @@ class TestCrossAggregateNestedEntityGuard:
             home_address = HasOne("Address")
             team = Reference(Team)
 
-        domain.register(Team)
-        domain.register(Player, part_of=Team)
-        domain.register(Customer)
-        domain.register(Address, part_of=Customer)
+        try:
+            domain.register(Team)
+            domain.register(Player, part_of=Team)
+            domain.register(Customer)
+            domain.register(Address, part_of=Customer)
 
-        with pytest.raises(IncorrectUsageError, match="different aggregate"):
-            domain.init(traverse=False)
+            with pytest.raises(IncorrectUsageError, match="different aggregate"):
+                domain.init(traverse=False)
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_error_message_includes_context(self):
@@ -112,15 +121,18 @@ class TestCrossAggregateNestedEntityGuard:
             # OrderItem belongs to Order, so Shipment cannot hold it.
             contents = HasMany("OrderItem")
 
-        domain.register(Order)
-        domain.register(OrderItem, part_of=Order)
-        domain.register(Shipment)
+        try:
+            domain.register(Order)
+            domain.register(OrderItem, part_of=Order)
+            domain.register(Shipment)
 
-        with pytest.raises(IncorrectUsageError) as exc_info:
-            domain.init(traverse=False)
+            with pytest.raises(IncorrectUsageError) as exc_info:
+                domain.init(traverse=False)
 
-        error_msg = str(exc_info.value)
-        assert "contents" in error_msg
-        assert "Shipment" in error_msg
-        assert "OrderItem" in error_msg
-        assert "Order" in error_msg
+            error_msg = str(exc_info.value)
+            assert "contents" in error_msg
+            assert "Shipment" in error_msg
+            assert "OrderItem" in error_msg
+            assert "Order" in error_msg
+        finally:
+            domain.close()

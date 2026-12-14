@@ -1,5 +1,7 @@
 """Test the check that reports a Unit of Work the commit refuses for mixing an event-sourced append with a database write."""
 
+from collections.abc import Iterator
+
 import pytest
 
 from protean import Domain
@@ -9,6 +11,23 @@ from protean.utils import fqn
 from tests.ir.support import es_mixed_write_domain as mod
 
 CODE = DiagnosticCode.ES_APPEND_MIXED_WITH_DATABASE_WRITE
+
+# The domains a test built. The support module's classes belong to one live
+# domain at a time, so each test closes its domains when it ends.
+_built: list[Domain] = []
+
+
+@pytest.fixture(autouse=True)
+def _close_built_domains() -> Iterator[None]:
+    yield
+    while _built:
+        _built.pop().close()
+
+
+def _new_domain(name: str) -> Domain:
+    domain = Domain(name=name, root_path=".")
+    _built.append(domain)
+    return domain
 
 
 def _domain(
@@ -27,7 +46,7 @@ def _domain(
     ``command_processing=None`` keeps the default config value. ``others``
     registers each class with its own options.
     """
-    domain = Domain(name=name, root_path=".")
+    domain = _new_domain(name)
     if command_processing is not None:
         domain.config["command_processing"] = command_processing
     if event_store is not None:
@@ -189,7 +208,7 @@ class TestHandlerMix:
         _assert_no_finding(report)
 
     def test_suppress_checks_silences_it(self):
-        domain = Domain(name="Suppressed", root_path=".")
+        domain = _new_domain("Suppressed")
         domain.register(mod.Account, event_sourced=True)
         domain.register(mod.Customer)
         domain.register(mod.AccountOpened, part_of=mod.Account)

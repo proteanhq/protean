@@ -280,6 +280,14 @@ def _build_flow_fitness_domain() -> Domain:
     return domain
 
 
+def _diagnostics_of(domain: Domain) -> list[dict]:
+    """Return the domain's IR diagnostics and close it, so another domain can register its classes."""
+    try:
+        return IRBuilder(domain).build()["diagnostics"]
+    finally:
+        domain.close()
+
+
 def _all_builtin_diagnostics() -> list[dict]:
     """Return diagnostics for every built-in code, merged from small domains.
 
@@ -293,17 +301,17 @@ def _all_builtin_diagnostics() -> list[dict]:
     import warnings
 
     diagnostics: list[dict] = []
-    diagnostics += IRBuilder(build_all_categories_domain()).build()["diagnostics"]
-    diagnostics += IRBuilder(_build_completeness_domain()).build()["diagnostics"]
-    diagnostics += IRBuilder(_build_es_domain()).build()["diagnostics"]
-    diagnostics += IRBuilder(_build_aggregate_design_domain()).build()["diagnostics"]
+    diagnostics += _diagnostics_of(build_all_categories_domain())
+    diagnostics += _diagnostics_of(_build_completeness_domain())
+    diagnostics += _diagnostics_of(_build_es_domain())
+    diagnostics += _diagnostics_of(_build_aggregate_design_domain())
     # HANDLER_PERSISTS_AND_CALLS_OUT needs a handler whose method body reaches
     # both a repository and an I/O library, which only the on-disk fixture has.
-    diagnostics += IRBuilder(
+    diagnostics += _diagnostics_of(
         _build_handler_io_domain(
             "EnrichHandlerIo", handler_io_domain.PersistsAndCallsOut
         )
-    ).build()["diagnostics"]
+    )
 
     # A command's ``published`` option emits DEPRECATED_OPTION from its own dict.
     # This dict and the dict for the aggregate's ``is_event_sourced`` alias are
@@ -322,14 +330,14 @@ def _all_builtin_diagnostics() -> list[dict]:
             name = String(required=True)
 
     cmd_domain.init(traverse=False)
-    diagnostics += IRBuilder(cmd_domain).build()["diagnostics"]
+    diagnostics += _diagnostics_of(cmd_domain)
 
     # DEPRECATED_IMPORT comes from an on-disk scan of a module that uses
     # ``Method``, ``Nested`` and a deprecated ``protean.utils`` plumbing access.
     import_domain = Domain(name="EnrichDeprecatedImport", root_path=".")
     import_domain.register(deprecated_usage_domain.DeprecatedUsageOrder)
     import_domain.init(traverse=False)
-    diagnostics += IRBuilder(import_domain).build()["diagnostics"]
+    diagnostics += _diagnostics_of(import_domain)
 
     # Two aggregates that reference each other emit CIRCULAR_CLUSTER_DEPENDENCY.
     cycle_domain = Domain(name="EnrichCycle", root_path=".")
@@ -345,7 +353,7 @@ def _all_builtin_diagnostics() -> list[dict]:
         order = Reference("CycleOrder")
 
     cycle_domain.init(traverse=False)
-    diagnostics += IRBuilder(cycle_domain).build()["diagnostics"]
+    diagnostics += _diagnostics_of(cycle_domain)
 
     # The fixture module imports ``protean.adapters``, for INFRA_IMPORT_IN_DOMAIN.
     infra_domain = Domain(name="EnrichInfra", root_path=".")
@@ -353,16 +361,16 @@ def _all_builtin_diagnostics() -> list[dict]:
     infra_domain.register(infra_import_domain.Money)
     infra_domain.register(infra_import_domain.InfraOrder)
     infra_domain.init(traverse=False)
-    diagnostics += IRBuilder(infra_domain).build()["diagnostics"]
+    diagnostics += _diagnostics_of(infra_domain)
 
     # The fixture method calls ``protean.adapters``, for ADAPTER_CALL_IN_DOMAIN.
     adapter_domain = Domain(name="EnrichAdapterCall", root_path=".")
     adapter_domain.config["lint"] = {"check_adapter_calls": True}
     adapter_domain.register(adapter_call_domain.AdapterCallOrder)
     adapter_domain.init(traverse=False)
-    diagnostics += IRBuilder(adapter_domain).build()["diagnostics"]
+    diagnostics += _diagnostics_of(adapter_domain)
 
-    diagnostics += IRBuilder(_build_flow_fitness_domain()).build()["diagnostics"]
+    diagnostics += _diagnostics_of(_build_flow_fitness_domain())
 
     # The subscriber factory requires a stream, so this helper clears the stream
     # after ``init``. SUBSCRIBER_NO_STREAMS guards that materialized-IR state.
@@ -375,7 +383,7 @@ def _all_builtin_diagnostics() -> list[dict]:
 
     sub_domain.init(traverse=False)
     PaymentSubscriber.meta_.stream = None
-    diagnostics += IRBuilder(sub_domain).build()["diagnostics"]
+    diagnostics += _diagnostics_of(sub_domain)
 
     # ``handler_setup`` refuses a handler for another cluster's command, so this
     # helper injects the foreign command type into the handler map. Stored or
@@ -408,7 +416,7 @@ def _all_builtin_diagnostics() -> list[dict]:
     xc_domain.init(traverse=False)
     method = next(iter(OrderCommandHandler._handlers[PlaceOrder.__type__]))
     OrderCommandHandler._handlers[DispatchShipment.__type__] = {method}
-    diagnostics += IRBuilder(xc_domain).build()["diagnostics"]
+    diagnostics += _diagnostics_of(xc_domain)
 
     # One domain emits all three info-level naming codes.
     naming_domain = Domain(name="EnrichNaming", root_path=".")
@@ -426,7 +434,7 @@ def _all_builtin_diagnostics() -> list[dict]:
         name = String(max_length=50)
 
     naming_domain.init(traverse=False)
-    diagnostics += IRBuilder(naming_domain).build()["diagnostics"]
+    diagnostics += _diagnostics_of(naming_domain)
 
     return diagnostics
 

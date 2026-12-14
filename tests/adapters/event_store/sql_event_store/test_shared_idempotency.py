@@ -17,7 +17,7 @@ from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
-from tests.shared import REDIS_URI, provider_adapter
+from tests.shared import REDIS_URI
 
 from .conftest import row_count
 
@@ -149,7 +149,7 @@ class TestTheMemoryStore:
             domain.idempotency_store.flush()
             yield domain
             domain.idempotency_store.flush()
-            provider_adapter(domain, "default").close()
+        domain.close()
 
     def test_the_key_is_recorded_before_process_returns(self, domain):
         key = str(uuid4())

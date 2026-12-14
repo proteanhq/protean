@@ -59,7 +59,10 @@ def _domain(*, aggregate=(), command=(), event=()):
 
 
 def _build(**enrichers):
-    return IRBuilder(_domain(**enrichers)).build()
+    domain = _domain(**enrichers)
+    ir = IRBuilder(domain).build()
+    domain.close()
+    return ir
 
 
 def _account_fields(ir):

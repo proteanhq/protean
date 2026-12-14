@@ -109,6 +109,8 @@ def test_create_artifacts_skips_event_sourced_aggregates():
     assert ESOrder not in called_classes
     assert ESLineItem not in called_classes
 
+    domain.close()
+
 
 @pytest.mark.no_test_domain
 def test_create_artifacts_skips_cache_backed_projections():
@@ -148,3 +150,5 @@ def test_create_artifacts_skips_cache_backed_projections():
 
     assert Person in called_classes
     assert CacheLeaderboard not in called_classes
+
+    domain.close()

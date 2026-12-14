@@ -34,6 +34,25 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 from tests.shared import POSTGRES_URI, provider_adapter
 
+_built_domains: list[Domain] = []
+
+
+def _new_domain(*args, **kwargs) -> Domain:
+    """Return a new domain that ``_close_built_domains`` closes after the test."""
+    domain = Domain(*args, **kwargs)
+    _built_domains.append(domain)
+    return domain
+
+
+@pytest.fixture(autouse=True)
+def _close_built_domains():
+    """Close each domain a test left open, so the next test can register its classes."""
+    yield
+    while _built_domains:
+        domain = _built_domains.pop()
+        if not domain._closed:
+            domain.close()
+
 
 class DispatchStarted(BaseEvent):
     notification_id = Identifier(required=True)
@@ -828,7 +847,7 @@ class TestIdempotency:
 def test_record_step_conflict_on_postgresql(processing):
     # The same name as `test_domain`: a message type carries the domain name,
     # and these classes are registered there too.
-    domain = Domain(name="Test")
+    domain = _new_domain(name="Test")
     domain.config["databases"]["default"] = {
         "provider": "postgresql",
         "database_uri": POSTGRES_URI,

@@ -49,6 +49,7 @@ def cache():
 
     with domain.domain_context():
         yield domain.cache_for(CacheEntry)
+    domain.close()
 
 
 class TestTTLShapesAreRejected:

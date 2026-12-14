@@ -10,9 +10,10 @@ def test_domain():
     with domain.domain_context():
         yield domain
 
+    domain.close()
 
-@pytest.fixture(scope="module", autouse=True)
-def setup_db():
+
+def _setup_domain():
     domain = initialize_domain(name="Elasticsearch Model DB Setup", root_path=__file__)
     with domain.domain_context():
         from .elements import (
@@ -34,8 +35,21 @@ def setup_db():
         )
         domain.init(traverse=False)
 
+    return domain
+
+
+@pytest.fixture(scope="module", autouse=True)
+def setup_db():
+    # The tests register these classes in their own domains, so the setup
+    # domain closes before they run, and a second one drops the schema.
+    domain = _setup_domain()
+    with domain.domain_context():
         provider_adapter(domain, "default").create_schema()
+    domain.close()
 
-        yield
+    yield
 
+    domain = _setup_domain()
+    with domain.domain_context():
         provider_adapter(domain, "default").drop_schema()
+    domain.close()

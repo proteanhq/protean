@@ -83,6 +83,7 @@ def domain(request, tmp_path):
         finally:
             domain.drop_database()
             domain.databases.close()
+    domain.close()
 
 
 ALL_PROVIDERS = [

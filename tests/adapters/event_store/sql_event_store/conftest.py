@@ -199,8 +199,7 @@ def make_shared_domain(backend: str, tmp_path: Path) -> Iterator[Callable[..., D
     for context in reversed(contexts):
         context.pop()
     for domain in domains:
-        domain.event_store._require_adapter().close()
-        provider_adapter(domain, "default").close()
+        domain.close()
     if domains and backend == "postgresql":
         _drop_pg_schema()
 

@@ -123,10 +123,13 @@ def provider_for(dialect, domain):
 
 def table_and_engine(aggregate_cls, dialect):
     domain = host_domain([aggregate_cls])
-    provider = provider_for(dialect, domain)
-    with domain.domain_context():
-        table = provider.model_for(aggregate_cls).__table__
-    return table, provider._engine
+    try:
+        provider = provider_for(dialect, domain)
+        with domain.domain_context():
+            table = provider.model_for(aggregate_cls).__table__
+        return table, provider._engine
+    finally:
+        domain.close()
 
 
 def on(dialects):
@@ -301,11 +304,14 @@ class TestMysqlKeyWidths:
 
         index = Index("slug", "status", name="ix_slug_status")
         domain = host_domain([WideChoices])
-        with domain.domain_context(), pytest.raises(IncorrectUsageError) as exc:
-            _check_mysql_index_key_widths([index], WideChoices)
+        try:
+            with domain.domain_context(), pytest.raises(IncorrectUsageError) as exc:
+                _check_mysql_index_key_widths([index], WideChoices)
 
-        assert "ix_slug_status" in str(exc.value)
-        assert "3080 bytes" in str(exc.value)
+            assert "ix_slug_status" in str(exc.value)
+            assert "3080 bytes" in str(exc.value)
+        finally:
+            domain.close()
 
     def test_an_integer_with_choices_counts_four_bytes(self):
         # VARCHAR(768) fills the 3072-byte key. The 4 bytes of the Integer
@@ -316,7 +322,10 @@ class TestMysqlKeyWidths:
 
         index = Index("slug", "level", name="ix_slug_level")
         domain = host_domain([FullKey])
-        with domain.domain_context(), pytest.raises(IncorrectUsageError) as exc:
-            _check_mysql_index_key_widths([index], FullKey)
+        try:
+            with domain.domain_context(), pytest.raises(IncorrectUsageError) as exc:
+                _check_mysql_index_key_widths([index], FullKey)
+        finally:
+            domain.close()
 
         assert "3076 bytes" in str(exc.value)

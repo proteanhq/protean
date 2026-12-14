@@ -84,7 +84,7 @@ def concurrency_domain():
             yield domain
     finally:
         provider._metadata.drop_all(provider._engine)
-        provider.close()
+        domain.close()
 
 
 def _seed_occ_order(domain):

@@ -97,6 +97,7 @@ def test_subscribers_listen_on_their_streams_and_brokers():
 
 def test_a_subscriber_on_an_unconfigured_broker_fails_init():
     example = load_example("guides/consume-state/subscribers/001.py")
+    example.domain.close()
     domain = Domain(name="NoAnalytics")
     domain.register(
         example.AnalyticsSubscriber, stream="analytics_events", broker="analytics"

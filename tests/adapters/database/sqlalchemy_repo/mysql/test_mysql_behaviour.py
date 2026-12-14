@@ -80,7 +80,7 @@ def mysql_domain(request):
             yield domain
     finally:
         provider._metadata.drop_all(provider._engine)
-        provider.close()
+        domain.close()
 
 
 def column_info(domain, column):
@@ -269,7 +269,7 @@ class TestIndexKeyWidthGuard:
                 provider._metadata.create_all(provider._engine)
         finally:
             provider._metadata.drop_all(provider._engine)
-            provider.close()
+            domain.close()
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_an_unbounded_value_object_column_is_named(self, uri):
@@ -339,7 +339,7 @@ class TestIndexKeyWidthGuard:
             with provider._engine.connect() as conn:
                 conn.execute(text("DROP TABLE IF EXISTS wide_probe"))
                 conn.commit()
-            provider.close()
+            domain.close()
 
 
 class TestAssociationColumnWidth:
@@ -404,7 +404,7 @@ class TestAssociationColumnWidth:
             assert indexed == ["post_id"]
         finally:
             provider._metadata.drop_all(provider._engine)
-            provider.close()
+            domain.close()
 
 
 class TestStorageEngineAndRowFormat:
@@ -446,7 +446,7 @@ class TestStorageEngineAndRowFormat:
             assert row_format == "Dynamic"
         finally:
             provider._metadata.drop_all(provider._engine)
-            provider.close()
+            domain.close()
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_a_compact_table_caps_the_key_at_767_bytes(self, uri):
@@ -484,7 +484,7 @@ class TestStorageEngineAndRowFormat:
             with provider._engine.connect() as conn:
                 conn.execute(text("DROP TABLE IF EXISTS compact_probe"))
                 conn.commit()
-            provider.close()
+            domain.close()
 
 
 class TestCompositeKeyBoundary:
@@ -517,7 +517,7 @@ class TestCompositeKeyBoundary:
                 provider._metadata.create_all(provider._engine)
         finally:
             provider._metadata.drop_all(provider._engine)
-            provider.close()
+            domain.close()
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_the_key_that_exactly_fills_the_budget_is_created(self, uri):
@@ -578,7 +578,7 @@ class TestCompositeKeyBoundary:
             with provider._engine.connect() as conn:
                 conn.execute(text("DROP TABLE IF EXISTS boundary_probe"))
                 conn.commit()
-            provider.close()
+            domain.close()
 
 
 class TestDefaultCollationPerServer:
@@ -624,7 +624,7 @@ class TestDefaultCollationPerServer:
             assert table_collation == expected
         finally:
             provider._metadata.drop_all(provider._engine)
-            provider.close()
+            domain.close()
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_each_server_only_offers_the_name_chosen_for_it(self, uri):
@@ -668,4 +668,4 @@ class TestDefaultCollationPerServer:
                 assert offered == {"utf8mb4_0900_as_cs"}
                 assert provider.collation == "utf8mb4_0900_as_cs"
         finally:
-            provider.close()
+            domain.close()

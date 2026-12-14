@@ -149,6 +149,9 @@ class TestPostgreSQLSchemaHandling:
     def test_raw_sql_respects_schema_context(self, test_domain):
         from .elements import Person
 
+        test_domain.register(Person)
+        test_domain.init(traverse=False)
+
         provider = provider_adapter(test_domain, "default")
 
         person = Person(first_name="John", last_name="Doe", age=30)
@@ -198,6 +201,10 @@ class TestPostgreSQLSchemaHandling:
     def test_concurrent_schema_operations(self, test_domain):
         from .elements import Alien, Person
 
+        test_domain.register(Alien)
+        test_domain.register(Person)
+        test_domain.init(traverse=False)
+
         # The conftest creates both tables.
         person_dao = test_domain.repository_for(Person)._dao
         alien_dao = test_domain.repository_for(Alien)._dao
@@ -224,6 +231,9 @@ class TestPostgreSQLSchemaHandling:
         assert initial_schema == "public"
 
         from .elements import Person
+
+        test_domain.register(Person)
+        test_domain.init(traverse=False)
 
         person = Person(first_name="Meta", last_name="Test", age=35)
         test_domain.repository_for(Person).add(person)

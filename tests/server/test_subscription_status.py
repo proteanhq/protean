@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest.mock import PropertyMock, patch
 from uuid import uuid4
 
@@ -149,6 +151,26 @@ class Fulfillment(BaseProcessManager):
 class PartnerFeed(BaseSubscriber):
     def __call__(self, payload: dict) -> None:
         pass
+
+
+_built_domains: list[Domain] = []
+
+
+def _new_domain(**kwargs: Any) -> Domain:
+    """Return a new domain that ``_close_built_domains`` closes after the test."""
+    domain = Domain(**kwargs)
+    _built_domains.append(domain)
+    return domain
+
+
+@pytest.fixture(autouse=True)
+def _close_built_domains() -> Iterator[None]:
+    """Close each domain a test left open, so the next test can register its classes."""
+    yield
+    while _built_domains:
+        domain = _built_domains.pop()
+        if not domain._closed:
+            domain.close()
 
 
 def _statuses(domain: Domain) -> dict[str, SubscriptionStatus]:
@@ -408,21 +430,26 @@ class TestDiscovery:
     @pytest.mark.no_test_domain
     def test_handlers_with_no_stream_category_are_left_out(self, caplog):
         """``part_of="Order"`` never resolves to an aggregate here, so the handler has no stream to read."""
-        domain = Domain(name="Unresolved")
-        domain.register(OrderNotifier, part_of="Order")
-        domain.register(PlaceOrderHandler, part_of="Order")
+        domain = _new_domain(name="Unresolved")
+        try:
+            domain.register(OrderNotifier, part_of="Order")
+            domain.register(PlaceOrderHandler, part_of="Order")
 
-        with caplog.at_level(logging.DEBUG, logger=STATUS_LOGGER):
-            result = collect_subscription_statuses(domain)
+            with caplog.at_level(logging.DEBUG, logger=STATUS_LOGGER):
+                result = collect_subscription_statuses(domain)
 
-        assert result == []
-        skipped = [r for r in caplog.records if "out of the subscription" in r.message]
-        assert [r.getMessage() for r in skipped] == [
-            f"Leaving {fqn(OrderNotifier)} out of the subscription status",
-            f"Leaving {fqn(PlaceOrderHandler)} out of the subscription status",
-        ]
-        assert [r.levelno for r in skipped] == [logging.DEBUG, logging.DEBUG]
-        assert [type(r.exc_info[1]) for r in skipped] == [ValueError, ValueError]
+            assert result == []
+            skipped = [
+                r for r in caplog.records if "out of the subscription" in r.message
+            ]
+            assert [r.getMessage() for r in skipped] == [
+                f"Leaving {fqn(OrderNotifier)} out of the subscription status",
+                f"Leaving {fqn(PlaceOrderHandler)} out of the subscription status",
+            ]
+            assert [r.levelno for r in skipped] == [logging.DEBUG, logging.DEBUG]
+            assert [type(r.exc_info[1]) for r in skipped] == [ValueError, ValueError]
+        finally:
+            domain.close()
 
 
 class TestEventStoreStatus:
@@ -542,7 +569,7 @@ class TestEventStoreStatus:
 def test_event_store_status_is_unknown_when_the_domain_has_no_store():
     # ``protean recover`` scans the recovery streams, so the status names them even
     # with no store.
-    domain = Domain(name="NoStore")
+    domain = _new_domain(name="NoStore")
     domain.register(OrderNotifier, stream_category="order")
 
     status = _statuses(domain)[fqn(OrderNotifier)]
@@ -624,7 +651,7 @@ class TestBrokerStatusWithoutRedis:
 
 @pytest.mark.no_test_domain
 def test_broker_subscriber_on_an_unconfigured_broker_is_unknown():
-    domain = Domain(name="NoBroker")
+    domain = _new_domain(name="NoBroker")
     domain.register(PartnerFeed, stream="partner-feed", broker="partner")
 
     status = _statuses(domain)[fqn(PartnerFeed)]
@@ -635,7 +662,7 @@ def test_broker_subscriber_on_an_unconfigured_broker_is_unknown():
 
 
 def _outbox_domain(*, external_brokers: list[str] | None = None) -> Domain:
-    domain = Domain(name="OutboxStatus")
+    domain = _new_domain(name="OutboxStatus")
     domain.config["enable_outbox"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     domain.config["databases"]["unmanaged"] = {"provider": "memory", "managed": False}
@@ -681,7 +708,7 @@ def _add_outbox_rows(domain: Domain, provider: str, rows: list[tuple[str, str]])
 @pytest.mark.no_test_domain
 class TestOutboxStatus:
     def test_no_outbox_means_no_rows(self, test_domain):
-        domain = Domain(name="NoOutbox")
+        domain = _new_domain(name="NoOutbox")
         domain._initialize()
         _register_order(domain)
         domain.init(traverse=False)
@@ -812,7 +839,7 @@ class TestOutboxStatus:
 
 
 def _redis_domain() -> Domain:
-    domain = Domain(name="StatusRedis")
+    domain = _new_domain(name="StatusRedis")
     domain.config["brokers"]["default"] = {
         "provider": "redis",
         "URI": f"{REDIS_URI}/13",
@@ -1611,7 +1638,7 @@ class TestResetCheckpointToHead:
 
     @pytest.mark.no_test_domain
     def test_raises_when_store_not_configured(self):
-        domain = Domain(name="NoStore")
+        domain = _new_domain(name="NoStore")
 
         status = _es_status()
         with pytest.raises(ValueError, match="no.*event store"):
@@ -2387,7 +2414,7 @@ class TestCollectRecoveryCheckpointStatuses:
 
     @pytest.mark.no_test_domain
     def test_store_not_configured_is_reported_unknown(self):
-        domain = Domain(name="NoStore")
+        domain = _new_domain(name="NoStore")
         findings = collect_recovery_checkpoint_statuses(domain, [_rec_status()])
         assert len(findings) == 1
         assert findings[0].verdict == "unknown"
@@ -2590,7 +2617,7 @@ class TestResetRecoveryCheckpoint:
 
     @pytest.mark.no_test_domain
     def test_raises_when_store_not_configured(self):
-        domain = Domain(name="NoStore")
+        domain = _new_domain(name="NoStore")
 
         finding = RecoveryCheckpointStatus(
             name="sub",

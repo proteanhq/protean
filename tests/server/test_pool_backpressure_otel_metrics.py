@@ -322,16 +322,18 @@ class TestCollectBrokerPoolStats:
 class TestCollectSubscriptionStatuses:
     def test_collects_statuses(self):
         domain = _outbox_domain({"pending": 3, "failed": 1})
+        try:
+            result = _collect_subscription_statuses([domain])
 
-        result = _collect_subscription_statuses([domain])
-
-        assert len(result) == 1
-        d, s = result[0]
-        assert d is domain
-        assert s.handler_name == "OutboxProcessor"
-        assert s.lag == 3
-        assert s.pending == 3
-        assert s.dlq_depth == 1
+            assert len(result) == 1
+            d, s = result[0]
+            assert d is domain
+            assert s.handler_name == "OutboxProcessor"
+            assert s.lag == 3
+            assert s.pending == 3
+            assert s.dlq_depth == 1
+        finally:
+            domain.close()
 
     def test_handles_exception(self, test_domain):
         with patch(
@@ -451,28 +453,31 @@ class TestBackpressureOTELGauges:
         domain = _outbox_domain(
             {"pending": 5, "processing": 2, "failed": 3, "abandoned": 4}
         )
-        metric_reader = _init_telemetry_in_memory(domain)
+        try:
+            metric_reader = _init_telemetry_in_memory(domain)
 
-        _register_infrastructure_gauges([domain])
+            _register_infrastructure_gauges([domain])
 
-        def _value(name):
-            points = _get_metric_data_points(metric_reader, name)
-            assert len(points) == 1
-            return points[0]
+            def _value(name):
+                points = _get_metric_data_points(metric_reader, name)
+                assert len(points) == 1
+                return points[0]
 
-        lag = _value("protean.subscription.consumer_lag")
-        assert lag.value == 7  # Pending plus processing.
-        attrs = dict(lag.attributes)
-        assert attrs["handler"] == "OutboxProcessor"
-        assert attrs["stream"] == "default → default"
+            lag = _value("protean.subscription.consumer_lag")
+            assert lag.value == 7  # Pending plus processing.
+            attrs = dict(lag.attributes)
+            assert attrs["handler"] == "OutboxProcessor"
+            assert attrs["stream"] == "default → default"
 
-        assert _value("protean.subscription.pending_messages").value == 5
-        # Failed plus abandoned.
-        assert _value("protean_subscription_dlq_depth").value == 7
-        # The status is "lagging", which is not "ok".
-        assert _value("protean_subscription_status").value == 0
+            assert _value("protean.subscription.pending_messages").value == 5
+            # Failed plus abandoned.
+            assert _value("protean_subscription_dlq_depth").value == 7
+            # The status is "lagging", which is not "ok".
+            assert _value("protean_subscription_status").value == 0
 
-        _clean_gauges(domain)
+            _clean_gauges(domain)
+        finally:
+            domain.close()
 
 
 class TestGaugeRegistrationGuard:
@@ -523,25 +528,29 @@ class TestHandRolledPoolMetrics:
 
     def test_outbox_uses_pending_count_name_and_omits_empty_pools(self):
         domain = _outbox_domain({"pending": 5, "published": 2})
+        try:
+            output = _hand_rolled_metrics([domain])
 
-        output = _hand_rolled_metrics([domain])
-
-        assert "protean_outbox_pending_count" in output
-        # The pending count covers only the "pending" status.
-        assert 'protean_outbox_pending_count{domain="Backpressure"} 5' in output
-        # The memory provider and inline broker have no pools to report.
-        assert "protean_db_pool_size" not in output
-        assert "protean_broker_pool_active_connections" not in output
+            assert "protean_outbox_pending_count" in output
+            # The pending count covers only the "pending" status.
+            assert 'protean_outbox_pending_count{domain="Backpressure"} 5' in output
+            # The memory provider and inline broker have no pools to report.
+            assert "protean_db_pool_size" not in output
+            assert "protean_broker_pool_active_connections" not in output
+        finally:
+            domain.close()
 
     def test_subscription_uses_otel_names(self):
         domain = _outbox_domain({"pending": 1, "failed": 1})
+        try:
+            output = _hand_rolled_metrics([domain])
 
-        output = _hand_rolled_metrics([domain])
-
-        assert "protean_subscription_consumer_lag" in output
-        assert "protean_subscription_pending_messages" in output
-        assert "protean_subscription_dlq_depth" in output
-        assert "protean_subscription_status" in output
+            assert "protean_subscription_consumer_lag" in output
+            assert "protean_subscription_pending_messages" in output
+            assert "protean_subscription_dlq_depth" in output
+            assert "protean_subscription_status" in output
+        finally:
+            domain.close()
 
     def test_pool_stats_exception_handled(self, test_domain):
         with patch(

@@ -73,8 +73,7 @@ def make_domain(backend: str, tmp_path: Path):
     for context in reversed(contexts):
         context.pop()
     for domain in domains:
-        domain.event_store._require_adapter().close()
-        provider_adapter(domain, "default").close()
+        domain.close()
     if domains and backend == "postgresql":
         _drop_pg_schema()
 
@@ -273,8 +272,7 @@ def test_store_tables_take_a_custom_schema():
 
             assert tables == {"messages": "custom", "snapshots": "custom"}
         finally:
-            domain.event_store._require_adapter().close()
-            provider.close()
+            domain.close()
 
 
 @pytest.mark.no_test_domain
@@ -346,8 +344,7 @@ def test_an_element_table_named_like_a_store_table_raises(backend, tmp_path):
             with pytest.raises(ConfigurationError) as exc_info:
                 provider.metadata
         finally:
-            domain.event_store._require_adapter().close()
-            provider.close()
+            domain.close()
 
     message = str(exc_info.value)
     assert "element table named" in message

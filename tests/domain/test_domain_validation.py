@@ -563,6 +563,7 @@ class TestValidateOutboxSubscriptionConsistency:
 
         with pytest.raises(ConfigurationError, match="Configuration conflict"):
             domain.init(traverse=False)
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_outbox_with_stream_subscription_passes(self):
@@ -572,6 +573,7 @@ class TestValidateOutboxSubscriptionConsistency:
 
         domain.register(Account)
         domain.init(traverse=False)
+        domain.close()
 
     def test_no_outbox_passes(self, test_domain):
         test_domain.register(Account)
@@ -588,6 +590,7 @@ class TestValidatePriorityLanesConfig:
 
         with pytest.raises(ConfigurationError, match="must be a bool"):
             domain.init(traverse=False)
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_threshold_must_be_numeric(self):
@@ -600,6 +603,7 @@ class TestValidatePriorityLanesConfig:
 
         with pytest.raises(ConfigurationError, match="must be an integer"):
             domain.init(traverse=False)
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_backfill_suffix_must_be_nonempty_string(self):
@@ -612,6 +616,7 @@ class TestValidatePriorityLanesConfig:
 
         with pytest.raises(ConfigurationError, match="non-empty string"):
             domain.init(traverse=False)
+        domain.close()
 
     @pytest.mark.no_test_domain
     def test_valid_priority_lanes_config_passes(self):
@@ -626,6 +631,7 @@ class TestValidatePriorityLanesConfig:
 
         domain.register(Account)
         domain.init(traverse=False)
+        domain.close()
 
 
 class TestValidateAll:
@@ -639,28 +645,31 @@ class TestValidateAll:
         domain.config["enable_outbox"] = True
         domain.config["server"] = {"default_subscription_type": "event_store"}
 
-        domain.register(Account)
-        # These are the init steps that run before validation.
-        domain._resolve_references()
-        domain._validator.check_unresolved_references()
-        domain._assign_aggregate_clusters()
-        domain._set_aggregate_cluster_options()
-        domain._generate_fact_event_classes()
-        domain._set_and_record_event_and_command_type()
-        domain._build_upcaster_chains()
-        domain._setup_command_handlers()
-        domain._setup_event_handlers()
-        domain._setup_projectors()
-        domain._setup_process_managers()
-        domain._set_query_type()
-        domain._setup_query_handlers()
+        try:
+            domain.register(Account)
+            # These are the init steps that run before validation.
+            domain._resolve_references()
+            domain._validator.check_unresolved_references()
+            domain._assign_aggregate_clusters()
+            domain._set_aggregate_cluster_options()
+            domain._generate_fact_event_classes()
+            domain._set_and_record_event_and_command_type()
+            domain._build_upcaster_chains()
+            domain._setup_command_handlers()
+            domain._setup_event_handlers()
+            domain._setup_projectors()
+            domain._setup_process_managers()
+            domain._set_query_type()
+            domain._setup_query_handlers()
 
-        domain._validator.validate_all()
+            domain._validator.validate_all()
 
-        errors = domain._validator.errors
-        assert len(errors) >= 2
-        codes = {e["code"] for e in errors}
-        assert "ConfigurationError" in codes
+            errors = domain._validator.errors
+            assert len(errors) >= 2
+            codes = {e["code"] for e in errors}
+            assert "ConfigurationError" in codes
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_validate_all_collects_only_errors(self):
@@ -668,29 +677,32 @@ class TestValidateAll:
         # With no identity function, validation reports an error.
         domain.config["identity_strategy"] = "function"
 
-        domain.register(Account)
-        # A command with no handler is a warning condition.
-        domain.register(CreateAccount, part_of=Account)
+        try:
+            domain.register(Account)
+            # A command with no handler is a warning condition.
+            domain.register(CreateAccount, part_of=Account)
 
-        domain._resolve_references()
-        domain._validator.check_unresolved_references()
-        domain._assign_aggregate_clusters()
-        domain._set_aggregate_cluster_options()
-        domain._generate_fact_event_classes()
-        domain._set_and_record_event_and_command_type()
-        domain._build_upcaster_chains()
-        domain._setup_command_handlers()
-        domain._setup_event_handlers()
-        domain._setup_projectors()
-        domain._setup_process_managers()
-        domain._set_query_type()
-        domain._setup_query_handlers()
+            domain._resolve_references()
+            domain._validator.check_unresolved_references()
+            domain._assign_aggregate_clusters()
+            domain._set_aggregate_cluster_options()
+            domain._generate_fact_event_classes()
+            domain._set_and_record_event_and_command_type()
+            domain._build_upcaster_chains()
+            domain._setup_command_handlers()
+            domain._setup_event_handlers()
+            domain._setup_projectors()
+            domain._setup_process_managers()
+            domain._set_query_type()
+            domain._setup_query_handlers()
 
-        domain._validator.validate_all()
+            domain._validator.validate_all()
 
-        assert len(domain._validator.errors) >= 1
-        # IRBuilder diagnostics report warnings, so ``validate_all()`` collects none.
-        assert domain._validator.warnings == []
+            assert len(domain._validator.errors) >= 1
+            # IRBuilder diagnostics report warnings, so ``validate_all()`` collects none.
+            assert domain._validator.warnings == []
+        finally:
+            domain.close()
 
     def test_validate_still_raises_on_first_error(self, test_domain):
         test_domain.config["identity_strategy"] = "function"
