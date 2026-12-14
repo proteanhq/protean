@@ -317,8 +317,8 @@ def _accepted_database_types(element_cls: type[Any], known: set[str]) -> str:
 def _close_quietly(name: str, adapter: DatabasePort) -> None:
     try:
         adapter.close()
-    # Cleanup on the way to re-raising a configuration error: a failure here
-    # is logged and must not replace that error.
+    # Cleanup on the way to re-raising a configuration error: a failure here is
+    # logged and must not replace that error.
     except Exception:
         logger.exception("Error closing provider '%s'", name)
 
@@ -404,7 +404,15 @@ class Databases(collections.abc.MutableMapping[str, Database]):
             logger.debug("All providers closed")
 
     def _initialize(self, connect: bool = True) -> None:
-        """Build the providers from the domain's ``databases`` config."""
+        """Build the providers from the domain's ``databases`` config.
+
+        Raises:
+            ConfigurationError: The config has databases and no `default`
+                provider, names an unregistered provider, holds an adapter that
+                fails the `Database` checks, or, when `connect` is true, holds a
+                provider that does not answer a ping. Every adapter built so far
+                is closed first.
+        """
         # A second ``domain.init()`` would otherwise leak the connections of the
         # existing providers.
         self.close()
@@ -418,16 +426,13 @@ class Databases(collections.abc.MutableMapping[str, Database]):
                 raise ConfigurationError("You must define a 'default' provider")
 
             for provider_name, config in configured_providers.items():
-                provider_cls = database_registry.get(config.get("provider"))
-                adapter = provider_cls(provider_name, self.domain, config)
                 try:
                     provider_objects[provider_name] = self._build_provider(
-                        provider_name, adapter, config
+                        provider_name, config, connect
                     )
                 except ConfigurationError:
-                    # The failed adapter and the providers built before it never
-                    # reach `self._databases`, so `close()` would not see them.
-                    _close_quietly(provider_name, adapter)
+                    # The providers built before the failure never reach
+                    # `self._databases`, so `close()` would not see them.
                     for built_name, built in provider_objects.items():
                         _close_quietly(built_name, built._adapter)
                     raise
@@ -435,14 +440,27 @@ class Databases(collections.abc.MutableMapping[str, Database]):
         self._databases = provider_objects
 
     def _build_provider(
-        self, name: str, adapter: DatabasePort, config: Mapping[str, Any]
+        self, provider_name: str, config: dict[str, Any], connect: bool
     ) -> Database:
-        provider = Database(self.domain, name, adapter)
-        if self._connect and not provider.ping():
-            raise ConfigurationError(
-                "Could not connect to database at "
-                f"{_without_password(config['database_uri'])}"
-            )
+        """Build the `Database` for one provider, and ping it when `connect` is true.
+
+        Raises:
+            ConfigurationError: The provider is unregistered, fails the
+                `Database` checks, or does not answer the ping. An adapter that
+                was built is closed first.
+        """
+        provider_cls = database_registry.get(str(config.get("provider")))
+        adapter = provider_cls(provider_name, self.domain, config)
+        try:
+            provider = Database(self.domain, provider_name, adapter)
+            if connect and not provider.ping():
+                raise ConfigurationError(
+                    "Could not connect to database at "
+                    f"{_without_password(config['database_uri'])}"
+                )
+        except ConfigurationError:
+            _close_quietly(provider_name, adapter)
+            raise
         return provider
 
     def validate_identity_capacity(self) -> None:

@@ -128,31 +128,6 @@ class TestCapabilityPortCheck:
             "but RawFlagAdapter does not subclass RawQueryDatabasePort."
         )
 
-    def test_domain_init_closes_the_refused_adapter_and_the_built_providers(
-        self, monkeypatch
-    ):
-        closed = []
-        monkeypatch.setattr(RawFlagAdapter, "close", lambda self: closed.append(self))
-        monkeypatch.setattr(MemoryDatabase, "close", lambda self: closed.append(self))
-        monkeypatch.setitem(
-            database_registry._paths,
-            "raw_without_port",
-            f"{__name__}.RawFlagAdapter",
-        )
-        domain = Domain(name="Raw-Without-Port-Cleanup")
-        domain.config["databases"] = {
-            "default": {"provider": "memory"},
-            "raw": {"provider": "raw_without_port"},
-        }
-
-        with pytest.raises(ConfigurationError, match="RawQueryDatabasePort"):
-            domain.init(traverse=False)
-
-        assert [type(adapter) for adapter in closed] == [
-            RawFlagAdapter,
-            MemoryDatabase,
-        ]
-
     def test_a_port_without_its_flag_is_accepted(self, test_domain):
         class NoRawMemoryDatabase(MemoryDatabase):
             capabilities = DatabaseCapabilities.BASIC_STORAGE
@@ -340,3 +315,115 @@ class TestQueryAssertionEngine:
             "Database provider 'default' has no SQLAlchemy engine to observe "
             "queries on."
         )
+
+
+closed: list[str] = []
+
+
+class RecordingMemoryDatabase(MemoryDatabase):
+    def close(self):
+        closed.append(self.name)
+        super().close()
+
+
+class UnreachableMemoryDatabase(RecordingMemoryDatabase):
+    def ping(self):
+        return False
+
+
+class FailingCloseMemoryDatabase(MemoryDatabase):
+    def close(self):
+        raise RuntimeError("close failed")
+
+
+class RecordingRawFlagAdapter(RawFlagAdapter):
+    def close(self):
+        closed.append(self.name)
+
+
+@pytest.fixture
+def cleanup_domain(monkeypatch):
+    """Return a factory for a domain whose providers follow ``default`` in order."""
+    closed.clear()
+    for provider, cls in [
+        ("recording", RecordingMemoryDatabase),
+        ("unreachable", UnreachableMemoryDatabase),
+        ("failing_close", FailingCloseMemoryDatabase),
+        ("raw_without_port", RecordingRawFlagAdapter),
+    ]:
+        monkeypatch.setitem(
+            database_registry._paths, provider, f"{__name__}.{cls.__name__}"
+        )
+
+    def build(second_provider):
+        domain = Domain(name="Database-Cleanup")
+        domain.config["databases"] = {
+            "default": {"provider": "recording"},
+            "second": {
+                "provider": second_provider,
+                "database_uri": "memory://second",
+            },
+        }
+        return domain
+
+    return build
+
+
+@pytest.mark.no_test_domain
+class TestInitClosesAdaptersOnRefusal:
+    def test_a_flag_refusal_closes_the_refused_and_the_built_adapters(
+        self, cleanup_domain
+    ):
+        domain = cleanup_domain("raw_without_port")
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.init(traverse=False)
+
+        assert str(exc.value) == (
+            "Provider 'second' declares DatabaseCapabilities.RAW_QUERIES, "
+            "but RecordingRawFlagAdapter does not subclass RawQueryDatabasePort."
+        )
+        assert closed == ["second", "default"]
+
+    def test_a_failed_ping_closes_the_unreachable_and_the_built_adapters(
+        self, cleanup_domain
+    ):
+        domain = cleanup_domain("unreachable")
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.init(traverse=False)
+
+        assert str(exc.value) == "Could not connect to database at memory://second"
+        assert closed == ["second", "default"]
+
+    def test_an_unknown_provider_closes_the_built_adapters(self, cleanup_domain):
+        domain = cleanup_domain("not_registered")
+
+        with pytest.raises(ConfigurationError, match="Unknown database"):
+            domain.init(traverse=False)
+
+        assert closed == ["default"]
+
+    def test_a_failing_close_keeps_the_original_error(self, cleanup_domain, caplog):
+        domain = cleanup_domain("raw_without_port")
+        domain.config["databases"]["default"]["provider"] = "failing_close"
+
+        with pytest.raises(ConfigurationError, match="RAW_QUERIES"):
+            domain.init(traverse=False)
+
+        assert closed == ["second"]
+        errors = [r for r in caplog.records if r.levelname == "ERROR"]
+        assert [r.getMessage() for r in errors] == ["Error closing provider 'default'"]
+        assert str(errors[0].exc_info[1]) == "close failed"
+
+    def test_providers_that_pass_are_kept_open(self, cleanup_domain):
+        domain = cleanup_domain("recording")
+
+        domain.init(traverse=False)
+        try:
+            assert closed == []
+            assert list(domain.databases) == ["default", "second"]
+        finally:
+            domain.close()
+
+        assert sorted(closed) == ["default", "second"]
