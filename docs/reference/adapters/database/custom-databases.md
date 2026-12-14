@@ -32,9 +32,9 @@ members for a capability flag:
 - `SchemaMigrationDatabasePort` adds `metadata` and
   `schema_migrator(directory)`, for `SCHEMA_MIGRATIONS`.
 
-A provider that declares the flag subclasses the port. When the domain builds
-the provider, it raises `ConfigurationError` for a provider that declares one of
-these flags and does not subclass its port. You implement the abstract methods
+A provider that declares the flag subclasses the port. `Domain.init()` raises
+`ConfigurationError` for a provider that declares one of these flags and does
+not subclass its port. You implement the abstract methods
 and the `capabilities` property listed in the table below, except
 `get_lookup()` and `get_lookups()`.
 

@@ -13,6 +13,7 @@ from protean.infra.database import Database
 from protean.infra.registry import caches as cache_registry
 from protean.infra.registry import databases as database_registry
 from protean.port.broker import BrokerPort
+from protean.port.database import DatabaseCapabilities
 from protean.server.engine import Engine
 from protean.utils.mixins import handle
 
@@ -336,8 +337,9 @@ class TestProvidersReinitializeClosesExisting:
         domain.init(traverse=False)
 
         steps = []
-        mock_adapter = MagicMock()
+        mock_adapter = MagicMock(capabilities=DatabaseCapabilities(0), config={})
         mock_adapter.close.side_effect = lambda: steps.append("close")
+        domain.databases.close()
         domain.databases._databases = {
             "default": Database(domain, "default", mock_adapter)
         }
@@ -388,9 +390,10 @@ class TestRegistryCloseErrorIsolation:
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
-        failing = MagicMock()
+        failing = MagicMock(capabilities=DatabaseCapabilities(0), config={})
         failing.close.side_effect = RuntimeError("connection lost")
-        ok = MagicMock()
+        ok = MagicMock(capabilities=DatabaseCapabilities(0), config={})
+        domain.databases.close()
         domain.databases._databases = {
             "failing": Database(domain, "failing", failing),
             "ok": Database(domain, "ok", ok),
