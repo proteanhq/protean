@@ -22,7 +22,7 @@ into domain operations.
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch14.py:subscriber"
+--8<-- "guides/getting-started/tutorial/ch14/domain.py:subscriber"
 ```
 
 The subscriber listens to the `"book_supply"` stream. When a message
@@ -35,12 +35,12 @@ We need a new command and handler for restocking:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch14.py:restock_command"
+--8<-- "guides/getting-started/tutorial/ch14/domain.py:restock_command"
 ```
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch14.py:restock_handler"
+--8<-- "guides/getting-started/tutorial/ch14/domain.py:restock_handler"
 ```
 
 ## How It Works
@@ -73,7 +73,7 @@ format, only the subscriber needs to change.
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch14.py:tests"
+--8<-- "guides/getting-started/tutorial/ch14/domain.py:tests"
 ```
 
 ## What We Built
@@ -92,7 +92,7 @@ can get complete state snapshots for their analytics dashboard.
 ??? example "ch14.py, 129 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch14.py:full"
+    --8<-- "guides/getting-started/tutorial/ch14/domain.py:full"
     ```
 
 ## Next

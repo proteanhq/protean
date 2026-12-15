@@ -39,7 +39,7 @@ The method checks the stock itself and returns the order.
 
 ```python hl_lines="2-3"
 # fragment
---8<-- "guides/domain-behavior/008.py:service"
+--8<-- "guides/domain-behavior/008/domain.py:service"
 ```
 
 Invoking it is straightforward:
@@ -67,7 +67,7 @@ method performs a distinct business function.
 
 ```python hl_lines="2-3 10"
 # fragment
---8<-- "guides/domain-behavior/007.py:service"
+--8<-- "guides/domain-behavior/007/domain.py:service"
 ```
 
 You then instantiate the Domain Service with the relevant aggregates and invoke
@@ -86,7 +86,7 @@ class:
 
 ```python hl_lines="2-3 10"
 # fragment
---8<-- "guides/domain-behavior/006.py:service"
+--8<-- "guides/domain-behavior/006/domain.py:service"
 ```
 
 ```python
@@ -171,7 +171,7 @@ builds the whole flow, including the event handler and the inventory command.
 
 ```python
 # fragment
---8<-- "guides/domain-behavior/domain-services/001.py:handler"
+--8<-- "guides/domain-behavior/domain-services/001/domain.py:handler"
 ```
 
 ## Invariants
@@ -194,7 +194,7 @@ change never happens.
 ## A Full-Blown Example
 
 ```python hl_lines="105-150"
---8<-- "guides/domain-behavior/006.py:full"
+--8<-- "guides/domain-behavior/006/domain.py:full"
 ```
 
 When an order is placed, `Order` status has to be `CONFIRMED` _and_ the stock

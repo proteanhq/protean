@@ -22,21 +22,21 @@ def _in_context(module):
 @pytest.fixture
 def before():
     yield from _in_context(
-        load_example("patterns/projection-rebuilds-as-deployment/001.py")
+        load_example("patterns/projection-rebuilds-as-deployment/001/domain.py")
     )
 
 
 @pytest.fixture
 def after():
     yield from _in_context(
-        load_example("patterns/projection-rebuilds-as-deployment/002.py")
+        load_example("patterns/projection-rebuilds-as-deployment/002/domain.py")
     )
 
 
 @pytest.fixture
 def blue_green():
     yield from _in_context(
-        load_example("patterns/projection-rebuilds-as-deployment/003.py")
+        load_example("patterns/projection-rebuilds-as-deployment/003/domain.py")
     )
 
 

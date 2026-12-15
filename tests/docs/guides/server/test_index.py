@@ -11,7 +11,7 @@ from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
 
-EXAMPLE_PATH = Path(__file__).parents[4] / "docs_src/guides/server/index/001.py"
+EXAMPLE_PATH = Path(__file__).parents[4] / "docs_src/guides/server/index/001/domain.py"
 
 SERVE = Path(__file__).parent / "serve_example.py"
 
@@ -47,8 +47,7 @@ def _serve_until_handled_then_signal(function_name, sig):
 
 
 def test_test_mode_handles_the_waiting_event_and_returns():
-    example = load_example("guides/server/index/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/index/001/domain.py")
 
     with example.domain.domain_context():
         example.place_order("ord-1")

@@ -150,7 +150,7 @@ no is named as the predicate itself (`abstract`, `auto_add_id_field`), not
 the documented default:
 
 ```python
---8<-- "reference/stable-surface/001.py:annotation_style"
+--8<-- "reference/stable-surface/001/domain.py:annotation_style"
 ```
 
 Every style works under PEP 563 (`from __future__ import annotations`) for a

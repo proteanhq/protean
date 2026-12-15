@@ -25,7 +25,7 @@ with a **Domain**:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch01.py:domain"
+--8<-- "guides/getting-started/es-tutorial/ch01/domain.py:domain"
 ```
 
 Protean ships with in-memory adapters for databases, brokers, and event
@@ -39,7 +39,7 @@ aggregate. Our first event records the fact that an account was opened:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch01.py:event"
+--8<-- "guides/getting-started/es-tutorial/ch01/domain.py:event"
 ```
 
 Events are past-tense descriptions of facts. `AccountOpened` captures
@@ -52,7 +52,7 @@ Now let's define the `Account` aggregate with `event_sourced=True`:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch01.py:aggregate"
+--8<-- "guides/getting-started/es-tutorial/ch01/domain.py:aggregate"
 ```
 
 There is a lot happening here. Let's break it down:
@@ -84,7 +84,7 @@ Let's create an account and persist it:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch01.py:usage"
+--8<-- "guides/getting-started/es-tutorial/ch01/domain.py:usage"
 ```
 
 Two important things happen:
@@ -156,7 +156,7 @@ aggregate.
 ??? example "ch01.py, 81 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch01.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch01/domain.py:full"
     ```
 
 ## Next

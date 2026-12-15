@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from protean import Domain
+from protean import Domain, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Auto, Float, String
 from tests.docs.support import load_example
@@ -18,91 +18,91 @@ def in_context(module):
 @pytest.fixture
 def primitive_user():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/001.py")
+        load_example("patterns/replace-primitives-with-value-objects/001/domain.py")
     )
 
 
 @pytest.fixture
 def user_with_invariant():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/002.py")
+        load_example("patterns/replace-primitives-with-value-objects/002/domain.py")
     )
 
 
 @pytest.fixture
 def email_example():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/003.py")
+        load_example("patterns/replace-primitives-with-value-objects/003/domain.py")
     )
 
 
 @pytest.fixture
 def primitive_product():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/004.py")
+        load_example("patterns/replace-primitives-with-value-objects/004/domain.py")
     )
 
 
 @pytest.fixture
 def money_example():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/005.py")
+        load_example("patterns/replace-primitives-with-value-objects/005/domain.py")
     )
 
 
 @pytest.fixture
 def primitive_customer():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/006.py")
+        load_example("patterns/replace-primitives-with-value-objects/006/domain.py")
     )
 
 
 @pytest.fixture
 def address_example():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/007.py")
+        load_example("patterns/replace-primitives-with-value-objects/007/domain.py")
     )
 
 
 @pytest.fixture
 def date_range_example():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/008.py")
+        load_example("patterns/replace-primitives-with-value-objects/008/domain.py")
     )
 
 
 @pytest.fixture
 def order_example():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/009.py")
+        load_example("patterns/replace-primitives-with-value-objects/009/domain.py")
     )
 
 
 @pytest.fixture
 def percentage_example():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/010.py")
+        load_example("patterns/replace-primitives-with-value-objects/010/domain.py")
     )
 
 
 @pytest.fixture
 def validation_on_user():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/011.py")
+        load_example("patterns/replace-primitives-with-value-objects/011/domain.py")
     )
 
 
 @pytest.fixture
 def validation_on_value_objects():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/012.py")
+        load_example("patterns/replace-primitives-with-value-objects/012/domain.py")
     )
 
 
 @pytest.fixture
 def nested_example():
     yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/013.py")
+        load_example("patterns/replace-primitives-with-value-objects/013/domain.py")
     )
 
 
@@ -427,11 +427,12 @@ class TestNoIdentityAllowed:
 
         with pytest.raises(IncorrectUsageError):
 
-            @domain.value_object
-            class Money:
+            class Money(ValueObject):
                 id: Auto(identifier=True)
                 amount: Float()
                 currency: String()
+
+            domain.register(Money)
 
 
 class TestPercentageValueObject:

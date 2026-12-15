@@ -93,14 +93,14 @@ class TestReadmeQuickstartMatchesSource:
         """An extractor that returns "" for both sides would pass the verbatim comparison."""
         for block in (readme_block, blog_region):
             assert block, "Extracted block is empty"
-            assert "from protean import Domain" in block
+            assert "from protean import (" in block
             assert "class PublishedPostsFeed" in block
 
     def test_quickstart_takes_current_domain_from_the_public_api(
         self, readme_block, blog_region
     ):
         for block in (readme_block, blog_region):
-            assert "from protean import Domain, current_domain, handle" in block
+            assert "    current_domain,\n" in block
             assert "protean.utils.globals" not in block
 
     def test_readme_block_matches_blog_source_verbatim(self, readme_block, blog_region):

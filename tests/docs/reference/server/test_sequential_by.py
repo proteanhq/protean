@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from protean import handle
+from protean import Event, ProcessManager, handle
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Identifier
 from protean.port.broker import BrokerCapabilities
@@ -20,8 +20,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_each_handler_kind_keeps_its_sequential_by():
-    example = load_example("reference/server/sequential-by/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/server/sequential-by/001/domain.py")
 
     assert example.OrderEventHandler.meta_.sequential_by == "client_id"
     assert example.ProductSummaryProjector.meta_.sequential_by == "product_id"
@@ -29,8 +28,7 @@ def test_each_handler_kind_keeps_its_sequential_by():
 
 
 def test_each_category_is_partitioned_by_the_key_its_handler_names():
-    example = load_example("reference/server/sequential-by/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/server/sequential-by/001/domain.py")
 
     assert example.domain._partition_keys == {
         "shop::order": "client_id",
@@ -41,8 +39,7 @@ def test_each_category_is_partitioned_by_the_key_its_handler_names():
 
 
 def test_the_inline_broker_keeps_an_ordinary_subscription():
-    example = load_example("reference/server/sequential-by/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/server/sequential-by/001/domain.py")
 
     with example.domain.domain_context():
         engine = Engine(example.domain, test_mode=True)
@@ -58,66 +55,69 @@ def test_the_inline_broker_keeps_an_ordinary_subscription():
 
 
 def test_a_key_the_event_does_not_carry_fails_at_init():
-    example = load_example("reference/server/sequential-by/001.py")
+    example = load_example("reference/server/sequential-by/001/domain.py")
     example.OrderEventHandler.meta_.sequential_by = "region"
 
     with pytest.raises(
         IncorrectUsageError,
         match="Event `OrderPlaced` has no field named `region`",
     ):
-        example.domain.init(traverse=False)
+        example.domain.init()
 
 
 def test_a_process_manager_event_without_its_correlate_field_fails_at_init():
-    example = load_example("reference/server/sequential-by/001.py")
+    example = load_example("reference/server/sequential-by/001/domain.py")
 
-    @example.domain.event(part_of=example.Payment)
-    class PaymentRefunded:
+    class PaymentRefunded(Event, part_of=example.Payment):
         payment_id = Identifier(required=True)
 
-    @example.domain.process_manager(sequential_by=True)
-    class Refunds:
+    example.domain.register(PaymentRefunded)
+
+    class Refunds(ProcessManager, sequential_by=True):
         payment_id = Identifier(identifier=True)
 
         @handle(PaymentRefunded, start=True, correlate="order_id")
         def on_refunded(self, event: PaymentRefunded) -> None: ...
 
+    example.domain.register(Refunds)
+
     with pytest.raises(
         IncorrectUsageError,
         match="Event `PaymentRefunded` has no field named `order_id`",
     ):
-        example.domain.init(traverse=False)
+        example.domain.init()
 
 
 def test_two_keys_on_one_category_fail_at_init():
-    example = load_example("reference/server/sequential-by/001.py")
+    example = load_example("reference/server/sequential-by/001/domain.py")
 
     # The clash the page names: the ``client_id`` handler and a process manager
     # that correlates ``OrderPlaced`` by ``order_id``.
-    @example.domain.process_manager(sequential_by=True)
-    class OrderTracking:
+    class OrderTracking(ProcessManager, sequential_by=True):
         order_id = Identifier(identifier=True)
 
         @handle(example.OrderPlaced, start=True, correlate="order_id")
         def on_placed(self, event) -> None: ...
 
+    example.domain.register(OrderTracking)
+
     with pytest.raises(
         IncorrectUsageError,
         match="`shop::order` is partitioned by conflicting keys",
     ):
-        example.domain.init(traverse=False)
+        example.domain.init()
 
 
 def test_the_boolean_form_is_rejected_on_an_event_handler():
-    example = load_example("reference/server/sequential-by/001.py")
+    example = load_example("reference/server/sequential-by/001/domain.py")
     example.OrderEventHandler.meta_.sequential_by = True
 
     with pytest.raises(IncorrectUsageError, match="for process managers only"):
-        example.domain.init(traverse=False)
+        example.domain.init()
 
 
 def test_a_broker_without_partitioning_is_rejected_at_init():
-    example = load_example("reference/server/sequential-by/001.py")
+    example = load_example("reference/server/sequential-by/001/domain.py")
     # Redis PubSub advertises only SIMPLE_QUEUING. Building it does not
     # connect, so init() reaches the capability check without a live server.
     example.domain.config["brokers"]["default"] = {
@@ -128,18 +128,18 @@ def test_a_broker_without_partitioning_is_rejected_at_init():
     with pytest.raises(
         IncorrectUsageError, match="does not advertise STREAM_PARTITIONING"
     ):
-        example.domain.init(traverse=False)
+        example.domain.init()
 
 
 @pytest.mark.redis
 def test_the_redis_broker_builds_partitioned_subscriptions():
-    example = load_example("reference/server/sequential-by/001.py")
+    example = load_example("reference/server/sequential-by/001/domain.py")
     example.domain.config["brokers"]["default"] = {
         "provider": "redis",
         "URI": f"{REDIS_URI}/9",
     }
     example.domain.config["server"]["default_subscription_type"] = "stream"
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     with example.domain.domain_context():
         broker = example.domain.brokers["default"]
@@ -172,10 +172,10 @@ def test_the_redis_broker_builds_partitioned_subscriptions():
     ],
 )
 def test_a_rejected_key_fails_the_callers_commit(client_id, reason):
-    example = load_example("reference/server/sequential-by/001.py")
+    example = load_example("reference/server/sequential-by/001/domain.py")
     example.domain.config["enable_outbox"] = True
     example.domain.config["server"]["default_subscription_type"] = "stream"
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     with example.domain.domain_context():
         order = example.Order(client_id="c-1", total=10.0)
@@ -194,10 +194,10 @@ def test_a_rejected_key_fails_the_callers_commit(client_id, reason):
 
 
 def test_a_valid_key_reaches_the_outbox_with_its_partition_key():
-    example = load_example("reference/server/sequential-by/001.py")
+    example = load_example("reference/server/sequential-by/001/domain.py")
     example.domain.config["enable_outbox"] = True
     example.domain.config["server"]["default_subscription_type"] = "stream"
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     with example.domain.domain_context():
         order = example.Order(client_id="acme", total=10.0)

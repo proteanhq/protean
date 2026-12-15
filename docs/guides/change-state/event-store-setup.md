@@ -123,7 +123,7 @@ Only aggregates marked with `event_sourced=True` use the event store
 for persistence:
 
 ```python
---8<-- "guides/change-state/event-store-setup/001.py:account"
+--8<-- "guides/change-state/event-store-setup/001/domain.py:account"
 ```
 
 Non-event-sourced aggregates continue to use the database provider
@@ -155,7 +155,7 @@ protean events search --type=Deposited --domain=myapp
 ### Programmatic
 
 ```python
---8<-- "guides/change-state/event-store-setup/001.py:read"
+--8<-- "guides/change-state/event-store-setup/001/domain.py:read"
 ```
 
 Both `read` and `read_all` return events and commands only. When a read spans
@@ -186,8 +186,8 @@ underscored).
 Event-sourced aggregates support time-travel queries:
 
 ```python
---8<-- "guides/change-state/event-store-setup/001.py:datetime_import"
---8<-- "guides/change-state/event-store-setup/001.py:temporal"
+--8<-- "guides/change-state/event-store-setup/001/domain.py:datetime_import"
+--8<-- "guides/change-state/event-store-setup/001/domain.py:temporal"
 ```
 
 See [Temporal Queries](./temporal-queries.md) for the full guide.

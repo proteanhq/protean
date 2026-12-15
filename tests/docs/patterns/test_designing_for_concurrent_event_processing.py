@@ -34,8 +34,9 @@ def _client_state(example):
 
 
 def _run_single_handler(order):
-    example = load_example("patterns/designing-for-concurrent-event-processing/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/designing-for-concurrent-event-processing/001/domain.py"
+    )
     with example.domain.domain_context():
         events = [_created(example), _association(example)]
         if order == "reversed":
@@ -45,8 +46,9 @@ def _run_single_handler(order):
 
 
 def _run_process_manager(order):
-    example = load_example("patterns/designing-for-concurrent-event-processing/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/designing-for-concurrent-event-processing/002/domain.py"
+    )
     with example.domain.domain_context():
         events = [_created(example), _association(example)]
         if order == "reversed":
@@ -65,8 +67,9 @@ def test_the_single_handler_needs_the_creation_event_first():
 
 
 def test_the_single_handler_rejects_a_redelivered_creation_event():
-    example = load_example("patterns/designing-for-concurrent-event-processing/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/designing-for-concurrent-event-processing/001/domain.py"
+    )
     with example.domain.domain_context():
         _deliver(example.HubspotClientHandler, [_created(example)])
 
@@ -84,8 +87,9 @@ def test_the_process_manager_ends_in_the_same_state_in_either_order(order):
 
 
 def test_a_repeated_creation_event_creates_one_client():
-    example = load_example("patterns/designing-for-concurrent-event-processing/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/designing-for-concurrent-event-processing/002/domain.py"
+    )
     with example.domain.domain_context():
         _deliver(
             example.HubspotClientOnboarding,
@@ -96,8 +100,9 @@ def test_a_repeated_creation_event_creates_one_client():
 
 
 def test_a_redelivered_create_client_command_fails_on_the_unique_key():
-    example = load_example("patterns/designing-for-concurrent-event-processing/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/designing-for-concurrent-event-processing/002/domain.py"
+    )
     with example.domain.domain_context():
         example.domain.process(example.CreateClient(hubspot_id="h1", name="Acme"))
 
@@ -110,8 +115,9 @@ def test_a_redelivered_create_client_command_fails_on_the_unique_key():
 
 
 def test_the_process_manager_buffers_contacts_until_the_client_exists():
-    example = load_example("patterns/designing-for-concurrent-event-processing/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/designing-for-concurrent-event-processing/002/domain.py"
+    )
     with example.domain.domain_context():
         _deliver(example.HubspotClientOnboarding, [_association(example)])
 
@@ -120,8 +126,9 @@ def test_the_process_manager_buffers_contacts_until_the_client_exists():
 
 
 def _unique_key_example():
-    example = load_example("patterns/designing-for-concurrent-event-processing/003.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/designing-for-concurrent-event-processing/003/domain.py"
+    )
     return example
 
 

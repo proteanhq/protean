@@ -82,7 +82,7 @@ constraint. Protean catches this when it generates the schema and raises
 fails with its own message about a column being invalid as a key:
 
 ```python
---8<-- "adapters/database/mssql/002.py:key_columns"
+--8<-- "adapters/database/mssql/002/domain.py:key_columns"
 ```
 
 `String()` has a default `max_length` of 255, so it is a valid key column.
@@ -141,7 +141,7 @@ same as for [PostgreSQL](./postgresql.md#sqlalchemy-model).
 
 ```python
 # fragment
---8<-- "adapters/database/mssql/001.py:full"
+--8<-- "adapters/database/mssql/001/domain.py:full"
 ```
 
 !!!note

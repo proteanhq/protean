@@ -40,13 +40,13 @@ A `Color` type stored as a `#RRGGBB` hex string. It parses a raw string into a
 events:
 
 ```python
---8<-- "guides/domain-definition/fields/custom-fields/001.py:type"
+--8<-- "guides/domain-definition/fields/custom-fields/001/domain.py:type"
 ```
 
 Declare the field with `Custom`, passing the parser and serializer the type needs:
 
 ```python
---8<-- "guides/domain-definition/fields/custom-fields/001.py:field"
+--8<-- "guides/domain-definition/fields/custom-fields/001/domain.py:field"
 ```
 
 `brand` now behaves like any other field: `Palette(name="sky", brand="#3366ff")`
@@ -109,7 +109,7 @@ the field, a raw value that should parse, the value it should parse to, and a ra
 value it should reject:
 
 ```python
---8<-- "guides/domain-definition/fields/custom-fields/002.py:conformance"
+--8<-- "guides/domain-definition/fields/custom-fields/002/domain.py:conformance"
 ```
 
 The harness declares a throwaway aggregate carrying the field, then asserts the

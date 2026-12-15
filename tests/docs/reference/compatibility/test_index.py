@@ -10,13 +10,12 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def old_method_example():
-    return load_example("reference/compatibility/001.py")
+    return load_example("reference/compatibility/001/domain.py")
 
 
 @pytest.fixture
 def superseded_example():
-    module = load_example("reference/compatibility/002.py")
-    module.domain.init(traverse=False)
+    module = load_example("reference/compatibility/002/domain.py")
     with module.domain.domain_context():
         yield module
 
@@ -62,7 +61,7 @@ def test_raising_the_deprecated_event_warns_once_naming_the_successor(
 
 
 def test_deprecated_element_diagnostic_names_the_successor(superseded_example):
-    module = module_name_for("reference/compatibility/002.py")
+    module = module_name_for("reference/compatibility/002/domain.py")
     diagnostics = [
         d
         for d in superseded_example.domain.to_ir()["diagnostics"]

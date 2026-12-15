@@ -8,8 +8,9 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_has_one_author_is_linked_to_its_book_and_persisted_with_it():
-    example = load_example("guides/domain-definition/fields/association-fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/association-fields/001/domain.py"
+    )
 
     with example.domain.domain_context():
         book = example.Book(
@@ -26,16 +27,18 @@ def test_has_one_author_is_linked_to_its_book_and_persisted_with_it():
 
 
 def test_has_one_adds_a_book_reference_and_a_book_id_shadow_field():
-    example = load_example("guides/domain-definition/fields/association-fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/association-fields/001/domain.py"
+    )
 
     assert list(declared_fields(example.Author)) == ["name", "id", "book"]
     assert list(attributes(example.Author)) == ["name", "id", "book_id"]
 
 
 def test_has_many_add_comments_links_each_comment_to_the_post():
-    example = load_example("guides/domain-definition/fields/association-fields/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/association-fields/002/domain.py"
+    )
 
     with example.domain.domain_context():
         post = example.Post(
@@ -49,8 +52,9 @@ def test_has_many_add_comments_links_each_comment_to_the_post():
 
 
 def test_has_many_remove_comments_drops_the_comment():
-    example = load_example("guides/domain-definition/fields/association-fields/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/association-fields/002/domain.py"
+    )
 
     with example.domain.domain_context():
         bar = example.Comment(content="Bar")
@@ -61,8 +65,9 @@ def test_has_many_remove_comments_drops_the_comment():
 
 
 def test_filter_and_get_one_from_comments_find_matching_comments():
-    example = load_example("guides/domain-definition/fields/association-fields/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/association-fields/002/domain.py"
+    )
 
     with example.domain.domain_context():
         post = example.Post(
@@ -91,8 +96,9 @@ def test_filter_and_get_one_from_comments_find_matching_comments():
 
 
 def test_explicit_reference_holds_the_post_id():
-    example = load_example("guides/domain-definition/fields/association-fields/003.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/association-fields/003/domain.py"
+    )
 
     with example.domain.domain_context():
         post = example.Post(title="Foo")
@@ -104,8 +110,9 @@ def test_explicit_reference_holds_the_post_id():
 
 
 def test_referenced_as_and_via_store_the_order_id_in_order_number():
-    example = load_example("guides/domain-definition/fields/association-fields/004.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/association-fields/004/domain.py"
+    )
 
     with example.domain.domain_context():
         order = example.Order()
@@ -121,8 +128,9 @@ def test_referenced_as_and_via_store_the_order_id_in_order_number():
 
 
 def test_via_stores_the_product_id_in_product_sku():
-    example = load_example("guides/domain-definition/fields/association-fields/005.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/association-fields/005/domain.py"
+    )
 
     with example.domain.domain_context():
         product = example.Product(name="Lamp")

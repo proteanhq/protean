@@ -1,11 +1,10 @@
 from myapp import domain
 from myapp.models import User
-from protean import use_case
+from protean import ApplicationService, use_case
 from protean.utils.globals import current_domain
 
 
-@domain.application_service(part_of=User)
-class UserApplicationServices:
+class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
     def register_user(self, email, name):
         user = User(email=email, name=name)
@@ -18,3 +17,6 @@ class UserApplicationServices:
         user = repo.get(user_id)
         user.activate()
         repo.add(user)
+
+
+domain.register(UserApplicationServices)

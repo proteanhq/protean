@@ -41,7 +41,7 @@ In production, the `correlation_id` often originates outside Protean, from an AP
 frontend client, or upstream service. You can pass it into `domain.process()`:
 
 ```python
---8<-- "guides/domain-behavior/message-tracing/001.py:external"
+--8<-- "guides/domain-behavior/message-tracing/001/domain.py:external"
 ```
 
 When a `correlation_id` is provided, Protean uses it as-is instead of
@@ -79,7 +79,7 @@ domain-specific section of message metadata:
 ### Accessing Trace IDs in Code
 
 ```python
---8<-- "guides/domain-behavior/message-tracing/001.py:access"
+--8<-- "guides/domain-behavior/message-tracing/001/domain.py:access"
 ```
 
 ## Propagation Rules
@@ -125,7 +125,7 @@ call to group the commands under one business operation. Each call still starts
 its own causation chain, with `causation_id=None` on its command:
 
 ```python
---8<-- "guides/domain-behavior/message-tracing/001.py:dsl"
+--8<-- "guides/domain-behavior/message-tracing/001/domain.py:dsl"
 ```
 
 ## Traversing the Causation Chain Programmatically
@@ -139,7 +139,7 @@ directly.
 Given a message, walk **up** the causation chain to the root command:
 
 ```python
---8<-- "guides/domain-behavior/message-tracing/001.py:trace_causation"
+--8<-- "guides/domain-behavior/message-tracing/001/domain.py:trace_causation"
 ```
 
 The result is a list of `Message` objects ordered root-first, target-last. The
@@ -151,7 +151,7 @@ target message is always the last.
 Given a message, walk **down** to find everything it caused:
 
 ```python
---8<-- "guides/domain-behavior/message-tracing/001.py:trace_effects"
+--8<-- "guides/domain-behavior/message-tracing/001/domain.py:trace_effects"
 ```
 
 Effects are returned in chronological order (by `global_position`). The target
@@ -163,7 +163,7 @@ For a complete picture of a business operation, build the full causation tree
 from a `correlation_id`:
 
 ```python
---8<-- "guides/domain-behavior/message-tracing/001.py:tree"
+--8<-- "guides/domain-behavior/message-tracing/001/domain.py:tree"
 ```
 
 `CausationNode` is a dataclass with these attributes:
@@ -231,7 +231,7 @@ yet, so the example calls the internal `_get_outbox_repo()`, which may change
 between releases:
 
 ```python
---8<-- "guides/domain-behavior/message-tracing/002.py:outbox"
+--8<-- "guides/domain-behavior/message-tracing/002/domain.py:outbox"
 ```
 
 Querying the outbox by `correlation_id` and `causation_id` helps you build

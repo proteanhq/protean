@@ -22,20 +22,20 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def activate(module):
-    module.domain.init(traverse=False)
+    module.domain.init()
     return module.domain.domain_context()
 
 
 @pytest.fixture
 def example():
-    module = load_example("guides/change-state/unit-of-work/001.py")
+    module = load_example("guides/change-state/unit-of-work/001/domain.py")
     with activate(module):
         yield module
 
 
 @pytest.fixture
 def rollback_example():
-    module = load_example("guides/change-state/unit-of-work/002.py")
+    module = load_example("guides/change-state/unit-of-work/002/domain.py")
     with activate(module):
         yield module
 

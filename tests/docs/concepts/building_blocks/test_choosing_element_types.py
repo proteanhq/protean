@@ -17,12 +17,14 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _context(example):
-    example.domain.init(traverse=False)
+    example.domain.init()
     return example.domain.domain_context()
 
 
 def test_order_is_an_aggregate_holding_money_as_a_value_object():
-    example = load_example("concepts/building-blocks/choosing-element-types/001.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/001/domain.py"
+    )
     with _context(example):
         order = example.Order(
             order_number="ORD-1",
@@ -36,7 +38,9 @@ def test_order_is_an_aggregate_holding_money_as_a_value_object():
 
 
 def test_order_rejects_a_status_outside_its_choices():
-    example = load_example("concepts/building-blocks/choosing-element-types/001.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/001/domain.py"
+    )
     with _context(example):
         with pytest.raises(ValidationError) as exc:
             example.Order(order_number="ORD-1", customer_id="cust-1", status="lost")
@@ -44,7 +48,9 @@ def test_order_rejects_a_status_outside_its_choices():
 
 
 def test_order_item_is_an_entity_of_order_with_its_own_identity():
-    example = load_example("concepts/building-blocks/choosing-element-types/001.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/001/domain.py"
+    )
     with _context(example):
         first = example.OrderItem(product_id="p-1", quantity=1)
         second = example.OrderItem(product_id="p-1", quantity=1)
@@ -55,7 +61,9 @@ def test_order_item_is_an_entity_of_order_with_its_own_identity():
 
 
 def test_order_item_rejects_a_quantity_below_one():
-    example = load_example("concepts/building-blocks/choosing-element-types/001.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/001/domain.py"
+    )
     with _context(example):
         with pytest.raises(ValidationError) as exc:
             example.OrderItem(product_id="p-1", quantity=0)
@@ -63,7 +71,9 @@ def test_order_item_rejects_a_quantity_below_one():
 
 
 def test_two_money_values_with_the_same_amount_and_currency_are_equal():
-    example = load_example("concepts/building-blocks/choosing-element-types/001.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/001/domain.py"
+    )
     with _context(example):
         assert example.Money(amount=10, currency="USD") == example.Money(
             amount=10, currency="USD"
@@ -74,7 +84,9 @@ def test_two_money_values_with_the_same_amount_and_currency_are_equal():
 
 
 def test_money_adds_amounts_in_the_same_currency():
-    example = load_example("concepts/building-blocks/choosing-element-types/001.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/001/domain.py"
+    )
     with _context(example):
         total = example.Money(amount=10, currency="USD").add(
             example.Money(amount=5, currency="USD")
@@ -83,7 +95,9 @@ def test_money_adds_amounts_in_the_same_currency():
 
 
 def test_money_refuses_to_add_different_currencies():
-    example = load_example("concepts/building-blocks/choosing-element-types/001.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/001/domain.py"
+    )
     with _context(example):
         with pytest.raises(ValueError, match="Cannot add different currencies"):
             example.Money(amount=10, currency="USD").add(
@@ -92,7 +106,9 @@ def test_money_refuses_to_add_different_currencies():
 
 
 def test_money_rejects_a_negative_amount():
-    example = load_example("concepts/building-blocks/choosing-element-types/001.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/001/domain.py"
+    )
     with _context(example):
         with pytest.raises(ValidationError) as exc:
             example.Money(amount=-1, currency="USD")
@@ -100,7 +116,9 @@ def test_money_rejects_a_negative_amount():
 
 
 def test_money_is_immutable():
-    example = load_example("concepts/building-blocks/choosing-element-types/001.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/001/domain.py"
+    )
     with _context(example):
         money = example.Money(amount=10, currency="USD")
         with pytest.raises(IncorrectUsageError):
@@ -109,7 +127,9 @@ def test_money_is_immutable():
 
 
 def test_comment_belongs_to_post():
-    example = load_example("concepts/building-blocks/choosing-element-types/002.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/002/domain.py"
+    )
     with _context(example):
         post = example.Post(title="Hello", author_id="a-1")
         comment = example.Comment(content="Nice post", author_id="a-2")
@@ -121,7 +141,9 @@ def test_comment_belongs_to_post():
 
 
 def test_comment_rejects_content_over_500_characters():
-    example = load_example("concepts/building-blocks/choosing-element-types/002.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/002/domain.py"
+    )
     with _context(example):
         with pytest.raises(ValidationError) as exc:
             example.Comment(content="x" * 501, author_id="a-2")
@@ -129,13 +151,17 @@ def test_comment_rejects_content_over_500_characters():
 
 
 def test_email_accepts_an_address_with_an_at_sign():
-    example = load_example("concepts/building-blocks/choosing-element-types/002.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/002/domain.py"
+    )
     with _context(example):
         assert example.Email(address="jane@example.com").address == "jane@example.com"
 
 
 def test_email_rejects_an_address_without_an_at_sign():
-    example = load_example("concepts/building-blocks/choosing-element-types/002.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/002/domain.py"
+    )
     with _context(example):
         with pytest.raises(ValidationError) as exc:
             example.Email(address="jane.example.com")
@@ -143,7 +169,9 @@ def test_email_rejects_an_address_without_an_at_sign():
 
 
 def test_too_many_aggregates_gives_address_and_phone_an_identity():
-    example = load_example("concepts/building-blocks/choosing-element-types/003.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/003/domain.py"
+    )
     with _context(example):
         for cls in (example.User, example.Address, example.Phone):
             assert cls.element_type.name == "AGGREGATE"
@@ -152,7 +180,9 @@ def test_too_many_aggregates_gives_address_and_phone_an_identity():
 
 
 def test_creating_the_entity_again_gives_a_different_item():
-    example = load_example("concepts/building-blocks/choosing-element-types/001.py")
+    example = load_example(
+        "concepts/building-blocks/choosing-element-types/001/domain.py"
+    )
     with _context(example):
         data = {"product_id": "p-1", "quantity": 2}
         first = example.process_order(data)
@@ -162,12 +192,14 @@ def test_creating_the_entity_again_gives_a_different_item():
 
 
 def test_primitive_email_accepts_what_the_email_value_object_rejects():
-    users = load_example("concepts/building-blocks/choosing-element-types/004.py")
+    users = load_example(
+        "concepts/building-blocks/choosing-element-types/004/domain.py"
+    )
     with _context(users):
         user = users.User(email="not-an-email", phone="call me")
         assert user.email == "not-an-email"
 
-    blog = load_example("concepts/building-blocks/choosing-element-types/002.py")
+    blog = load_example("concepts/building-blocks/choosing-element-types/002/domain.py")
     with _context(blog):
         with pytest.raises(ValidationError):
             blog.Email(address="not-an-email")
@@ -178,7 +210,7 @@ def test_entity_without_part_of_is_rejected():
         IncorrectUsageError,
         match="Entity `Comment` needs to be associated with an Aggregate",
     ):
-        load_example("concepts/building-blocks/choosing-element-types/005.py")
+        load_example("concepts/building-blocks/choosing-element-types/005/domain.py")
 
 
 def test_assigning_to_a_value_object_field_is_rejected():
@@ -186,7 +218,7 @@ def test_assigning_to_a_value_object_field_is_rejected():
         IncorrectUsageError,
         match="Value Objects are immutable and cannot be modified once created",
     ):
-        load_example("concepts/building-blocks/choosing-element-types/006.py")
+        load_example("concepts/building-blocks/choosing-element-types/006/domain.py")
 
 
 def test_value_object_with_an_identifier_field_is_rejected():
@@ -194,4 +226,4 @@ def test_value_object_with_an_identifier_field_is_rejected():
         IncorrectUsageError,
         match="Value Objects cannot contain fields marked 'identifier'",
     ):
-        load_example("concepts/building-blocks/choosing-element-types/007.py")
+        load_example("concepts/building-blocks/choosing-element-types/007/domain.py")

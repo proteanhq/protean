@@ -116,7 +116,7 @@ or a subdomain. The application stores this in Protean's global context `g`
 early in the request lifecycle.
 
 ```python
---8<-- "patterns/message-enrichment/002.py:middleware"
+--8<-- "patterns/message-enrichment/002/domain.py:middleware"
 ```
 
 ### Registering Enrichers
@@ -125,7 +125,7 @@ With tenant context available in `g`, register enrichers that inject it into
 every event and command. Do this during domain setup, before `domain.init()`:
 
 ```python
---8<-- "patterns/message-enrichment/001.py:domain"
+--8<-- "patterns/message-enrichment/001/domain.py:domain"
 ```
 
 ### Clean Domain Model
@@ -134,7 +134,7 @@ With enrichers handling cross-cutting metadata, the domain model carries only
 business data:
 
 ```python
---8<-- "patterns/message-enrichment/001.py:model"
+--8<-- "patterns/message-enrichment/001/domain.py:model"
 ```
 
 When `order.place()` calls `raise_()`, Protean runs all registered event
@@ -155,13 +155,13 @@ The handler belongs to `Inventory` but reacts to an `Order` event, so it sets
 `stream_category` to the order stream:
 
 ```python
---8<-- "patterns/message-enrichment/003.py:handler"
+--8<-- "patterns/message-enrichment/003/domain.py:handler"
 ```
 
 #### Audit-Aware Projector
 
 ```python
---8<-- "patterns/message-enrichment/003.py:projector"
+--8<-- "patterns/message-enrichment/003/domain.py:projector"
 ```
 
 ### Conditional Enrichment
@@ -170,7 +170,7 @@ Enrichers can inspect the event or aggregate to decide what metadata to add.
 This is useful when different event types need different extensions:
 
 ```python
---8<-- "patterns/message-enrichment/004.py:feature_flags"
+--8<-- "patterns/message-enrichment/004/domain.py:feature_flags"
 ```
 
 ### Combining Enrichers with Correlation IDs
@@ -181,7 +181,7 @@ IDs in `metadata.domain` and sets them automatically. Extensions hold
 *additional* context that the framework does not manage:
 
 ```python
---8<-- "patterns/message-enrichment/004.py:tracing"
+--8<-- "patterns/message-enrichment/004/domain.py:tracing"
 ```
 
 This lets you correlate domain events with infrastructure spans in tools like
@@ -218,7 +218,7 @@ the global context. Tests that only care about business logic can ignore
 enrichers entirely. They just get empty extensions:
 
 ```python
---8<-- "patterns/message-enrichment/001.py:tests"
+--8<-- "patterns/message-enrichment/001/domain.py:tests"
 ```
 
 ### End-to-End: Multi-Tenant SaaS

@@ -350,21 +350,21 @@ Generated schemas work with any JSON Schema validator. Take this ordering
 domain:
 
 ```python
---8<-- "guides/compose-a-domain/schema-generation/001.py:domain"
+--8<-- "guides/compose-a-domain/schema-generation/001/domain.py:domain"
 ```
 
 `protean schema generate` writes its files with `write_schemas`. You can call it
 from Python too:
 
 ```python
---8<-- "guides/compose-a-domain/schema-generation/001.py:generate"
+--8<-- "guides/compose-a-domain/schema-generation/001/domain.py:generate"
 ```
 
 Then validate a payload against the `OrderPlaced` schema, for example with
 Python's `jsonschema` library:
 
 ```python
---8<-- "guides/compose-a-domain/schema-generation/001.py:validate"
+--8<-- "guides/compose-a-domain/schema-generation/001/domain.py:validate"
 ```
 
 The `Order` schema refers to the `ShippingAddress` file. To validate an `Order`
@@ -372,7 +372,7 @@ payload, load every written file into a `referencing.Registry` under its file
 URI. Then validate against a `$ref` to the `Order` file:
 
 ```python
---8<-- "guides/compose-a-domain/schema-generation/001.py:registry"
+--8<-- "guides/compose-a-domain/schema-generation/001/domain.py:registry"
 ```
 
 ---

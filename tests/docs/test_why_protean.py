@@ -16,7 +16,7 @@ def activated(domain):
 
 
 def test_to_ir_returns_a_json_ready_description_of_the_domain():
-    example = load_example("why-protean/001.py")
+    example = load_example("why-protean/001/domain.py")
 
     assert example.ir["domain"]["name"] == example.domain.name
     assert example.ir["$schema"].startswith("https://docs.proteanhq.com/assets/ir/")
@@ -29,7 +29,7 @@ def test_to_ir_returns_a_json_ready_description_of_the_domain():
 class TestAlwaysValid:
     @pytest.fixture
     def example(self):
-        module = load_example("why-protean/002.py")
+        module = load_example("why-protean/002/domain.py")
         with activated(module.domain):
             yield module
 
@@ -65,7 +65,7 @@ class TestAlwaysValid:
 class TestProgressiveArchitecture:
     @pytest.fixture
     def example(self):
-        module = load_example("why-protean/003.py")
+        module = load_example("why-protean/003/domain.py")
         with activated(module.domain):
             yield module
 
@@ -85,7 +85,7 @@ class TestProgressiveArchitecture:
 
 
 def test_the_event_sourced_account_applies_deposits():
-    example = load_example("why-protean/004.py")
+    example = load_example("why-protean/004/domain.py")
 
     with activated(example.domain):
         account = example.Account()
@@ -97,7 +97,7 @@ def test_the_event_sourced_account_applies_deposits():
 
 
 def test_a_bare_domain_uses_in_memory_adapters():
-    example = load_example("why-protean/005.py")
+    example = load_example("why-protean/005/domain.py")
     config = example.domain.config
 
     assert config["databases"]["default"]["provider"] == "memory"

@@ -126,7 +126,7 @@ intended:
 ### Publishing to an external Kafka topic
 
 ```python
---8<-- "patterns/cloudevents-interoperability/001.py:publisher"
+--8<-- "patterns/cloudevents-interoperability/001/domain.py:publisher"
 ```
 
 The external fulfillment system receives a standard CloudEvents JSON object.
@@ -136,7 +136,7 @@ mechanics.
 ### Receiving from an external webhook
 
 ```python
---8<-- "patterns/cloudevents-interoperability/002.py:webhook"
+--8<-- "patterns/cloudevents-interoperability/002/domain.py:webhook"
 ```
 
 ### Multi-domain Protean system
@@ -144,7 +144,7 @@ mechanics.
 Two Protean services communicate via CloudEvents over a message broker:
 
 ```python
---8<-- "patterns/cloudevents-interoperability/003.py:round_trip"
+--8<-- "patterns/cloudevents-interoperability/003/domain.py:round_trip"
 ```
 
 The correlation ID, causation ID, and checksum survive the round-trip via

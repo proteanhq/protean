@@ -3,7 +3,16 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from protean import Domain, current_domain, handle
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    current_domain,
+    handle,
+)
 from protean.domain.context import has_domain_context
 from protean.exceptions import ValidationError
 from protean.fields import Identifier, String
@@ -14,8 +23,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def sales():
-    module = load_example("reference/troubleshooting/001.py")
-    module.domain.init(traverse=False)
+    module = load_example("reference/troubleshooting/001/domain.py")
     with module.domain.domain_context():
         yield module
 
@@ -34,13 +42,15 @@ class TestCommandIsAcceptedButNothingHappens:
     def test_the_check_returns_none_when_no_handler_is_registered(self):
         domain = Domain(name="NoHandler")
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate):
             customer_id: String(required=True)
 
-        @domain.command(part_of=Order)
-        class PlaceOrder:
+        domain.register(Order)
+
+        class PlaceOrder(Command, part_of=Order):
             customer_id: String(required=True)
+
+        domain.register(PlaceOrder)
 
         domain.init(traverse=False)
         with domain.domain_context():
@@ -56,19 +66,22 @@ class TestCommandIsAcceptedButNothingHappens:
         domain = Domain(name="NoAdd")
         domain.config["command_processing"] = "sync"
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate):
             customer_id: String(required=True)
 
-        @domain.command(part_of=Order)
-        class PlaceOrder:
+        domain.register(Order)
+
+        class PlaceOrder(Command, part_of=Order):
             customer_id: String(required=True)
 
-        @domain.command_handler(part_of=Order)
-        class OrderCommandHandler:
+        domain.register(PlaceOrder)
+
+        class OrderCommandHandler(CommandHandler, part_of=Order):
             @handle(PlaceOrder)
             def place_order(self, command: PlaceOrder):
                 Order(customer_id=command.customer_id)
+
+        domain.register(OrderCommandHandler)
 
         domain.init(traverse=False)
         with domain.domain_context():
@@ -112,23 +125,27 @@ class TestEventHandlerDoesNotFire:
     def test_a_handler_part_of_another_aggregate_does_not_receive_them(self):
         domain = Domain(name="WrongPartOf")
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate):
             def place(self):
                 self.raise_(OrderPlaced(order_id=self.id))
 
-        @domain.aggregate
-        class Customer:
+        domain.register(Order)
+
+        class Customer(Aggregate):
             name: String()
 
-        @domain.event(part_of=Order)
-        class OrderPlaced:
+        domain.register(Customer)
+
+        class OrderPlaced(Event, part_of=Order):
             order_id: Identifier(required=True)
 
-        @domain.event_handler(part_of=Customer)
-        class OrderEventHandler:
+        domain.register(OrderPlaced)
+
+        class OrderEventHandler(EventHandler, part_of=Customer):
             @handle(OrderPlaced)
             def on_placed(self, event: OrderPlaced): ...
+
+        domain.register(OrderEventHandler)
 
         domain.init(traverse=False)
         with domain.domain_context():
@@ -137,10 +154,10 @@ class TestEventHandlerDoesNotFire:
             assert OrderEventHandler not in domain.handlers_for(order._events[0])
 
     def test_the_engine_in_test_mode_processes_queued_messages(self):
-        module = load_example("reference/troubleshooting/001.py")
+        module = load_example("reference/troubleshooting/001/domain.py")
         module.domain.config["command_processing"] = "async"
         module.domain.config["event_processing"] = "async"
-        module.domain.init(traverse=False)
+        module.domain.init()
 
         with module.domain.domain_context():
             module.domain.process(module.PlaceOrder(customer_id="cust-1"))
@@ -157,8 +174,7 @@ class TestEventHandlerDoesNotFire:
 
 class TestNoDomainContext:
     def test_current_domain_outside_a_context_warns_then_fails(self):
-        module = load_example("reference/troubleshooting/001.py")
-        module.domain.init(traverse=False)
+        module = load_example("reference/troubleshooting/001/domain.py")
 
         with pytest.warns(UserWarning, match="^Working outside of domain context"):
             with pytest.raises(
@@ -168,8 +184,7 @@ class TestNoDomainContext:
                 current_domain.repository_for(module.Order)
 
     def test_creating_an_aggregate_outside_a_context_fails_on_config(self):
-        module = load_example("reference/troubleshooting/001.py")
-        module.domain.init(traverse=False)
+        module = load_example("reference/troubleshooting/001/domain.py")
 
         with pytest.warns(UserWarning, match="^Working outside of domain context"):
             with pytest.raises(
@@ -179,8 +194,7 @@ class TestNoDomainContext:
                 module.Order(customer_id="cust-1")
 
     def test_the_script_fix_reads_orders_inside_its_own_context(self):
-        module = load_example("reference/troubleshooting/001.py")
-        module.domain.init(traverse=False)
+        module = load_example("reference/troubleshooting/001/domain.py")
         with module.domain.domain_context():
             module.domain.process(module.PlaceOrder(customer_id="cust-3"))
 
@@ -189,7 +203,7 @@ class TestNoDomainContext:
         assert order.customer_id == "cust-3"
 
     def test_the_fixture_opens_a_context_for_the_test_and_closes_it(self):
-        fixture = load_example("reference/troubleshooting/002.py")
+        fixture = load_example("reference/troubleshooting/002/domain.py")
         domain = Domain(name="Tests")
 
         steps = fixture.domain_context.__wrapped__(domain)
@@ -203,8 +217,7 @@ class TestNoDomainContext:
 
     @pytest.mark.fastapi
     def test_the_middleware_gives_each_request_a_domain_context(self):
-        module = load_example("reference/troubleshooting/003.py")
-        module.domain.init(traverse=False)
+        module = load_example("reference/troubleshooting/003/domain.py")
 
         response = TestClient(module.app).post(
             "/orders", json={"customer_id": "cust-9"}
@@ -249,8 +262,7 @@ class TestAggregateValidationErrors:
         )
 
     def test_the_example_opens_its_own_domain_context(self, capsys):
-        module = load_example("reference/troubleshooting/001.py")
-        module.domain.init(traverse=False)
+        module = load_example("reference/troubleshooting/001/domain.py")
 
         module.show_validation_errors()
 
@@ -267,14 +279,15 @@ class TestAggregateValidationErrors:
     def test_domain_code_can_raise_messages_that_are_not_a_dict(self, raised):
         domain = Domain(name="Sales")
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate):
             status: String(default="shipped")
 
             def cancel(self):
                 if self.status == "shipped":
                     raise ValidationError(raised)
                 self.status = "cancelled"
+
+        domain.register(Order)
 
         domain.init(traverse=False)
 
@@ -301,8 +314,7 @@ class TestMessageTracing:
 
     @pytest.mark.fastapi
     def test_the_endpoint_threads_the_request_id_through_the_chain(self):
-        module = load_example("reference/troubleshooting/003.py")
-        module.domain.init(traverse=False)
+        module = load_example("reference/troubleshooting/003/domain.py")
 
         # The middleware prefers X-Correlation-ID, so only the endpoint's own
         # correlation_id argument can put req-42 on the chain.

@@ -5,40 +5,46 @@ the test suite uses. Each test loads a chapter from ``docs_src`` and runs the
 same logic as the chapter's ``if __name__ == "__main__"`` block.
 """
 
+import shutil
 import types
 from datetime import UTC, datetime
 
 import pytest
 
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from tests.docs.support import load_example, outcome_counts, run_example_tests
+from tests.docs.support import (
+    DOCS_SRC,
+    load_example,
+    outcome_counts,
+    run_example_tests,
+)
 from tests.shared import provider_adapter
 
 # ``load_example`` runs a chapter afresh on every call, so the module loads each
 # chapter once. Each chapter has its own Domain instance.
-ch01 = load_example("guides/getting-started/es-tutorial/ch01.py")
-ch02 = load_example("guides/getting-started/es-tutorial/ch02.py")
-ch03 = load_example("guides/getting-started/es-tutorial/ch03.py")
-ch04 = load_example("guides/getting-started/es-tutorial/ch04.py")
-ch05 = load_example("guides/getting-started/es-tutorial/ch05.py")
-ch06 = load_example("guides/getting-started/es-tutorial/ch06.py")
-ch07 = load_example("guides/getting-started/es-tutorial/ch07.py")
-ch08 = load_example("guides/getting-started/es-tutorial/ch08.py")
-ch09 = load_example("guides/getting-started/es-tutorial/ch09.py")
-ch10 = load_example("guides/getting-started/es-tutorial/ch10.py")
-ch11 = load_example("guides/getting-started/es-tutorial/ch11.py")
-ch11_v3 = load_example("guides/getting-started/es-tutorial/ch11_v3.py")
-ch12 = load_example("guides/getting-started/es-tutorial/ch12.py")
-ch13 = load_example("guides/getting-started/es-tutorial/ch13.py")
-ch14 = load_example("guides/getting-started/es-tutorial/ch14.py")
-ch15 = load_example("guides/getting-started/es-tutorial/ch15.py")
-ch16 = load_example("guides/getting-started/es-tutorial/ch16.py")
-ch17 = load_example("guides/getting-started/es-tutorial/ch17.py")
-ch18 = load_example("guides/getting-started/es-tutorial/ch18.py")
-ch19 = load_example("guides/getting-started/es-tutorial/ch19.py")
-ch20 = load_example("guides/getting-started/es-tutorial/ch20.py")
-ch21 = load_example("guides/getting-started/es-tutorial/ch21.py")
-ch22 = load_example("guides/getting-started/es-tutorial/ch22.py")
+ch01 = load_example("guides/getting-started/es-tutorial/ch01/domain.py")
+ch02 = load_example("guides/getting-started/es-tutorial/ch02/domain.py")
+ch03 = load_example("guides/getting-started/es-tutorial/ch03/domain.py")
+ch04 = load_example("guides/getting-started/es-tutorial/ch04/domain.py")
+ch05 = load_example("guides/getting-started/es-tutorial/ch05/domain.py")
+ch06 = load_example("guides/getting-started/es-tutorial/ch06/domain.py")
+ch07 = load_example("guides/getting-started/es-tutorial/ch07/domain.py")
+ch08 = load_example("guides/getting-started/es-tutorial/ch08/domain.py")
+ch09 = load_example("guides/getting-started/es-tutorial/ch09/domain.py")
+ch10 = load_example("guides/getting-started/es-tutorial/ch10/domain.py")
+ch11 = load_example("guides/getting-started/es-tutorial/ch11/domain.py")
+ch11_v3 = load_example("guides/getting-started/es-tutorial/ch11_v3/domain.py")
+ch12 = load_example("guides/getting-started/es-tutorial/ch12/domain.py")
+ch13 = load_example("guides/getting-started/es-tutorial/ch13/domain.py")
+ch14 = load_example("guides/getting-started/es-tutorial/ch14/domain.py")
+ch15 = load_example("guides/getting-started/es-tutorial/ch15/domain.py")
+ch16 = load_example("guides/getting-started/es-tutorial/ch16/domain.py")
+ch17 = load_example("guides/getting-started/es-tutorial/ch17/domain.py")
+ch18 = load_example("guides/getting-started/es-tutorial/ch18/domain.py")
+ch19 = load_example("guides/getting-started/es-tutorial/ch19/domain.py")
+ch20 = load_example("guides/getting-started/es-tutorial/ch20/domain.py")
+ch21 = load_example("guides/getting-started/es-tutorial/ch21/domain.py")
+ch22 = load_example("guides/getting-started/es-tutorial/ch22/domain.py")
 
 # These chapters do not call domain.init() at module level.
 _NEEDS_INIT = {ch05, ch08, ch17, ch18, ch21}
@@ -65,7 +71,7 @@ def _cleanup(domain) -> None:
 
 def _init_if_needed(mod) -> None:
     if mod in _NEEDS_INIT:
-        mod.domain.init(traverse=False)
+        mod.domain.init()
         mod.domain.config["event_processing"] = "sync"
         mod.domain.config["command_processing"] = "sync"
 
@@ -274,7 +280,7 @@ class TestESTutorialCh05UnderPytest:
     """The chapter's own conftest and fixtures drive its tests under pytest."""
 
     def test_the_chapter_file_passes_under_pytest(self):
-        result = run_example_tests("guides/getting-started/es-tutorial/ch05.py")
+        result = run_example_tests("guides/getting-started/es-tutorial/ch05/domain.py")
         assert result.returncode == 0, result.stdout + result.stderr
         assert outcome_counts(result) == {"passed": 5}
 
@@ -1004,7 +1010,7 @@ class TestESTutorialCh19(_ESTutorialBase):
             assert account.balance == 6450.00  # 5000 + 1000 + 100 + 200 + 150
 
     @staticmethod
-    def _outbox_priorities(run) -> dict[object, int]:
+    def _outbox_priorities(run, tmp_path) -> dict[object, int]:
         """Run ``run`` on a fresh copy of the chapter with the outbox on.
 
         Maps the account number of each ``AccountOpened`` and the amount of
@@ -1013,7 +1019,14 @@ class TestESTutorialCh19(_ESTutorialBase):
         backfill stream. A fresh copy keeps the outbox off the shared
         chapter domain.
         """
-        chapter = load_example("guides/getting-started/es-tutorial/ch19.py")
+        # The copy sits in its own folder, because the shared chapter domain
+        # has already initialised the chapter's folder.
+        copy = tmp_path / "ch19" / "domain.py"
+        copy.parent.mkdir()
+        shutil.copy(
+            DOCS_SRC / "guides/getting-started/es-tutorial/ch19/domain.py", copy
+        )
+        chapter = load_example("ch19/domain.py", root=tmp_path)
         domain = chapter.domain
         domain.config["enable_outbox"] = True
         domain._initialize()
@@ -1025,14 +1038,14 @@ class TestESTutorialCh19(_ESTutorialBase):
             for row in rows
         }
 
-    def test_migration_runs_at_bulk_priority(self, capsys):
+    def test_migration_runs_at_bulk_priority(self, tmp_path, capsys):
         legacy = [
             {"number": "LEG-001", "name": "Ada Lovelace", "balance": 100.0},
             {"number": "LEG-002", "name": "Alan Turing", "balance": 250.0},
         ]
 
         priorities = self._outbox_priorities(
-            lambda chapter: chapter.migrate_legacy_accounts(legacy)
+            lambda chapter: chapter.migrate_legacy_accounts(legacy), tmp_path
         )
 
         assert priorities == {"LEG-001": -100, "LEG-002": -100}
@@ -1041,7 +1054,7 @@ class TestESTutorialCh19(_ESTutorialBase):
             "Migration complete: 2 accounts queued.",
         ]
 
-    def test_innermost_priority_wins(self):
+    def test_innermost_priority_wins(self, tmp_path):
         def run(chapter):
             vip_id = chapter.domain.process(
                 chapter.OpenAccount(
@@ -1054,7 +1067,7 @@ class TestESTutorialCh19(_ESTutorialBase):
             vip = chapter.domain.repository_for(chapter.Account).get(vip_id)
             assert vip.balance == 1_000_010.0
 
-        priorities = self._outbox_priorities(run)
+        priorities = self._outbox_priorities(run, tmp_path)
 
         # ``migrate_around_a_vip_deposit`` nests a CRITICAL (100) deposit in a BULK (-100) block.
         assert priorities == {
@@ -1064,14 +1077,14 @@ class TestESTutorialCh19(_ESTutorialBase):
             "MIGR-002": -100,
         }
 
-    def test_per_command_priority(self):
+    def test_per_command_priority(self, tmp_path):
         def run(chapter):
             account_id = chapter.open_migrated_account()
             chapter.domain.process(
                 chapter.MakeDeposit(account_id=account_id, amount=5.0)
             )
 
-        priorities = self._outbox_priorities(run)
+        priorities = self._outbox_priorities(run, tmp_path)
 
         assert priorities == {"MIGR-001": -100, 5.0: 0}
 

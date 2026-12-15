@@ -159,7 +159,7 @@ This example needs a running Elasticsearch server:
 
 ```python
 # fragment
---8<-- "adapters/database/elasticsearch/001.py:full"
+--8<-- "adapters/database/elasticsearch/001/domain.py:full"
 ```
 
 The index is named `articles`, from the database model's `schema_name` option.

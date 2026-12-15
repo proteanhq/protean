@@ -109,7 +109,7 @@ The Fulfillment domain doesn't need every field the Order domain publishes.
 With its own class, it defines only the fields it cares about:
 
 ```python
---8<-- "patterns/sharing-event-classes-across-domains/001.py:subset"
+--8<-- "patterns/sharing-event-classes-across-domains/001/domain.py:subset"
 ```
 
 The Fulfillment domain keeps `order_id`, `customer_id`, and `items`. It
@@ -200,13 +200,13 @@ events match what consumers expect:
 ### Publisher-Side Contract Test
 
 ```python
---8<-- "patterns/sharing-event-classes-across-domains/002.py:publisher_test"
+--8<-- "patterns/sharing-event-classes-across-domains/002/domain.py:publisher_test"
 ```
 
 ### Consumer-Side Contract Test
 
 ```python
---8<-- "patterns/sharing-event-classes-across-domains/003.py:consumer_test"
+--8<-- "patterns/sharing-event-classes-across-domains/003/domain.py:consumer_test"
 ```
 
 These tests run independently in each domain, and both check against the
@@ -229,7 +229,8 @@ agree to share a subset of their domain model. This is appropriate when:
 - The coupling is intentional and documented
 
 ```python
---8<-- "patterns/sharing-event-classes-across-domains/004.py:shared_kernel"
+# fragment
+--8<-- "patterns/sharing-event-classes-across-domains/004/domain.py:shared_kernel"
 ```
 
 A shared kernel is a conscious architectural decision, not an accidental
@@ -249,7 +250,7 @@ string. There is no code-level import between domains, but you get typed events
 and IDE support:
 
 ```python
---8<-- "patterns/sharing-event-classes-across-domains/005.py:external_event"
+--8<-- "patterns/sharing-event-classes-across-domains/005/domain.py:external_event"
 ```
 
 `register_external_event()` gives you the benefits of typed events (validation,

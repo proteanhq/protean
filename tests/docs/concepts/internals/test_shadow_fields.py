@@ -14,12 +14,12 @@ _BILLING_SHADOWS = {
 
 
 def _context(example):
-    example.domain.init(traverse=False)
+    example.domain.init()
     return example.domain.domain_context()
 
 
 def test_value_object_fields_become_shadow_fields():
-    example = load_example("concepts/internals/shadow-fields/001.py")
+    example = load_example("concepts/internals/shadow-fields/001/domain.py")
     with _context(example):
         fields = attributes(example.Customer)
 
@@ -34,7 +34,7 @@ def test_value_object_fields_become_shadow_fields():
 
 
 def test_reference_becomes_an_id_shadow_field():
-    example = load_example("concepts/internals/shadow-fields/001.py")
+    example = load_example("concepts/internals/shadow-fields/001/domain.py")
     with _context(example):
         fields = attributes(example.LineItem)
 
@@ -43,7 +43,7 @@ def test_reference_becomes_an_id_shadow_field():
 
 
 def test_referenced_as_renames_the_shadow_fields():
-    example = load_example("concepts/internals/shadow-fields/002.py")
+    example = load_example("concepts/internals/shadow-fields/002/domain.py")
     with _context(example):
         line_item_fields = attributes(example.LineItem)
         assert "order_number" in line_item_fields
@@ -69,7 +69,7 @@ def test_referenced_as_renames_the_shadow_fields():
 
 
 def test_shadow_fields_are_not_pydantic_fields():
-    example = load_example("concepts/internals/shadow-fields/001.py")
+    example = load_example("concepts/internals/shadow-fields/001/domain.py")
     with _context(example):
         customer = example.Customer(
             name="Alice",
@@ -95,7 +95,7 @@ def test_shadow_fields_are_not_pydantic_fields():
 
 
 def test_shadow_kwargs_rebuild_the_value_object():
-    example = load_example("concepts/internals/shadow-fields/001.py")
+    example = load_example("concepts/internals/shadow-fields/001/domain.py")
     with _context(example):
         from_object = example.Customer(
             name="Alice",
@@ -116,7 +116,7 @@ def test_shadow_kwargs_rebuild_the_value_object():
 
 
 def test_assigning_the_value_object_updates_the_shadow_fields():
-    example = load_example("concepts/internals/shadow-fields/001.py")
+    example = load_example("concepts/internals/shadow-fields/001/domain.py")
     with _context(example):
         customer = example.Customer(name="Alice")
 
@@ -132,7 +132,7 @@ def test_assigning_the_value_object_updates_the_shadow_fields():
 
 
 def test_writing_a_shadow_field_marks_the_entity_changed():
-    example = load_example("concepts/internals/shadow-fields/001.py")
+    example = load_example("concepts/internals/shadow-fields/001/domain.py")
     with _context(example):
         customer = example.Customer(name="Alice", billing_address_street="456 Oak")
         customer.state_.mark_saved()
@@ -146,7 +146,7 @@ def test_writing_a_shadow_field_marks_the_entity_changed():
 
 def test_page_walkthrough_ends_with_the_direct_write():
     # The lifecycle sections run in page order on one customer.
-    example = load_example("concepts/internals/shadow-fields/001.py")
+    example = load_example("concepts/internals/shadow-fields/001/domain.py")
 
     assert example.customer.billing_address_street == "789 Pine"
     assert example.customer.billing_address_city == "LA"

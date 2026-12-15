@@ -39,7 +39,7 @@ own transaction, through an event and a command.
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch13.py:service"
+--8<-- "guides/getting-started/tutorial/ch13/domain.py:service"
 ```
 
 Let's break down how this works:
@@ -73,7 +73,7 @@ the domain service:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch13.py:handler"
+--8<-- "guides/getting-started/tutorial/ch13/domain.py:handler"
 ```
 
 The handler's job is orchestration, not business logic:
@@ -104,7 +104,7 @@ command per title. Inventory's command handler does the reservation:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch13.py:reservation"
+--8<-- "guides/getting-started/tutorial/ch13/domain.py:reservation"
 ```
 
 The event handler is part of Order's cluster because Order owns
@@ -148,7 +148,7 @@ Test both the happy path and the out-of-stock scenario:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch13.py:tests"
+--8<-- "guides/getting-started/tutorial/ch13/domain.py:tests"
 ```
 
 Notice that we test the domain service directly, with no command processing
@@ -178,7 +178,7 @@ using a subscriber.
 ??? example "ch13.py, 253 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch13.py:full"
+    --8<-- "guides/getting-started/tutorial/ch13/domain.py:full"
     ```
 
 ## Next

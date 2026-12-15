@@ -76,7 +76,7 @@ on day one, and that have to grow safely instead of being rewritten.
 ## See it in action
 
 ```python
---8<-- "index/001.py:post"
+--8<-- "index/001/domain.py:post"
 ```
 
 1. :material-domain: **Domain.** The central registry that wires all elements together.

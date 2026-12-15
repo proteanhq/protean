@@ -9,7 +9,7 @@ A string field, for small- to large-sized strings. For large amounts of text,
 use [Text](#text).
 
 ```python hl_lines="9"
---8<-- "guides/domain-definition/fields/simple-fields/001.py:full"
+--8<-- "guides/domain-definition/fields/simple-fields/001/domain.py:full"
 ```
 
 **Optional Arguments**
@@ -52,7 +52,7 @@ A text field for large amounts of text. Text fields do not have size
 constraints.
 
 ```python hl_lines="10"
---8<-- "guides/domain-definition/fields/simple-fields/002.py:full"
+--8<-- "guides/domain-definition/fields/simple-fields/002/domain.py:full"
 ```
 
 **Optional Arguments**
@@ -68,7 +68,7 @@ whole number, such as `3.0` or `"3"`. It rejects a value with a fractional
 part, and rejects `True` and `False`, with a `ValidationError`.
 
 ```python hl_lines="10"
---8<-- "guides/domain-definition/fields/simple-fields/003.py:full"
+--8<-- "guides/domain-definition/fields/simple-fields/003/domain.py:full"
 ```
 
 **Optional Arguments**
@@ -90,7 +90,7 @@ accepts a `float`, an `int` or a string that holds a number, and rejects `True`
 and `False` with a `ValidationError`.
 
 ```python hl_lines="10"
---8<-- "guides/domain-definition/fields/simple-fields/004.py:full"
+--8<-- "guides/domain-definition/fields/simple-fields/004/domain.py:full"
 ```
 
 **Optional Arguments**
@@ -113,7 +113,7 @@ rounding is unacceptable. With `precision`/`scale` it is fixed-precision;
 without them it is arbitrary-precision where the backend supports it.
 
 ```python
---8<-- "guides/domain-definition/fields/simple-fields/009.py:decimal"
+--8<-- "guides/domain-definition/fields/simple-fields/009/domain.py:decimal"
 ```
 
 On SQL providers the field maps to `NUMERIC(precision, scale)`. Values are
@@ -140,7 +140,7 @@ values, as the IR does.
 A date, represented in Python by a `datetime.date` instance.
 
 ```python hl_lines="12"
---8<-- "guides/domain-definition/fields/simple-fields/005.py:full"
+--8<-- "guides/domain-definition/fields/simple-fields/005/domain.py:full"
 ```
 
 ```shell hl_lines="6"
@@ -186,7 +186,7 @@ with an aware value, such as `datetime.now(UTC)`: Python raises `TypeError` when
 `<` compares a naive `datetime` with an aware one.
 
 ```python hl_lines="12"
---8<-- "guides/domain-definition/fields/simple-fields/006.py:full"
+--8<-- "guides/domain-definition/fields/simple-fields/006/domain.py:full"
 ```
 
 ```shell
@@ -211,7 +211,7 @@ layer stamp the field on save:
   update). Use it for `updated_at`.
 
 ```python
---8<-- "guides/domain-definition/fields/simple-fields/010.py:auto_now"
+--8<-- "guides/domain-definition/fields/simple-fields/010/domain.py:auto_now"
 ```
 
 The two flags are mutually exclusive, are only valid on `DateTime`/`Date`
@@ -237,7 +237,7 @@ the full recipe (abstract base + timestamps + `created_by`/`updated_by`).
 A `True`/`False` field.
 
 ```python hl_lines="10"
---8<-- "guides/domain-definition/fields/simple-fields/007.py:full"
+--8<-- "guides/domain-definition/fields/simple-fields/007/domain.py:full"
 ```
 
 ```shell hl_lines="6"
@@ -289,7 +289,7 @@ By default, all entities and aggregates create an `Auto` field named `id`
 that represents their unique identifier.
 
 ```python hl_lines="9"
---8<-- "guides/domain-definition/fields/simple-fields/001.py:full"
+--8<-- "guides/domain-definition/fields/simple-fields/001/domain.py:full"
 ```
 
 ```shell hl_lines="2 9"
@@ -321,7 +321,7 @@ integer under the `uuid` strategy, which `Domain.init()` refuses (see
 [`identity_type`](../configuration/index.md#identity_type)).
 
 ```python hl_lines="13"
---8<-- "guides/domain-definition/fields/simple-fields/008.py:full"
+--8<-- "guides/domain-definition/fields/simple-fields/008/domain.py:full"
 ```
 
 ```shell hl_lines="4"
@@ -341,7 +341,7 @@ Requires an Enum class as the first argument. Valid values are the Enum members'
 `value` attributes.
 
 ```python
---8<-- "guides/domain-definition/fields/simple-fields/011.py:status"
+--8<-- "guides/domain-definition/fields/simple-fields/011/domain.py:status"
 ```
 
 Without `transitions`, `Status` behaves like `String(choices=Enum)`. It
@@ -352,7 +352,7 @@ constrains values but does not enforce transition rules.
 Pass a `transitions` dict mapping each state to its allowed next states:
 
 ```python
---8<-- "guides/domain-definition/fields/simple-fields/012.py:transitions"
+--8<-- "guides/domain-definition/fields/simple-fields/012/domain.py:transitions"
 ```
 
 A state that does not appear as a key in the transitions dict is a **terminal
@@ -382,7 +382,8 @@ Use `can_transition_to()` to check whether a transition is valid without raising
 `ValidationError`:
 
 ```python
---8<-- "guides/domain-definition/fields/simple-fields/012.py:can_transition_to"
+# fragment
+--8<-- "guides/domain-definition/fields/simple-fields/012/domain.py:can_transition_to"
 ```
 
 The method raises `IncorrectUsageError` when the field name is not a field of
@@ -403,7 +404,7 @@ An annotated field takes the same map through `field()`. The field then holds
 Enum members:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/006.py:field_form"
+--8<-- "guides/domain-behavior/status-transitions/006/domain.py:field_form"
 ```
 
 Protean checks the declaration when it creates the class:

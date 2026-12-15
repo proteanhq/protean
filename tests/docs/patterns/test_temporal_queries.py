@@ -20,7 +20,7 @@ STREAM = "compliance::account-acct-1001"
 
 @pytest.fixture
 def example():
-    module = load_example("patterns/temporal-queries/001.py")
+    module = load_example("patterns/temporal-queries/001/domain.py")
     with module.compliance.domain_context():
         module.record_account_history()
         yield module
@@ -195,7 +195,7 @@ def api():
     No domain context is open around the client. The app's
     ``DomainContextMiddleware`` has to supply one, as it does in production.
     """
-    module = load_example("patterns/temporal-queries/001.py")
+    module = load_example("patterns/temporal-queries/001/domain.py")
     with module.compliance.domain_context():
         module.record_account_history()
         rows = module.compliance.event_store._adapter.get_stream_messages(STREAM)

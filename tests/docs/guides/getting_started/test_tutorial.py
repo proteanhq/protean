@@ -10,7 +10,6 @@ files. Chapter 10 adds ``bookshelf/api.py`` to the package.
 """
 
 import os
-import runpy
 import shutil
 import subprocess
 import sys
@@ -39,14 +38,14 @@ if _TUTORIAL_DIR not in sys.path:
 
 # ``load_example`` runs a chapter afresh on every call, so the module loads each
 # chapter once. Each chapter has its own Domain instance.
-ch01 = load_example("guides/getting-started/tutorial/ch01.py")
-ch02 = load_example("guides/getting-started/tutorial/ch02.py")
-ch03 = load_example("guides/getting-started/tutorial/ch03.py")
-ch04 = load_example("guides/getting-started/tutorial/ch04.py")
-ch05 = load_example("guides/getting-started/tutorial/ch05.py")
-ch06 = load_example("guides/getting-started/tutorial/ch06.py")
-ch07 = load_example("guides/getting-started/tutorial/ch07.py")
-ch08 = load_example("guides/getting-started/tutorial/ch08.py")
+ch01 = load_example("guides/getting-started/tutorial/ch01/domain.py")
+ch02 = load_example("guides/getting-started/tutorial/ch02/domain.py")
+ch03 = load_example("guides/getting-started/tutorial/ch03/domain.py")
+ch04 = load_example("guides/getting-started/tutorial/ch04/domain.py")
+ch05 = load_example("guides/getting-started/tutorial/ch05/domain.py")
+ch06 = load_example("guides/getting-started/tutorial/ch06/domain.py")
+ch07 = load_example("guides/getting-started/tutorial/ch07/domain.py")
+ch08 = load_example("guides/getting-started/tutorial/ch08/domain.py")
 
 # Chapter 9 is the ``bookshelf`` package. Import its modules before the API, and
 # record what they registered: the API calls ``domain.init()``, whose traversal
@@ -62,14 +61,14 @@ _BOOKSHELF_REGISTERED = set(bookshelf.domain.registry._elements_by_name)
 
 import bookshelf.api
 
-ch12 = load_example("guides/getting-started/tutorial/ch12.py")
-ch13 = load_example("guides/getting-started/tutorial/ch13.py")
-ch14 = load_example("guides/getting-started/tutorial/ch14.py")
-ch15 = load_example("guides/getting-started/tutorial/ch15.py")
-ch16 = load_example("guides/getting-started/tutorial/ch16.py")
-ch19 = load_example("guides/getting-started/tutorial/ch19.py")
-ch20 = load_example("guides/getting-started/tutorial/ch20.py")
-ch21 = load_example("guides/getting-started/tutorial/ch21.py")
+ch12 = load_example("guides/getting-started/tutorial/ch12/domain.py")
+ch13 = load_example("guides/getting-started/tutorial/ch13/domain.py")
+ch14 = load_example("guides/getting-started/tutorial/ch14/domain.py")
+ch15 = load_example("guides/getting-started/tutorial/ch15/domain.py")
+ch16 = load_example("guides/getting-started/tutorial/ch16/domain.py")
+ch19 = load_example("guides/getting-started/tutorial/ch19/domain.py")
+ch20 = load_example("guides/getting-started/tutorial/ch20/domain.py")
+ch21 = load_example("guides/getting-started/tutorial/ch21/domain.py")
 
 # On a real database, the tests create and drop the artifacts of these chapters'
 # projections.
@@ -150,12 +149,20 @@ class TestTutorialCh01(_TutorialBase):
             assert saved.author == "F. Scott Fitzgerald"
             assert saved.price == 12.99
 
-    def test_script_prints_the_created_book(self, capsys):
-        runpy.run_path(
-            str(DOCS_SRC / "guides/getting-started/tutorial/ch01.py"),
-            run_name="__main__",
+    def test_script_prints_the_created_book(self):
+        # A fresh process runs the script: in this one, the module's ``ch01``
+        # domain has already initialised the chapter's folder.
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(DOCS_SRC / "guides/getting-started/tutorial/ch01/domain.py"),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=EXAMPLE_TESTS_TIMEOUT,
         )
-        lines = capsys.readouterr().out.splitlines()
+        lines = result.stdout.splitlines()
         assert lines[0] == "Created: The Great Gatsby by F. Scott Fitzgerald"
         assert lines[1].startswith("ID: ")
 
@@ -1168,7 +1175,7 @@ class TestTutorialCh19(_TutorialBase):
             assert saved_bulk.title == "Bulk Imported Book"
 
     @staticmethod
-    def _outbox_priorities(run) -> dict[str, int]:
+    def _outbox_priorities(run, tmp_path) -> dict[str, int]:
         """Run ``run`` on a fresh copy of the chapter with the outbox on.
 
         Maps the title of each ``BookAdded`` event to the priority its outbox
@@ -1176,7 +1183,12 @@ class TestTutorialCh19(_TutorialBase):
         domain. Commands are handled in-process, as the server would handle
         them, so the handler's events reach the outbox.
         """
-        chapter = load_example("guides/getting-started/tutorial/ch19.py")
+        # The copy sits in its own folder, because the shared chapter domain
+        # has already initialised the chapter's folder.
+        copy = tmp_path / "ch19" / "domain.py"
+        copy.parent.mkdir()
+        shutil.copy(DOCS_SRC / "guides/getting-started/tutorial/ch19/domain.py", copy)
+        chapter = load_example("ch19/domain.py", root=tmp_path)
         domain = chapter.domain
         domain.config["enable_outbox"] = True
         domain.config["command_processing"] = "sync"
@@ -1195,7 +1207,7 @@ class TestTutorialCh19(_TutorialBase):
         )
 
         priorities = self._outbox_priorities(
-            lambda chapter: chapter.import_catalog(str(csv_path))
+            lambda chapter: chapter.import_catalog(str(csv_path)), tmp_path
         )
 
         assert priorities == {
@@ -1206,14 +1218,14 @@ class TestTutorialCh19(_TutorialBase):
             "Import complete: 2 books imported with BULK priority."
         ]
 
-    def test_per_command_priority(self):
+    def test_per_command_priority(self, tmp_path):
         def run(chapter):
             chapter.add_bulk_book()
             chapter.domain.process(
                 chapter.AddBook(title="Walden", author="Thoreau", price_amount=8.0)
             )
 
-        priorities = self._outbox_priorities(run)
+        priorities = self._outbox_priorities(run, tmp_path)
 
         assert priorities == {"...": Priority.BULK.value, "Walden": 0}
 

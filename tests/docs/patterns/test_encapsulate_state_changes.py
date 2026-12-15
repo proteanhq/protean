@@ -11,39 +11,51 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _in_context(example):
-    example.domain.init(traverse=False)
+    example.domain.init()
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def orders():
-    yield from _in_context(load_example("patterns/encapsulate-state-changes/001.py"))
+    yield from _in_context(
+        load_example("patterns/encapsulate-state-changes/001/domain.py")
+    )
 
 
 @pytest.fixture
 def accounts():
-    yield from _in_context(load_example("patterns/encapsulate-state-changes/002.py"))
+    yield from _in_context(
+        load_example("patterns/encapsulate-state-changes/002/domain.py")
+    )
 
 
 @pytest.fixture
 def ledger():
-    yield from _in_context(load_example("patterns/encapsulate-state-changes/003.py"))
+    yield from _in_context(
+        load_example("patterns/encapsulate-state-changes/003/domain.py")
+    )
 
 
 @pytest.fixture
 def restructure():
-    yield from _in_context(load_example("patterns/encapsulate-state-changes/004.py"))
+    yield from _in_context(
+        load_example("patterns/encapsulate-state-changes/004/domain.py")
+    )
 
 
 @pytest.fixture
 def placement():
-    yield from _in_context(load_example("patterns/encapsulate-state-changes/005.py"))
+    yield from _in_context(
+        load_example("patterns/encapsulate-state-changes/005/domain.py")
+    )
 
 
 @pytest.fixture
 def addresses():
-    yield from _in_context(load_example("patterns/encapsulate-state-changes/006.py"))
+    yield from _in_context(
+        load_example("patterns/encapsulate-state-changes/006/domain.py")
+    )
 
 
 def _order(example, status, with_items=True):
@@ -196,7 +208,7 @@ def test_page_tests_pass_under_pytest():
             sys.executable,
             "-m",
             "pytest",
-            str(DOCS_SRC / "patterns/encapsulate-state-changes/001.py"),
+            str(DOCS_SRC / "patterns/encapsulate-state-changes/001/domain.py"),
             "-p",
             "no:cacheprovider",
             "-p",

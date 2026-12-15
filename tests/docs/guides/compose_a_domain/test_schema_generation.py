@@ -12,7 +12,7 @@ pytestmark = pytest.mark.no_test_domain
 def example(tmp_path, monkeypatch):
     # The example writes its schemas under .protean/ in the working directory.
     monkeypatch.chdir(tmp_path)
-    return load_example("guides/compose-a-domain/schema-generation/001.py")
+    return load_example("guides/compose-a-domain/schema-generation/001/domain.py")
 
 
 def _read(tmp_path, path):

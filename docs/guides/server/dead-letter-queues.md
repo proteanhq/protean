@@ -234,7 +234,7 @@ alert_callback = "myapp.alerts.page_oncall"
 ```
 
 ```python
---8<-- "guides/server/dead-letter-queues/001.py:page_oncall"
+--8<-- "guides/server/dead-letter-queues/001/domain.py:page_oncall"
 ```
 
 Exceptions raised by the callback are caught and logged. They never crash the

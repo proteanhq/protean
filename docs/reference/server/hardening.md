@@ -389,7 +389,7 @@ event-loop task inside the request cycle to probe.
 The alert callback is invoked with keyword arguments:
 
 ```python
---8<-- "reference/server/hardening/001.py:alert_callback"
+--8<-- "reference/server/hardening/001/domain.py:alert_callback"
 ```
 
 ### Per-subscription overrides

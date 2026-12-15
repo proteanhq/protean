@@ -20,7 +20,7 @@ materializes automatically.
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch20.py:rebuild"
+--8<-- "guides/getting-started/es-tutorial/ch20/domain.py:rebuild"
 ```
 
 The `RebuildResult` contains:
@@ -102,7 +102,7 @@ time.
 ??? example "ch20.py, 285 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch20.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch20/domain.py:full"
     ```
 
 ## Next

@@ -21,7 +21,7 @@ A projection is a flat data structure optimized for queries:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch07.py:projection"
+--8<-- "guides/getting-started/tutorial/ch07/domain.py:projection"
 ```
 
 Notice that the projection has only simple fields, `String`, `Float`, `Identifier`. No
@@ -35,7 +35,7 @@ A **projector** listens to events and maintains the projection:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch07.py:projector"
+--8<-- "guides/getting-started/tutorial/ch07/domain.py:projector"
 ```
 
 The projector is registered with `projector_for=BookCatalog` (the
@@ -54,7 +54,7 @@ The CQRS read-side API:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch07.py:usage"
+--8<-- "guides/getting-started/tutorial/ch07/domain.py:usage"
 ```
 
 `domain.view_for(BookCatalog)` returns a `ReadView` with typed
@@ -104,7 +104,7 @@ PostgreSQL database.
 ??? example "ch07.py, 164 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch07.py:full"
+    --8<-- "guides/getting-started/tutorial/ch07/domain.py:full"
     ```
 
 ## Next

@@ -10,12 +10,12 @@ multiple items, has a shipping address, and tracks its status. Let's model it:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch03.py:imports"
+--8<-- "guides/getting-started/tutorial/ch03/domain.py:imports"
 ```
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch03.py:order_with_status"
+--8<-- "guides/getting-started/tutorial/ch03/domain.py:order_with_status"
 ```
 
 Notice that:
@@ -34,7 +34,7 @@ tracked:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch03.py:order_item_entity"
+--8<-- "guides/getting-started/tutorial/ch03/domain.py:order_item_entity"
 ```
 
 The `part_of=Order` parameter tells Protean this entity belongs to the Order
@@ -47,7 +47,7 @@ Let's create an order with items and a shipping address:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch03.py:create_order"
+--8<-- "guides/getting-started/tutorial/ch03/domain.py:create_order"
 ```
 
 Run it:
@@ -74,7 +74,7 @@ We can also add items to an existing order:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch03.py:add_items"
+--8<-- "guides/getting-started/tutorial/ch03/domain.py:add_items"
 ```
 
 The output should show:
@@ -103,7 +103,7 @@ valid state.
 ??? example "ch03.py, 148 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch03.py:full"
+    --8<-- "guides/getting-started/tutorial/ch03/domain.py:full"
     ```
 
 ## Next

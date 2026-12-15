@@ -16,7 +16,7 @@ Annotate the field with an Enum and pass `transitions` to `field()`. The map
 sends each state to the states it may move to next:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/006.py:field_form"
+--8<-- "guides/domain-behavior/status-transitions/006/domain.py:field_form"
 ```
 
 The field holds Enum members. Every key and every target in the map must be a
@@ -27,7 +27,7 @@ map whose states do not match the annotation.
 An assignment outside the map raises `ValidationError`:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/006.py:field_form_usage"
+--8<-- "guides/domain-behavior/status-transitions/006/domain.py:field_form_usage"
 ```
 
 `transitions` fits only an Enum annotation, alone or with `| None`. Any other
@@ -39,7 +39,7 @@ A `Status` field holds the member values of an Enum. It requires the Enum class
 as its first argument:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/001.py:status"
+--8<-- "guides/domain-behavior/status-transitions/001/domain.py:status"
 ```
 
 Without a `transitions` argument, `Status` behaves like
@@ -53,7 +53,7 @@ or a target may be an Enum member or a member value. A member of another Enum
 raises `IncorrectUsageError` when the class is created:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/002.py:transitions"
+--8<-- "guides/domain-behavior/status-transitions/002/domain.py:transitions"
 ```
 
 The `amount` field is used in the `atomic_change` examples further down.
@@ -71,7 +71,7 @@ When you assign a new status value, the framework validates the transition
 immediately:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/002.py:direct"
+--8<-- "guides/domain-behavior/status-transitions/002/domain.py:direct"
 ```
 
 The error message tells you exactly what's wrong:
@@ -94,7 +94,7 @@ This catches re-entry bugs (calling `approve()` on an already-approved item) at
 the framework level instead of requiring manual guards.
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/002.py:reentry"
+--8<-- "guides/domain-behavior/status-transitions/002/domain.py:reentry"
 ```
 
 The error message guides you toward the fix:
@@ -108,7 +108,7 @@ order should be a safe no-op for race condition resilience), add the state to
 its own target list:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/003.py:idempotent"
+--8<-- "guides/domain-behavior/status-transitions/003/domain.py:idempotent"
 ```
 
 Now `order.status = "CANCELLED"` succeeds when the order is already cancelled.
@@ -129,7 +129,7 @@ Setting the initial value (from `None`) is always allowed, regardless of the
 transition map:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/002.py:initialization"
+--8<-- "guides/domain-behavior/status-transitions/002/domain.py:initialization"
 ```
 
 ## Working with `atomic_change`
@@ -141,13 +141,13 @@ entities, including a child linked or removed inside the block. Intermediate
 states are not checked:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/002.py:atomic_valid"
+--8<-- "guides/domain-behavior/status-transitions/002/domain.py:atomic_valid"
 ```
 
 If the overall transition is invalid:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/002.py:atomic_invalid"
+--8<-- "guides/domain-behavior/status-transitions/002/domain.py:atomic_invalid"
 ```
 
 ## Event-sourced aggregates
@@ -156,7 +156,7 @@ For event-sourced aggregates, `raise_()` wraps the `@apply` handler in
 `atomic_change`. The same start-to-end validation applies:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/004.py:es_order"
+--8<-- "guides/domain-behavior/status-transitions/004/domain.py:es_order"
 ```
 
 **Event replay** (`from_events()`) does **not** validate transitions.
@@ -168,7 +168,7 @@ Use `can_transition_to()` to check whether a transition would be valid
 without actually performing it. For an order in `DRAFT`:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/002.py:can_transition"
+--8<-- "guides/domain-behavior/status-transitions/002/domain.py:can_transition"
 ```
 
 The method raises `IncorrectUsageError` when the field name is not a field of
@@ -201,7 +201,7 @@ An aggregate can have multiple independent `Status` fields. Each validates
 its transitions independently:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/005.py:multiple"
+--8<-- "guides/domain-behavior/status-transitions/005/domain.py:multiple"
 ```
 
 ## Best practices

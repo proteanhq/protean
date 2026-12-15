@@ -7,8 +7,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def example():
-    module = load_example("index/001.py")
-    module.domain.init(traverse=False)
+    module = load_example("index/001/domain.py")
     with module.domain.domain_context():
         yield module
 

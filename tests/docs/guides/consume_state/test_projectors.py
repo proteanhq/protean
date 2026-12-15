@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
 from protean.exceptions import (
     IncorrectUsageError,
@@ -29,48 +29,48 @@ pytestmark = pytest.mark.no_test_domain
 def activated(module, *, sync=True):
     if sync:
         module.domain.config["event_processing"] = "sync"
-    module.domain.init(traverse=False)
+    module.domain.init()
     return module.domain.domain_context()
 
 
 @pytest.fixture
 def catalog():
-    module = load_example("guides/consume-state/002.py")
+    module = load_example("guides/consume-state/002/domain.py")
     with activated(module):
         yield module
 
 
 @pytest.fixture
 def orders():
-    module = load_example("guides/consume-state/projectors/001.py")
+    module = load_example("guides/consume-state/projectors/001/domain.py")
     with activated(module):
         yield module
 
 
 @pytest.fixture
 def customers():
-    module = load_example("guides/consume-state/projectors/002.py")
+    module = load_example("guides/consume-state/projectors/002/domain.py")
     with activated(module):
         yield module
 
 
 @pytest.fixture
 def profiles():
-    module = load_example("guides/consume-state/projectors/003.py")
+    module = load_example("guides/consume-state/projectors/003/domain.py")
     with activated(module, sync=False):
         yield module
 
 
 @pytest.fixture
 def ratings():
-    module = load_example("guides/consume-state/projectors/004.py")
+    module = load_example("guides/consume-state/projectors/004/domain.py")
     with activated(module, sync=False):
         yield module
 
 
 @pytest.fixture
 def low_stock():
-    module = load_example("guides/consume-state/projectors/005.py")
+    module = load_example("guides/consume-state/projectors/005/domain.py")
     module.domain.config["server"]["transient_retry"].update(
         base_delay_seconds=0.0, max_delay_seconds=0.0
     )
@@ -80,21 +80,21 @@ def low_stock():
 
 @pytest.fixture
 def ordering():
-    module = load_example("guides/consume-state/projectors/006.py")
+    module = load_example("guides/consume-state/projectors/006/domain.py")
     with activated(module, sync=False):
         yield module
 
 
 @pytest.fixture
 def inventory():
-    module = load_example("guides/consume-state/projectors/007.py")
+    module = load_example("guides/consume-state/projectors/007/domain.py")
     with activated(module, sync=False):
         yield module
 
 
 @pytest.fixture
 def active_orders():
-    module = load_example("guides/consume-state/projectors/008.py")
+    module = load_example("guides/consume-state/projectors/008/domain.py")
     with activated(module):
         yield module
 
@@ -157,27 +157,31 @@ class TestDefiningAProjector:
     def test_a_projector_without_projector_for_raises(self):
         domain = Domain(name="Bare")
 
-        @domain.aggregate
-        class Thing:
+        class Thing(Aggregate):
             name: String()
 
-        @domain.event(part_of=Thing)
-        class ThingMade:
+        domain.register(Thing)
+
+        class ThingMade(Event, part_of=Thing):
             thing_id: Identifier()
 
-        @domain.projection
-        class ThingView:
+        domain.register(ThingMade)
+
+        class ThingView(Projection):
             thing_id: Identifier(identifier=True)
+
+        domain.register(ThingView)
 
         with pytest.raises(
             IncorrectUsageError, match="needs to be associated with a Projection"
         ):
 
-            @domain.projector(aggregates=[Thing])
-            class ThingProjector:
+            class ThingProjector(Projector, aggregates=[Thing]):
                 @on(ThingMade)
                 def on_thing_made(self, event):
                     pass
+
+            domain.register(ThingProjector)
 
 
 class TestEventHandlingWithOn:
@@ -519,7 +523,7 @@ class TestHandlingDeletions:
 
 class TestTestingProjectors:
     def test_testing_example_loads(self):
-        module = load_example("guides/consume-state/projectors/009.py")
+        module = load_example("guides/consume-state/projectors/009/domain.py")
         assert callable(module.test_product_inventory_projector_on_product_added)
         assert callable(module.test_projector_integration)
 
@@ -529,7 +533,7 @@ class TestTestingProjectors:
                 sys.executable,
                 "-m",
                 "pytest",
-                str(DOCS_SRC / "guides/consume-state/projectors/009.py"),
+                str(DOCS_SRC / "guides/consume-state/projectors/009/domain.py"),
                 "-p",
                 "no:cacheprovider",
                 "-p",

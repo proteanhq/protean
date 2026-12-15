@@ -9,8 +9,9 @@ ITEMS = [{"product_id": "book-1", "quantity": 2}, {"product_id": "pen-7"}]
 
 
 def test_ddd_service_places_the_order_with_its_items():
-    example = load_example("guides/pathways/migrating-between-architectures/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/pathways/migrating-between-architectures/001/domain.py"
+    )
 
     with example.domain.domain_context():
         order = example.OrderService().place_order(
@@ -27,8 +28,9 @@ def test_ddd_service_places_the_order_with_its_items():
 
 
 def test_ddd_endpoint_returns_the_new_order_id():
-    example = load_example("guides/pathways/migrating-between-architectures/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/pathways/migrating-between-architectures/001/domain.py"
+    )
 
     response = TestClient(example.app).post(
         "/orders", json={"customer_id": "cust-1", "items": ITEMS, "total": 30.0}
@@ -41,8 +43,9 @@ def test_ddd_endpoint_returns_the_new_order_id():
 
 
 def test_cqrs_command_handler_places_the_order():
-    example = load_example("guides/pathways/migrating-between-architectures/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/pathways/migrating-between-architectures/002/domain.py"
+    )
 
     with example.domain.domain_context():
         example.domain.process(
@@ -58,8 +61,9 @@ def test_cqrs_command_handler_places_the_order():
 
 
 def test_processing_place_order_builds_the_order_summary():
-    example = load_example("guides/pathways/migrating-between-architectures/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/pathways/migrating-between-architectures/002/domain.py"
+    )
     three_items = [*ITEMS, {"product_id": "ink-3", "quantity": 4}]
 
     with example.domain.domain_context():
@@ -78,8 +82,9 @@ def test_processing_place_order_builds_the_order_summary():
 
 
 def test_cqrs_endpoint_accepts_the_command():
-    example = load_example("guides/pathways/migrating-between-architectures/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/pathways/migrating-between-architectures/002/domain.py"
+    )
 
     response = TestClient(example.app).post(
         "/orders", json={"customer_id": "cust-3", "items": ITEMS, "total": 12.5}
@@ -95,8 +100,9 @@ def test_cqrs_endpoint_accepts_the_command():
 
 
 def test_projector_builds_the_order_summary_from_order_placed():
-    example = load_example("guides/pathways/migrating-between-architectures/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/pathways/migrating-between-architectures/002/domain.py"
+    )
 
     with example.domain.domain_context():
         order = example.Order(customer_id="cust-4", total=30.0)
@@ -114,18 +120,23 @@ def test_projector_builds_the_order_summary_from_order_placed():
 
 
 def test_marking_the_order_event_sourced_is_the_only_change():
-    before = load_example("guides/pathways/migrating-between-architectures/003.py")
-    after = load_example("guides/pathways/migrating-between-architectures/004.py")
-    before.domain.init(traverse=False)
-    after.domain.init(traverse=False)
+    before = load_example(
+        "guides/pathways/migrating-between-architectures/003/domain.py"
+    )
+    after = load_example(
+        "guides/pathways/migrating-between-architectures/004/domain.py"
+    )
+    before.domain.init()
+    after.domain.init()
 
     assert before.Order.meta_.is_event_sourced is False
     assert after.Order.meta_.is_event_sourced is True
 
 
 def test_event_sourced_order_rebuilds_its_state_from_its_events():
-    example = load_example("guides/pathways/migrating-between-architectures/005.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/pathways/migrating-between-architectures/005/domain.py"
+    )
 
     with example.domain.domain_context():
         order = example.Order.place(
@@ -140,8 +151,9 @@ def test_event_sourced_order_rebuilds_its_state_from_its_events():
 
 
 def test_command_handler_appends_events_and_the_repository_replays_them():
-    example = load_example("guides/pathways/migrating-between-architectures/005.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/pathways/migrating-between-architectures/005/domain.py"
+    )
 
     with example.domain.domain_context():
         example.domain.process(
@@ -156,8 +168,9 @@ def test_command_handler_appends_events_and_the_repository_replays_them():
 
 
 def test_account_is_event_sourced_and_customer_profile_is_not():
-    example = load_example("guides/pathways/migrating-between-architectures/006.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/pathways/migrating-between-architectures/006/domain.py"
+    )
 
     assert example.Account.meta_.is_event_sourced is True
     assert example.CustomerProfile.meta_.is_event_sourced is False

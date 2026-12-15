@@ -16,24 +16,21 @@ NO_ITEMS = {"_entity": ["Order must contain at least one item"]}
 
 @pytest.fixture
 def invariant_example():
-    example = load_example("guides/domain-behavior/error-handling/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/error-handling/001/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def cancel_example():
-    example = load_example("guides/domain-behavior/error-handling/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/error-handling/002/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def app_example():
-    example = load_example("guides/domain-behavior/error-handling/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/error-handling/003/domain.py")
     return example
 
 

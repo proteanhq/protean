@@ -13,16 +13,14 @@ HOOKS = ("on_transient_error", "on_data_error", "on_logic_error")
 
 @pytest.fixture
 def example():
-    module = load_example("patterns/classify-async-processing-errors/001.py")
-    module.domain.init(traverse=False)
+    module = load_example("patterns/classify-async-processing-errors/001/domain.py")
     with module.domain.domain_context():
         yield module
 
 
 @pytest.fixture
 def with_mixin():
-    module = load_example("patterns/classify-async-processing-errors/002.py")
-    module.domain.init(traverse=False)
+    module = load_example("patterns/classify-async-processing-errors/002/domain.py")
     with module.domain.domain_context():
         yield module
 

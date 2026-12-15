@@ -22,8 +22,8 @@ with a **Domain**, the central registry for all your business logic:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch01.py:domain_import"
---8<-- "guides/getting-started/tutorial/ch01.py:domain_instance"
+--8<-- "guides/getting-started/tutorial/ch01/domain.py:domain_import"
+--8<-- "guides/getting-started/tutorial/ch01/domain.py:domain_instance"
 ```
 
 Protean ships with in-memory adapters for databases, brokers, and event
@@ -40,7 +40,7 @@ Let's define a `Book`:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch01.py:imports_and_aggregate"
+--8<-- "guides/getting-started/tutorial/ch01/domain.py:imports_and_aggregate"
 ```
 
 Notice that:
@@ -60,7 +60,7 @@ bottom of `bookshelf.py`:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch01.py:create_book"
+--8<-- "guides/getting-started/tutorial/ch01/domain.py:create_book"
 ```
 
 Two important steps happen here:
@@ -92,7 +92,7 @@ persisted yet. To save and retrieve books, use a **repository**:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch01.py:usage"
+--8<-- "guides/getting-started/tutorial/ch01/domain.py:usage"
 ```
 
 - **`domain.repository_for(Book)`** returns a repository bound to the
@@ -151,7 +151,7 @@ we will add richer fields and create value objects for price and address.
 ??? example "ch01.py, 57 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch01.py:full"
+    --8<-- "guides/getting-started/tutorial/ch01/domain.py:full"
     ```
 
 ## Next

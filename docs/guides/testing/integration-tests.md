@@ -99,12 +99,12 @@ modes to `"async"`, so these handlers run only when the engine runs:
 
     ```python
     # fragment
-    --8<-- "guides/testing/integration-tests/001.py:get_order"
+    --8<-- "guides/testing/integration-tests/001/domain.py:get_order"
     ```
 
 ```python
 # fragment
---8<-- "guides/testing/integration-tests/001.py:engine_test_mode"
+--8<-- "guides/testing/integration-tests/001/domain.py:engine_test_mode"
 ```
 
 Test mode handles cascading events automatically. If processing one event
@@ -112,7 +112,7 @@ raises another, the engine continues until all chains are complete:
 
 ```python
 # fragment
---8<-- "guides/testing/integration-tests/001.py:cascade"
+--8<-- "guides/testing/integration-tests/001/domain.py:cascade"
 ```
 
 You can also invoke test mode from the CLI:
@@ -139,7 +139,7 @@ returns a `ProcessResult`:
 
 ```python
 # fragment
---8<-- "guides/testing/integration-tests/001.py:process_and_wait"
+--8<-- "guides/testing/integration-tests/001/domain.py:process_and_wait"
 ```
 
 A `ProcessResult` exposes exactly what an integration test asserts on:
@@ -154,7 +154,7 @@ A `ProcessResult` exposes exactly what an integration test asserts on:
 
 ```python
 # fragment
---8<-- "guides/testing/integration-tests/001.py:event_log"
+--8<-- "guides/testing/integration-tests/001/domain.py:event_log"
 ```
 
 ### Waiting for a condition with `drain`
@@ -165,7 +165,7 @@ the copy-pasted `for _ in range(N): Engine(...).run()` loop:
 
 ```python
 # fragment
---8<-- "guides/testing/integration-tests/001.py:drain"
+--8<-- "guides/testing/integration-tests/001/domain.py:drain"
 ```
 
 `drain` is bounded by `max_cycles` (default 5) so a never-satisfied `until`

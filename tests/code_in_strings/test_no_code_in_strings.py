@@ -104,6 +104,11 @@ EXEMPT: dict[str, str] = {
     "tests/docs/test_docs_src_is_tested.py::"
     "TestCoverageGuard.test_load_example_calls_and_package_imports_count#1": _COVERAGE_GUARD_INPUT,
     "tests/docs/test_docs_src_runs.py::"
+    "TestDecoratorCheck.test_a_class_statement_and_other_decorators_pass#1": (
+        "parse-only: the decorator check reads it with ast to find element "
+        "decorators, and never runs it"
+    ),
+    "tests/docs/test_docs_src_runs.py::"
     "TestIncludeGuard.test_importing_only_the_package_does_not_cover_its_modules#1": _INCLUDE_GUARD_INPUT,
     "tests/docs/test_docs_src_runs.py::"
     "TestIncludeGuard.test_package_modules_are_named_when_no_included_file_imports_them#1": _INCLUDE_GUARD_INPUT,

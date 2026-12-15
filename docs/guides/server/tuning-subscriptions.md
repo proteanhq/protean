@@ -131,8 +131,8 @@ that events sharing that key are handled one at a time, while different keys
 still run in parallel:
 
 ```python
---8<-- "guides/server/tuning-subscriptions/001.py:model"
---8<-- "guides/server/tuning-subscriptions/001.py:handler"
+--8<-- "guides/server/tuning-subscriptions/001/domain.py:model"
+--8<-- "guides/server/tuning-subscriptions/001/domain.py:handler"
 ```
 
 Events for `order_id=A` are serialised against each other; events for

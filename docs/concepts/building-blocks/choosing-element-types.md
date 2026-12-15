@@ -68,7 +68,7 @@ One of the most critical decisions in Domain-Driven Design is choosing the right
 
 #### Order (Aggregate)
 ```python
---8<-- "concepts/building-blocks/choosing-element-types/001.py:order"
+--8<-- "concepts/building-blocks/choosing-element-types/001/domain.py:order"
 ```
 
 **Why Aggregate?**
@@ -80,7 +80,7 @@ One of the most critical decisions in Domain-Driven Design is choosing the right
 
 #### OrderItem (Entity)
 ```python
---8<-- "concepts/building-blocks/choosing-element-types/001.py:order_item"
+--8<-- "concepts/building-blocks/choosing-element-types/001/domain.py:order_item"
 ```
 
 **Why Entity?**
@@ -92,7 +92,7 @@ One of the most critical decisions in Domain-Driven Design is choosing the right
 
 #### Money (Value Object)
 ```python
---8<-- "concepts/building-blocks/choosing-element-types/001.py:money"
+--8<-- "concepts/building-blocks/choosing-element-types/001/domain.py:money"
 ```
 
 **Why Value Object?**
@@ -107,17 +107,17 @@ One of the most critical decisions in Domain-Driven Design is choosing the right
 
 #### Post (Aggregate)
 ```python
---8<-- "concepts/building-blocks/choosing-element-types/002.py:post"
+--8<-- "concepts/building-blocks/choosing-element-types/002/domain.py:post"
 ```
 
 #### Comment (Entity)
 ```python
---8<-- "concepts/building-blocks/choosing-element-types/002.py:comment"
+--8<-- "concepts/building-blocks/choosing-element-types/002/domain.py:comment"
 ```
 
 #### Email (Value Object)
 ```python
---8<-- "concepts/building-blocks/choosing-element-types/002.py:email"
+--8<-- "concepts/building-blocks/choosing-element-types/002/domain.py:email"
 ```
 
 ## Common Code Smells and Anti-Patterns
@@ -126,7 +126,7 @@ One of the most critical decisions in Domain-Driven Design is choosing the right
 
 **Too Many Aggregates**
 ```python
---8<-- "concepts/building-blocks/choosing-element-types/003.py:too_many_aggregates"
+--8<-- "concepts/building-blocks/choosing-element-types/003/domain.py:too_many_aggregates"
 ```
 
 **God Aggregate**
@@ -144,14 +144,14 @@ class Order:
 **Missing Aggregate**
 ```python
 # fragment
---8<-- "concepts/building-blocks/choosing-element-types/005.py:missing_aggregate"
+--8<-- "concepts/building-blocks/choosing-element-types/005/domain.py:missing_aggregate"
 ```
 
 ### 🚩 Entity Red Flags
 
 **Entity as Value Object**
 ```python
---8<-- "concepts/building-blocks/choosing-element-types/001.py:entity_as_value_object"
+--8<-- "concepts/building-blocks/choosing-element-types/001/domain.py:entity_as_value_object"
 ```
 
 **Direct Entity Access**
@@ -167,18 +167,18 @@ item = repository.get_order_item(item_id)  # Wrong!
 **Mutable Value Object**
 ```python
 # fragment
---8<-- "concepts/building-blocks/choosing-element-types/006.py:mutable_value_object"
+--8<-- "concepts/building-blocks/choosing-element-types/006/domain.py:mutable_value_object"
 ```
 
 **Value Object with Identity**
 ```python
 # fragment
---8<-- "concepts/building-blocks/choosing-element-types/007.py:value_object_with_identity"
+--8<-- "concepts/building-blocks/choosing-element-types/007/domain.py:value_object_with_identity"
 ```
 
 **Primitive Obsession**
 ```python
---8<-- "concepts/building-blocks/choosing-element-types/004.py:primitive_obsession"
+--8<-- "concepts/building-blocks/choosing-element-types/004/domain.py:primitive_obsession"
 ```
 
 ## Team Decision Flow

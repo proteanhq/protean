@@ -24,11 +24,11 @@ A coded exception exposes these attributes:
 ??? example "The domain this example uses"
 
     ```python
-    --8<-- "reference/init-diagnostics/001.py:domain"
+    --8<-- "reference/init-diagnostics/001/domain.py:domain"
     ```
 
 ```python
---8<-- "reference/init-diagnostics/001.py:coded_exception"
+--8<-- "reference/init-diagnostics/001/domain.py:coded_exception"
 ```
 
 `code`, `codes`, and `location` survive a pickle round-trip, so the code is

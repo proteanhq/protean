@@ -259,7 +259,7 @@ Renamed classes, moved imports, changed signatures.
 new implementation. Keep the old API for at least **2 minor versions**.
 
 ```python
---8<-- "reference/compatibility/001.py:old_method"
+--8<-- "reference/compatibility/001/domain.py:old_method"
 ```
 
 ### Tier 2: Behavioral breaks
@@ -315,8 +315,8 @@ Events additionally accept a `superseded_by` option naming the replacement (an
 Event class or a name string):
 
 ```python
---8<-- "reference/compatibility/002.py:setup"
---8<-- "reference/compatibility/002.py:superseded_by"
+--8<-- "reference/compatibility/002/domain.py:setup"
+--8<-- "reference/compatibility/002/domain.py:superseded_by"
 ```
 
 Protean surfaces the successor two ways. Raising a deprecated event emits a

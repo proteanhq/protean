@@ -20,40 +20,35 @@ def _is_uuid(value) -> bool:
 
 @pytest.fixture
 def orders():
-    example = load_example("patterns/creating-identities-early/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/creating-identities-early/001/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def carts():
-    example = load_example("patterns/creating-identities-early/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/creating-identities-early/002/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def measurements():
-    example = load_example("patterns/creating-identities-early/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/creating-identities-early/003/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def books():
-    example = load_example("patterns/creating-identities-early/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/creating-identities-early/004/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def invoices():
-    example = load_example("patterns/creating-identities-early/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/creating-identities-early/005/domain.py")
     with example.domain.domain_context():
         yield example
 
@@ -84,7 +79,7 @@ def test_two_orders_get_different_identities(orders):
 
 
 def test_the_example_order_keeps_the_identity_it_was_given():
-    example = load_example("patterns/creating-identities-early/001.py")
+    example = load_example("patterns/creating-identities-early/001/domain.py")
     # The last section on the page binds ``order`` with a supplied identity.
     assert example.order.order_id == "ord-a1b2c3d4"
 

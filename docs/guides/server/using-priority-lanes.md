@@ -68,8 +68,8 @@ Wrap a block of `domain.process()` calls in `processing_priority()`. Every
 event produced inside the block is tagged with the specified priority:
 
 ```python
---8<-- "guides/server/using-priority-lanes/001.py:import"
---8<-- "guides/server/using-priority-lanes/001.py:context_manager"
+--8<-- "guides/server/using-priority-lanes/001/domain.py:import"
+--8<-- "guides/server/using-priority-lanes/001/domain.py:context_manager"
 ```
 
 Use `Priority.LOW` for most batch jobs. Use `Priority.BULK` for the lowest
@@ -82,8 +82,8 @@ through the broker, so no priority applies to it.
 Pass `priority` directly to a single `domain.process()` call:
 
 ```python
---8<-- "guides/server/using-priority-lanes/001.py:import"
---8<-- "guides/server/using-priority-lanes/001.py:explicit"
+--8<-- "guides/server/using-priority-lanes/001/domain.py:import"
+--8<-- "guides/server/using-priority-lanes/001/domain.py:explicit"
 ```
 
 The explicit parameter takes precedence over any active context manager.

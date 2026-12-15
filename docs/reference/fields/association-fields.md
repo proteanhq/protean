@@ -21,7 +21,7 @@ This field is used to define a relationship where an aggregate is associated
 with at most one instance of a child entity.
 
 ```python hl_lines="10 13"
---8<-- "guides/domain-definition/fields/association-fields/001.py:full"
+--8<-- "guides/domain-definition/fields/association-fields/001/domain.py:full"
 ```
 
 !!!note
@@ -75,7 +75,7 @@ to define a relationship where an aggregate has multiple instances of a child
 entity.
 
 ```python hl_lines="11"
---8<-- "guides/domain-definition/fields/association-fields/002.py:full"
+--8<-- "guides/domain-definition/fields/association-fields/002/domain.py:full"
 ```
 
 Protean provides helper methods that begin with `add_` and `remove_` to add
@@ -146,7 +146,7 @@ A `Reference` field establishes the inverse relationship from child entities to 
 Protean automatically adds a `Reference` field to every entity associated with an aggregate, unless you define one explicitly. The field name is derived from the aggregate's name (e.g., `Post` becomes `post`).
 
 ```python hl_lines="10"
---8<-- "guides/domain-definition/fields/association-fields/003.py:explicit_reference"
+--8<-- "guides/domain-definition/fields/association-fields/003/domain.py:explicit_reference"
 ```
 
 ### Shadow Fields
@@ -165,13 +165,13 @@ Out[2]: ['content', 'id', 'post_id']
 Use `referenced_as` to specify a custom name for the shadow field:
 
 ```python
---8<-- "guides/domain-definition/fields/association-fields/004.py:order_item"
+--8<-- "guides/domain-definition/fields/association-fields/004/domain.py:order_item"
 ```
 
 The same name has to be specified on the `HasOne` or `HasMany` field with the `via` option, to establish the two-way relationship.
 
 ```python
---8<-- "guides/domain-definition/fields/association-fields/004.py:order"
+--8<-- "guides/domain-definition/fields/association-fields/004/domain.py:order"
 ```
 
 ## Customizing Foreign Keys with `via`
@@ -179,7 +179,7 @@ The same name has to be specified on the `HasOne` or `HasMany` field with the `v
 By default, association fields name the foreign key `<aggregate_name>_<identifier_name>`, such as `product_id` for a `Product` whose identifier is `id`. The `via` parameter allows you to specify a custom field name for the foreign key relationship:
 
 ```python hl_lines="4 10"
---8<-- "guides/domain-definition/fields/association-fields/005.py:via"
+--8<-- "guides/domain-definition/fields/association-fields/005/domain.py:via"
 ```
 
 When the foreign key has to match a column name in an existing schema, use the `via` parameter. The value stored in the `via` field is still the parent's identifier, and Protean still adds the default `<aggregate_name>_<identifier_name>` field (`product_id` here) next to it.

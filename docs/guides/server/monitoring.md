@@ -12,7 +12,7 @@ Start the Observatory alongside your engine to get a dashboard, REST API,
 SSE stream, and Prometheus metrics endpoint:
 
 ```python
---8<-- "guides/server/monitoring/001.py:observatory"
+--8<-- "guides/server/monitoring/001/domain.py:observatory"
 ```
 
 The Observatory exposes:

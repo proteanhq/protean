@@ -188,7 +188,7 @@ different aggregates:
 Then associate elements with specific databases in your domain:
 
 ```python
---8<-- "guides/compose-a-domain/production-configuration/001.py:aggregate"
+--8<-- "guides/compose-a-domain/production-configuration/001/domain.py:aggregate"
 ```
 
 ---

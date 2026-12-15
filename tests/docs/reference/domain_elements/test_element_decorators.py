@@ -1,5 +1,6 @@
 import pytest
 
+from protean import Aggregate, Event
 from protean.exceptions import IncorrectUsageError
 from protean.fields import String
 from protean.ir.builder import IRBuilder
@@ -9,16 +10,14 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_decorator_options_show_up_in_meta():
-    example = load_example("reference/domain-elements/element-decorators/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/domain-elements/element-decorators/001/domain.py")
 
     assert example.User.meta_.limit == 50
     assert example.User.meta_.fact_events is True
 
 
 def test_options_left_out_keep_their_defaults():
-    example = load_example("reference/domain-elements/element-decorators/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/domain-elements/element-decorators/001/domain.py")
 
     assert example.User.meta_.abstract is False
     assert example.User.meta_.database == "default"
@@ -36,12 +35,13 @@ def _codes_for(domain, element_name):
 
 
 def test_suppress_checks_silences_the_named_code_on_that_element():
-    example = load_example("reference/domain-elements/element-decorators/002.py")
+    example = load_example("reference/domain-elements/element-decorators/002/domain.py")
 
-    @example.domain.aggregate
-    class Invoice: ...
+    class Invoice(Aggregate): ...
 
-    example.domain.init(traverse=False)
+    example.domain.register(Invoice)
+
+    example.domain.init()
 
     assert example.Order.meta_.suppress_checks == ("AGGREGATE_NO_INVARIANTS",)
     # The same empty aggregate without the option still gets the diagnostic.
@@ -53,8 +53,7 @@ def test_suppress_checks_silences_the_named_code_on_that_element():
 
 
 def test_both_version_forms_give_version_two():
-    example = load_example("reference/domain-elements/element-decorators/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/domain-elements/element-decorators/003/domain.py")
 
     assert example.OrderPlaced.meta_.part_of is example.Order
     assert example.OrderPlaced.__version__ == 2
@@ -64,29 +63,28 @@ def test_both_version_forms_give_version_two():
 
 
 def test_declaring_the_version_both_ways_is_rejected():
-    example = load_example("reference/domain-elements/element-decorators/003.py")
+    example = load_example("reference/domain-elements/element-decorators/003/domain.py")
 
     with pytest.raises(IncorrectUsageError) as exc:
 
-        @example.domain.event(part_of=example.Order, version=2)
-        class OrderCancelled:
+        class OrderCancelled(Event, part_of=example.Order, version=2):
             __version__ = 2
             order_id = String()
+
+        example.domain.register(OrderCancelled)
 
     assert "declares its version twice" in str(exc.value)
 
 
 def test_class_keywords_show_up_in_meta():
-    example = load_example("reference/domain-elements/element-decorators/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/domain-elements/element-decorators/004/domain.py")
 
     assert example.User.meta_.limit == 50
     assert example.User.meta_.fact_events is True
 
 
-def test_an_entity_takes_its_domain_from_its_part_of_class():
-    example = load_example("reference/domain-elements/element-decorators/004.py")
-    example.domain.init(traverse=False)
+def test_the_entity_joins_the_domain_as_part_of_user():
+    example = load_example("reference/domain-elements/element-decorators/004/domain.py")
 
     entities = [record.cls for record in example.domain.registry.entities.values()]
     assert entities == [example.Address]

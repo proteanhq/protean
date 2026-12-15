@@ -15,33 +15,33 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def auth_example():
-    module = load_example("guides/change-state/008.py")
+    module = load_example("guides/change-state/008/domain.py")
     with module.auth.domain_context():
         yield module
 
 
 def activated(module):
-    module.domain.init(traverse=False)
+    module.domain.init()
     return module.domain.domain_context()
 
 
 @pytest.fixture
 def order_example():
-    module = load_example("guides/change-state/application-services/001.py")
+    module = load_example("guides/change-state/application-services/001/domain.py")
     with activated(module):
         yield module
 
 
 @pytest.fixture
 def return_values_example():
-    module = load_example("guides/change-state/application-services/002.py")
+    module = load_example("guides/change-state/application-services/002/domain.py")
     with activated(module):
         yield module
 
 
 @pytest.fixture
 def errors_example():
-    module = load_example("guides/change-state/application-services/003.py")
+    module = load_example("guides/change-state/application-services/003/domain.py")
     with activated(module):
         yield module
 
@@ -197,7 +197,9 @@ class TestTestingApplicationServices:
                 sys.executable,
                 "-m",
                 "pytest",
-                str(DOCS_SRC / "guides/change-state/application-services/002.py"),
+                str(
+                    DOCS_SRC / "guides/change-state/application-services/002/domain.py"
+                ),
                 "-p",
                 "no:cacheprovider",
                 "-p",

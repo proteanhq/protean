@@ -24,7 +24,7 @@ etc.) changes over time.
 An Entity is defined with the `Domain.entity` decorator:
 
 ```python hl_lines="13-15"
---8<-- "guides/domain-definition/007.py:full"
+--8<-- "guides/domain-definition/007/domain.py:full"
 ```
 
 An Entity has to be associated with an Aggregate. If `part_of` is not
@@ -60,7 +60,7 @@ Declares indexes for the entity's own table, using the same
 aggregates:
 
 ```python
---8<-- "guides/domain-definition/entities/001.py:indexes"
+--8<-- "guides/domain-definition/entities/001/domain.py:indexes"
 ```
 
 See [Declaring Indexes](indexes.md) for the full workflow.
@@ -78,7 +78,7 @@ To share fields and behavior between entities, declare a base class with
 `abstract=True` and decorate only the concrete subclasses:
 
 ```python
---8<-- "guides/domain-definition/entities/002.py:base_class"
+--8<-- "guides/domain-definition/entities/002/domain.py:base_class"
 ```
 
 An abstract entity needs no `part_of` and gets no table of its own. Creating an
@@ -110,7 +110,7 @@ aggregates. However, the event is always registered on the **aggregate root**,
 not on the entity itself. The root is the owner of the event stream.
 
 ```python
---8<-- "guides/domain-definition/entities/003.py:raise_event"
+--8<-- "guides/domain-definition/entities/003/domain.py:raise_event"
 ```
 
 The event must be associated with the aggregate (`part_of=Order`), not
@@ -122,7 +122,7 @@ Entities support the same invariant mechanism as aggregates. Use
 `@invariant.post` to enforce rules that must always hold:
 
 ```python
---8<-- "guides/domain-definition/entities/004.py:invariant"
+--8<-- "guides/domain-definition/entities/004/domain.py:invariant"
 ```
 
 Entity invariants are checked whenever entity state changes. They work
@@ -137,7 +137,7 @@ factory classmethod named after the domain action. The factory computes
 the value only when the caller passes `None`, and returns `cls(...)`:
 
 ```python
---8<-- "guides/domain-definition/entities/005.py:factory"
+--8<-- "guides/domain-definition/entities/005/domain.py:factory"
 ```
 
 `OrderItem.for_product(product_name="Widget", quantity=3, unit_price=Decimal("2.5"))`
@@ -158,7 +158,8 @@ You never persist an entity directly, always persist through the aggregate's
 repository:
 
 ```python
---8<-- "guides/domain-definition/entities/006.py:persist"
+# fragment
+--8<-- "guides/domain-definition/entities/006/domain.py:persist"
 ```
 
 ## Constructing from Value Objects
@@ -168,13 +169,14 @@ When commands and events carry entity data as value objects (see
 use the `from_value_object()` classmethod to convert them back:
 
 ```python
---8<-- "guides/domain-definition/entities/007.py:place_order"
+--8<-- "guides/domain-definition/entities/007/domain.py:place_order"
 ```
 
 The conversion itself needs no handler. With `OrderItem` as defined above:
 
 ```python
---8<-- "guides/domain-definition/entities/007.py:conversion"
+# fragment
+--8<-- "guides/domain-definition/entities/007/domain.py:conversion"
 ```
 
 `from_value_object()` calls `vo.to_dict()` and constructs an entity instance.
@@ -191,7 +193,7 @@ Entities can enclose other entities within them using `HasOne` and `HasMany` rel
 When an entity is associated with an aggregate, Protean automatically creates a `Reference` field that points back to the parent:
 
 ```python
---8<-- "guides/domain-definition/entities/008.py:automatic_reference"
+--8<-- "guides/domain-definition/entities/008/domain.py:automatic_reference"
 ```
 
 ### Explicit Reference Fields
@@ -201,7 +203,7 @@ shadow field, the attribute that holds the parent's identity. Tell the
 aggregate's `HasMany` about the new name with `via`:
 
 ```python
---8<-- "guides/domain-definition/entities/009.py:explicit_reference"
+--8<-- "guides/domain-definition/entities/009/domain.py:explicit_reference"
 ```
 
 A `Reference` field may point only to the entity's parent: the aggregate root,
@@ -213,7 +215,8 @@ aggregate, store its identity in an `Identifier` field.
 Reference fields enable navigation from child entities back to their parent aggregate:
 
 ```python
---8<-- "guides/domain-definition/entities/006.py:navigation"
+# fragment
+--8<-- "guides/domain-definition/entities/006/domain.py:navigation"
 ```
 
 For comprehensive relationship documentation, see [Expressing Relationships](./relationships.md) and [Association Fields](../../reference/fields/association-fields.md).

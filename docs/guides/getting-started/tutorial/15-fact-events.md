@@ -33,7 +33,7 @@ event with the full state.
 Add `fact_events=True` to the Book aggregate:
 
 ```python
---8<-- "guides/getting-started/tutorial/ch15.py:aggregate"
+--8<-- "guides/getting-started/tutorial/ch15/domain.py:aggregate"
 ```
 
 You need no other change. Protean now generates a `BookFactEvent` automatically
@@ -45,7 +45,7 @@ The marketing dashboard needs a `BookReport` projection populated from
 fact events:
 
 ```python
---8<-- "guides/getting-started/tutorial/ch15.py:projection"
+--8<-- "guides/getting-started/tutorial/ch15/domain.py:projection"
 ```
 
 ## Consuming Fact Events
@@ -55,7 +55,7 @@ handler subscribed to the aggregate will receive both delta and fact events.
 When running the async server (`protean server`), the handler is invoked automatically:
 
 ```python
---8<-- "guides/getting-started/tutorial/ch15.py:handler"
+--8<-- "guides/getting-started/tutorial/ch15/domain.py:handler"
 ```
 
 The handler receives the complete state and can overwrite the projection. It
@@ -64,7 +64,7 @@ does not need to track deltas.
 ## Verifying
 
 ```python
---8<-- "guides/getting-started/tutorial/ch15.py:usage"
+--8<-- "guides/getting-started/tutorial/ch15/domain.py:usage"
 ```
 
 Every time a book is added or updated, a fact event with the complete current
@@ -88,7 +88,7 @@ production operations, starting with message tracing.
 ??? example "ch15.py, 159 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch15.py:full"
+    --8<-- "guides/getting-started/tutorial/ch15/domain.py:full"
     ```
 
 ## Next

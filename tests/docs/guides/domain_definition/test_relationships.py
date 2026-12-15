@@ -8,8 +8,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_setting_a_has_one_child_links_it_to_the_blog():
-    example = load_example("guides/domain-definition/relationships/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/relationships/001/domain.py")
 
     with example.domain.domain_context():
         blog = example.Blog(title="Notes")
@@ -21,8 +20,7 @@ def test_setting_a_has_one_child_links_it_to_the_blog():
 
 
 def test_adding_comments_links_each_to_the_post():
-    example = load_example("guides/domain-definition/relationships/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/relationships/002/domain.py")
 
     with example.domain.domain_context():
         post = example.Post(title="New Post")
@@ -33,7 +31,7 @@ def test_adding_comments_links_each_to_the_post():
 
 
 def test_helper_methods_filter_and_find_comments_by_author():
-    example = load_example("guides/domain-definition/relationships/002.py")
+    example = load_example("guides/domain-definition/relationships/002/domain.py")
 
     assert len(example.alice_comments) == 2
     assert {c.content for c in example.alice_comments} == {
@@ -44,7 +42,7 @@ def test_helper_methods_filter_and_find_comments_by_author():
 
 
 def test_remove_comments_drops_the_comment_from_the_post():
-    example = load_example("guides/domain-definition/relationships/002.py")
+    example = load_example("guides/domain-definition/relationships/002/domain.py")
 
     with example.domain.domain_context():
         post = example.Post(title="New Post")
@@ -60,7 +58,7 @@ def test_remove_comments_drops_the_comment_from_the_post():
 
 
 def test_comment_navigates_back_to_its_post():
-    example = load_example("guides/domain-definition/relationships/002.py")
+    example = load_example("guides/domain-definition/relationships/002/domain.py")
 
     assert len(example.comments) == 1
     assert example.comment.content == "Great post!"
@@ -69,8 +67,7 @@ def test_comment_navigates_back_to_its_post():
 
 
 def test_customer_embeds_the_billing_address_value_object():
-    example = load_example("guides/domain-definition/relationships/009.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/relationships/009/domain.py")
 
     with example.domain.domain_context():
         customer = example.Customer(
@@ -85,8 +82,7 @@ def test_customer_embeds_the_billing_address_value_object():
 
 
 def test_explicit_reference_holds_the_post_id():
-    example = load_example("guides/domain-definition/relationships/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/relationships/003/domain.py")
 
     assert "post" in declared_fields(example.Comment)
 
@@ -98,8 +94,7 @@ def test_explicit_reference_holds_the_post_id():
 
 
 def test_via_stores_the_product_sku_in_reviewed_sku():
-    example = load_example("guides/domain-definition/relationships/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/relationships/004/domain.py")
 
     with example.domain.domain_context():
         product = example.Product(name="Lamp", sku="LAMP-01")
@@ -113,8 +108,7 @@ def test_via_stores_the_product_sku_in_reviewed_sku():
 
 
 def test_via_keeps_the_default_foreign_key_alongside_it():
-    example = load_example("guides/domain-definition/relationships/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/relationships/004/domain.py")
 
     with example.domain.domain_context():
         product = example.Product(name="Lamp", sku="LAMP-01")
@@ -130,8 +124,7 @@ def test_via_keeps_the_default_foreign_key_alongside_it():
 
 
 def test_review_rejects_a_rating_above_five():
-    example = load_example("guides/domain-definition/relationships/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/relationships/004/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Review(content="Too good", rating=6)
@@ -140,8 +133,7 @@ def test_review_rejects_a_rating_above_five():
 
 
 def test_referenced_as_names_the_shadow_field_order_number():
-    example = load_example("guides/domain-definition/relationships/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/relationships/005/domain.py")
 
     with example.domain.domain_context():
         order = example.Order()
@@ -153,7 +145,7 @@ def test_referenced_as_names_the_shadow_field_order_number():
 
 
 def test_assigning_a_dict_builds_the_statistic_entity():
-    example = load_example("guides/domain-definition/relationships/006.py")
+    example = load_example("guides/domain-definition/relationships/006/domain.py")
 
     assert isinstance(example.post.stats, example.Statistic)
     assert example.post.stats.likes == 10
@@ -162,8 +154,7 @@ def test_assigning_a_dict_builds_the_statistic_entity():
 
 
 def test_order_invariant_requires_at_least_one_item():
-    example = load_example("guides/domain-definition/relationships/007.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/relationships/007/domain.py")
 
     with example.domain.domain_context():
         order = example.Order(items=[example.OrderItem(product_name="Pen")])
@@ -176,7 +167,7 @@ def test_order_invariant_requires_at_least_one_item():
 
 
 def test_order_loads_its_customer_by_identity():
-    example = load_example("guides/domain-definition/relationships/008.py")
+    example = load_example("guides/domain-definition/relationships/008/domain.py")
 
     assert example.order.customer_id == example.jane.id
     assert example.customer.id == example.jane.id
@@ -184,7 +175,7 @@ def test_order_loads_its_customer_by_identity():
 
 
 def test_order_requires_a_customer_id():
-    example = load_example("guides/domain-definition/relationships/008.py")
+    example = load_example("guides/domain-definition/relationships/008/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Order()

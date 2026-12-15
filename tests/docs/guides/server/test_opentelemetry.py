@@ -41,7 +41,7 @@ def otel_example():
 
     def load(module):
         loaded.append(module)
-        module.domain.init(traverse=False)
+        module.domain.init()
         return module
 
     yield load
@@ -50,7 +50,7 @@ def otel_example():
 
 
 def test_instrumented_app_uses_the_configured_service_name(otel_example):
-    example = otel_example(load_example("guides/server/opentelemetry/001.py"))
+    example = otel_example(load_example("guides/server/opentelemetry/001/domain.py"))
 
     provider = get_tracer_provider(example.domain)
 
@@ -59,7 +59,7 @@ def test_instrumented_app_uses_the_configured_service_name(otel_example):
 
 
 def test_http_span_parents_the_command_and_handler_spans(otel_example):
-    example = otel_example(load_example("guides/server/opentelemetry/001.py"))
+    example = otel_example(load_example("guides/server/opentelemetry/001/domain.py"))
     exporter = capture_spans(example.domain)
 
     response = TestClient(example.app).post(
@@ -81,20 +81,20 @@ def test_http_span_parents_the_command_and_handler_spans(otel_example):
 
 
 def test_instrumenting_the_same_app_twice_is_skipped(otel_example):
-    example = otel_example(load_example("guides/server/opentelemetry/001.py"))
+    example = otel_example(load_example("guides/server/opentelemetry/001/domain.py"))
 
     assert example.instrument_app(example.app, example.domain) is False
 
 
 def test_instrument_app_does_nothing_when_telemetry_is_disabled(otel_example):
-    example = otel_example(load_example("guides/server/opentelemetry/001.py"))
+    example = otel_example(load_example("guides/server/opentelemetry/001/domain.py"))
     example.domain.config["telemetry"]["enabled"] = False
 
     assert example.instrument_app(FastAPI(), example.domain) is False
 
 
 def test_excluded_health_paths_produce_no_spans(otel_example):
-    example = otel_example(load_example("guides/server/opentelemetry/002.py"))
+    example = otel_example(load_example("guides/server/opentelemetry/002/domain.py"))
     exporter = capture_spans(example.domain)
     client = TestClient(example.app)
 
@@ -108,7 +108,7 @@ def test_excluded_health_paths_produce_no_spans(otel_example):
 
 
 def test_excluded_observatory_paths_produce_no_spans(otel_example):
-    example = otel_example(load_example("guides/server/opentelemetry/003.py"))
+    example = otel_example(load_example("guides/server/opentelemetry/003/domain.py"))
     exporter = capture_spans(example.domain)
     client = TestClient(example.app)
 
@@ -122,7 +122,7 @@ def test_excluded_observatory_paths_produce_no_spans(otel_example):
 
 
 def test_span_pattern_records_the_attribute_and_leaves_status_unset(otel_example):
-    example = otel_example(load_example("guides/server/opentelemetry/004.py"))
+    example = otel_example(load_example("guides/server/opentelemetry/004/domain.py"))
     exporter = capture_spans(example.domain)
 
     assert example.cache_get("sku-1") == "Blue mug"
@@ -136,7 +136,7 @@ def test_span_pattern_records_the_attribute_and_leaves_status_unset(otel_example
 def test_span_pattern_marks_the_span_as_an_error_through_set_span_error(
     otel_example,
 ):
-    example = otel_example(load_example("guides/server/opentelemetry/004.py"))
+    example = otel_example(load_example("guides/server/opentelemetry/004/domain.py"))
     exporter = capture_spans(example.domain)
 
     with pytest.raises(KeyError):

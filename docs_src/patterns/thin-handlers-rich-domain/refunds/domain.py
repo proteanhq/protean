@@ -1,44 +1,47 @@
 # --8<-- [start:aggregate]
 from datetime import UTC, datetime
 
-from protean import Domain, current_domain, handle
-from protean.core.command_handler import BaseCommandHandler
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Entity,
+    Event,
+    current_domain,
+    handle,
+)
 from protean.exceptions import ValidationError
 from protean.fields import Auto, DateTime, Float, HasMany, Identifier, Integer, String
 
 domain = Domain(name="ThinHandlersRefunds")
 
 
-@domain.entity(part_of="Order")
-class OrderItem:
+class OrderItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer(min_value=1)
     unit_price: Float()
 
 
-@domain.command(part_of="Order")
-class RequestRefund:
+class RequestRefund(Command, part_of="Order"):
     order_id: Identifier(required=True)
     amount: Float()
     reason: String()
 
 
-@domain.event(part_of="Order")
-class RefundRequested:
+class RefundRequested(Event, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     amount: Float()
     reason: String()
 
 
-@domain.event(part_of="Order")
-class ShipmentInterceptRequested:
+class ShipmentInterceptRequested(Event, part_of="Order"):
     order_id: Identifier(required=True)
     tracking_number: String()
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Auto(identifier=True)
     customer_id: Identifier(required=True)
     items = HasMany(OrderItem)
@@ -123,8 +126,7 @@ class Order:
 
 
 # --8<-- [start:handler]
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(RequestRefund)
     def request_refund(self, command: RequestRefund):
         repo = current_domain.repository_for(Order)

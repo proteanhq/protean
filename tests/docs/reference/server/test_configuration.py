@@ -58,16 +58,16 @@ def bare_handler(name: str) -> type:
 
 @pytest.mark.parametrize("name", ["production", "fast", "batch", "debug"])
 def test_stream_profile_dicts_match_the_profile_defaults(name):
-    load_example("reference/server/configuration/001.py")
+    load_example("reference/server/configuration/001/domain.py")
     defaults = plain(PROFILE_DEFAULTS[SubscriptionProfile(name)])
     # The page leaves out origin_stream, which is None in every profile.
     assert defaults.pop("origin_stream") is None
 
-    assert shown_dict(f"001.py:{name}") == defaults
+    assert shown_dict(f"001/domain.py:{name}") == defaults
 
 
 def test_projection_profile_dict_matches_the_profile_defaults():
-    shown = shown_dict("001.py:projection")
+    shown = shown_dict("001/domain.py:projection")
     defaults = plain(PROFILE_DEFAULTS[SubscriptionProfile.PROJECTION])
 
     assert shown == {key: defaults[key] for key in shown}
@@ -170,8 +170,7 @@ def test_subscription_config_wins_over_meta_subscription_type():
 
 
 def test_decorator_options_combine_profile_and_config():
-    example = load_example("reference/server/configuration/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/server/configuration/002/domain.py")
 
     resolved = resolve(example.domain, example.OrderEventHandler)
 
@@ -300,18 +299,16 @@ def test_environment_sections_override_the_server_settings(
     ],
 )
 def test_examples_resolve_to_the_config_the_page_shows(handler, section):
-    example = load_example("reference/server/configuration/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/server/configuration/003/domain.py")
 
     resolved = resolve(example.domain, getattr(example, handler))
-    shown = shown_dict(f"003.py:{section}")
+    shown = shown_dict(f"003/domain.py:{section}")
 
     assert {key: resolved[key] for key in shown} == shown
 
 
 def test_origin_stream_filter_reaches_the_subscription():
-    example = load_example("reference/server/configuration/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/server/configuration/003/domain.py")
 
     resolved = resolve(example.domain, example.UserActionNotificationHandler)
 
@@ -321,12 +318,11 @@ def test_origin_stream_filter_reaches_the_subscription():
 
 
 def test_mixed_example_resolves_to_the_config_the_page_shows(tmp_path):
-    example = load_example("reference/server/configuration/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/server/configuration/004/domain.py")
     domain = toml_domain(tmp_path, "mixed.toml")
 
     resolved = resolve(domain, example.SpecialHandler)
-    shown = shown_dict("004.py:special_resolved")
+    shown = shown_dict("004/domain.py:special_resolved")
 
     assert {key: resolved[key] for key in shown} == shown
 
@@ -442,7 +438,7 @@ def test_unknown_external_broker_fails_engine_startup(tmp_path):
 
 
 def test_published_events_without_external_brokers_log_a_warning(caplog):
-    example = load_example("reference/server/configuration/002.py")
+    example = load_example("reference/server/configuration/002/domain.py")
     example.domain.register(
         type("OrderPaid", (example.OrderCreated,), {}),
         part_of=example.Order,
@@ -450,7 +446,7 @@ def test_published_events_without_external_brokers_log_a_warning(caplog):
     )
 
     with caplog.at_level(logging.WARNING):
-        example.domain.init(traverse=False)
+        example.domain.init()
 
     assert (
         "Domain has published events but no external_brokers configured "
@@ -459,9 +455,9 @@ def test_published_events_without_external_brokers_log_a_warning(caplog):
 
 
 def test_unknown_profile_fails_when_the_engine_builds_subscriptions():
-    example = load_example("reference/server/configuration/002.py")
+    example = load_example("reference/server/configuration/002/domain.py")
     example.OrderEventHandler.meta_.subscription_profile = "nonexistent"
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     with pytest.raises(
         ConfigurationError,
@@ -472,9 +468,9 @@ def test_unknown_profile_fails_when_the_engine_builds_subscriptions():
 
 
 def test_unknown_subscription_type_falls_back_to_event_store_with_a_warning(caplog):
-    example = load_example("reference/server/configuration/002.py")
+    example = load_example("reference/server/configuration/002/domain.py")
     example.OrderEventHandler.meta_.subscription_type = "invalid"
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     with caplog.at_level(logging.WARNING):
         config = ConfigResolver(example.domain).resolve(example.OrderEventHandler)
@@ -486,13 +482,13 @@ def test_unknown_subscription_type_falls_back_to_event_store_with_a_warning(capl
 
 
 def test_enable_dlq_is_turned_off_for_an_event_store_subscription():
-    example = load_example("reference/server/configuration/002.py")
+    example = load_example("reference/server/configuration/002/domain.py")
     example.OrderEventHandler.meta_.subscription_type = "event_store"
     example.OrderEventHandler.meta_.subscription_config = {
         "enable_dlq": True,
         "messages_per_tick": 25,
     }
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     config = ConfigResolver(example.domain).resolve(example.OrderEventHandler)
 

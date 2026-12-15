@@ -8,8 +8,9 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_list_of_strings_accepts_strings_and_rejects_numbers():
-    example = load_example("guides/domain-definition/fields/container-fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/container-fields/001/domain.py"
+    )
 
     with example.domain.domain_context():
         user = example.User(email="john.doe@gmail.com", roles=["ADMIN", "EDITOR"])
@@ -33,8 +34,9 @@ def test_list_rejects_auto_as_its_content_type():
 
 
 def test_dict_payload_keeps_the_dictionary():
-    example = load_example("guides/domain-definition/fields/container-fields/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/container-fields/002/domain.py"
+    )
     payload = {"name": "John Doe", "email": "john.doe@example.com"}
 
     with example.domain.domain_context():
@@ -44,8 +46,9 @@ def test_dict_payload_keeps_the_dictionary():
 
 
 def test_value_object_field_embeds_the_balance():
-    example = load_example("guides/domain-definition/fields/container-fields/003.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/container-fields/003/domain.py"
+    )
 
     with example.domain.domain_context():
         account = example.Account(
@@ -59,8 +62,9 @@ def test_value_object_field_embeds_the_balance():
 
 
 def test_list_of_value_objects_is_persisted_and_updated_on_save():
-    example = load_example("guides/domain-definition/fields/container-fields/004.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/container-fields/004/domain.py"
+    )
 
     with example.domain.domain_context():
         order = example.Order(
@@ -116,8 +120,9 @@ def test_list_of_value_objects_is_persisted_and_updated_on_save():
 
 
 def test_list_of_value_objects_rejects_an_item_that_is_not_an_address():
-    example = load_example("guides/domain-definition/fields/container-fields/004.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/container-fields/004/domain.py"
+    )
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Customer(name="John Doe", email="john@doe.com", addresses=["Main St"])
@@ -126,8 +131,9 @@ def test_list_of_value_objects_rejects_an_item_that_is_not_an_address():
 
 
 def test_value_object_from_entity_validates_place_order_items():
-    example = load_example("guides/domain-definition/fields/container-fields/005.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/container-fields/005/domain.py"
+    )
 
     with example.domain.domain_context():
         command = example.PlaceOrder(
@@ -144,8 +150,9 @@ def test_value_object_from_entity_validates_place_order_items():
 
 
 def test_dict_of_value_objects_rebuilds_addresses_on_load():
-    example = load_example("guides/domain-definition/fields/container-fields/006.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/container-fields/006/domain.py"
+    )
 
     with example.domain.domain_context():
         customer = example.Customer(

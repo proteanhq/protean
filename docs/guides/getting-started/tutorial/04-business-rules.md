@@ -11,7 +11,7 @@ every subsequent mutation:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch04.py:aggregate"
+--8<-- "guides/getting-started/tutorial/ch04/domain.py:aggregate"
 ```
 
 The `order_must_have_items` invariant runs whenever the Order is created
@@ -32,7 +32,7 @@ use it to prevent invalid operations:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch04.py:pre_invariant"
+--8<-- "guides/getting-started/tutorial/ch04/domain.py:pre_invariant"
 ```
 
 The pre-invariant rejects any change to an order once the order has been
@@ -51,7 +51,7 @@ in methods:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch04.py:behaviour_methods"
+--8<-- "guides/getting-started/tutorial/ch04/domain.py:behaviour_methods"
 ```
 
 Methods become the **public API** of the aggregate. External code calls
@@ -62,7 +62,7 @@ business logic inside the aggregate where invariants can enforce it.
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch04.py:usage"
+--8<-- "guides/getting-started/tutorial/ch04/domain.py:usage"
 ```
 
 Run it:
@@ -121,7 +121,7 @@ and business rules.
 ??? example "ch04.py, 151 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch04.py:full"
+    --8<-- "guides/getting-started/tutorial/ch04/domain.py:full"
     ```
 
 ## Next

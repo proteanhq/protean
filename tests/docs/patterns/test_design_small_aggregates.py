@@ -10,7 +10,7 @@ pytestmark = pytest.mark.no_test_domain
 
 def _context(example):
     domain = example.domain
-    domain.init(traverse=False)
+    domain.init()
     return domain.domain_context()
 
 
@@ -33,7 +33,7 @@ def _no_cross_aggregate_associations(cls):
 
 
 def test_order_refers_to_customer_by_identity():
-    example = load_example("patterns/design-small-aggregates/001.py")
+    example = load_example("patterns/design-small-aggregates/001/domain.py")
     with _context(example):
         fields = _field_kinds(example.Order)
         assert set(fields) == {"order_id", "customer_id", "items", "status", "total"}
@@ -43,7 +43,7 @@ def test_order_refers_to_customer_by_identity():
 
 
 def test_order_requires_a_customer_id():
-    example = load_example("patterns/design-small-aggregates/001.py")
+    example = load_example("patterns/design-small-aggregates/001/domain.py")
     with _context(example):
         with pytest.raises(ValidationError) as exc:
             example.Order()
@@ -51,7 +51,7 @@ def test_order_requires_a_customer_id():
 
 
 def test_command_carries_the_customer_data():
-    example = load_example("patterns/design-small-aggregates/001.py")
+    example = load_example("patterns/design-small-aggregates/001/domain.py")
     with _context(example):
         assert set(declared_fields(example.PlaceOrder)) == {
             "order_id",
@@ -78,7 +78,7 @@ def _place(example, customer_id):
 
 
 def test_handler_places_order_for_customer_in_good_standing():
-    example = load_example("patterns/design-small-aggregates/001.py")
+    example = load_example("patterns/design-small-aggregates/001/domain.py")
     with _context(example):
         domain = example.domain
         domain.repository_for(example.CustomerCreditView).add(
@@ -93,7 +93,7 @@ def test_handler_places_order_for_customer_in_good_standing():
 
 
 def test_handler_refuses_customer_with_suspended_credit():
-    example = load_example("patterns/design-small-aggregates/001.py")
+    example = load_example("patterns/design-small-aggregates/001/domain.py")
     with _context(example):
         domain = example.domain
         domain.repository_for(example.CustomerCreditView).add(
@@ -108,7 +108,7 @@ def test_handler_refuses_customer_with_suspended_credit():
 
 
 def test_snapshot_is_a_value_object_and_does_not_follow_later_edits():
-    example = load_example("patterns/design-small-aggregates/002.py")
+    example = load_example("patterns/design-small-aggregates/002/domain.py")
     with _context(example):
         fields = declared_fields(example.Order)
         assert isinstance(fields["customer"], ValueObject)
@@ -134,7 +134,7 @@ def test_snapshot_is_a_value_object_and_does_not_follow_later_edits():
     ],
 )
 def test_each_aggregate_refers_to_others_by_identifier(cls_name, references):
-    example = load_example("patterns/design-small-aggregates/003.py")
+    example = load_example("patterns/design-small-aggregates/003/domain.py")
     with _context(example):
         cls = getattr(example, cls_name)
         fields = _field_kinds(cls)
@@ -145,7 +145,7 @@ def test_each_aggregate_refers_to_others_by_identifier(cls_name, references):
 
 
 def test_draft_order_without_items_is_valid_and_items_are_added():
-    example = load_example("patterns/design-small-aggregates/004.py")
+    example = load_example("patterns/design-small-aggregates/004/domain.py")
     with _context(example):
         order = example.Order(customer_id="c1")
         assert order.status == "draft"
@@ -155,7 +155,7 @@ def test_draft_order_without_items_is_valid_and_items_are_added():
 
 
 def test_non_draft_order_must_have_items():
-    example = load_example("patterns/design-small-aggregates/004.py")
+    example = load_example("patterns/design-small-aggregates/004/domain.py")
     with _context(example):
         order = example.Order(customer_id="c1")
         with pytest.raises(ValidationError) as exc:
@@ -164,7 +164,7 @@ def test_non_draft_order_must_have_items():
 
 
 def test_item_quantity_must_be_at_least_one():
-    example = load_example("patterns/design-small-aggregates/004.py")
+    example = load_example("patterns/design-small-aggregates/004/domain.py")
     with _context(example):
         order = example.Order(customer_id="c1")
         with pytest.raises(ValidationError) as exc:
@@ -174,7 +174,7 @@ def test_item_quantity_must_be_at_least_one():
 
 
 def test_total_and_shipping_address_are_value_objects():
-    example = load_example("patterns/design-small-aggregates/005.py")
+    example = load_example("patterns/design-small-aggregates/005/domain.py")
     with _context(example):
         fields = declared_fields(example.Order)
         assert fields["total"].value_object_cls is example.Money
@@ -211,7 +211,7 @@ def _draft_order(example):
 
 
 def test_placing_an_order_raises_order_placed():
-    example = load_example("patterns/design-small-aggregates/006.py")
+    example = load_example("patterns/design-small-aggregates/006/domain.py")
     with _context(example):
         order = _draft_order(example)
         order.place()
@@ -227,7 +227,7 @@ def test_placing_an_order_raises_order_placed():
 
 
 def test_only_draft_orders_can_be_placed():
-    example = load_example("patterns/design-small-aggregates/006.py")
+    example = load_example("patterns/design-small-aggregates/006/domain.py")
     with _context(example):
         order = _draft_order(example)
         order.place()
@@ -254,7 +254,7 @@ def _check_codes(example):
 
 
 def test_order_placed_adds_loyalty_points_through_a_command():
-    example = load_example("patterns/design-small-aggregates/006.py")
+    example = load_example("patterns/design-small-aggregates/006/domain.py")
     with _context(example):
         domain = example.domain
         loyalty_repo = domain.repository_for(example.CustomerLoyalty)
@@ -273,7 +273,7 @@ def test_order_placed_adds_loyalty_points_through_a_command():
 
 
 def test_a_repeated_award_points_for_the_same_order_is_skipped():
-    example = load_example("patterns/design-small-aggregates/006.py")
+    example = load_example("patterns/design-small-aggregates/006/domain.py")
     with _context(example):
         domain = example.domain
         loyalty_repo = domain.repository_for(example.CustomerLoyalty)
@@ -288,7 +288,7 @@ def test_a_repeated_award_points_for_the_same_order_is_skipped():
 
 
 def test_the_loyalty_hand_off_stays_with_the_order():
-    example = load_example("patterns/design-small-aggregates/006.py")
+    example = load_example("patterns/design-small-aggregates/006/domain.py")
     with _context(example):
         handler = example.OrderEventHandler
         assert handler.meta_.part_of is example.Order
@@ -310,7 +310,7 @@ def _inventory(example):
 
 
 def test_place_order_changes_order_and_a_command_reserves_inventory():
-    example = load_example("patterns/design-small-aggregates/007.py")
+    example = load_example("patterns/design-small-aggregates/007/domain.py")
     with _context(example):
         domain = example.domain
         inventory_repo = _inventory(example)
@@ -337,7 +337,7 @@ def test_place_order_changes_order_and_a_command_reserves_inventory():
 
 
 def test_two_lines_for_one_product_reserve_both_and_a_repeat_is_skipped():
-    example = load_example("patterns/design-small-aggregates/007.py")
+    example = load_example("patterns/design-small-aggregates/007/domain.py")
     with _context(example):
         domain = example.domain
         inventory_repo = _inventory(example)
@@ -359,7 +359,7 @@ def test_two_lines_for_one_product_reserve_both_and_a_repeat_is_skipped():
 
 
 def test_each_handler_touches_only_its_own_aggregate():
-    example = load_example("patterns/design-small-aggregates/007.py")
+    example = load_example("patterns/design-small-aggregates/007/domain.py")
     with _context(example):
         assert example.OrderCommandHandler.meta_.part_of is example.Order
         assert example.OrderEventHandler.meta_.part_of is example.Order
@@ -384,7 +384,7 @@ def test_each_handler_touches_only_its_own_aggregate():
     ],
 )
 def test_split_aggregates_have_the_fields_the_page_shows(cls_name, expected):
-    example = load_example("patterns/design-small-aggregates/008.py")
+    example = load_example("patterns/design-small-aggregates/008/domain.py")
     with _context(example):
         cls = getattr(example, cls_name)
         assert cls.element_type.name == "AGGREGATE"
@@ -401,7 +401,7 @@ def test_split_aggregates_have_the_fields_the_page_shows(cls_name, expected):
     ],
 )
 def test_split_aggregates_refer_to_each_other_by_identifier(cls_name, references):
-    example = load_example("patterns/design-small-aggregates/008.py")
+    example = load_example("patterns/design-small-aggregates/008/domain.py")
     with _context(example):
         fields = _field_kinds(getattr(example, cls_name))
         for name in references:
@@ -409,14 +409,14 @@ def test_split_aggregates_refer_to_each_other_by_identifier(cls_name, references
 
 
 def test_project_no_longer_holds_team_tasks_or_time_entries():
-    example = load_example("patterns/design-small-aggregates/008.py")
+    example = load_example("patterns/design-small-aggregates/008/domain.py")
     with _context(example):
         fields = declared_fields(example.Project)
         assert not {"team", "tasks", "time_entries"} & set(fields)
 
 
 def test_completing_tasks_updates_project_progress():
-    example = load_example("patterns/design-small-aggregates/008.py")
+    example = load_example("patterns/design-small-aggregates/008/domain.py")
     with _context(example):
         domain = example.domain
         project = example.Project(name="Launch")
@@ -461,7 +461,7 @@ def test_completing_tasks_updates_project_progress():
 
 
 def test_the_progress_hand_off_stays_with_the_task():
-    example = load_example("patterns/design-small-aggregates/008.py")
+    example = load_example("patterns/design-small-aggregates/008/domain.py")
     with _context(example):
         assert example.TaskEventHandler.meta_.part_of is example.Task
         assert example.ProjectCommandHandler.meta_.part_of is example.Project
@@ -469,7 +469,7 @@ def test_the_progress_hand_off_stays_with_the_task():
 
 
 def test_completing_a_completed_task_raises_no_event():
-    example = load_example("patterns/design-small-aggregates/008.py")
+    example = load_example("patterns/design-small-aggregates/008/domain.py")
     with _context(example):
         task = example.Task(project_id="p1", title="Write docs", status="completed")
         task.complete()
@@ -478,7 +478,7 @@ def test_completing_a_completed_task_raises_no_event():
 
 
 def test_progress_is_unchanged_for_a_project_with_no_tasks():
-    example = load_example("patterns/design-small-aggregates/008.py")
+    example = load_example("patterns/design-small-aggregates/008/domain.py")
     with _context(example):
         project = example.Project(name="Empty", progress=10.0)
         project.update_progress(0, 0)
@@ -486,7 +486,7 @@ def test_progress_is_unchanged_for_a_project_with_no_tasks():
 
 
 def test_correct_order_holds_only_a_customer_identifier():
-    example = load_example("patterns/design-small-aggregates/009.py")
+    example = load_example("patterns/design-small-aggregates/009/domain.py")
     with _context(example):
         fields = _field_kinds(example.Order)
         assert fields["customer_id"] == "identifier"

@@ -84,14 +84,14 @@ for tests, Postgres for production) without editing domain code.
 Flagged, a domain method constructs a concrete broker adapter:
 
 ```python
---8<-- "concepts/protean-check/rules/adapter-call-from-domain/001.py:flagged"
+--8<-- "concepts/protean-check/rules/adapter-call-from-domain/001/domain.py:flagged"
 ```
 
 Compliant, the domain names no adapter; a self-rooted repository call resolves
 to no FQN and is not flagged:
 
 ```python
---8<-- "concepts/protean-check/rules/adapter-call-from-domain/002.py:compliant"
+--8<-- "concepts/protean-check/rules/adapter-call-from-domain/002/domain.py:compliant"
 ```
 
 ## How to fix
@@ -105,7 +105,7 @@ to no FQN and is not flagged:
 Suppress the rule for a single element with `suppress_checks`:
 
 ```python
---8<-- "concepts/protean-check/rules/adapter-call-from-domain/003.py:suppressed"
+--8<-- "concepts/protean-check/rules/adapter-call-from-domain/003/domain.py:suppressed"
 ```
 
 To adopt the rule on a codebase with pre-existing violations, grandfather the

@@ -189,7 +189,7 @@ handlers on the root logger.
 ### `configure_logging`
 
 ```python
---8<-- "reference/logging/001.py:configure-logging"
+--8<-- "reference/logging/001/domain.py:configure-logging"
 ```
 
 Installs handlers, configures structlog, and wires the `ProcessorFormatter`
@@ -212,7 +212,7 @@ processor chain as `get_logger()` events.
 ### `Domain.configure_logging`
 
 ```python
---8<-- "reference/logging/002.py:domain-configure-logging"
+--8<-- "reference/logging/002/domain.py:domain-configure-logging"
 ```
 
 Merges `domain.toml [logging]` with explicit kwargs, calls
@@ -228,7 +228,7 @@ Idempotent, calling it again replaces handlers and de-duplicates filters.
 ### `get_logger`
 
 ```python
---8<-- "reference/logging/003.py:get-logger"
+--8<-- "reference/logging/003/domain.py:get-logger"
 ```
 
 Returns a `structlog.stdlib.BoundLogger` wrapping the stdlib logger of the
@@ -237,7 +237,7 @@ given name.
 ### `bind_event_context` / `unbind_event_context`
 
 ```python
---8<-- "reference/logging/003.py:bind-event-context"
+--8<-- "reference/logging/003/domain.py:bind-event-context"
 ```
 
 Adds or removes business-specific fields on the **current wide event**.
@@ -262,7 +262,7 @@ correlation_id, causation_id
 ### `add_context` / `clear_context`
 
 ```python
---8<-- "reference/logging/003.py:add-context"
+--8<-- "reference/logging/003/domain.py:add-context"
 ```
 
 Binds request-scoped context to every subsequent log record (not just wide
@@ -272,7 +272,7 @@ events). Uses the same `structlog.contextvars` store as
 ### `log_method_call`
 
 ```python
---8<-- "reference/logging/004.py:log-method-call"
+--8<-- "reference/logging/004/domain.py:log-method-call"
 ```
 
 Logs `method_call_start` / `method_call_end` / `method_call_error` at
@@ -282,7 +282,7 @@ pass through the configured redaction filter.
 ### `configure_for_testing`
 
 ```python
---8<-- "reference/logging/005.py:configure-for-testing"
+--8<-- "reference/logging/005/domain.py:configure-for-testing"
 ```
 
 Sets the root logger to WARNING and removes any `FileHandler` attached to
@@ -450,7 +450,7 @@ deliberately narrow so operators can trust that every entry merits attention.
 #### `log_security_event`
 
 ```python
---8<-- "reference/logging/006.py:log-security-event"
+--8<-- "reference/logging/006/domain.py:log-security-event"
 ```
 
 Signature: `log_security_event(event_type: str, **fields: Any) -> None`.
@@ -463,7 +463,7 @@ Protean exports the four event-type constants, so call sites and operator
 queries use the same spelling:
 
 ```python
---8<-- "reference/logging/006.py:security-constants"
+--8<-- "reference/logging/006/domain.py:security-constants"
 ```
 
 | Event name | Emitted for |
@@ -514,7 +514,7 @@ has trimmed, the load raises `ObjectNotFoundError` instead.
 #### `log_snapshot_event`
 
 ```python
---8<-- "reference/logging/007.py:log-snapshot-event"
+--8<-- "reference/logging/007/domain.py:log-snapshot-event"
 ```
 
 Signature: `log_snapshot_event(event_type: str, **fields: Any) -> None`. Emits a

@@ -10,8 +10,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_product_declares_its_fields_and_defaults_created_at_to_now():
-    example = load_example("guides/domain-definition/fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/001/domain.py")
 
     before = datetime.now(UTC)
     with example.domain.domain_context():
@@ -24,8 +23,7 @@ def test_product_declares_its_fields_and_defaults_created_at_to_now():
 
 
 def test_product_rejects_a_negative_price():
-    example = load_example("guides/domain-definition/fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/001/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Product(name="Pen", price=-1)
@@ -34,8 +32,7 @@ def test_product_rejects_a_negative_price():
 
 
 def test_order_uses_a_simple_a_container_and_an_association_field():
-    example = load_example("guides/domain-definition/fields/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/002/domain.py")
 
     with example.domain.domain_context():
         order = example.Order(customer_name="Jane Doe", tags=["gift"])
@@ -49,8 +46,7 @@ def test_order_uses_a_simple_a_container_and_an_association_field():
 
 
 def test_customer_without_an_email_is_rejected():
-    example = load_example("guides/domain-definition/fields/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/003/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Customer(name="Jane Doe")
@@ -59,8 +55,7 @@ def test_customer_without_an_email_is_rejected():
 
 
 def test_customer_with_an_email_is_accepted():
-    example = load_example("guides/domain-definition/fields/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/003/domain.py")
 
     with example.domain.domain_context():
         customer = example.Customer(email="jane@example.com")
@@ -70,8 +65,7 @@ def test_customer_with_an_email_is_accepted():
 
 
 def test_shopping_cart_fills_in_its_defaults():
-    example = load_example("guides/domain-definition/fields/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/004/domain.py")
 
     before = datetime.now(UTC)
     with example.domain.domain_context():
@@ -83,8 +77,7 @@ def test_shopping_cart_fills_in_its_defaults():
 
 
 def test_listing_accepts_values_inside_its_constraints():
-    example = load_example("guides/domain-definition/fields/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/005/domain.py")
 
     with example.domain.domain_context():
         listing = example.Listing(
@@ -109,8 +102,7 @@ def test_listing_accepts_values_inside_its_constraints():
     ],
 )
 def test_listing_rejects_values_outside_its_constraints(field, value):
-    example = load_example("guides/domain-definition/fields/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/005/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Listing(**{field: value})
@@ -119,8 +111,7 @@ def test_listing_rejects_values_outside_its_constraints(field, value):
 
 
 def test_user_email_must_be_unique_when_saved():
-    example = load_example("guides/domain-definition/fields/006.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/006/domain.py")
 
     with example.domain.domain_context():
         repo = example.domain.repository_for(example.User)
@@ -133,8 +124,7 @@ def test_user_email_must_be_unique_when_saved():
 
 
 def test_employee_accepts_an_email_in_the_allowed_domain():
-    example = load_example("guides/domain-definition/fields/007.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/007/domain.py")
 
     with example.domain.domain_context():
         employee = example.Employee(email="jane@mydomain.com")
@@ -146,8 +136,7 @@ def test_employee_accepts_an_email_in_the_allowed_domain():
 
 
 def test_employee_rejects_an_email_in_another_domain():
-    example = load_example("guides/domain-definition/fields/007.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/007/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Employee(email="jane@other.com")
@@ -156,8 +145,7 @@ def test_employee_rejects_an_email_in_another_domain():
 
 
 def test_post_owns_its_comments():
-    example = load_example("guides/domain-definition/fields/008.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/008/domain.py")
 
     with example.domain.domain_context():
         post = example.Post(title="Hello")
@@ -172,8 +160,7 @@ def test_post_owns_its_comments():
 
 
 def test_account_accepts_a_money_instance_or_the_flattened_attributes():
-    example = load_example("guides/domain-definition/fields/009.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/009/domain.py")
 
     with example.domain.domain_context():
         money = example.Money(currency="USD", amount=10.0)
@@ -187,8 +174,7 @@ def test_account_accepts_a_money_instance_or_the_flattened_attributes():
 
 
 def test_money_rejects_a_negative_amount():
-    example = load_example("guides/domain-definition/fields/009.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/009/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Money(currency="USD", amount=-1.0)
@@ -197,8 +183,7 @@ def test_money_rejects_a_negative_amount():
 
 
 def test_person_name_is_persisted_as_full_name():
-    example = load_example("guides/domain-definition/fields/010.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/010/domain.py")
 
     assert "full_name" in attributes(example.Person)
     assert "name" not in attributes(example.Person)

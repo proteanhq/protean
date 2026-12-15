@@ -17,7 +17,7 @@ with the `@domain.query` decorator and must be associated with a projection
 via `part_of`:
 
 ```python
---8<-- "guides/consume-state/query-handlers/001.py:query"
+--8<-- "guides/consume-state/query-handlers/001/domain.py:query"
 ```
 
 Queries are immutable once created, attempting to modify a field after
@@ -47,7 +47,7 @@ the decorator accepts.
 Query handlers are defined with the `@domain.query_handler` decorator:
 
 ```python
---8<-- "guides/consume-state/query-handlers/001.py:handler"
+--8<-- "guides/consume-state/query-handlers/001/domain.py:handler"
 ```
 
 ### The `@read` Decorator
@@ -73,7 +73,7 @@ Unlike `@handle`, the `@read` decorator:
 Dispatch queries with `domain.dispatch()`:
 
 ```python
---8<-- "guides/consume-state/query-handlers/001.py:dispatch"
+--8<-- "guides/consume-state/query-handlers/001/domain.py:dispatch"
 ```
 
 `domain.dispatch()` resolves the registered query handler, invokes the
@@ -86,7 +86,7 @@ handler returns by subscripting `BaseQuery`, and then `dispatch` resolves to
 that type at the call site:
 
 ```python hl_lines="16 34-35"
---8<-- "guides/consume-state/query-handlers/002.py:typed"
+--8<-- "guides/consume-state/query-handlers/002/domain.py:typed"
 ```
 
 The result type must match what the handler returns; the query declares it once,
@@ -170,7 +170,7 @@ Within handler methods, common runtime errors include:
 | `NotSupportedError` | `view.query` or `view.find_by()` called on a cache-backed projection |
 
 ```python
---8<-- "guides/consume-state/query-handlers/002.py:errors"
+--8<-- "guides/consume-state/query-handlers/002/domain.py:errors"
 ```
 
 ### `@handle` vs. `@read`

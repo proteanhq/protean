@@ -2,6 +2,7 @@ import logging
 
 import pytest
 
+from protean import EventHandler
 from protean.exceptions import IncorrectUsageError, SendError
 from protean.server.subscription import ConfigResolver
 from protean.server.subscription.profiles import SubscriptionType
@@ -14,40 +15,37 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def bookstore():
-    example = load_example("guides/consume-state/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/001/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def bookshop():
-    example = load_example("guides/consume-state/event-handlers/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/event-handlers/001/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def orders():
-    example = load_example("guides/consume-state/event-handlers/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/event-handlers/002/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def shipping():
-    example = load_example("guides/consume-state/event-handlers/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/event-handlers/003/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 def _ship_one_order(example):
-    order = example.Order(book_id="book-1", quantity=10, total_amount=100)
+    # The example already shipped an order of book-1.
+    order = example.Order(book_id="book-2", quantity=10, total_amount=100)
     example.domain.repository_for(example.Order).add(order)
-    inventory = example.Inventory(book_id="book-1", in_stock=100)
+    inventory = example.Inventory(book_id="book-2", in_stock=100)
     example.domain.repository_for(example.Inventory).add(inventory)
 
     order.ship_order()
@@ -60,7 +58,7 @@ def test_shipping_an_order_reduces_the_stock_by_its_quantity(bookstore):
 
     stock = bookstore.domain.repository_for(bookstore.Inventory).get(inventory.id)
     assert stock.to_dict() == {
-        "book_id": "book-1",
+        "book_id": "book-2",
         "in_stock": 90,
         "applied_order_ids": [order.id],
         "id": inventory.id,
@@ -73,7 +71,7 @@ def test_a_repeated_reduce_stock_for_the_same_order_changes_nothing(bookstore):
     order, inventory = _ship_one_order(bookstore)
 
     bookstore.domain.process(
-        bookstore.ReduceStock(order_id=order.id, book_id="book-1", quantity=10)
+        bookstore.ReduceStock(order_id=order.id, book_id="book-2", quantity=10)
     )
 
     stock = bookstore.domain.repository_for(bookstore.Inventory).get(inventory.id)
@@ -122,9 +120,10 @@ def test_source_stream_becomes_the_subscription_origin_stream_filter(orders):
 def test_a_handler_without_part_of_or_stream_category_fails_to_register(orders):
     with pytest.raises(IncorrectUsageError):
 
-        @orders.domain.event_handler
-        class Unattached:
+        class Unattached(EventHandler):
             pass
+
+        orders.domain.register(Unattached)
 
 
 def test_the_production_profile_handler_uses_its_own_tick_and_dlq(orders):

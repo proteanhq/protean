@@ -69,8 +69,9 @@ Pydantic's `ModelMetaclass.__new__` executes, it sees a standard Pydantic
 model:
 
 ```python
---8<-- "concepts/internals/field-system/001.py:what_you_write"
---8<-- "concepts/internals/field-system/002.py:what_pydantic_sees"
+# fragment
+--8<-- "concepts/internals/field-system/001/domain.py:what_you_write"
+--8<-- "concepts/internals/field-system/002/domain.py:what_pydantic_sees"
 ```
 
 Pydantic has no awareness that FieldSpec ever existed, by design: FieldSpec
@@ -86,7 +87,8 @@ ecosystem.
 Protean supports four ways to define fields:
 
 ```python
---8<-- "concepts/internals/field-system/003.py:four_styles"
+# fragment
+--8<-- "concepts/internals/field-system/003/domain.py:four_styles"
 ```
 
 ### Annotation style

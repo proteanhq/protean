@@ -16,7 +16,18 @@ guard so a reader can run it with ``pip install protean`` and nothing else:
 
 # --8<-- [start:quickstart]
 # --8<-- [start:imports]
-from protean import Domain, current_domain, handle
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    Projection,
+    Projector,
+    current_domain,
+    handle,
+)
 from protean.core.projector import on
 from protean.fields import Identifier, String, Text
 
@@ -25,8 +36,7 @@ domain = Domain()
 
 
 # --8<-- [start:aggregate]
-@domain.aggregate
-class Post:
+class Post(Aggregate):
     title: String(max_length=100, required=True)
     body: Text(required=True)
     status: String(max_length=20, default="DRAFT")
@@ -38,22 +48,19 @@ class Post:
 
 # --8<-- [end:aggregate]
 # --8<-- [start:event]
-@domain.event(part_of=Post)
-class PostPublished:
+class PostPublished(Event, part_of=Post):
     post_id: Identifier(required=True)
     title: String(required=True)
 
 
 # --8<-- [end:event]
 # --8<-- [start:command]
-@domain.command(part_of=Post)
-class PublishPost:
+class PublishPost(Command, part_of=Post):
     title: String(max_length=100, required=True)
     body: Text(required=True)
 
 
-@domain.command_handler(part_of=Post)
-class PostCommandHandler:
+class PostCommandHandler(CommandHandler, part_of=Post):
     @handle(PublishPost)
     def publish_post(self, command: PublishPost):
         post = Post(title=command.title, body=command.body)
@@ -64,8 +71,7 @@ class PostCommandHandler:
 
 # --8<-- [end:command]
 # --8<-- [start:event_handler]
-@domain.event_handler(part_of=Post)
-class PostEventHandler:
+class PostEventHandler(EventHandler, part_of=Post):
     @handle(PostPublished)
     def announce(self, event: PostPublished):
         print(f"Event handled: post published ({event.title})")
@@ -73,16 +79,18 @@ class PostEventHandler:
 
 # --8<-- [end:event_handler]
 # --8<-- [start:projection]
-@domain.projection
-class PublishedPostsFeed:
+class PublishedPostsFeed(Projection):
     """A read-optimized feed of published posts."""
 
     post_id: Identifier(identifier=True, required=True)
     title: String(max_length=100, required=True)
 
 
-@domain.projector(projector_for=PublishedPostsFeed, aggregates=[Post])
-class PublishedPostsFeedProjector:
+class PublishedPostsFeedProjector(
+    Projector,
+    projector_for=PublishedPostsFeed,
+    aggregates=[Post],
+):
     """Maintains the PublishedPostsFeed projection from Post events."""
 
     @on(PostPublished)
@@ -97,7 +105,7 @@ if __name__ == "__main__":
     domain.config["command_processing"] = "sync"
     domain.config["event_processing"] = "sync"
 
-    domain.init(traverse=False)
+    domain.init()
 
     with domain.domain_context():
         # Write: publish a post through the command.

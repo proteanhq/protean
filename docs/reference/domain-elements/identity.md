@@ -89,7 +89,7 @@ field can be designated as the identity by setting `identifier=True`
 in its properties.
 
 ```py hl_lines="9"
---8<-- "guides/compose-a-domain/023.py:full"
+--8<-- "guides/compose-a-domain/023/domain.py:full"
 ```
 
 ```shell hl_lines="4 7 15"
@@ -116,7 +116,7 @@ When an identity field is not supplied, an `Auto` field called `id` is
 automatically added to the entity.
 
 ```py
---8<-- "guides/domain-definition/fields/simple-fields/001.py:full"
+--8<-- "guides/domain-definition/fields/simple-fields/001/domain.py:full"
 ```
 
 ```shell hl_lines="4 7"
@@ -153,7 +153,7 @@ The identity of an aggregate or entity element can be customized by explicit
 configuration of an `Auto` or `Identifier`:
 
 ```python hl_lines="9-10 15-20"
---8<-- "guides/compose-a-domain/024.py:full"
+--8<-- "guides/compose-a-domain/024/domain.py:full"
 ```
 
 1. A custom function that generates identity in the form of epoch time

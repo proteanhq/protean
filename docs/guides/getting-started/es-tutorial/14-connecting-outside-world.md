@@ -15,7 +15,7 @@ them into domain operations:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch14.py:subscriber"
+--8<-- "guides/getting-started/es-tutorial/ch14/domain.py:subscriber"
 ```
 
 Key differences from event handlers:
@@ -37,7 +37,7 @@ Subscribers can override `handle_error` for custom error handling:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch14.py:handle_error"
+--8<-- "guides/getting-started/es-tutorial/ch14/domain.py:handle_error"
 ```
 
 Protean calls `handle_error` when `__call__` raises an exception. In
@@ -52,12 +52,12 @@ user context:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch14.py:event_enricher"
+--8<-- "guides/getting-started/es-tutorial/ch14/domain.py:event_enricher"
 ```
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch14.py:command_enricher"
+--8<-- "guides/getting-started/es-tutorial/ch14/domain.py:command_enricher"
 ```
 
 Key concepts:
@@ -91,7 +91,7 @@ event's metadata:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch14.py:read_extensions"
+--8<-- "guides/getting-started/es-tutorial/ch14/domain.py:read_extensions"
 ```
 
 An event carries what the event enrichers returned. What a command
@@ -118,7 +118,7 @@ system.
 ??? example "ch14.py, 340 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch14.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch14/domain.py:full"
     ```
 
 ## Next

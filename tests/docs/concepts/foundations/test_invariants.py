@@ -7,7 +7,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _context(example):
-    example.domain.init(traverse=False)
+    example.domain.init()
     return example.domain.domain_context()
 
 
@@ -19,7 +19,7 @@ def _order(example):
 
 
 def test_order_whose_total_matches_its_items_is_accepted():
-    example = load_example("concepts/foundations/invariants/001.py")
+    example = load_example("concepts/foundations/invariants/001/domain.py")
     with _context(example):
         order = _order(example)
         assert order.total_amount == 100.0
@@ -27,7 +27,7 @@ def test_order_whose_total_matches_its_items_is_accepted():
 
 
 def test_wrong_total_is_rejected_at_once_and_not_set():
-    example = load_example("concepts/foundations/invariants/001.py")
+    example = load_example("concepts/foundations/invariants/001/domain.py")
     with _context(example):
         order = _order(example)
         with pytest.raises(ValidationError) as exc:
@@ -37,14 +37,14 @@ def test_wrong_total_is_rejected_at_once_and_not_set():
 
 
 def test_change_total_alone_prints_the_error_and_keeps_the_total(capsys):
-    example = load_example("concepts/foundations/invariants/001.py")
+    example = load_example("concepts/foundations/invariants/001/domain.py")
     with _context(example):
         assert example.change_total_alone() == 100.0
     assert capsys.readouterr().out == "['Total should be sum of item prices']\n"
 
 
 def test_atomic_change_accepts_changes_that_are_valid_together():
-    example = load_example("concepts/foundations/invariants/001.py")
+    example = load_example("concepts/foundations/invariants/001/domain.py")
     with _context(example):
         order = _order(example)
         example.change_total_with_items(order)
@@ -53,7 +53,7 @@ def test_atomic_change_accepts_changes_that_are_valid_together():
 
 
 def test_adding_the_item_alone_is_rejected():
-    example = load_example("concepts/foundations/invariants/001.py")
+    example = load_example("concepts/foundations/invariants/001/domain.py")
     with _context(example):
         order = _order(example)
         with pytest.raises(ValidationError) as exc:
@@ -62,7 +62,7 @@ def test_adding_the_item_alone_is_rejected():
 
 
 def test_atomic_change_rejects_an_invalid_end_state_on_exit():
-    example = load_example("concepts/foundations/invariants/001.py")
+    example = load_example("concepts/foundations/invariants/001/domain.py")
     with _context(example):
         order = _order(example)
         with pytest.raises(ValidationError) as exc:

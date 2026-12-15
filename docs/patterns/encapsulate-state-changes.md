@@ -188,7 +188,7 @@ Problems with this approach:
 ### After: Named Methods on the Aggregate
 
 ```python
---8<-- "patterns/encapsulate-state-changes/001.py:after"
+--8<-- "patterns/encapsulate-state-changes/001/domain.py:after"
 ```
 
 Now the handler is three lines: load, call, save. All business logic
@@ -262,7 +262,7 @@ Protean's `@invariant.post` decorator provides a safety net that works
 alongside named methods:
 
 ```python
---8<-- "patterns/encapsulate-state-changes/002.py:invariant"
+--8<-- "patterns/encapsulate-state-changes/002/domain.py:invariant"
 ```
 
 The `withdraw` method validates its own preconditions (positive amount). The
@@ -275,7 +275,7 @@ For event-sourced aggregates, methods and events are even more tightly coupled.
 The method raises an event, and the `@apply` handler mutates state:
 
 ```python
---8<-- "patterns/encapsulate-state-changes/003.py:event_sourced"
+--8<-- "patterns/encapsulate-state-changes/003/domain.py:event_sourced"
 ```
 
 In event-sourced aggregates, the method validates and raises the event, while
@@ -291,7 +291,7 @@ When multiple state changes must happen together without triggering intermediate
 invariant checks, Protean provides `atomic_change`:
 
 ```python
---8<-- "patterns/encapsulate-state-changes/004.py:atomic_change"
+--8<-- "patterns/encapsulate-state-changes/004/domain.py:atomic_change"
 ```
 
 Without `atomic_change`, emptying `items` would fail the
@@ -405,7 +405,7 @@ such as `place()` is a separate method that the handler calls after
 construction:
 
 ```python
---8<-- "patterns/encapsulate-state-changes/005.py:create_and_place"
+--8<-- "patterns/encapsulate-state-changes/005/domain.py:create_and_place"
 ```
 
 ---
@@ -416,7 +416,7 @@ Encapsulated methods make domain logic directly testable without
 infrastructure:
 
 ```python
---8<-- "patterns/encapsulate-state-changes/001.py:tests"
+--8<-- "patterns/encapsulate-state-changes/001/domain.py:tests"
 ```
 
 No repository, no command, no handler, no UoW. Each test constructs the
@@ -461,7 +461,7 @@ This is not a business method because the aggregate might have a method that
 wraps this replacement with validation:
 
 ```python
---8<-- "patterns/encapsulate-state-changes/006.py:update_shipping_address"
+--8<-- "patterns/encapsulate-state-changes/006/domain.py:update_shipping_address"
 ```
 
 ---

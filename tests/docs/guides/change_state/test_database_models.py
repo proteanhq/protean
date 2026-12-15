@@ -9,8 +9,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def example():
-    module = load_example("guides/change-state/database-models/001.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/database-models/001/domain.py")
     return module
 
 

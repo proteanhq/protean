@@ -1,6 +1,18 @@
 from datetime import UTC, datetime
 
-from protean import Domain, handle, invariant
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    DomainService,
+    Entity,
+    Event,
+    EventHandler,
+    ValueObject,
+    handle,
+    invariant,
+)
 from protean.exceptions import ValidationError
 from protean.fields import (
     Auto,
@@ -21,8 +33,7 @@ domain = Domain(name="isolation_shop")
 CURRENCIES = {"USD", "EUR", "GBP", "INR"}
 
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount = Float(required=True)
     currency = String(required=True, max_length=3)
 
@@ -42,8 +53,7 @@ class Money:
         return Money(amount=self.amount + other.amount, currency=self.currency)
 
 
-@domain.value_object
-class DateRange:
+class DateRange(ValueObject):
     start_date = Date(required=True)
     end_date = Date(required=True)
 
@@ -61,13 +71,11 @@ class DateRange:
         return self.start_date <= other.end_date and other.start_date <= self.end_date
 
 
-@domain.value_object
-class Email:
+class Email(ValueObject):
     address = String(required=True, max_length=254)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id = Auto(identifier=True)
     customer_id = Identifier(required=True)
     status = String(max_length=20, default="draft")
@@ -154,36 +162,31 @@ class Order:
         raise ValidationError({"items": [f"No item for product {product_id}"]})
 
 
-@domain.entity(part_of=Order)
-class OrderItem:
+class OrderItem(Entity, part_of=Order):
     product_id = Identifier(required=True)
     product_name = String(max_length=100)
     quantity = Integer(required=True, min_value=1)
     unit_price = Float(required=True, min_value=0.0)
 
 
-@domain.event(part_of=Order)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier(required=True)
     customer_id = Identifier(required=True)
     items = List(content_type=Dict, default=list)
     total = Float(required=True)
 
 
-@domain.event(part_of=Order)
-class OrderCancelled:
+class OrderCancelled(Event, part_of=Order):
     order_id = Identifier(required=True)
     reason = String(max_length=255)
 
 
-@domain.event(part_of=Order)
-class ShipmentInterceptRequested:
+class ShipmentInterceptRequested(Event, part_of=Order):
     order_id = Identifier(required=True)
     tracking_number = String(max_length=50)
 
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     account_id = Auto(identifier=True)
     balance = Float(default=0.0)
     overdraft_limit = Float(default=0.0, min_value=0.0)
@@ -215,22 +218,19 @@ class Account:
         self.balance -= amount
 
 
-@domain.event(part_of=Account)
-class TransferDebited:
+class TransferDebited(Event, part_of=Account):
     account_id = Identifier(required=True)
     transfer_id = Identifier(required=True)
     target_account_id = Identifier(required=True)
     amount = Float(required=True)
 
 
-@domain.aggregate
-class CreditPolicy:
+class CreditPolicy(Aggregate):
     max_transfer_amount = Float(required=True)
     max_risk_score = Integer(required=True)
 
 
-@domain.domain_service(part_of=[Account, CreditPolicy])
-class TransferService:
+class TransferService(DomainService, part_of=[Account, CreditPolicy]):
     def __init__(self, source, policy):
         super().__init__(source, policy)
 
@@ -259,16 +259,14 @@ class TransferService:
         )
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
     customer_id = Identifier(required=True)
     items = List(content_type=Dict, required=True)
     total = Float(required=True)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
         order = Order(
@@ -281,14 +279,16 @@ class OrderCommandHandler:
         current_domain.repository_for(Order).add(order)
 
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id = Identifier(identifier=True)
     available_quantity = Integer(default=0, min_value=0)
 
 
-@domain.event_handler(part_of=Inventory, stream_category="isolation_shop::order")
-class InventoryEventHandler:
+class InventoryEventHandler(
+    EventHandler,
+    part_of=Inventory,
+    stream_category="isolation_shop::order",
+):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         repo = current_domain.repository_for(Inventory)

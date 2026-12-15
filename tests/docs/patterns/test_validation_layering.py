@@ -46,28 +46,28 @@ LAYER_ERRORS = {
 
 @pytest.fixture
 def problem():
-    example = load_example("patterns/validation-layering/001.py")
+    example = load_example("patterns/validation-layering/001/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def fields():
-    example = load_example("patterns/validation-layering/002.py")
+    example = load_example("patterns/validation-layering/002/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def layers():
-    example = load_example("patterns/validation-layering/003.py")
+    example = load_example("patterns/validation-layering/003/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def policy():
-    example = load_example("patterns/validation-layering/004.py")
+    example = load_example("patterns/validation-layering/004/domain.py")
     with example.domain.domain_context():
         yield example
 

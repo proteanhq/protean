@@ -17,8 +17,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def ordering():
-    example = load_example("concepts/internals/event-sourcing/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/internals/event-sourcing/001/domain.py")
     with example.domain.domain_context():
         yield example
 
@@ -60,7 +59,7 @@ def test_from_events_rejects_an_empty_list(ordering):
 
 @pytest.fixture
 def accounts():
-    example = load_example("concepts/internals/event-sourcing/002.py")
+    example = load_example("concepts/internals/event-sourcing/002/domain.py")
     with example.domain.domain_context():
         yield example
 
@@ -97,7 +96,7 @@ def test_snapshot_calls_return_counts_per_aggregate(accounts):
 
 @pytest.fixture
 def banking(capsys):
-    example = load_example("concepts/internals/event-sourcing/003.py")
+    example = load_example("concepts/internals/event-sourcing/003/domain.py")
     printed = capsys.readouterr().out.splitlines()
     with example.domain.domain_context():
         yield example, printed

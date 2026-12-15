@@ -9,15 +9,14 @@ pytestmark = pytest.mark.no_test_domain
 @pytest.fixture
 def inventory():
     """Load the example, whose own sections run and store their records on load."""
-    example = load_example("guides/consume-state/projections/001.py")
+    example = load_example("guides/consume-state/projections/001/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def catalog():
-    example = load_example("guides/consume-state/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/002/domain.py")
     with example.domain.domain_context():
         yield example
 

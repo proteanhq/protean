@@ -38,7 +38,7 @@ Protean provides a context manager. You run the domain operations inside
 its block.
 
 ```python hl_lines="18-20"
---8<-- "guides/compose-a-domain/018.py:full"
+--8<-- "guides/compose-a-domain/018/domain.py:full"
 ```
 
 Subsequent calls to `current_domain` will return the currently active domain.
@@ -55,7 +55,7 @@ You can also activate the context manually by using the `push` and `pop`
 methods of the domain context:
 
 ```python
---8<-- "guides/compose-a-domain/activate-domain/001.py:manual"
+--8<-- "guides/compose-a-domain/activate-domain/001/domain.py:manual"
 ```
 
 !!! warning
@@ -69,7 +69,7 @@ Code that can run both inside and outside a domain context can ask with
 `False` otherwise, and it never warns:
 
 ```python
---8<-- "guides/compose-a-domain/activate-domain/003.py:check"
+--8<-- "guides/compose-a-domain/activate-domain/003/domain.py:check"
 ```
 
 `bool(current_domain)` gives the same answer, but outside a domain context it
@@ -98,7 +98,7 @@ With the `get_X()` and `teardown_X()` pattern, you can, for example, keep a
 file connection open for the lifetime of a domain call:
 
 ```python
---8<-- "guides/compose-a-domain/activate-domain/002.py:g-resource"
+--8<-- "guides/compose-a-domain/activate-domain/002/domain.py:g-resource"
 ```
 
 Now, every call to `get_log()` during the domain call returns the same file

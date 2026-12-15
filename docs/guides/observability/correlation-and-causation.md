@@ -25,13 +25,13 @@ Take a small order domain. The command handler for `PlaceOrder` raises
 `ConfirmOrder`:
 
 ```python
---8<-- "guides/observability/correlation-and-causation/001.py:model"
+--8<-- "guides/observability/correlation-and-causation/001/domain.py:model"
 ```
 
 Placing an order takes one call:
 
 ```python
---8<-- "guides/observability/correlation-and-causation/001.py:process"
+--8<-- "guides/observability/correlation-and-causation/001/domain.py:process"
 ```
 
 When no external `correlation_id` is provided, Protean generates a UUID4 hex
@@ -51,7 +51,7 @@ in.
 Pass the `correlation_id` parameter directly:
 
 ```python
---8<-- "guides/observability/correlation-and-causation/001.py:explicit"
+--8<-- "guides/observability/correlation-and-causation/001/domain.py:explicit"
 ```
 
 ### Automatically via HTTP headers
@@ -62,8 +62,8 @@ incoming request and stores it in the global context.
 `current_domain.process()` reads the ID from the global context automatically:
 
 ```python
---8<-- "guides/observability/correlation-and-causation/002.py:imports"
---8<-- "guides/observability/correlation-and-causation/002.py:middleware"
+--8<-- "guides/observability/correlation-and-causation/002/domain.py:imports"
+--8<-- "guides/observability/correlation-and-causation/002/domain.py:middleware"
 ```
 
 The middleware also injects `X-Correlation-ID` into the response, reflecting
@@ -180,7 +180,7 @@ Both IDs are stored in `DomainMeta`, the domain-specific section of message
 metadata:
 
 ```python
---8<-- "guides/observability/correlation-and-causation/001.py:ids"
+--8<-- "guides/observability/correlation-and-causation/001/domain.py:ids"
 ```
 
 ### Traversing the chain programmatically
@@ -188,7 +188,7 @@ metadata:
 The event store provides three methods for causation chain traversal:
 
 ```python
---8<-- "guides/observability/correlation-and-causation/001.py:traverse"
+--8<-- "guides/observability/correlation-and-causation/001/domain.py:traverse"
 ```
 
 To get the whole chain in causal order, call `domain.correlation_trace()`. It
@@ -196,7 +196,7 @@ wraps `build_causation_tree()` and flattens the tree into a depth-first,
 pre-order list (each parent appears before its effects):
 
 ```python
---8<-- "guides/observability/correlation-and-causation/001.py:correlation-trace"
+--8<-- "guides/observability/correlation-and-causation/001/domain.py:correlation-trace"
 ```
 
 ### Asserting a chain in tests
@@ -206,7 +206,7 @@ exact sequence of message types, in order. Pass type names or the element
 classes themselves (their `__type__` is used):
 
 ```python
---8<-- "guides/observability/correlation-and-causation/001.py:assert-chain"
+--8<-- "guides/observability/correlation-and-causation/001/domain.py:assert-chain"
 ```
 
 `assert_chain()` raises `AssertionError` with the expected and actual sequences
@@ -242,7 +242,7 @@ ID, the server generates a fresh UUID, so the chain within the consuming
 service is still fully traced.
 
 ```python
---8<-- "guides/observability/correlation-and-causation/003.py:payments"
+--8<-- "guides/observability/correlation-and-causation/003/domain.py:payments"
 ```
 
 ### Nested command preservation
@@ -253,7 +253,7 @@ call. This prevents the second command from losing the original correlation
 chain:
 
 ```python
---8<-- "guides/observability/correlation-and-causation/003.py:fulfillment"
+--8<-- "guides/observability/correlation-and-causation/003/domain.py:fulfillment"
 ```
 
 ---
@@ -353,7 +353,7 @@ in an application that manages its own logging, wire the integrations
 explicitly:
 
 ```python
---8<-- "guides/server/logging/005.py:filter"
+--8<-- "guides/server/logging/005/domain.py:filter"
 ```
 
 Attach the filter to each handler on the root logger. A filter on a logger
@@ -361,7 +361,7 @@ runs only for records logged on that logger, so a filter on the root logger
 misses records from child loggers such as `logging.getLogger("myapp.orders")`.
 
 ```python
---8<-- "guides/observability/correlation-and-causation/004.py:structlog"
+--8<-- "guides/observability/correlation-and-causation/004/domain.py:structlog"
 ```
 
 ### Safe when no context is active

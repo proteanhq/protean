@@ -57,7 +57,7 @@ profiles simplifies configuration while still allowing overrides.
 Optimized for production workloads with reliability guarantees:
 
 ```python
---8<-- "reference/server/configuration/001.py:production"
+--8<-- "reference/server/configuration/001/domain.py:production"
 ```
 
 #### `fast` Profile
@@ -65,7 +65,7 @@ Optimized for production workloads with reliability guarantees:
 Optimized for low-latency processing:
 
 ```python
---8<-- "reference/server/configuration/001.py:fast"
+--8<-- "reference/server/configuration/001/domain.py:fast"
 ```
 
 #### `batch` Profile
@@ -73,7 +73,7 @@ Optimized for low-latency processing:
 Optimized for high-throughput batch processing:
 
 ```python
---8<-- "reference/server/configuration/001.py:batch"
+--8<-- "reference/server/configuration/001/domain.py:batch"
 ```
 
 #### `debug` Profile
@@ -81,7 +81,7 @@ Optimized for high-throughput batch processing:
 Optimized for development and debugging:
 
 ```python
---8<-- "reference/server/configuration/001.py:debug"
+--8<-- "reference/server/configuration/001/domain.py:debug"
 ```
 
 #### `projection` Profile
@@ -89,7 +89,7 @@ Optimized for development and debugging:
 Optimized for building read models:
 
 ```python
---8<-- "reference/server/configuration/001.py:projection"
+--8<-- "reference/server/configuration/001/domain.py:projection"
 ```
 
 ### Custom Profiles
@@ -208,13 +208,13 @@ profile cannot override it.
 The examples on this page use this model:
 
 ```python
---8<-- "reference/server/configuration/002.py:model"
+--8<-- "reference/server/configuration/002/domain.py:model"
 ```
 
 Configure directly on the handler decorator:
 
 ```python
---8<-- "reference/server/configuration/002.py:decorator"
+--8<-- "reference/server/configuration/002/domain.py:decorator"
 ```
 
 The options combine with priority:
@@ -254,12 +254,12 @@ defaults, so it sets few fields (see the [caveat](#custom-profiles)).
 A handler with production settings and custom batch size:
 
 ```python
---8<-- "reference/server/configuration/003.py:production_handler"
+--8<-- "reference/server/configuration/003/domain.py:production_handler"
 ```
 
 Resolved configuration:
 ```python
---8<-- "reference/server/configuration/003.py:production_resolved"
+--8<-- "reference/server/configuration/003/domain.py:production_resolved"
 ```
 
 ### Example 2: Low-Latency Handler
@@ -267,12 +267,12 @@ Resolved configuration:
 A handler optimized for fast processing:
 
 ```python
---8<-- "reference/server/configuration/003.py:fast_handler"
+--8<-- "reference/server/configuration/003/domain.py:fast_handler"
 ```
 
 Resolved configuration:
 ```python
---8<-- "reference/server/configuration/003.py:fast_resolved"
+--8<-- "reference/server/configuration/003/domain.py:fast_resolved"
 ```
 
 ### Example 3: Projection Handler
@@ -280,12 +280,12 @@ Resolved configuration:
 A projector using EventStoreSubscription:
 
 ```python
---8<-- "reference/server/configuration/003.py:projector"
+--8<-- "reference/server/configuration/003/domain.py:projector"
 ```
 
 Resolved configuration:
 ```python
---8<-- "reference/server/configuration/003.py:projector_resolved"
+--8<-- "reference/server/configuration/003/domain.py:projector_resolved"
 ```
 
 ### Example 4: Mixed Configuration
@@ -299,12 +299,12 @@ the [caveat](#custom-profiles) on `default_subscription_profile`):
 ```
 
 ```python
---8<-- "reference/server/configuration/004.py:special_handler"
+--8<-- "reference/server/configuration/004/domain.py:special_handler"
 ```
 
 Resolved configuration:
 ```python
---8<-- "reference/server/configuration/004.py:special_resolved"
+--8<-- "reference/server/configuration/004/domain.py:special_resolved"
 ```
 
 ### Example 5: Origin Stream Filtering
@@ -312,7 +312,7 @@ Resolved configuration:
 Filter events by their origin stream:
 
 ```python
---8<-- "reference/server/configuration/003.py:origin_stream"
+--8<-- "reference/server/configuration/003/domain.py:origin_stream"
 ```
 
 ## Configuration Validation

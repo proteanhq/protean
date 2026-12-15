@@ -7,16 +7,14 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_sequential_by_partitions_the_order_stream_by_order_id():
-    example = load_example("guides/server/tuning-subscriptions/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/tuning-subscriptions/001/domain.py")
 
     assert example.OrderHandler.meta_.sequential_by == "order_id"
     assert example.domain._partition_keys == {"shop::order": "order_id"}
 
 
 def test_each_event_carries_its_order_id_as_the_partition_key():
-    example = load_example("guides/server/tuning-subscriptions/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/tuning-subscriptions/001/domain.py")
 
     with example.domain.domain_context():
         first = example.place_order(10.0)
@@ -27,8 +25,8 @@ def test_each_event_carries_its_order_id_as_the_partition_key():
 
 
 def test_a_key_the_event_does_not_carry_fails_at_init():
-    example = load_example("guides/server/tuning-subscriptions/001.py")
+    example = load_example("guides/server/tuning-subscriptions/001/domain.py")
     example.OrderHandler.meta_.sequential_by = "customer_id"
 
     with pytest.raises(IncorrectUsageError, match="sequential_by='customer_id'"):
-        example.domain.init(traverse=False)
+        example.domain.init()

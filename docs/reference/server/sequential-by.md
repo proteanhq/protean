@@ -44,16 +44,16 @@ and projector cases have a runtime effect today. The command-handler case does
 not, see the note above.
 
 ```python
---8<-- "reference/server/sequential-by/001.py:order_model"
---8<-- "reference/server/sequential-by/001.py:event_handler"
+--8<-- "reference/server/sequential-by/001/domain.py:order_model"
+--8<-- "reference/server/sequential-by/001/domain.py:event_handler"
 ```
 
 On a projector, every event the projector handles must carry the field. Protean
 partitions the category that each handled event is published to by that field:
 
 ```python
---8<-- "reference/server/sequential-by/001.py:product_model"
---8<-- "reference/server/sequential-by/001.py:projector"
+--8<-- "reference/server/sequential-by/001/domain.py:product_model"
+--8<-- "reference/server/sequential-by/001/domain.py:projector"
 ```
 
 A projector on a stream subscription (`subscription_type` set to `"stream"`)
@@ -81,8 +81,8 @@ that category's `correlate` maps to the correlation value. Here the `payment`
 category is partitioned by `order_id`:
 
 ```python
---8<-- "reference/server/sequential-by/001.py:payment_model"
---8<-- "reference/server/sequential-by/001.py:process_manager"
+--8<-- "reference/server/sequential-by/001/domain.py:payment_model"
+--8<-- "reference/server/sequential-by/001/domain.py:process_manager"
 ```
 
 Nested paths and computed keys are out of scope: the key is a single named field.

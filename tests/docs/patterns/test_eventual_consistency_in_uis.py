@@ -2,7 +2,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from protean import Engine, handle
+from protean import Aggregate, Engine, Event, EventHandler, handle
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ObjectNotFoundError
 from protean.fields import Identifier, String
@@ -25,7 +25,7 @@ ALICE = {
 
 @pytest.fixture
 def example():
-    module = load_example("patterns/eventual-consistency-in-uis/001.py")
+    module = load_example("patterns/eventual-consistency-in-uis/001/domain.py")
     with module.domain.domain_context():
         yield module
 
@@ -114,7 +114,7 @@ def test_unknown_order_is_404_without_min_version(example):
 
 
 def test_sync_processing_test_passes():
-    result = run_example_tests("patterns/eventual-consistency-in-uis/001.py")
+    result = run_example_tests("patterns/eventual-consistency-in-uis/001/domain.py")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert outcome_counts(result) == {"passed": 1}
@@ -127,22 +127,25 @@ def _handled_after_commit(domain):
     """Raise an event inside a unit of work and return the ids the handler saw by its exit."""
     handled = []
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         status: String(default="PLACED")
 
         def place(self):
             self.raise_(OrderPlaced(order_id=self.id))
 
-    @domain.event(part_of=Order)
-    class OrderPlaced:
+    domain.register(Order)
+
+    class OrderPlaced(Event, part_of=Order):
         order_id: Identifier(required=True)
 
-    @domain.event_handler(part_of=Order)
-    class OrderPlacedHandler:
+    domain.register(OrderPlaced)
+
+    class OrderPlacedHandler(EventHandler, part_of=Order):
         @handle(OrderPlaced)
         def record(self, event):
             handled.append(event.order_id)
+
+    domain.register(OrderPlacedHandler)
 
     domain.init(traverse=False)
     with domain.domain_context():

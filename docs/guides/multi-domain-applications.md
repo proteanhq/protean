@@ -54,7 +54,15 @@ my_app/
 Each domain's `__init__.py` creates its own `Domain` instance:
 
 ```python
---8<-- "guides/multi-domain-applications/001.py:domains"
+--8<-- "guides/multi-domain-applications/001/identity/domain.py:domain"
+```
+
+```python
+--8<-- "guides/multi-domain-applications/001/catalogue/domain.py:domain"
+```
+
+```python
+--8<-- "guides/multi-domain-applications/001/fulfillment/domain.py:domain"
 ```
 
 ---
@@ -104,7 +112,8 @@ Use `DomainContextMiddleware` to route HTTP requests to the correct domain
 context based on URL prefix:
 
 ```python
---8<-- "guides/multi-domain-applications/001.py:fastapi-app"
+# fragment
+--8<-- "guides/multi-domain-applications/001/app.py:fastapi-app"
 ```
 
 Requests to `/customers/...` automatically activate `identity_domain`;
@@ -144,13 +153,15 @@ another domain's events. This is especially useful for **process managers**
 that coordinate workflows spanning multiple bounded contexts.
 
 ```python
---8<-- "guides/multi-domain-applications/001.py:external-events"
+# fragment
+--8<-- "guides/multi-domain-applications/001/fulfillment/domain.py:external-events"
 ```
 
 Now process managers and event handlers can use these typed events directly:
 
 ```python
---8<-- "guides/multi-domain-applications/001.py:process-manager"
+# fragment
+--8<-- "guides/multi-domain-applications/001/fulfillment/domain.py:process-manager"
 ```
 
 `on_stock_reserved` completes the process only when the order is waiting for
@@ -175,7 +186,8 @@ For syncing state across co-located contexts (without a process manager),
 you can also use event handlers with `stream_category`:
 
 ```python
---8<-- "guides/multi-domain-applications/001.py:event-handler"
+# fragment
+--8<-- "guides/multi-domain-applications/001/fulfillment/domain.py:event-handler"
 ```
 
 ### Distributed domains: Subscribers as anti-corruption layers
@@ -188,7 +200,8 @@ customer payload into a `CreateRecipient` command, and a command handler
 stores the recipient:
 
 ```python
---8<-- "guides/multi-domain-applications/001.py:subscriber"
+# fragment
+--8<-- "guides/multi-domain-applications/001/fulfillment/domain.py:subscriber"
 ```
 
 **Why this works for distributed domains:**
@@ -221,7 +234,8 @@ When an external consumer needs complete aggregate state (not granular
 deltas), enable fact events on the source aggregate:
 
 ```python
---8<-- "guides/multi-domain-applications/002.py:fact-events"
+# fragment
+--8<-- "guides/multi-domain-applications/002/domain.py:fact-events"
 ```
 
 Fact events publish a full snapshot with every change, making downstream
@@ -239,7 +253,11 @@ bounded contexts with different names and shapes. Link them using a shared
 identifier:
 
 ```python
---8<-- "guides/multi-domain-applications/001.py:correlation"
+# fragment
+--8<-- "guides/multi-domain-applications/001/identity/domain.py:correlation"
+
+
+--8<-- "guides/multi-domain-applications/001/fulfillment/domain.py:correlation"
 ```
 
 The `customer_id` in `Recipient` is a correlation ID. It links back to the
@@ -285,7 +303,7 @@ protean observatory \
 Create independent test fixtures for each domain:
 
 ```python
---8<-- "guides/multi-domain-applications/001.py:fixtures"
+--8<-- "guides/multi-domain-applications/001/app.py:fixtures"
 ```
 
 ### Testing cross-domain flows
@@ -297,7 +315,8 @@ each side of the boundary instead. On the receiving side, hand the event the
 other domain publishes to your handler, and check the effect in your domain:
 
 ```python
---8<-- "guides/multi-domain-applications/001.py:cross-domain-test"
+# fragment
+--8<-- "guides/multi-domain-applications/001/app.py:cross-domain-test"
 ```
 
 To run a flow end to end across domains, run each domain's engine against a
@@ -306,7 +325,7 @@ shared event store, as in production.
 ### Testing FastAPI endpoints across domains
 
 ```python
---8<-- "guides/multi-domain-applications/001.py:api-tests"
+--8<-- "guides/multi-domain-applications/001/app.py:api-tests"
 ```
 
 ---

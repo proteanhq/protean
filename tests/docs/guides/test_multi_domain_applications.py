@@ -18,23 +18,50 @@ pytestmark = pytest.mark.no_test_domain
 
 AGGREGATE = (DomainObjects.AGGREGATE,)
 
-# Pytest finds fixtures by module attribute, so binding the page's own fixtures
-# here makes the page's test functions run against them.
-_page = load_example("guides/multi-domain-applications/001.py", own_folders=True)
-identity_fixture = _page.identity_fixture
-fulfillment_fixture = _page.fulfillment_fixture
+APP = "guides/multi-domain-applications/001/app.py"
 
 
 @pytest.fixture
 def example():
-    module = load_example("guides/multi-domain-applications/001.py", own_folders=True)
-    for domain in (
-        module.identity_domain,
-        module.catalogue_domain,
-        module.fulfillment_domain,
-    ):
-        domain.init(traverse=False)
-    return module
+    return load_example("guides/multi-domain-applications/001/app.py")
+
+
+def _aggregates(domain):
+    return {record.cls for record in domain.registry.aggregates.values()}
+
+
+def test_each_domain_file_gives_its_domain_only_its_own_aggregates():
+    identity = load_example("guides/multi-domain-applications/001/identity/domain.py")
+    catalogue = load_example("guides/multi-domain-applications/001/catalogue/domain.py")
+    fulfillment = load_example(
+        "guides/multi-domain-applications/001/fulfillment/domain.py"
+    )
+
+    assert _aggregates(identity.identity_domain) == {identity.Customer}
+    assert _aggregates(catalogue.catalogue_domain) == set()
+    assert _aggregates(fulfillment.fulfillment_domain) == {
+        fulfillment.Order,
+        fulfillment.Shipment,
+        fulfillment.Recipient,
+    }
+
+
+def run_page_fixture(fixture):
+    """Run a session fixture from the page as a generator: set up, yield, tear down."""
+    steps = fixture.__wrapped__()
+    yield next(steps)
+    with pytest.raises(StopIteration):
+        next(steps)
+
+
+@pytest.fixture
+def identity_fixture(example):
+    yield from run_page_fixture(example.identity_fixture)
+
+
+@pytest.fixture
+def fulfillment_fixture(example):
+    yield from run_page_fixture(example.fulfillment_fixture)
 
 
 def test_each_domain_has_its_own_name(example):
@@ -47,7 +74,7 @@ def test_each_domain_resolves_its_own_aggregate(example):
     with example.identity_domain.domain_context():
         assert (
             current_domain.fetch_element_cls_from_registry("Customer", AGGREGATE)
-            is example.Customer
+            is example.identity.Customer
         )
 
     with example.fulfillment_domain.domain_context():
@@ -95,9 +122,11 @@ def test_the_middleware_activates_the_domain_for_each_url_prefix(example):
 
 
 def test_external_events_carry_the_shared_type_string(example):
-    assert example.PaymentReceived.__type__ == "Billing.PaymentReceived.v1"
-    assert example.StockReserved.__type__ == "Inventory.StockReserved.v1"
-    assert example.StockUnavailable.__type__ == "Inventory.StockUnavailable.v1"
+    assert example.fulfillment.PaymentReceived.__type__ == "Billing.PaymentReceived.v1"
+    assert example.fulfillment.StockReserved.__type__ == "Inventory.StockReserved.v1"
+    assert (
+        example.fulfillment.StockUnavailable.__type__ == "Inventory.StockUnavailable.v1"
+    )
 
 
 def test_the_sync_handler_stores_a_local_recipient_with_the_correlation_id(example):
@@ -114,8 +143,7 @@ def test_the_sync_handler_stores_a_local_recipient_with_the_correlation_id(examp
 
 
 def test_fact_events_add_a_fact_event_for_customer():
-    example = load_example("guides/multi-domain-applications/002.py")
-    example.identity_domain.init(traverse=False)
+    example = load_example("guides/multi-domain-applications/002/domain.py")
 
     assert example.Customer.meta_.fact_events is True
     assert [
@@ -124,17 +152,17 @@ def test_fact_events_add_a_fact_event_for_customer():
 
 
 def test_the_page_fixtures_set_up_each_domain_in_sync_mode(
-    identity_fixture, fulfillment_fixture
+    example, identity_fixture, fulfillment_fixture
 ):
-    assert identity_fixture.domain is _page.identity_domain
-    assert fulfillment_fixture.domain is _page.fulfillment_domain
+    assert identity_fixture.domain is example.identity_domain
+    assert fulfillment_fixture.domain is example.fulfillment_domain
     for fixture in (identity_fixture, fulfillment_fixture):
         assert fixture.domain.config["command_processing"] == "sync"
         assert fixture.domain.config["event_processing"] == "sync"
 
 
-def test_the_cross_domain_test_on_the_page_passes(fulfillment_fixture):
-    _page.test_customer_registration_creates_recipient(fulfillment_fixture)
+def test_the_cross_domain_test_on_the_page_passes(example, fulfillment_fixture):
+    example.test_customer_registration_creates_recipient(fulfillment_fixture)
 
 
 def test_the_api_tests_on_the_page_pass(example):
@@ -175,7 +203,7 @@ def test_the_lifespan_closes_every_domain_in_reverse_order_on_shutdown(example):
 
 
 def test_the_lifespan_yield_sits_in_a_try_that_closes_the_domains():
-    path = DOCS_SRC / "guides/multi-domain-applications/001.py"
+    path = DOCS_SRC / APP
 
     source = path.read_text(encoding="utf-8")
     yields = lifespan_yields(source)
@@ -189,7 +217,7 @@ def test_the_subscriber_translates_the_payload_into_a_stored_recipient(example):
     example.fulfillment_domain.config["command_processing"] = "sync"
 
     with example.fulfillment_domain.domain_context():
-        example.CustomerEventSubscriber()(
+        example.fulfillment.CustomerEventSubscriber()(
             {
                 "type": "CustomerRegistered",
                 "customer_id": "cust-9",
@@ -209,7 +237,7 @@ def test_the_subscriber_ignores_other_payload_types(example):
     example.fulfillment_domain.config["command_processing"] = "sync"
 
     with example.fulfillment_domain.domain_context():
-        example.CustomerEventSubscriber()(
+        example.fulfillment.CustomerEventSubscriber()(
             {"type": "CustomerDeleted", "customer_id": "cust-9"}
         )
         stored = current_domain.repository_for(example.Recipient).query.all()
@@ -218,21 +246,31 @@ def test_the_subscriber_ignores_other_payload_types(example):
 
 
 def _pm_state(example, order_id):
-    stream = f"{example.OrderFulfillmentPM.meta_.stream_category}-{order_id}"
+    stream = (
+        f"{example.fulfillment.OrderFulfillmentPM.meta_.stream_category}-{order_id}"
+    )
     transitions = example.fulfillment_domain.event_store.read(stream)
     assert transitions
     return transitions[-1].to_domain_object()
 
 
 def test_the_process_manager_completes_after_payment_and_stock(example):
-    pm = example.OrderFulfillmentPM
+    pm = example.fulfillment.OrderFulfillmentPM
     with example.fulfillment_domain.domain_context():
-        pm._handle(example.OrderPlaced(order_id="ord-1"))
-        pm._handle(example.PaymentReceived(payment_id="pay-1", order_id="ord-1"))
-        pm._handle(example.StockReserved(order_id="ord-1", inventory_item_id="inv-1"))
+        pm._handle(example.fulfillment.OrderPlaced(order_id="ord-1"))
+        pm._handle(
+            example.fulfillment.PaymentReceived(payment_id="pay-1", order_id="ord-1")
+        )
+        pm._handle(
+            example.fulfillment.StockReserved(
+                order_id="ord-1", inventory_item_id="inv-1"
+            )
+        )
         # A completed process ignores later events.
         pm._handle(
-            example.StockUnavailable(order_id="ord-1", inventory_item_id="inv-1")
+            example.fulfillment.StockUnavailable(
+                order_id="ord-1", inventory_item_id="inv-1"
+            )
         )
         final = _pm_state(example, "ord-1")
 
@@ -241,14 +279,18 @@ def test_the_process_manager_completes_after_payment_and_stock(example):
 
 
 def test_the_process_manager_ends_when_stock_is_unavailable(example):
-    pm = example.OrderFulfillmentPM
+    pm = example.fulfillment.OrderFulfillmentPM
     with example.fulfillment_domain.domain_context():
-        pm._handle(example.OrderPlaced(order_id="ord-2"))
+        pm._handle(example.fulfillment.OrderPlaced(order_id="ord-2"))
         pm._handle(
-            example.StockUnavailable(order_id="ord-2", inventory_item_id="inv-1")
+            example.fulfillment.StockUnavailable(
+                order_id="ord-2", inventory_item_id="inv-1"
+            )
         )
         # The process has ended, so a late payment does not move it on.
-        pm._handle(example.PaymentReceived(payment_id="pay-2", order_id="ord-2"))
+        pm._handle(
+            example.fulfillment.PaymentReceived(payment_id="pay-2", order_id="ord-2")
+        )
         final = _pm_state(example, "ord-2")
 
     assert final.state["status"] == "stock_unavailable"
@@ -256,10 +298,14 @@ def test_the_process_manager_ends_when_stock_is_unavailable(example):
 
 
 def test_the_process_manager_waits_for_payment_before_stock(example):
-    pm = example.OrderFulfillmentPM
+    pm = example.fulfillment.OrderFulfillmentPM
     with example.fulfillment_domain.domain_context():
-        pm._handle(example.OrderPlaced(order_id="ord-3"))
-        pm._handle(example.StockReserved(order_id="ord-3", inventory_item_id="inv-1"))
+        pm._handle(example.fulfillment.OrderPlaced(order_id="ord-3"))
+        pm._handle(
+            example.fulfillment.StockReserved(
+                order_id="ord-3", inventory_item_id="inv-1"
+            )
+        )
         final = _pm_state(example, "ord-3")
 
     assert final.state["status"] == "awaiting_payment"

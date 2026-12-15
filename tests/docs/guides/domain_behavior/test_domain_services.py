@@ -7,26 +7,26 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _callable_class():
-    example = load_example("guides/domain-behavior/006.py")
+    example = load_example("guides/domain-behavior/006/domain.py")
     return example, lambda order, inventories: example.place_order(order, inventories)()
 
 
 def _instance_method():
-    example = load_example("guides/domain-behavior/007.py")
+    example = load_example("guides/domain-behavior/007/domain.py")
     return example, lambda order, inventories: example.OrderPlacementService(
         order, inventories
     ).place_order()
 
 
 def _class_method():
-    example = load_example("guides/domain-behavior/008.py")
+    example = load_example("guides/domain-behavior/008/domain.py")
     return example, example.OrderPlacementService.place_order
 
 
 @pytest.fixture(params=[_callable_class, _instance_method, _class_method])
 def flavor(request):
     example, place = request.param()
-    example.domain.init(traverse=False)
+    example.domain.init()
     with example.domain.domain_context():
         yield example, place
 
@@ -79,7 +79,7 @@ def test_two_lines_within_the_stock_confirm_the_order(flavor):
 @pytest.fixture(params=[_callable_class, _instance_method])
 def flavor_with_invariants(request):
     example, place = request.param()
-    example.domain.init(traverse=False)
+    example.domain.init()
     with example.domain.domain_context():
         yield example, place
 
@@ -101,8 +101,7 @@ def test_an_order_without_a_payment_method_is_not_confirmed(flavor_with_invarian
 
 @pytest.fixture
 def handler_example():
-    example = load_example("guides/domain-behavior/domain-services/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/domain-services/001/domain.py")
     with example.domain.domain_context():
         yield example
 

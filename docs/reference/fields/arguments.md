@@ -9,7 +9,7 @@ A long form description of the field. This value can be used by database
 adapters to provide additional context to a field.
 
 ```python hl_lines="9"
---8<-- "guides/domain-definition/fields/options/009.py:full"
+--8<-- "guides/domain-definition/fields/options/009/domain.py:full"
 ```
 
 ## `required`
@@ -18,7 +18,7 @@ Indicates if the field is required (must have a value). If `True`, the field
 is not allowed to be blank. Default is `False`.
 
 ```python hl_lines="9"
---8<-- "guides/domain-definition/fields/options/001.py:full"
+--8<-- "guides/domain-definition/fields/options/001/domain.py:full"
 ```
 
 When you leave the field blank or give it no value, Protean raises a
@@ -36,7 +36,7 @@ If True, the field is an identifier for the entity, like a _primary key_ in an
 RDBMS.
 
 ```python hl_lines="9"
---8<-- "guides/domain-definition/fields/options/002.py:full"
+--8<-- "guides/domain-definition/fields/options/002/domain.py:full"
 ```
 
 The field is validated to be unique and non-blank:
@@ -87,7 +87,7 @@ creates the class. [Defining fields](./defining-fields.md) lists the defaults
 it refuses.
 
 ```python hl_lines="16"
---8<-- "guides/domain-definition/fields/options/003.py:full"
+--8<-- "guides/domain-definition/fields/options/003/domain.py:full"
 ```
 
 ```shell hl_lines="6"
@@ -112,7 +112,7 @@ builds a new one each time.
 For example, to give a `List` field a default list of topics, use a function:
 
 ```python hl_lines="7-8 14"
---8<-- "guides/domain-definition/fields/options/004.py:full"
+--8<-- "guides/domain-definition/fields/options/004/domain.py:full"
 ```
 
 Initializing an Adult aggregate will populate the defaults correctly:
@@ -133,7 +133,7 @@ Out[2]:
 You can use lambda expressions to specify an anonymous function:
 
 ```python hl_lines="13"
---8<-- "guides/domain-definition/fields/options/005.py:full"
+--8<-- "guides/domain-definition/fields/options/005/domain.py:full"
 ```
 
 ```shell hl_lines="4"
@@ -154,7 +154,7 @@ Indicates if the field values must be unique within the repository. If `True`,
 this field's value is validated to be unique among all entities.
 
 ```python hl_lines="10"
---8<-- "guides/domain-definition/fields/options/006.py:full"
+--8<-- "guides/domain-definition/fields/options/006/domain.py:full"
 ```
 
 The database layer enforces this field's integrity when the repository persists
@@ -191,7 +191,7 @@ A set of allowed choices for the field value. When supplied as an `Enum`, the
 value of the field is validated to be one among the specified options.
 
 ```python hl_lines="9-11 18"
---8<-- "guides/domain-definition/fields/options/007.py:full"
+--8<-- "guides/domain-definition/fields/options/007/domain.py:full"
 ```
 
 The choices are enforced when the field is initialized or updated:
@@ -218,7 +218,7 @@ The name of the field as referenced in the database or external systems.
 Defaults to the field's name.
 
 ```python hl_lines="10"
---8<-- "guides/domain-definition/fields/options/008.py:full"
+--8<-- "guides/domain-definition/fields/options/008/domain.py:full"
 ```
 
 Protean will now persist the value under `fullname` instead of `name`.
@@ -245,7 +245,7 @@ for example, has two default validators: `MinLengthValidator` and
 attributes.
 
 ```python hl_lines="10-17 22"
---8<-- "guides/domain-definition/fields/options/010.py:full"
+--8<-- "guides/domain-definition/fields/options/010/domain.py:full"
 ```
 
 If the field value fails a validator, Protean raises a `ValidationError` with
@@ -273,7 +273,7 @@ records it, but the simple fields in `protean.fields` do not use it yet: a
 validation error still reports the default message.
 
 ```python hl_lines="9-11"
---8<-- "guides/domain-definition/fields/options/011.py:full"
+--8<-- "guides/domain-definition/fields/options/011/domain.py:full"
 ```
 
 Leaving `doors` out still raises the default message, not the custom one:
@@ -291,7 +291,7 @@ rename lets a stored payload written under the old key deserialize into the
 renamed field without an upcaster.
 
 ```python
---8<-- "guides/domain-definition/fields/options/012.py:renamed_from"
+--8<-- "guides/domain-definition/fields/options/012/domain.py:renamed_from"
 ```
 
 When a stored `OrderPlaced` payload carries the old `name` key, Protean loads

@@ -67,7 +67,7 @@ a running Redis server:
 
 ```python
 # fragment
---8<-- "adapters/broker/redis/001.py:full"
+--8<-- "adapters/broker/redis/001/domain.py:full"
 ```
 
 `ack` returns `True`, and the next `get_next` for the group returns `None`.

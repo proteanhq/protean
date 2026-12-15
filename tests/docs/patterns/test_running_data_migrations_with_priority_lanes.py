@@ -12,7 +12,9 @@ BACKFILL = "identity::customer:backfill"
 
 @pytest.fixture
 def example():
-    module = load_example("patterns/running-data-migrations-with-priority-lanes/001.py")
+    module = load_example(
+        "patterns/running-data-migrations-with-priority-lanes/001/domain.py"
+    )
     with module.domain.domain_context():
         yield module
 

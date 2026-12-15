@@ -11,7 +11,7 @@ pytestmark = pytest.mark.no_test_domain
 
 def _context(example):
     domain = example.domain
-    domain.init(traverse=False)
+    domain.init()
     return domain.domain_context()
 
 
@@ -63,7 +63,7 @@ def _fields(cls):
     ],
 )
 def test_each_delta_event_carries_the_data_of_its_change(cls_name, expected):
-    example = load_example("patterns/design-events-for-consumers/001.py")
+    example = load_example("patterns/design-events-for-consumers/001/domain.py")
     with _context(example):
         cls = getattr(example, cls_name)
         assert _fields(cls) == expected
@@ -71,7 +71,7 @@ def test_each_delta_event_carries_the_data_of_its_change(cls_name, expected):
 
 
 def test_saving_a_fact_event_aggregate_writes_its_whole_state():
-    example = load_example("patterns/design-events-for-consumers/002.py")
+    example = load_example("patterns/design-events-for-consumers/002/domain.py")
     with _context(example):
         domain = example.domain
         order = example.Order(
@@ -96,7 +96,7 @@ def test_saving_a_fact_event_aggregate_writes_its_whole_state():
 
 
 def test_placing_raises_the_delta_event_and_saving_adds_the_fact_event():
-    example = load_example("patterns/design-events-for-consumers/003.py")
+    example = load_example("patterns/design-events-for-consumers/003/domain.py")
     with _context(example):
         domain = example.domain
         order = example.Order(
@@ -124,7 +124,7 @@ def test_placing_raises_the_delta_event_and_saving_adds_the_fact_event():
 
 
 def test_event_carries_an_identifier_for_each_aggregate_it_refers_to():
-    example = load_example("patterns/design-events-for-consumers/004.py")
+    example = load_example("patterns/design-events-for-consumers/004/domain.py")
     with _context(example):
         fields = declared_fields(example.OrderPlaced)
         assert _fields(example.OrderPlaced) == {
@@ -140,7 +140,7 @@ def test_event_carries_an_identifier_for_each_aggregate_it_refers_to():
 
 
 def test_event_declares_exactly_the_fields_its_consumers_need():
-    example = load_example("patterns/design-events-for-consumers/005.py")
+    example = load_example("patterns/design-events-for-consumers/005/domain.py")
     with _context(example):
         assert _fields(example.OrderPlaced) == {
             "order_id",
@@ -164,7 +164,7 @@ def test_event_declares_exactly_the_fields_its_consumers_need():
 
 
 def test_command_data_reaches_the_event_without_loading_the_customer():
-    example = load_example("patterns/design-events-for-consumers/006.py")
+    example = load_example("patterns/design-events-for-consumers/006/domain.py")
     with _context(example):
         domain = example.domain
         domain.repository_for(example.Order).add(
@@ -199,7 +199,7 @@ def test_command_data_reaches_the_event_without_loading_the_customer():
 
 
 def test_projector_builds_the_summary_from_event_data_alone():
-    example = load_example("patterns/design-events-for-consumers/007.py")
+    example = load_example("patterns/design-events-for-consumers/007/domain.py")
     with _context(example):
         domain = example.domain
         placed_at = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)
@@ -234,9 +234,9 @@ def test_projector_builds_the_summary_from_event_data_alone():
 
 
 def test_fulfillment_subscriber_creates_a_shipment_from_the_event_payload():
-    ordering = load_example("patterns/design-events-for-consumers/008.py")
-    fulfillment = load_example("patterns/design-events-for-consumers/009.py")
-    ordering.domain.init(traverse=False)
+    ordering = load_example("patterns/design-events-for-consumers/008/domain.py")
+    fulfillment = load_example("patterns/design-events-for-consumers/009/domain.py")
+    ordering.domain.init()
     with ordering.domain.domain_context():
         event = ordering.OrderPlaced(
             order_id="ord-42",
@@ -265,7 +265,7 @@ def test_fulfillment_subscriber_creates_a_shipment_from_the_event_payload():
 
 
 def test_thin_events_carry_only_the_order_and_the_reason():
-    example = load_example("patterns/design-events-for-consumers/010.py")
+    example = load_example("patterns/design-events-for-consumers/010/domain.py")
     with _context(example):
         assert _fields(example.OrderProjectionStale) == {"order_id"}
         assert _fields(example.OrderCancelled) == {"order_id", "reason"}

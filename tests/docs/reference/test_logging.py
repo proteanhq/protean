@@ -15,7 +15,7 @@ import structlog
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from protean import Domain, handle
+from protean import Aggregate, Command, CommandHandler, Domain, handle
 from protean.fields import String
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.integrations.logging import (
@@ -201,19 +201,22 @@ def test_sampling_toml_reaches_the_domain_config(tmp_path):
 def sampled_access(tmp_path, no_env_hints):
     domain = _domain_from(tmp_path, "sampling.toml", name="Billing")
 
-    @domain.aggregate
-    class Card:
+    class Card(Aggregate):
         number: String()
 
-    @domain.command(part_of=Card)
-    class AuthorizeCard:
+    domain.register(Card)
+
+    class AuthorizeCard(Command, part_of=Card):
         number: String()
 
-    @domain.command_handler(part_of=Card)
-    class CardHandler:
+    domain.register(AuthorizeCard)
+
+    class CardHandler(CommandHandler, part_of=Card):
         @handle(AuthorizeCard)
         def authorize(self, command):
             pass
+
+    domain.register(CardHandler)
 
     domain.init(traverse=False)
     _bare_root()
@@ -339,7 +342,7 @@ def test_configure_logging_defaults_follow_the_environment(
         monkeypatch.setenv("PROTEAN_ENV", env)
     root = _bare_root()
 
-    load_example("reference/logging/001.py")
+    load_example("reference/logging/001/domain.py")
 
     assert root.level == level
     [console] = root.handlers
@@ -352,7 +355,7 @@ def test_configure_logging_without_redact_masks_nothing(
     monkeypatch.setenv("PROTEAN_ENV", "production")
     _bare_root()
 
-    load_example("reference/logging/001.py")
+    load_example("reference/logging/001/domain.py")
     logging.getLogger("myapp").info("login", extra={"password": "hunter2"})
 
     [record] = _json_lines(capsys.readouterr().err)
@@ -362,13 +365,13 @@ def test_configure_logging_without_redact_masks_nothing(
 def test_domain_configure_logging_applies_explicit_values(no_env_hints, capsys):
     root = _bare_root()
 
-    example = load_example("reference/logging/002.py")
+    example = load_example("reference/logging/002/domain.py")
 
     # The test runs the two calls again one at a time. The first call applies
     # the domain's [logging] level. The second call's explicit values override
     # that level.
     first, second = read_include(
-        "reference/logging/002.py:domain-configure-logging", [DOCS_SRC]
+        "reference/logging/002/domain.py:domain-configure-logging", [DOCS_SRC]
     ).splitlines()
     _bare_root()
     exec(first, vars(example))
@@ -382,6 +385,8 @@ def test_domain_configure_logging_applies_explicit_values(no_env_hints, capsys):
     assert len(_correlation_filters(root)) == 1
     assert len(_correlation_filters(console)) == 1
 
+    # Drop what the example logged while its domain initialised at load.
+    capsys.readouterr()
     logging.getLogger("myapp.orders").debug(
         "order checked", extra={"password": "hunter2"}
     )
@@ -394,7 +399,7 @@ def test_domain_configure_logging_applies_explicit_values(no_env_hints, capsys):
 
 def test_get_logger_passes_keyword_arguments_as_event_fields():
     with structlog.testing.capture_logs() as logs:
-        load_example("reference/logging/003.py")
+        load_example("reference/logging/003/domain.py")
 
     events = {e["event"]: e for e in logs}
     assert events["order_placed"]["order_id"] == "ord-123"
@@ -403,7 +408,7 @@ def test_get_logger_passes_keyword_arguments_as_event_fields():
 
 def test_add_context_tags_records_until_clear_context():
     with capture_logs_with_contextvars() as logs:
-        load_example("reference/logging/003.py")
+        load_example("reference/logging/003/domain.py")
 
     events = {e["event"]: e for e in logs}
     assert events["checkout_started"]["request_id"] == "req-abc"
@@ -412,7 +417,7 @@ def test_add_context_tags_records_until_clear_context():
 
 
 def test_unbind_event_context_removes_only_the_named_field():
-    example = load_example("reference/logging/003.py")
+    example = load_example("reference/logging/003/domain.py")
 
     with capture_logs_with_contextvars() as logs:
         example.logger.info("next_record")
@@ -423,7 +428,7 @@ def test_unbind_event_context_removes_only_the_named_field():
 
 
 def test_log_method_call_logs_start_and_end_at_debug(no_env_hints):
-    example = load_example("reference/logging/004.py")
+    example = load_example("reference/logging/004/domain.py")
 
     with structlog.testing.capture_logs() as logs:
         example.PlaceOrderHandler().handle("place-order")
@@ -438,9 +443,9 @@ def test_log_method_call_logs_start_and_end_at_debug(no_env_hints):
 
 
 def test_log_method_call_arguments_pass_through_redaction(no_env_hints, capsys):
-    example = load_example("reference/logging/004.py")
+    example = load_example("reference/logging/004/domain.py")
     _bare_root()
-    load_example("reference/logging/002.py")
+    load_example("reference/logging/002/domain.py")
 
     example.PlaceOrderHandler().handle({"order_id": "ord-1", "token": "t-secret"})
 
@@ -460,7 +465,7 @@ def test_configure_for_testing_sets_warning_and_drops_file_handlers(
     root.handlers = [file_handler, stream_handler]
     root.setLevel(logging.DEBUG)
 
-    load_example("reference/logging/005.py")
+    load_example("reference/logging/005/domain.py")
     file_handler.close()
 
     assert root.level == logging.WARNING
@@ -474,7 +479,7 @@ def test_log_security_event_warns_on_the_security_logger(caplog):
 
     with domain.domain_context():
         g.correlation_id = "req-55"
-        load_example("reference/logging/006.py")
+        load_example("reference/logging/006/domain.py")
 
     [record] = [r for r in caplog.records if r.name == "protean.security"]
     assert record.levelno == logging.WARNING
@@ -487,7 +492,7 @@ def test_log_security_event_warns_on_the_security_logger(caplog):
 
 
 def test_security_event_constants_hold_the_documented_names():
-    example = load_example("reference/logging/006.py")
+    example = load_example("reference/logging/006/domain.py")
 
     assert example.event_types == (
         "invariant_failed",
@@ -500,7 +505,7 @@ def test_security_event_constants_hold_the_documented_names():
 def test_log_snapshot_event_warns_on_the_snapshot_logger(caplog):
     caplog.set_level(logging.WARNING, logger="protean.snapshot")
 
-    load_example("reference/logging/007.py")
+    load_example("reference/logging/007/domain.py")
 
     [record] = [r for r in caplog.records if r.name == "protean.snapshot"]
     assert record.levelno == logging.WARNING

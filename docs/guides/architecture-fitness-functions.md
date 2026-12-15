@@ -131,7 +131,7 @@ its decorator. This is the right tool when a violation is a deliberate,
 documented exception for that element:
 
 ```python
---8<-- "guides/architecture-fitness-functions/001.py:full"
+--8<-- "guides/architecture-fitness-functions/001/domain.py:full"
 ```
 
 `suppress_checks` accepts a list of rule codes (a bare string is treated as a
@@ -255,7 +255,7 @@ rules = ["my_app.lint.check_naming"]
 ```
 
 ```python
---8<-- "guides/architecture-fitness-functions/002.py:rule"
+--8<-- "guides/architecture-fitness-functions/002/domain.py:rule"
 ```
 
 The `ir` argument is the full IR document, see the [IR

@@ -13,9 +13,9 @@ The examples on this page use this event-sourced `Order`. The order
 the fifth:
 
 ```python
---8<-- "guides/change-state/temporal-queries/001.py:aggregate"
+--8<-- "guides/change-state/temporal-queries/001/domain.py:aggregate"
 
---8<-- "guides/change-state/temporal-queries/001.py:history"
+--8<-- "guides/change-state/temporal-queries/001/domain.py:history"
 ```
 
 ## By version
@@ -25,7 +25,7 @@ version. Versions are 0-indexed: version 0 is the state after the first event,
 version 1 after the second, and so on.
 
 ```python
---8<-- "guides/change-state/temporal-queries/001.py:at_version"
+--8<-- "guides/change-state/temporal-queries/001/domain.py:at_version"
 ```
 
 Use `at_version` to compare state before and after a particular event, or to
@@ -38,7 +38,7 @@ particular moment in time. Only events written on or before the given
 `datetime` are replayed.
 
 ```python
---8<-- "guides/change-state/temporal-queries/001.py:as_of"
+--8<-- "guides/change-state/temporal-queries/001/domain.py:as_of"
 ```
 
 !!! note
@@ -61,7 +61,7 @@ You can check whether an aggregate was loaded temporally via the
 `_is_temporal` attribute:
 
 ```python
---8<-- "guides/change-state/temporal-queries/001.py:is_temporal"
+--8<-- "guides/change-state/temporal-queries/001/domain.py:is_temporal"
 ```
 
 The read-only guard on temporal aggregates prevents accidental writes to
@@ -112,7 +112,7 @@ earlier. A temporal query still replays events from the event store, so the
 historical state is accurate:
 
 ```python
---8<-- "guides/change-state/temporal-queries/001.py:identity_map"
+--8<-- "guides/change-state/temporal-queries/001/domain.py:identity_map"
 ```
 
 ## Error handling

@@ -2,13 +2,13 @@
 from bookshelf import domain
 from bookshelf.events import BookAdded, BookPriceUpdated
 from bookshelf.models import Book
+from protean import Projection, Projector
 from protean.core.projector import on
 from protean.fields import Float, Identifier, String
 from protean.utils.globals import current_domain
 
 
-@domain.projection
-class BookCatalog:
+class BookCatalog(Projection):
     book_id: Identifier(identifier=True, required=True)
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
@@ -16,8 +16,10 @@ class BookCatalog:
     isbn: String(max_length=13)
 
 
-@domain.projector(projector_for=BookCatalog, aggregates=[Book])
-class BookCatalogProjector:
+domain.register(BookCatalog)
+
+
+class BookCatalogProjector(Projector, projector_for=BookCatalog, aggregates=[Book]):
     @on(BookAdded)
     def on_book_added(self, event: BookAdded):
         catalog_entry = BookCatalog(
@@ -35,6 +37,9 @@ class BookCatalogProjector:
         entry = repo.get(event.book_id)
         entry.price = event.new_price
         repo.add(entry)
+
+
+domain.register(BookCatalogProjector)
 
 
 # --8<-- [end:projections]

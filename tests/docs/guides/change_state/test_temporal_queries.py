@@ -16,7 +16,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def example():
-    module = load_example("guides/change-state/temporal-queries/001.py")
+    module = load_example("guides/change-state/temporal-queries/001/domain.py")
     yield module
     module.domain.event_store._adapter.clear()
 

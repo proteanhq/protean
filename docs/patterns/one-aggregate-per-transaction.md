@@ -148,7 +148,7 @@ to aggregates within that UoW are persisted atomically.
 The intended usage: one aggregate per UoW.
 
 ```python
---8<-- "patterns/one-aggregate-per-transaction/001.py:command_handler"
+--8<-- "patterns/one-aggregate-per-transaction/001/domain.py:command_handler"
 ```
 
 The UoW commits the Order and publishes its events in a single atomic
@@ -161,7 +161,7 @@ raises an event, Protean stores it and delivers it to registered handlers.
 `Order.place()` above raises this event:
 
 ```python
---8<-- "patterns/one-aggregate-per-transaction/001.py:event"
+--8<-- "patterns/one-aggregate-per-transaction/001/domain.py:event"
 ```
 
 The event carries all the data the downstream handler needs. The handler
@@ -170,7 +170,7 @@ stays with `Order`, the aggregate that owns the event, and does not write
 `Inventory`'s command handler does the write:
 
 ```python
---8<-- "patterns/one-aggregate-per-transaction/001.py:event_handler"
+--8<-- "patterns/one-aggregate-per-transaction/001/domain.py:event_handler"
 ```
 
 ### Event Handlers Run Independently
@@ -222,7 +222,7 @@ def transfer(self, command: TransferMoney):
 **Pattern: debit first, event triggers credit**
 
 ```python
---8<-- "patterns/one-aggregate-per-transaction/002.py:transfer"
+--8<-- "patterns/one-aggregate-per-transaction/002/domain.py:transfer"
 ```
 
 **What about failure?** If the credit fails (target account doesn't exist,
@@ -236,7 +236,7 @@ transaction, so failures are predictable and recoverable.
 A more realistic example with multiple downstream aggregates:
 
 ```python
---8<-- "patterns/one-aggregate-per-transaction/003.py:pipeline"
+--8<-- "patterns/one-aggregate-per-transaction/003/domain.py:pipeline"
 ```
 
 One command, one aggregate mutation, one transaction. Three downstream
@@ -256,7 +256,7 @@ A domain service can validate a business rule that requires data from multiple
 aggregates, and then the command handler modifies only one:
 
 ```python
---8<-- "patterns/one-aggregate-per-transaction/004.py:domain_service"
+--8<-- "patterns/one-aggregate-per-transaction/004/domain.py:domain_service"
 ```
 
 The domain service reads from `Account` and `CreditPolicy` but modifies
@@ -295,7 +295,7 @@ method shares the handler's UoW. An application service method can open a
 `UnitOfWork` for each order:
 
 ```python
---8<-- "patterns/one-aggregate-per-transaction/005.py:bulk"
+--8<-- "patterns/one-aggregate-per-transaction/005/domain.py:bulk"
 ```
 
 ---

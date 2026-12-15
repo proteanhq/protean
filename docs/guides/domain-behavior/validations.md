@@ -30,7 +30,7 @@ Field restrictions begin with the type of field chosen to represent an
 attribute.
 
 ```python hl_lines="21-24"
---8<-- "guides/domain-behavior/003.py:full"
+--8<-- "guides/domain-behavior/003/domain.py:full"
 ```
 
 Violating any of these constraints will throw exceptions:
@@ -106,7 +106,7 @@ validators are typically activated by supplying them as a parameter during
 field initialization.
 
 ```python hl_lines="9-10"
---8<-- "guides/domain-behavior/004.py:full"
+--8<-- "guides/domain-behavior/004/domain.py:full"
 ```
 
 Violating these constraints results in an immediate exception:
@@ -135,7 +135,7 @@ A validator is any callable class that accepts a value and raises `ValueError`
 if the value is invalid:
 
 ```python hl_lines="18-19 25"
---8<-- "guides/domain-behavior/005.py:full"
+--8<-- "guides/domain-behavior/005/domain.py:full"
 ```
 
 Now, an email address assigned to the field is validated with the custom

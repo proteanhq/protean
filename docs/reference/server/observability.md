@@ -148,8 +148,16 @@ observatory.run(port=9000)
 For deployment with uvicorn directly:
 
 ```python
---8<-- "reference/server/observability/001.py:domains"
---8<-- "reference/server/observability/001.py:app"
+--8<-- "reference/server/observability/001/domain.py:domains"
+```
+
+```python
+--8<-- "reference/server/observability/001/domain.py:domains-catalogue"
+```
+
+```python
+# fragment
+--8<-- "reference/server/observability/001/domain.py:app"
 ```
 
 ### Endpoints
@@ -552,7 +560,8 @@ The Observatory enables CORS by default to allow browser-based dashboards. You
 can customize the allowed origins:
 
 ```python
---8<-- "reference/server/observability/002.py:cors"
+# fragment
+--8<-- "reference/server/observability/002/domain.py:cors"
 ```
 
 ## Prerequisites

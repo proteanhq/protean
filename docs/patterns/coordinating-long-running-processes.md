@@ -102,8 +102,8 @@ publishes events that the PM reacts to, and each accepts commands that the PM
 issues:
 
 ```python
---8<-- "patterns/coordinating-long-running-processes/001.py:aggregates"
---8<-- "patterns/coordinating-long-running-processes/001.py:messages"
+--8<-- "patterns/coordinating-long-running-processes/001/domain.py:aggregates"
+--8<-- "patterns/coordinating-long-running-processes/001/domain.py:messages"
 ```
 
 ### The Process Manager
@@ -113,7 +113,7 @@ machine, make every handler idempotent, handle out-of-order events, design
 compensation explicitly, and handle timeouts.
 
 ```python
---8<-- "patterns/coordinating-long-running-processes/001.py:process_manager"
+--8<-- "patterns/coordinating-long-running-processes/001/domain.py:process_manager"
 ```
 
 ---

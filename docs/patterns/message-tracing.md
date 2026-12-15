@@ -58,13 +58,13 @@ The examples on this page use this ordering domain. Commands are processed
 synchronously, so `domain.process()` returns the command handler's result:
 
 ```python
---8<-- "patterns/message-tracing/001.py:model"
+--8<-- "patterns/message-tracing/001/domain.py:model"
 ```
 
 A FastAPI endpoint reads the caller's ID from the `X-Correlation-ID` header:
 
 ```python
---8<-- "patterns/message-tracing/001.py:endpoint"
+--8<-- "patterns/message-tracing/001/domain.py:endpoint"
 ```
 
 If no external `correlation_id` is provided, Protean generates one
@@ -144,7 +144,7 @@ outbox_repo.find_by_causation_id("myapp::order-abc123-0.1")
 The event store provides methods to traverse causation chains programmatically:
 
 ```python
---8<-- "patterns/message-tracing/001.py:causation_api"
+--8<-- "patterns/message-tracing/001/domain.py:causation_api"
 ```
 
 These methods answer the three debugging questions directly:
@@ -196,7 +196,7 @@ When one Protean service consumes events from another (via subscribers), the
 receives the published message as a `dict`:
 
 ```python
---8<-- "patterns/message-tracing/001.py:subscriber"
+--8<-- "patterns/message-tracing/001/domain.py:subscriber"
 ```
 
 With the forwarded `correlation_id`, you can follow one causal chain across
@@ -215,14 +215,14 @@ Protean's test DSL runs a command through `given(...).process()` and records
 the events it raised, with their trace metadata:
 
 ```python
---8<-- "patterns/message-tracing/001.py:dsl_generated"
+--8<-- "patterns/message-tracing/001/domain.py:dsl_generated"
 ```
 
 For multi-step chains, pass the correlation ID to the next `process()` call
 explicitly:
 
 ```python
---8<-- "patterns/message-tracing/001.py:dsl_forward"
+--8<-- "patterns/message-tracing/001/domain.py:dsl_forward"
 ```
 
 ## Key Takeaways

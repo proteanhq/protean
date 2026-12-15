@@ -144,7 +144,7 @@ problems and analyze your data.
 ??? example "ch21.py, 160 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch21.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch21/domain.py:full"
     ```
 
 ## Next

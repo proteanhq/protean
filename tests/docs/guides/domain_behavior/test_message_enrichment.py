@@ -21,8 +21,7 @@ EVENT_EXTENSIONS = {
 
 @pytest.fixture
 def enrichers():
-    example = load_example("guides/domain-behavior/message-enrichment/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/message-enrichment/001/domain.py")
     return example
 
 
@@ -71,8 +70,7 @@ def test_command_enrichers_add_the_request_context(enrichers):
 
 
 def test_later_enrichers_win_on_a_shared_key():
-    example = load_example("guides/domain-behavior/message-enrichment/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/message-enrichment/002/domain.py")
 
     with example.domain.domain_context():
         account = example.Account()
@@ -86,8 +84,7 @@ def test_later_enrichers_win_on_a_shared_key():
 
 
 def test_the_aggregate_enricher_stamps_the_audit_fields_on_save():
-    example = load_example("guides/domain-behavior/message-enrichment/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/message-enrichment/003/domain.py")
     with example.domain.domain_context():
         order = example.Order(description="Two books")
         example.save_as_alice(order)

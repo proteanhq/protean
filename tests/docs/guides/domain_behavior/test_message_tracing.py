@@ -17,8 +17,7 @@ CHAIN = [
 
 @pytest.fixture
 def tracing():
-    example = load_example("guides/domain-behavior/message-tracing/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/message-tracing/001/domain.py")
     with example.domain.domain_context():
         yield example
 
@@ -118,8 +117,7 @@ def test_the_dsl_groups_both_commands_under_one_correlation_id(tracing):
 
 
 def test_outbox_rows_can_be_found_by_correlation_and_causation():
-    example = load_example("guides/domain-behavior/message-tracing/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/message-tracing/002/domain.py")
 
     with example.domain.domain_context():
         example.domain.process(
@@ -142,10 +140,10 @@ def test_outbox_rows_can_be_found_by_correlation_and_causation():
 
 
 def test_a_command_sent_from_a_sync_event_handler_names_the_original_command():
-    example = load_example("guides/domain-behavior/message-tracing/001.py")
+    example = load_example("guides/domain-behavior/message-tracing/001/domain.py")
     example.domain.config["event_processing"] = "sync"
     example.domain.config["command_processing"] = "sync"
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     with example.domain.domain_context():
         example.domain.process(

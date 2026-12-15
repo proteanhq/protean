@@ -55,7 +55,7 @@ Elasticsearch as a named database for search-optimized projections:
 Then route specific aggregates or projections to the named database:
 
 ```python
---8<-- "guides/compose-a-domain/choosing-adapters/001.py:named-database"
+--8<-- "guides/compose-a-domain/choosing-adapters/001/domain.py:named-database"
 ```
 
 See the [Database capability matrix](../../reference/adapters/database/index.md#provider-capability-matrix)

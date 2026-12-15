@@ -16,7 +16,7 @@ def _findings(example, code):
 
 def test_a_domain_method_that_builds_an_adapter_is_flagged():
     example = load_example(
-        "concepts/protean-check/rules/adapter-call-from-domain/001.py"
+        "concepts/protean-check/rules/adapter-call-from-domain/001/domain.py"
     )
 
     findings = _findings(example, "ADAPTER_CALL_IN_DOMAIN")
@@ -29,7 +29,7 @@ def test_a_domain_method_that_builds_an_adapter_is_flagged():
 
 def test_a_self_rooted_repository_call_is_not_flagged():
     example = load_example(
-        "concepts/protean-check/rules/adapter-call-from-domain/002.py"
+        "concepts/protean-check/rules/adapter-call-from-domain/002/domain.py"
     )
 
     assert example.domain.config["lint"]["check_adapter_calls"] is True
@@ -38,7 +38,7 @@ def test_a_self_rooted_repository_call_is_not_flagged():
 
 def test_suppress_checks_silences_the_adapter_call():
     example = load_example(
-        "concepts/protean-check/rules/adapter-call-from-domain/003.py"
+        "concepts/protean-check/rules/adapter-call-from-domain/003/domain.py"
     )
 
     assert example.domain.config["lint"]["check_adapter_calls"] is True
@@ -47,7 +47,7 @@ def test_suppress_checks_silences_the_adapter_call():
 
 def test_an_indexed_text_field_is_flagged():
     example = load_example(
-        "concepts/protean-check/rules/unbounded-indexed-string/001.py"
+        "concepts/protean-check/rules/unbounded-indexed-string/001/domain.py"
     )
 
     findings = _findings(example, "UNBOUNDED_INDEXED_STRING")
@@ -59,7 +59,7 @@ def test_an_indexed_text_field_is_flagged():
 
 def test_a_bounded_indexed_string_and_an_unindexed_text_are_not_flagged():
     example = load_example(
-        "concepts/protean-check/rules/unbounded-indexed-string/002.py"
+        "concepts/protean-check/rules/unbounded-indexed-string/002/domain.py"
     )
 
     assert _findings(example, "UNBOUNDED_INDEXED_STRING") == []
@@ -67,14 +67,16 @@ def test_a_bounded_indexed_string_and_an_unindexed_text_are_not_flagged():
 
 def test_suppress_checks_silences_the_unbounded_index():
     example = load_example(
-        "concepts/protean-check/rules/unbounded-indexed-string/003.py"
+        "concepts/protean-check/rules/unbounded-indexed-string/003/domain.py"
     )
 
     assert _findings(example, "UNBOUNDED_INDEXED_STRING") == []
 
 
 def test_a_filter_on_an_unindexed_field_is_flagged_and_an_indexed_one_is_not():
-    example = load_example("concepts/protean-check/rules/unindexed-filter-path/001.py")
+    example = load_example(
+        "concepts/protean-check/rules/unindexed-filter-path/001/domain.py"
+    )
 
     findings = _findings(example, "UNINDEXED_FILTER_PATH")
 
@@ -85,12 +87,16 @@ def test_a_filter_on_an_unindexed_field_is_flagged_and_an_indexed_one_is_not():
 
 
 def test_indexing_the_filtered_field_clears_the_finding():
-    example = load_example("concepts/protean-check/rules/unindexed-filter-path/002.py")
+    example = load_example(
+        "concepts/protean-check/rules/unindexed-filter-path/002/domain.py"
+    )
 
     assert _findings(example, "UNINDEXED_FILTER_PATH") == []
 
 
 def test_suppress_checks_silences_the_unindexed_filter():
-    example = load_example("concepts/protean-check/rules/unindexed-filter-path/003.py")
+    example = load_example(
+        "concepts/protean-check/rules/unindexed-filter-path/003/domain.py"
+    )
 
     assert _findings(example, "UNINDEXED_FILTER_PATH") == []

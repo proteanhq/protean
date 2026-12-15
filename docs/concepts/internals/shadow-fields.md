@@ -16,7 +16,7 @@ Each field inside an embedded Value Object produces one shadow field on the
 parent entity:
 
 ```python
---8<-- "concepts/internals/shadow-fields/001.py:value_object"
+--8<-- "concepts/internals/shadow-fields/001/domain.py:value_object"
 ```
 
 `Customer` gets three shadow fields:
@@ -30,7 +30,7 @@ parent entity:
 Each `Reference` produces one shadow field, the foreign key:
 
 ```python
---8<-- "concepts/internals/shadow-fields/001.py:reference"
+--8<-- "concepts/internals/shadow-fields/001/domain.py:reference"
 ```
 
 `LineItem` gets one shadow field:
@@ -58,7 +58,7 @@ Use `referenced_as` on a Reference field to control the shadow field name
 (i.e. the database column name):
 
 ```python
---8<-- "concepts/internals/shadow-fields/002.py:reference_referenced_as"
+--8<-- "concepts/internals/shadow-fields/002/domain.py:reference_referenced_as"
 ```
 
 Without `referenced_as`, the shadow field would be `order_id`. With it,
@@ -68,7 +68,7 @@ For ValueObject fields, apply `referenced_as` on the inner fields of the
 Value Object itself:
 
 ```python
---8<-- "concepts/internals/shadow-fields/002.py:value_object_referenced_as"
+--8<-- "concepts/internals/shadow-fields/002/domain.py:value_object_referenced_as"
 ```
 
 Instead of the default `billing_address_street` and `billing_address_city`,
@@ -105,7 +105,8 @@ metadata. Any matching keyword arguments are extracted from `kwargs` before
 Pydantic validation:
 
 ```python
---8<-- "concepts/internals/shadow-fields/001.py:extraction"
+# fragment
+--8<-- "concepts/internals/shadow-fields/001/domain.py:extraction"
 ```
 
 **2. Preservation.** Protean pushes the extracted values onto a thread-local
@@ -117,7 +118,8 @@ back to `__dict__`. If a ValueObject field was not explicitly provided, Protean
 reconstructs it from the shadow values:
 
 ```python
---8<-- "concepts/internals/shadow-fields/001.py:equivalent"
+# fragment
+--8<-- "concepts/internals/shadow-fields/001/domain.py:equivalent"
 ```
 
 ### Assignment
@@ -126,7 +128,8 @@ When you assign to a ValueObject or Reference field, the descriptor
 automatically updates the shadow fields:
 
 ```python
---8<-- "concepts/internals/shadow-fields/001.py:assignment"
+# fragment
+--8<-- "concepts/internals/shadow-fields/001/domain.py:assignment"
 ```
 
 Setting a field to `None` clears the shadow fields.
@@ -136,7 +139,8 @@ Setting a field to `None` clears the shadow fields.
 Shadow fields can be read and written directly:
 
 ```python
---8<-- "concepts/internals/shadow-fields/001.py:direct_access"
+# fragment
+--8<-- "concepts/internals/shadow-fields/001/domain.py:direct_access"
 ```
 
 ---
@@ -152,7 +156,7 @@ The `attributes()` reflection function (used by database adapters) returns
 shadow fields instead of the parent VO/Reference:
 
 ```python
---8<-- "concepts/internals/shadow-fields/001.py:attributes"
+--8<-- "concepts/internals/shadow-fields/001/domain.py:attributes"
 ```
 
 Database adapters iterate `attributes()` to generate table columns. Each

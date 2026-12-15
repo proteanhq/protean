@@ -11,7 +11,7 @@ the element's base class does the same, as
 Options are passed as keyword arguments:
 
 ```python
---8<-- "reference/domain-elements/element-decorators/001.py:options"
+--8<-- "reference/domain-elements/element-decorators/001/domain.py:options"
 ```
 
 All options are accessible at runtime via `element.meta_`. Each section below
@@ -27,7 +27,7 @@ statement on that base declares the same element as the decorator. The
 decorator's options become class keywords, and `domain=` names the domain:
 
 ```python
---8<-- "reference/domain-elements/element-decorators/004.py:class_statement"
+--8<-- "reference/domain-elements/element-decorators/004/domain.py:class_statement"
 ```
 
 | Base class | Decorator |
@@ -120,7 +120,7 @@ diagnostics for one element. Every decorator on this page accepts it; the
 default is `()`.
 
 ```python
---8<-- "reference/domain-elements/element-decorators/002.py:suppress_checks"
+--8<-- "reference/domain-elements/element-decorators/002/domain.py:suppress_checks"
 ```
 
 Suppress the narrowest thing that works: one code on one element. It applies to
@@ -221,7 +221,7 @@ The schema version can be declared **either** with the `version=` decorator
 option **or** with a `__version__` class attribute (both default to `1`):
 
 ```python
---8<-- "reference/domain-elements/element-decorators/003.py:version"
+--8<-- "reference/domain-elements/element-decorators/003/domain.py:version"
 ```
 
 Guide: [Events](../../guides/domain-definition/events.md) ·

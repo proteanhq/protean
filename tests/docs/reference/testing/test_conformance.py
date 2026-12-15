@@ -83,7 +83,7 @@ def test_the_plugin_adds_the_documented_options(tmp_path):
 
 
 def test_the_custom_field_conformance_example_passes():
-    result = run_example_tests("reference/testing/conformance/002.py")
+    result = run_example_tests("reference/testing/conformance/002/domain.py")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert outcome_counts(result) == {"passed": 1}

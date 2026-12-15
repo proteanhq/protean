@@ -3,15 +3,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain, Event, EventHandler, Projection, Projector
 from protean.adapters.broker.redis import RedisBroker
 from protean.adapters.cache.redis import RedisCache
 from protean.adapters.database.sqlalchemy import SqliteDatabase
 from protean.adapters.event_store.message_db import MessageDBStore
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean.core.projector import on
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, Integer, String
 from protean.ir.builder import validate_lint_table
@@ -34,20 +31,25 @@ pytestmark = pytest.mark.no_test_domain
 EXAMPLES = DOCS_SRC / "reference/configuration/index"
 
 
-class _Product(BaseAggregate):
+class _Product(Aggregate):
     name = String()
 
 
-class _Reviewed(BaseEvent):
+class _Reviewed(Event, part_of=_Product):
     product_id = Identifier()
 
 
-class _ProductStats(BaseProjection):
+class _ProductStats(Projection):
     product_id = Identifier(identifier=True)
     total_reviews = Integer(default=0)
 
 
-class _StatsProjector(BaseProjector):
+class _StatsProjector(
+    Projector,
+    projector_for=_ProductStats,
+    aggregates=[_Product],
+    idempotent=True,
+):
     @on(_Reviewed)
     def on_reviewed(self, event: _Reviewed) -> None: ...
 
@@ -69,7 +71,7 @@ def load_toml(tmp_path, no_env):
 
 
 def test_direct_config_sets_debug_and_testing():
-    example = load_example("reference/configuration/index/001.py")
+    example = load_example("reference/configuration/index/001/domain.py")
 
     assert example.domain.config["debug"] is True
     assert example.domain.config["testing"] is True
@@ -158,9 +160,10 @@ def test_env_key_does_not_select_an_overlay(tmp_path, no_env):
 
 
 def _with_note(domain):
-    @domain.aggregate
-    class Note:
+    class Note(Aggregate):
         body: String(max_length=100)
+
+    domain.register(Note)
 
     domain.init(traverse=False)
     return Note
@@ -211,14 +214,14 @@ def test_databases_and_provider_on_an_aggregate(load_toml, tmp_path, monkeypatch
         "sqlite": {"provider": "sqlite", "database_uri": "sqlite:///test.db"},
     }
 
-    example = load_example("reference/configuration/index/002.py")
+    example = load_example("reference/configuration/index/002/domain.py")
     assert example.User.meta_.database == "sqlite"
     example.domain.close()
 
     # The relative sqlite path is resolved from the working directory.
     monkeypatch.chdir(tmp_path)
 
-    domain.register(example.User, database="sqlite")
+    domain.register(example.User)
     domain.init(traverse=False)
     with domain.domain_context():
         provider = domain.databases["sqlite"]
@@ -435,7 +438,7 @@ def test_outbox_values(load_toml):
 
     # The engine builds one outbox processor from these values for each
     # provider that stores an aggregate.
-    class _Order(BaseAggregate):
+    class _Order(Aggregate):
         name = String()
 
     domain.register(_Order)
@@ -509,14 +512,9 @@ def test_consume_idempotency_values(load_toml):
 
     # The cleanup helper prunes markers older than retention_hours.
     domain.register(_Product)
-    domain.register(_Reviewed, part_of=_Product)
+    domain.register(_Reviewed)
     domain.register(_ProductStats)
-    domain.register(
-        _StatsProjector,
-        projector_for=_ProductStats,
-        aggregates=[_Product],
-        idempotent=True,
-    )
+    domain.register(_StatsProjector)
     domain.init(traverse=False)
     with domain.domain_context():
         repo = domain._get_processed_message_repo("default")
@@ -604,8 +602,9 @@ def test_partitioning_values(load_toml):
     # A partitioned subscription reads its lease and polling settings here.
     domain.init(traverse=False)
 
-    @domain.event_handler(stream_category="order")
-    class OrderHandler: ...
+    class OrderHandler(EventHandler, stream_category="order"): ...
+
+    domain.register(OrderHandler)
 
     subscription = PartitionedStreamSubscription(
         engine=SimpleNamespace(domain=domain, loop=None),

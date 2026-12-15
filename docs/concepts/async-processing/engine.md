@@ -25,7 +25,7 @@ When you create an Engine instance, it automatically discovers and registers all
 handlers from your domain:
 
 ```python
---8<-- "concepts/async-processing/engine/001.py:create"
+--8<-- "concepts/async-processing/engine/001/domain.py:create"
 ```
 
 ## Subscription Registration
@@ -43,8 +43,8 @@ handler, inferring the stream category and resolving configuration:
 a `StreamSubscription` or an `EventStoreSubscription`, for the handler.
 
 ```python
---8<-- "concepts/async-processing/engine/001.py:order"
---8<-- "concepts/async-processing/engine/001.py:register"
+--8<-- "concepts/async-processing/engine/001/domain.py:order"
+--8<-- "concepts/async-processing/engine/001/domain.py:register"
 ```
 
 ### Command dispatch
@@ -56,8 +56,8 @@ would compete for the same messages, the dispatcher reads each command once and
 routes it to the correct handler based on the command type:
 
 ```python
---8<-- "concepts/async-processing/engine/002.py:user"
---8<-- "concepts/async-processing/engine/002.py:handlers"
+--8<-- "concepts/async-processing/engine/002/domain.py:user"
+--8<-- "concepts/async-processing/engine/002/domain.py:handlers"
 ```
 
 The `CommandDispatcher` caches the deserialized domain object between handler
@@ -69,7 +69,7 @@ For external message subscribers, the Engine creates `BrokerSubscription`
 instances that connect to the configured message broker:
 
 ```python
---8<-- "concepts/async-processing/engine/003.py:subscriber"
+--8<-- "concepts/async-processing/engine/003/domain.py:subscriber"
 ```
 
 ### Outbox Processors
@@ -208,7 +208,7 @@ In addition to restoring enricher-injected values, the Engine sets
 use this to access the full message metadata:
 
 ```python
---8<-- "concepts/async-processing/engine/001.py:context"
+--8<-- "concepts/async-processing/engine/001/domain.py:context"
 ```
 
 After the handler completes (or fails), the domain context is torn down and `g`

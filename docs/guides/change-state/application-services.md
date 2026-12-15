@@ -17,7 +17,7 @@ Application Services are defined with the `Domain.application_service`
 decorator:
 
 ```python hl_lines="32 34 41"
---8<-- "guides/change-state/008.py:full"
+--8<-- "guides/change-state/008/domain.py:full"
 ```
 
 1. The `@auth.application_service(part_of=User)` decorator registers the class
@@ -41,7 +41,7 @@ too, such as `with auth.domain_context():`. Without one, the call raises
 `ConfigurationError`:
 
 ```python
---8<-- "guides/change-state/008.py:call"
+--8<-- "guides/change-state/008/domain.py:call"
 ```
 
 Because you call application services directly, they are ideal for synchronous
@@ -53,7 +53,7 @@ The `@use_case` decorator is imported from `protean` and is the primary
 mechanism for marking methods as use case entry points:
 
 ```python
---8<-- "guides/change-state/application-services/001.py:import"
+--8<-- "guides/change-state/application-services/001/domain.py:import"
 ```
 
 It does the following:
@@ -71,7 +71,8 @@ domain context is active, because the Unit of Work needs a domain to open
 against.
 
 ```python
---8<-- "guides/change-state/application-services/001.py:service"
+# fragment
+--8<-- "guides/change-state/application-services/001/domain.py:service"
 ```
 
 !!!note
@@ -139,7 +140,8 @@ workflows.
 Common return value patterns:
 
 ```python
---8<-- "guides/change-state/application-services/002.py:service"
+# fragment
+--8<-- "guides/change-state/application-services/002/domain.py:service"
 ```
 
 This direct return capability distinguishes Application Services from both
@@ -177,7 +179,8 @@ exception. This ensures that no partial state is persisted, maintaining
 data consistency.
 
 ```python
---8<-- "guides/change-state/application-services/003.py:errors"
+# fragment
+--8<-- "guides/change-state/application-services/003/domain.py:errors"
 ```
 
 **Best Practices:**
@@ -196,7 +199,7 @@ asserting on the return values and persisted state:
 
 ```python
 # fragment
---8<-- "guides/change-state/application-services/002.py:tests"
+--8<-- "guides/change-state/application-services/002/domain.py:tests"
 ```
 
 Because application services always execute synchronously, no special

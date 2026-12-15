@@ -258,7 +258,7 @@ against the current schema to clear the version mismatch.
 In Python code, call `domain.to_ir()` directly:
 
 ```python
---8<-- "reference/cli/ir/001.py:to_ir"
+--8<-- "reference/cli/ir/001/domain.py:to_ir"
 ```
 
 The returned dict is identical to the JSON output. See

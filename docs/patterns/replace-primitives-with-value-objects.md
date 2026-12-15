@@ -5,7 +5,7 @@
 A developer models a `User` aggregate:
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/001.py:user"
+--8<-- "patterns/replace-primitives-with-value-objects/001/domain.py:user"
 ```
 
 This compiles, tests pass, and the application works, until it doesn't.
@@ -85,7 +85,7 @@ The simplest case, a string with format rules.
 **Before: primitive**
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/002.py:user"
+--8<-- "patterns/replace-primitives-with-value-objects/002/domain.py:user"
 ```
 
 The validation is on the aggregate, but it's a concern of the email concept
@@ -95,7 +95,7 @@ this check.
 **After: value object**
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/003.py:email"
+--8<-- "patterns/replace-primitives-with-value-objects/003/domain.py:email"
 ```
 
 Now `Email` validates itself. Creating `Email(address="bad")` raises a
@@ -103,7 +103,7 @@ Now `Email` validates itself. Creating `Email(address="bad")` raises a
 invariant. Any aggregate that uses `Email` gets validation automatically.
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/003.py:usage"
+--8<-- "patterns/replace-primitives-with-value-objects/003/domain.py:usage"
 ```
 
 ### Money: Compound Value
@@ -113,7 +113,7 @@ Two fields that are meaningless apart.
 **Before: disconnected primitives**
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/004.py:product"
+--8<-- "patterns/replace-primitives-with-value-objects/004/domain.py:product"
 ```
 
 Can you calculate margin? `price_amount - cost_amount`, but only if the
@@ -123,7 +123,7 @@ You could set `price_currency="XYZ"` and the system would happily store it.
 **After: value object with operations**
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/005.py:money"
+--8<-- "patterns/replace-primitives-with-value-objects/005/domain.py:money"
 ```
 
 Now `Money` enforces its own rules: non-negative amounts, valid currencies,
@@ -131,7 +131,7 @@ and same-currency arithmetic. The `Product` aggregate uses `Money` without
 worrying about currency mismatches:
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/005.py:usage"
+--8<-- "patterns/replace-primitives-with-value-objects/005/domain.py:usage"
 ```
 
 ### Address: Multi-Field Group
@@ -141,7 +141,7 @@ Five fields that form a single concept.
 **Before: flat primitives**
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/006.py:customer"
+--8<-- "patterns/replace-primitives-with-value-objects/006/domain.py:customer"
 ```
 
 Ten address fields on one aggregate. To add a "work address," you'd add
@@ -151,7 +151,7 @@ each field individually.
 **After: value object**
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/007.py:address"
+--8<-- "patterns/replace-primitives-with-value-objects/007/domain.py:address"
 ```
 
 The ten address fields became two `Address` fields. To add a work address, you
@@ -159,7 +159,7 @@ add one more field. The `Address` value object validates itself. You can't
 create a partial address with only a city and no street.
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/007.py:usage"
+--8<-- "patterns/replace-primitives-with-value-objects/007/domain.py:usage"
 ```
 
 ### DateRange: Value Object with Behavior
@@ -167,7 +167,7 @@ create a partial address with only a city and no street.
 A concept with operations beyond storage.
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/008.py:date_range"
+--8<-- "patterns/replace-primitives-with-value-objects/008/domain.py:date_range"
 ```
 
 The `DateRange` value object knows how to check containment, overlap, and
@@ -184,7 +184,7 @@ Protean's `ValueObject` association field embeds a value object directly inside
 an aggregate or entity:
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/009.py:order"
+--8<-- "patterns/replace-primitives-with-value-objects/009/domain.py:order"
 ```
 
 The value object is stored as part of the aggregate's data. When the aggregate
@@ -197,13 +197,13 @@ Protean enforces immutability on value objects. After construction, fields
 cannot be changed:
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/003.py:immutable"
+--8<-- "patterns/replace-primitives-with-value-objects/003/domain.py:immutable"
 ```
 
 To "change" a value object, you replace it entirely:
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/007.py:replace"
+--8<-- "patterns/replace-primitives-with-value-objects/007/domain.py:replace"
 ```
 
 This aligns with the DDD principle: value objects are replaced, not mutated.
@@ -229,7 +229,7 @@ objects (which are defined by their attributes).
 Two value objects with the same attributes are equal:
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/005.py:equality"
+--8<-- "patterns/replace-primitives-with-value-objects/005/domain.py:equality"
 ```
 
 This is automatic in Protean. You don't need to implement `__eq__`.
@@ -239,7 +239,7 @@ This is automatic in Protean. You don't need to implement `__eq__`.
 Value objects support `@invariant.post`, just like aggregates:
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/010.py:percentage"
+--8<-- "patterns/replace-primitives-with-value-objects/010/domain.py:percentage"
 ```
 
 The invariant fires at construction time. An invalid `Percentage` cannot exist.
@@ -254,13 +254,13 @@ aggregate to the value object:
 **Before: validation on the aggregate**
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/011.py:user"
+--8<-- "patterns/replace-primitives-with-value-objects/011/domain.py:user"
 ```
 
 **After: validation on the value objects**
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/012.py:value_objects"
+--8<-- "patterns/replace-primitives-with-value-objects/012/domain.py:value_objects"
 ```
 
 The aggregate's invariants now focus on **business rules**, things like "a user
@@ -274,7 +274,7 @@ the value object's responsibility.
 Value objects can contain other value objects:
 
 ```python
---8<-- "patterns/replace-primitives-with-value-objects/013.py:nested"
+--8<-- "patterns/replace-primitives-with-value-objects/013/domain.py:nested"
 ```
 
 An `Address` can optionally include a `GeoLocation`. Both are value objects,

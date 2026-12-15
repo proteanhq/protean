@@ -134,7 +134,7 @@ and returns:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch12.py:queue_book"
+--8<-- "guides/getting-started/tutorial/ch12/domain.py:queue_book"
 ```
 
 The server reads the stored command and dispatches it to the command

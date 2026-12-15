@@ -141,7 +141,7 @@ generates internally, allowing you full customization.
 
 ```python hl_lines="11-16 25-28"
 # fragment
---8<-- "adapters/database/postgresql/001.py:full"
+--8<-- "adapters/database/postgresql/001/domain.py:full"
 ```
 
 !!!note
@@ -154,8 +154,8 @@ Use the `raw()` method to execute SQL directly:
 
 ```python
 # fragment
---8<-- "adapters/database/postgresql/002.py:full"
---8<-- "adapters/database/postgresql/002.py:raw"
+--8<-- "adapters/database/postgresql/002/domain.py:full"
+--8<-- "adapters/database/postgresql/002/domain.py:raw"
 ```
 
 `users_older_than(21)` returns the matching rows. The database model sets

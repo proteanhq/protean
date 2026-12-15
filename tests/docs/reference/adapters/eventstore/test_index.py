@@ -19,7 +19,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def example():
-    return load_example("adapters/eventstore/index/001.py")
+    return load_example("adapters/eventstore/index/001/domain.py")
 
 
 def test_stream_name_is_category_and_identifier(example):

@@ -15,7 +15,7 @@ for six months. The `OrderSummary` projection was originally designed with a
 separately:
 
 ```python
---8<-- "patterns/projection-rebuilds-as-deployment/001.py:before"
+--8<-- "patterns/projection-rebuilds-as-deployment/001/domain.py:before"
 ```
 
 A developer trained by years of traditional database migrations usually writes
@@ -102,25 +102,25 @@ The examples use this `Order` aggregate. Its `OrderPlaced` event already
 carries the subtotal, tax, and shipping:
 
 ```python
---8<-- "patterns/projection-rebuilds-as-deployment/001.py:model"
+--8<-- "patterns/projection-rebuilds-as-deployment/001/domain.py:model"
 ```
 
 **Before**, original projection:
 
 ```python
---8<-- "patterns/projection-rebuilds-as-deployment/001.py:before"
+--8<-- "patterns/projection-rebuilds-as-deployment/001/domain.py:before"
 ```
 
 **After**: the updated projection, with the total decomposed:
 
 ```python
---8<-- "patterns/projection-rebuilds-as-deployment/002.py:after"
+--8<-- "patterns/projection-rebuilds-as-deployment/002/domain.py:after"
 ```
 
 The projector is updated to populate the new fields:
 
 ```python
---8<-- "patterns/projection-rebuilds-as-deployment/002.py:projector"
+--8<-- "patterns/projection-rebuilds-as-deployment/002/domain.py:projector"
 ```
 
 Deploy the code, then rebuild:
@@ -133,7 +133,7 @@ protean projection rebuild --domain=my_app.ordering --projection=OrderSummary
 Or from within a script:
 
 ```python
---8<-- "patterns/projection-rebuilds-as-deployment/002.py:rebuild"
+--8<-- "patterns/projection-rebuilds-as-deployment/002/domain.py:rebuild"
 ```
 
 !!! note "Rebuild is idempotent"
@@ -155,19 +155,19 @@ Keep the old `OrderSummary` running. Deploy a new class alongside it. Its
 database model sets `schema_name`, which names the new table:
 
 ```python
---8<-- "patterns/projection-rebuilds-as-deployment/003.py:blue_green"
+--8<-- "patterns/projection-rebuilds-as-deployment/003/domain.py:blue_green"
 ```
 
 **Step 2: Deploy a projector for the new projection.**
 
 ```python
---8<-- "patterns/projection-rebuilds-as-deployment/003.py:v2_projector"
+--8<-- "patterns/projection-rebuilds-as-deployment/003/domain.py:v2_projector"
 ```
 
 **Step 3: Rebuild the new projection in the background.**
 
 ```python
---8<-- "patterns/projection-rebuilds-as-deployment/003.py:rebuild_v2"
+--8<-- "patterns/projection-rebuilds-as-deployment/003/domain.py:rebuild_v2"
 ```
 
 During the rebuild, the old `OrderSummary` continues serving traffic. The new
@@ -195,8 +195,8 @@ query layer to read from `OrderSummaryV2` instead of `OrderSummary`. This can
 be a feature flag, a configuration change, or a code deployment.
 
 ```python
---8<-- "patterns/projection-rebuilds-as-deployment/003.py:api_before"
---8<-- "patterns/projection-rebuilds-as-deployment/003.py:api_after"
+--8<-- "patterns/projection-rebuilds-as-deployment/003/domain.py:api_before"
+--8<-- "patterns/projection-rebuilds-as-deployment/003/domain.py:api_after"
 ```
 
 **Step 5: Clean up.**
@@ -220,7 +220,7 @@ The `RebuildResult` dataclass provides all the information you need to assess
 a rebuild:
 
 ```python
---8<-- "patterns/projection-rebuilds-as-deployment/003.py:monitor"
+--8<-- "patterns/projection-rebuilds-as-deployment/003/domain.py:monitor"
 ```
 
 `events_skipped` is the critical metric. A skipped event means either:

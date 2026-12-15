@@ -6,6 +6,7 @@
 
 import importlib.util
 import os
+import sys
 import types
 
 import pytest
@@ -29,8 +30,17 @@ def _load_module() -> types.ModuleType:
         f"Could not build a loadable module spec from {_MODULE_PATH}"
     )
     mod = importlib.util.module_from_spec(spec)
+    # ``domain.init()`` finds the file in ``sys.modules`` and does not import it
+    # a second time.
+    sys.modules[spec.name] = mod
     spec.loader.exec_module(mod)
     return mod
+
+
+@pytest.fixture(autouse=True)
+def _drop_module():
+    yield
+    sys.modules.pop("reference_app_blog", None)
 
 
 @pytest.mark.no_test_domain
@@ -41,7 +51,7 @@ class TestReferenceAppQuickstart:
         domain = mod.domain
         domain.config["command_processing"] = "sync"
         domain.config["event_processing"] = "sync"
-        domain.init(traverse=False)
+        domain.init()
         domain.setup_database()
 
         try:
@@ -86,6 +96,11 @@ class TestReferenceAppQuickstart:
             row = feed.items[0]
             assert row.post_id == post_id
             assert row.title == "Hello, Protean!"
+
+    def test_init_assigns_the_classes_the_module_holds(self, blog):
+        assert (
+            blog.domain.registry.aggregates["reference_app_blog.Post"].cls is blog.Post
+        )
 
     def test_import_does_not_initialize_or_run_demo(self, capsys):
         """``domain.init()`` registers the databases.

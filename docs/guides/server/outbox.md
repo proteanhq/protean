@@ -254,8 +254,8 @@ a larger `limit`. `limit=None` does not lift the cap: it still returns at most
 100 rows, the outbox's default query limit.
 
 ```python
---8<-- "guides/server/outbox/001.py:domain"
---8<-- "guides/server/outbox/001.py:inspect"
+--8<-- "guides/server/outbox/001/domain.py:domain"
+--8<-- "guides/server/outbox/001/domain.py:inspect"
 ```
 
 **The database**: abandoned rows can also be inspected with regular SQL.

@@ -12,7 +12,7 @@ def _add_books_and_run(example) -> None:
     # The maintenance task sleeps a full check interval before it sees the
     # shutdown, which would hold every engine run open for that long.
     example.domain.config["server"]["dlq"]["enabled"] = False
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     with example.domain.domain_context():
         example.add_book(None)
@@ -21,7 +21,7 @@ def _add_books_and_run(example) -> None:
 
 
 def test_a_message_that_keeps_failing_lands_on_the_dlq_stream():
-    example = load_example("guides/server/dead-letter-queues/001.py")
+    example = load_example("guides/server/dead-letter-queues/001/domain.py")
 
     _add_books_and_run(example)
 
@@ -38,7 +38,7 @@ def test_a_message_that_keeps_failing_lands_on_the_dlq_stream():
 
 
 def test_with_the_dlq_disabled_the_failed_message_is_dropped():
-    example = load_example("guides/server/dead-letter-queues/001.py")
+    example = load_example("guides/server/dead-letter-queues/001/domain.py")
     example.domain.config["server"]["stream_subscription"]["enable_dlq"] = False
 
     _add_books_and_run(example)
@@ -49,8 +49,7 @@ def test_with_the_dlq_disabled_the_failed_message_is_dropped():
 
 
 def test_the_engine_resolves_alert_callback_to_page_oncall():
-    example = load_example("guides/server/dead-letter-queues/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/dead-letter-queues/001/domain.py")
 
     engine = Engine(example.domain, test_mode=True)
 
@@ -60,7 +59,7 @@ def test_the_engine_resolves_alert_callback_to_page_oncall():
 
 
 def test_page_oncall_sends_one_warning_naming_the_stream_and_depth():
-    example = load_example("guides/server/dead-letter-queues/001.py")
+    example = load_example("guides/server/dead-letter-queues/001/domain.py")
 
     example.page_oncall(dlq_stream=DLQ_STREAM, depth=73, threshold=50)
 

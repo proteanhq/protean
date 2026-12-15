@@ -332,9 +332,9 @@ Protean provides a one-line integration to instrument your FastAPI application
 with OpenTelemetry:
 
 ```python
---8<-- "guides/server/opentelemetry/001.py:fastapi-import"
---8<-- "guides/server/opentelemetry/001.py:instrument-import"
---8<-- "guides/server/opentelemetry/001.py:instrument"
+--8<-- "guides/server/opentelemetry/001/domain.py:fastapi-import"
+--8<-- "guides/server/opentelemetry/001/domain.py:instrument-import"
+--8<-- "guides/server/opentelemetry/001/domain.py:instrument"
 ```
 
 This wraps `opentelemetry-instrumentation-fastapi` and uses the domain's
@@ -352,7 +352,7 @@ of any command/event processing spans created during the request.
 ### Options
 
 ```python
---8<-- "guides/server/opentelemetry/002.py:options"
+--8<-- "guides/server/opentelemetry/002/domain.py:options"
 ```
 
 The call is safe even when `opentelemetry` is not installed. It returns `False`
@@ -364,7 +364,7 @@ When the Observatory runs alongside your application, you may want to exclude
 its endpoints from tracing to keep its own requests out of your traces:
 
 ```python
---8<-- "guides/server/opentelemetry/003.py:observatory"
+--8<-- "guides/server/opentelemetry/003/domain.py:observatory"
 ```
 
 ---
@@ -528,8 +528,8 @@ for the rationale.
 Use this pattern at every instrumented callsite:
 
 ```python
---8<-- "guides/server/opentelemetry/004.py:imports"
---8<-- "guides/server/opentelemetry/004.py:span"
+--8<-- "guides/server/opentelemetry/004/domain.py:imports"
+--8<-- "guides/server/opentelemetry/004/domain.py:span"
 ```
 
 Key rules:

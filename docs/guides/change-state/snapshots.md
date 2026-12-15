@@ -77,13 +77,13 @@ The examples below use this event-sourced `Account`, with one account
 `acc-001` that has three events:
 
 ```python
---8<-- "guides/change-state/snapshots/001.py:aggregate"
+--8<-- "guides/change-state/snapshots/001/domain.py:aggregate"
 ```
 
 ### Programmatic API
 
 ```python
---8<-- "guides/change-state/snapshots/001.py:manual"
+--8<-- "guides/change-state/snapshots/001/domain.py:manual"
 ```
 
 ### CLI

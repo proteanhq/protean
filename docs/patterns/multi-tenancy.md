@@ -110,7 +110,7 @@ Every request arrives with a tenant identifier, from an auth token, a request
 header, a subdomain, or an API key. Extract it early and store it in `g`:
 
 ```python
---8<-- "patterns/multi-tenancy/001.py:middleware"
+--8<-- "patterns/multi-tenancy/001/domain.py:middleware"
 ```
 
 From this point forward, any code running in this request can access
@@ -126,7 +126,7 @@ Enrichers automatically inject `g.tenant_id` into every event and command's
 `metadata.extensions`. Register them during domain setup:
 
 ```python
---8<-- "patterns/multi-tenancy/001.py:domain"
+--8<-- "patterns/multi-tenancy/001/domain.py:domain"
 ```
 
 Now every event raised by any aggregate automatically carries `tenant_id` in
@@ -136,7 +136,8 @@ Then add both middlewares to the FastAPI app. Starlette runs the middleware
 added last first, so add `TenantMiddleware` before `DomainContextMiddleware`:
 
 ```python
---8<-- "patterns/multi-tenancy/001.py:app"
+# fragment
+--8<-- "patterns/multi-tenancy/001/domain.py:app"
 ```
 
 The endpoint reads `g.tenant_id` and stores it on the new order. `Order` is
@@ -148,7 +149,7 @@ The `tenant_id` field on aggregates is a **domain modeling decision**. It's how
 you ensure data belongs to the right tenant:
 
 ```python
---8<-- "patterns/multi-tenancy/001.py:aggregate"
+--8<-- "patterns/multi-tenancy/001/domain.py:aggregate"
 ```
 
 Notice: `place()` does not mention tenants. The tenant enricher writes the
@@ -164,7 +165,7 @@ developer's responsibility. Protean does not auto-inject query filters.
 expression:
 
 ```python
---8<-- "patterns/multi-tenancy/001.py:queries"
+--8<-- "patterns/multi-tenancy/001/domain.py:queries"
 ```
 
 !!! warning "No automatic query scoping"
@@ -179,7 +180,7 @@ expression:
     `tenant_query(Order).filter(status="placed").all()`:
 
     ```python
-    --8<-- "patterns/multi-tenancy/001.py:tenant_query"
+    --8<-- "patterns/multi-tenancy/001/domain.py:tenant_query"
     ```
 
 ### Step 5: Access Tenant in Async Handlers
@@ -189,7 +190,7 @@ into `g` automatically. Handlers see the same `g.tenant_id` that was present
 in the original request:
 
 ```python
---8<-- "patterns/multi-tenancy/001.py:handler"
+--8<-- "patterns/multi-tenancy/001/domain.py:handler"
 ```
 
 You can also access extensions directly from the message:
@@ -250,7 +251,7 @@ Tests that only care about business logic can ignore tenants. Without a tenant
 in `g`, enrichers produce `None` values, which do no harm:
 
 ```python
---8<-- "patterns/multi-tenancy/001.py:tests"
+--8<-- "patterns/multi-tenancy/001/domain.py:tests"
 ```
 
 For testing async handlers with tenant context, raise the event under a
@@ -259,7 +260,7 @@ The message carries the tenant in `metadata.extensions`, and the engine
 restores it into `g` before the handler runs:
 
 ```python
---8<-- "patterns/multi-tenancy/001.py:handler_test"
+--8<-- "patterns/multi-tenancy/001/domain.py:handler_test"
 ```
 
 ---

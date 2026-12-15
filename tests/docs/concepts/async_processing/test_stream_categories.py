@@ -1,5 +1,6 @@
 import pytest
 
+from protean import Aggregate, Event
 from protean.fields import Identifier
 from protean.server import Engine
 from protean.utils import fqn
@@ -9,7 +10,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _init(example):
-    example.domain.init(traverse=False)
+    example.domain.init()
     return example.domain.domain_context()
 
 
@@ -27,26 +28,26 @@ def _place_order(example):
 
 
 def test_the_domain_name_prefixes_the_stream_category():
-    example = load_example("concepts/async-processing/stream-categories/001.py")
+    example = load_example("concepts/async-processing/stream-categories/001/domain.py")
     with _init(example):
         assert example.Order.meta_.stream_category == "ecommerce::order"
 
 
 def test_the_default_category_is_the_snake_case_class_name():
-    example = load_example("concepts/async-processing/stream-categories/001.py")
+    example = load_example("concepts/async-processing/stream-categories/001/domain.py")
     with _init(example):
         assert example.User.meta_.stream_category == "ecommerce::user"
         assert example.OrderItem.meta_.stream_category == "ecommerce::order_item"
 
 
 def test_an_explicit_category_replaces_the_default():
-    example = load_example("concepts/async-processing/stream-categories/002.py")
+    example = load_example("concepts/async-processing/stream-categories/002/domain.py")
     with _init(example):
         assert example.Order.meta_.stream_category == "ecommerce::customer_orders"
 
 
 def test_an_event_is_stored_in_its_aggregate_instance_stream():
-    example = load_example("concepts/async-processing/stream-categories/003.py")
+    example = load_example("concepts/async-processing/stream-categories/003/domain.py")
     with _init(example):
         order = _place_order(example)
 
@@ -55,7 +56,7 @@ def test_an_event_is_stored_in_its_aggregate_instance_stream():
 
 
 def test_a_command_goes_to_its_aggregate_command_stream():
-    example = load_example("concepts/async-processing/stream-categories/001.py")
+    example = load_example("concepts/async-processing/stream-categories/001/domain.py")
     with _init(example):
         example.domain.process(example.PlaceOrder(order_id="123"))
 
@@ -64,7 +65,7 @@ def test_a_command_goes_to_its_aggregate_command_stream():
 
 
 def test_a_handler_takes_its_aggregate_category():
-    example = load_example("concepts/async-processing/stream-categories/003.py")
+    example = load_example("concepts/async-processing/stream-categories/003/domain.py")
     with _init(example):
         engine = Engine(example.domain, test_mode=True)
         try:
@@ -75,7 +76,7 @@ def test_a_handler_takes_its_aggregate_category():
 
 
 def test_the_default_handler_consumes_the_order_event():
-    example = load_example("concepts/async-processing/stream-categories/003.py")
+    example = load_example("concepts/async-processing/stream-categories/003/domain.py")
     with _init(example):
         order = _place_order(example)
         engine = _run_engine(example.domain)
@@ -88,14 +89,16 @@ def test_the_default_handler_consumes_the_order_event():
 
 
 def test_an_explicit_handler_category_reads_the_shared_stream():
-    example = load_example("concepts/async-processing/stream-categories/003.py")
+    example = load_example("concepts/async-processing/stream-categories/003/domain.py")
 
-    @example.domain.aggregate(stream_category="all_orders")
-    class Return: ...
+    class Return(Aggregate, stream_category="all_orders"): ...
 
-    @example.domain.event(part_of=Return)
-    class ReturnRequested:
+    example.domain.register(Return)
+
+    class ReturnRequested(Event, part_of=Return):
         return_id = Identifier(required=True)
+
+    example.domain.register(ReturnRequested)
 
     with _init(example):
         assert (
@@ -120,7 +123,7 @@ def _stock(example, product_id="book-1", in_stock=100):
 
 
 def test_the_event_handler_and_command_handler_read_their_own_categories():
-    example = load_example("concepts/async-processing/stream-categories/004.py")
+    example = load_example("concepts/async-processing/stream-categories/004/domain.py")
     with _init(example):
         assert example.OrderEventHandler.meta_.stream_category == "ecommerce::order"
         assert (
@@ -131,7 +134,7 @@ def test_the_event_handler_and_command_handler_read_their_own_categories():
 
 
 def test_shipping_an_order_reduces_stock_through_the_command():
-    example = load_example("concepts/async-processing/stream-categories/004.py")
+    example = load_example("concepts/async-processing/stream-categories/004/domain.py")
     with _init(example):
         _stock(example)
         order = example.Order(product_id="book-1", quantity=10)
@@ -146,7 +149,7 @@ def test_shipping_an_order_reduces_stock_through_the_command():
 
 
 def test_a_repeated_command_for_the_same_order_is_skipped():
-    example = load_example("concepts/async-processing/stream-categories/004.py")
+    example = load_example("concepts/async-processing/stream-categories/004/domain.py")
     with _init(example):
         _stock(example)
         command = example.ReduceStock(
@@ -160,7 +163,7 @@ def test_a_repeated_command_for_the_same_order_is_skipped():
 
 
 def test_each_handler_on_a_stream_gets_its_own_subscription():
-    example = load_example("concepts/async-processing/stream-categories/005.py")
+    example = load_example("concepts/async-processing/stream-categories/005/domain.py")
     with _init(example):
         order = _place_order(example)
         engine = _run_engine(example.domain)
@@ -176,14 +179,14 @@ def test_each_handler_on_a_stream_gets_its_own_subscription():
 
 
 def test_the_account_is_event_sourced_on_its_own_category():
-    example = load_example("concepts/async-processing/stream-categories/006.py")
+    example = load_example("concepts/async-processing/stream-categories/006/domain.py")
     with _init(example):
         assert example.Account.meta_.is_event_sourced is True
         assert example.Account.meta_.stream_category == "ecommerce::account"
 
 
 def test_fact_events_go_to_the_fact_stream():
-    example = load_example("concepts/async-processing/stream-categories/006.py")
+    example = load_example("concepts/async-processing/stream-categories/006/domain.py")
     with _init(example):
         user = example.User()
         example.domain.repository_for(example.User).add(user)
@@ -196,7 +199,7 @@ def test_fact_events_go_to_the_fact_stream():
 
 
 def test_the_descriptive_and_the_short_name_are_both_used_as_given():
-    example = load_example("concepts/async-processing/stream-categories/007.py")
+    example = load_example("concepts/async-processing/stream-categories/007/domain.py")
     with _init(example):
         assert (
             example.DescriptiveOrder.meta_.stream_category
@@ -206,7 +209,7 @@ def test_the_descriptive_and_the_short_name_are_both_used_as_given():
 
 
 def test_grouped_aggregates_share_a_prefix():
-    example = load_example("concepts/async-processing/stream-categories/008.py")
+    example = load_example("concepts/async-processing/stream-categories/008/domain.py")
     with _init(example):
         assert example.Order.meta_.stream_category == "ecommerce::order"
         assert example.OrderItem.meta_.stream_category == "ecommerce::order_item"
@@ -214,10 +217,11 @@ def test_grouped_aggregates_share_a_prefix():
 
 
 def test_an_override_replaces_the_derived_default():
-    example = load_example("concepts/async-processing/stream-categories/008.py")
+    example = load_example("concepts/async-processing/stream-categories/008/domain.py")
 
-    @example.domain.aggregate
-    class PurchaseOrderDefault: ...
+    class PurchaseOrderDefault(Aggregate): ...
+
+    example.domain.register(PurchaseOrderDefault)
 
     with _init(example):
         assert example.PurchaseOrder.meta_.stream_category == "ecommerce::order"
@@ -228,13 +232,13 @@ def test_an_override_replaces_the_derived_default():
 
 
 def test_a_single_handler_subscribes_to_its_aggregate():
-    example = load_example("concepts/async-processing/stream-categories/009.py")
+    example = load_example("concepts/async-processing/stream-categories/009/domain.py")
     with _init(example):
         assert example.OrderEventHandler.meta_.stream_category == "ecommerce::order"
 
 
 def test_every_handler_of_the_order_reads_the_order_category():
-    example = load_example("concepts/async-processing/stream-categories/010.py")
+    example = load_example("concepts/async-processing/stream-categories/010/domain.py")
     with _init(example):
         engine = Engine(example.domain, test_mode=True)
         try:
@@ -253,7 +257,7 @@ def test_every_handler_of_the_order_reads_the_order_category():
 
 
 def test_the_cross_aggregate_handlers_sit_on_their_own_aggregates():
-    example = load_example("concepts/async-processing/stream-categories/011.py")
+    example = load_example("concepts/async-processing/stream-categories/011/domain.py")
     with _init(example):
         assert example.OrderEventHandler.meta_.stream_category == "ecommerce::order"
         assert (
@@ -263,7 +267,7 @@ def test_the_cross_aggregate_handlers_sit_on_their_own_aggregates():
 
 
 def test_the_dashboard_projector_reads_three_categories():
-    example = load_example("concepts/async-processing/stream-categories/012.py")
+    example = load_example("concepts/async-processing/stream-categories/012/domain.py")
     with _init(example):
         assert example.SalesDashboardProjector.meta_.stream_categories == [
             "ecommerce::order",

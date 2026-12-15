@@ -20,7 +20,7 @@ something that already happened:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch06.py:book_event"
+--8<-- "guides/getting-started/tutorial/ch06/domain.py:book_event"
 ```
 
 ## Raising Events from Aggregates
@@ -29,7 +29,7 @@ Events are raised inside aggregate methods using `self.raise_()`:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch06.py:book_aggregate"
+--8<-- "guides/getting-started/tutorial/ch06/domain.py:book_aggregate"
 ```
 
 When `add_to_catalog()` is called, the `BookAdded` event is collected on the
@@ -40,14 +40,14 @@ Let's also raise events from the Order aggregate:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch06.py:order_aggregate"
+--8<-- "guides/getting-started/tutorial/ch06/domain.py:order_aggregate"
 ```
 
 And define the Order events:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch06.py:order_events"
+--8<-- "guides/getting-started/tutorial/ch06/domain.py:order_events"
 ```
 
 ## The Inventory Aggregate
@@ -57,7 +57,7 @@ create an `Inventory` aggregate:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch06.py:inventory"
+--8<-- "guides/getting-started/tutorial/ch06/domain.py:inventory"
 ```
 
 ## Reacting with Event Handlers
@@ -67,7 +67,7 @@ effects. Let's create one that stocks inventory when a book is added:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch06.py:book_event_handler"
+--8<-- "guides/getting-started/tutorial/ch06/domain.py:book_event_handler"
 ```
 
 Notice that the handler is registered with `part_of=Book`. It listens to events
@@ -78,7 +78,7 @@ We can also handle Order events to send notifications:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch06.py:order_event_handler"
+--8<-- "guides/getting-started/tutorial/ch06/domain.py:order_event_handler"
 ```
 
 A single event handler class can handle multiple event types.
@@ -91,14 +91,14 @@ orders:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch06.py:commands"
+--8<-- "guides/getting-started/tutorial/ch06/domain.py:commands"
 ```
 
 And the command handlers that orchestrate the flow:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch06.py:command_handlers"
+--8<-- "guides/getting-started/tutorial/ch06/domain.py:command_handlers"
 ```
 
 The `BookCommandHandler` calls `book.add_to_catalog()` which raises the
@@ -114,7 +114,7 @@ with `domain.process()`:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch06.py:usage"
+--8<-- "guides/getting-started/tutorial/ch06/domain.py:usage"
 ```
 
 Run it:
@@ -158,7 +158,7 @@ book catalog. The read side of CQRS.
 ??? example "ch06.py, 301 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch06.py:full"
+    --8<-- "guides/getting-started/tutorial/ch06/domain.py:full"
     ```
 
 ## Next

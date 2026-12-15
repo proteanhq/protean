@@ -13,32 +13,28 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def publishing():
-    module = load_example("guides/change-state/007.py")
-    module.publishing.init(traverse=False)
+    module = load_example("guides/change-state/007/domain.py")
     with module.publishing.domain_context():
         yield module
 
 
 @pytest.fixture
 def accounts():
-    module = load_example("guides/change-state/command-handlers/001.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/command-handlers/001/domain.py")
     with module.domain.domain_context():
         yield module
 
 
 @pytest.fixture
 def payments():
-    module = load_example("guides/change-state/command-handlers/002.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/command-handlers/002/domain.py")
     with module.domain.domain_context():
         yield module
 
 
 @pytest.fixture
 def error_handling():
-    module = load_example("guides/change-state/command-handlers/003.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/command-handlers/003/domain.py")
     with module.domain.domain_context():
         yield module
 
@@ -52,18 +48,18 @@ def no_backoff(module):
 
 @pytest.fixture
 def retrying():
-    module = load_example("guides/change-state/command-handlers/004.py")
+    module = load_example("guides/change-state/command-handlers/004/domain.py")
     no_backoff(module)
-    module.domain.init(traverse=False)
+    module.domain.init()
     with module.domain.domain_context():
         yield module
 
 
 @pytest.fixture
 def narrow_retrying():
-    module = load_example("guides/change-state/command-handlers/005.py")
+    module = load_example("guides/change-state/command-handlers/005/domain.py")
     no_backoff(module)
-    module.domain.init(traverse=False)
+    module.domain.init()
     with module.domain.domain_context():
         yield module
 
@@ -249,7 +245,7 @@ def test_page_test_passes_under_pytest():
             sys.executable,
             "-m",
             "pytest",
-            str(DOCS_SRC / "guides/change-state/007.py"),
+            str(DOCS_SRC / "guides/change-state/007/domain.py"),
             "-p",
             "no:cacheprovider",
             "-p",

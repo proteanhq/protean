@@ -10,7 +10,7 @@ You can configure Protean through the Domain object in multiple ways:
 Pass a configuration dictionary when initializing the Domain object:
 
    ```python
-   --8<-- "reference/configuration/index/001.py:direct"
+   --8<-- "reference/configuration/index/001/domain.py:direct"
    ```
 
 ## Configuration Files
@@ -270,7 +270,7 @@ defined here in its `database` option. An entity uses its aggregate's
 database.
 
 ```python hl_lines="1"
---8<-- "reference/configuration/index/002.py:aggregate"
+--8<-- "reference/configuration/index/002/domain.py:aggregate"
 ```
 
 1. `sqlite` is the key of the database definition in the `[databases.sqlite]`

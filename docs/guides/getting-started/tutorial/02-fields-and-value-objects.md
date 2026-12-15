@@ -11,17 +11,17 @@ bookstore needs more. Let's add several new fields:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch02.py:field_imports"
+--8<-- "guides/getting-started/tutorial/ch02/domain.py:field_imports"
 ```
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch02.py:genre_enum"
+--8<-- "guides/getting-started/tutorial/ch02/domain.py:genre_enum"
 ```
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch02.py:aggregate"
+--8<-- "guides/getting-started/tutorial/ch02/domain.py:aggregate"
 ```
 
 We have added:
@@ -61,14 +61,14 @@ for more).
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch02.py:money_vo"
+--8<-- "guides/getting-started/tutorial/ch02/domain.py:money_vo"
 ```
 
 Now embed it in the `Book` aggregate using a `ValueObject` field:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch02.py:aggregate"
+--8<-- "guides/getting-started/tutorial/ch02/domain.py:aggregate"
 ```
 
 Notice that `price` is now declared with `ValueObject(Money)` instead of
@@ -76,7 +76,7 @@ Notice that `price` is now declared with `ValueObject(Money)` instead of
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch02.py:money_price"
+--8<-- "guides/getting-started/tutorial/ch02/domain.py:money_price"
 ```
 
 The currency defaults to `"USD"` because we set `default="USD"` on the
@@ -90,7 +90,7 @@ not matter, only the values:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch02.py:value_equality"
+--8<-- "guides/getting-started/tutorial/ch02/domain.py:value_equality"
 ```
 
 ## The Address Value Object
@@ -99,7 +99,7 @@ Let's also create an `Address` value object for shipping addresses:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch02.py:address_vo"
+--8<-- "guides/getting-started/tutorial/ch02/domain.py:address_vo"
 ```
 
 We will use this in the next chapter when we build the `Order` aggregate.
@@ -108,7 +108,7 @@ We will use this in the next chapter when we build the `Order` aggregate.
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch02.py:usage"
+--8<-- "guides/getting-started/tutorial/ch02/domain.py:usage"
 ```
 
 Run it:
@@ -152,7 +152,7 @@ entities.
 ??? example "ch02.py, 157 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch02.py:full"
+    --8<-- "guides/getting-started/tutorial/ch02/domain.py:full"
     ```
 
 ## Next

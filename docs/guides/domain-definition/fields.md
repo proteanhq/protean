@@ -19,7 +19,7 @@ functions, `String`, `Integer`, `Float`, `DateTime`, `List`, and so on. The reco
 annotation:
 
 ```python
---8<-- "guides/domain-definition/fields/001.py:aggregate"
+--8<-- "guides/domain-definition/fields/001/domain.py:aggregate"
 ```
 
 You can also assign fields as class attributes (`name = String(...)`). The two
@@ -30,7 +30,7 @@ A field can state its type as a plain Python annotation. `field()` sets its
 default:
 
 ```python
---8<-- "guides/domain-definition/fields/defining-fields/006.py:full"
+--8<-- "guides/domain-definition/fields/defining-fields/006/domain.py:full"
 ```
 
 `name` and `born_on` are required. `nickname` and `loyalty_points` take their
@@ -57,7 +57,7 @@ matches the shape of the data you're modeling:
 A typical aggregate uses all three:
 
 ```python
---8<-- "guides/domain-definition/fields/002.py:aggregate"
+--8<-- "guides/domain-definition/fields/002/domain.py:aggregate"
 ```
 
 Lifecycle state gets its own type. Use
@@ -74,7 +74,7 @@ By default, every field is optional. Mark a field `required=True` to
 reject construction when the value is missing or blank:
 
 ```python
---8<-- "guides/domain-definition/fields/003.py:aggregate"
+--8<-- "guides/domain-definition/fields/003/domain.py:aggregate"
 ```
 
 When you build a `Customer` without an email, Protean raises a
@@ -99,7 +99,7 @@ as `default`. Pass the callable itself, not its result, so Protean can call
 it at construction time:
 
 ```python
---8<-- "guides/domain-definition/fields/004.py:aggregate"
+--8<-- "guides/domain-definition/fields/004/domain.py:aggregate"
 ```
 
 !!! note "List and dict defaults are copied for each instance"
@@ -135,7 +135,7 @@ class creation. See
 Most field types accept constraints as arguments. The common ones:
 
 ```python
---8<-- "guides/domain-definition/fields/005.py:aggregate"
+--8<-- "guides/domain-definition/fields/005/domain.py:aggregate"
 ```
 
 `choices` also accepts an `Enum` class, which is the preferred form when
@@ -150,7 +150,7 @@ for a field. Uniqueness is enforced by the underlying persistence store
 when the aggregate is saved:
 
 ```python
---8<-- "guides/domain-definition/fields/006.py:aggregate"
+--8<-- "guides/domain-definition/fields/006/domain.py:aggregate"
 ```
 
 An event-sourced aggregate cannot declare `unique=True` on a field other than
@@ -172,7 +172,7 @@ For single-field format checks that go beyond length or numeric bounds (email
 addresses, phone numbers, SKUs) pass a callable to `validators`:
 
 ```python
---8<-- "guides/domain-definition/fields/007.py:aggregate"
+--8<-- "guides/domain-definition/fields/007/domain.py:aggregate"
 ```
 
 Validators run on every assignment and raise `ValidationError` if the
@@ -202,7 +202,7 @@ the cardinality you need:
   `HasMany`).
 
 ```python
---8<-- "guides/domain-definition/fields/008.py:aggregate"
+--8<-- "guides/domain-definition/fields/008/domain.py:aggregate"
 ```
 
 Aggregates never reference each other directly. Cross-aggregate links are
@@ -219,7 +219,7 @@ concept (money, an address, a coordinate), promote them to a
 [value object](./value-objects.md) and embed it with `ValueObject`:
 
 ```python
---8<-- "guides/domain-definition/fields/009.py:aggregate"
+--8<-- "guides/domain-definition/fields/009/domain.py:aggregate"
 ```
 
 You can pass a `Money(...)` instance or the flattened attributes
@@ -235,7 +235,7 @@ from the Python attribute name, typically when matching an existing database
 schema:
 
 ```python
---8<-- "guides/domain-definition/fields/010.py:aggregate"
+--8<-- "guides/domain-definition/fields/010/domain.py:aggregate"
 ```
 
 The attribute on the aggregate stays `name`, but the persisted field is

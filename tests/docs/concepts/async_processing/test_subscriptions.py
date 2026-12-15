@@ -1,5 +1,6 @@
 import pytest
 
+from protean import Aggregate, Event
 from protean.fields import Identifier
 from protean.server import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
@@ -13,7 +14,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _init(example):
-    example.domain.init(traverse=False)
+    example.domain.init()
     return example.domain.domain_context()
 
 
@@ -29,7 +30,7 @@ def _last_position(domain):
 
 
 def test_the_subscriber_gets_a_broker_subscription_on_its_stream():
-    example = load_example("concepts/async-processing/subscriptions/001.py")
+    example = load_example("concepts/async-processing/subscriptions/001/domain.py")
     with _init(example):
         engine = Engine(example.domain, test_mode=True)
         try:
@@ -45,7 +46,7 @@ def test_the_subscriber_gets_a_broker_subscription_on_its_stream():
 
 
 def test_the_subscriber_consumes_a_message_from_the_broker():
-    example = load_example("concepts/async-processing/subscriptions/001.py")
+    example = load_example("concepts/async-processing/subscriptions/001/domain.py")
     with _init(example):
         broker = example.domain.brokers["default"]
         broker.publish("external_orders", {"order_id": "ext-1"})
@@ -62,7 +63,7 @@ def test_the_subscriber_consumes_a_message_from_the_broker():
 
 
 def test_the_engine_subscribes_the_handler_to_the_order_category():
-    example = load_example("concepts/async-processing/subscriptions/002.py")
+    example = load_example("concepts/async-processing/subscriptions/002/domain.py")
     with _init(example):
         engine = Engine(example.domain, test_mode=True)
         try:
@@ -76,25 +77,28 @@ def test_the_engine_subscribes_the_handler_to_the_order_category():
 
 
 def test_the_default_category_comes_from_the_aggregate():
-    example = load_example("concepts/async-processing/subscriptions/003.py")
+    example = load_example("concepts/async-processing/subscriptions/003/domain.py")
     with _init(example):
         assert example.Order.meta_.stream_category == "ecommerce::order"
         assert example.OrderEventHandler.meta_.stream_category == "ecommerce::order"
 
 
 def test_the_report_handler_reads_the_all_orders_category():
-    example = load_example("concepts/async-processing/subscriptions/002.py")
+    example = load_example("concepts/async-processing/subscriptions/002/domain.py")
 
-    @example.domain.aggregate(stream_category="all_orders")
-    class Return: ...
+    class Return(Aggregate, stream_category="all_orders"): ...
 
-    @example.domain.event(part_of=Return)
-    class ReturnRequested:
+    example.domain.register(Return)
+
+    class ReturnRequested(Event, part_of=Return):
         return_id = Identifier(required=True)
 
-    @example.domain.event(part_of=example.Order)
-    class OrderPlaced:
+    example.domain.register(ReturnRequested)
+
+    class OrderPlaced(Event, part_of=example.Order):
         order_id = Identifier(required=True)
+
+    example.domain.register(OrderPlaced)
 
     with _init(example):
         returned = Return()
@@ -117,7 +121,7 @@ def test_the_report_handler_reads_the_all_orders_category():
 
 
 def test_the_order_handler_reduces_stock_through_the_command():
-    example = load_example("concepts/async-processing/subscriptions/004.py")
+    example = load_example("concepts/async-processing/subscriptions/004/domain.py")
     with _init(example):
         inventory = example.Inventory(product_id="book-1", in_stock=100)
         example.domain.repository_for(example.Inventory).add(inventory)
@@ -137,7 +141,7 @@ def test_the_order_handler_reduces_stock_through_the_command():
 
 
 def test_a_repeated_command_for_the_same_order_is_skipped():
-    example = load_example("concepts/async-processing/subscriptions/004.py")
+    example = load_example("concepts/async-processing/subscriptions/004/domain.py")
     with _init(example):
         inventory = example.Inventory(product_id="book-1", in_stock=100)
         example.domain.repository_for(example.Inventory).add(inventory)

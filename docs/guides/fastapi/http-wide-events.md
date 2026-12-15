@@ -77,8 +77,17 @@ writing the wide event fails. The middleware then logs
 logging is configured, which `domain.init()` does on its own:
 
 ```python
---8<-- "guides/fastapi/http-wide-events/001.py:enable-imports"
---8<-- "guides/fastapi/http-wide-events/001.py:enable"
+--8<-- "guides/fastapi/http-wide-events/001/domain.py:enable-imports"
+--8<-- "guides/fastapi/http-wide-events/001/domain.py:enable"
+```
+
+```python
+--8<-- "guides/fastapi/http-wide-events/001/domain.py:enable-catalogue"
+```
+
+```python
+# fragment
+--8<-- "guides/fastapi/http-wide-events/001/domain.py:enable-app"
 ```
 
 No other wiring is required. The logger name (`protean.access.http`) is
@@ -112,8 +121,9 @@ Explicit constructor arguments on `DomainContextMiddleware` override the
 domain config for that middleware instance:
 
 ```python
---8<-- "guides/fastapi/http-wide-events/002.py:domain"
---8<-- "guides/fastapi/http-wide-events/002.py:override"
+# fragment
+--8<-- "guides/fastapi/http-wide-events/002/domain.py:domain"
+--8<-- "guides/fastapi/http-wide-events/002/domain.py:override"
 ```
 
 Passing `None` (the default) defers to `[logging.http]`. An explicit
@@ -128,9 +138,9 @@ inside a FastAPI endpoint are added to both the HTTP wide event *and* any
 domain wide events emitted by commands dispatched during the request:
 
 ```python
---8<-- "guides/fastapi/http-wide-events/003.py:imports"
---8<-- "guides/fastapi/http-wide-events/003.py:context"
---8<-- "guides/fastapi/http-wide-events/003.py:endpoint"
+--8<-- "guides/fastapi/http-wide-events/003/domain.py:imports"
+--8<-- "guides/fastapi/http-wide-events/003/domain.py:context"
+--8<-- "guides/fastapi/http-wide-events/003/domain.py:endpoint"
 ```
 
 The resulting `access.http_completed` event now carries `user_id`,

@@ -191,7 +191,7 @@ You can check provider capabilities with `in` and `&` on
 true when the provider declares at least one of them:
 
 ```python
---8<-- "adapters/database/index/001.py:full"
+--8<-- "adapters/database/index/001/domain.py:full"
 ```
 
 On the memory provider, `results` holds one record, Ada's.
@@ -362,7 +362,7 @@ schema migration tool read it to compare the tables your domain declares with
 the tables in the database.
 
 ```python
---8<-- "adapters/database/index/002.py:full"
+--8<-- "adapters/database/index/002/domain.py:full"
 ```
 
 The property holds:

@@ -24,7 +24,9 @@ def _events_of(domain, aggregate_cls, identifier):
 
 @pytest.fixture
 def users():
-    example = load_example("patterns/application-service-vs-command-handler/001.py")
+    example = load_example(
+        "patterns/application-service-vs-command-handler/001/domain.py"
+    )
     with example.domain.domain_context():
         yield example
 
@@ -72,7 +74,9 @@ def test_register_user_raises_user_registered(users):
 
 @pytest.mark.fastapi
 def test_the_users_endpoint_registers_a_user():
-    example = load_example("patterns/application-service-vs-command-handler/001.py")
+    example = load_example(
+        "patterns/application-service-vs-command-handler/001/domain.py"
+    )
     response = TestClient(example.app).post(
         "/users", json={"email": "jane@example.com", "name": "Jane", "password": "pw"}
     )
@@ -92,7 +96,9 @@ def test_the_users_endpoint_registers_a_user():
 @pytest.fixture
 def payments():
     # Loading the file runs the page's per-call example once.
-    example = load_example("patterns/application-service-vs-command-handler/002.py")
+    example = load_example(
+        "patterns/application-service-vs-command-handler/002/domain.py"
+    )
     with example.domain.domain_context():
         yield example
 
@@ -223,7 +229,9 @@ def test_confirm_payment_rejects_and_leaves_the_order_unchanged(
 
 
 def test_product_service_returns_the_created_product():
-    example = load_example("patterns/application-service-vs-command-handler/003.py")
+    example = load_example(
+        "patterns/application-service-vs-command-handler/003/domain.py"
+    )
     with example.domain.domain_context():
         product = example.ProductService().create_product(name="Lamp", price=24.5)
 
@@ -234,7 +242,9 @@ def test_product_service_returns_the_created_product():
 
 @pytest.mark.fastapi
 def test_the_products_endpoint_returns_the_created_product():
-    example = load_example("patterns/application-service-vs-command-handler/003.py")
+    example = load_example(
+        "patterns/application-service-vs-command-handler/003/domain.py"
+    )
     response = TestClient(example.app).post(
         "/products", json={"name": "Lamp", "price": 24.5}
     )
@@ -262,14 +272,18 @@ def _place_order_and_reload_stock(example):
 
 
 def test_event_handler_reserves_stock_directly():
-    example = load_example("patterns/application-service-vs-command-handler/004.py")
+    example = load_example(
+        "patterns/application-service-vs-command-handler/004/domain.py"
+    )
     _, inventory = _place_order_and_reload_stock(example)
 
     assert (inventory.available, inventory.reserved) == (7, 3)
 
 
 def test_event_handler_reserves_stock_through_a_command():
-    example = load_example("patterns/application-service-vs-command-handler/005.py")
+    example = load_example(
+        "patterns/application-service-vs-command-handler/005/domain.py"
+    )
     order, inventory = _place_order_and_reload_stock(example)
 
     assert (inventory.available, inventory.reserved) == (7, 3)
@@ -296,7 +310,7 @@ def _stored_stock(example):
     return inventory.available, inventory.reserved
 
 
-@pytest.fixture(params=["004.py", "005.py"])
+@pytest.fixture(params=["004/domain.py", "005/domain.py"])
 def stock_example(request):
     example = load_example(
         f"patterns/application-service-vs-command-handler/{request.param}"
@@ -328,7 +342,9 @@ def test_order_placed_with_a_bad_quantity_leaves_stock_unchanged(
 def test_reserve_inventory_command_with_a_bad_quantity_leaves_stock_unchanged(
     quantity,
 ):
-    example = load_example("patterns/application-service-vs-command-handler/005.py")
+    example = load_example(
+        "patterns/application-service-vs-command-handler/005/domain.py"
+    )
     example.domain.config["command_processing"] = "sync"
     with example.domain.domain_context():
         example.domain.repository_for(example.Inventory).add(

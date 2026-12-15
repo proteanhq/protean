@@ -89,13 +89,13 @@ detects it mechanically, at build time, from the code as written.
 Flagged, a repository filters on a field the aggregate does not index:
 
 ```python
---8<-- "concepts/protean-check/rules/unindexed-filter-path/001.py:flagged"
+--8<-- "concepts/protean-check/rules/unindexed-filter-path/001/domain.py:flagged"
 ```
 
 Compliant. The filtered field is indexed:
 
 ```python
---8<-- "concepts/protean-check/rules/unindexed-filter-path/002.py:compliant"
+--8<-- "concepts/protean-check/rules/unindexed-filter-path/002/domain.py:compliant"
 ```
 
 ## How to fix
@@ -112,7 +112,7 @@ Suppress the rule for a single aggregate with `suppress_checks` (it resolves
 against the aggregate FQN the finding is attributed to):
 
 ```python
---8<-- "concepts/protean-check/rules/unindexed-filter-path/003.py:suppressed"
+--8<-- "concepts/protean-check/rules/unindexed-filter-path/003/domain.py:suppressed"
 ```
 
 Or grandfather a fixed number of existing findings while adopting the rule, via

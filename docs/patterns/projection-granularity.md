@@ -174,7 +174,7 @@ The examples below share one domain. `Order` and `Customer` are the
 write-side aggregates, and their events carry the data the projections need:
 
 ```python
---8<-- "patterns/projection-granularity/001.py:model"
+--8<-- "patterns/projection-granularity/001/domain.py:model"
 ```
 
 ### Example 1: Cross-aggregate projection
@@ -184,14 +184,14 @@ item count) and Customer (name, email). Instead of two projections joined at
 read time, build one denormalized projection:
 
 ```python
---8<-- "patterns/projection-granularity/001.py:order_summary"
+--8<-- "patterns/projection-granularity/001/domain.py:order_summary"
 ```
 
 The projector listens to events from multiple aggregates using
 `stream_categories`:
 
 ```python
---8<-- "patterns/projection-granularity/001.py:order_summary_projector"
+--8<-- "patterns/projection-granularity/001/domain.py:order_summary_projector"
 ```
 
 !!! note "Cross-aggregate ordering"
@@ -215,7 +215,7 @@ projection would add unnecessary I/O for data that is only ever looked up
 by a single key:
 
 ```python
---8<-- "patterns/projection-granularity/001.py:dashboard"
+--8<-- "patterns/projection-granularity/001/domain.py:dashboard"
 ```
 
 A cache-backed projection has no repository, so `repository_for()` raises an
@@ -223,13 +223,13 @@ error for it. The projector reads the cached record through `view_for()` and
 writes it back through `cache_for()`:
 
 ```python
---8<-- "patterns/projection-granularity/001.py:dashboard_projector"
+--8<-- "patterns/projection-granularity/001/domain.py:dashboard_projector"
 ```
 
 The API layer reads from the cache via `ReadView`:
 
 ```python
---8<-- "patterns/projection-granularity/001.py:dashboard_read"
+--8<-- "patterns/projection-granularity/001/domain.py:dashboard_read"
 ```
 
 !!! warning "Cache-backed limitations"
@@ -246,7 +246,7 @@ A customer service tool needs to search orders by date range, status, and
 customer name. This requires a database-backed projection:
 
 ```python
---8<-- "patterns/projection-granularity/001.py:order_history"
+--8<-- "patterns/projection-granularity/001/domain.py:order_history"
 ```
 
 The projector follows the same pattern as Example 1, listening to `order` and `customer`
@@ -254,7 +254,7 @@ stream categories, handling each event type to create or update the projection.
 The key difference is in how consumers query it:
 
 ```python
---8<-- "patterns/projection-granularity/001.py:order_history_queries"
+--8<-- "patterns/projection-granularity/001/domain.py:order_history_queries"
 ```
 
 Database-backed projections give you the full `ReadView`: `get()`,
@@ -273,13 +273,13 @@ detail page needs a few extra fields (tracking number, cancellation reason).
 Instead of two projections, use one with optional fields:
 
 ```python
---8<-- "patterns/projection-granularity/001.py:order_view"
+--8<-- "patterns/projection-granularity/001/domain.py:order_view"
 ```
 
 The API layer selects which fields to expose:
 
 ```python
---8<-- "patterns/projection-granularity/001.py:order_view_api"
+--8<-- "patterns/projection-granularity/001/domain.py:order_view_api"
 ```
 
 This approach works because:
@@ -308,7 +308,7 @@ pattern matches the aggregate structure exactly and one aggregate holds all the
 data, query the aggregate's repository directly:
 
 ```python
---8<-- "patterns/projection-granularity/001.py:product"
+--8<-- "patterns/projection-granularity/001/domain.py:product"
 ```
 
 Create a projection only when the read model needs a different shape from the

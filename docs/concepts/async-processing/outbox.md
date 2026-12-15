@@ -255,7 +255,7 @@ block until the first transaction commits. Each blocked update then
 re-evaluates the WHERE clause, so only one worker succeeds:
 
 ```python
---8<-- "concepts/async-processing/outbox/001.py:claim"
+--8<-- "concepts/async-processing/outbox/001/domain.py:claim"
 ```
 
 This prevents the TOCTOU (Time-Of-Check-Time-Of-Use) race condition where two

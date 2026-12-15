@@ -22,8 +22,7 @@ def _outbox_rows(example):
 
 
 def test_the_event_is_stored_in_the_outbox_and_published_by_the_engine():
-    example = load_example("concepts/async-processing/outbox/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/outbox/001/domain.py")
     _place_order(example, "order-1")
 
     with example.domain.domain_context():
@@ -43,8 +42,7 @@ def test_the_event_is_stored_in_the_outbox_and_published_by_the_engine():
 
 
 def test_only_the_first_worker_claims_a_message():
-    example = load_example("concepts/async-processing/outbox/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/outbox/001/domain.py")
     _place_order(example, "order-1")
 
     with example.domain.domain_context():
@@ -61,8 +59,7 @@ def test_only_the_first_worker_claims_a_message():
 
 
 def test_a_published_message_cannot_be_claimed():
-    example = load_example("concepts/async-processing/outbox/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/outbox/001/domain.py")
     _place_order(example, "order-1")
 
     with example.domain.domain_context():
@@ -77,8 +74,7 @@ def test_a_published_message_cannot_be_claimed():
 
 
 def test_a_message_under_an_expired_lock_can_be_reclaimed():
-    example = load_example("concepts/async-processing/outbox/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/outbox/001/domain.py")
     _place_order(example, "order-1")
 
     with example.domain.domain_context():
@@ -98,8 +94,7 @@ def test_a_message_under_an_expired_lock_can_be_reclaimed():
 
 
 def test_a_message_with_no_retries_left_cannot_be_claimed():
-    example = load_example("concepts/async-processing/outbox/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/outbox/001/domain.py")
     _place_order(example, "order-1")
 
     with example.domain.domain_context():
@@ -114,8 +109,7 @@ def test_a_message_with_no_retries_left_cannot_be_claimed():
 
 
 def test_a_failed_message_due_for_retry_can_be_claimed():
-    example = load_example("concepts/async-processing/outbox/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/outbox/001/domain.py")
     _place_order(example, "order-1")
 
     with example.domain.domain_context():
@@ -131,8 +125,7 @@ def test_a_failed_message_due_for_retry_can_be_claimed():
 
 
 def test_a_message_waiting_for_its_retry_time_cannot_be_claimed():
-    example = load_example("concepts/async-processing/outbox/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/outbox/001/domain.py")
     _place_order(example, "order-1")
 
     with example.domain.domain_context():

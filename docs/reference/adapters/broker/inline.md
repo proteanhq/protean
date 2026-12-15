@@ -53,7 +53,7 @@ A subscriber is a class with a `__call__` method that receives each message as
 a dict:
 
 ```python
---8<-- "adapters/broker/inline/001.py:basic"
+--8<-- "adapters/broker/inline/001/domain.py:basic"
 ```
 
 The subscriber prints `User created: John Doe`.
@@ -63,7 +63,7 @@ The subscriber prints `User created: John Doe`.
 The Inline broker is ideal for testing as it provides deterministic, synchronous behavior. Use Protean's `DomainFixture` to set up and tear down the domain in your tests:
 
 ```python
---8<-- "adapters/broker/inline/002.py:full"
+--8<-- "adapters/broker/inline/002/domain.py:full"
 ```
 
 ### Consumer Groups
@@ -72,7 +72,8 @@ Consumer groups read a stream independently. Each group receives every
 message, and within a group each message is handed out once:
 
 ```python
---8<-- "adapters/broker/inline/001.py:consumer_groups"
+# fragment
+--8<-- "adapters/broker/inline/001/domain.py:consumer_groups"
 ```
 
 ## Limitations

@@ -1,19 +1,24 @@
 """The child-interpreter runner for ``tests/support/snippets.py``.
 
 ``argv[1]`` is a JSON file holding the files and their blocks, the per-file
-timeout, the hard limit, and the report path. For each file it builds a fresh
-namespace, runs the non-fragment blocks in order, initializes every Domain
-built for the file that registered an element, and then closes any unit of work
-or domain context the file left open, and checks that no non-daemon thread the
-file started is still running. It records the first failure (the block's
-starting line, "init" or "cleanup") and the starting lines of the blocks it did
-not run. A file the parent could not prepare carries an "error" and runs
-nothing.
+timeout, the hard limit, and the report path. For each file it runs the
+non-fragment blocks in order. The blocks run as one module, compiled under a
+file name in an empty temporary folder, and a prelude domain rooted at that
+folder is bound to ``domain``. Each block that builds a Domain starts a new
+module in a new folder. Before that block runs, the child initializes each
+Domain built for the earlier module and closes it. After the last block it
+initializes each Domain built for the last module, closes any unit of work or
+domain context the file left open, closes those domains, and checks that no
+non-daemon thread the file started is still running. It records the first
+failure (the block's starting line, "init" or "cleanup") and the starting
+lines of the blocks it did not run. A file the parent could not prepare
+carries an "error" and runs nothing.
 
 The report is a file of JSON lines, written and flushed as the child goes: a
 "step" line before each block, the init step and the cleanup step, a
-"lingering" line naming the threads a file left running, a "result" line after
-each file, and a "late" line after the last file naming any thread still
+"lingering" line naming the threads a file left running, a "domains" line
+naming each Domain built for a file with its root folder, its elements and the
+block it was closed before, a "result" line after each file, and a "late" line after the last file naming any thread still
 running that no "lingering" line covers. If a file is still running at the hard
 limit, a watchdog thread ends the child, and the parent reads which step was
 running from the report. After the last file, another watchdog ends a thread
@@ -33,6 +38,7 @@ import types
 import protean
 import protean.fields
 from protean.domain import Domain
+from protean.utils import class_form
 from protean.utils.globals import _domain_context_stack, _uow_context_stack
 
 
@@ -64,21 +70,71 @@ del warm_up, warm_up_uow
 # domain after its caller's module, so its caller must stay the block.
 built = []
 
-# Give each Domain an empty root folder of its own. Every page's file sits
-# under one docs folder, so a domain rooted there by its caller's file would
-# claim the classes of every other domain on the page. ``__new__`` runs before
-# ``__init__`` reads the variable, and a ``root_path`` argument still wins.
-roots = tempfile.TemporaryDirectory()
-
 
 def recording_new(cls, *args, **kwargs):
     instance = object.__new__(cls)
     built.append(instance)
-    os.environ["DOMAIN_ROOT_PATH"] = tempfile.mkdtemp(dir=roots.name)
     return instance
 
 
 Domain.__new__ = recording_new
+
+# A Domain built in a block takes the folder of the block's file name as its
+# root, so each module's file name lies in an empty folder of its own. The
+# variable would root every Domain at one folder.
+os.environ.pop("DOMAIN_ROOT_PATH", None)
+roots = tempfile.TemporaryDirectory()
+
+
+def new_module(index, segment, page_path):
+    """Return a fresh module whose file name lies in a new empty folder."""
+    # Register the namespace as a real module: code that looks a class's module
+    # up in ``sys.modules`` (dataclasses, typing, the class-form registration)
+    # must find it.
+    module = types.ModuleType(f"_dx_snippet_{index}_{segment}_")
+    sys.modules[module.__name__] = module
+    folder = tempfile.mkdtemp(dir=roots.name)
+    namespace = module.__dict__
+    # Keep the page's file name, so a traceback names the page.
+    namespace["__file__"] = os.path.join(folder, os.path.basename(page_path))
+    namespace["__builtins__"] = builtins
+    # ``protean.__all__`` goes last, so a name in both, such as ``ValueObject``,
+    # names the element base and not the field.
+    for name in protean.fields.__all__:
+        namespace[name] = getattr(protean.fields, name)
+    for name in protean.__all__:
+        namespace[name] = getattr(protean, name)
+    # The class form imports the field under this alias, the one ``protean
+    # upgrade`` writes, so that ``ValueObject`` stays the element base.
+    namespace["ValueObjectField"] = protean.fields.ValueObject
+    return namespace
+
+
+def initialize(domains):
+    for candidate in domains:
+        if not candidate._closed and has_elements(candidate):
+            candidate.init()
+
+
+# A domain with no elements stays uninitialised, so a block that only shows a
+# constructor needs none of the adapters its config names.
+def has_elements(candidate):
+    if candidate.registry.elements:
+        return True
+    root = os.path.realpath(candidate.root_path)
+    for cls in class_form.folder_candidates():
+        path = getattr(sys.modules.get(cls.__module__), "__file__", None)
+        if path and os.path.dirname(os.path.realpath(path)) == root:
+            return True
+    return False
+
+
+def element_names(candidate):
+    return sorted(
+        record.cls.__name__
+        for records in candidate.registry._elements.values()
+        for record in records.values()
+    )
 
 
 # Python 3.14 defers annotations (PEP 649); earlier versions evaluate them
@@ -280,20 +336,20 @@ try:
                     }
                 )
                 continue
-            # Register the namespace as a real module: code that looks a class's
-            # module up in ``sys.modules`` (dataclasses, typing) must find it.
-            module = types.ModuleType(f"_dx_snippet_{index}_")
-            sys.modules[module.__name__] = module
-            namespace = module.__dict__
-            namespace["__file__"] = item["path"]
-            namespace["__builtins__"] = builtins
-            for name in protean.__all__:
-                namespace[name] = getattr(protean, name)
-            for name in protean.fields.__all__:
-                namespace[name] = getattr(protean.fields, name)
+            namespace = new_module(index, 0, item["path"])
             built.clear()
             current_file = None
-            namespace["domain"] = Domain(name=f"Snippet{index}")
+            # The prelude domain is the domain of the blocks before the first
+            # block that builds a Domain.
+            namespace["domain"] = Domain(
+                name=f"Snippet{index}",
+                root_path=os.path.dirname(namespace["__file__"]),
+            )
+            # The Domains built for the running module, and the line of the
+            # block each closed Domain was closed before.
+            segment = 0
+            open_domains = 0
+            closed_before = {}
             # Set after the prelude's Domain, so a thread that building it starts is
             # not the page's.
             current_file = label
@@ -309,6 +365,20 @@ try:
                 try:
                     try:
                         for position, block in enumerate(blocks):
+                            if block["builds_domain"]:
+                                step = "init"
+                                not_run = [b["line"] for b in blocks[position:]]
+                                emit({"step": step, "not_run": not_run})
+                                earlier = built[open_domains:]
+                                try:
+                                    initialize(earlier)
+                                finally:
+                                    for candidate in earlier:
+                                        closed_before[id(candidate)] = block["line"]
+                                        candidate.close()
+                                open_domains = len(built)
+                                segment += 1
+                                namespace = new_module(index, segment, item["path"])
                             step = f"line {block['line']}"
                             not_run = [b["line"] for b in blocks[position + 1 :]]
                             emit({"step": step, "not_run": not_run})
@@ -317,10 +387,10 @@ try:
                                 key: id(value) for key, value in namespace.items()
                             }
                             earlier = registered()
-                            # Domain() takes its root folder from the caller's file
-                            # name; a relative name would resolve against the scratch
-                            # folder.
-                            exec(compile(padded, item["path"], "exec"), namespace)
+                            exec(
+                                compile(padded, namespace["__file__"], "exec"),
+                                namespace,
+                            )
                             check_no_replacement(earlier)
                             annotate = namespace.pop("__annotate__", None)
                             if annotate is not None:
@@ -331,9 +401,7 @@ try:
                         not_run = []
                         step = "init"
                         emit({"step": step, "not_run": not_run})
-                        for candidate in built.copy():
-                            if candidate.registry.elements:
-                                candidate.init(traverse=False)
+                        initialize(built[open_domains:])
                     finally:
                         if has_alarm:
                             signal.setitimer(signal.ITIMER_REAL, 0)
@@ -352,8 +420,27 @@ try:
                 watchdog = start_watchdog()
                 emit({"step": "cleanup", "not_run": not_run})
                 problem = close_left_open()
+                for candidate in built[open_domains:]:
+                    found = close_one(candidate.close)
+                    problem = problem or found
                 if failure is None and problem is not None:
                     failure = "cleanup: " + problem
+                emit(
+                    {
+                        "domains": {
+                            "file": label,
+                            "domains": [
+                                {
+                                    "name": candidate.name,
+                                    "root": candidate.root_path,
+                                    "elements": element_names(candidate),
+                                    "closed_before": closed_before.get(id(candidate)),
+                                }
+                                for candidate in built
+                            ],
+                        }
+                    }
+                )
                 # Checked after closing, because a teardown callback may join a
                 # thread the page started.
                 lingering = [thread_name(thread) for thread in live_threads(label)]

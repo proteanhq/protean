@@ -306,8 +306,8 @@ Every handler and subscriber class can override `handle_error()` to
 implement custom error logic:
 
 ```python
---8<-- "guides/server/error-handling/001.py:model"
---8<-- "guides/server/error-handling/001.py:handler"
+--8<-- "guides/server/error-handling/001/domain.py:model"
+--8<-- "guides/server/error-handling/001/domain.py:handler"
 ```
 
 The `handle_error()` callback receives the exception and the original message.

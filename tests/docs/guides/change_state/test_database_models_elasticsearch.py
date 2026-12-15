@@ -21,7 +21,7 @@ def elasticsearch_host(monkeypatch):
 
 def init(module):
     module.domain.config["databases"]["default"]["NAMESPACE_PREFIX"] = "docs-models"
-    module.domain.init(traverse=False)
+    module.domain.init()
     return module
 
 
@@ -39,7 +39,7 @@ def index_mapping(module, aggregate_cls):
 
 
 def test_field_types_reach_the_index_mapping():
-    example = init(load_example("guides/change-state/database-models/002.py"))
+    example = init(load_example("guides/change-state/database-models/002/domain.py"))
 
     _, properties = index_mapping(example, example.Product)
 
@@ -48,7 +48,7 @@ def test_field_types_reach_the_index_mapping():
 
 
 def test_partial_model_keeps_the_default_mapping_for_other_fields():
-    example = init(load_example("guides/change-state/database-models/003.py"))
+    example = init(load_example("guides/change-state/database-models/003/domain.py"))
 
     _, properties = index_mapping(example, example.Article)
 
@@ -60,7 +60,7 @@ def test_partial_model_keeps_the_default_mapping_for_other_fields():
 
 
 def test_an_elasticsearch_provider_uses_the_elasticsearch_model():
-    example = init(load_example("guides/change-state/database-models/004.py"))
+    example = init(load_example("guides/change-state/database-models/004/domain.py"))
 
     with example.domain.domain_context():
         model = example.domain.repository_for(example.Customer)._database_model

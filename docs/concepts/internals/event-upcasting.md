@@ -105,11 +105,11 @@ direct-call registration:
 ??? example "The event and aggregate this example uses"
 
     ```python
-    --8<-- "concepts/internals/event-upcasting/001.py:events"
+    --8<-- "concepts/internals/event-upcasting/001/domain.py:events"
     ```
 
 ```python
---8<-- "concepts/internals/event-upcasting/001.py:registration"
+--8<-- "concepts/internals/event-upcasting/001/domain.py:registration"
 ```
 
 Both paths call `upcaster_factory()` for validation and store the result in

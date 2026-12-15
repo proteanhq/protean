@@ -9,27 +9,27 @@ NOT_A_CHOICE = "Input should be 'SAVINGS' or 'CURRENT'"
 
 
 def _context(example):
-    example.domain.init(traverse=False)
+    example.domain.init()
     return example
 
 
 @pytest.fixture
 def accounts():
-    example = _context(load_example("guides/domain-behavior/003.py"))
+    example = _context(load_example("guides/domain-behavior/003/domain.py"))
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def people():
-    example = _context(load_example("guides/domain-behavior/004.py"))
+    example = _context(load_example("guides/domain-behavior/004/domain.py"))
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def emails():
-    example = _context(load_example("guides/domain-behavior/005.py"))
+    example = _context(load_example("guides/domain-behavior/005/domain.py"))
     with example.domain.domain_context():
         yield example
 

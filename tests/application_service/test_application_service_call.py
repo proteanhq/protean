@@ -6,7 +6,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_application_service_method_invocation():
-    example = load_example("guides/change-state/008.py")
+    example = load_example("guides/change-state/008/domain.py")
 
     with example.auth.domain_context():
         service = example.UserApplicationServices()

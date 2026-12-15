@@ -61,8 +61,8 @@ with the same name:
 
 ```python
 # fragment
---8<-- "adapters/broker/redis-pubsub/001.py:setup"
---8<-- "adapters/broker/redis-pubsub/001.py:publish"
+--8<-- "adapters/broker/redis-pubsub/001/domain.py:setup"
+--8<-- "adapters/broker/redis-pubsub/001/domain.py:publish"
 ```
 
 ### Subscribing to Streams
@@ -73,7 +73,7 @@ initialize the domain:
 
 ```python
 # fragment
---8<-- "adapters/broker/redis-pubsub/001.py:subscribe"
+--8<-- "adapters/broker/redis-pubsub/001/domain.py:subscribe"
 ```
 
 With `message_processing = "sync"` (set in the configuration above), the
@@ -90,7 +90,7 @@ Each consumer group keeps its own position in the list, in a Redis key named
 
 ```python
 # fragment
---8<-- "adapters/broker/redis-pubsub/001.py:groups"
+--8<-- "adapters/broker/redis-pubsub/001/domain.py:groups"
 ```
 
 The broker does not track whether a message was processed. `ack` and `nack`
@@ -165,7 +165,7 @@ it to `DEBUG` with the standard `logging` module when you troubleshoot.
 
 ```python
 # fragment
---8<-- "adapters/broker/redis-pubsub/001.py:health"
+--8<-- "adapters/broker/redis-pubsub/001/domain.py:health"
 ```
 
 ## Migration Strategies

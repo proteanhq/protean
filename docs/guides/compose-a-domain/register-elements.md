@@ -8,7 +8,7 @@ the domain.
 ## With decorators
 
 ```python hl_lines="7-11"
---8<-- "guides/compose-a-domain/002.py:full"
+--8<-- "guides/compose-a-domain/002/domain.py:full"
 ```
 
 The [decorators](../../reference/domain-elements/element-decorators.md) section
@@ -21,7 +21,7 @@ the element kind. A [class statement](../../reference/domain-elements/element-de
 takes the same options as class keywords.
 
 ```python hl_lines="7"
---8<-- "guides/compose-a-domain/015.py:full"
+--8<-- "guides/compose-a-domain/015/domain.py:full"
 ```
 
 In the above example, the `User` aggregate's default stream category **`user`**
@@ -149,7 +149,7 @@ test. The next test's domain can then register the same module-level classes.
 You can also choose to register elements manually.
 
 ```python hl_lines="8-11 14"
---8<-- "guides/compose-a-domain/014.py:full"
+--8<-- "guides/compose-a-domain/014/domain.py:full"
 ```
 
 Note that the `User` class has been subclassed from `BaseAggregate`. That is

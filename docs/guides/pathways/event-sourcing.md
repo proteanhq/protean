@@ -164,7 +164,7 @@ automatically from `raise_()` during live operations and during event replay,
 so they are the **single source of truth** for all state mutations:
 
 ```python
---8<-- "guides/pathways/event-sourcing/001.py:aggregate"
+--8<-- "guides/pathways/event-sourcing/001/domain.py:aggregate"
 ```
 
 When `place()` calls `raise_()`, the framework automatically invokes
@@ -188,7 +188,7 @@ the same domain. Some aggregates can use standard repositories while others use
 event sourcing. The decision is explicit and per-aggregate:
 
 ```python
---8<-- "guides/pathways/event-sourcing/002.py:mixing"
+--8<-- "guides/pathways/event-sourcing/002/domain.py:mixing"
 ```
 
 See the [Architecture Decision](../../concepts/architecture/architecture-decision.md)

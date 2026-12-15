@@ -52,24 +52,27 @@ def interleave_once(monkeypatch, aggregate_cls, method_name, domain, write):
 
 @pytest.fixture
 def preferences():
-    example = load_example("patterns/optimistic-concurrency-as-design-tool/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/optimistic-concurrency-as-design-tool/001/domain.py"
+    )
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def seats():
-    example = load_example("patterns/optimistic-concurrency-as-design-tool/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/optimistic-concurrency-as-design-tool/002/domain.py"
+    )
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def carts():
-    example = load_example("patterns/optimistic-concurrency-as-design-tool/003.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/optimistic-concurrency-as-design-tool/003/domain.py"
+    )
     with example.domain.domain_context():
         yield example
 

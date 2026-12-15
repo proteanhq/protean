@@ -16,7 +16,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_raw_query_returns_only_matching_rows():
-    example = load_example("adapters/database/index/001.py")
+    example = load_example("adapters/database/index/001/domain.py")
 
     # Tim is 17, so the "age__gt": 21 filter leaves only Ada.
     assert [(row["name"], row["age"]) for row in example.results] == [("Ada", 36)]
@@ -24,7 +24,7 @@ def test_raw_query_returns_only_matching_rows():
 
 @pytest.mark.sqlite
 def test_metadata_lists_the_aggregate_table():
-    example = load_example("adapters/database/index/002.py")
+    example = load_example("adapters/database/index/002/domain.py")
 
     provider = provider_adapter(example.domain, "default")
     assert isinstance(provider, SADatabase)

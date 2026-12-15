@@ -13,12 +13,12 @@ and transfers into one unified view?
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch22.py:activity_feed_projection"
+--8<-- "guides/getting-started/es-tutorial/ch22/domain.py:activity_feed_projection"
 ```
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch22.py:activity_feed_projector"
+--8<-- "guides/getting-started/es-tutorial/ch22/domain.py:activity_feed_projector"
 ```
 
 The key difference is **`aggregates=[Account, Transfer]`**: this projector
@@ -203,5 +203,5 @@ This configuration uses:
 ??? example "ch22.py, 666 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch22.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch22/domain.py:full"
     ```

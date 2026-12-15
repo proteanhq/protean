@@ -1,0 +1,55 @@
+from protean import Aggregate, Domain, Event, EventHandler, Repository, handle
+from protean.fields import List, String
+from protean.utils.globals import current_domain
+
+domain = Domain(name="Hubspot")
+domain.config["event_processing"] = "sync"
+
+
+# --8<-- [start:model]
+class Client(Aggregate):
+    hubspot_id: String(required=True, unique=True)
+    name: String(max_length=200)
+    contacts: List(content_type=String)
+
+    def update_contacts(self, contacts: list[str]) -> None:
+        self.contacts = contacts
+
+
+class ClientRepository(Repository, part_of=Client):
+    def get_by_hubspot_id(self, hubspot_id: str) -> Client:
+        return self.find_by(hubspot_id=hubspot_id)
+
+
+class HubspotClientCreated(Event, part_of=Client):
+    hubspot_id: String(required=True)
+    name: String(required=True)
+
+
+class HubspotAssociationChanged(Event, part_of=Client):
+    hubspot_id: String(required=True)
+    contacts: List(content_type=String)
+
+
+# --8<-- [end:model]
+
+
+# --8<-- [start:single_handler]
+class HubspotClientHandler(EventHandler, part_of=Client):
+    @handle(HubspotClientCreated)
+    def on_created(self, event: HubspotClientCreated):
+        repo = current_domain.repository_for(Client)
+        client = Client(hubspot_id=event.hubspot_id, name=event.name)
+        repo.add(client)
+
+    @handle(HubspotAssociationChanged)
+    def on_association_changed(self, event: HubspotAssociationChanged):
+        repo = current_domain.repository_for(Client)
+        client = repo.get_by_hubspot_id(event.hubspot_id)
+        # No "find or create": the Client was created by on_created,
+        # which ran first because events are ordered within a handler
+        client.update_contacts(event.contacts)
+        repo.add(client)
+
+
+# --8<-- [end:single_handler]

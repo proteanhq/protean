@@ -59,14 +59,14 @@ aggregate.
 Flagged. An unbounded `Text` field is indexed:
 
 ```python
---8<-- "concepts/protean-check/rules/unbounded-indexed-string/001.py:flagged"
+--8<-- "concepts/protean-check/rules/unbounded-indexed-string/001/domain.py:flagged"
 ```
 
 Compliant. A bounded `String` field is indexed, and the unbounded field is left
 out of every index:
 
 ```python
---8<-- "concepts/protean-check/rules/unbounded-indexed-string/002.py:compliant"
+--8<-- "concepts/protean-check/rules/unbounded-indexed-string/002/domain.py:compliant"
 ```
 
 ## How to fix
@@ -80,5 +80,5 @@ out of every index:
 Suppress the rule for a single aggregate with `suppress_checks`:
 
 ```python
---8<-- "concepts/protean-check/rules/unbounded-indexed-string/003.py:suppressed"
+--8<-- "concepts/protean-check/rules/unbounded-indexed-string/003/domain.py:suppressed"
 ```

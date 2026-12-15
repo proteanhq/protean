@@ -4,7 +4,7 @@ import uuid
 
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.exceptions import ValidationError
 from protean.fields import String
 from protean.utils.reflection import declared_fields, id_field
@@ -14,8 +14,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_customer_gets_a_default_uuid_id():
-    example = load_example("guides/domain-definition/identity/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/identity/001/domain.py")
 
     with example.domain.domain_context():
         customer = example.Customer(name="Jane Doe")
@@ -31,8 +30,7 @@ def test_customer_gets_a_default_uuid_id():
 
 
 def test_user_identity_is_named_user_id_and_there_is_no_id_field():
-    example = load_example("guides/domain-definition/identity/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/identity/002/domain.py")
 
     with example.domain.domain_context():
         user = example.User(name="John Doe")
@@ -48,8 +46,7 @@ def test_user_identity_is_named_user_id_and_there_is_no_id_field():
 
 
 def test_reading_identity_is_an_integer_value():
-    example = load_example("guides/domain-definition/identity/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/identity/003/domain.py")
 
     with example.domain.domain_context():
         reading = example.Reading(value="42")
@@ -61,8 +58,7 @@ def test_reading_identity_is_an_integer_value():
 
 
 def test_domain_identity_function_gives_epoch_millisecond_ids():
-    example = load_example("guides/domain-definition/identity/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/identity/004/domain.py")
 
     before = int(time.time() * 1000)
     with example.domain.domain_context():
@@ -81,9 +77,10 @@ def test_the_identity_function_return_value_is_not_checked_against_identity_type
         identity_function=lambda: "abc",
     )
 
-    @domain.aggregate
-    class Event:
+    class Event(Aggregate):
         name: String(max_length=100, required=True)
+
+    domain.register(Event)
 
     domain.init(traverse=False)
 
@@ -94,8 +91,7 @@ def test_the_identity_function_return_value_is_not_checked_against_identity_type
 
 
 def test_invoice_number_is_a_prefixed_business_key():
-    example = load_example("guides/domain-definition/identity/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/identity/005/domain.py")
 
     with example.domain.domain_context():
         invoice = example.Invoice(customer_name="Acme Corp")
@@ -111,8 +107,7 @@ def test_invoice_number_is_a_prefixed_business_key():
 
 
 def test_user_takes_its_email_as_identity():
-    example = load_example("guides/domain-definition/identity/006.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/identity/006/domain.py")
 
     with example.domain.domain_context():
         user = example.User(email="john@example.com", name="John Doe")
@@ -126,8 +121,7 @@ def test_user_takes_its_email_as_identity():
 
 
 def test_user_without_an_email_is_rejected():
-    example = load_example("guides/domain-definition/identity/006.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/identity/006/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.User(name="John Doe")
@@ -136,8 +130,7 @@ def test_user_without_an_email_is_rejected():
 
 
 def test_audit_entry_gets_its_id_when_it_is_saved():
-    example = load_example("guides/domain-definition/identity/007.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/identity/007/domain.py")
 
     with example.domain.domain_context():
         repo = example.domain.repository_for(example.AuditEntry)

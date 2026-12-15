@@ -20,7 +20,7 @@ automatically.
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch06.py:projection"
+--8<-- "guides/getting-started/es-tutorial/ch06/domain.py:projection"
 ```
 
 Notice:
@@ -34,7 +34,7 @@ Notice:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch06.py:projector"
+--8<-- "guides/getting-started/es-tutorial/ch06/domain.py:projector"
 ```
 
 Key concepts:
@@ -57,7 +57,7 @@ Key concepts:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch06.py:usage"
+--8<-- "guides/getting-started/es-tutorial/ch06/domain.py:usage"
 ```
 
 ```shell
@@ -93,7 +93,7 @@ but trigger external actions.
 ??? example "ch06.py, 284 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch06.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch06/domain.py:full"
     ```
 
 ## Next

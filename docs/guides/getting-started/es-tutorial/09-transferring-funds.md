@@ -27,12 +27,12 @@ itself:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch09.py:transfer_events"
+--8<-- "guides/getting-started/es-tutorial/ch09/domain.py:transfer_events"
 ```
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch09.py:transfer_aggregate"
+--8<-- "guides/getting-started/es-tutorial/ch09/domain.py:transfer_aggregate"
 ```
 
 The transfer tracks its own lifecycle: INITIATED → COMPLETED or FAILED.
@@ -44,7 +44,7 @@ the Transfer and Account streams and coordinates the flow:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch09.py:process_manager"
+--8<-- "guides/getting-started/es-tutorial/ch09/domain.py:process_manager"
 ```
 
 Key concepts:
@@ -111,7 +111,7 @@ locks.
 ??? example "ch09.py, 383 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch09.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch09/domain.py:full"
     ```
 
 ## Next

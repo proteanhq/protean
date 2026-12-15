@@ -49,7 +49,7 @@ the cluster cannot silently violate its own invariants. They are checked
 whenever the aggregate root's invariants are checked.
 
 ```python
---8<-- "concepts/foundations/invariants/001.py:model"
+--8<-- "concepts/foundations/invariants/001/domain.py:model"
 ```
 
 ### Batching Changes with `atomic_change`
@@ -59,7 +59,7 @@ violate an invariant but are collectively valid. Protean provides the
 `atomic_change` context manager for this:
 
 ```python
---8<-- "concepts/foundations/invariants/001.py:atomic_change"
+--8<-- "concepts/foundations/invariants/001/domain.py:atomic_change"
 ```
 
 Inside the block, invariant checks are suspended. A pre-check runs on entry

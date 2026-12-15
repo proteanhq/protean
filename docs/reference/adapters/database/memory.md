@@ -86,7 +86,7 @@ The Memory provider supports raw queries through JSON-string criteria that are
 evaluated against in-memory records:
 
 ```python
---8<-- "adapters/database/memory/001.py:full"
+--8<-- "adapters/database/memory/001/domain.py:full"
 ```
 
 `results` holds one record, Ada's. Tim is too young and Lin is inactive.

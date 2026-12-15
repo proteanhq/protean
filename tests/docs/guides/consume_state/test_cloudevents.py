@@ -8,16 +8,14 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def orders():
-    example = load_example("guides/consume-state/cloudevents/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/cloudevents/001/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def fulfilment():
-    example = load_example("guides/consume-state/cloudevents/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/cloudevents/002/domain.py")
     with example.domain.domain_context():
         yield example
 

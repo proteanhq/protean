@@ -26,7 +26,7 @@ Add `fact_events=True` to the aggregate:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch15.py:fact_events_aggregate"
+--8<-- "guides/getting-started/es-tutorial/ch15/domain.py:fact_events_aggregate"
 ```
 
 Now every time the aggregate is persisted via `repo.add()`, Protean
@@ -40,12 +40,12 @@ delta events, because every fact event is a complete state snapshot:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch15.py:report_projection"
+--8<-- "guides/getting-started/es-tutorial/ch15/domain.py:report_projection"
 ```
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch15.py:report_projector"
+--8<-- "guides/getting-started/es-tutorial/ch15/domain.py:report_projector"
 ```
 
 Notice:
@@ -86,7 +86,7 @@ events triggered by a suspicious deposit.
 ??? example "ch15.py, 275 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch15.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch15/domain.py:full"
     ```
 
 ## Next

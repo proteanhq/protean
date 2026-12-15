@@ -16,7 +16,7 @@ behind the wide event pattern, see
 ## Quick start
 
 ```python
---8<-- "guides/server/logging/quick-start/001.py:quick-start"
+--8<-- "guides/server/logging/quick-start/001/domain.py:quick-start"
 ```
 
 That is the whole setup. `Domain.init()` auto-detects `PROTEAN_ENV`, picks a
@@ -49,7 +49,7 @@ lines, do one of these:
 To log from application code:
 
 ```python
---8<-- "guides/server/logging/001.py:get-logger"
+--8<-- "guides/server/logging/001/domain.py:get-logger"
 ```
 
 Keyword arguments become structured fields in JSON output and colored
@@ -189,7 +189,7 @@ arguments override `domain.toml`. `Domain.configure_logging()` still reads
 `PROTEAN_LOG_LEVEL` as an override for `level` unless you pass `level=`:
 
 ```python
---8<-- "guides/server/logging/002.py:configure"
+--8<-- "guides/server/logging/002/domain.py:configure"
 ```
 
 If you already called `domain.init()`, calling `configure_logging()` again
@@ -206,8 +206,8 @@ context automatically; application code adds business-specific fields
 with `bind_event_context()`:
 
 ```python
---8<-- "guides/server/logging/003.py:model"
---8<-- "guides/server/logging/003.py:handler"
+--8<-- "guides/server/logging/003/domain.py:model"
+--8<-- "guides/server/logging/003/domain.py:handler"
 ```
 
 The framework and application fields merge into the single wide event
@@ -224,14 +224,14 @@ for guidance on choosing queryable dimensions.
 given name. Events are keyword arguments, not f-strings:
 
 ```python
---8<-- "guides/server/logging/001.py:refund"
+--8<-- "guides/server/logging/001/domain.py:refund"
 ```
 
 For context that should appear on every record inside a scope, use
 `add_context()`:
 
 ```python
---8<-- "guides/server/logging/001.py:context"
+--8<-- "guides/server/logging/001/domain.py:context"
 ```
 
 `add_context()` uses `contextvars`, so it propagates correctly across
@@ -294,7 +294,7 @@ to this channel automatically for aggregate invariant violations and the
 three `Invalid*` exceptions. To emit from application code:
 
 ```python
---8<-- "guides/server/logging/004.py:security"
+--8<-- "guides/server/logging/004/domain.py:security"
 ```
 
 `correlation_id` and `causation_id` are auto-injected from the active
@@ -325,7 +325,7 @@ You can then wire whichever parts of Protean's integration you want
 manually:
 
 ```python
---8<-- "guides/server/logging/005.py:filter"
+--8<-- "guides/server/logging/005/domain.py:filter"
 ```
 
 Attach the correlation filter to each handler on the root logger. A filter on a
@@ -344,7 +344,7 @@ embedded setups no env var is needed.
 In `conftest.py`:
 
 ```python
---8<-- "guides/server/logging/006.py:testing"
+--8<-- "guides/server/logging/006/domain.py:testing"
 ```
 
 This sets the root logger to WARNING and removes file handlers. Tests that

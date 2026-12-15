@@ -39,7 +39,7 @@ This structure ensures that:
 Internally, Protean prefixes stream categories with the domain name to create fully qualified stream categories. This ensures uniqueness across different domains in multi-domain applications:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/001.py:order"
+--8<-- "concepts/async-processing/stream-categories/001/domain.py:order"
 ```
 
 ## Defining Stream Categories
@@ -49,13 +49,13 @@ Internally, Protean prefixes stream categories with the domain name to create fu
 Stream categories are primarily defined at the aggregate level. By default, the stream category is automatically derived as the snake_case version of the aggregate's class name:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/001.py:default_names"
+--8<-- "concepts/async-processing/stream-categories/001/domain.py:default_names"
 ```
 
 You can explicitly specify a stream category:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/002.py:explicit"
+--8<-- "concepts/async-processing/stream-categories/002/domain.py:explicit"
 ```
 
 Learn more in the [Aggregates configuration](../../guides/domain-definition/aggregates.md#stream_category) section.
@@ -83,7 +83,7 @@ separate command stream, `<stream_category>:command`, so a command for `Order` i
 stored in `ecommerce::order:command-<id>`:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/001.py:command"
+--8<-- "concepts/async-processing/stream-categories/001/domain.py:command"
 ```
 
 ## Stream Categories in Handlers
@@ -97,7 +97,7 @@ handlers read its command stream, `<stream_category>:command`, as shown above.
 An event handler subscribes to its aggregate's stream category by default:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/003.py:default_handler"
+--8<-- "concepts/async-processing/stream-categories/003/domain.py:default_handler"
 ```
 
 ### Explicit Stream Categories
@@ -105,7 +105,7 @@ An event handler subscribes to its aggregate's stream category by default:
 Handlers can explicitly specify which stream category to subscribe to:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/003.py:explicit_handler"
+--8<-- "concepts/async-processing/stream-categories/003/domain.py:explicit_handler"
 ```
 
 This allows multiple aggregates to publish to shared stream categories for specific use cases.
@@ -132,14 +132,14 @@ raises `OrderShipped`, and an `Inventory` that changes through a `ReduceStock`
 command:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/004.py:model"
+--8<-- "concepts/async-processing/stream-categories/004/domain.py:model"
 ```
 
 The event handler on `Order` issues the command, and Inventory's command handler
 applies it:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/004.py:hand_off"
+--8<-- "concepts/async-processing/stream-categories/004/domain.py:hand_off"
 ```
 
 In this example:
@@ -194,7 +194,7 @@ subscription = engine.subscription_factory.create_subscription(
 Multiple handlers can subscribe to the same stream category. Each handler gets its own subscription with independent position tracking:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/005.py:same_stream"
+--8<-- "concepts/async-processing/stream-categories/005/domain.py:same_stream"
 ```
 
 Both handlers receive all events from the `order` stream category, but process them independently at their own pace.
@@ -206,7 +206,7 @@ Learn more in [Subscriptions](./subscriptions.md#stream-categories).
 For event-sourced aggregates (marked with `event_sourced=True`), stream categories become even more critical:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/006.py:event_sourced"
+--8<-- "concepts/async-processing/stream-categories/006/domain.py:event_sourced"
 ```
 
 In event-sourced aggregates:
@@ -223,7 +223,7 @@ The stream for an event-sourced aggregate instance (e.g., `ecommerce::account-12
 When aggregates are configured with `fact_events=True`, Protean generates special fact events that use a modified stream category:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/006.py:fact_events"
+--8<-- "concepts/async-processing/stream-categories/006/domain.py:fact_events"
 ```
 
 Fact event streams use the pattern `<stream_category>-fact-<aggregate_id>`, allowing separate subscription management for fact events versus delta events.
@@ -237,8 +237,8 @@ Learn more in [Raising Events](../../guides/domain-behavior/raising-events.md#fa
 Choose stream categories that clearly indicate the aggregate's purpose and align with your domain language:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/007.py:descriptive"
---8<-- "concepts/async-processing/stream-categories/007.py:less_clear"
+--8<-- "concepts/async-processing/stream-categories/007/domain.py:descriptive"
+--8<-- "concepts/async-processing/stream-categories/007/domain.py:less_clear"
 ```
 
 ### 2. Be Consistent
@@ -246,7 +246,7 @@ Choose stream categories that clearly indicate the aggregate's purpose and align
 Use a consistent naming convention across your domain:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/008.py:consistent"
+--8<-- "concepts/async-processing/stream-categories/008/domain.py:consistent"
 ```
 
 ### 3. Consider Logical Grouping
@@ -254,7 +254,7 @@ Use a consistent naming convention across your domain:
 Related aggregates can share prefixes to indicate their relationship:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/008.py:grouping"
+--8<-- "concepts/async-processing/stream-categories/008/domain.py:grouping"
 ```
 
 ### 4. Override When Necessary
@@ -262,7 +262,7 @@ Related aggregates can share prefixes to indicate their relationship:
 Use explicit stream categories when the default doesn't align with your domain language:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/008.py:override"
+--8<-- "concepts/async-processing/stream-categories/008/domain.py:override"
 ```
 
 ### 5. Change Another Aggregate Through a Command
@@ -296,7 +296,7 @@ Don't use overly generic stream categories that make it unclear what messages th
 The simplest pattern - one aggregate, one handler:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/009.py:single_handler"
+--8<-- "concepts/async-processing/stream-categories/009/domain.py:single_handler"
 ```
 
 ### Pattern 2: Single Aggregate, Multiple Handlers
@@ -304,7 +304,7 @@ The simplest pattern - one aggregate, one handler:
 Multiple handlers processing events from the same aggregate:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/010.py:multiple_handlers"
+--8<-- "concepts/async-processing/stream-categories/010/domain.py:multiple_handlers"
 ```
 
 Each handler subscribes to the `order` stream category independently.
@@ -315,7 +315,7 @@ One aggregate reacting to another's events. The event handler stays with
 `Order` and issues a command that `Inventory` handles:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/011.py:cross_aggregate"
+--8<-- "concepts/async-processing/stream-categories/011/domain.py:cross_aggregate"
 ```
 
 ### Pattern 4: Multi-Aggregate Projections
@@ -323,5 +323,5 @@ One aggregate reacting to another's events. The event handler stays with
 Projections built from multiple aggregate streams:
 
 ```python
---8<-- "concepts/async-processing/stream-categories/012.py:multi_aggregate"
+--8<-- "concepts/async-processing/stream-categories/012/domain.py:multi_aggregate"
 ```

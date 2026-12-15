@@ -10,7 +10,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture(scope="module")
 def example():
-    return load_example("adapters/broker/partitioning/001.py")
+    return load_example("adapters/broker/partitioning/001/domain.py")
 
 
 def test_broker_advertises_stream_partitioning(example):

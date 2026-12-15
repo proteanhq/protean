@@ -12,6 +12,7 @@ The tests enter ``TestClient`` as a context manager. A bare
 import importlib.util
 import inspect
 import os
+import sys
 import types
 from unittest.mock import patch
 
@@ -52,6 +53,13 @@ def _load_module(name: str, path: str) -> types.ModuleType:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+@pytest.fixture(autouse=True)
+def _drop_blog_module():
+    yield
+    # ``app/api.py`` enters ``blog.py`` in ``sys.modules`` as it loads it.
+    sys.modules.pop("reference_app_blog", None)
 
 
 @pytest.mark.no_test_domain
@@ -141,7 +149,7 @@ class TestReferenceAppApi:
         assert not inspect.iscoroutinefunction(api.list_posts)
 
     def test_app_config_does_not_leak_into_the_quickstart(self, tmp_path, monkeypatch):
-        """A fresh ``blog.py`` resolves memory while the app runs on SQLite in the same process.
+        """A fresh ``blog.py`` resolves memory where the app resolves SQLite in the same process.
 
         ``blog.py`` fixes the ``root_path`` of its ``Domain`` to its own
         directory. Config resolution never reads the ``app`` subfolder.
@@ -152,8 +160,10 @@ class TestReferenceAppApi:
         api = _load_module("reference_app_api", _API_PATH)
         with TestClient(api.app):
             assert api.domain.config["databases"]["default"]["provider"] == "sqlite"
-            blog = _load_module("reference_app_blog", _BLOG_PATH)
-            assert blog.domain.config["databases"]["default"]["provider"] == "memory"
+        # The app's live domain holds the folder of ``blog.py``, so the fresh
+        # copy loads after the app has closed it.
+        blog = _load_module("reference_app_blog", _BLOG_PATH)
+        assert blog.domain.config["databases"]["default"]["provider"] == "memory"
 
     def test_lifespan_closes_the_domain_when_database_setup_fails(
         self, tmp_path, monkeypatch

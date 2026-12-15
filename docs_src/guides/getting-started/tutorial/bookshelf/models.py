@@ -8,32 +8,29 @@ from bookshelf.events import (
     OrderConfirmed,
     OrderShipped,
 )
-from protean import invariant
+from protean import Aggregate, Entity, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    String,
-    Text,
-    ValueObject,
-)
+from protean.fields import Float, HasMany, Identifier, Integer, String, Text
+from protean.fields import ValueObject as ValueObjectField
 
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, default="USD")
     amount: Float(required=True)
 
 
-@domain.value_object
-class Address:
+domain.register(Money)
+
+
+class Address(ValueObject):
     street: String(max_length=200)
     city: String(max_length=100)
     state: String(max_length=50)
     zip_code: String(max_length=10)
     country: String(max_length=50, default="US")
+
+
+domain.register(Address)
 
 
 class OrderStatus(Enum):
@@ -42,12 +39,11 @@ class OrderStatus(Enum):
     SHIPPED = "SHIPPED"
 
 
-@domain.aggregate
-class Book:
+class Book(Aggregate):
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
     isbn: String(max_length=13)
-    price = ValueObject(Money)
+    price = ValueObjectField(Money)
     description: Text()
 
     def add_to_catalog(self):
@@ -65,8 +61,10 @@ class Book:
         self.raise_(BookPriceUpdated(book_id=self.id, new_price=new_price))
 
 
-@domain.aggregate
-class Order:
+domain.register(Book)
+
+
+class Order(Aggregate):
     customer_name: String(max_length=150, required=True)
     status: String(
         max_length=20, choices=OrderStatus, default=OrderStatus.PENDING.value
@@ -101,21 +99,28 @@ class Order:
             )
 
 
-@domain.entity(part_of=Order)
-class OrderItem:
+domain.register(Order)
+
+
+class OrderItem(Entity, part_of=Order):
     book_title: String(max_length=200, required=True)
     quantity: Integer(required=True)
-    unit_price = ValueObject(Money)
+    unit_price = ValueObjectField(Money)
 
 
-@domain.aggregate
-class Inventory:
+domain.register(OrderItem)
+
+
+class Inventory(Aggregate):
     book_id: Identifier(required=True)
     title: String(max_length=200, required=True)
     quantity: Integer(default=0)
 
     def adjust_stock(self, amount: int):
         self.quantity += amount
+
+
+domain.register(Inventory)
 
 
 # --8<-- [end:models]

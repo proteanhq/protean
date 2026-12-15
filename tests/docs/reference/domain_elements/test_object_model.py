@@ -1,5 +1,6 @@
 import pytest
 
+from protean import Aggregate, ApplicationService
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import reflection
 from tests.docs.support import load_example
@@ -8,8 +9,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_meta_holds_the_options_passed_to_the_decorator():
-    example = load_example("guides/compose-a-domain/021.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/compose-a-domain/021/domain.py")
 
     meta = example.User.meta_
     assert meta.stream_category == "accounts::account"
@@ -17,8 +17,7 @@ def test_meta_holds_the_options_passed_to_the_decorator():
 
 
 def test_meta_holds_the_defaults_for_options_not_passed():
-    example = load_example("guides/compose-a-domain/021.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/compose-a-domain/021/domain.py")
 
     assert dict(example.User.meta_) == {
         "stream_category": "accounts::account",
@@ -38,13 +37,12 @@ def test_meta_holds_the_defaults_for_options_not_passed():
 
 
 def test_an_abstract_element_cannot_be_instantiated():
-    example = load_example("guides/compose-a-domain/021.py")
+    example = load_example("guides/compose-a-domain/021/domain.py")
 
-    @example.domain.aggregate(abstract=True)
-    class Person:
+    class Person(Aggregate, abstract=True):
         pass
 
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     assert Person.meta_.abstract is True
     with example.domain.domain_context():
@@ -55,8 +53,7 @@ def test_an_abstract_element_cannot_be_instantiated():
 
 
 def test_reflection_returns_fields_in_declaration_order():
-    example = load_example("guides/compose-a-domain/021.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/compose-a-domain/021/domain.py")
     user_cls = example.User
 
     assert reflection.has_fields(user_cls) is True
@@ -83,8 +80,7 @@ def test_reflection_returns_fields_in_declaration_order():
 
 
 def test_reflection_finds_the_identity_and_unique_fields():
-    example = load_example("guides/compose-a-domain/021.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/compose-a-domain/021/domain.py")
     user_cls = example.User
 
     assert reflection.has_id_field(user_cls) is True
@@ -95,8 +91,7 @@ def test_reflection_finds_the_identity_and_unique_fields():
 
 
 def test_reflection_accepts_an_instance_as_well_as_the_class():
-    example = load_example("guides/compose-a-domain/021.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/compose-a-domain/021/domain.py")
 
     with example.domain.domain_context():
         user = example.User(first_name="Jane", last_name="Doe", age=30)
@@ -108,11 +103,12 @@ def test_reflection_accepts_an_instance_as_well_as_the_class():
 
 
 def test_reflection_rejects_a_non_container_element():
-    example = load_example("guides/compose-a-domain/021.py")
+    example = load_example("guides/compose-a-domain/021/domain.py")
 
-    @example.domain.application_service(part_of=example.User)
-    class UserService:
+    class UserService(ApplicationService, part_of=example.User):
         pass
+
+    example.domain.register(UserService)
 
     with pytest.raises(IncorrectUsageError):
         reflection.fields(UserService)

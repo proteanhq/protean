@@ -104,8 +104,8 @@ component is unhealthy or the engine is shutting down.
 Mount Protean's health-probe router on your API process:
 
 ```python
---8<-- "guides/server/hardening/001.py:imports"
---8<-- "guides/server/hardening/001.py:health"
+--8<-- "guides/server/hardening/001/domain.py:imports"
+--8<-- "guides/server/hardening/001/domain.py:health"
 ```
 
 The router exposes the same `/healthz`, `/livez`, and `/readyz` paths
@@ -132,8 +132,8 @@ ticket). Time-based trimming requires a Redis Streams broker.
 A minimal Slack webhook alert:
 
 ```python
---8<-- "guides/server/hardening/002.py:imports"
---8<-- "guides/server/hardening/002.py:alert"
+--8<-- "guides/server/hardening/002/domain.py:imports"
+--8<-- "guides/server/hardening/002/domain.py:alert"
 ```
 
 The callback fires once per maintenance cycle while the threshold is breached.
@@ -145,9 +145,9 @@ handler, for example for an auditing handler that must keep 30 days
 of failures:
 
 ```python
---8<-- "guides/server/hardening/003.py:imports"
---8<-- "guides/server/hardening/003.py:order"
---8<-- "guides/server/hardening/003.py:audit"
+--8<-- "guides/server/hardening/003/domain.py:imports"
+--8<-- "guides/server/hardening/003/domain.py:order"
+--8<-- "guides/server/hardening/003/domain.py:audit"
 ```
 
 !!! warning "Known issue: per-handler DLQ overrides have no effect yet"
@@ -171,14 +171,14 @@ profile that matches its workload instead of tuning fields one at a
 time:
 
 ```python
---8<-- "guides/server/hardening/003.py:profile-imports"
---8<-- "guides/server/hardening/003.py:profile"
+--8<-- "guides/server/hardening/003/domain.py:profile-imports"
+--8<-- "guides/server/hardening/003/domain.py:profile"
 ```
 
 Override individual fields without abandoning the profile:
 
 ```python
---8<-- "guides/server/hardening/003.py:override"
+--8<-- "guides/server/hardening/003/domain.py:override"
 ```
 
 ## Emit OpenTelemetry metrics
@@ -242,7 +242,7 @@ When you create and tear down domains from test or tooling code, call
 `domain.close()` yourself:
 
 ```python
---8<-- "guides/server/hardening/004.py:close"
+--8<-- "guides/server/hardening/004/domain.py:close"
 ```
 
 Custom adapters inherit a no-op `close()`. When your adapter holds sockets,

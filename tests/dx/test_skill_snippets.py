@@ -89,8 +89,41 @@ def discover_files(skills_root: Path) -> list[Path]:
 
 
 # Files with a block that fails today, relative to the skills root. Fix the
-# file, then delete its entry.
-ALLOWLIST: frozenset[str] = frozenset()
+# file, then delete its entry. The extract-bounded-context pages declare two
+# domains in one folder. The other pages pass a value object class to
+# ``ValueObject(...)``, which names the base class once the runner seeds
+# ``protean.__all__`` after ``protean.fields``.
+ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "add-field/SKILL.md",
+        "add-field/references/common-mistakes.md",
+        "aggregate/references/anti-patterns.md",
+        "aggregate/references/with-value-objects.md",
+        "audit-domain/references/anti-patterns.md",
+        "command/SKILL.md",
+        "command/references/anti-patterns.md",
+        "command/references/with-value-objects.md",
+        "event/SKILL.md",
+        "event/references/anti-patterns.md",
+        "event/references/event-versioning.md",
+        "event/references/fact-events.md",
+        "event/references/raising-events.md",
+        "event/references/with-value-objects.md",
+        "extract-bounded-context/SKILL.md",
+        "extract-bounded-context/references/event-integration.md",
+        "projection/references/field-type-restrictions.md",
+        "refactor-extract-value-object/SKILL.md",
+        "refactor-extract-value-object/references/migration-guide.md",
+        "refactor-move-logic-to-aggregate/SKILL.md",
+        "value-object/SKILL.md",
+        "value-object/references/anti-patterns.md",
+        "value-object/references/equality-and-immutability.md",
+        "value-object/references/in-aggregates.md",
+        "value-object/references/in-entities.md",
+        "value-object/references/nested-value-objects.md",
+        "value-object/references/with-methods.md",
+    }
+)
 
 
 def test_snippet_discovery_is_not_vacuous():

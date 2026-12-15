@@ -34,6 +34,7 @@ import pytest
 from tests.docs.support import (
     DOCS,
     DOCS_SRC,
+    RELEASED_MIGRATION_FOLDERS,
     imported_package_files,
     module_name_for,
     package_dirs,
@@ -51,51 +52,51 @@ pytestmark = pytest.mark.no_test_domain
 # Example path (relative to docs_src) -> the pytest marker of the service or
 # optional package it needs.
 MARKERS: dict[str, str] = {
-    "adapters/broker/redis-pubsub/001.py": "redis",
-    "adapters/broker/redis/001.py": "redis",
-    "adapters/cache/redis/001.py": "redis",
-    "adapters/database/elasticsearch/001.py": "elasticsearch",
-    "adapters/database/mssql/001.py": "mssql",
-    "adapters/database/mssql/002.py": "mssql",
-    "adapters/database/mysql/001.py": "mysql",
-    "adapters/database/mysql/002.py": "mysql",
-    "adapters/database/postgresql/001.py": "postgresql",
-    "adapters/database/postgresql/002.py": "postgresql",
-    "adapters/database/sqlite/001.py": "sqlite",
-    "reference/domain-elements/domain-constructor/008.py": "postgresql",
-    "guides/change-state/database-models/002.py": "elasticsearch",
-    "guides/change-state/database-models/003.py": "elasticsearch",
-    "guides/change-state/database-models/004.py": "elasticsearch",
-    "guides/fastapi/http-wide-events/001.py": "fastapi",
-    "guides/fastapi/http-wide-events/002.py": "fastapi",
-    "guides/fastapi/http-wide-events/003.py": "fastapi",
-    "guides/fastapi/index/001.py": "fastapi",
-    "guides/fastapi/index/002.py": "fastapi",
-    "guides/fastapi/index/003.py": "fastapi",
-    "guides/fastapi/index/004.py": "fastapi",
-    "guides/fastapi/index/005.py": "fastapi",
-    "guides/fastapi/index/006.py": "fastapi",
-    "guides/fastapi/index/007.py": "fastapi",
-    "guides/fastapi/index/008.py": "fastapi",
-    "guides/fastapi/index/009.py": "fastapi",
-    "guides/fastapi/testing-endpoints/001.py": "fastapi",
-    "guides/fastapi/testing-endpoints/002.py": "fastapi",
-    "guides/observability/correlation-and-causation/002.py": "fastapi",
+    "adapters/broker/redis-pubsub/001/domain.py": "redis",
+    "adapters/broker/redis/001/domain.py": "redis",
+    "adapters/cache/redis/001/domain.py": "redis",
+    "adapters/database/elasticsearch/001/domain.py": "elasticsearch",
+    "adapters/database/mssql/001/domain.py": "mssql",
+    "adapters/database/mssql/002/domain.py": "mssql",
+    "adapters/database/mysql/001/domain.py": "mysql",
+    "adapters/database/mysql/002/domain.py": "mysql",
+    "adapters/database/postgresql/001/domain.py": "postgresql",
+    "adapters/database/postgresql/002/domain.py": "postgresql",
+    "adapters/database/sqlite/001/domain.py": "sqlite",
+    "reference/domain-elements/domain-constructor/008/domain.py": "postgresql",
+    "guides/change-state/database-models/002/domain.py": "elasticsearch",
+    "guides/change-state/database-models/003/domain.py": "elasticsearch",
+    "guides/change-state/database-models/004/domain.py": "elasticsearch",
+    "guides/fastapi/http-wide-events/001/domain.py": "fastapi",
+    "guides/fastapi/http-wide-events/002/domain.py": "fastapi",
+    "guides/fastapi/http-wide-events/003/domain.py": "fastapi",
+    "guides/fastapi/index/001/domain.py": "fastapi",
+    "guides/fastapi/index/002/domain.py": "fastapi",
+    "guides/fastapi/index/003/domain.py": "fastapi",
+    "guides/fastapi/index/004/domain.py": "fastapi",
+    "guides/fastapi/index/005/domain.py": "fastapi",
+    "guides/fastapi/index/006/domain.py": "fastapi",
+    "guides/fastapi/index/007/domain.py": "fastapi",
+    "guides/fastapi/index/008/app.py": "fastapi",
+    "guides/fastapi/index/009/domain.py": "fastapi",
+    "guides/fastapi/testing-endpoints/001/domain.py": "fastapi",
+    "guides/fastapi/testing-endpoints/002/app.py": "fastapi",
+    "guides/observability/correlation-and-causation/002/domain.py": "fastapi",
     "guides/getting-started/tutorial/bookshelf": "fastapi",
     "guides/getting-started/tutorial/tests/test_api.py": "fastapi",
-    "guides/server/hardening/001.py": "fastapi",
-    "guides/server/monitoring/001.py": "fastapi",
-    "guides/server/opentelemetry/001.py": "fastapi",
-    "guides/server/opentelemetry/002.py": "fastapi",
-    "guides/server/opentelemetry/003.py": "fastapi",
-    "guides/server/production-deployment/001.py": "fastapi",
-    "patterns/application-service-vs-command-handler/001.py": "fastapi",
-    "patterns/application-service-vs-command-handler/002.py": "fastapi",
-    "patterns/application-service-vs-command-handler/003.py": "fastapi",
+    "guides/server/hardening/001/domain.py": "fastapi",
+    "guides/server/monitoring/001/domain.py": "fastapi",
+    "guides/server/opentelemetry/001/domain.py": "fastapi",
+    "guides/server/opentelemetry/002/domain.py": "fastapi",
+    "guides/server/opentelemetry/003/domain.py": "fastapi",
+    "guides/server/production-deployment/001/domain.py": "fastapi",
+    "patterns/application-service-vs-command-handler/001/domain.py": "fastapi",
+    "patterns/application-service-vs-command-handler/002/domain.py": "fastapi",
+    "patterns/application-service-vs-command-handler/003/domain.py": "fastapi",
     "reference/migration/v0-15/005.py": "elasticsearch",
-    "reference/server/observability/001.py": "fastapi",
-    "reference/server/observability/002.py": "fastapi",
-    "reference/troubleshooting/003.py": "fastapi",
+    "reference/server/observability/001/domain.py": "fastapi",
+    "reference/server/observability/002/domain.py": "fastapi",
+    "reference/troubleshooting/003/domain.py": "fastapi",
 }
 
 # Marker -> environment variables its examples read to reach the service. The
@@ -114,11 +115,11 @@ SERVICE_ENV: dict[str, dict[str, str]] = {
 # example passes only if it raises that exception.
 EXPECTED_EXCEPTIONS: dict[str, str] = {
     # Points at a database that does not exist to show the error.
-    "adapters/001.py": "ConfigurationError",
+    "adapters/001/domain.py": "ConfigurationError",
     # Anti-patterns the page shows failing.
-    "concepts/building-blocks/choosing-element-types/005.py": "IncorrectUsageError",
-    "concepts/building-blocks/choosing-element-types/006.py": "IncorrectUsageError",
-    "concepts/building-blocks/choosing-element-types/007.py": "IncorrectUsageError",
+    "concepts/building-blocks/choosing-element-types/005/domain.py": "IncorrectUsageError",
+    "concepts/building-blocks/choosing-element-types/006/domain.py": "IncorrectUsageError",
+    "concepts/building-blocks/choosing-element-types/007/domain.py": "IncorrectUsageError",
 }
 
 # These are pytest-bdd step files. A step file's ``scenarios()`` call reads the
@@ -143,14 +144,22 @@ def discover_examples(root: Path) -> list[str]:
     """Return every example under ``root`` as a path relative to ``root``.
 
     A plain ``.py`` file is one example. A package is one example, named by its
-    folder, and the files inside it are not listed on their own.
+    folder, and the files inside it are not listed on their own. A folder that
+    holds an ``app.py`` is one example, named by its ``app.py``: the ``app.py``
+    loads the domain files in the folder's subfolders, so they are not listed
+    on their own.
     """
     packages = list(package_dirs(root).values())
-    files = [
-        path
-        for path in root.rglob("*.py")
-        if not any(path.is_relative_to(package) for package in packages)
-    ]
+    apps = [path.parent for path in root.rglob("app.py")]
+
+    def listed(path: Path) -> bool:
+        if any(path.is_relative_to(package) for package in packages):
+            return False
+        return not any(
+            path.is_relative_to(app) and path != app / "app.py" for app in apps
+        )
+
+    files = [path for path in root.rglob("*.py") if listed(path)]
     return sorted(path.relative_to(root).as_posix() for path in files + packages)
 
 
@@ -162,13 +171,68 @@ def _independent_example_count(root: Path) -> int:
     """
     total = 0
     for _folder, subfolders, filenames in os.walk(root):
-        if "__init__.py" in filenames:
-            # The package counts once, and nothing below it counts again.
+        if "__init__.py" in filenames or "app.py" in filenames:
+            # The package or the app counts once, and nothing below it counts
+            # again.
             total += 1
             subfolders.clear()
             continue
         total += sum(1 for name in filenames if name.endswith(".py"))
     return total
+
+
+# The attribute names of the element decorators, such as ``@domain.aggregate``.
+ELEMENT_DECORATORS = frozenset(
+    {
+        "aggregate",
+        "entity",
+        "value_object",
+        "command",
+        "event",
+        "query",
+        "projection",
+        "process_manager",
+        "command_handler",
+        "event_handler",
+        "query_handler",
+        "projector",
+        "domain_service",
+        "application_service",
+        "repository",
+        "database_model",
+        "subscriber",
+        "upcaster",
+    }
+)
+
+
+def element_decorators(root: Path) -> list[str]:
+    """Return ``path:line`` for each element decorator on a class under ``root``.
+
+    An element decorator is an attribute named after an element kind, called or
+    not, such as ``@domain.aggregate`` or ``@domain.event(part_of=Order)``.
+    The examples of the released migration guides are left out.
+    """
+    found = []
+    for path in sorted(root.rglob("*.py")):
+        relative = path.relative_to(root).as_posix()
+        if relative.startswith(RELEASED_MIGRATION_FOLDERS):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        found.extend(f"{relative}:{line}" for line in _element_decorator_lines(tree))
+    return found
+
+
+def _element_decorator_lines(tree: ast.Module) -> list[int]:
+    lines = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ClassDef):
+            continue
+        for decorator in node.decorator_list:
+            target = decorator.func if isinstance(decorator, ast.Call) else decorator
+            if isinstance(target, ast.Attribute) and target.attr in ELEMENT_DECORATORS:
+                lines.append(decorator.lineno)
+    return lines
 
 
 # The script the child interpreter runs.
@@ -201,6 +265,12 @@ def run_examples(
                 "root": str(root),
                 "examples": examples,
                 "expected": expected,
+                "names": {example: module_name_for(example) for example in examples},
+                "untraversed": [
+                    example
+                    for example in examples
+                    if example.startswith(RELEASED_MIGRATION_FOLDERS)
+                ],
                 "timeout": timeout,
                 "workdir": str(workdir),
                 "report": str(report_path),
@@ -255,6 +325,21 @@ def test_example_discovery_is_not_vacuous():
     assert len(EXAMPLES) == _independent_example_count(DOCS_SRC)
     assert len(EXAMPLES) >= 110
     assert "guides/getting-started/tutorial/bookshelf" in EXAMPLES
+
+
+def test_no_example_declares_an_element_with_a_decorator():
+    assert element_decorators(DOCS_SRC) == []
+
+
+def test_released_migration_examples_keep_their_decorators():
+    # The check leaves these folders out, so they must hold decorators for the
+    # exclusion to mean anything.
+    released = DOCS_SRC / "reference/migration"
+    assert any(
+        "@domain.aggregate" in path.read_text(encoding="utf-8")
+        for folder in RELEASED_MIGRATION_FOLDERS
+        for path in (DOCS_SRC / folder).rglob("*.py")
+    ), f"no decorator left under {released}"
 
 
 def test_example_module_names_are_unique():
@@ -345,7 +430,7 @@ def test_every_docs_src_file_is_included_by_a_page():
     # A known include must appear, so a broken pattern cannot pass by matching
     # nothing.
     included = included_paths(DOCS)
-    assert "guides/getting-started/hello.py" in included
+    assert "guides/getting-started/hello/domain.py" in included
 
     missing = unincluded_files(DOCS_SRC, DOCS)
     assert missing == [], (
@@ -367,21 +452,11 @@ def _copy(root: Path, name: str, path: str | None = None) -> None:
 
 _GOOD = (RUNNER_CHECKS / "good.py").read_text(encoding="utf-8")
 
-# The aggregate names a child entity that does not exist. Registering it
-# succeeds. Only initializing the domain fails, when Protean resolves the
-# reference.
-_BROKEN = """
-from protean import Domain
-from protean.fields import HasMany, String
-
-{name} = Domain(name="{label}")
+_BROKEN = (RUNNER_CHECKS / "broken.py").read_text(encoding="utf-8")
 
 
-@{name}.aggregate
-class Basket:
-    name: String()
-    items = HasMany("Missing")
-"""
+def _broken(label: str) -> str:
+    return _BROKEN.replace('"Broken"', f'"{label}"')
 
 
 @pytest.fixture
@@ -396,28 +471,30 @@ def corpus(tmp_path):
 class TestRunner:
     def test_a_clean_example_passes(self, corpus):
         root, workdir = corpus
-        _write(root, "good.py", _GOOD)
+        _write(root, "good/domain.py", _GOOD)
 
-        report = run_examples(root, ["good.py"], {}, workdir)
+        report = run_examples(root, ["good/domain.py"], {}, workdir)
 
         assert report == {"count": 1, "failures": []}
 
     def test_a_file_that_raises_on_import_names_the_file(self, corpus):
         root, workdir = corpus
-        _write(root, "good.py", _GOOD)
+        _write(root, "good/domain.py", _GOOD)
         _write(root, "guides/raises.py", "raise RuntimeError('boom')\n")
 
-        report = run_examples(root, ["good.py", "guides/raises.py"], {}, workdir)
+        report = run_examples(root, ["good/domain.py", "guides/raises.py"], {}, workdir)
 
         assert report["failures"] == ["guides/raises.py: RuntimeError: boom"]
 
     def test_every_broken_file_in_a_run_is_named(self, corpus):
         root, workdir = corpus
         _write(root, "first.py", "raise RuntimeError('one')\n")
-        _write(root, "good.py", _GOOD)
+        _write(root, "good/domain.py", _GOOD)
         _write(root, "second.py", "raise ValueError('two')\n")
 
-        report = run_examples(root, ["first.py", "good.py", "second.py"], {}, workdir)
+        report = run_examples(
+            root, ["first.py", "good/domain.py", "second.py"], {}, workdir
+        )
 
         assert report == {
             "count": 3,
@@ -426,45 +503,93 @@ class TestRunner:
 
     def test_a_file_that_kills_the_runner_names_itself(self, corpus):
         root, workdir = corpus
-        _write(root, "good.py", _GOOD)
+        _write(root, "good/domain.py", _GOOD)
         _copy(root, "exits.py")
 
         with pytest.raises(AssertionError, match="exit 3.*while running exits.py"):
-            run_examples(root, ["good.py", "exits.py"], {}, workdir)
+            run_examples(root, ["good/domain.py", "exits.py"], {}, workdir)
 
     def test_a_domain_that_fails_init_names_the_file(self, corpus):
         root, workdir = corpus
-        _write(root, "broken.py", _BROKEN.format(name="domain", label="Broken"))
+        _write(root, "broken/domain.py", _broken("Broken"))
 
-        report = run_examples(root, ["broken.py"], {}, workdir)
+        report = run_examples(root, ["broken/domain.py"], {}, workdir)
 
         assert len(report["failures"]) == 1
-        assert report["failures"][0].startswith("broken.py: ")
+        assert report["failures"][0].startswith("broken/domain.py: ")
         assert "Unresolved references" in report["failures"][0]
 
-    def test_every_domain_in_a_file_is_initialized(self, corpus):
+    def test_every_domain_an_app_loads_is_initialized(self, corpus):
         # The first domain is clean and only the second is broken, so the
         # failure shows the runner initializes every domain, not just one.
         root, workdir = corpus
-        source = _GOOD + _BROKEN.format(name="second", label="Second")
-        _write(root, "two_domains.py", source)
+        _copy(root, "app.py", "multi/app.py")
+        _write(root, "multi/first/domain.py", _GOOD)
+        _write(root, "multi/second/domain.py", _broken("Second"))
 
-        report = run_examples(root, ["two_domains.py"], {}, workdir)
+        report = run_examples(root, ["multi/app.py"], {}, workdir)
 
         assert len(report["failures"]) == 1
-        assert report["failures"][0].startswith("two_domains.py: ")
+        assert report["failures"][0].startswith("multi/app.py: ")
         assert "Unresolved references" in report["failures"][0]
 
-    def test_a_broken_first_domain_is_initialized(self, corpus):
+    def test_a_broken_first_domain_an_app_loads_is_initialized(self, corpus):
         root, workdir = corpus
-        source = _BROKEN.format(name="first", label="First") + _GOOD
-        _write(root, "two_domains.py", source)
+        _copy(root, "app.py", "multi/app.py")
+        _write(root, "multi/first/domain.py", _broken("First"))
+        _write(root, "multi/second/domain.py", _GOOD)
 
-        report = run_examples(root, ["two_domains.py"], {}, workdir)
+        report = run_examples(root, ["multi/app.py"], {}, workdir)
 
         assert len(report["failures"]) == 1
-        assert report["failures"][0].startswith("two_domains.py: ")
+        assert report["failures"][0].startswith("multi/app.py: ")
         assert "Unresolved references" in report["failures"][0]
+
+    def test_an_example_runs_once(self, corpus, tmp_path):
+        # The runner initializes the example's domain. Its traversal would
+        # run the file a second time if the file were not in sys.modules.
+        root, workdir = corpus
+        _copy(root, "counts_runs.py", "counted/domain.py")
+        count = tmp_path / "count.txt"
+
+        report = run_examples(
+            root,
+            ["counted/domain.py"],
+            {},
+            workdir,
+            env={"RUN_COUNT_FILE": str(count)},
+        )
+
+        assert report == {"count": 1, "failures": []}
+        assert count.read_text(encoding="utf-8") == "ran\n"
+
+    def test_an_example_that_initializes_itself_runs_once(self, corpus, tmp_path):
+        root, workdir = corpus
+        _copy(root, "counts_runs_and_inits.py", "counted/domain.py")
+        count = tmp_path / "count.txt"
+
+        report = run_examples(
+            root,
+            ["counted/domain.py"],
+            {},
+            workdir,
+            env={"RUN_COUNT_FILE": str(count)},
+        )
+
+        assert report == {"count": 1, "failures": []}
+        assert count.read_text(encoding="utf-8") == "ran\n"
+
+    def test_each_example_closes_before_the_next_runs(self, corpus):
+        # Both entries load one file, so the second builds a domain on the
+        # folder the first one claimed. It passes only if the runner closed
+        # the first domain.
+        root, workdir = corpus
+        _write(root, "good/domain.py", _GOOD)
+        _copy(root, "again.py")
+
+        report = run_examples(root, ["good/domain.py", "again.py"], {}, workdir)
+
+        assert report == {"count": 2, "failures": []}
 
     def test_a_main_block_is_never_run(self, corpus):
         # If the runner used run_name "__main__", the block would sleep past
@@ -473,9 +598,9 @@ class TestRunner:
         source = _GOOD + (
             "\nif __name__ == '__main__':\n    import time\n    time.sleep(3600)\n"
         )
-        _write(root, "demo.py", source)
+        _write(root, "demo/domain.py", source)
 
-        report = run_examples(root, ["demo.py"], {}, workdir, timeout=5)
+        report = run_examples(root, ["demo/domain.py"], {}, workdir, timeout=5)
 
         assert report == {"count": 1, "failures": []}
 
@@ -501,14 +626,14 @@ class TestRunner:
 
     def test_an_expected_exception_that_is_not_raised_fails(self, corpus):
         root, workdir = corpus
-        _write(root, "good.py", _GOOD)
+        _write(root, "good/domain.py", _GOOD)
 
         report = run_examples(
-            root, ["good.py"], {"good.py": "ConfigurationError"}, workdir
+            root, ["good/domain.py"], {"good/domain.py": "ConfigurationError"}, workdir
         )
 
         assert report["failures"] == [
-            "good.py: expected ConfigurationError, but it raised nothing"
+            "good/domain.py: expected ConfigurationError, but it raised nothing"
         ]
 
     def test_a_different_exception_than_expected_fails(self, corpus):
@@ -533,11 +658,11 @@ class TestRunner:
         written = "docs_src_runner_probe.db"
         _write(
             root,
-            "writes.py",
+            "writes/domain.py",
             _GOOD + f"\nopen({written!r}, 'w').write('x')\n",
         )
 
-        report = run_examples(root, ["writes.py"], {}, workdir)
+        report = run_examples(root, ["writes/domain.py"], {}, workdir)
 
         assert report == {"count": 1, "failures": []}
         assert not (root / written).exists()
@@ -549,22 +674,95 @@ class TestRunner:
     def test_a_package_runs_as_one_example(self, corpus):
         root, workdir = corpus
         _copy(root, "shop_package.py", "app/shop/__init__.py")
-        _write(
-            root,
-            "app/shop/handlers.py",
-            _BROKEN.replace(
-                '{name} = Domain(name="{label}")', "from shop import domain"
-            ).format(name="domain"),
-        )
+        _copy(root, "shop_handlers.py", "app/shop/handlers.py")
 
         assert discover_examples(root) == ["app/shop"]
         report = run_examples(root, ["app/shop"], {}, workdir)
 
         # The broken aggregate lives in a submodule, so this fails only if the
-        # runner imports the package's modules before initializing its domain.
+        # package's domain claims the package folder at init().
         assert len(report["failures"]) == 1
         assert report["failures"][0].startswith("app/shop: ")
         assert "Unresolved references" in report["failures"][0]
+
+
+class TestDiscovery:
+    def test_a_folder_with_an_app_is_one_example(self, tmp_path):
+        _write(tmp_path, "page/001/app.py", "x = 1\n")
+        _write(tmp_path, "page/001/shop/domain.py", "x = 1\n")
+        _write(tmp_path, "page/001/billing/domain.py", "x = 1\n")
+        _write(tmp_path, "page/002/domain.py", "x = 1\n")
+
+        assert discover_examples(tmp_path) == [
+            "page/001/app.py",
+            "page/002/domain.py",
+        ]
+        assert _independent_example_count(tmp_path) == 2
+
+    def test_domain_files_with_no_app_are_examples_each(self, tmp_path):
+        _write(tmp_path, "page/004/shop/domain.py", "x = 1\n")
+        _write(tmp_path, "page/004/billing/domain.py", "x = 1\n")
+
+        assert discover_examples(tmp_path) == [
+            "page/004/billing/domain.py",
+            "page/004/shop/domain.py",
+        ]
+        assert _independent_example_count(tmp_path) == 2
+
+
+class TestDecoratorCheck:
+    _DECORATED = (
+        "from protean import Domain\n\n"
+        "domain = Domain()\n\n\n"
+        "@domain.aggregate\n"
+        "class Order:\n"
+        "    pass\n"
+    )
+
+    def test_a_decorated_class_is_named(self, tmp_path):
+        _write(tmp_path, "guides/page/001/domain.py", self._DECORATED)
+
+        assert element_decorators(tmp_path) == ["guides/page/001/domain.py:6"]
+
+    def test_a_called_decorator_is_named(self, tmp_path):
+        _write(
+            tmp_path,
+            "guides/page/001/domain.py",
+            self._DECORATED.replace("@domain.aggregate", "@domain.event(part_of=X)"),
+        )
+
+        assert element_decorators(tmp_path) == ["guides/page/001/domain.py:6"]
+
+    def test_the_unreleased_migration_guide_is_checked(self, tmp_path):
+        _write(tmp_path, "reference/migration/v0-19/001/domain.py", self._DECORATED)
+
+        assert element_decorators(tmp_path) == [
+            "reference/migration/v0-19/001/domain.py:6"
+        ]
+
+    def test_the_released_migration_guides_are_left_out(self, tmp_path):
+        for folder in RELEASED_MIGRATION_FOLDERS:
+            _write(tmp_path, folder + "001.py", self._DECORATED)
+
+        assert element_decorators(tmp_path) == []
+
+    def test_a_class_statement_and_other_decorators_pass(self, tmp_path):
+        _write(
+            tmp_path,
+            "guides/page/001/domain.py",
+            "from dataclasses import dataclass\n"
+            "from protean import Aggregate, Domain, invariant\n\n"
+            "domain = Domain()\n\n\n"
+            "@dataclass\n"
+            "class Plain:\n"
+            "    pass\n\n\n"
+            "class Order(Aggregate):\n"
+            "    @invariant.post\n"
+            "    def check(self):\n"
+            "        pass\n",
+        )
+
+        assert element_decorators(tmp_path) == []
 
 
 class TestIncludeGuard:

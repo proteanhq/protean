@@ -146,10 +146,10 @@ def test_the_loaded_set_is_read_from_real_tests():
     # A parser that matched nothing would leave every file in the allowlist and
     # pass. Pin known loads: tutorial chapters, a package import, load_example.
     loaded = _real_loaded()
-    assert "guides/getting-started/tutorial/ch01.py" in loaded
-    assert "guides/getting-started/es-tutorial/ch22.py" in loaded
+    assert "guides/getting-started/tutorial/ch01/domain.py" in loaded
+    assert "guides/getting-started/es-tutorial/ch22/domain.py" in loaded
     assert "guides/getting-started/tutorial/bookshelf/models.py" in loaded
-    assert "guides/getting-started/hello.py" in loaded
+    assert "guides/getting-started/hello/domain.py" in loaded
 
 
 def test_every_docs_src_file_is_loaded_by_a_test():

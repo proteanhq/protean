@@ -25,7 +25,7 @@ in the same file. In a larger app you would import it from its own module
 instead:
 
 ```python
---8<-- "guides/compose-a-domain/when-to-compose/001.py:full"
+--8<-- "guides/compose-a-domain/when-to-compose/001/domain.py:full"
 ```
 
 The middleware runs every request inside a domain context. The exception
@@ -41,7 +41,7 @@ domain context. Keep the context you push on Flask's `g`, so the teardown hook
 pops that same context:
 
 ```python hl_lines="24 29 31 36"
---8<-- "guides/compose-a-domain/019.py:full"
+--8<-- "guides/compose-a-domain/019/domain.py:full"
 ```
 
 The domain is initialized once during `create_app()`. The context is pushed
@@ -53,7 +53,7 @@ In simple console applications, compose the domain in a `main` function and use
 a `with` block for the domain context:
 
 ```python
---8<-- "guides/compose-a-domain/when-to-compose/002.py:full"
+--8<-- "guides/compose-a-domain/when-to-compose/002/domain.py:full"
 ```
 
 ## Background workers and the Protean server

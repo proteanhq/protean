@@ -12,7 +12,7 @@ pytestmark = [pytest.mark.no_test_domain, pytest.mark.fastapi]
 
 
 def test_requests_run_inside_the_domain_their_path_prefix_maps_to():
-    example = load_example("guides/fastapi/index/001.py")
+    example = load_example("guides/fastapi/index/001/domain.py")
     client = TestClient(example.app)
 
     assert client.get("/customers/42").json() == {"domain": "Identity"}
@@ -22,7 +22,7 @@ def test_requests_run_inside_the_domain_their_path_prefix_maps_to():
 
 
 def test_the_longest_matching_prefix_wins():
-    example = load_example("guides/fastapi/index/002.py")
+    example = load_example("guides/fastapi/index/002/domain.py")
     client = TestClient(example.app)
 
     assert client.get("/api/v2/items").json() == {"domain": "V2"}
@@ -30,7 +30,7 @@ def test_the_longest_matching_prefix_wins():
 
 
 def test_a_resolver_picks_the_domain_and_none_means_no_context():
-    example = load_example("guides/fastapi/index/003.py")
+    example = load_example("guides/fastapi/index/003/domain.py")
     client = TestClient(example.app)
 
     assert client.get("/tenant-a/orders").json() == {"domain": "TenantA"}
@@ -39,7 +39,7 @@ def test_a_resolver_picks_the_domain_and_none_means_no_context():
 
 
 def test_the_root_prefix_maps_every_path_to_the_single_domain():
-    example = load_example("guides/fastapi/index/004.py")
+    example = load_example("guides/fastapi/index/004/domain.py")
     client = TestClient(example.app)
 
     assert client.get("/").json() == {"domain": "Shop"}
@@ -58,8 +58,7 @@ def test_the_root_prefix_maps_every_path_to_the_single_domain():
     ],
 )
 def test_each_domain_exception_maps_to_the_status_in_the_table(kind, status, error):
-    example = load_example("guides/fastapi/index/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/fastapi/index/005/domain.py")
     client = TestClient(example.app)
 
     response = client.get(f"/raise/{kind}")
@@ -72,8 +71,7 @@ def test_each_domain_exception_maps_to_the_status_in_the_table(kind, status, err
 
 
 def test_a_missing_customer_becomes_a_404_and_a_stored_one_a_200():
-    example = load_example("guides/fastapi/index/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/fastapi/index/005/domain.py")
     client = TestClient(example.app)
 
     with example.domain.domain_context():
@@ -98,8 +96,7 @@ def _commands(example):
 
 
 def test_place_order_accepts_and_the_command_carries_the_header_correlation_id():
-    example = load_example("guides/fastapi/index/006.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/fastapi/index/006/domain.py")
     client = TestClient(example.app)
 
     response = client.post(
@@ -117,8 +114,7 @@ def test_place_order_accepts_and_the_command_carries_the_header_correlation_id()
 
 
 def test_an_invalid_command_comes_back_as_a_400_through_the_exception_handlers():
-    example = load_example("guides/fastapi/index/006.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/fastapi/index/006/domain.py")
     client = TestClient(example.app, raise_server_exceptions=False)
 
     response = client.post("/orders", json={})
@@ -132,8 +128,7 @@ def test_an_invalid_command_comes_back_as_a_400_through_the_exception_handlers()
 
 
 def test_x_request_id_is_the_fallback_and_no_header_gets_a_generated_id():
-    example = load_example("guides/fastapi/index/006.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/fastapi/index/006/domain.py")
     client = TestClient(example.app)
 
     fallback = client.post(
@@ -148,7 +143,7 @@ def test_x_request_id_is_the_fallback_and_no_header_gets_a_generated_id():
 
 
 def test_the_lifespan_initializes_the_domain_and_sets_up_the_database():
-    example = load_example("guides/fastapi/index/007.py", own_folders=True)
+    example = load_example("guides/fastapi/index/007/domain.py", initialize=False)
     assert example.domain.event_store._adapter is None
 
     with TestClient(example.app) as client:
@@ -161,7 +156,7 @@ def test_the_lifespan_initializes_the_domain_and_sets_up_the_database():
 
 
 def test_the_multi_domain_lifespan_initializes_every_domain():
-    example = load_example("guides/fastapi/index/008.py", own_folders=True)
+    example = load_example("guides/fastapi/index/008/app.py", initialize=False)
     domains = [example.identity_domain, example.catalogue_domain]
     assert all(d.event_store._adapter is None for d in domains)
 
@@ -172,7 +167,7 @@ def test_the_multi_domain_lifespan_initializes_every_domain():
 
 
 def test_the_lifespan_closes_the_domain_on_shutdown_and_not_before():
-    example = load_example("guides/fastapi/index/007.py", own_folders=True)
+    example = load_example("guides/fastapi/index/007/domain.py", initialize=False)
 
     with patch.object(example.domain, "close", wraps=example.domain.close) as close:
         with TestClient(example.app) as client:
@@ -183,7 +178,7 @@ def test_the_lifespan_closes_the_domain_on_shutdown_and_not_before():
 
 
 def test_the_lifespan_closes_the_domain_when_the_app_exits_on_an_error():
-    example = load_example("guides/fastapi/index/007.py", own_folders=True)
+    example = load_example("guides/fastapi/index/007/domain.py", initialize=False)
 
     with patch.object(example.domain, "close", wraps=example.domain.close) as close:
         with pytest.raises(RuntimeError, match="app stopped"):
@@ -194,7 +189,7 @@ def test_the_lifespan_closes_the_domain_when_the_app_exits_on_an_error():
 
 
 def test_the_lifespan_closes_the_domain_when_an_error_reaches_the_yield():
-    example = load_example("guides/fastapi/index/007.py", own_folders=True)
+    example = load_example("guides/fastapi/index/007/domain.py", initialize=False)
 
     async def throw_at_the_yield():
         cm = example.lifespan(example.app)
@@ -210,7 +205,7 @@ def test_the_lifespan_closes_the_domain_when_an_error_reaches_the_yield():
 
 
 def test_the_lifespan_closes_the_domain_when_database_setup_fails():
-    example = load_example("guides/fastapi/index/007.py", own_folders=True)
+    example = load_example("guides/fastapi/index/007/domain.py", initialize=False)
     failing_setup = patch.object(
         example.domain, "setup_database", side_effect=RuntimeError("setup failed")
     )
@@ -237,7 +232,7 @@ def _record_closes(domains, closed):
 
 
 def test_the_multi_domain_lifespan_closes_every_domain_in_reverse_order():
-    example = load_example("guides/fastapi/index/008.py", own_folders=True)
+    example = load_example("guides/fastapi/index/008/app.py", initialize=False)
     closed = []
     patches = _record_closes(
         [example.identity_domain, example.catalogue_domain], closed
@@ -251,7 +246,7 @@ def test_the_multi_domain_lifespan_closes_every_domain_in_reverse_order():
 
 
 def test_the_multi_domain_lifespan_closes_only_the_domains_that_started():
-    example = load_example("guides/fastapi/index/008.py", own_folders=True)
+    example = load_example("guides/fastapi/index/008/app.py", initialize=False)
     closed = []
     patches = _record_closes(
         [example.identity_domain, example.catalogue_domain], closed
@@ -268,7 +263,7 @@ def test_the_multi_domain_lifespan_closes_only_the_domains_that_started():
     assert closed == ["Identity"]
 
 
-@pytest.mark.parametrize("path", ["007.py", "008.py"])
+@pytest.mark.parametrize("path", ["007/domain.py", "008/app.py"])
 def test_every_lifespan_yield_sits_in_a_try_that_closes_the_domain(path):
     source = (DOCS_SRC / "guides/fastapi/index" / path).read_text(encoding="utf-8")
 
@@ -321,7 +316,7 @@ def test_the_yield_check_flags_a_bare_yield_and_a_finally_without_close():
 
 
 def test_module_level_init_lets_requests_use_the_domain_at_once():
-    example = load_example("guides/fastapi/index/009.py")
+    example = load_example("guides/fastapi/index/009/domain.py")
 
     assert example.domain.event_store._adapter is not None
     response = TestClient(example.app).post("/orders", json={"customer_name": "Bob"})
@@ -329,3 +324,15 @@ def test_module_level_init_lets_requests_use_the_domain_at_once():
     with example.domain.domain_context():
         order = example.domain.repository_for(example.Order).get(response.json()["id"])
     assert order.customer_name == "Bob"
+
+
+def _aggregates(domain):
+    return [record.cls for record in domain.registry.aggregates.values()]
+
+
+def test_each_multi_domain_file_gives_its_domain_only_its_own_aggregate():
+    identity = load_example("guides/fastapi/index/008/identity/domain.py")
+    catalogue = load_example("guides/fastapi/index/008/catalogue/domain.py")
+
+    assert _aggregates(identity.identity_domain) == [identity.Customer]
+    assert _aggregates(catalogue.catalogue_domain) == [catalogue.Product]

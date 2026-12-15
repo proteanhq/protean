@@ -50,7 +50,10 @@ DOCS_PAGES = tuple(
 )
 
 FENCE = re.compile(r"^([ \t]*)```[^\n]*\n(.*?)^\1```", re.MULTILINE | re.DOTALL)
-EVENT_HANDLER = re.compile(r"event_handler\((.*?)\)[ \t]*(?:#[^\n]*)?\n", re.DOTALL)
+# Matches the decorator form and the class form, ``class X(EventHandler, ...):``.
+EVENT_HANDLER = re.compile(
+    r"(?:event_handler\(|\(EventHandler,)(.*?)\):?[ \t]*(?:#[^\n]*)?\n", re.DOTALL
+)
 HANDLE = re.compile(r"@handle\((.*?)\)")
 CODE = "EVENT_HANDLER_FOREIGN_EVENT"
 # The number of characters before a block that may carry its anti-pattern label.

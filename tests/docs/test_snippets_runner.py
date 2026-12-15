@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 import shutil
 import signal
+import tempfile
 import time
 from pathlib import Path
 
@@ -16,11 +17,13 @@ from tests.support.snippets import (
     FILE_TIMEOUT,
     Block,
     SnippetError,
+    builds_domain,
     evaluate_one,
     extract_blocks,
     extract_toml_blocks,
     include_expander,
     parse_problems,
+    read_domains,
     read_include,
     run_snippets,
 )
@@ -183,26 +186,25 @@ def test_blocks_under_a_tab_and_an_admonition_are_dedented():
 
 def test_a_named_section_includes_its_lines_without_markers(bases):
     assert read_include("shop.py:model", bases) == (
-        "@domain.aggregate\nclass Order:\n    name = String()"
+        "class Order(Aggregate):\n    name = String()"
     )
 
 
 def test_a_whole_file_include_drops_the_section_markers(bases):
     assert read_include("shop.py", bases) == (
-        "from protean import Domain\nfrom protean.fields import String\n\n"
-        'domain: Domain = globals()["domain"]\n\n\n'
-        "@domain.aggregate\nclass Order:\n    name = String()\n\n\nVALUE = 2"
+        "from protean import Aggregate\nfrom protean.fields import String\n\n\n"
+        "class Order(Aggregate):\n    name = String()\n\n\nVALUE = 2"
     )
 
 
 def test_a_line_range_counts_from_one_and_drops_the_section_markers(bases):
-    # Lines 10 to 15 hold the field, the end marker, two blank lines, the
+    # Lines 7 to 12 hold the field, the end marker, two blank lines, the
     # start marker and VALUE.
-    assert read_include("shop.py:10:15", bases) == "    name = String()\n\n\nVALUE = 2"
+    assert read_include("shop.py:7:12", bases) == "    name = String()\n\n\nVALUE = 2"
 
 
 def test_a_line_range_past_the_end_stops_at_the_last_line(bases):
-    assert read_include("shop.py:15:40", bases) == "VALUE = 2"
+    assert read_include("shop.py:12:40", bases) == "VALUE = 2"
 
 
 def test_the_second_base_path_is_searched(bases):
@@ -222,11 +224,11 @@ def test_the_second_base_path_is_searched(bases):
         ),
         (
             "shop.py:20:30",
-            "include 'shop.py:20:30' asks for lines 20 to 30, but shop.py has 16 lines",
+            "include 'shop.py:20:30' asks for lines 20 to 30, but shop.py has 13 lines",
         ),
         (
             "shop.py:0:2",
-            "include 'shop.py:0:2' asks for lines 0 to 2, but shop.py has 16 lines",
+            "include 'shop.py:0:2' asks for lines 0 to 2, but shop.py has 13 lines",
         ),
         ("../outside.py", "no file '../outside.py' under docs_src, examples"),
     ],
@@ -372,8 +374,7 @@ def test_a_page_runs_includes_and_inline_blocks_in_one_namespace(tmp_path, bases
         '--8<-- "shop.py:model"\n'
         "```\n"
         "```python\n"
-        "@domain.event(part_of=Order)\n"
-        "class OrderPlaced:\n"
+        "class OrderPlaced(Event, part_of=Order):\n"
         "    name = String()\n"
         "```\n"
         "```python\n"
@@ -509,8 +510,7 @@ def test_a_page_that_binds_its_own_domain_has_it_initialized(tmp_path, bases):
         tmp_path,
         "```python\n"
         "domain = Domain(name='Mine')\n"
-        "@domain.event(part_of='Missing')\n"
-        "class Happened:\n"
+        "class Happened(Event, part_of='Missing'):\n"
         "    x = String()\n"
         "```\n",
     )
@@ -519,38 +519,197 @@ def test_a_page_that_binds_its_own_domain_has_it_initialized(tmp_path, bases):
     assert "`Happened` references `Missing` via part_of" in failure
 
 
-def test_a_domain_that_registers_nothing_is_not_initialized(tmp_path, bases):
+_STRICT_DOMAIN = (SNIPPET_CHECKS / "strict_domain.py").read_text(encoding="utf-8")
+
+
+def test_a_domain_with_no_elements_is_not_initialized(tmp_path, bases):
+    page = _write(tmp_path, "```python\n" + _STRICT_DOMAIN + "```\n")
+    assert _run(tmp_path, [page], bases)[0]["failure"] is None
+
+
+def test_a_domain_whose_folder_holds_a_class_is_initialized(tmp_path, bases):
+    page = _write(
+        tmp_path,
+        "```python\n" + _STRICT_DOMAIN + "\nclass Order(Aggregate):\n    pass\n```\n",
+    )
+    assert _run(tmp_path, [page], bases)[0]["failure"] == (
+        "init: RuntimeError: init ran"
+    )
+
+
+def test_value_object_field_names_the_field_and_value_object_the_base(tmp_path, bases):
     page = _write(
         tmp_path,
         "```python\n"
-        "class Strict(Domain):\n"
-        "    def init(self, traverse=True):\n"
-        "        raise RuntimeError('init ran')\n"
+        "class Address(ValueObject):\n"
+        "    city = String()\n"
         "\n"
-        "empty = Strict(name='Empty')\n"
+        "class Customer(Aggregate):\n"
+        "    address = ValueObjectField(Address)\n"
+        "```\n"
+        "\n"
+        "```python\n"
+        "import protean.fields\n"
+        "assert ValueObjectField is protean.fields.ValueObject\n"
+        "assert ValueObject is protean.ValueObject\n"
         "```\n",
     )
     assert _run(tmp_path, [page], bases)[0]["failure"] is None
 
 
-def test_a_domain_that_registers_an_element_is_initialized(tmp_path, bases):
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("domain = Domain(name='Shop')", True),
+        ("import protean\nshop = protean.Domain()", True),
+        ("domain = Domain (name='Shop')", True),
+        ("class Strict(Domain):\n    pass", False),
+        ("# domain = Domain(name='Shop')", False),
+        ("text = 'Domain(name=\"Shop\")'", False),
+        ("shop = MyDomain(name='Shop')", False),
+        ("def broken(:\n    Domain(", False),
+    ],
+)
+def test_builds_domain_finds_a_domain_call_outside_comments_and_strings(
+    source, expected
+):
+    assert builds_domain(source) is expected
+
+
+def _domains(tmp_path: Path, page: str = "page.md") -> dict[str, dict]:
+    return {domain["name"]: domain for domain in read_domains(tmp_path)[page]}
+
+
+def test_two_pages_in_one_folder_each_declare_and_build_an_order(tmp_path, bases):
+    source = (
+        "```python\n"
+        "class Order(Aggregate):\n"
+        "    name = String()\n"
+        "\n"
+        "domain.init()\n"
+        "with domain.domain_context():\n"
+        "    assert Order(name='A').name == 'A'\n"
+        "```\n"
+    )
+    first = _write(tmp_path, source, name="guide/first.md")
+    second = _write(tmp_path, source, name="guide/second.md")
+
+    assert _run(tmp_path, [first, second], bases) == [
+        {"file": "guide/first.md", "failure": None, "not_run": []},
+        {"file": "guide/second.md", "failure": None, "not_run": []},
+    ]
+
+
+def test_a_class_on_a_page_with_no_domain_joins_the_prelude_domain(tmp_path, bases):
+    page = _write(
+        tmp_path,
+        "```python\nclass Order(Aggregate):\n    name = String()\n```\n",
+    )
+
+    assert _run(tmp_path, [page], bases)[0]["failure"] is None
+    (prelude,) = read_domains(tmp_path)["page.md"]
+    assert prelude["elements"] == ["Order"]
+    assert prelude["root"].startswith(tempfile.gettempdir())
+    assert not prelude["root"].startswith(str(tmp_path))
+
+
+def test_a_class_after_a_domain_block_joins_that_domain(tmp_path, bases):
     page = _write(
         tmp_path,
         "```python\n"
-        "class Strict(Domain):\n"
-        "    def init(self, traverse=True):\n"
-        "        raise RuntimeError('init ran')\n"
-        "\n"
-        "full = Strict(name='Full')\n"
-        "\n"
-        "@full.aggregate\n"
-        "class Thing:\n"
+        "domain = Domain(name='Shop')\n"
+        "```\n"
+        "```python\n"
+        "class Order(Aggregate):\n"
         "    name = String()\n"
         "```\n",
     )
-    assert _run(tmp_path, [page], bases)[0]["failure"] == (
-        "init: RuntimeError: init ran"
+
+    assert _run(tmp_path, [page], bases)[0]["failure"] is None
+    domains = _domains(tmp_path)
+    assert domains["Shop"]["elements"] == ["Order"]
+    assert domains["Snippet0"]["elements"] == []
+
+
+def test_each_domain_block_owns_the_order_it_declares(tmp_path, bases):
+    page = _write(
+        tmp_path,
+        "```python\n"
+        "shop = Domain(name='Shop')\n"
+        "class Order(Aggregate):\n"
+        "    name = String()\n"
+        "```\n"
+        "```python\n"
+        "billing = Domain(name='Billing')\n"
+        "class Order(Aggregate):\n"
+        "    total = Integer()\n"
+        "```\n",
     )
+
+    assert _run(tmp_path, [page], bases)[0]["failure"] is None
+    domains = _domains(tmp_path)
+    assert domains["Shop"]["elements"] == ["Order"]
+    assert domains["Billing"]["elements"] == ["Order"]
+    assert domains["Shop"]["root"] != domains["Billing"]["root"]
+    # The second block's code starts at line 7.
+    assert domains["Shop"]["closed_before"] == 7
+    assert domains["Billing"]["closed_before"] is None
+
+
+def test_a_block_with_no_domain_joins_the_latest_domain(tmp_path, bases):
+    page = _write(
+        tmp_path,
+        "```python\nshop = Domain(name='Shop')\n```\n"
+        "```python\nbilling = Domain(name='Billing')\n```\n"
+        "```python\n"
+        "class Invoice(Aggregate):\n"
+        "    total = Integer()\n"
+        "```\n",
+    )
+
+    assert _run(tmp_path, [page], bases)[0]["failure"] is None
+    domains = _domains(tmp_path)
+    assert domains["Billing"]["elements"] == ["Invoice"]
+    assert domains["Shop"]["elements"] == []
+
+
+def test_classes_before_the_first_domain_block_join_the_prelude(tmp_path, bases):
+    page = _write(
+        tmp_path,
+        "```python\n"
+        "class Order(Aggregate):\n"
+        "    name = String()\n"
+        "```\n"
+        "```python\n"
+        "shop = Domain(name='Shop')\n"
+        "class Customer(Aggregate):\n"
+        "    name = String()\n"
+        "```\n",
+    )
+
+    assert _run(tmp_path, [page], bases)[0]["failure"] is None
+    domains = _domains(tmp_path)
+    assert domains["Snippet0"]["elements"] == ["Order"]
+    assert domains["Snippet0"]["closed_before"] == 6
+    assert domains["Shop"]["elements"] == ["Customer"]
+
+
+def test_a_block_that_builds_two_domains_fails_at_init(tmp_path, bases):
+    page = _write(
+        tmp_path,
+        "```python\n"
+        "shop = Domain(name='Shop')\n"
+        "billing = Domain(name='Billing')\n"
+        "\n"
+        "class Order(Aggregate):\n"
+        "    pass\n"
+        "```\n",
+    )
+
+    failure = _run(tmp_path, [page], bases)[0]["failure"]
+
+    assert failure.startswith("init: IncorrectUsageError: ")
+    assert "Shop" in failure
 
 
 def test_a_page_left_open_is_rolled_back_and_torn_down_before_the_next_page(
@@ -562,7 +721,7 @@ def test_a_page_left_open_is_rolled_back_and_torn_down_before_the_next_page(
         "import builtins\n"
         "builtins.closed = []\n"
         "domain.teardown_domain_context(lambda exc: builtins.closed.append('ctx'))\n"
-        "domain.init(traverse=False)\n"
+        "domain.init()\n"
         "domain.domain_context().push()\n"
         "builtins.leaked = UnitOfWork()\n"
         "builtins.leaked.start()\n"
@@ -599,7 +758,7 @@ LEFT_OPEN = {
         "        close()\n"
         "        super().rollback()\n"
         "\n"
-        "domain.init(traverse=False)\n"
+        "domain.init()\n"
         "with domain.domain_context():\n"
         "    LeftOpen().start()\n"
     ),
@@ -781,7 +940,7 @@ def test_the_first_page_to_initialize_a_domain_loads_no_adapters(tmp_path, bases
         "```python\n"
         "import sys\n"
         "before = set(sys.modules)\n"
-        "domain.init(traverse=False)\n"
+        "domain.init()\n"
         "loaded = sorted(m for m in set(sys.modules) - before"
         " if m.startswith('protean.adapters'))\n"
         "assert not loaded, loaded\n"
@@ -1004,7 +1163,7 @@ def test_a_thread_whose_name_raises_is_still_reported(tmp_path, bases):
     [result] = _run(tmp_path, [page], bases, timeout=0.5)
     assert result["file"] == "a.md"
     assert re.fullmatch(
-        r"cleanup: thread <_dx_snippet_0_\.Odd object at 0x[0-9a-f]+> is still running",
+        r"cleanup: thread <_dx_snippet_0_0_\.Odd object at 0x[0-9a-f]+> is still running",
         result["failure"],
     )
 
@@ -1015,7 +1174,7 @@ SPAWNS_LATER = (
     "```python\n"
     "import sys, threading, time\n"
     "def spawn():\n"
-    "    while '_dx_snippet_1_' not in sys.modules:\n"
+    "    while '_dx_snippet_1_0_' not in sys.modules:\n"
     "        time.sleep(0.01)\n"
     "    threading.Thread(\n"
     "        target=time.sleep, args=(600,), name='child-of-a', daemon=False\n"

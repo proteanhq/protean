@@ -1,4 +1,4 @@
-from protean import handle
+from protean import Aggregate, Command, CommandHandler, Event, handle
 from protean.fields import Auto, Identifier
 from protean.utils.globals import g
 
@@ -22,26 +22,22 @@ domain.register_command_enricher(tenant_command_enricher)
 domain.config["command_processing"] = "sync"
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Auto(identifier=True)
 
     def cancel(self):
         self.raise_(OrderCancelled(order_id=self.order_id))
 
 
-@domain.event(part_of=Order)
-class OrderCancelled:
+class OrderCancelled(Event, part_of=Order):
     order_id: Identifier(required=True)
 
 
-@domain.command(part_of=Order)
-class CancelOrder:
+class CancelOrder(Command, part_of=Order):
     order_id: Identifier(required=True)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(CancelOrder)
     def cancel(self, command: CancelOrder):
         command_tenants.append(g.message_in_context.metadata.extensions)

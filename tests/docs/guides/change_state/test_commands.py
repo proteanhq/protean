@@ -27,28 +27,28 @@ def activated(domain):
 
 @pytest.fixture
 def publishing_example():
-    module = load_example("guides/change-state/006.py")
+    module = load_example("guides/change-state/006/domain.py")
     with activated(module.publishing):
         yield module
 
 
 @pytest.fixture
 def idempotency_example():
-    module = load_example("guides/change-state/commands/001.py")
+    module = load_example("guides/change-state/commands/001/domain.py")
     with activated(module.domain):
         yield module
 
 
 @pytest.fixture
 def modes_example():
-    module = load_example("guides/change-state/commands/002.py")
+    module = load_example("guides/change-state/commands/002/domain.py")
     with activated(module.domain):
         yield module
 
 
 @pytest.fixture
 def deadlines_example():
-    module = load_example("guides/change-state/commands/003.py")
+    module = load_example("guides/change-state/commands/003/domain.py")
     with activated(module.domain):
         yield module
 
@@ -138,14 +138,14 @@ class TestProcessingModes:
 
 @pytest.fixture
 def config_example():
-    module = load_example("guides/change-state/commands/004.py")
+    module = load_example("guides/change-state/commands/004/domain.py")
     with activated(module.domain):
         yield module
 
 
 @pytest.fixture
 def handler_timeout_example():
-    module = load_example("guides/change-state/commands/005.py")
+    module = load_example("guides/change-state/commands/005/domain.py")
     with activated(module.domain):
         yield module
 

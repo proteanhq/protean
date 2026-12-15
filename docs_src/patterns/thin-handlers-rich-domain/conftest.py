@@ -5,7 +5,7 @@ from refunds.domain import domain
 
 @pytest.fixture
 def test_domain():
-    domain.init(traverse=False)
+    domain.init()
     with domain.domain_context():
         yield domain
 

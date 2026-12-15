@@ -63,13 +63,13 @@ explicitly. The code must run with the domain active, for example inside
 `with domain.domain_context():`:
 
 ```python
---8<-- "guides/change-state/unit-of-work/001.py:manual"
+--8<-- "guides/change-state/unit-of-work/001/domain.py:manual"
 ```
 
 You can also use the imperative API:
 
 ```python
---8<-- "guides/change-state/unit-of-work/001.py:imperative"
+--8<-- "guides/change-state/unit-of-work/001/domain.py:imperative"
 ```
 
 !!!note
@@ -83,7 +83,7 @@ The active UoW is accessible anywhere through the `current_uow` context
 variable:
 
 ```python
---8<-- "guides/change-state/unit-of-work/001.py:current_uow"
+--8<-- "guides/change-state/unit-of-work/001/domain.py:current_uow"
 ```
 
 This is a thread-local proxy backed by a context stack. The outermost `start()`
@@ -102,7 +102,7 @@ write, read, and event routes to the outermost UoW, and only that UoW commits
 or rolls back. A nested rollback rolls back the whole transaction.
 
 ```python
---8<-- "guides/change-state/unit-of-work/001.py:nested"
+--8<-- "guides/change-state/unit-of-work/001/domain.py:nested"
 ```
 
 Nesting happens most often through composition: a command handler calls an
@@ -287,7 +287,7 @@ When an exception is raised inside a UoW block:
   and message queue are cleared.
 
 ```python
---8<-- "guides/change-state/unit-of-work/002.py:rollback"
+--8<-- "guides/change-state/unit-of-work/002/domain.py:rollback"
 ```
 
 ## The identity map
@@ -428,7 +428,7 @@ arrives as a `TransactionError`, with the `ExpectedVersionError` as its
 `__cause__`:
 
 ```python
---8<-- "guides/change-state/unit-of-work/002.py:commit_errors"
+--8<-- "guides/change-state/unit-of-work/002/domain.py:commit_errors"
 ```
 
 ---

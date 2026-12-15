@@ -521,7 +521,7 @@ on it.
 
 ```python
 # fragment
---8<-- "reference/testing/conformance/002.py:import"
+--8<-- "reference/testing/conformance/002/domain.py:import"
 ```
 
 `run_custom_field_conformance(field, *, valid_input, expected, invalid_input)`
@@ -543,14 +543,14 @@ can call it directly inside a test:
 
 ```python
 # fragment
---8<-- "reference/testing/conformance/002.py:test"
+--8<-- "reference/testing/conformance/002/domain.py:test"
 ```
 
 ??? example "The `Color` type under test"
 
     ```python
     # fragment
-    --8<-- "guides/domain-definition/fields/custom-fields/001.py:type"
+    --8<-- "guides/domain-definition/fields/custom-fields/001/domain.py:type"
     ```
 
 The custom type needs a meaningful `__eq__` (the harness compares with `==`) and a

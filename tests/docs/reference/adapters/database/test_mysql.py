@@ -15,7 +15,7 @@ def mysql_url(monkeypatch):
 
 
 def test_unique_column_past_the_key_limit_raises():
-    example = load_example("adapters/database/mysql/001.py")
+    example = load_example("adapters/database/mysql/001/domain.py")
 
     with example.domain.domain_context():
         with pytest.raises(IncorrectUsageError) as exc:
@@ -29,7 +29,7 @@ def test_unique_column_past_the_key_limit_raises():
 
 
 def test_composite_index_past_the_key_limit_raises():
-    example = load_example("adapters/database/mysql/001.py")
+    example = load_example("adapters/database/mysql/001/domain.py")
 
     with example.domain.domain_context():
         with pytest.raises(IncorrectUsageError) as exc:
@@ -41,7 +41,7 @@ def test_composite_index_past_the_key_limit_raises():
 
 
 def test_custom_model_uses_mysql_column_types():
-    example = load_example("adapters/database/mysql/002.py")
+    example = load_example("adapters/database/mysql/002/domain.py")
 
     with example.domain.domain_context():
         model = example.domain.repository_for(example.User)._database_model

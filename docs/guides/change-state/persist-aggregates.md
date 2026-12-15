@@ -10,7 +10,7 @@ Aggregates are saved into the configured database using `add` method of the
 repository.
 
 ```python hl_lines="20"
---8<-- "guides/change-state/001.py:full"
+--8<-- "guides/change-state/001/domain.py:full"
 ```
 
 1.  Identity, by default, is a string.
@@ -32,17 +32,17 @@ context exits.
 The following calls are equivalent in behavior:
 
 ```python
---8<-- "guides/change-state/persist-aggregates/001.py:version_1"
+--8<-- "guides/change-state/persist-aggregates/001/domain.py:version_1"
 
---8<-- "guides/change-state/persist-aggregates/001.py:version_2_import"
---8<-- "guides/change-state/persist-aggregates/001.py:version_2"
+--8<-- "guides/change-state/persist-aggregates/001/domain.py:version_2_import"
+--8<-- "guides/change-state/persist-aggregates/001/domain.py:version_2"
 ```
 
 Changes across the aggregate cluster are therefore committed as a single
 transaction, when the underlying database supports transactions.
 
 ```python hl_lines="22-30 33"
---8<-- "guides/change-state/002.py:full"
+--8<-- "guides/change-state/002/domain.py:full"
 ```
 
 !!!note
@@ -55,7 +55,7 @@ The `add` method also publishes events to configured brokers upon successfully
 persisting to the database.
 
 ```python hl_lines="15"
---8<-- "guides/change-state/003.py:full"
+--8<-- "guides/change-state/003/domain.py:full"
 ```
 
 ```shell hl_lines="13-17 22-23"

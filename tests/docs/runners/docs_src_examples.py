@@ -1,21 +1,27 @@
 """Run the docs_src examples that the spec file at ``argv[1]`` lists.
 
 ``test_docs_src_runs.py`` runs this script in a child interpreter. It runs each
-example in its own folder under the spec's ``workdir``. Then it initializes every
-domain the example defines. A package example runs as one: the script imports
-the package and each of its modules, then initializes the package's domains.
-The script runs all examples before reporting, so one run names every broken
+example with its own folder under the spec's ``workdir`` as the working folder.
+It loads a file example as a module under the name the spec gives, and enters
+the module in ``sys.modules`` before it runs, so the folder traversal of the
+example's ``init()`` does not run the file again. A package example runs as
+one: the script imports the package and each of its modules. Then the script
+initializes, with ``init()``, every domain the example's modules bind that the
+example did not initialize itself, unless two of them share a folder. After each example it closes those domains
+and removes the example's modules, so the next example starts clean. The
+script runs all examples before reporting, so one run names every broken
 file. Before each example, it rewrites the report with that example under
 "running". A child that dies mid-run then still names its file. It writes the
 report to the file the spec names, so the framework's own logging on stdout
 and stderr cannot corrupt it.
 """
 
+import collections
 import importlib
+import importlib.util
 import json
 import os
 import pathlib
-import runpy
 import signal
 import sys
 
@@ -25,27 +31,80 @@ class ExampleTimeout(BaseException):
 
 
 def run_package(folder):
-    namespaces = [vars(importlib.import_module(folder.name))]
+    importlib.import_module(folder.name)
     for module_file in sorted(folder.glob("*.py")):
         if module_file.name != "__init__.py":
-            module = importlib.import_module(folder.name + "." + module_file.stem)
-            namespaces.append(vars(module))
-    return namespaces
+            importlib.import_module(folder.name + "." + module_file.stem)
 
 
-def run_example(root, example, index, domain_class):
+def run_file(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+
+
+def example_modules(root, before):
+    """Return the modules added after ``before`` whose file lies under ``root``."""
+    modules = {}
+    for name, module in list(sys.modules.items()):
+        file = getattr(module, "__file__", None)
+        if (
+            name not in before
+            and isinstance(file, str)
+            and pathlib.Path(file).resolve().is_relative_to(root)
+        ):
+            modules[name] = module
+    return modules
+
+
+def bound_domains(modules, domain_class):
+    domains = {}
+    for module in modules:
+        for value in list(vars(module).values()):
+            # ``type()`` and not ``isinstance()``: a proxy such as
+            # ``current_domain`` reports the class of the domain it stands for.
+            if domain_class in type(value).__mro__:
+                domains[id(value)] = value
+    return list(domains.values())
+
+
+def run_example(root, example, name):
     path = root / example
     if path.is_dir():
-        namespaces = run_package(path)
+        run_package(path)
     else:
-        namespaces = [runpy.run_path(str(path), run_name=f"_docs_src_example_{index}_")]
-    domains = {}
-    for namespace in namespaces:
-        for value in namespace.values():
-            if isinstance(value, domain_class):
-                domains[id(value)] = value
-    for domain in domains.values():
-        domain.init(traverse=False)
+        run_file(path, name)
+
+
+def initialize(root, before, domain_class, *, traverse=True):
+    """Initialize the domains the example left uninitialized.
+
+    A domain that shares its folder with another bound domain stays
+    uninitialized, as in ``load_example``: two domains cannot both claim one
+    folder, so an example that binds them declares no classes. An example the
+    spec lists under ``untraversed`` shares its folder with sibling examples,
+    and its domains are initialized with ``traverse=False``.
+    """
+    domains = bound_domains(example_modules(root, before).values(), domain_class)
+    folders = collections.Counter(
+        pathlib.Path(domain.root_path).resolve() for domain in domains
+    )
+    for domain in domains:
+        if (
+            not domain._validated
+            and folders[pathlib.Path(domain.root_path).resolve()] == 1
+        ):
+            domain.init(traverse=traverse)
+
+
+def clean_up(root, before, domain_class):
+    """Close the example's domains and remove its modules from ``sys.modules``."""
+    modules = example_modules(root, before)
+    for domain in bound_domains(modules.values(), domain_class):
+        domain.close()
+    for name in modules:
+        sys.modules.pop(name, None)
 
 
 def class_names(exc):
@@ -69,7 +128,7 @@ def failure(example, expected, raised):
 
 def main(spec_path):
     spec = json.loads(pathlib.Path(spec_path).read_text())
-    root = pathlib.Path(spec["root"])
+    root = pathlib.Path(spec["root"]).resolve()
     timeout = spec["timeout"]
     # A script run by path gets its own folder as sys.path[0]. The examples
     # must not import from that folder, so the current directory replaces it,
@@ -102,13 +161,21 @@ def main(spec_path):
         workdir.mkdir(parents=True)
         os.chdir(workdir)
         raised = None
+        before = set(sys.modules)
         signal.alarm(timeout)
         try:
-            run_example(root, example, index, Domain)
+            run_example(root, example, spec["names"][example])
+            initialize(
+                root, before, Domain, traverse=example not in spec["untraversed"]
+            )
         except BaseException as exc:  # report the failure, then keep going
             raised = exc
         finally:
             signal.alarm(0)
+        try:
+            clean_up(root, before, Domain)
+        except Exception as exc:
+            raised = raised or exc
 
         line = failure(example, spec["expected"].get(example), raised)
         if line is not None:

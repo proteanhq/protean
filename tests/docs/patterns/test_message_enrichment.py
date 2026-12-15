@@ -27,12 +27,14 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _context(example):
-    example.domain.init(traverse=False)
+    example.domain.init()
     return example, example.domain.domain_context()
 
 
 def test_the_page_tests_pass_against_the_order_aggregate():
-    example, context = _context(load_example("patterns/message-enrichment/001.py"))
+    example, context = _context(
+        load_example("patterns/message-enrichment/001/domain.py")
+    )
     with context:
         tests = example.TestOrderPlacement()
         tests.test_business_logic_without_enrichment(test_domain=example.domain)
@@ -40,7 +42,9 @@ def test_the_page_tests_pass_against_the_order_aggregate():
 
 
 def test_without_context_the_enrichers_write_none_values():
-    example, context = _context(load_example("patterns/message-enrichment/001.py"))
+    example, context = _context(
+        load_example("patterns/message-enrichment/001/domain.py")
+    )
     with context:
         order = example.Order(customer_id="cust-1")
         order.add_item(product_id="prod-1", quantity=1, price=5.0)
@@ -68,7 +72,9 @@ def test_without_context_the_enrichers_write_none_values():
 
 
 def test_the_command_enrichers_add_tenant_user_and_request():
-    example, context = _context(load_example("patterns/message-enrichment/001.py"))
+    example, context = _context(
+        load_example("patterns/message-enrichment/001/domain.py")
+    )
     with context:
         g.tenant_id = "acme-corp"
         g.user_id = "user-42"
@@ -88,19 +94,21 @@ def test_the_command_enrichers_add_tenant_user_and_request():
 
 
 def test_an_order_with_no_items_cannot_be_placed():
-    example, context = _context(load_example("patterns/message-enrichment/001.py"))
+    example, context = _context(
+        load_example("patterns/message-enrichment/001/domain.py")
+    )
     with context, pytest.raises(example.ValidationError):
         example.Order(customer_id="cust-1").place()
 
 
 def _call_middleware(headers):
-    example = load_example("patterns/message-enrichment/002.py")
+    example = load_example("patterns/message-enrichment/002/domain.py")
     seen = {}
 
     async def app(scope, receive, send):
         seen.update(tenant_id=g.tenant_id, user_id=g.user_id, request_id=g.request_id)
 
-    _, context = _context(load_example("patterns/message-enrichment/001.py"))
+    _, context = _context(load_example("patterns/message-enrichment/001/domain.py"))
     with context:
         middleware = example.TenantContextMiddleware(app)
         asyncio.run(middleware({"type": "http", "headers": headers}, None, None))
@@ -123,7 +131,9 @@ def test_the_middleware_makes_up_a_request_id_when_the_header_is_missing():
 
 @pytest.fixture
 def placed_order():
-    example, context = _context(load_example("patterns/message-enrichment/003.py"))
+    example, context = _context(
+        load_example("patterns/message-enrichment/003/domain.py")
+    )
     with context:
         g.tenant_id = "acme"
         g.user_id = "user-42"
@@ -184,7 +194,9 @@ def test_the_audit_projector_records_who_placed_the_order(placed_order):
 
 
 def test_feature_flags_go_only_on_billing_events():
-    example, context = _context(load_example("patterns/message-enrichment/004.py"))
+    example, context = _context(
+        load_example("patterns/message-enrichment/004/domain.py")
+    )
     with context:
         invoice = example.Invoice(amount=10.0)
         invoice.generate()
@@ -196,7 +208,9 @@ def test_feature_flags_go_only_on_billing_events():
 
 
 def test_the_tracing_enricher_copies_the_traceparent_ids():
-    example, context = _context(load_example("patterns/message-enrichment/004.py"))
+    example, context = _context(
+        load_example("patterns/message-enrichment/004/domain.py")
+    )
     with context:
         g.traceparent = TraceParent.build(
             "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
@@ -212,7 +226,9 @@ def test_the_tracing_enricher_copies_the_traceparent_ids():
 
 
 def test_the_tracing_enricher_writes_none_without_a_traceparent():
-    example, context = _context(load_example("patterns/message-enrichment/004.py"))
+    example, context = _context(
+        load_example("patterns/message-enrichment/004/domain.py")
+    )
     with context:
         invoice = example.Invoice(amount=10.0)
         invoice.remind()

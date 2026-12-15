@@ -14,27 +14,27 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def activated(module):
-    module.domain.init(traverse=False)
+    module.domain.init()
     return module.domain.domain_context()
 
 
 @pytest.fixture
 def lifecycle_example():
-    module = load_example("guides/consume-state/process-managers/001.py")
+    module = load_example("guides/consume-state/process-managers/001/domain.py")
     with activated(module):
         yield module
 
 
 @pytest.fixture
 def commands_example():
-    module = load_example("guides/consume-state/process-managers/003.py")
+    module = load_example("guides/consume-state/process-managers/003/domain.py")
     with activated(module):
         yield module
 
 
 @pytest.fixture
 def external_example():
-    module = load_example("guides/consume-state/process-managers/004.py")
+    module = load_example("guides/consume-state/process-managers/004/domain.py")
     with activated(module):
         yield module
 

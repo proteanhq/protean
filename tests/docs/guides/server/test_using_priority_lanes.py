@@ -27,8 +27,7 @@ def _published(example, run):
 
 
 def test_low_priority_commands_publish_to_the_backfill_stream():
-    example = load_example("guides/server/using-priority-lanes/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/using-priority-lanes/001/domain.py")
 
     published = _published(example, lambda ex: ex.backfill_loyalty_tiers())
 
@@ -41,8 +40,7 @@ def test_low_priority_commands_publish_to_the_backfill_stream():
 
 
 def test_the_explicit_priority_parameter_routes_one_command_to_backfill():
-    example = load_example("guides/server/using-priority-lanes/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/using-priority-lanes/001/domain.py")
 
     published = _published(example, lambda ex: ex.reindex_catalog())
 
@@ -51,8 +49,7 @@ def test_the_explicit_priority_parameter_routes_one_command_to_backfill():
 
 
 def test_normal_priority_commands_stay_on_the_primary_stream():
-    example = load_example("guides/server/using-priority-lanes/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/using-priority-lanes/001/domain.py")
 
     def update_one(ex):
         ex.domain.process(ex.UpdateCustomer(customer_id="cust-9", loyalty_tier="GOLD"))
@@ -64,9 +61,9 @@ def test_normal_priority_commands_stay_on_the_primary_stream():
 
 
 def test_with_lanes_disabled_low_priority_work_stays_on_the_primary_stream():
-    example = load_example("guides/server/using-priority-lanes/001.py")
+    example = load_example("guides/server/using-priority-lanes/001/domain.py")
     example.domain.config["server"]["priority_lanes"]["enabled"] = False
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     published = _published(example, lambda ex: ex.backfill_loyalty_tiers())
 
@@ -80,9 +77,9 @@ def test_with_lanes_disabled_low_priority_work_stays_on_the_primary_stream():
     "stream that asynchronous commands are never published to",
 )
 def test_asynchronous_commands_also_reach_the_backfill_stream():
-    example = load_example("guides/server/using-priority-lanes/001.py")
+    example = load_example("guides/server/using-priority-lanes/001/domain.py")
     example.domain.config["command_processing"] = "async"
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     published = _published(example, lambda ex: ex.backfill_loyalty_tiers())
 

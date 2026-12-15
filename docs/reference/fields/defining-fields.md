@@ -12,7 +12,7 @@ style that reads best for each situation.
 Fields are declared as type annotations using Protean's field functions:
 
 ```python hl_lines="9-11 16"
---8<-- "guides/domain-definition/fields/defining-fields/001.py:full"
+--8<-- "guides/domain-definition/fields/defining-fields/001/domain.py:full"
 ```
 
 This is the recommended style. It reads as a declaration ("description IS a
@@ -29,7 +29,7 @@ fields declared this way.
 Fields are assigned as class variables, using the same field functions:
 
 ```python hl_lines="9-10 15-16"
---8<-- "guides/domain-definition/fields/defining-fields/002.py:full"
+--8<-- "guides/domain-definition/fields/defining-fields/002/domain.py:full"
 ```
 
 This style is familiar if you have used Django models or earlier versions of
@@ -42,7 +42,7 @@ validation, and persistence.
 A field can state its type as a plain Python annotation:
 
 ```python hl_lines="11-15"
---8<-- "guides/domain-definition/fields/defining-fields/006.py:full"
+--8<-- "guides/domain-definition/fields/defining-fields/006/domain.py:full"
 ```
 
 A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
@@ -128,7 +128,7 @@ field with an `Annotated` annotation that holds Pydantic's `Field()`. Protean
 builds no `FieldSpec` for that field, and Pydantic reads it as written:
 
 ```python hl_lines="15"
---8<-- "guides/domain-definition/fields/defining-fields/003.py:full"
+--8<-- "guides/domain-definition/fields/defining-fields/003/domain.py:full"
 ```
 
 This is useful as an escape hatch when you need full control over Pydantic's
@@ -147,7 +147,7 @@ All four styles can coexist in a single class. Each field is processed
 according to its form:
 
 ```python hl_lines="14-22"
---8<-- "guides/domain-definition/fields/defining-fields/004.py:full"
+--8<-- "guides/domain-definition/fields/defining-fields/004/domain.py:full"
 ```
 
 A field function behaves the same in the annotation style and the assignment
@@ -179,7 +179,7 @@ Every style works for a field that a field function or `field()` declares in a
 module that uses `from __future__ import annotations`:
 
 ```python
---8<-- "guides/domain-definition/fields/defining-fields/005.py:full"
+--8<-- "guides/domain-definition/fields/defining-fields/005/domain.py:full"
 ```
 
 Under this import, Python stores each annotation as a string. Protean evaluates

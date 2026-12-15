@@ -20,7 +20,7 @@ because it composes and manages a cluster of objects. In Protean, the terms
 Aggregates are defined with the `Domain.aggregate` decorator:
 
 ```python hl_lines="8"
---8<-- "guides/domain-definition/001.py:full"
+--8<-- "guides/domain-definition/001/domain.py:full"
 ```
 
 In the example above, `Post` is defined as an Aggregate with two fields,
@@ -36,7 +36,7 @@ Aggregates enclose a number of fields and associate behaviors with them to
 represent a domain concept.
 
 ```python hl_lines="9-10"
---8<-- "guides/domain-definition/001.py:full"
+--8<-- "guides/domain-definition/001/domain.py:full"
 ```
 
 Here, `Post` aggregate has two fields:
@@ -57,7 +57,7 @@ Protean offers, with its options.
 An aggregate can be initialized by passing field values as key-value pairs:
 
 ```python hl_lines="17"
---8<-- "guides/domain-definition/002.py:full"
+--8<-- "guides/domain-definition/002/domain.py:full"
 ```
 
 This would output something like:
@@ -87,7 +87,8 @@ create a blank aggregate with auto-generated identity, then raise a
 creation event whose `@apply` handler populates the remaining state:
 
 ```python
---8<-- "guides/domain-definition/aggregates/001.py:aggregate"
+# fragment
+--8<-- "guides/domain-definition/aggregates/001/domain.py:aggregate"
 ```
 
 As a result, the creation event's `@apply` handler is the single source of
@@ -102,7 +103,7 @@ Often, you may want to have common attributes across aggregates in your domain.
 attributes in a base aggregate and inherit it in concrete classes:
 
 ```python hl_lines="9-10 15-16"
---8<-- "guides/domain-definition/003.py:full"
+--8<-- "guides/domain-definition/003/domain.py:full"
 ```
 
 Notice that the `TimeStamped` class has been marked `abstract=True`. This is
@@ -141,7 +142,7 @@ Marks an Aggregate as abstract if `True`. If abstract, the aggregate
 cannot be instantiated and needs to be subclassed.
 
 ```python hl_lines="13"
---8<-- "guides/domain-definition/003.py:full"
+--8<-- "guides/domain-definition/003/domain.py:full"
 ```
 
 ### `database`
@@ -149,7 +150,7 @@ cannot be instantiated and needs to be subclassed.
 Specifies the database that the aggregate is persisted in:
 
 ```python hl_lines="5-14 17"
---8<-- "guides/domain-definition/004.py:full"
+--8<-- "guides/domain-definition/004/domain.py:full"
 ```
 
 Protean requires at least one provider, named `default`, to be specified in the
@@ -163,7 +164,7 @@ The [stream category](../../concepts/async-processing/stream-categories.md)
 defines the logical grouping for all messages related to an aggregate:
 
 ```python
---8<-- "guides/domain-definition/aggregates/002.py:aggregate"
+--8<-- "guides/domain-definition/aggregates/002/domain.py:aggregate"
 ```
 
 By default, it is the snake_case version of the class name.
@@ -178,7 +179,7 @@ integration where consumers need the complete state rather than individual
 deltas.
 
 ```python
---8<-- "guides/domain-definition/aggregates/003.py:aggregate"
+--8<-- "guides/domain-definition/aggregates/003/domain.py:aggregate"
 ```
 
 See [Fact Events](../domain-behavior/raising-events.md#fact-events) and
@@ -191,7 +192,7 @@ The maximum number of records returned by default queries (default: `100`).
 Set to `None` or a negative value to remove the limit:
 
 ```python
---8<-- "guides/domain-definition/aggregates/004.py:aggregates"
+--8<-- "guides/domain-definition/aggregates/004/domain.py:aggregates"
 ```
 
 ### `indexes`
@@ -202,7 +203,7 @@ per query path beyond primary-key lookup (a uniqueness invariant, a composite
 filter-plus-sort, a correlation lookup):
 
 ```python
---8<-- "guides/domain-definition/aggregates/005.py:aggregate"
+--8<-- "guides/domain-definition/aggregates/005/domain.py:aggregate"
 ```
 
 The portable options (composite, `desc`, `unique`) are honored by every SQL
@@ -229,7 +230,7 @@ the derived attribute as an optional argument. It computes the value only
 when the argument is `None`, and returns `cls(...)`:
 
 ```python
---8<-- "guides/domain-definition/aggregates/006.py:aggregate"
+--8<-- "guides/domain-definition/aggregates/006/domain.py:aggregate"
 ```
 
 `Invoice.issue(subtotal=100.0)` rounds the computed total to two decimals
@@ -254,7 +255,7 @@ entity. In the example below, `Post` has exactly one `Statistic` record
 associated with it.
 
 ```python hl_lines="18 22-26"
---8<-- "guides/domain-definition/008.py:full"
+--8<-- "guides/domain-definition/008/domain.py:full"
 ```
 
 ```shell
@@ -268,7 +269,7 @@ In [3]: current_domain.repository_for(Post).add(post)
 ### `HasMany`
 
 ```python hl_lines="19 29-33"
---8<-- "guides/domain-definition/008.py:full"
+--8<-- "guides/domain-definition/008/domain.py:full"
 ```
 
 Below is an example of adding multiple comments to the domain defined above:

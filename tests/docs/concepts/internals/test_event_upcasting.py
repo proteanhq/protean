@@ -19,8 +19,7 @@ STREAM = "ordering::order-ord-1"
 
 @pytest.fixture
 def example():
-    module = load_example("concepts/internals/event-upcasting/001.py")
-    module.domain.init(traverse=False)
+    module = load_example("concepts/internals/event-upcasting/001/domain.py")
     with module.domain.domain_context():
         yield module
 
@@ -100,8 +99,8 @@ def test_upcast_event_keeps_the_stored_type_string(example):
     event = message.to_domain_object()
 
     assert event._metadata.headers.type == "Ordering.OrderPlaced.v1"
-    # Pins the current behaviour the page describes: BaseEvent.__init__ resets
-    # the domain version to the class's version. If the event starts keeping
+    # Pins the current behaviour the page describes: the event's ``__init__``
+    # resets the domain version to the class's version. If the event starts keeping
     # the stored version, update this assertion and the page together.
     assert event._metadata.domain.version == 3
     assert message.metadata.domain.version == 1
@@ -134,7 +133,9 @@ def test_chain_maps_each_old_type_string_to_the_current_class(example):
 
 
 def test_chain_that_misses_the_current_version_fails_at_init():
-    module = load_example("concepts/internals/event-upcasting/001.py")
+    module = load_example(
+        "concepts/internals/event-upcasting/001/domain.py", initialize=False
+    )
     module.OrderPlaced.__version__ = 4
     with pytest.raises(ConfigurationError, match="no event is registered"):
-        module.domain.init(traverse=False)
+        module.domain.init()

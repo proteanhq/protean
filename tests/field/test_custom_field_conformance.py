@@ -29,7 +29,13 @@ _docs_src = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../docs_
 _spec = importlib.util.spec_from_file_location(
     "custom_fields_001",
     os.path.join(
-        _docs_src, "guides", "domain-definition", "fields", "custom-fields", "001.py"
+        _docs_src,
+        "guides",
+        "domain-definition",
+        "fields",
+        "custom-fields",
+        "001",
+        "domain.py",
     ),
 )
 assert _spec is not None and _spec.loader is not None
@@ -44,7 +50,7 @@ example_domain = _mod.domain
 
 _conformance_spec = importlib.util.spec_from_file_location(
     "docs_src_reference_testing_conformance_002",
-    os.path.join(_docs_src, "reference", "testing", "conformance", "002.py"),
+    os.path.join(_docs_src, "reference", "testing", "conformance", "002", "domain.py"),
 )
 assert _conformance_spec is not None and _conformance_spec.loader is not None
 _conformance_example = importlib.util.module_from_spec(_conformance_spec)
@@ -685,7 +691,7 @@ class TestWorkedExampleConformance:
     def test_docs_example_palette_round_trips(self):
         # Exercise the actual aggregate declared in the docs example, so the page
         # snippet is proven to run end to end, not just a re-declared copy.
-        example_domain.init(traverse=False)
+        example_domain.init()
         with example_domain.domain_context():
             palette = Palette(name="sky", brand="#3366ff")
             assert palette.brand == Color("#3366FF")

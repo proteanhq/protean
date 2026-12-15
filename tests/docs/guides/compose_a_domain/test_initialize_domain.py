@@ -7,7 +7,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_init_connects_the_default_provider():
-    example = load_example("guides/compose-a-domain/initialize-domain/001.py")
+    example = load_example("guides/compose-a-domain/initialize-domain/001/domain.py")
 
     assert "default" in example.domain.databases
     assert example.domain.databases["default"].config["provider"] == "memory"
@@ -15,13 +15,13 @@ def test_init_connects_the_default_provider():
 
 
 def test_init_without_traversal_keeps_the_explicit_registration():
-    example = load_example("guides/compose-a-domain/initialize-domain/002.py")
+    example = load_example("guides/compose-a-domain/initialize-domain/002/domain.py")
 
     assert example.domain.registry.elements == {"aggregates": [example.User]}
 
 
 def test_registry_holds_the_aggregate_entity_and_event(capsys):
-    example = load_example("guides/compose-a-domain/016.py")
+    example = load_example("guides/compose-a-domain/016/domain.py")
 
     assert example.domain.registry.elements == {
         "aggregates": [example.User],
@@ -32,14 +32,14 @@ def test_registry_holds_the_aggregate_entity_and_event(capsys):
     assert example.Registered.meta_.part_of is example.User
     assert "'aggregates': [<class" in capsys.readouterr().out
 
-    example.domain.init(traverse=False)
+    example.domain.init()
 
 
 def test_sqlite_database_becomes_the_default_provider(tmp_path, monkeypatch):
     # The example points at a relative ``test.db``, so keep it out of the repo.
     monkeypatch.chdir(tmp_path)
 
-    example = load_example("guides/compose-a-domain/017.py")
+    example = load_example("guides/compose-a-domain/017/domain.py")
 
     provider = example.domain.databases["default"]
     assert provider.config["provider"] == "sqlite"
@@ -47,10 +47,12 @@ def test_sqlite_database_becomes_the_default_provider(tmp_path, monkeypatch):
 
 
 def test_init_resolves_a_part_of_given_as_a_string():
-    example = load_example("guides/compose-a-domain/initialize-domain/003.py")
+    example = load_example(
+        "guides/compose-a-domain/initialize-domain/003/domain.py", initialize=False
+    )
     assert example.Account.meta_.part_of == "User"
 
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     assert example.Account.meta_.part_of is example.User
     assert "user" in declared_fields(example.Account)

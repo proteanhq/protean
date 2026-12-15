@@ -114,7 +114,7 @@ Which gives you:
 ### The pattern: reference by identity
 
 ```python
---8<-- "patterns/design-small-aggregates/001.py:order"
+--8<-- "patterns/design-small-aggregates/001/domain.py:order"
 ```
 
 Now the Order knows *which* customer placed it without owning or embedding
@@ -131,7 +131,7 @@ instinct is to embed it. You have three better options.
 The caller already holds the data, so it goes in the command:
 
 ```python
---8<-- "patterns/design-small-aggregates/001.py:command"
+--8<-- "patterns/design-small-aggregates/001/domain.py:command"
 ```
 
 The handler never loads the Customer. The command carries everything the Order
@@ -142,7 +142,7 @@ needs.
 When you want another aggregate's data frozen as it was:
 
 ```python
---8<-- "patterns/design-small-aggregates/002.py:snapshot"
+--8<-- "patterns/design-small-aggregates/002/domain.py:snapshot"
 ```
 
 `CustomerSnapshot` is a value object: immutable, embedded, and holding the
@@ -155,7 +155,7 @@ When your handler needs the other aggregate's data to decide, and a slightly
 out-of-date copy is acceptable, query a projection:
 
 ```python
---8<-- "patterns/design-small-aggregates/001.py:read_model"
+--8<-- "patterns/design-small-aggregates/001/domain.py:read_model"
 ```
 
 You read what you need without tying Order to Customer. A projector runs after
@@ -175,7 +175,7 @@ Protean gives you four pieces for keeping aggregates small:
 without embedding it:
 
 ```python
---8<-- "patterns/design-small-aggregates/003.py:identifiers"
+--8<-- "patterns/design-small-aggregates/003/domain.py:identifiers"
 ```
 
 Each aggregate stands alone, and the relationships between them are
@@ -187,7 +187,7 @@ When data really does belong inside the aggregate, because it has to be
 consistent in the same transaction, use entities:
 
 ```python
---8<-- "patterns/design-small-aggregates/004.py:entities"
+--8<-- "patterns/design-small-aggregates/004/domain.py:entities"
 ```
 
 `Order` contains `OrderItem` because:
@@ -202,7 +202,7 @@ consistent in the same transaction, use entities:
 When data describes part of the aggregate but has no identity of its own:
 
 ```python
---8<-- "patterns/design-small-aggregates/005.py:value_objects"
+--8<-- "patterns/design-small-aggregates/005/domain.py:value_objects"
 ```
 
 `ShippingAddress` is embedded as a value object, a frozen record of where this
@@ -215,7 +215,7 @@ customer changes it.
 When something in one aggregate has to change another, raise a domain event:
 
 ```python
---8<-- "patterns/design-small-aggregates/006.py:events"
+--8<-- "patterns/design-small-aggregates/006/domain.py:events"
 ```
 
 `Order` knows nothing about `CustomerLoyalty`. It raises an event. The event
@@ -262,7 +262,7 @@ Split it. The command handler changes only the Order. An event handler on
 product, and `Inventory`'s command handler does the write:
 
 ```python
---8<-- "patterns/design-small-aggregates/007.py:split"
+--8<-- "patterns/design-small-aggregates/007/domain.py:split"
 ```
 
 A well-designed DDD system has this shape: small aggregates, connected by
@@ -315,7 +315,7 @@ Put each relationship through the consistency boundary test:
 | Progress | Derived, can be eventually consistent | Updated via events |
 
 ```python
---8<-- "patterns/design-small-aggregates/008.py:aggregates"
+--8<-- "patterns/design-small-aggregates/008/domain.py:aggregates"
 ```
 
 Each aggregate is now small:
@@ -331,7 +331,7 @@ Completing a task raises an event. The event handler on `Task` issues a
 tasks:
 
 ```python
---8<-- "patterns/design-small-aggregates/008.py:progress_handler"
+--8<-- "patterns/design-small-aggregates/008/domain.py:progress_handler"
 ```
 
 The command handler counts the rows itself, so running it twice for the same
@@ -402,7 +402,7 @@ class Order:
 another aggregate, use `Identifier`:
 
 ```python
---8<-- "patterns/design-small-aggregates/009.py:correct"
+--8<-- "patterns/design-small-aggregates/009/domain.py:correct"
 ```
 
 ### Mistake 3: splitting too early

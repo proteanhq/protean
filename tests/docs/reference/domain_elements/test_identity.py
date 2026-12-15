@@ -3,6 +3,7 @@ import uuid
 
 import pytest
 
+from protean import Aggregate
 from protean.exceptions import NotSupportedError
 from protean.fields import Auto, Identifier
 from protean.utils.reflection import attributes, declared_fields, id_field
@@ -12,8 +13,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_user_id_is_the_declared_identity_field():
-    example = load_example("guides/compose-a-domain/023.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/compose-a-domain/023/domain.py")
 
     assert list(declared_fields(example.User)) == ["user_id", "name"]
     assert id_field(example.User).field_name == "user_id"
@@ -22,8 +22,7 @@ def test_user_id_is_the_declared_identity_field():
 
 
 def test_user_id_is_generated_as_a_uuid_string():
-    example = load_example("guides/compose-a-domain/023.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/compose-a-domain/023/domain.py")
 
     with example.domain.domain_context():
         user = example.User(name="John Doe")
@@ -37,8 +36,9 @@ def test_user_id_is_generated_as_a_uuid_string():
 
 
 def test_an_id_field_is_added_when_none_is_declared():
-    example = load_example("guides/domain-definition/fields/simple-fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/001/domain.py"
+    )
 
     assert list(declared_fields(example.Person)) == ["name", "id"]
     assert id_field(example.Person).field_name == "id"
@@ -51,14 +51,15 @@ def test_an_id_field_is_added_when_none_is_declared():
 
 
 def test_two_identifier_fields_are_rejected():
-    example = load_example("guides/compose-a-domain/023.py")
+    example = load_example("guides/compose-a-domain/023/domain.py")
 
     with pytest.raises(NotSupportedError) as exc:
 
-        @example.domain.aggregate
-        class Order:
+        class Order(Aggregate):
             order_id = Auto(identifier=True)
             customer_id = Identifier(identifier=True)
+
+        example.domain.register(Order)
 
     message = (
         "Multiple identifier fields found in entity Order. "
@@ -68,8 +69,7 @@ def test_two_identifier_fields_are_rejected():
 
 
 def test_custom_function_generates_an_epoch_millisecond_identity():
-    example = load_example("guides/compose-a-domain/024.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/compose-a-domain/024/domain.py")
 
     before = int(time.time() * 1000)
     with example.domain.domain_context():

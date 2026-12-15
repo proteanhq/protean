@@ -422,7 +422,7 @@ def test_command_help_lists_the_option(command, option):
 
 @pytest.mark.sqlite
 def test_metadata_example_lists_the_product_table():
-    example = load_example("guides/compose-a-domain/schema-migrations/001.py")
+    example = load_example("guides/compose-a-domain/schema-migrations/001/domain.py")
 
     assert example.tables == {"product": ["_version", "id", "name", "price"]}
 

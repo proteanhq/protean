@@ -12,7 +12,7 @@ partner systems, or downstream services need to consume them. You mark events
 with `published=True` to signal this intent:
 
 ```python
---8<-- "patterns/publishing-events-to-external-brokers/001.py:published_event"
+--8<-- "patterns/publishing-events-to-external-brokers/001/domain.py:published_event"
 ```
 
 Without external dispatch, `published=True` is a semantic marker with no
@@ -176,7 +176,7 @@ an external consumer needs:
 ### Step 1: Mark events as published
 
 ```python
---8<-- "patterns/publishing-events-to-external-brokers/002.py:events"
+--8<-- "patterns/publishing-events-to-external-brokers/002/domain.py:events"
 ```
 
 Only `OrderShipped` will be dispatched to external brokers.
@@ -208,7 +208,7 @@ additional flags or commands needed.
 In the consuming bounded context, use a subscriber to receive the event:
 
 ```python
---8<-- "patterns/publishing-events-to-external-brokers/003.py:subscriber"
+--8<-- "patterns/publishing-events-to-external-brokers/003/domain.py:subscriber"
 ```
 
 The subscriber acts as an anti-corruption layer, translating the external

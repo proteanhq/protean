@@ -8,7 +8,7 @@ pytestmark = pytest.mark.no_test_domain
 
 def test_structured_call_keeps_event_name_and_fields_separate():
     with structlog.testing.capture_logs() as logs:
-        load_example("concepts/observability/logging/001.py")
+        load_example("concepts/observability/logging/001/domain.py")
 
     refunds = [entry for entry in logs if entry["event"] == "payment_refunded"]
     assert refunds == [
