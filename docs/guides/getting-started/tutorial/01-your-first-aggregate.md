@@ -45,7 +45,8 @@ Let's define a `Book`:
 
 Notice that:
 
-- The `@domain.aggregate` decorator registers `Book` with the domain.
+- `Book` inherits from `Aggregate`, and `domain.init()` registers it with the
+  domain.
 - **Fields** define the aggregate's data. `String` and `Float` are two of
   the many field types Protean provides.
 - `required=True` means the field must be present when creating a `Book`.
@@ -66,9 +67,8 @@ bottom of `bookshelf.py`:
 Two important steps happen here:
 
 1. **`domain.init()`** initializes the domain, resolving references, validating the model,
-   and setting up adapters. The `traverse=False` flag tells Protean we have registered all
-   elements ourselves (in a larger project with multiple files, you would omit
-   this flag and let Protean auto-discover elements).
+   and setting up adapters. It also finds the element classes in the domain's folder
+   and registers them.
 
 2. **`domain.domain_context()`** activates the domain for the current
    block. Inside this context, Protean knows which domain is active and

@@ -109,3 +109,5 @@ def round_trip(event):
 
 
 # --8<-- [end:round_trip]
+
+domain.init()

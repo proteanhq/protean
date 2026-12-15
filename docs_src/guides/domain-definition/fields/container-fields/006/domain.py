@@ -19,3 +19,5 @@ class Customer(Aggregate):
 
 
 # --8<-- [end:dict_of_value_objects]
+
+domain.init()

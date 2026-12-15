@@ -85,3 +85,5 @@ class TenantAuditHandler(EventHandler, part_of=Order):
 
 
 # --8<-- [end:context]
+
+domain.init()

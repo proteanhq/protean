@@ -39,3 +39,5 @@ class CustomerSearchModel(
 
 
 # --8<-- [end:multi_database]
+
+domain.init()

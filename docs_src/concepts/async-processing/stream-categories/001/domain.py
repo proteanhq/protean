@@ -35,3 +35,5 @@ class PlaceOrder(Command, part_of=Order):
 
 
 # --8<-- [end:command]
+
+domain.init()

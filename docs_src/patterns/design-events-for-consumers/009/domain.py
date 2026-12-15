@@ -51,3 +51,6 @@ class ShipmentCommandHandler(CommandHandler, part_of=Shipment):
                 items=command.items,
             )
         )
+
+
+domain.init()

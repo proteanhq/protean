@@ -19,3 +19,5 @@ assert updated.amount == D("200.00")
 assert updated.currency == "USD"  # unchanged fields are preserved
 assert balance.amount == D("100.00")  # original is not modified
 # --8<-- [end:replace]
+
+domain.init()

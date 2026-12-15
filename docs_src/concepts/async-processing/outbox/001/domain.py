@@ -55,3 +55,5 @@ def claim(dao, message, worker_id, now):
 
 
 # --8<-- [end:claim]
+
+domain.init()

@@ -11,3 +11,5 @@ class Person(Aggregate):
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

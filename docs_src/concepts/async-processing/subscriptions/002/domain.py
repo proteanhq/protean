@@ -28,3 +28,5 @@ class OrderReportHandler(EventHandler, part_of=Order, stream_category="all_order
 
 
 # --8<-- [end:custom_category]
+
+domain.init()

@@ -22,3 +22,5 @@ class OrderPlaced(Event, part_of=Order):
 
 
 # --8<-- [end:v1]
+
+domain.init()

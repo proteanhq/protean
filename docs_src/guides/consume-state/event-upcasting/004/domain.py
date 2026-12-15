@@ -77,3 +77,5 @@ class AnalyticsHandler(EventHandler, part_of=Order):
 
 
 # --8<-- [end:handler]
+
+domain.init()

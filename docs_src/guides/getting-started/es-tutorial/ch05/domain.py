@@ -294,3 +294,5 @@ def test_cannot_close_with_balance(funded_account):
 
 # --8<-- [end:test_close_rejection]
 # --8<-- [end:full]
+
+domain.init()

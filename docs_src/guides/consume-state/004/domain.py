@@ -100,3 +100,5 @@ if __name__ == "__main__":
 
         print("\nAll webhooks processed successfully!")
 # --8<-- [end:full]
+
+domain.init()

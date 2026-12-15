@@ -26,7 +26,7 @@ the blocks after it run in the new module, until the next block that builds a
 ``Domain``. A ``Domain`` built in a block takes the block's folder as its root,
 so a class declared with no ``domain=`` joins the ``Domain`` of its module at
 ``init()``. Before a block that builds a ``Domain`` runs, the runner calls
-``init()`` on each ``Domain`` built for the earlier module that has an element,
+``init()`` on each ``Domain`` built for the earlier module that is still open,
 and closes every ``Domain`` built for that module. The
 prelude ``domain`` is the first of them. After the last block, it does the
 same for the last module. A forward reference must therefore resolve by the

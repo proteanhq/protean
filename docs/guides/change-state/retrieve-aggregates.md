@@ -403,6 +403,7 @@ With this base class in place, define concrete specifications for your
 domain:
 
 ```python
+# fragment
 --8<-- "guides/change-state/retrieve-aggregates/003/domain.py:concrete_specifications"
 ```
 

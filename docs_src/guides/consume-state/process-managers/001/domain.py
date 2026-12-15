@@ -71,3 +71,5 @@ class OrderFulfillmentPM(
 
 
 # --8<-- [end:full]
+
+domain.init()

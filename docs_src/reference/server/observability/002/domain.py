@@ -11,3 +11,5 @@ observatory = Observatory(
     cors_origins=["https://monitoring.example.com"],
 )
 # --8<-- [end:cors]
+
+domain.init()

@@ -16,3 +16,5 @@ class Job(
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

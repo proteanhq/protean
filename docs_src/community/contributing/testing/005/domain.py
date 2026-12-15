@@ -39,3 +39,5 @@ def test_the_total_adds_price_times_quantity_for_each_line():
 
 
 # --8<-- [end:exact_value]
+
+domain.init()

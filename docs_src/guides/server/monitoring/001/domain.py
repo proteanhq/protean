@@ -9,3 +9,5 @@ observatory = Observatory(domains=[domain])
 if __name__ == "__main__":
     observatory.run(port=9000)
 # --8<-- [end:observatory]
+
+domain.init()

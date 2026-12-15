@@ -24,6 +24,8 @@ from tests.docs.support import (
     DOCS_SRC,
     EXAMPLE_TESTS_TIMEOUT,
     _text,
+    added_example_modules,
+    close_examples,
     load_example,
     outcome_counts,
     run_example_tests,
@@ -38,6 +40,7 @@ if _TUTORIAL_DIR not in sys.path:
 
 # ``load_example`` runs a chapter afresh on every call, so the module loads each
 # chapter once. Each chapter has its own Domain instance.
+_BEFORE_CHAPTERS = set(sys.modules)
 ch01 = load_example("guides/getting-started/tutorial/ch01/domain.py")
 ch02 = load_example("guides/getting-started/tutorial/ch02/domain.py")
 ch03 = load_example("guides/getting-started/tutorial/ch03/domain.py")
@@ -69,6 +72,18 @@ ch16 = load_example("guides/getting-started/tutorial/ch16/domain.py")
 ch19 = load_example("guides/getting-started/tutorial/ch19/domain.py")
 ch20 = load_example("guides/getting-started/tutorial/ch20/domain.py")
 ch21 = load_example("guides/getting-started/tutorial/ch21/domain.py")
+
+# pytest imports this file once, so the chapters above load once and the
+# per-test fixture never closes them. This fixture closes them after the last
+# test in the file.
+_CHAPTERS = added_example_modules(_BEFORE_CHAPTERS)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _close_chapters():
+    yield
+    close_examples(_CHAPTERS)
+
 
 # On a real database, the tests create and drop the artifacts of these chapters'
 # projections.

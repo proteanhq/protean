@@ -11,3 +11,5 @@ class AuditLog(Aggregate, limit=None): ...
 
 
 # --8<-- [end:aggregates]
+
+domain.init()

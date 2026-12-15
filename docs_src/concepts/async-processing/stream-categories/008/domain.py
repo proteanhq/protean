@@ -35,3 +35,5 @@ class PurchaseOrder(Aggregate, stream_category="order"): ...
 
 
 # --8<-- [end:override]
+
+domain.init()

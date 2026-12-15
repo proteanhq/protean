@@ -34,3 +34,6 @@ def place_order(total: float) -> Order:
     order.raise_(OrderPlaced(order_id=order.id, total=total))
     current_domain.repository_for(Order).add(order)
     return order
+
+
+domain.init()

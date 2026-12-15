@@ -24,8 +24,10 @@ class PersonReportingRepository(Repository, part_of=Person, database_type="memor
 
 # --8<-- [end:reporting]
 
+domain.init()
+
+
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         repo = domain.repository_for(Person)
         repo.add(Person(name="John Doe"))

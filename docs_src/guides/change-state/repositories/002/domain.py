@@ -12,8 +12,9 @@ class Person(Aggregate):
 
 # --8<-- [end:default]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         print(domain.repository_for(Person))

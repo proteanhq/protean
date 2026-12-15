@@ -15,3 +15,5 @@ class CustomerFactEventSubscriber(Subscriber, stream="customer_fact_events"):
 
 
 # --8<-- [end:consumer]
+
+fulfillment.init()

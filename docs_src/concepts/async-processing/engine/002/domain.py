@@ -45,3 +45,5 @@ class DeactivateUserHandler(CommandHandler, part_of=User):
 # that routes RegisterUser → RegisterUserHandler
 # and DeactivateUser → DeactivateUserHandler
 # --8<-- [end:handlers]
+
+domain.init()

@@ -10,3 +10,6 @@ class Invoice(Aggregate):
     # ...
     # --8<-- [end:sequence]
     customer_name: String(max_length=100)
+
+
+domain.init()

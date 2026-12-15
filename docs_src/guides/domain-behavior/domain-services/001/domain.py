@@ -188,3 +188,5 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 # --8<-- [end:handler]
+
+domain.init()

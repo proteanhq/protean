@@ -11,3 +11,5 @@ class Order(Aggregate, event_sourced=True): ...
 
 
 # --8<-- [end:mixing]
+
+domain.init()

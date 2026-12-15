@@ -27,3 +27,5 @@ def check_admin_access(user, resource):
 
 
 # --8<-- [end:security]
+
+domain.init()

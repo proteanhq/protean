@@ -19,3 +19,5 @@ class Order(
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

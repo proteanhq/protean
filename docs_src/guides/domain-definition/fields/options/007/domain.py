@@ -19,3 +19,5 @@ class Building(Aggregate):
 
 
 # --8<-- [end:full]
+
+domain.init()

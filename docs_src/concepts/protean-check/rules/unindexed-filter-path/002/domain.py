@@ -20,3 +20,6 @@ class OrderRepository(Repository, part_of=Order):
 
     def open(self):
         return self._dao.filter(status="open")
+
+
+domain.init()

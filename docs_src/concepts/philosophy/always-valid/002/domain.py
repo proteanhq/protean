@@ -71,3 +71,5 @@ def show_money_checks():
 
 
 # --8<-- [end:money_checks]
+
+domain.init()

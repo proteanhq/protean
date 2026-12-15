@@ -60,3 +60,5 @@ def test_paying_an_invoice_records_the_payment_id():
 
 
 # --8<-- [end:mock_the_gateway]
+
+domain.init()

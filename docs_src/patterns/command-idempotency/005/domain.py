@@ -56,3 +56,5 @@ class BankAccountCommandHandler(CommandHandler, part_of=BankAccount):
 
 
 # --8<-- [end:bank_account]
+
+domain.init()

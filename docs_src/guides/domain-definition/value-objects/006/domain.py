@@ -34,3 +34,5 @@ try:
 except IncorrectUsageError as exc:
     print(exc)  # Unknown field(s) for Balance: nonexistent
 # --8<-- [end:unknown]
+
+domain.init()

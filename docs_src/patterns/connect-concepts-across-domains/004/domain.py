@@ -63,3 +63,5 @@ class CustomerEventSubscriber(Subscriber, stream="sales_customer_events"):
 
 
 # --8<-- [end:shipping]
+
+shipping.init()

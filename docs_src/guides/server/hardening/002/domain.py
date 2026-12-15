@@ -53,3 +53,5 @@ domain = Domain(
         }
     },
 )
+
+domain.init()

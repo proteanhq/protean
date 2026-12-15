@@ -144,20 +144,22 @@ def discover_examples(root: Path) -> list[str]:
     """Return every example under ``root`` as a path relative to ``root``.
 
     A plain ``.py`` file is one example. A package is one example, named by its
-    folder, and the files inside it are not listed on their own. A folder that
-    holds an ``app.py`` is one example, named by its ``app.py``: the ``app.py``
-    loads the domain files in the folder's subfolders, so they are not listed
-    on their own.
+    folder, and the files inside it are not listed on their own. An ``app.py``
+    loads the ``domain.py`` of each subfolder beside it, so those ``domain.py``
+    files are not listed on their own. Every other file is listed.
     """
     packages = list(package_dirs(root).values())
-    apps = [path.parent for path in root.rglob("app.py")]
+    loaded_by_apps = {
+        sub / "domain.py"
+        for app in root.rglob("app.py")
+        for sub in app.parent.iterdir()
+        if (sub / "domain.py").is_file()
+    }
 
     def listed(path: Path) -> bool:
         if any(path.is_relative_to(package) for package in packages):
             return False
-        return not any(
-            path.is_relative_to(app) and path != app / "app.py" for app in apps
-        )
+        return path not in loaded_by_apps
 
     files = [path for path in root.rglob("*.py") if listed(path)]
     return sorted(path.relative_to(root).as_posix() for path in files + packages)
@@ -170,18 +172,29 @@ def _independent_example_count(root: Path) -> int:
     discovery gives a different count.
     """
     total = 0
-    for _folder, subfolders, filenames in os.walk(root):
-        if "__init__.py" in filenames or "app.py" in filenames:
-            # The package or the app counts once, and nothing below it counts
-            # again.
+    loaded_by_apps = set()
+    for folder, subfolders, filenames in os.walk(root):
+        if "__init__.py" in filenames:
+            # The package counts once, and nothing below it counts again.
             total += 1
             subfolders.clear()
             continue
-        total += sum(1 for name in filenames if name.endswith(".py"))
+        if "app.py" in filenames:
+            # os.walk visits a folder before its subfolders, so the set holds
+            # these paths before the walk reaches them.
+            loaded_by_apps.update(
+                os.path.join(folder, sub, "domain.py") for sub in subfolders
+            )
+        total += sum(
+            1
+            for name in filenames
+            if name.endswith(".py") and os.path.join(folder, name) not in loaded_by_apps
+        )
     return total
 
 
-# The attribute names of the element decorators, such as ``@domain.aggregate``.
+# The attribute names of the element decorators, such as ``aggregate`` in
+# ``domain.aggregate`` placed on a class.
 ELEMENT_DECORATORS = frozenset(
     {
         "aggregate",
@@ -210,7 +223,8 @@ def element_decorators(root: Path) -> list[str]:
     """Return ``path:line`` for each element decorator on a class under ``root``.
 
     An element decorator is an attribute named after an element kind, called or
-    not, such as ``@domain.aggregate`` or ``@domain.event(part_of=Order)``.
+    not, such as ``domain.aggregate`` or ``domain.event(part_of=Order)`` placed
+    on a class.
     The examples of the released migration guides are left out.
     """
     found = []
@@ -336,7 +350,7 @@ def test_released_migration_examples_keep_their_decorators():
     # exclusion to mean anything.
     released = DOCS_SRC / "reference/migration"
     assert any(
-        "@domain.aggregate" in path.read_text(encoding="utf-8")
+        _element_decorator_lines(ast.parse(path.read_text(encoding="utf-8")))
         for folder in RELEASED_MIGRATION_FOLDERS
         for path in (DOCS_SRC / folder).rglob("*.py")
     ), f"no decorator left under {released}"
@@ -519,9 +533,19 @@ class TestRunner:
         assert report["failures"][0].startswith("broken/domain.py: ")
         assert "Unresolved references" in report["failures"][0]
 
-    def test_every_domain_an_app_loads_is_initialized(self, corpus):
+    def test_the_runner_leaves_an_uninitialized_domain_as_it_is(self, corpus):
+        # The domain has an unresolved reference, so an init() after the
+        # example would fail it.
+        root, workdir = corpus
+        _copy(root, "leaves_domain_uninitialized.py", "uninit/domain.py")
+
+        report = run_examples(root, ["uninit/domain.py"], {}, workdir)
+
+        assert report == {"count": 1, "failures": []}
+
+    def test_a_broken_domain_an_app_loads_names_the_app(self, corpus):
         # The first domain is clean and only the second is broken, so the
-        # failure shows the runner initializes every domain, not just one.
+        # failure shows the app ran past the first domain.
         root, workdir = corpus
         _copy(root, "app.py", "multi/app.py")
         _write(root, "multi/first/domain.py", _GOOD)
@@ -533,21 +557,11 @@ class TestRunner:
         assert report["failures"][0].startswith("multi/app.py: ")
         assert "Unresolved references" in report["failures"][0]
 
-    def test_a_broken_first_domain_an_app_loads_is_initialized(self, corpus):
-        root, workdir = corpus
-        _copy(root, "app.py", "multi/app.py")
-        _write(root, "multi/first/domain.py", _broken("First"))
-        _write(root, "multi/second/domain.py", _GOOD)
-
-        report = run_examples(root, ["multi/app.py"], {}, workdir)
-
-        assert len(report["failures"]) == 1
-        assert report["failures"][0].startswith("multi/app.py: ")
-        assert "Unresolved references" in report["failures"][0]
-
-    def test_an_example_runs_once(self, corpus, tmp_path):
-        # The runner initializes the example's domain. Its traversal would
-        # run the file a second time if the file were not in sys.modules.
+    def test_an_example_runs_once_and_is_in_sys_modules_while_it_runs(
+        self, corpus, tmp_path
+    ):
+        # The example's init() traverses its folder. It would run the file a
+        # second time if the runner had not put it in sys.modules first.
         root, workdir = corpus
         _copy(root, "counts_runs.py", "counted/domain.py")
         count = tmp_path / "count.txt"
@@ -561,23 +575,7 @@ class TestRunner:
         )
 
         assert report == {"count": 1, "failures": []}
-        assert count.read_text(encoding="utf-8") == "ran\n"
-
-    def test_an_example_that_initializes_itself_runs_once(self, corpus, tmp_path):
-        root, workdir = corpus
-        _copy(root, "counts_runs_and_inits.py", "counted/domain.py")
-        count = tmp_path / "count.txt"
-
-        report = run_examples(
-            root,
-            ["counted/domain.py"],
-            {},
-            workdir,
-            env={"RUN_COUNT_FILE": str(count)},
-        )
-
-        assert report == {"count": 1, "failures": []}
-        assert count.read_text(encoding="utf-8") == "ran\n"
+        assert count.read_text(encoding="utf-8") == "ran, in sys.modules: True\n"
 
     def test_each_example_closes_before_the_next_runs(self, corpus):
         # Both entries load one file, so the second builds a domain on the
@@ -699,6 +697,31 @@ class TestDiscovery:
         ]
         assert _independent_example_count(tmp_path) == 2
 
+    def test_an_app_absorbs_only_the_domain_files_of_its_subfolders(self, tmp_path):
+        _write(tmp_path, "page/001/app.py", "x = 1\n")
+        _write(tmp_path, "page/001/helpers.py", "x = 1\n")
+        _write(tmp_path, "page/001/shop/domain.py", "x = 1\n")
+        _write(tmp_path, "page/001/shop/models.py", "x = 1\n")
+        _write(tmp_path, "page/001/shop/nested/domain.py", "x = 1\n")
+
+        assert discover_examples(tmp_path) == [
+            "page/001/app.py",
+            "page/001/helpers.py",
+            "page/001/shop/models.py",
+            "page/001/shop/nested/domain.py",
+        ]
+        assert _independent_example_count(tmp_path) == 4
+
+    def test_an_app_with_no_domain_subfolders_is_a_file_example(self, tmp_path):
+        _write(tmp_path, "page/003/app.py", "x = 1\n")
+        _write(tmp_path, "page/003/domain.py", "x = 1\n")
+
+        assert discover_examples(tmp_path) == [
+            "page/003/app.py",
+            "page/003/domain.py",
+        ]
+        assert _independent_example_count(tmp_path) == 2
+
     def test_domain_files_with_no_app_are_examples_each(self, tmp_path):
         _write(tmp_path, "page/004/shop/domain.py", "x = 1\n")
         _write(tmp_path, "page/004/billing/domain.py", "x = 1\n")
@@ -710,14 +733,19 @@ class TestDiscovery:
         assert _independent_example_count(tmp_path) == 2
 
 
-class TestDecoratorCheck:
-    _DECORATED = (
+def _decorated(decorator: str) -> str:
+    """Return an example that declares ``Order`` with ``domain.<decorator>``."""
+    return (
         "from protean import Domain\n\n"
         "domain = Domain()\n\n\n"
-        "@domain.aggregate\n"
+        f"@domain.{decorator}\n"
         "class Order:\n"
         "    pass\n"
     )
+
+
+class TestDecoratorCheck:
+    _DECORATED = _decorated("aggregate")
 
     def test_a_decorated_class_is_named(self, tmp_path):
         _write(tmp_path, "guides/page/001/domain.py", self._DECORATED)
@@ -728,7 +756,7 @@ class TestDecoratorCheck:
         _write(
             tmp_path,
             "guides/page/001/domain.py",
-            self._DECORATED.replace("@domain.aggregate", "@domain.event(part_of=X)"),
+            _decorated("event(part_of=X)"),
         )
 
         assert element_decorators(tmp_path) == ["guides/page/001/domain.py:6"]

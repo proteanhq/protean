@@ -16,3 +16,5 @@ class User(Aggregate):
 
 
 # --8<-- [end:primitive_obsession]
+
+domain.init()

@@ -53,3 +53,5 @@ class UpcastOrderPlacedV2ToV3(
 
 
 # --8<-- [end:upcasters]
+
+domain.init()

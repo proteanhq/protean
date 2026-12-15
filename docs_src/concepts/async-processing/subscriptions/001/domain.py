@@ -13,3 +13,5 @@ class ExternalOrderSubscriber(Subscriber, broker="default", stream="external_ord
 
 
 # --8<-- [end:subscriber]
+
+domain.init()

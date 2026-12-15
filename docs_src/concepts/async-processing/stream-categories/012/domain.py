@@ -31,3 +31,5 @@ class SalesDashboardProjector(
 
 
 # --8<-- [end:multi_aggregate]
+
+domain.init()

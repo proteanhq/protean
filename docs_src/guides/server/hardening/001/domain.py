@@ -12,3 +12,5 @@ domain = Domain(name="Orders")
 app = FastAPI()
 app.include_router(create_health_router(domain))
 # --8<-- [end:health]
+
+domain.init()

@@ -48,3 +48,5 @@ def fill_stream_category(provider: str = "default", page_size: int = 500) -> int
 
 
 # --8<-- [end:fill]
+
+domain.init()

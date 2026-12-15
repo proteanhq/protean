@@ -15,3 +15,5 @@ class Phone(Aggregate): ...  # Should be Value Object
 
 
 # --8<-- [end:too_many_aggregates]
+
+domain.init()

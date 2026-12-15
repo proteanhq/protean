@@ -20,8 +20,8 @@ decorator:
 --8<-- "guides/change-state/008/domain.py:full"
 ```
 
-1. The `@auth.application_service(part_of=User)` decorator registers the class
-as an Application Service associated with the `User` aggregate. The `part_of`
+1. The `ApplicationService` base class with `part_of=User` declares an
+Application Service associated with the `User` aggregate. The `part_of`
 option is mandatory. Every Application Service must be linked to exactly one
 aggregate.
 
@@ -36,7 +36,7 @@ arguments, and can return values directly to the caller.
 Unlike command handlers (which are dispatched via `domain.process()`),
 application services are instantiated and called directly. A use case runs
 inside a Unit of Work, so call it after the domain is initialized (the example
-above ends with `auth.init(traverse=False)`). Call it inside a domain context
+above ends with `auth.init()`). Call it inside a domain context
 too, such as `with auth.domain_context():`. Without one, the call raises
 `ConfigurationError`:
 

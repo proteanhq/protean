@@ -8,3 +8,6 @@ domain = Domain(name="Ordering")
 
 class Order(Aggregate):
     placed_at = DateTime(required=True)
+
+
+domain.init()

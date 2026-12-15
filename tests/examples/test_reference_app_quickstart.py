@@ -40,7 +40,10 @@ def _load_module() -> types.ModuleType:
 @pytest.fixture(autouse=True)
 def _drop_module():
     yield
-    sys.modules.pop("reference_app_blog", None)
+    # ``init()`` also enters the module as ``reference_app.blog``.
+    for name, module in list(sys.modules.items()):
+        if getattr(module, "__file__", None) == _MODULE_PATH:
+            del sys.modules[name]
 
 
 @pytest.mark.no_test_domain
@@ -101,6 +104,18 @@ class TestReferenceAppQuickstart:
         assert (
             blog.domain.registry.aggregates["reference_app_blog.Post"].cls is blog.Post
         )
+
+    def test_init_leaves_one_module_for_the_file(self, blog):
+        # The traversal enters the loaded module under its package name too.
+        # A traversal that imported ``blog.py`` again would add a second module
+        # object for the same file.
+        modules = {
+            id(module): module
+            for module in list(sys.modules.values())
+            if getattr(module, "__file__", None) == _MODULE_PATH
+        }
+
+        assert list(modules.values()) == [blog]
 
     def test_import_does_not_initialize_or_run_demo(self, capsys):
         """``domain.init()`` registers the databases.

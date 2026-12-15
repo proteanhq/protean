@@ -68,3 +68,5 @@ class OrderPaymentPM(
 
 
 # --8<-- [end:full]
+
+domain.init()

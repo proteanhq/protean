@@ -21,3 +21,5 @@ class PaymentSubscriber(Subscriber, stream="payment_gateway"):
 
 
 # --8<-- [end:handle-error]
+
+domain.init()

@@ -15,3 +15,5 @@ class OrderPlaced(Event, part_of=Order):
 
 
 # --8<-- [end:before]
+
+domain.init()

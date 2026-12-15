@@ -15,3 +15,5 @@ class Order(Aggregate):
 
 
 # --8<-- [end:before]
+
+domain.init()

@@ -62,3 +62,5 @@ class TestOrderPlacedContract:
 
 
 # --8<-- [end:publisher_test]
+
+domain.init()

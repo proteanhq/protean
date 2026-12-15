@@ -222,3 +222,5 @@ def send_pending_notifications() -> None:
 
 
 # --8<-- [end:sender]
+
+domain.init()

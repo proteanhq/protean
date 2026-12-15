@@ -117,3 +117,5 @@ class HubspotClientOnboarding(ProcessManager, stream_categories=["hubspot::clien
 
 
 # --8<-- [end:process_manager]
+
+domain.init()

@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import types
-from collections import Counter
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -50,9 +49,7 @@ def module_name_for(path: str) -> str:
     return "docs_src_" + re.sub(r"[^0-9A-Za-z_]", "_", stem)
 
 
-def load_example(
-    path: str, root: Path = DOCS_SRC, *, initialize: bool = True
-) -> types.ModuleType:
+def load_example(path: str, root: Path = DOCS_SRC) -> types.ModuleType:
     """Load the example at ``path`` (relative to ``root``) and return its module.
 
     The module enters ``sys.modules`` under :func:`module_name_for` before it
@@ -62,17 +59,11 @@ def load_example(
     never ``"__main__"``, so the example's ``if __name__ == "__main__"`` demo
     block does not run.
 
-    The example's own ``init()`` runs as it loads. Each ``Domain`` that the
-    example, or a module it loads, binds at module level and leaves
-    uninitialised is then initialised with ``init()``, which claims the
-    domain's folder. A domain that shares its folder with another bound domain
-    stays uninitialised (:func:`domains_to_initialize`). With
-    ``initialize=False`` every domain stays uninitialised, for an example
-    whose app initialises them, such as in a FastAPI lifespan. The domains of
-    an example in ``RELEASED_MIGRATION_FOLDERS`` also stay uninitialised, and
-    its test calls ``init(traverse=False)``. The
-    autouse fixture in ``tests/docs/conftest.py`` closes these domains and
-    removes the modules after the test.
+    The example's own ``init()`` runs as it loads, and the loader calls no
+    ``init()`` after it. A domain the example leaves uninitialised, such as one
+    a FastAPI lifespan initialises, stays that way. The autouse fixture in
+    ``tests/docs/conftest.py`` closes the example's domains and removes its
+    modules after the test.
 
     ``test_docs_src_is_tested.py`` reads the string literal passed as ``path``
     to find out which examples a test loads, so pass a literal.
@@ -93,11 +84,6 @@ def load_example(
     sys.modules[name] = module
     try:
         spec.loader.exec_module(module)
-        if initialize and not path.startswith(RELEASED_MIGRATION_FOLDERS):
-            for domain in domains_to_initialize(
-                bound_domains(list(added_example_modules(before).values()))
-            ):
-                domain.init()
     except BaseException:
         # Do not leave a half-run module or a live domain behind for the next
         # load to find.
@@ -142,22 +128,6 @@ def bound_domains(modules: Sequence[types.ModuleType]) -> list[Domain]:
     return list(domains.values())
 
 
-def domains_to_initialize(domains: Sequence[Domain]) -> list[Domain]:
-    """Return the domains in ``domains`` that an example's loader initializes.
-
-    These are the domains the example left uninitialized, less those that share
-    a folder with another domain in ``domains``. Two domains in one folder
-    cannot both claim it, so an example that binds them, and declares no
-    classes, uses them uninitialized.
-    """
-    folders = Counter(Path(domain.root_path).resolve() for domain in domains)
-    return [
-        domain
-        for domain in domains
-        if not domain._validated and folders[Path(domain.root_path).resolve()] == 1
-    ]
-
-
 def close_added_examples(before: set[str]) -> None:
     """Close the domains of the example modules added after ``before``, and remove them.
 
@@ -165,7 +135,11 @@ def close_added_examples(before: set[str]) -> None:
     later load of the same example then builds a new module and a new domain,
     which can claim the folder the closed domain released.
     """
-    modules = added_example_modules(before)
+    close_examples(added_example_modules(before))
+
+
+def close_examples(modules: dict[str, types.ModuleType]) -> None:
+    """Close the domains ``modules`` bind, and remove the modules from ``sys.modules``."""
     for domain in bound_domains(list(modules.values())):
         domain.close()
     for name in modules:

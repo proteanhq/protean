@@ -39,3 +39,5 @@ class Account(Aggregate):
 
 
 # --8<-- [end:invariant]
+
+domain.init()

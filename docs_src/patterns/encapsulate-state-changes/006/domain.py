@@ -29,3 +29,5 @@ class Order(Aggregate):
 
 
 # --8<-- [end:update_shipping_address]
+
+domain.init()

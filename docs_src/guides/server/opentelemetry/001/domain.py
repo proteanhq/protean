@@ -59,3 +59,6 @@ def place_order(payload: dict) -> dict:
             PlaceOrder(customer=payload["customer"], total=payload["total"])
         )
     return {"id": order_id}
+
+
+domain.init()

@@ -44,3 +44,5 @@ class Order(Aggregate, event_sourced=True):
 
 
 # --8<-- [end:place]
+
+domain.init()

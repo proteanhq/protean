@@ -351,3 +351,5 @@ class ErrorClassificationMixin:
 
 
 # --8<-- [end:mixin]
+
+domain.init()

@@ -34,3 +34,5 @@ class ProductSearchModel(
 
 
 # --8<-- [end:field_types]
+
+domain.init()

@@ -155,3 +155,5 @@ class place_order(DomainService, part_of=[Order, Inventory]):
 
 
 # --8<-- [end:full]
+
+domain.init()

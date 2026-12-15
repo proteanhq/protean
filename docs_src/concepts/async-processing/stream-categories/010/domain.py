@@ -24,3 +24,5 @@ class OrderSummaryProjector(
 
 
 # --8<-- [end:multiple_handlers]
+
+domain.init()

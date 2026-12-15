@@ -95,8 +95,9 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 # --8<-- [end:propagation]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         print(charge_within_timeout())  # about 30 seconds from now

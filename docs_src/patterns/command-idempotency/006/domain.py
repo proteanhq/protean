@@ -87,3 +87,5 @@ class CreditTargetAccount(EventHandler, part_of=Account):
 
 
 # --8<-- [end:transfer]
+
+domain.init()

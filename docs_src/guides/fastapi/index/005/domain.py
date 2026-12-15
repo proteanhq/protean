@@ -59,3 +59,6 @@ ERRORS = {
 @app.get("/raise/{kind}")
 def raise_error(kind: str):
     raise ERRORS[kind]()
+
+
+domain.init()

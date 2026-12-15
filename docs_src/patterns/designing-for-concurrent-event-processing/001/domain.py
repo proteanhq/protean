@@ -53,3 +53,5 @@ class HubspotClientHandler(EventHandler, part_of=Client):
 
 
 # --8<-- [end:single_handler]
+
+domain.init()

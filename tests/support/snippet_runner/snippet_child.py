@@ -38,7 +38,6 @@ import types
 import protean
 import protean.fields
 from protean.domain import Domain
-from protean.utils import class_form
 from protean.utils.globals import _domain_context_stack, _uow_context_stack
 
 
@@ -112,21 +111,8 @@ def new_module(index, segment, page_path):
 
 def initialize(domains):
     for candidate in domains:
-        if not candidate._closed and has_elements(candidate):
+        if not candidate._closed:
             candidate.init()
-
-
-# A domain with no elements stays uninitialised, so a block that only shows a
-# constructor needs none of the adapters its config names.
-def has_elements(candidate):
-    if candidate.registry.elements:
-        return True
-    root = os.path.realpath(candidate.root_path)
-    for cls in class_form.folder_candidates():
-        path = getattr(sys.modules.get(cls.__module__), "__file__", None)
-        if path and os.path.dirname(os.path.realpath(path)) == root:
-            return True
-    return False
 
 
 def element_names(candidate):

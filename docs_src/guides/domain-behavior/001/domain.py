@@ -102,3 +102,5 @@ def change_total(order):
 
 
 # --8<-- [end:codes]
+
+domain.init()

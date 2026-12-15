@@ -68,3 +68,5 @@ class OrderReactions(EventHandler, part_of=Order):
 
 
 # --8<-- [end:siblings]
+
+domain.init()

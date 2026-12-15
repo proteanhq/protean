@@ -78,3 +78,5 @@ class CustomerDashboardProjector(
 
 
 # --8<-- [end:dashboard]
+
+domain.init()

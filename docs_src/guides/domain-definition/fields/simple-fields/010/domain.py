@@ -14,3 +14,5 @@ class Article(Aggregate):
 
 
 # --8<-- [end:auto_now]
+
+domain.init()

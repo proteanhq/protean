@@ -23,3 +23,5 @@ class OrderModel(
 
 
 # --8<-- [end:from_sql]
+
+domain.init()

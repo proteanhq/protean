@@ -15,3 +15,5 @@ class Order(Aggregate, suppress_checks=["ADAPTER_CALL_IN_DOMAIN"]):
 
 
 # --8<-- [end:suppressed]
+
+domain.init()

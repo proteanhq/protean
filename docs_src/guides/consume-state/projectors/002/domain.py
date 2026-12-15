@@ -123,3 +123,5 @@ class SystemMetricsProjector(
 
 
 # --8<-- [end:stream_categories]
+
+domain.init()

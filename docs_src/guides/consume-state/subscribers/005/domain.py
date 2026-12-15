@@ -19,3 +19,5 @@ class OrderSubscriber(Subscriber, stream="orders", idempotent=True):
 
 
 # --8<-- [end:subscriber]
+
+domain.init()

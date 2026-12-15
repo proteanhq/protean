@@ -12,3 +12,5 @@ class Product(Aggregate):
 
 
 # --8<-- [end:decimal]
+
+domain.init()

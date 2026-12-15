@@ -54,9 +54,10 @@ def submit_registration(command):
 
 # --8<-- [end:process_async]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         account_id = register_account(
             RegisterCommand(email="jane@example.com", name="Jane Doe")

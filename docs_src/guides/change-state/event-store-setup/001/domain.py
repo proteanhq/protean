@@ -84,9 +84,10 @@ def account_history(account_id):
 
 # --8<-- [end:temporal]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         account = Account.open("acc-001")
         for amount in (10.0, 20.0, 30.0, 40.0, 50.0, 60.0):

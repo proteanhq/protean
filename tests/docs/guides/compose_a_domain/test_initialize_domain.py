@@ -47,9 +47,7 @@ def test_sqlite_database_becomes_the_default_provider(tmp_path, monkeypatch):
 
 
 def test_init_resolves_a_part_of_given_as_a_string():
-    example = load_example(
-        "guides/compose-a-domain/initialize-domain/003/domain.py", initialize=False
-    )
+    example = load_example("guides/compose-a-domain/initialize-domain/003/domain.py")
     assert example.Account.meta_.part_of == "User"
 
     example.domain.init()

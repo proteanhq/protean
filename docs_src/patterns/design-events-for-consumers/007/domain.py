@@ -80,3 +80,5 @@ class OrderSummaryProjector(
 
 
 # --8<-- [end:projector]
+
+domain.init()

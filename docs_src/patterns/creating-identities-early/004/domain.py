@@ -11,3 +11,5 @@ class Book(Aggregate):
 
 
 # --8<-- [end:natural-key]
+
+domain.init()

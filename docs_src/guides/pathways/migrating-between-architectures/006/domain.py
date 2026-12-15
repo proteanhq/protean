@@ -13,3 +13,5 @@ class CustomerProfile(Aggregate): ...
 
 
 # --8<-- [end:mixing]
+
+domain.init()

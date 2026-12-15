@@ -43,8 +43,9 @@ def place_now(command):
 
 # --8<-- [end:config]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         print(place_now(PlaceOrder(order_id="ord-1", items=["book"])))  # ord-1

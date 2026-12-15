@@ -7,7 +7,6 @@ from __future__ import annotations
 import re
 import shutil
 import signal
-import tempfile
 import time
 from pathlib import Path
 
@@ -522,9 +521,11 @@ def test_a_page_that_binds_its_own_domain_has_it_initialized(tmp_path, bases):
 _STRICT_DOMAIN = (SNIPPET_CHECKS / "strict_domain.py").read_text(encoding="utf-8")
 
 
-def test_a_domain_with_no_elements_is_not_initialized(tmp_path, bases):
+def test_a_domain_with_no_elements_is_initialized(tmp_path, bases):
     page = _write(tmp_path, "```python\n" + _STRICT_DOMAIN + "```\n")
-    assert _run(tmp_path, [page], bases)[0]["failure"] is None
+    assert _run(tmp_path, [page], bases)[0]["failure"] == (
+        "init: RuntimeError: init ran"
+    )
 
 
 def test_a_domain_whose_folder_holds_a_class_is_initialized(tmp_path, bases):
@@ -601,15 +602,21 @@ def test_two_pages_in_one_folder_each_declare_and_build_an_order(tmp_path, bases
 
 
 def test_a_class_on_a_page_with_no_domain_joins_the_prelude_domain(tmp_path, bases):
+    # The block's ``__file__`` lies in the page's temporary folder, so the
+    # block fails unless the prelude domain is rooted there.
     page = _write(
         tmp_path,
-        "```python\nclass Order(Aggregate):\n    name = String()\n```\n",
+        "```python\n"
+        "import os\n"
+        "assert domain.root_path == os.path.dirname(__file__)\n"
+        "class Order(Aggregate):\n"
+        "    name = String()\n"
+        "```\n",
     )
 
     assert _run(tmp_path, [page], bases)[0]["failure"] is None
     (prelude,) = read_domains(tmp_path)["page.md"]
     assert prelude["elements"] == ["Order"]
-    assert prelude["root"].startswith(tempfile.gettempdir())
     assert not prelude["root"].startswith(str(tmp_path))
 
 

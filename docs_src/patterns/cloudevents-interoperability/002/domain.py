@@ -40,3 +40,6 @@ class PaymentCommandHandler(CommandHandler, part_of=Payment):
     @handle(ConfirmPayment)
     def confirm(self, command: ConfirmPayment):
         current_domain.repository_for(Payment).add(Payment(**command.payload))
+
+
+domain.init()

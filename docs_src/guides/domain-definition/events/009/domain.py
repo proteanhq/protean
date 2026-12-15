@@ -33,3 +33,5 @@ class OrderPlacedNotification(EventHandler, part_of=Order):
 
 
 # --8<-- [end:full]
+
+domain.init()

@@ -42,9 +42,10 @@ def register_john():
 
 # --8<-- [end:errors]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         print(register_john())  # (201, the new user's id)
         print(register_john())  # (400, ...): the email is already taken

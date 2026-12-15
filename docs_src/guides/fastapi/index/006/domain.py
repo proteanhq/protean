@@ -56,3 +56,5 @@ def place_order(payload: dict):
 
 
 # --8<-- [end:endpoint]
+
+domain.init()

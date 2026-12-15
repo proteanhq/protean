@@ -12,3 +12,5 @@ class Comment(Entity):
 
 # Error: Entity needs to be associated with an Aggregate
 # --8<-- [end:missing_aggregate]
+
+domain.init()

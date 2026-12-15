@@ -30,3 +30,5 @@ finally:
 # --8<-- [end:context]
 
 domain = Domain(name="Orders")
+
+domain.init()

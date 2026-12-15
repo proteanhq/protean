@@ -615,22 +615,22 @@ class TestApisDeprecatedForRemovalIn019AreRemoved:
     def test_the_quoted_is_event_sourced_error_matches(self):
         domain = Domain(name="Banking")
 
-        with pytest.raises(ConfigurationError) as exc:
+        class Account:
+            balance = Float()
 
-            @domain.aggregate(is_event_sourced=True)
-            class Account:
-                balance = Float()
+        with pytest.raises(ConfigurationError) as exc:
+            domain.aggregate(is_event_sourced=True)(Account)
 
         assert f"# ConfigurationError: {exc.value}" in _removed_019_section()
 
     def test_the_quoted_published_error_matches(self):
         domain = Domain(name="Shop")
 
-        with pytest.raises(ConfigurationError) as exc:
+        class PlaceOrder:
+            order_id = Identifier()
 
-            @domain.command(part_of="Order", published=True)
-            class PlaceOrder:
-                order_id = Identifier()
+        with pytest.raises(ConfigurationError) as exc:
+            domain.command(part_of="Order", published=True)(PlaceOrder)
 
         assert f"`ConfigurationError: {exc.value}`" in " ".join(
             _removed_019_section().split()
@@ -702,7 +702,7 @@ class TestFieldDefaultsCheckedAtClassCreation:
 
         for block in blocks:
             code, printed = block.source.rsplit("\n# ", 1)
-            namespace = {"BaseAggregate": Aggregate, "date": date}
+            namespace = {"Aggregate": Aggregate, "date": date}
             with pytest.raises(IncorrectUsageError) as exc:
                 exec(code, namespace)
 

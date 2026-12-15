@@ -18,3 +18,5 @@ class Shipment(Aggregate):
 
 
 # --8<-- [end:identifiers]
+
+domain.init()

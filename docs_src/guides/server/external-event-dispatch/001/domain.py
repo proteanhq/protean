@@ -60,3 +60,6 @@ def pack_order() -> Order:
     order.raise_(OrderPacked(order_id=order.id))
     current_domain.repository_for(Order).add(order)
     return order
+
+
+domain.init()

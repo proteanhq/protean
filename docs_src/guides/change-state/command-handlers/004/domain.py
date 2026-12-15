@@ -28,3 +28,5 @@ class AccountCommandHandler(
 
 
 # --8<-- [end:handler]
+
+domain.init()

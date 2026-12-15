@@ -34,3 +34,6 @@ def pop_domain_context(exc: Exception | None) -> None:
 @app.get("/whoami")
 def active_domain() -> dict:
     return {"domain": current_domain.name if has_domain_context() else None}
+
+
+domain.init()

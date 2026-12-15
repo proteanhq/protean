@@ -35,3 +35,5 @@ class ExternalInventorySubscriber(Subscriber, stream="inventory-external"):
 
 
 # --8<-- [end:subscriber]
+
+domain.init()

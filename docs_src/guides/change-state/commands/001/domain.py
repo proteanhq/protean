@@ -70,8 +70,9 @@ def place_order_once(order_id, items):
 
 # --8<-- [end:place_once]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         print(place_order("ord-42", ["book"]))  # req-abc-123

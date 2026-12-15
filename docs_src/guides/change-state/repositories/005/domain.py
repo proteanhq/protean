@@ -70,9 +70,10 @@ def balance_as_of(account_id: str, as_of: datetime) -> float | None:
 
 # --8<-- [end:event_sourced_get_or_none]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         repo = domain.repository_for(Account)
         repo.add(Account.open("acc-1", 100.0))

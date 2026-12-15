@@ -20,3 +20,5 @@ class Customer(
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

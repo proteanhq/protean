@@ -54,3 +54,5 @@ class OrderStatusProjector(Projector, projector_for=OrderStatus, aggregates=[Ord
 
 
 # --8<-- [end:projector]
+
+domain.init()

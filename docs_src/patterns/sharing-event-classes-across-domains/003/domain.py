@@ -53,3 +53,5 @@ class TestExternalOrderPlacedConsumption:
 
 
 # --8<-- [end:consumer_test]
+
+domain.init()

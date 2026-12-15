@@ -10,3 +10,6 @@ domain = Domain(name="Broken")
 class Basket(Aggregate):
     name: String()
     items = HasMany("Missing")
+
+
+domain.init()

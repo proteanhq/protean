@@ -36,3 +36,5 @@ class OrderEventHandler(EventHandler, part_of=Order):
 
 
 # --8<-- [end:handle-error]
+
+domain.init()

@@ -376,3 +376,5 @@ class TestOrderCreation:
 
 
 # --8<-- [end:tests]
+
+domain.init()

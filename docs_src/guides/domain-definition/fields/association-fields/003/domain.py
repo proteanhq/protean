@@ -16,3 +16,5 @@ class Comment(Entity, part_of=Post):
 
 
 # --8<-- [end:explicit_reference]
+
+domain.init()

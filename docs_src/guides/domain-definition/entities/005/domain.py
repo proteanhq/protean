@@ -38,3 +38,5 @@ class OrderItem(Entity, part_of=Order):
 
 
 # --8<-- [end:factory]
+
+domain.init()

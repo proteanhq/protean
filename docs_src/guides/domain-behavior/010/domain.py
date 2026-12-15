@@ -40,3 +40,5 @@ class Hold(Entity, part_of="Patron"):
 
 
 # --8<-- [end:full]
+
+domain.init()

@@ -61,3 +61,5 @@ class StripeWebhookSubscriber(Subscriber, stream="stripe-webhooks"):
 
 
 # --8<-- [end:factory]
+
+domain.init()

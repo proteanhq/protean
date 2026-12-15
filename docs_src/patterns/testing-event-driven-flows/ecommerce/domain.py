@@ -128,3 +128,5 @@ class OrderDashboardProjector(
 
 
 # --8<-- [end:domain]
+
+domain.init()

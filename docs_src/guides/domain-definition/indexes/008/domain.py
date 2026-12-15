@@ -23,3 +23,5 @@ class DocumentModel(
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

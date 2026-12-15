@@ -14,3 +14,5 @@ class Note(
 
 
 # --8<-- [end:suppressed]
+
+domain.init()

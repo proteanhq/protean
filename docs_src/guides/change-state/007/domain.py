@@ -80,3 +80,5 @@ def test_publish_article(test_domain):
 
 
 # --8<-- [end:tests]
+
+publishing.init()

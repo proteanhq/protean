@@ -59,3 +59,5 @@ def save_order(order):
 
 
 # --8<-- [end:commit_errors]
+
+domain.init()

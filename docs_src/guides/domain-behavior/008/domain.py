@@ -118,3 +118,6 @@ class OrderPlacementService(DomainService, part_of=[Order, Inventory]):
         order.confirm()
         return order
         # --8<-- [end:service]
+
+
+domain.init()

@@ -24,3 +24,5 @@ class Event(Aggregate):
 
 
 # --8<-- [end:domain]
+
+domain.init()

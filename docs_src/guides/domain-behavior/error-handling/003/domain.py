@@ -142,3 +142,5 @@ def test_order_requires_items():
 
 
 # --8<-- [end:test]
+
+domain.init()

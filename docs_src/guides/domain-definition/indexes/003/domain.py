@@ -18,3 +18,5 @@ class Task(
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

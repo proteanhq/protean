@@ -19,3 +19,5 @@ class OrderShipped(Event, part_of=Order):
 
 
 # --8<-- [end:version]
+
+domain.init()

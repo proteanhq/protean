@@ -28,3 +28,6 @@ def api_health() -> dict:
 @app.get("/api/orders")
 def list_orders() -> list:
     return []
+
+
+domain.init()

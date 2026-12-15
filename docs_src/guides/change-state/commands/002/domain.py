@@ -42,8 +42,9 @@ def process_later(command):
 
 # --8<-- [end:modes]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         print(process_now(PlaceOrder(order_id="ord-1", items=["book"])))  # ord-1

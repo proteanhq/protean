@@ -12,3 +12,5 @@ class Person(Aggregate, limit=50):
 
 
 # --8<-- [end:limit]
+
+domain.init()

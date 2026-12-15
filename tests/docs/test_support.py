@@ -67,7 +67,7 @@ def _place(tmp_path, name, path):
     shutil.copy(RUNNER_CHECKS / name, target)
 
 
-def test_an_example_is_initialized_by_its_loader(tmp_path):
+def test_an_example_initializes_its_own_domain(tmp_path):
     _place(tmp_path, "good.py", "good/domain.py")
 
     module = load_example("good/domain.py", root=tmp_path)
@@ -78,18 +78,30 @@ def test_an_example_is_initialized_by_its_loader(tmp_path):
     ]
 
 
-@pytest.mark.parametrize("check", ["counts_runs.py", "counts_runs_and_inits.py"])
-def test_an_example_runs_once(tmp_path, monkeypatch, check):
+def test_the_loader_leaves_an_uninitialized_domain_as_it_is(tmp_path):
+    # The domain has an unresolved reference, so an init() after the example
+    # would raise.
+    _place(tmp_path, "leaves_domain_uninitialized.py", "uninit/domain.py")
+
+    module = load_example("uninit/domain.py", root=tmp_path)
+
+    assert not module.domain._validated
+
+
+def test_an_example_runs_once_and_is_in_sys_modules_while_it_runs(
+    tmp_path, monkeypatch
+):
     # init() imports every file in the example's folder. It would run the
-    # example a second time if the loader had not put it in sys.modules.
+    # example a second time if the loader had not put it in sys.modules
+    # before running it. The second init() traverses the folder again.
     count = tmp_path / "count.txt"
     monkeypatch.setenv("RUN_COUNT_FILE", str(count))
-    _place(tmp_path, check, "counted/domain.py")
+    _place(tmp_path, "counts_runs.py", "counted/domain.py")
 
     module = load_example("counted/domain.py", root=tmp_path)
+    module.domain.init()
 
-    assert module.domain._validated
-    assert count.read_text(encoding="utf-8") == "ran\n"
+    assert count.read_text(encoding="utf-8") == "ran, in sys.modules: True\n"
 
 
 def test_an_example_whose_domain_fails_init_is_not_left_in_sys_modules(tmp_path):
@@ -103,28 +115,30 @@ def test_an_example_whose_domain_fails_init_is_not_left_in_sys_modules(tmp_path)
     assert module_name_for("broken/domain.py") not in sys.modules
 
 
-# The two tests below load one example in a row. The second passes only if
-# the fixture closed the first test's domain, because a live domain keeps
-# its folder and the second init() would fail to claim it.
-_FIRST_LOAD: dict[str, Domain] = {}
+def test_a_second_test_can_load_the_example_a_first_test_loaded():
+    # The child runs the two tests in file order. The second passes only if
+    # the autouse fixture closed the first test's domain, because a live
+    # domain keeps its folder and the second init() would fail to claim it.
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            str(SUPPORT_CHECKS / "reload_pair.py"),
+            "-p",
+            "no:randomly",
+            "-p",
+            "no:cacheprovider",
+            "-q",
+        ],
+        check=False,
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
 
-
-def test_an_example_loads_in_a_first_test():
-    module = load_example("guides/getting-started/hello/domain.py")
-
-    _FIRST_LOAD["domain"] = module.domain
-    assert module.domain._validated
-
-
-def test_the_same_example_loads_again_in_a_second_test():
-    if "domain" not in _FIRST_LOAD:
-        pytest.skip("the first test did not run in this process")
-
-    module = load_example("guides/getting-started/hello/domain.py")
-
-    assert module.domain is not _FIRST_LOAD["domain"]
-    assert _FIRST_LOAD["domain"]._closed
-    assert module.domain._validated
+    assert outcome_counts(result) == {"passed": 2}, result.stdout
 
 
 def _example(tmp_path, name):

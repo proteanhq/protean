@@ -18,3 +18,5 @@ class Post(Aggregate):
 
 
 # --8<-- [end:full]
+
+publishing.init()

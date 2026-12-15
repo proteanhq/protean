@@ -28,3 +28,5 @@ class ArticleSearchModel(DatabaseModel, part_of=Article):
 
 
 # --8<-- [end:partial]
+
+domain.init()

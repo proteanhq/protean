@@ -22,3 +22,5 @@ class OrderTotalCorrected(Event, part_of=Order):
 
 
 # --8<-- [end:correcting_event]
+
+domain.init()

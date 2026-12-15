@@ -55,3 +55,5 @@ class BulkOrderHandler(
 
 
 # --8<-- [end:override]
+
+domain.init()

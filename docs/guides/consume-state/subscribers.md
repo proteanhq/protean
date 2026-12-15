@@ -29,8 +29,8 @@ Subscribers are defined with the `Domain.subscriber` decorator:
 --8<-- "guides/consume-state/003/domain.py:full"
 ```
 
-1. `@domain.subscriber(stream="payment_gateway")` registers this class as a
-   subscriber listening to the `"payment_gateway"` broker stream. The default
+1. The `Subscriber` base class with `stream="payment_gateway"` declares a
+   subscriber that listens to the `"payment_gateway"` broker stream. The default
    broker is used since no `broker` parameter is specified.
 
 2. The `__call__` method receives a raw `dict` payload. The structure of the

@@ -17,3 +17,5 @@ class Balance(ValueObject):
 
 
 # --8<-- [end:full]
+
+domain.init()

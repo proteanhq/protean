@@ -61,3 +61,6 @@ class InvoiceGenerated(Event, part_of=Invoice):
 
 class InvoiceReminderSent(Event, part_of=Invoice):
     invoice_id: Identifier(required=True)
+
+
+domain.init()

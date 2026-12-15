@@ -181,3 +181,5 @@ def show_tree(store, correlation_id):
 
 
 # --8<-- [end:tree]
+
+domain.init()

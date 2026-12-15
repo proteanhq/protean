@@ -62,3 +62,5 @@ class Palette(Aggregate, fact_events=True):
 
 # --8<-- [end:field]
 # --8<-- [end:full]
+
+domain.init()

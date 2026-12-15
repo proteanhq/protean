@@ -9,3 +9,5 @@ configure_for_testing()
 # --8<-- [end:testing]
 
 domain = Domain(name="Orders")
+
+domain.init()

@@ -20,29 +20,24 @@ def auth_example():
         yield module
 
 
-def activated(module):
-    module.domain.init()
-    return module.domain.domain_context()
-
-
 @pytest.fixture
 def order_example():
     module = load_example("guides/change-state/application-services/001/domain.py")
-    with activated(module):
+    with module.domain.domain_context():
         yield module
 
 
 @pytest.fixture
 def return_values_example():
     module = load_example("guides/change-state/application-services/002/domain.py")
-    with activated(module):
+    with module.domain.domain_context():
         yield module
 
 
 @pytest.fixture
 def errors_example():
     module = load_example("guides/change-state/application-services/003/domain.py")
-    with activated(module):
+    with module.domain.domain_context():
         yield module
 
 

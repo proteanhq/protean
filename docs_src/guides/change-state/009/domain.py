@@ -27,3 +27,5 @@ class PersonRepository(Repository, part_of=Person):  # (1)!
 
 
 # --8<-- [end:full]
+
+domain.init()

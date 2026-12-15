@@ -55,3 +55,5 @@ def process_order(order_item_data):
 
 
 # --8<-- [end:entity_as_value_object]
+
+domain.init()

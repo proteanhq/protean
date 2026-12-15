@@ -16,3 +16,5 @@ class BlogSettings(Entity, part_of=Blog):
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

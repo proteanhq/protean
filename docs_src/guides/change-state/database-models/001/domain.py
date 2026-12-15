@@ -35,8 +35,10 @@ class ProductReportingModel(
 
 # --8<-- [end:options]
 
+domain.init()
+
+
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         model_cls = domain.repository_for(Product)._dao.database_model_cls
         product = Product(name="Pen", description="A blue pen", price=1.5)

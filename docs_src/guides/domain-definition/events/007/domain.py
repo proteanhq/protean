@@ -17,3 +17,5 @@ class UserActivated(Event, part_of=User):
 
 
 # --8<-- [end:event]
+
+domain.init()

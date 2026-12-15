@@ -15,3 +15,5 @@ updated = profile.replace(nickname=None)
 
 assert updated.nickname is None  # explicitly set to None
 # --8<-- [end:replace]
+
+domain.init()

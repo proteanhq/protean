@@ -30,3 +30,5 @@ class ProductLineItem(BaseLineItem, Entity, part_of=Order):
 print(list(declared_fields(ProductLineItem)))
 # ['quantity', 'unit_price', 'sku', 'id']
 # --8<-- [end:base_class]
+
+domain.init()

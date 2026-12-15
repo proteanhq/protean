@@ -18,3 +18,5 @@ class Order(Aggregate):
 
 
 domain.config["lint"] = {"check_adapter_calls": True}
+
+domain.init()

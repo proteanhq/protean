@@ -20,36 +20,31 @@ from tests.docs.support import load_example
 pytestmark = pytest.mark.no_test_domain
 
 
-def activated(domain):
-    domain.init(traverse=False)
-    return domain.domain_context()
-
-
 @pytest.fixture
 def publishing_example():
     module = load_example("guides/change-state/006/domain.py")
-    with activated(module.publishing):
+    with module.publishing.domain_context():
         yield module
 
 
 @pytest.fixture
 def idempotency_example():
     module = load_example("guides/change-state/commands/001/domain.py")
-    with activated(module.domain):
+    with module.domain.domain_context():
         yield module
 
 
 @pytest.fixture
 def modes_example():
     module = load_example("guides/change-state/commands/002/domain.py")
-    with activated(module.domain):
+    with module.domain.domain_context():
         yield module
 
 
 @pytest.fixture
 def deadlines_example():
     module = load_example("guides/change-state/commands/003/domain.py")
-    with activated(module.domain):
+    with module.domain.domain_context():
         yield module
 
 
@@ -139,14 +134,14 @@ class TestProcessingModes:
 @pytest.fixture
 def config_example():
     module = load_example("guides/change-state/commands/004/domain.py")
-    with activated(module.domain):
+    with module.domain.domain_context():
         yield module
 
 
 @pytest.fixture
 def handler_timeout_example():
     module = load_example("guides/change-state/commands/005/domain.py")
-    with activated(module.domain):
+    with module.domain.domain_context():
         yield module
 
 

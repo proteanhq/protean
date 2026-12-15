@@ -37,3 +37,5 @@ class CustomerAnalyticsSubscriber(Subscriber, stream="customer_fact_events"):
 # --8<-- [end:consumer]
 
 analytics.config["message_processing"] = "sync"
+
+analytics.init()

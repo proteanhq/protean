@@ -41,3 +41,5 @@ def place_then_ship():
 
 
 # --8<-- [end:field_form_usage]
+
+domain.init()

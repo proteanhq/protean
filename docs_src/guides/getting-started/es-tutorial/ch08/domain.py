@@ -317,3 +317,5 @@ def queue_deposit(account_id: str) -> None:
 # ---------------------------------------------------------------
 # --8<-- [end:configuration_example]
 # --8<-- [end:full]
+
+domain.init()

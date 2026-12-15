@@ -49,3 +49,5 @@ class OrderEventHandler(
 
 
 # --8<-- [end:decorator]
+
+domain.init()

@@ -46,3 +46,5 @@ class OrderPlaced(
 
 
 # --8<-- [end:deprecated]
+
+domain.init()

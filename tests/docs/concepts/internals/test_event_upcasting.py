@@ -19,7 +19,10 @@ STREAM = "ordering::order-ord-1"
 
 @pytest.fixture
 def example():
+    # The example calls no ``init()``, so a test can change an event's
+    # version before the upcaster chain is built.
     module = load_example("concepts/internals/event-upcasting/001/domain.py")
+    module.domain.init()
     with module.domain.domain_context():
         yield module
 
@@ -133,9 +136,7 @@ def test_chain_maps_each_old_type_string_to_the_current_class(example):
 
 
 def test_chain_that_misses_the_current_version_fails_at_init():
-    module = load_example(
-        "concepts/internals/event-upcasting/001/domain.py", initialize=False
-    )
+    module = load_example("concepts/internals/event-upcasting/001/domain.py")
     module.OrderPlaced.__version__ = 4
     with pytest.raises(ConfigurationError, match="no event is registered"):
         module.domain.init()

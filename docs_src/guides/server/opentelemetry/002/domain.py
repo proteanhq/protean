@@ -32,3 +32,6 @@ def ready() -> dict:
 @app.get("/orders")
 def list_orders() -> list:
     return []
+
+
+domain.init()

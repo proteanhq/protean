@@ -47,3 +47,5 @@ class CustomerFactEventSubscriber(Subscriber, stream="customer_fact_events"):
 # --8<-- [end:subscriber]
 
 fulfillment.config["message_processing"] = "sync"
+
+fulfillment.init()

@@ -26,3 +26,5 @@ class OrderPlaced(
 
 
 # --8<-- [end:superseded_by]
+
+domain.init()

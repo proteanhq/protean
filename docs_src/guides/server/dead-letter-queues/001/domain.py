@@ -64,3 +64,6 @@ def add_book(isbn: str | None) -> Book:
     book.raise_(BookAdded(book_id=book.id, isbn=isbn))
     current_domain.repository_for(Book).add(book)
     return book
+
+
+domain.init()

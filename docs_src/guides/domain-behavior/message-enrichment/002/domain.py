@@ -26,3 +26,5 @@ def add_tenant(event, aggregate):
 
 # Result: {"source": "tenant-enricher", "user_id": "u-123", "tenant_id": "t-456"}
 # --8<-- [end:fifo]
+
+domain.init()

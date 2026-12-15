@@ -23,3 +23,5 @@ class OrderCancelled(BaseOrderEvent, Event, part_of=Order):
 
 
 # --8<-- [end:events]
+
+domain.init()

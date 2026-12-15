@@ -62,9 +62,10 @@ def test_register_user(test_domain):
 
 # --8<-- [end:tests]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         service = UserApplicationServices()
         user_id = service.register_user(email="john@example.com", name="John Doe")

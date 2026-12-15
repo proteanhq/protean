@@ -49,3 +49,5 @@ class UserProfileProjector(Projector, projector_for=UserProfile, aggregates=[Use
 
 
 # --8<-- [end:projector]
+
+domain.init()

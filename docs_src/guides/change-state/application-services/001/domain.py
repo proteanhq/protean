@@ -31,9 +31,10 @@ class OrderApplicationServices(ApplicationService, part_of=Order):
 
 # --8<-- [end:service]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         order_id = OrderApplicationServices().place_order("cust-1", ["book"])
         print(current_domain.repository_for(Order).get(order_id).items)

@@ -38,3 +38,5 @@ class CustomerTierUpgraded(Event, part_of=Customer):
 
 
 # --8<-- [end:granular_events]
+
+customers.init()

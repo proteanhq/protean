@@ -11,3 +11,5 @@ class User(Aggregate, database="sqlite"):  # (1)
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

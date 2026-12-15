@@ -101,3 +101,5 @@ class BillingAccountCommandHandler(CommandHandler, part_of=BillingAccount):
 
 
 # --8<-- [end:same-domain]
+
+domain.init()

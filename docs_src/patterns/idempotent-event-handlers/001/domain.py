@@ -370,3 +370,5 @@ class AccountEventHandler(EventHandler, part_of=Account):
 
 
 # --8<-- [end:account]
+
+domain.init()

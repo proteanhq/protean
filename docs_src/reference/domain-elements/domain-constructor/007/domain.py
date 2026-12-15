@@ -13,3 +13,5 @@ domain = Domain(
     identity_function=generate_id,
 )
 # --8<-- [end:identity_function]
+
+domain.init()

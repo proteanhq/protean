@@ -152,3 +152,6 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder):
         pass
+
+
+domain.init()

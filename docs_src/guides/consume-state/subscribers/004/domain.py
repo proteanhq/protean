@@ -56,3 +56,5 @@ class OrderSubscriber(Subscriber, stream="orders"):
 
 
 # --8<-- [end:subscriber]
+
+domain.init()

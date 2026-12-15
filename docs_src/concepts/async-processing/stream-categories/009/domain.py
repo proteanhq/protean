@@ -13,3 +13,5 @@ class OrderEventHandler(EventHandler, part_of=Order):
 
 
 # --8<-- [end:single_handler]
+
+domain.init()

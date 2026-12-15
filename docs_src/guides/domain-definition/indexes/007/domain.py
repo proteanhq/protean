@@ -21,3 +21,5 @@ class Task(Aggregate, indexes=[ACTIVE_TASKS, Index("correlation_id")]):
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

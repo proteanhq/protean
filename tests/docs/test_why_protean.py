@@ -10,11 +10,6 @@ from tests.docs.support import load_example
 pytestmark = pytest.mark.no_test_domain
 
 
-def activated(domain):
-    domain.init(traverse=False)
-    return domain.domain_context()
-
-
 def test_to_ir_returns_a_json_ready_description_of_the_domain():
     example = load_example("why-protean/001/domain.py")
 
@@ -30,7 +25,7 @@ class TestAlwaysValid:
     @pytest.fixture
     def example(self):
         module = load_example("why-protean/002/domain.py")
-        with activated(module.domain):
+        with module.domain.domain_context():
             yield module
 
     def test_a_placed_order_without_items_is_rejected(self, example):
@@ -66,7 +61,7 @@ class TestProgressiveArchitecture:
     @pytest.fixture
     def example(self):
         module = load_example("why-protean/003/domain.py")
-        with activated(module.domain):
+        with module.domain.domain_context():
             yield module
 
     def test_the_application_service_creates_and_stores_a_post(self, example):
@@ -87,7 +82,7 @@ class TestProgressiveArchitecture:
 def test_the_event_sourced_account_applies_deposits():
     example = load_example("why-protean/004/domain.py")
 
-    with activated(example.domain):
+    with example.domain.domain_context():
         account = example.Account()
         account.raise_(example.Deposited(amount=50.0))
         account.raise_(example.Deposited(amount=25.5))

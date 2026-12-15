@@ -10,3 +10,5 @@ class Order(Aggregate):
 
 
 # --8<-- [end:annotation_style]
+
+domain.init()

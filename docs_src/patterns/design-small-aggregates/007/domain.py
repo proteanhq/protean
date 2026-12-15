@@ -116,3 +116,5 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
 
 
 # --8<-- [end:split]
+
+domain.init()

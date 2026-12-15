@@ -50,3 +50,5 @@ def find_outbox_records(correlation_id, message_id):
 
 
 # --8<-- [end:outbox]
+
+domain.init()

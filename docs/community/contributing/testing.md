@@ -678,7 +678,7 @@ based on command-line options:
 
 ## Code on documentation pages
 
-`tests/docs/test_doc_pages_run.py` runs every `python` (or `py`) block on every page under `docs/`, except the pages in `docs/adr/` and `docs/api/`. The blocks of a page run top to bottom in one module, so a block can use a name an earlier block defined. The module starts with a `domain` and the public names from `protean` and `protean.fields`. A block that builds a `Domain` starts a new module of the same kind, in a new empty folder. The new module holds none of the names the earlier blocks defined. Before the new module starts, the test initializes each earlier domain that holds an element, and then closes it. The test does the same after the last block. A `part_of` must resolve within its own module.
+`tests/docs/test_doc_pages_run.py` runs every `python` (or `py`) block on every page under `docs/`, except the pages in `docs/adr/` and `docs/api/`. The blocks of a page run top to bottom in one module, so a block can use a name an earlier block defined. The module starts with a `domain` and the public names from `protean` and `protean.fields`. A block that builds a `Domain` starts a new module of the same kind, in a new empty folder. The new module holds none of the names the earlier blocks defined. Before the new module starts, the test initializes each earlier domain and then closes it. The test does the same after the last block. A `part_of` must resolve within its own module.
 
 Put runnable code in a file under `docs_src` and include it on the page by a named section. A section starts at a line <code># --8<-- &#91;start:place_order]</code> and ends at a line <code># --8<-- &#91;end:place_order]</code>. Between them goes the code the page shows:
 

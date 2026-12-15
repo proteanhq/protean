@@ -18,3 +18,5 @@ class Account(Aggregate, event_sourced=True):
 
 
 # --8<-- [end:event_sourced]
+
+domain.init()

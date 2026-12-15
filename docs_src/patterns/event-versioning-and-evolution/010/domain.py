@@ -20,3 +20,5 @@ class Order(Aggregate, fact_events=True):
 
 
 # --8<-- [end:fact_events]
+
+domain.init()

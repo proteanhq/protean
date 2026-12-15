@@ -41,3 +41,6 @@ class ShipmentCommandHandler(CommandHandler, part_of=Shipment):
     @handle(CreateShipment)
     def create(self, command: CreateShipment):
         current_domain.repository_for(Shipment).add(Shipment(**command.payload))
+
+
+fulfillment.init()

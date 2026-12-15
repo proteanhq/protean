@@ -27,3 +27,5 @@ class OrderCancelled(Event, part_of=Order):
 
 
 # --8<-- [end:thin_delta]
+
+domain.init()

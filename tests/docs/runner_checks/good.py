@@ -6,3 +6,6 @@ domain = Domain(name="Good")
 
 class Thing(Aggregate):
     name: String()
+
+
+domain.init()

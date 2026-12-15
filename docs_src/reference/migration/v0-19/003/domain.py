@@ -17,3 +17,5 @@ def placed_order():
 
 
 # --8<-- [end:merge]
+
+domain.init()

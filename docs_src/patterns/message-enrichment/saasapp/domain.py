@@ -44,3 +44,5 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 command_tenants = []
+
+domain.init()

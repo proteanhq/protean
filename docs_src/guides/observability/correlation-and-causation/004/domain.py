@@ -16,3 +16,5 @@ structlog.configure(
 # --8<-- [end:structlog]
 
 domain = Domain(name="Shipping")
+
+domain.init()

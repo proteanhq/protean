@@ -37,3 +37,5 @@ class ExternalOrderPlaced(Event, part_of=Shipment):
 
 
 # --8<-- [end:subset]
+
+domain.init()

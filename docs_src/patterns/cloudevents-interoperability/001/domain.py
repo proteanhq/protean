@@ -50,3 +50,5 @@ class OrderEventPublisher(EventHandler, part_of=Order):
 
 
 # --8<-- [end:publisher]
+
+domain.init()

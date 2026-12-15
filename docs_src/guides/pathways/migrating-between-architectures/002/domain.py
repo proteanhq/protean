@@ -123,3 +123,5 @@ class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[O
 
 
 # --8<-- [end:projection]
+
+domain.init()

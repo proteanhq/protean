@@ -16,3 +16,5 @@ class OrderShipped(Event, part_of=Order, published=True):
 
 
 # --8<-- [end:published_event]
+
+domain.init()

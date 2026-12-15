@@ -28,3 +28,5 @@ class UserCommandHandler(CommandHandler, part_of=User):
 
 
 # --8<-- [end:update_email]
+
+domain.init()

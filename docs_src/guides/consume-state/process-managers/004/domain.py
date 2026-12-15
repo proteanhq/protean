@@ -94,3 +94,5 @@ class OrderFulfillmentPM(
 
 
 # --8<-- [end:process_manager]
+
+domain.init()

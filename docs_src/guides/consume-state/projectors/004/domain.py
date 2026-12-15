@@ -39,3 +39,5 @@ class RatingProjector(
 
 
 # --8<-- [end:projector]
+
+domain.init()

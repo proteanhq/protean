@@ -11,3 +11,5 @@ class Article(Aggregate, indexes=[Index("slug")]):
 
 
 # --8<-- [end:compliant]
+
+domain.init()

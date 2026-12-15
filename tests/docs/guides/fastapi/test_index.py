@@ -143,7 +143,7 @@ def test_x_request_id_is_the_fallback_and_no_header_gets_a_generated_id():
 
 
 def test_the_lifespan_initializes_the_domain_and_sets_up_the_database():
-    example = load_example("guides/fastapi/index/007/domain.py", initialize=False)
+    example = load_example("guides/fastapi/index/007/domain.py")
     assert example.domain.event_store._adapter is None
 
     with TestClient(example.app) as client:
@@ -156,7 +156,7 @@ def test_the_lifespan_initializes_the_domain_and_sets_up_the_database():
 
 
 def test_the_multi_domain_lifespan_initializes_every_domain():
-    example = load_example("guides/fastapi/index/008/app.py", initialize=False)
+    example = load_example("guides/fastapi/index/008/app.py")
     domains = [example.identity_domain, example.catalogue_domain]
     assert all(d.event_store._adapter is None for d in domains)
 
@@ -167,7 +167,7 @@ def test_the_multi_domain_lifespan_initializes_every_domain():
 
 
 def test_the_lifespan_closes_the_domain_on_shutdown_and_not_before():
-    example = load_example("guides/fastapi/index/007/domain.py", initialize=False)
+    example = load_example("guides/fastapi/index/007/domain.py")
 
     with patch.object(example.domain, "close", wraps=example.domain.close) as close:
         with TestClient(example.app) as client:
@@ -178,7 +178,7 @@ def test_the_lifespan_closes_the_domain_on_shutdown_and_not_before():
 
 
 def test_the_lifespan_closes_the_domain_when_the_app_exits_on_an_error():
-    example = load_example("guides/fastapi/index/007/domain.py", initialize=False)
+    example = load_example("guides/fastapi/index/007/domain.py")
 
     with patch.object(example.domain, "close", wraps=example.domain.close) as close:
         with pytest.raises(RuntimeError, match="app stopped"):
@@ -189,7 +189,7 @@ def test_the_lifespan_closes_the_domain_when_the_app_exits_on_an_error():
 
 
 def test_the_lifespan_closes_the_domain_when_an_error_reaches_the_yield():
-    example = load_example("guides/fastapi/index/007/domain.py", initialize=False)
+    example = load_example("guides/fastapi/index/007/domain.py")
 
     async def throw_at_the_yield():
         cm = example.lifespan(example.app)
@@ -205,7 +205,7 @@ def test_the_lifespan_closes_the_domain_when_an_error_reaches_the_yield():
 
 
 def test_the_lifespan_closes_the_domain_when_database_setup_fails():
-    example = load_example("guides/fastapi/index/007/domain.py", initialize=False)
+    example = load_example("guides/fastapi/index/007/domain.py")
     failing_setup = patch.object(
         example.domain, "setup_database", side_effect=RuntimeError("setup failed")
     )
@@ -232,7 +232,7 @@ def _record_closes(domains, closed):
 
 
 def test_the_multi_domain_lifespan_closes_every_domain_in_reverse_order():
-    example = load_example("guides/fastapi/index/008/app.py", initialize=False)
+    example = load_example("guides/fastapi/index/008/app.py")
     closed = []
     patches = _record_closes(
         [example.identity_domain, example.catalogue_domain], closed
@@ -246,7 +246,7 @@ def test_the_multi_domain_lifespan_closes_every_domain_in_reverse_order():
 
 
 def test_the_multi_domain_lifespan_closes_only_the_domains_that_started():
-    example = load_example("guides/fastapi/index/008/app.py", initialize=False)
+    example = load_example("guides/fastapi/index/008/app.py")
     closed = []
     patches = _record_closes(
         [example.identity_domain, example.catalogue_domain], closed
@@ -333,6 +333,8 @@ def _aggregates(domain):
 def test_each_multi_domain_file_gives_its_domain_only_its_own_aggregate():
     identity = load_example("guides/fastapi/index/008/identity/domain.py")
     catalogue = load_example("guides/fastapi/index/008/catalogue/domain.py")
+    identity.identity_domain.init()
+    catalogue.catalogue_domain.init()
 
     assert _aggregates(identity.identity_domain) == [identity.Customer]
     assert _aggregates(catalogue.catalogue_domain) == [catalogue.Product]

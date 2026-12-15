@@ -18,3 +18,5 @@ class ProductSearch(Aggregate, database="analytics"): ...
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

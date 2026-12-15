@@ -33,3 +33,5 @@ class OrderAnalyticsHandler(EventHandler, part_of=Order):
 
 
 # --8<-- [end:same_stream]
+
+domain.init()

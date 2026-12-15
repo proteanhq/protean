@@ -347,3 +347,5 @@ def assert_error_response(response, status_code, message_fragment=None):
 
 
 # --8<-- [end:assert-helper]
+
+domain.init()

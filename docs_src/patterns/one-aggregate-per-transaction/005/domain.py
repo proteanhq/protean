@@ -44,3 +44,5 @@ class OrderMaintenanceService(ApplicationService, part_of=Order):
 
 
 # --8<-- [end:bulk]
+
+domain.init()

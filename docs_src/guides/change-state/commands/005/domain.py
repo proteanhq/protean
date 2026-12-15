@@ -22,3 +22,5 @@ class OrderCommandHandler(CommandHandler, part_of=Order, timeout=30):
 
 
 # --8<-- [end:handler_timeout]
+
+domain.init()

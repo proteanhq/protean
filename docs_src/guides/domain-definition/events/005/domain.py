@@ -6,3 +6,5 @@ domain = Domain(name="Ordering")
 # Configure events to be processed synchronously
 domain.config["event_processing"] = "sync"  # or "async"
 # --8<-- [end:config]
+
+domain.init()

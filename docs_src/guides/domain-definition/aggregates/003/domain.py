@@ -11,3 +11,5 @@ class Customer(Aggregate, fact_events=True):
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

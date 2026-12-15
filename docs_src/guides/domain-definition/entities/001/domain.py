@@ -19,3 +19,5 @@ class LineItem(Entity, part_of=Order, indexes=[Index("sku", unique=True)]):
 
 
 # --8<-- [end:indexes]
+
+domain.init()

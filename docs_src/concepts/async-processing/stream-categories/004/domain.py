@@ -83,3 +83,5 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
 
 
 # --8<-- [end:hand_off]
+
+domain.init()

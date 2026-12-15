@@ -101,3 +101,5 @@ class InventorySync(EventHandler, part_of=Order, retries=3, backoff="exponential
 
 
 # --8<-- [end:transient-retries]
+
+domain.init()

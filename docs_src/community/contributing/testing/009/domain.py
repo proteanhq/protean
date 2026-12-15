@@ -36,3 +36,5 @@ def test_money_rebuilt_from_its_dict_equals_the_original(amount, currency):
 
 
 # --8<-- [end:property]
+
+domain.init()

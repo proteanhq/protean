@@ -92,3 +92,5 @@ def spoof_status() -> dict:
 app = FastAPI()
 app.add_middleware(DomainContextMiddleware, route_domain_map={"/": domain})
 app.include_router(router)
+
+domain.init()

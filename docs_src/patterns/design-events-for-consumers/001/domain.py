@@ -47,3 +47,5 @@ class OrderItemAdded(Event, part_of=Order):
 
 
 # --8<-- [end:delta_events]
+
+domain.init()

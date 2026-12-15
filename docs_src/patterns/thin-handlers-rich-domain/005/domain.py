@@ -68,3 +68,5 @@ class OrderApplicationService(ApplicationService, part_of=Order):
 
 
 # --8<-- [end:application_service]
+
+domain.init()

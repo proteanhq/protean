@@ -20,3 +20,6 @@ class PlaceOrder(Command, part_of=Order):
 
 class CancelOrder(Command, part_of=Order):
     order_id: Identifier(required=True)
+
+
+domain.init()

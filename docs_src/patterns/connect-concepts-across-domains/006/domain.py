@@ -26,3 +26,5 @@ class CustomerReference(Projection):
 
 
 # --8<-- [end:customer-reference]
+
+domain.init()

@@ -22,3 +22,5 @@ class Article(Aggregate):
 
 
 # --8<-- [end:full]
+
+publishing.init()

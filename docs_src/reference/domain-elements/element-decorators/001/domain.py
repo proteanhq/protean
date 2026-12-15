@@ -10,3 +10,5 @@ class User(Aggregate, limit=50, fact_events=True):
 
 
 # --8<-- [end:options]
+
+domain.init()

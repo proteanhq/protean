@@ -10,3 +10,5 @@ class Note(Aggregate, indexes=[Index("body")]):
 
 
 # --8<-- [end:flagged]
+
+domain.init()

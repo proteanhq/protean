@@ -33,3 +33,5 @@ class Comment(Entity, part_of=Post):
 
 
 # --8<-- [end:full]
+
+publishing.init()

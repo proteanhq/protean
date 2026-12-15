@@ -110,3 +110,5 @@ class ProjectCommandHandler(CommandHandler, part_of=Project):
 
 
 # --8<-- [end:progress_handler]
+
+domain.init()

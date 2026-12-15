@@ -61,3 +61,5 @@ def test_color_field_conformance():
 
 
 # --8<-- [end:conformance]
+
+domain.init()

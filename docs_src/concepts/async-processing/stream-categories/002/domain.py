@@ -9,3 +9,5 @@ class Order(Aggregate, stream_category="customer_orders"): ...
 
 # Stream category: "ecommerce::customer_orders"
 # --8<-- [end:explicit]
+
+domain.init()

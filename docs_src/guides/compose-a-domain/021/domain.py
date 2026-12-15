@@ -12,3 +12,5 @@ class User(Aggregate, stream_category="account"):
 
 
 # --8<-- [end:full]
+
+domain.init()

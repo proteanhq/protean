@@ -151,3 +151,6 @@ class OrderPlacementService(DomainService, part_of=[Order, Inventory]):
             raise ValidationError(
                 {"_service": ["The confirmation does not list every ordered item"]}
             )
+
+
+domain.init()

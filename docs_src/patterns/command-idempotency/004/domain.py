@@ -44,3 +44,5 @@ class CartCommandHandler(CommandHandler, part_of=Cart):
 
 
 # --8<-- [end:add_item]
+
+domain.init()

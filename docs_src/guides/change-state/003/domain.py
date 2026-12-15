@@ -21,3 +21,5 @@ class PostPublished(Event, part_of=Post):
 
 
 # --8<-- [end:full]
+
+domain.init()

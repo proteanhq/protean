@@ -20,3 +20,6 @@ app.add_middleware(
 @app.get("/{path:path}")
 def active_domain(path: str) -> dict:
     return {"domain": current_domain.name if has_domain_context() else None}
+
+
+my_domain.init()

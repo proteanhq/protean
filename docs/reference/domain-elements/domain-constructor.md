@@ -65,6 +65,7 @@ If not provided, configuration is loaded from `.domain.toml`, `domain.toml`,
 or `pyproject.toml` files in the domain folder or its parent directories.
 
 ```python
+# fragment
 --8<-- "reference/domain-elements/domain-constructor/008/domain.py:config"
 ```
 

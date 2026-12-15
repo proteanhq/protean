@@ -48,3 +48,5 @@ class ActiveOrderProjector(Projector, projector_for=ActiveOrder, aggregates=[Ord
 
 
 # --8<-- [end:projector]
+
+domain.init()

@@ -102,3 +102,5 @@ class OrderFulfillment(ProcessManager, sequential_by=True):
 
 
 # --8<-- [end:process_manager]
+
+domain.init()

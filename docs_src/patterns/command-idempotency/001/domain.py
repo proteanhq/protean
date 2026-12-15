@@ -39,3 +39,6 @@ class CartCommandHandler(CommandHandler, part_of=Cart):
         cart.quantity += command.quantity
         repo.add(cart)
         return cart.quantity
+
+
+domain.init()

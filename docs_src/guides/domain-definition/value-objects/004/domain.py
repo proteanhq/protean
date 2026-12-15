@@ -23,3 +23,5 @@ class Duration(ValueObject):
 
 
 # --8<-- [end:value_object]
+
+domain.init()

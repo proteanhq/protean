@@ -19,3 +19,5 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
 
 
 # --8<-- [end:cross_aggregate]
+
+domain.init()

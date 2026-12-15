@@ -78,3 +78,5 @@ class FulfillmentEventHandler(
 
 
 # --8<-- [end:handler]
+
+domain.init()

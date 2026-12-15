@@ -106,3 +106,5 @@ class SharedCartService(ApplicationService, part_of=SharedCart):
 
 
 # --8<-- [end:service]
+
+domain.init()

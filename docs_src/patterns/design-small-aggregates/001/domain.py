@@ -71,3 +71,5 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 # --8<-- [end:read_model]
+
+domain.init()

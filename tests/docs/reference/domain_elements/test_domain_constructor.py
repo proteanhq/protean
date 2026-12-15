@@ -78,9 +78,7 @@ def test_identity_function_generates_the_identities():
 def test_config_overrides_the_default_configuration(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     # Initialising would connect to the PostgreSQL database the config names.
-    example = load_example(
-        "reference/domain-elements/domain-constructor/008/domain.py", initialize=False
-    )
+    example = load_example("reference/domain-elements/domain-constructor/008/domain.py")
 
     assert example.domain.config["identity_strategy"] == "uuid"
     assert example.domain.config["databases"]["default"] == {

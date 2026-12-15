@@ -44,3 +44,5 @@ def test_message_processing():
 
 
 # --8<-- [end:full]
+
+testing_domain.init()

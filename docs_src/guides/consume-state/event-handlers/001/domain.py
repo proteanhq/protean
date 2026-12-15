@@ -112,3 +112,6 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
         inventory = repo.find_by(book_id=command.book_id)
         inventory.in_stock += command.quantity
         repo.add(inventory)
+
+
+domain.init()

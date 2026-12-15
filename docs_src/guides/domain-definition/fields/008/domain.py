@@ -15,3 +15,5 @@ class Comment(Entity, part_of=Post):
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

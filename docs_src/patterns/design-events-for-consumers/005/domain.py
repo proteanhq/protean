@@ -26,3 +26,5 @@ class OrderPlaced(Event, part_of=Order):
 
 
 # --8<-- [end:consumer_fields]
+
+domain.init()

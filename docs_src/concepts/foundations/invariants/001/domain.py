@@ -54,3 +54,5 @@ def change_total_with_items(order):
 
 
 # --8<-- [end:atomic_change]
+
+domain.init()

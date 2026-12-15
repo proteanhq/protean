@@ -13,3 +13,5 @@ class Post(Aggregate):
 
 
 # --8<-- [end:full]
+
+domain.init()

@@ -32,3 +32,5 @@ class SpecialHandler(
     "retry_delay_seconds": 1,  # From profile
 }
 # --8<-- [end:special_resolved]
+
+domain.init()

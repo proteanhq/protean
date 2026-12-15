@@ -37,3 +37,5 @@ default_app.add_middleware(
     DomainContextMiddleware, route_domain_map={"/api": my_domain}
 )
 default_app.add_api_route("/api/{path:path}", catch_all)
+
+my_domain.init()

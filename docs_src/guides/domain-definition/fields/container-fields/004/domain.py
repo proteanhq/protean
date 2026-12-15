@@ -34,3 +34,5 @@ def add_address(order_id: str, address: Address) -> Order:
 
 
 # --8<-- [end:add_address]
+
+domain.init()

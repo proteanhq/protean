@@ -157,3 +157,5 @@ def check_order_chain(correlation_id):
 
 
 # --8<-- [end:assert-chain]
+
+domain.init()

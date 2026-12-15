@@ -51,3 +51,5 @@ def serve_with_debug_logging():
 
 
 # --8<-- [end:options]
+
+domain.init()

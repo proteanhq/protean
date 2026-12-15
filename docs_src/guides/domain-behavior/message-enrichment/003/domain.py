@@ -34,3 +34,5 @@ def save_as_alice(order):
 
 
 # --8<-- [end:save_as]
+
+domain.init()

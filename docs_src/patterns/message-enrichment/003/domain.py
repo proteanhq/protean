@@ -108,3 +108,5 @@ class OrderAuditProjector(
 
 
 # --8<-- [end:projector]
+
+domain.init()

@@ -26,3 +26,6 @@ class Order(Aggregate):
 class OrderItem(Entity, part_of=Order):
     product_id: Identifier(required=True)
     quantity: Integer(min_value=1, required=True)
+
+
+domain.init()

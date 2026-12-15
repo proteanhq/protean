@@ -76,3 +76,5 @@ class AccountEventHandler(EventHandler, part_of=Account):
 
 
 # --8<-- [end:transfer]
+
+domain.init()

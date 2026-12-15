@@ -12,3 +12,5 @@ class ExternalEventSubscriber(Subscriber, broker="default", stream="external_eve
 
 
 # --8<-- [end:subscriber]
+
+domain.init()

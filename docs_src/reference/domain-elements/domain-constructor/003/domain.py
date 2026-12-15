@@ -5,3 +5,5 @@ from protean import Domain
 # export DOMAIN_ROOT_PATH="/path/to/domain"
 domain = Domain()  # Will use DOMAIN_ROOT_PATH
 # --8<-- [end:environment]
+
+domain.init()

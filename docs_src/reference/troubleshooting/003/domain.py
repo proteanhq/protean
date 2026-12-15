@@ -67,3 +67,5 @@ async def create_order(request: Request, payload: dict):
 
 
 # --8<-- [end:endpoint]
+
+domain.init()

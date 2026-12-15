@@ -20,3 +20,5 @@ class Invoice(Aggregate):
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

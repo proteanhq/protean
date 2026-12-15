@@ -8,3 +8,5 @@ domain = Domain(
     identity_function=None,
 )
 # --8<-- [end:constructor]
+
+domain.init()

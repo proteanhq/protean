@@ -53,3 +53,5 @@ class FulfillmentSubscriber(Subscriber, stream="fulfillment"):
 
 
 # --8<-- [end:fulfillment]
+
+domain.init()

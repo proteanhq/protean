@@ -45,3 +45,5 @@ class LowStockReportProjector(
 
 
 # --8<-- [end:projector]
+
+domain.init()

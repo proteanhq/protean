@@ -51,3 +51,5 @@ class Order(Aggregate):
 
 
 # --8<-- [end:create_and_place]
+
+domain.init()

@@ -54,3 +54,5 @@ def test_a_draft_order_cannot_be_cancelled():
 
 
 # --8<-- [end:one_behaviour]
+
+domain.init()

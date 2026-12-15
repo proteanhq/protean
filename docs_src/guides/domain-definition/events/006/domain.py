@@ -7,3 +7,5 @@ domain = Domain(name="Ordering")
 domain.config["event_processing"] = "async"  # or "sync"
 domain.config["command_processing"] = "sync"  # or "async"
 # --8<-- [end:config]
+
+domain.init()

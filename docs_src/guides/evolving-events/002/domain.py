@@ -68,3 +68,5 @@ class OrderPlacedV2toV3(Upcaster, event_type=OrderPlaced, from_version=2, to_ver
 
 
 # --8<-- [end:upcasters]
+
+domain.init()

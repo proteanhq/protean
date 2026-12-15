@@ -109,3 +109,5 @@ def reindex_catalog():
 
 
 # --8<-- [end:explicit]
+
+domain.init()

@@ -163,3 +163,5 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 # --8<-- [end:domain_setup]
 # --8<-- [end:full]
+
+domain.init()

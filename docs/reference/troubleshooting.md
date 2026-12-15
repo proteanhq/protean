@@ -37,6 +37,7 @@ registered for the command. Verify:
 Command handlers must explicitly save via the repository:
 
 ```python
+# fragment
 --8<-- "reference/troubleshooting/001/domain.py:command_handler"
 ```
 
@@ -65,6 +66,7 @@ is never called.
 Events must be raised with `self.raise_()` inside an aggregate method:
 
 ```python
+# fragment
 --8<-- "reference/troubleshooting/001/domain.py:order"
 ```
 
@@ -73,6 +75,7 @@ Creating an event object does nothing. It must be raised.
 **Check 2: Is the handler wired to the right aggregate?**
 
 ```python
+# fragment
 --8<-- "reference/troubleshooting/001/domain.py:event_handler"
 ```
 
@@ -131,6 +134,7 @@ even though events have been raised.
 **Check 1: Is the projector registered?**
 
 ```python
+# fragment
 --8<-- "reference/troubleshooting/001/domain.py:projection"
 --8<-- "reference/troubleshooting/001/domain.py:projector"
 ```
@@ -168,6 +172,7 @@ The subscriber's `stream` must match the broker stream/topic being published
 to:
 
 ```python
+# fragment
 --8<-- "reference/troubleshooting/001/domain.py:subscriber"
 ```
 

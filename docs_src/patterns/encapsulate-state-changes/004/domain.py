@@ -37,3 +37,5 @@ class Order(Aggregate):
 
 
 # --8<-- [end:atomic_change]
+
+domain.init()

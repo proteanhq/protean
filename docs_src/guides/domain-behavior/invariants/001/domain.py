@@ -26,3 +26,5 @@ class Account(Aggregate):
 
 
 # --8<-- [end:account]
+
+domain.init()

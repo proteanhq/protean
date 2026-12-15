@@ -22,3 +22,5 @@ class OrderRepository(Repository, part_of=Order):
 
 
 # --8<-- [end:flagged]
+
+domain.init()

@@ -23,7 +23,16 @@ APP = "guides/multi-domain-applications/001/app.py"
 
 @pytest.fixture
 def example():
-    return load_example("guides/multi-domain-applications/001/app.py")
+    # The app's lifespan initializes the domains. A test that runs no lifespan
+    # initializes them here, and a second ``init()`` in the lifespan is allowed.
+    module = load_example("guides/multi-domain-applications/001/app.py")
+    for domain in (
+        module.identity_domain,
+        module.catalogue_domain,
+        module.fulfillment_domain,
+    ):
+        domain.init()
+    return module
 
 
 def _aggregates(domain):
@@ -36,6 +45,12 @@ def test_each_domain_file_gives_its_domain_only_its_own_aggregates():
     fulfillment = load_example(
         "guides/multi-domain-applications/001/fulfillment/domain.py"
     )
+    for domain in (
+        identity.identity_domain,
+        catalogue.catalogue_domain,
+        fulfillment.fulfillment_domain,
+    ):
+        domain.init()
 
     assert _aggregates(identity.identity_domain) == {identity.Customer}
     assert _aggregates(catalogue.catalogue_domain) == set()

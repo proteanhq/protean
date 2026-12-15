@@ -19,3 +19,5 @@ class Order(Aggregate, stream_category="ord"): ...
 
 # --8<-- [end:less_clear]
 LessClearOrder = Order
+
+domain.init()

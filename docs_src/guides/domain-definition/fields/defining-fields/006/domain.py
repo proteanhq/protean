@@ -16,3 +16,5 @@ class Customer(Aggregate):
 
 
 # --8<-- [end:full]
+
+domain.init()

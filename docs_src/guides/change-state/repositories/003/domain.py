@@ -82,9 +82,10 @@ def referrer_name(referred_by: str) -> str:
 
 # --8<-- [end:get_or_none]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         print(get_person("nonexistent-id"))  # None
         print(referrer_name("nonexistent-id"))  # nobody

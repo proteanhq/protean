@@ -4,3 +4,5 @@ from protean import Domain
 # Auto-detection (uses the directory of the file where Domain is instantiated)
 domain = Domain()
 # --8<-- [end:auto]
+
+domain.init()

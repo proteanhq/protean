@@ -15,3 +15,5 @@ class Address(Entity, part_of=User):
 
 
 # --8<-- [end:class_statement]
+
+domain.init()

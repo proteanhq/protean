@@ -114,3 +114,5 @@ async def reserve_seat(event_id: str, seat_number: str, customer_id: str):
 
 
 # --8<-- [end:api]
+
+domain.init()

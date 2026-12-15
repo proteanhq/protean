@@ -98,3 +98,5 @@ def show_moves(order):
 
 
 # --8<-- [end:can_transition]
+
+domain.init()

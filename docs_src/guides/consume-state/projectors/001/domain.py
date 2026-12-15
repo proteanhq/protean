@@ -82,3 +82,5 @@ class ShippingReportProjector(
 
 
 # --8<-- [end:projectors]
+
+domain.init()

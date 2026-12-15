@@ -5,10 +5,13 @@ example with its own folder under the spec's ``workdir`` as the working folder.
 It loads a file example as a module under the name the spec gives, and enters
 the module in ``sys.modules`` before it runs, so the folder traversal of the
 example's ``init()`` does not run the file again. A package example runs as
-one: the script imports the package and each of its modules. Then the script
-initializes, with ``init()``, every domain the example's modules bind that the
-example did not initialize itself, unless two of them share a folder. After each example it closes those domains
-and removes the example's modules, so the next example starts clean. The
+one: the script imports the package and each of its modules, then initializes
+each domain the package binds with ``init()``. A file example initializes its
+own domain, and the script calls no ``init()`` after it. A released migration
+example keeps its release's code, so the script initializes its domains with
+``init(traverse=False)``. After each example the script closes the domains the
+example's modules bind and removes those modules, so the next example starts
+clean. The
 script runs all examples before reporting, so one run names every broken
 file. Before each example, it rewrites the report with that example under
 "running". A child that dies mid-run then still names its file. It writes the
@@ -16,7 +19,6 @@ report to the file the spec names, so the framework's own logging on stdout
 and stderr cannot corrupt it.
 """
 
-import collections
 import importlib
 import importlib.util
 import json
@@ -78,23 +80,14 @@ def run_example(root, example, name):
 
 
 def initialize(root, before, domain_class, *, traverse=True):
-    """Initialize the domains the example left uninitialized.
+    """Initialize the domains of a package or released migration example.
 
-    A domain that shares its folder with another bound domain stays
-    uninitialized, as in ``load_example``: two domains cannot both claim one
-    folder, so an example that binds them declares no classes. An example the
-    spec lists under ``untraversed`` shares its folder with sibling examples,
-    and its domains are initialized with ``traverse=False``.
+    An example the spec lists under ``untraversed`` shares its folder with
+    sibling examples, and its domains are initialized with ``traverse=False``.
     """
     domains = bound_domains(example_modules(root, before).values(), domain_class)
-    folders = collections.Counter(
-        pathlib.Path(domain.root_path).resolve() for domain in domains
-    )
     for domain in domains:
-        if (
-            not domain._validated
-            and folders[pathlib.Path(domain.root_path).resolve()] == 1
-        ):
+        if not domain._validated:
             domain.init(traverse=traverse)
 
 
@@ -165,9 +158,9 @@ def main(spec_path):
         signal.alarm(timeout)
         try:
             run_example(root, example, spec["names"][example])
-            initialize(
-                root, before, Domain, traverse=example not in spec["untraversed"]
-            )
+            untraversed = example in spec["untraversed"]
+            if untraversed or (root / example).is_dir():
+                initialize(root, before, Domain, traverse=not untraversed)
         except BaseException as exc:  # report the failure, then keep going
             raised = exc
         finally:

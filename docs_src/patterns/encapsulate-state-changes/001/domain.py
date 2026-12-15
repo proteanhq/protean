@@ -196,3 +196,5 @@ class TestOrderShipping:
 
 
 # --8<-- [end:tests]
+
+domain.init()

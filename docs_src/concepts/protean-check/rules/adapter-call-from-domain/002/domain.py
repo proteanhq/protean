@@ -14,3 +14,5 @@ class Order(Aggregate):
 
 
 # --8<-- [end:compliant]
+
+domain.init()

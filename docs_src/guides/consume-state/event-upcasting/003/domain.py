@@ -64,3 +64,5 @@ class UpcastCustomerRegisteredV2ToV3(
 
 
 # --8<-- [end:nest-address]
+
+domain.init()

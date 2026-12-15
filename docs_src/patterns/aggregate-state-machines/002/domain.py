@@ -32,3 +32,6 @@ class Order(Aggregate):
     # --8<-- [end:transition_map]
 
     status = String(default="draft")
+
+
+domain.init()

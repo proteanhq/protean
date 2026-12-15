@@ -38,3 +38,5 @@ def test_an_address_without_exactly_one_at_sign_is_rejected(address):
 
 
 # --8<-- [end:parametrize]
+
+domain.init()

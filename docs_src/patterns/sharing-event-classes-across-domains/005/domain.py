@@ -18,3 +18,5 @@ fulfillment_domain.register_external_event(
     PaymentReceived, "Billing.PaymentReceived.v1"
 )
 # --8<-- [end:external_event]
+
+fulfillment_domain.init()

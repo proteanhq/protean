@@ -57,3 +57,6 @@ class ImportedOrderCommandHandler(CommandHandler, part_of=ImportedOrder):
                 subject=command.subject,
             )
         )
+
+
+domain.init()

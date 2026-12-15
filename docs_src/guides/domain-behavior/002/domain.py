@@ -32,3 +32,5 @@ class Account(Aggregate):
 
 # --8<-- [end:account]
 # --8<-- [end:full]
+
+banking.init()

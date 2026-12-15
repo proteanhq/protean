@@ -108,3 +108,5 @@ class CustomerNotificationHandler(EventHandler, part_of=Customer):
 
 
 # --8<-- [end:delta_events]
+
+customers.init()

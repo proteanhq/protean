@@ -39,3 +39,5 @@ def create_app(config):
 
 
 # --8<-- [end:full]
+
+domain.init()

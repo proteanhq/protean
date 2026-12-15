@@ -62,3 +62,5 @@ class Order(Aggregate):
 
 
 # --8<-- [end:invariants]
+
+domain.init()

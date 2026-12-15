@@ -296,3 +296,6 @@ class InventoryEventHandler(
             inventory = repo.get(item["product_id"])
             inventory.available_quantity -= item["quantity"]
             repo.add(inventory)
+
+
+domain.init()

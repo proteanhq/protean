@@ -16,3 +16,5 @@ def run_tool():
 
 
 # --8<-- [end:close]
+
+domain.init()

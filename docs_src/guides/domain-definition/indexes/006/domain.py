@@ -12,3 +12,5 @@ class OrderSummary(Projection, indexes=[Index("status"), Index("customer_id")]):
 
 
 # --8<-- [end:projection]
+
+domain.init()

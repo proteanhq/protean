@@ -211,3 +211,5 @@ def test_projector_integration(test_domain):
 
 
 # --8<-- [end:integration]
+
+domain.init()

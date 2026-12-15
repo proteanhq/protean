@@ -35,3 +35,5 @@ class PostCommandHandler(CommandHandler, part_of=Post):  # (6)!
 
 
 # --8<-- [end:post]
+
+domain.init()

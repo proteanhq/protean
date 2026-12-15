@@ -10,3 +10,5 @@ class Customer(Aggregate):
 
 
 # --8<-- [end:domain]
+
+identity_domain.init()

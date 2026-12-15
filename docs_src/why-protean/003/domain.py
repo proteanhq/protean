@@ -49,3 +49,5 @@ class PostCommandHandler(CommandHandler, part_of=Post):
 
 
 # --8<-- [end:cqrs]
+
+domain.init()

@@ -20,3 +20,5 @@ def main():
 if __name__ == "__main__":
     main()
 # --8<-- [end:full]
+
+domain.init()

@@ -20,3 +20,5 @@ class User(Aggregate, fact_events=True): ...
 # Regular events: ecommerce::user-123
 # Fact events: ecommerce::user-fact-123
 # --8<-- [end:fact_events]
+
+domain.init()

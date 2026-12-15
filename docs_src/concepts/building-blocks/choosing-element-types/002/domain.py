@@ -43,3 +43,5 @@ class Email(ValueObject):
 
 
 # --8<-- [end:email]
+
+domain.init()

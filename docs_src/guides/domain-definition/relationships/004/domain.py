@@ -18,3 +18,5 @@ class Review(Entity, part_of=Product):
 
 
 # --8<-- [end:aggregate]
+
+domain.init()

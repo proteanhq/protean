@@ -42,3 +42,5 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 # --8<-- [end:place_order]
+
+domain.init()

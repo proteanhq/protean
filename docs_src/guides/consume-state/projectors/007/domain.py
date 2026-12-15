@@ -68,3 +68,5 @@ class ProductInventoryProjector(
 
 
 # --8<-- [end:projector]
+
+domain.init()

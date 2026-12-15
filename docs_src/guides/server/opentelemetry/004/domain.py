@@ -31,3 +31,5 @@ def cache_get(key: str) -> str:
 
 
 # --8<-- [end:span]
+
+domain.init()

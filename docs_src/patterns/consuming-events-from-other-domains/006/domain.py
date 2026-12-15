@@ -51,3 +51,6 @@ def __call__(self, payload: dict) -> None:
 
 class OrderEventsSubscriber(Subscriber, stream="orders"):
     __call__ = __call__
+
+
+domain.init()

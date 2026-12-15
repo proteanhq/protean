@@ -52,3 +52,5 @@ def show_field_checks():
 
 
 # --8<-- [end:field_checks]
+
+domain.init()

@@ -40,3 +40,5 @@ def test_a_negative_amount_is_rejected():
 
 
 # --8<-- [end:public_api]
+
+domain.init()

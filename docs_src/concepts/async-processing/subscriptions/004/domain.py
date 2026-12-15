@@ -82,3 +82,6 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
 
         inventory.reduce_stock(command.order_id, command.quantity)
         repo.add(inventory)
+
+
+domain.init()

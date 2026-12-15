@@ -15,3 +15,5 @@ class Author(Entity, part_of="Book"):
 
 
 # --8<-- [end:full]
+
+domain.init()

@@ -87,3 +87,6 @@ def place_order(sku: str, quantity: int) -> Order:
     order.raise_(OrderPlaced(order_id=order.id, sku=sku, quantity=quantity))
     current_domain.repository_for(Order).add(order)
     return order
+
+
+domain.init()

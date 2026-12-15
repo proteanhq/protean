@@ -50,3 +50,6 @@ class AnalyticsEventHandler(
 
     def _record_analytics(self, **values):
         current_domain.repository_for(Analytics).add(Analytics(**values))
+
+
+domain.init()

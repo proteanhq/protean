@@ -189,3 +189,5 @@ class PaymentCompletedSubscriber(
 
 
 # --8<-- [end:subscriber]
+
+domain.init()

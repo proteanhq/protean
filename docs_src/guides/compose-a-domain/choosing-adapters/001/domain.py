@@ -12,3 +12,5 @@ class ProductSearchIndex(Projection, database="search"):
 
 
 # --8<-- [end:named-database]
+
+domain.init()

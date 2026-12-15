@@ -69,3 +69,6 @@ class SharedTopicPublisher(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced) -> None:
         publish(current_domain.brokers["default"], event)
+
+
+domain.init()

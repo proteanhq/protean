@@ -135,3 +135,5 @@ def process_urgently(cmd):
 
 
 # --8<-- [end:override]
+
+domain.init()

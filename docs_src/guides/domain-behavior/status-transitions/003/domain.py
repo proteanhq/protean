@@ -32,3 +32,5 @@ class Order(Aggregate):
 
 
 # --8<-- [end:idempotent]
+
+domain.init()

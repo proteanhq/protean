@@ -72,3 +72,5 @@ class PartnerNotifier(EventHandler, part_of=Order):
 
 
 # --8<-- [end:chain]
+
+domain.init()

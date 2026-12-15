@@ -48,3 +48,5 @@ class CustomerDeactivated(Event, part_of=Customer):
 
 
 # --8<-- [end:sales-events]
+
+sales.init()

@@ -88,3 +88,5 @@ class NotificationDispatcher(EventHandler, part_of=Notification):
 
 
 # --8<-- [end:dispatch]
+
+domain.init()

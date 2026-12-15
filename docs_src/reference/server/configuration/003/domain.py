@@ -121,3 +121,5 @@ class UserActionNotificationHandler(
 
 
 # --8<-- [end:origin_stream]
+
+domain.init()

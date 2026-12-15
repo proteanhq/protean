@@ -195,3 +195,5 @@ class NotificationEventHandler(EventHandler, part_of=Order):
 
 
 # --8<-- [end:pipeline]
+
+domain.init()

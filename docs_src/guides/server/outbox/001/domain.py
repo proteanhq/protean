@@ -48,3 +48,6 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         order = Order(id=command.order_id, total=command.total)
         order.raise_(OrderPlaced(order_id=order.id, total=order.total))
         current_domain.repository_for(Order).add(order)
+
+
+domain.init()

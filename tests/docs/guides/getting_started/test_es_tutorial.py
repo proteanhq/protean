@@ -6,6 +6,7 @@ same logic as the chapter's ``if __name__ == "__main__"`` block.
 """
 
 import shutil
+import sys
 import types
 from datetime import UTC, datetime
 
@@ -14,6 +15,8 @@ import pytest
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from tests.docs.support import (
     DOCS_SRC,
+    added_example_modules,
+    close_examples,
     load_example,
     outcome_counts,
     run_example_tests,
@@ -22,6 +25,7 @@ from tests.shared import provider_adapter
 
 # ``load_example`` runs a chapter afresh on every call, so the module loads each
 # chapter once. Each chapter has its own Domain instance.
+_BEFORE_CHAPTERS = set(sys.modules)
 ch01 = load_example("guides/getting-started/es-tutorial/ch01/domain.py")
 ch02 = load_example("guides/getting-started/es-tutorial/ch02/domain.py")
 ch03 = load_example("guides/getting-started/es-tutorial/ch03/domain.py")
@@ -46,8 +50,17 @@ ch20 = load_example("guides/getting-started/es-tutorial/ch20/domain.py")
 ch21 = load_example("guides/getting-started/es-tutorial/ch21/domain.py")
 ch22 = load_example("guides/getting-started/es-tutorial/ch22/domain.py")
 
-# These chapters do not call domain.init() at module level.
-_NEEDS_INIT = {ch05, ch08, ch17, ch18, ch21}
+# pytest imports this file once, so the chapters above load once and the
+# per-test fixture never closes them. This fixture closes them after the last
+# test in the file.
+_CHAPTERS = added_example_modules(_BEFORE_CHAPTERS)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _close_chapters():
+    yield
+    close_examples(_CHAPTERS)
+
 
 # These chapters have projections. On a real database, the tests create and drop
 # their artifacts.
@@ -67,13 +80,6 @@ def _cleanup(domain) -> None:
             domain.event_store._adapter.clear()
         finally:
             domain.event_store._adapter.close()
-
-
-def _init_if_needed(mod) -> None:
-    if mod in _NEEDS_INIT:
-        mod.domain.init()
-        mod.domain.config["event_processing"] = "sync"
-        mod.domain.config["command_processing"] = "sync"
 
 
 def _configure_domain(
@@ -105,7 +111,6 @@ class _ESTutorialBase:
     @pytest.fixture(autouse=True)
     def _configure_chapter(self, db_config, store_config, broker_config):
         mod = self._chapter_mod
-        _init_if_needed(mod)
         domain = mod.domain
         _configure_domain(domain, db_config, store_config, broker_config)
 

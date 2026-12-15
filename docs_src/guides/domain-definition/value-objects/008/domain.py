@@ -23,3 +23,5 @@ prices = {
 
 unique_emails = {Email(address="a@b.com"), Email(address="c@d.com")}
 # --8<-- [end:hash]
+
+domain.init()

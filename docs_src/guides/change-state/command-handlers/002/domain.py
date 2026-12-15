@@ -47,9 +47,10 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 # --8<-- [end:handler]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         domain.process(
             ChargeCard(account_id="acc-1", amount=25.0),

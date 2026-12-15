@@ -4,3 +4,5 @@ from protean import Domain
 # Explicit name
 domain = Domain(name="ecommerce")
 # --8<-- [end:explicit]
+
+domain.init()

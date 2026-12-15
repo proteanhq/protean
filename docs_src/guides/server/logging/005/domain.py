@@ -12,3 +12,5 @@ for handler in logging.getLogger().handlers:
 # --8<-- [end:filter]
 
 domain = Domain(name="Embedded")
+
+domain.init()

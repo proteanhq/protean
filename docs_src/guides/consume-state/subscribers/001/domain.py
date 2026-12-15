@@ -33,3 +33,5 @@ class AnalyticsSubscriber(Subscriber, stream="analytics_events", broker="analyti
 
 
 # --8<-- [end:broker]
+
+domain.init()

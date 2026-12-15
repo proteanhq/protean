@@ -46,3 +46,5 @@ class CustomerAddressHandler(EventHandler, part_of=Customer):
 
 
 # --8<-- [end:normalize]
+
+domain.init()

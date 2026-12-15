@@ -143,3 +143,5 @@ class SubscriberCommandHandler(CommandHandler, part_of=Subscriber):
 
 
 # --8<-- [end:sync]
+
+domain.init()

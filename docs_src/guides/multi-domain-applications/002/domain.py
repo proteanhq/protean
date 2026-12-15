@@ -14,3 +14,5 @@ class Customer(Aggregate, fact_events=True):
 
 
 # --8<-- [end:fact-events]
+
+identity_domain.init()

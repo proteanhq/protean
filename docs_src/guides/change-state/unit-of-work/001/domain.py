@@ -80,9 +80,10 @@ def save_together(repo, a, b, c):
 
 # --8<-- [end:nested]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         order = Order(total=25.0)
         domain.repository_for(Order).add(order)

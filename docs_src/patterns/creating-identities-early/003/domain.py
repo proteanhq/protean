@@ -22,3 +22,5 @@ class Measurement(Aggregate):
 
 
 # --8<-- [end:function]
+
+domain.init()

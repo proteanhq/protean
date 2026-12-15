@@ -17,3 +17,5 @@ class Money(ValueObject):
 
 
 # --8<-- [end:money]
+
+domain.init()

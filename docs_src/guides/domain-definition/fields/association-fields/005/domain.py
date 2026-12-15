@@ -16,3 +16,5 @@ class Review(Entity, part_of=Product):
 
 
 # --8<-- [end:via]
+
+domain.init()

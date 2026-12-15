@@ -171,9 +171,10 @@ def causation_tree(correlation_id):
 
 # --8<-- [end:causation_tree]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         domain.process(PlaceOrder(customer_id="cust-1"))
     print(all_orders().first.status)  # placed

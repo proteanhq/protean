@@ -75,3 +75,5 @@ class PreferencesService(ApplicationService, part_of=UserPreferences):
 
 
 # --8<-- [end:service]
+
+domain.init()

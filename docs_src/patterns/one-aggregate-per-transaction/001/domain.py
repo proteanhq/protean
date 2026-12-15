@@ -130,3 +130,5 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
 
 
 # --8<-- [end:event_handler]
+
+domain.init()

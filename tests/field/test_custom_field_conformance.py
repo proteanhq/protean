@@ -38,6 +38,9 @@ _conformance_spec = importlib.util.spec_from_file_location(
 assert _conformance_spec is not None and _conformance_spec.loader is not None
 _conformance_example = importlib.util.module_from_spec(_conformance_spec)
 _conformance_spec.loader.exec_module(_conformance_example)
+# The guide's module initializes its domain, which then claims the guide's
+# folder. Closing it releases the folder for the domains the tests load.
+_conformance_example._example.domain.close()
 
 Color = _conformance_example.Color
 parse_color = _conformance_example.parse_color
@@ -45,7 +48,7 @@ parse_color = _conformance_example.parse_color
 
 @pytest.fixture
 def worked_example() -> Iterator[ModuleType]:
-    """Load the guide's example with its domain initialized, and close it after the test.
+    """Load the guide's example, which initializes its domain, and close it after the test.
 
     A class of the example that outlived the test would join the next domain
     that claims the example's folder, such as the one the docs tests load.

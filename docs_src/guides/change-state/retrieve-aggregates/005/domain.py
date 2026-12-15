@@ -15,9 +15,10 @@ class Customer(Aggregate, indexes=[Index("country", "age", desc=("age",))]):
 
 # --8<-- [end:index]
 
+domain.init()
+
 
 if __name__ == "__main__":
-    domain.init()
     with domain.domain_context():
         repo = domain.repository_for(Customer)
         repo.add(Customer(country="US", age=30))

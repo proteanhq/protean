@@ -13,3 +13,5 @@ class Money(ValueObject):
 
 
 # --8<-- [end:value_object_with_identity]
+
+domain.init()

@@ -32,3 +32,5 @@ class OrderGiftWrapped(Event, part_of=Order):
 
 
 # --8<-- [end:new_type]
+
+domain.init()
