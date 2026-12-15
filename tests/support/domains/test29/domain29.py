@@ -5,25 +5,26 @@ domain to show that the upcaster appears in the IR elements index and in
 ``protean ir show``.
 """
 
-from protean import Domain
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Domain, Event, Upcaster
 from protean.fields import String
 
 domain = Domain(name="TEST29")
 
 
-@domain.aggregate(event_sourced=True)
-class Order:
+class Order(Aggregate, event_sourced=True):
     name = String(max_length=100)
 
 
-@domain.event(part_of=Order)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order):
     __version__ = 2
     name = String()
 
 
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcastOrderPlacedV1ToV2(BaseUpcaster):
+class UpcastOrderPlacedV1ToV2(
+    Upcaster,
+    event_type=OrderPlaced,
+    from_version=1,
+    to_version=2,
+):
     def upcast(self, data):
         return data

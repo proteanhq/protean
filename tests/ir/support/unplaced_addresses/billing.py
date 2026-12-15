@@ -1,14 +1,14 @@
 """An ``Address`` value object that only a projection holds."""
 
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
-from protean.fields import Identifier, String, ValueObject
+from protean import Projection, ValueObject
+from protean.fields import Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street = String()
 
 
-class BillingCard(BaseProjection):
+class BillingCard(Projection):
     customer_id = Identifier(identifier=True)
-    address = ValueObject(Address)
+    address = ValueObjectField(Address)

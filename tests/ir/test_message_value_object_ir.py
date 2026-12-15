@@ -13,15 +13,11 @@ import jsonschema
 import pytest
 from pydantic import Field
 
+from protean import Aggregate, Command, Event, Projection, Query, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.value_object import BaseValueObject
 from protean.domain import Domain
-from protean.fields import Custom, Dict, Float, Identifier, List, String, ValueObject
+from protean.fields import Custom, Dict, Float, Identifier, List, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schema
@@ -31,62 +27,62 @@ from protean.ir.generators.schema_writer import write_schemas
 from protean.utils import fqn
 
 
-class Addr(BaseValueObject):
+class Addr(ValueObject):
     city = String(max_length=50, required=True)
 
 
-class Shared(BaseValueObject):
+class Shared(ValueObject):
     zone = String(max_length=10)
 
 
-class Pinned(BaseValueObject):
+class Pinned(ValueObject, part_of="Other"):
     code = String(max_length=10)
 
 
-class Acct(BaseAggregate):
+class Acct(Aggregate):
     acct_id = Identifier(identifier=True)
     name = String()
 
 
-class Other(BaseAggregate):
+class Other(Aggregate):
     other_id = Identifier(identifier=True)
-    shared = ValueObject(Shared)
+    shared = ValueObjectField(Shared)
 
 
-class Moved(BaseEvent):
+class Moved(Event, part_of=Acct):
     acct_id = Identifier()
-    addr = ValueObject(Addr)
-    home = ValueObject(Addr, required=True)
-    shared = ValueObject(Shared)
-    pinned = ValueObject(Pinned)
+    addr = ValueObjectField(Addr)
+    home = ValueObjectField(Addr, required=True)
+    shared = ValueObjectField(Shared)
+    pinned = ValueObjectField(Pinned)
     note = String()
-    addrs = List(content_type=ValueObject(Addr))
+    addrs = List(content_type=ValueObjectField(Addr))
 
 
-class Relocated(BaseEvent):
+class Relocated(Event, part_of=Acct):
     acct_id = Identifier()
-    addr: ValueObject(Addr)
+    addr: ValueObjectField(Addr)
     home: Addr
 
 
-class Move(BaseCommand):
+class Move(Command, part_of=Acct):
     acct_id = Identifier()
-    addr = ValueObject(Addr)
-    home = ValueObject(Addr, required=True)
+    addr = ValueObjectField(Addr)
+    home = ValueObjectField(Addr, required=True)
 
 
-class Relocate(BaseCommand):
+class Relocate(Command, part_of=Acct):
     acct_id = Identifier()
-    addr: ValueObject(Addr)
+    addr: ValueObjectField(Addr)
     home: Addr
 
 
-class AcctView(BaseProjection):
+class AcctView(Projection):
     acct_id = Identifier(identifier=True)
 
 
-class FindByAddr(BaseQuery):
-    addr = ValueObject(Addr)
+class FindByAddr(Query, part_of=AcctView):
+    addr = ValueObjectField(Addr)
 
 
 @pytest.fixture
@@ -95,15 +91,15 @@ def flat(test_domain):
     # so only the messages place it in a cluster.
     test_domain.register(Addr)
     test_domain.register(Shared)
-    test_domain.register(Pinned, part_of=Other)
+    test_domain.register(Pinned)
     test_domain.register(Acct)
     test_domain.register(Other)
-    test_domain.register(Moved, part_of=Acct)
-    test_domain.register(Relocated, part_of=Acct)
-    test_domain.register(Move, part_of=Acct)
-    test_domain.register(Relocate, part_of=Acct)
+    test_domain.register(Moved)
+    test_domain.register(Relocated)
+    test_domain.register(Move)
+    test_domain.register(Relocate)
     test_domain.register(AcctView)
-    test_domain.register(FindByAddr, part_of=AcctView)
+    test_domain.register(FindByAddr)
     test_domain.init(traverse=False)
     ir = test_domain.to_ir()
     return ir, _build_flat_elements(ir)
@@ -178,12 +174,12 @@ class TestIRField:
         jsonschema.validate(ir, load_schema())
 
 
-class Either(BaseEvent):
+class Either(Event, part_of=Acct):
     acct_id = Identifier()
     either: Addr | str
 
 
-class WithMetadata(BaseEvent):
+class WithMetadata(Event, part_of=Acct):
     acct_id = Identifier()
     either: Addr | str
     described: Annotated[Addr, Field(description="Where to")]
@@ -196,7 +192,7 @@ class TestIRFieldMetadata:
     def fields(self, test_domain):
         test_domain.register(Addr)
         test_domain.register(Acct)
-        test_domain.register(WithMetadata, part_of=Acct)
+        test_domain.register(WithMetadata)
         test_domain.init(traverse=False)
         ir = test_domain.to_ir()
         jsonschema.validate(ir, load_schema())
@@ -208,7 +204,7 @@ class TestIRFieldMetadata:
     def test_union_with_another_type_does_not_place_the_value_object(self, test_domain):
         test_domain.register(Addr)
         test_domain.register(Acct)
-        test_domain.register(Either, part_of=Acct)
+        test_domain.register(Either)
         test_domain.init(traverse=False)
         assert test_domain.to_ir()["clusters"][fqn(Acct)]["value_objects"] == {}
 
@@ -252,33 +248,35 @@ class TestCluster:
         assert fqn(Pinned) not in ir["clusters"][fqn(Acct)]["value_objects"]
 
 
-class Tagged(BaseValueObject):
+class Tagged(ValueObject):
     tags = List(content_type=String)
 
 
-class Left(BaseAggregate):
+class Left(Aggregate):
     left_id = Identifier(identifier=True)
 
 
-class Right(BaseAggregate):
+class Right(Aggregate):
     right_id = Identifier(identifier=True)
 
 
-class LeftMoved(BaseEvent):
+class LeftMoved(Event, part_of=Left):
     left_id = Identifier()
-    tagged = ValueObject(Tagged)
+    tagged = ValueObjectField(Tagged)
 
 
-class TagRight(BaseCommand):
+class TagRight(Command, part_of=Right):
     right_id = Identifier()
-    tagged = ValueObject(Tagged)
+    tagged = ValueObjectField(Tagged)
 
 
-class Tagging(BaseEvent):
-    tagged = ValueObject(Tagged)
+class Tagging(Event):
+    """Registered ``abstract`` by the test that reads it."""
+
+    tagged = ValueObjectField(Tagged)
 
 
-class LeftTagged(Tagging):
+class LeftTagged(Tagging, part_of=Left):
     left_id = Identifier()
 
 
@@ -288,8 +286,8 @@ class TestClusterOrder:
         test_domain.register(Tagged)
         test_domain.register(Left)
         test_domain.register(Right)
-        test_domain.register(LeftMoved, part_of=Left)
-        test_domain.register(TagRight, part_of=Right)
+        test_domain.register(LeftMoved)
+        test_domain.register(TagRight)
         test_domain.init(traverse=False)
         clusters = test_domain.to_ir()["clusters"]
         assert list(clusters[fqn(Right)]["value_objects"]) == [fqn(Tagged)]
@@ -301,7 +299,7 @@ class TestClusterOrder:
         test_domain.register(Tagged)
         test_domain.register(Left)
         test_domain.register(Tagging, abstract=True)
-        test_domain.register(LeftTagged, part_of=Left)
+        test_domain.register(LeftTagged)
         test_domain.init(traverse=False)
         clusters = test_domain.to_ir()["clusters"]
         assert list(clusters[fqn(Left)]["value_objects"]) == [fqn(Tagged)]
@@ -313,7 +311,7 @@ class TestDiagnostics:
     ):
         test_domain.register(Tagged)
         test_domain.register(Left)
-        test_domain.register(LeftMoved, part_of=Left)
+        test_domain.register(LeftMoved)
         test_domain.init(traverse=False)
         findings = [
             (d["element"], d["field"])
@@ -377,27 +375,32 @@ class TestCompatibility:
     @staticmethod
     def _build(addr_fields, *, held_by_aggregate):
         domain = Domain(name="Book")
-        addr = domain.value_object(
-            type("Addr", (), {"__module__": "book", **addr_fields})
-        )
-        acct_fields = {"__module__": "book", "acct_id": Identifier(identifier=True)}
-        if held_by_aggregate:
-            acct_fields["addr"] = ValueObject(addr)
-        acct = domain.aggregate(type("Acct", (), acct_fields))
-        domain.event(
-            type(
+        try:
+            addr = type("Addr", (ValueObject,), {"__module__": "book", **addr_fields})
+            domain.register(addr)
+            acct_fields = {
+                "__module__": "book",
+                "acct_id": Identifier(identifier=True),
+            }
+            if held_by_aggregate:
+                acct_fields["addr"] = ValueObjectField(addr)
+            acct = type("Acct", (Aggregate,), acct_fields)
+            domain.register(acct)
+            moved = type(
                 "Moved",
-                (),
+                (Event,),
                 {
                     "__module__": "book",
                     "acct_id": Identifier(),
-                    "addr": ValueObject(addr),
+                    "addr": ValueObjectField(addr),
                 },
-            ),
-            part_of=acct,
-        )
-        domain.init(traverse=False)
-        return domain.to_ir()
+                part_of=acct,
+            )
+            domain.register(moved)
+            domain.init(traverse=False)
+            return domain.to_ir()
+        finally:
+            domain.close()
 
     def _value_object_changes(self, held_by_aggregate):
         left = self._build({"city": String()}, held_by_aggregate=held_by_aggregate)
@@ -427,50 +430,50 @@ def _clusters_holding(ir, vo_cls):
     ]
 
 
-class Bin(BaseValueObject):
+class Bin(ValueObject):
     label = String()
 
 
-class Crate(BaseValueObject):
+class Crate(ValueObject):
     label = String()
 
 
-class SortBins(BaseCommand):
+class SortBins(Command, part_of=Acct):
     acct_id = Identifier()
-    bins = Dict(value_type=ValueObject(Bin))
+    bins = Dict(value_type=ValueObjectField(Bin))
 
 
-class CratesPacked(BaseEvent):
+class CratesPacked(Event, part_of=Acct):
     acct_id = Identifier()
-    crates = Dict(value_type=ValueObject(Crate))
+    crates = Dict(value_type=ValueObjectField(Crate))
 
 
-class Buyer(BaseAggregate):
+class Buyer(Aggregate):
     buyer_id = Identifier(identifier=True)
 
 
-class Seller(BaseAggregate):
+class Seller(Aggregate):
     seller_id = Identifier(identifier=True)
 
 
-class PackBuyerBins(BaseCommand):
+class PackBuyerBins(Command, part_of=Buyer):
     buyer_id = Identifier()
-    bins = Dict(value_type=ValueObject(Bin))
+    bins = Dict(value_type=ValueObjectField(Bin))
 
 
-class SellerBinned(BaseEvent):
+class SellerBinned(Event, part_of=Seller):
     seller_id = Identifier()
-    bin = ValueObject(Bin)
+    bin = ValueObjectField(Bin)
 
 
-class BuyerBinsPacked(BaseEvent):
+class BuyerBinsPacked(Event, part_of=Buyer):
     buyer_id = Identifier()
-    bins = Dict(value_type=ValueObject(Bin))
+    bins = Dict(value_type=ValueObjectField(Bin))
 
 
-class BinSeller(BaseCommand):
+class BinSeller(Command, part_of=Seller):
     seller_id = Identifier()
-    bin = ValueObject(Bin)
+    bin = ValueObjectField(Bin)
 
 
 class TestMessageDictCluster:
@@ -480,8 +483,8 @@ class TestMessageDictCluster:
         test_domain.register(Bin)
         test_domain.register(Crate)
         test_domain.register(Acct)
-        test_domain.register(SortBins, part_of=Acct)
-        test_domain.register(CratesPacked, part_of=Acct)
+        test_domain.register(SortBins)
+        test_domain.register(CratesPacked)
         test_domain.init(traverse=False)
         cluster = test_domain.to_ir()["clusters"][fqn(Acct)]
         assert list(cluster["value_objects"]) == [fqn(Bin), fqn(Crate)]
@@ -491,9 +494,9 @@ class TestMessageDictCluster:
         # with the Seller event instead of the earlier Buyer command.
         test_domain.register(Bin)
         test_domain.register(Buyer)
-        test_domain.register(PackBuyerBins, part_of=Buyer)
+        test_domain.register(PackBuyerBins)
         test_domain.register(Seller)
-        test_domain.register(SellerBinned, part_of=Seller)
+        test_domain.register(SellerBinned)
         test_domain.init(traverse=False)
         assert _clusters_holding(test_domain.to_ir(), Bin) == [fqn(Buyer)]
 
@@ -504,50 +507,50 @@ class TestMessageDictCluster:
         # order across commands and events, would place Bin with Buyer.
         test_domain.register(Bin)
         test_domain.register(Buyer)
-        test_domain.register(BuyerBinsPacked, part_of=Buyer)
+        test_domain.register(BuyerBinsPacked)
         test_domain.register(Seller)
-        test_domain.register(BinSeller, part_of=Seller)
+        test_domain.register(BinSeller)
         test_domain.init(traverse=False)
         assert _clusters_holding(test_domain.to_ir(), Bin) == [fqn(Seller)]
 
 
-class Geo(BaseValueObject):
+class Geo(ValueObject):
     lat = Float()
 
 
-class Place(BaseValueObject):
-    geo = ValueObject(Geo)
+class Place(ValueObject):
+    geo = ValueObjectField(Geo)
 
 
-class Spot(BaseValueObject):
+class Spot(ValueObject):
     geo: Geo | None = None
 
 
-class Pin(BaseValueObject):
-    geo = ValueObject(Geo, required=True)
+class Pin(ValueObject):
+    geo = ValueObjectField(Geo, required=True)
 
 
-class Far(BaseValueObject):
+class Far(ValueObject):
     lat = Float()
 
 
-class Loose(BaseValueObject):
+class Loose(ValueObject):
     geo: Far | str | None = None
 
 
-class Atlas(BaseAggregate):
+class Atlas(Aggregate):
     atlas_id = Identifier(identifier=True)
-    place = ValueObject(Place)
-    spot = ValueObject(Spot)
-    pin = ValueObject(Pin)
-    loose = ValueObject(Loose)
+    place = ValueObjectField(Place)
+    spot = ValueObjectField(Spot)
+    pin = ValueObjectField(Pin)
+    loose = ValueObjectField(Loose)
 
 
-class Mapped(BaseEvent):
+class Mapped(Event, part_of=Acct):
     acct_id = Identifier()
-    place = ValueObject(Place)
-    spot = ValueObject(Spot)
-    pin = ValueObject(Pin)
+    place = ValueObjectField(Place)
+    spot = ValueObjectField(Spot)
+    pin = ValueObjectField(Pin)
 
 
 class TestValueObjectField:
@@ -566,7 +569,7 @@ class TestValueObjectField:
         for vo_cls in (Geo, Place, Spot, Pin):
             test_domain.register(vo_cls)
         test_domain.register(Acct)
-        test_domain.register(Mapped, part_of=Acct)
+        test_domain.register(Mapped)
         test_domain.init(traverse=False)
         ir = test_domain.to_ir()
         jsonschema.validate(ir, load_schema())
@@ -629,31 +632,49 @@ class TestValueObjectField:
         ] == [(fqn(Place), "field_type_changed", "geo")]
 
 
-class Leaf(BaseValueObject):
+class Leaf(ValueObject):
     name = String()
 
 
-class Branch(BaseValueObject):
-    leaf = ValueObject(Leaf)
+class LeafPartOfPlain(ValueObject, part_of="Plain"):
+    name = String()
 
 
-class Grove(BaseAggregate):
+class Branch(ValueObject):
+    leaf = ValueObjectField(Leaf)
+
+
+class Grove(Aggregate):
     grove_id = Identifier(identifier=True)
-    branch = ValueObject(Branch)
+    branch = ValueObjectField(Branch)
 
 
-class Orchard(BaseAggregate):
+class Orchard(Aggregate):
     orchard_id = Identifier(identifier=True)
-    leaf = ValueObject(Leaf)
+    leaf = ValueObjectField(Leaf)
 
 
-class Plain(BaseAggregate):
+class BranchWithLeafPartOfPlain(ValueObject):
+    leaf = ValueObjectField(LeafPartOfPlain)
+
+
+class GroveWithLeafPartOfPlain(Aggregate):
+    grove_id = Identifier(identifier=True)
+    branch = ValueObjectField(BranchWithLeafPartOfPlain)
+
+
+class OrchardWithLeafPartOfPlain(Aggregate):
+    orchard_id = Identifier(identifier=True)
+    leaf = ValueObjectField(LeafPartOfPlain)
+
+
+class Plain(Aggregate):
     plain_id = Identifier(identifier=True)
 
 
-class PlainLeafed(BaseEvent):
+class PlainLeafed(Event, part_of=Plain):
     plain_id = Identifier()
-    leaf = ValueObject(Leaf)
+    leaf = ValueObjectField(Leaf)
 
 
 class TestPlacementOrder:
@@ -669,24 +690,26 @@ class TestPlacementOrder:
         assert _clusters_holding(test_domain.to_ir(), Leaf) == [fqn(Orchard)]
 
     def test_part_of_wins_over_the_walk(self, test_domain):
-        self._register_grove(test_domain)
+        test_domain.register(GroveWithLeafPartOfPlain)
+        test_domain.register(BranchWithLeafPartOfPlain)
         test_domain.register(Plain)
-        test_domain.register(Leaf, part_of=Plain)
+        test_domain.register(LeafPartOfPlain)
         test_domain.init(traverse=False)
-        assert _clusters_holding(test_domain.to_ir(), Leaf) == [fqn(Plain)]
+        assert _clusters_holding(test_domain.to_ir(), LeafPartOfPlain) == [fqn(Plain)]
 
     def test_message_field_wins_over_the_walk(self, test_domain):
         self._register_grove(test_domain)
         test_domain.register(Leaf)
         test_domain.register(Plain)
-        test_domain.register(PlainLeafed, part_of=Plain)
+        test_domain.register(PlainLeafed)
         test_domain.init(traverse=False)
         assert _clusters_holding(test_domain.to_ir(), Leaf) == [fqn(Plain)]
 
     def test_part_of_wins_over_an_aggregate_field(self, test_domain):
-        # Orchard registers first and holds Leaf, but Leaf declares Plain.
-        test_domain.register(Orchard)
+        # The orchard registers first and holds the leaf, but the leaf declares
+        # Plain.
+        test_domain.register(OrchardWithLeafPartOfPlain)
         test_domain.register(Plain)
-        test_domain.register(Leaf, part_of=Plain)
+        test_domain.register(LeafPartOfPlain)
         test_domain.init(traverse=False)
-        assert _clusters_holding(test_domain.to_ir(), Leaf) == [fqn(Plain)]
+        assert _clusters_holding(test_domain.to_ir(), LeafPartOfPlain) == [fqn(Plain)]

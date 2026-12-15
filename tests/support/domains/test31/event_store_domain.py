@@ -6,7 +6,7 @@ Tests use it for the multi-worker single-writer guard. ``protean server
 the event store, and the event store has no cluster-wide ownership.
 """
 
-from protean import Domain
+from protean import Aggregate, Domain, Event, EventHandler
 from protean.fields import String
 from protean.server.subscription.profiles import SubscriptionType
 from protean.utils.mixins import handle
@@ -14,18 +14,19 @@ from protean.utils.mixins import handle
 domain = Domain(name="TEST31")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     name = String(max_length=100)
 
 
-@domain.event(part_of=Order)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order):
     name = String()
 
 
-@domain.event_handler(part_of=Order, subscription_type=SubscriptionType.EVENT_STORE)
-class OrderEventHandler:
+class OrderEventHandler(
+    EventHandler,
+    part_of=Order,
+    subscription_type=SubscriptionType.EVENT_STORE,
+):
     @handle(OrderPlaced)
     def on_placed(self, event):
         pass

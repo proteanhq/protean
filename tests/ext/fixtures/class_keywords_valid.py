@@ -137,7 +137,7 @@ class Fulfilment(
 
 
 # Defined after ``OrderPlaced`` names it in ``part_of``.
-class Shipment(Aggregate):
+class Shipment(Aggregate, domain=domain):
     carrier = String()
 
 

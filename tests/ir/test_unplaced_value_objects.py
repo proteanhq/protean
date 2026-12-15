@@ -9,14 +9,12 @@ import jsonschema
 import pytest
 from typer.testing import CliRunner
 
-from protean import Domain
+from protean import Aggregate, Domain, Projection, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
-from protean.core.aggregate import BaseAggregate
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, List, String, ValueObject
+from protean.fields import Float, Identifier, List, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.ir import SCHEMA_PATH
 from protean.ir.diff import classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schemas
@@ -47,11 +45,12 @@ def _ir(*elements: type, **options: Any) -> dict[str, Any]:
     domain = Domain(name="Unplaced", root_path=".")
     for element in elements:
         domain.register(element, **options.get(element.__name__, {}))
-    domain.init(traverse=False)
-    with domain.domain_context():
-        ir = domain.to_ir()
-    domain.close()
-    return ir
+    try:
+        domain.init(traverse=False)
+        with domain.domain_context():
+            return domain.to_ir()
+    finally:
+        domain.close()
 
 
 def _projection_only_ir() -> dict[str, Any]:
@@ -70,17 +69,17 @@ def _address_ir(**fields: Any) -> dict[str, Any]:
     """
     address = type(
         "ShippingAddress",
-        (BaseValueObject,),
+        (ValueObject,),
         {"__module__": "app.addresses", "__qualname__": "ShippingAddress", **fields},
     )
     card = type(
         "CustomerCard",
-        (BaseProjection,),
+        (Projection,),
         {
             "__module__": "app.cards",
             "__qualname__": "CustomerCard",
             "customer_id": Identifier(identifier=True),
-            "address": ValueObject(address),
+            "address": ValueObjectField(address),
         },
     )
     return _ir(address, card)
@@ -92,6 +91,34 @@ def _schema_files(tmp_path: Path) -> list[str]:
         for p in (tmp_path / "schemas").rglob("*")
         if p.is_file()
     )
+
+
+class Holder(Aggregate):
+    address = ValueObjectField(ShippingAddress)
+
+
+class HolderWithLabel(Aggregate):
+    label = String()
+
+
+class DimensionsOfHolderWithLabel(ValueObject, part_of=HolderWithLabel):
+    weight = Float()
+
+
+class Base(ValueObject):
+    label = String()
+
+
+class Tracker(ValueObject):
+    label = String()
+
+
+class Tag(ValueObject):
+    label = String()
+
+
+class HolderWithTags(Aggregate):
+    tags = List(content_type=ValueObjectField(Tag))
 
 
 class TestBuilderSection:
@@ -124,13 +151,7 @@ class TestBuilderSection:
             jsonschema.validate(ir, _schema())
 
     def test_domain_whose_value_objects_have_a_cluster_has_no_section(self, tmp_path):
-        ir = _ir(
-            Order,
-            Package,
-            Dimensions,
-            Package={"part_of": Order},
-            Dimensions={"part_of": Order},
-        )
+        ir = _ir(Order, Package, Dimensions)
 
         assert fqn(Dimensions) in ir["clusters"][fqn(Order)]["value_objects"]
         assert "value_objects" not in ir
@@ -139,8 +160,6 @@ class TestBuilderSection:
         assert not (tmp_path / "schemas" / "value_objects").exists()
 
     def test_placed_value_object_is_not_in_the_section(self):
-        class Holder(BaseAggregate):
-            address = ValueObject(ShippingAddress)
 
         ir = _ir(Holder, ShippingAddress, CustomerCard)
 
@@ -148,49 +167,37 @@ class TestBuilderSection:
         assert "value_objects" not in ir
 
     def test_section_and_cluster_keys_are_disjoint(self):
-        class Holder(BaseAggregate):
-            label = String()
 
         ir = _ir(
-            Holder,
-            Dimensions,
+            HolderWithLabel,
+            DimensionsOfHolderWithLabel,
             ShippingAddress,
             CustomerCard,
-            Dimensions={"part_of": Holder},
         )
 
-        cluster_vos = set(ir["clusters"][fqn(Holder)]["value_objects"])
-        assert cluster_vos == {fqn(Dimensions)}
+        cluster_vos = set(ir["clusters"][fqn(HolderWithLabel)]["value_objects"])
+        assert cluster_vos == {fqn(DimensionsOfHolderWithLabel)}
         assert set(ir["value_objects"]) == {SHIPPING_FQN}
         flat = _build_flat_elements(ir)
         assert cluster_vos | set(ir["value_objects"]) <= set(flat)
 
     def test_abstract_value_object_is_left_out(self):
-        class Base(BaseValueObject):
-            label = String()
 
         ir = _ir(Base, ShippingAddress, CustomerCard, Base={"abstract": True})
 
         assert list(ir["value_objects"]) == [SHIPPING_FQN]
 
     def test_internal_value_object_is_left_out(self):
-        class Tracker(BaseValueObject):
-            label = String()
 
         ir = _ir(Tracker, ShippingAddress, CustomerCard, Tracker={"internal": True})
 
         assert list(ir["value_objects"]) == [SHIPPING_FQN]
 
     def test_list_only_value_object_is_in_the_section(self):
-        class Tag(BaseValueObject):
-            label = String()
 
-        class Holder(BaseAggregate):
-            tags = List(content_type=ValueObject(Tag))
+        ir = _ir(HolderWithTags, Tag)
 
-        ir = _ir(Holder, Tag)
-
-        assert fqn(Tag) not in ir["clusters"][fqn(Holder)]["value_objects"]
+        assert fqn(Tag) not in ir["clusters"][fqn(HolderWithTags)]["value_objects"]
         assert list(ir["value_objects"]) == [fqn(Tag)]
         assert ir["value_objects"][fqn(Tag)]["fields"]["label"]["type"] == "String"
 
@@ -383,12 +390,12 @@ class TestDiff:
         def holder_ir(**fields: Any) -> dict[str, Any]:
             holder = type(
                 "Holder",
-                (BaseAggregate,),
+                (Aggregate,),
                 {"__module__": "app.holders", "__qualname__": "Holder", **fields},
             )
             return _ir(holder, ShippingAddress, CustomerCard)
 
-        left = holder_ir(address=ValueObject(ShippingAddress))
+        left = holder_ir(address=ValueObjectField(ShippingAddress))
         right = holder_ir(label=String())
         assert SHIPPING_FQN in left["clusters"]["app.holders.Holder"]["value_objects"]
         assert "value_objects" not in left
@@ -443,10 +450,22 @@ def _diagnostics(ir: dict[str, Any], code: str) -> list[dict[str, Any]]:
     return [d for d in ir["diagnostics"] if d["code"] == code]
 
 
+class Tags(ValueObject):
+    labels = List()
+
+
+class DeprecatedTagsOfHolderWithLabel(
+    ValueObject, part_of=HolderWithLabel, deprecated={"since": "0.15"}
+):
+    labels = List()
+
+
+class OldAddress(ValueObject, deprecated={"since": "0.15"}):
+    city = String()
+
+
 class TestCheckFindings:
     def test_mutable_field_on_an_unplaced_value_object(self):
-        class Tags(BaseValueObject):
-            labels = List()
 
         ir = _ir(Tags)
 
@@ -455,30 +474,24 @@ class TestCheckFindings:
         assert [(d["element"], d["field"]) for d in findings] == [(fqn(Tags), "labels")]
 
     def test_deprecated_unplaced_value_object(self):
-        class OldAddress(BaseValueObject):
-            city = String()
 
-        ir = _ir(OldAddress, OldAddress={"deprecated": {"since": "0.15"}})
+        ir = _ir(OldAddress)
 
         assert fqn(OldAddress) in ir["value_objects"]
         findings = _diagnostics(ir, "DEPRECATED_ELEMENT")
         assert [d["element"] for d in findings] == [fqn(OldAddress)]
 
     def test_placed_value_object_gets_each_finding_once(self):
-        class Holder(BaseAggregate):
-            label = String()
-
-        class Tags(BaseValueObject):
-            labels = List()
 
         ir = _ir(
-            Holder,
-            Tags,
-            Tags={"part_of": Holder, "deprecated": {"since": "0.15"}},
+            HolderWithLabel,
+            DeprecatedTagsOfHolderWithLabel,
         )
 
         assert "value_objects" not in ir
         mutable = _diagnostics(ir, "VALUE_OBJECT_MUTABLE_FIELD")
-        assert [d["element"] for d in mutable] == [fqn(Tags)]
+        assert [d["element"] for d in mutable] == [fqn(DeprecatedTagsOfHolderWithLabel)]
         deprecated = _diagnostics(ir, "DEPRECATED_ELEMENT")
-        assert [d["element"] for d in deprecated] == [fqn(Tags)]
+        assert [d["element"] for d in deprecated] == [
+            fqn(DeprecatedTagsOfHolderWithLabel)
+        ]

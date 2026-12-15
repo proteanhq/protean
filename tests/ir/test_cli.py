@@ -8,11 +8,22 @@ import pytest
 from typer.testing import CliRunner
 
 from protean.cli import app
-from tests.shared import change_working_directory_to
+from tests.shared import change_working_directory_to, close_support_domains
 
 runner = CliRunner()
 
 DOMAINS = Path(__file__).parent / "domains"
+
+
+@pytest.fixture(autouse=True)
+def close_test7_domains():
+    """Close each domain under ``support/domains`` a test or a CLI call left open.
+
+    The test7 classes take their domain from the folder, so an open domain
+    keeps them, and the next test that loads test7 raises.
+    """
+    yield
+    close_support_domains()
 
 
 class TestIRShowJSON:

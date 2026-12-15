@@ -8,33 +8,35 @@ one command.
 """
 
 import protean
-from protean import current_domain, handle
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
-from protean.core.subscriber import BaseSubscriber
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+    Subscriber,
+    current_domain,
+    handle,
+)
+from protean.core.aggregate import apply
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain as globals_current_domain
 
 
-class AccountOpened(BaseEvent):
+class AccountOpened(Event, part_of="Account"):
     account_id = Identifier()
     name = String(max_length=50)
 
 
-class LedgerOpened(BaseEvent):
+class LedgerOpened(Event, part_of="Ledger"):
     ledger_id = Identifier()
     name = String(max_length=50)
 
 
-class Account(BaseAggregate):
-    """Event-sourced. The tests register it with ``event_sourced=True``."""
-
+class Account(Aggregate, event_sourced=True):
     name = String(max_length=50)
 
     @apply
@@ -42,7 +44,7 @@ class Account(BaseAggregate):
         self.name = event.name
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate, event_sourced=True):
     """A second event-sourced aggregate."""
 
     name = String(max_length=50)
@@ -52,33 +54,33 @@ class Ledger(BaseAggregate):
         self.name = event.name
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     """State-based."""
 
     name = String(max_length=50)
 
 
-class AccountSummary(BaseProjection):
+class AccountSummary(Projection):
     account_id = Identifier(identifier=True)
     name = String(max_length=50)
 
 
-class OpenAccount(BaseCommand):
+class OpenAccount(Command, part_of=Account):
     account_id = Identifier()
     name = String(max_length=50)
 
 
-class Deposit(BaseCommand):
+class Deposit(Command, part_of=Account):
     account_id = Identifier()
 
 
-class Withdraw(BaseCommand):
+class Withdraw(Command, part_of=Account):
     """Has no command handler in any test domain."""
 
     account_id = Identifier()
 
 
-class RenameCustomer(BaseCommand):
+class RenameCustomer(Command, part_of=Customer):
     """Belongs to the state-based Customer."""
 
     name = String(max_length=50)
@@ -91,13 +93,13 @@ class NotRegistered:
         self.account_id = account_id
 
 
-class DepositHandler(BaseCommandHandler):
+class DepositHandler(CommandHandler, part_of=Account):
     @handle(Deposit)
     def deposit(self, command):
         pass
 
 
-class RenameCustomerHandler(BaseCommandHandler):
+class RenameCustomerHandler(CommandHandler, part_of=Customer):
     """Handles RenameCustomer on the state-based Customer's stream."""
 
     @handle(RenameCustomer)
@@ -108,7 +110,7 @@ class RenameCustomerHandler(BaseCommandHandler):
 # Handlers. Each is registered ``part_of=Account``.
 
 
-class InlineMixHandler(BaseCommandHandler):
+class InlineMixHandler(CommandHandler, part_of=Account):
     """Positive: adds Account and Customer through inline repositories."""
 
     @handle(OpenAccount)
@@ -118,7 +120,19 @@ class InlineMixHandler(BaseCommandHandler):
         current_domain.repository_for(Customer).add(Customer(name=command.name))
 
 
-class NamedRepositoryMixHandler(BaseEventHandler):
+class InlineMixHandlerWithSuppressChecks(
+    CommandHandler,
+    part_of=Account,
+    suppress_checks=["ES_APPEND_MIXED_WITH_DATABASE_WRITE"],
+):
+    @handle(OpenAccount)
+    def open_account(self, command):
+        account = Account(name=command.name)
+        current_domain.repository_for(Account).add(account)
+        current_domain.repository_for(Customer).add(Customer(name=command.name))
+
+
+class NamedRepositoryMixHandler(EventHandler, part_of=Account):
     """Positive: adds Account through a local name bound to its repository."""
 
     @handle(AccountOpened)
@@ -128,7 +142,7 @@ class NamedRepositoryMixHandler(BaseEventHandler):
         current_domain.repository_for(Customer).add(Customer(name=event.name))
 
 
-class ProjectionMixHandler(BaseEventHandler):
+class ProjectionMixHandler(EventHandler, part_of=Account):
     """Positive: adds Account and a projection."""
 
     @handle(AccountOpened)
@@ -138,7 +152,7 @@ class ProjectionMixHandler(BaseEventHandler):
         summaries.add(AccountSummary(account_id=event.account_id, name=event.name))
 
 
-class GlobalsImportMixHandler(BaseEventHandler):
+class GlobalsImportMixHandler(EventHandler, part_of=Account):
     """Positive: reaches ``current_domain`` through ``protean.utils.globals``."""
 
     @handle(AccountOpened)
@@ -147,7 +161,7 @@ class GlobalsImportMixHandler(BaseEventHandler):
         globals_current_domain.repository_for(Customer).add(Customer(name=event.name))
 
 
-class RepeatedWriteMixHandler(BaseEventHandler):
+class RepeatedWriteMixHandler(EventHandler, part_of=Account):
     """Positive: adds Account twice and Customer once."""
 
     @handle(AccountOpened)
@@ -157,7 +171,7 @@ class RepeatedWriteMixHandler(BaseEventHandler):
         current_domain.repository_for(Customer).add(Customer(name=event.name))
 
 
-class SeveralWritesMixHandler(BaseEventHandler):
+class SeveralWritesMixHandler(EventHandler, part_of=Account):
     """Positive: adds two event-sourced and two database-written elements."""
 
     @handle(AccountOpened)
@@ -169,7 +183,7 @@ class SeveralWritesMixHandler(BaseEventHandler):
         summaries.add(AccountSummary(account_id=event.account_id, name=event.name))
 
 
-class MixingProjector(BaseProjector):
+class MixingProjector(Projector, projector_for=AccountSummary, aggregates=[Account]):
     """Positive: a projector that adds Account and Customer."""
 
     @handle(AccountOpened)
@@ -178,7 +192,7 @@ class MixingProjector(BaseProjector):
         current_domain.repository_for(Customer).add(Customer(name=event.name))
 
 
-class MixingProcessManager(BaseProcessManager):
+class MixingProcessManager(ProcessManager):
     """Positive: a process manager method that adds Account and Customer."""
 
     account_id = Identifier()
@@ -190,7 +204,7 @@ class MixingProcessManager(BaseProcessManager):
         current_domain.repository_for(Customer).add(Customer(name=event.name))
 
 
-class ReadsCustomerHandler(BaseEventHandler):
+class ReadsCustomerHandler(EventHandler, part_of=Account):
     """Negative: reads Customer and adds Account."""
 
     @handle(AccountOpened)
@@ -199,7 +213,7 @@ class ReadsCustomerHandler(BaseEventHandler):
         current_domain.repository_for(Account).add(Account(name=customer.name))
 
 
-class TwoEventSourcedHandler(BaseEventHandler):
+class TwoEventSourcedHandler(EventHandler, part_of=Account):
     """Negative: adds two event-sourced aggregates."""
 
     @handle(AccountOpened)
@@ -208,7 +222,7 @@ class TwoEventSourcedHandler(BaseEventHandler):
         current_domain.repository_for(Ledger).add(Ledger(name=event.name))
 
 
-class HelperMixHandler(BaseEventHandler):
+class HelperMixHandler(EventHandler, part_of=Account):
     """Negative: reaches the Customer repository only through a helper method."""
 
     @handle(AccountOpened)
@@ -220,7 +234,7 @@ class HelperMixHandler(BaseEventHandler):
         current_domain.repository_for(Customer).add(Customer(name=name))
 
 
-class BranchedRepositoryHandler(BaseEventHandler):
+class BranchedRepositoryHandler(EventHandler, part_of=Account):
     """Negative: ``repo`` has two reaching definitions at the ``add``."""
 
     @handle(AccountOpened)
@@ -233,7 +247,7 @@ class BranchedRepositoryHandler(BaseEventHandler):
         repo.add(Account(name=event.name))
 
 
-class NestedFunctionMixHandler(BaseEventHandler):
+class NestedFunctionMixHandler(EventHandler, part_of=Account):
     """Negative: the Customer write sits in a nested function."""
 
     @handle(AccountOpened)
@@ -246,7 +260,7 @@ class NestedFunctionMixHandler(BaseEventHandler):
         save_customer()
 
 
-class NonElementRepositoryHandler(BaseEventHandler):
+class NonElementRepositoryHandler(EventHandler, part_of=Account):
     """Negative: the second repository is for a class the domain does not register."""
 
     @handle(AccountOpened)
@@ -255,7 +269,7 @@ class NonElementRepositoryHandler(BaseEventHandler):
         current_domain.repository_for(dict).add({})
 
 
-class CommandRepositoryHandler(BaseEventHandler):
+class CommandRepositoryHandler(EventHandler, part_of=Account):
     """Negative: the second repository is for a command, which no database stores."""
 
     @handle(AccountOpened)
@@ -264,18 +278,22 @@ class CommandRepositoryHandler(BaseEventHandler):
         current_domain.repository_for(Deposit).add(Deposit(account_id=event.account_id))
 
 
-# Subscribers. A test registers each with ``stream=`` and, where it says so,
-# ``idempotent=True``.
+# Subscribers.
 
 
-class ProcessesDeposit(BaseSubscriber):
+class ProcessesDeposit(Subscriber, stream="bank", idempotent=True):
     """Processes Deposit with no ``asynchronous`` argument."""
 
     def __call__(self, payload):
         current_domain.process(Deposit(account_id=payload["id"]))
 
 
-class ProcessesNamedDeposit(BaseSubscriber):
+class ProcessesDepositWithoutIdempotency(Subscriber, stream="bank", idempotent=False):
+    def __call__(self, payload):
+        current_domain.process(Deposit(account_id=payload["id"]))
+
+
+class ProcessesNamedDeposit(Subscriber, stream="bank", idempotent=True):
     """Processes Deposit through a local name bound to its construction."""
 
     def __call__(self, payload):
@@ -283,35 +301,37 @@ class ProcessesNamedDeposit(BaseSubscriber):
         current_domain.process(cmd)
 
 
-class ProcessesDepositSynchronously(BaseSubscriber):
+class ProcessesDepositSynchronously(Subscriber, stream="bank", idempotent=True):
     def __call__(self, payload):
         current_domain.process(Deposit(account_id=payload["id"]), asynchronous=False)
 
 
-class ProcessesDepositSynchronouslyByPosition(BaseSubscriber):
+class ProcessesDepositSynchronouslyByPosition(
+    Subscriber, stream="bank", idempotent=True
+):
     def __call__(self, payload):
         protean.current_domain.process(Deposit(account_id=payload["id"]), False)
 
 
-class ProcessesDepositWithNone(BaseSubscriber):
+class ProcessesDepositWithNone(Subscriber, stream="bank", idempotent=True):
     """Passes ``asynchronous=None``, which reads ``command_processing``."""
 
     def __call__(self, payload):
         current_domain.process(Deposit(account_id=payload["id"]), asynchronous=None)
 
 
-class ProcessesDepositTwice(BaseSubscriber):
+class ProcessesDepositTwice(Subscriber, stream="bank", idempotent=True):
     def __call__(self, payload):
         current_domain.process(Deposit(account_id=payload["id"]))
         current_domain.process(Deposit(account_id=payload["other_id"]))
 
 
-class ProcessesDepositAsynchronously(BaseSubscriber):
+class ProcessesDepositAsynchronously(Subscriber, stream="bank", idempotent=True):
     def __call__(self, payload):
         current_domain.process(Deposit(account_id=payload["id"]), asynchronous=True)
 
 
-class ProcessesDepositWithFlag(BaseSubscriber):
+class ProcessesDepositWithFlag(Subscriber, stream="bank", idempotent=True):
     """Passes a non-literal ``asynchronous``, which the analysis cannot read."""
 
     def __call__(self, payload):
@@ -320,7 +340,7 @@ class ProcessesDepositWithFlag(BaseSubscriber):
         )
 
 
-class ProcessesDepositWithOptions(BaseSubscriber):
+class ProcessesDepositWithOptions(Subscriber, stream="bank", idempotent=True):
     """Passes ``**options``, which can carry ``asynchronous``."""
 
     def __call__(self, payload):
@@ -328,40 +348,40 @@ class ProcessesDepositWithOptions(BaseSubscriber):
         current_domain.process(Deposit(account_id=payload["id"]), **options)
 
 
-class ProcessesDepositThroughAttribute(BaseSubscriber):
+class ProcessesDepositThroughAttribute(Subscriber, stream="bank", idempotent=True):
     """Calls ``process`` on a domain held on ``self``, which the analysis does not resolve."""
 
     def __call__(self, payload):
         self.domain.process(Deposit(account_id=payload["id"]))
 
 
-class ProcessesUnhandledCommand(BaseSubscriber):
+class ProcessesUnhandledCommand(Subscriber, stream="bank", idempotent=True):
     def __call__(self, payload):
         current_domain.process(Withdraw(account_id=payload["id"]))
 
 
-class ProcessesCommandFromPayload(BaseSubscriber):
+class ProcessesCommandFromPayload(Subscriber, stream="bank", idempotent=True):
     """Negative: the command comes from a parameter, so it does not resolve."""
 
     def __call__(self, payload):
         current_domain.process(payload)
 
 
-class ProcessesNonElement(BaseSubscriber):
+class ProcessesNonElement(Subscriber, stream="bank", idempotent=True):
     """Negative: the processed object is a class the domain does not register."""
 
     def __call__(self, payload):
         current_domain.process(NotRegistered(payload["id"]))
 
 
-class ProcessesEvent(BaseSubscriber):
+class ProcessesEvent(Subscriber, stream="bank", idempotent=True):
     """Negative: the processed object is an event, not a command."""
 
     def __call__(self, payload):
         current_domain.process(AccountOpened(account_id=payload["id"]))
 
 
-class ProcessesStateBasedCommand(BaseSubscriber):
+class ProcessesStateBasedCommand(Subscriber, stream="bank", idempotent=True):
     """Negative: the command belongs to the state-based Customer."""
 
     def __call__(self, payload):

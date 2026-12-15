@@ -1,16 +1,15 @@
 """Fixture: association field factories resolve to correct Python types."""
 
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
+from protean import Entity, ValueObject
 from protean.fields.association import HasMany, HasOne
-from protean.fields.embedded import ValueObject
+from protean.fields.embedded import ValueObject as ValueObjectField
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     pass
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity):
     pass
 
 
@@ -27,7 +26,7 @@ reveal_type(
 )  # E: Revealed type is "builtins.list[tests.ext.fixtures.association_fields.OrderItem]"
 
 # ValueObject(X) → X | None
-vo = ValueObject(Address)
+vo = ValueObjectField(Address)
 reveal_type(
     vo
 )  # E: Revealed type is "tests.ext.fixtures.association_fields.Address | None"

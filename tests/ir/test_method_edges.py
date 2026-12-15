@@ -4,11 +4,12 @@
 lists the element methods a handler method calls.
 """
 
+import copy
+
 import jsonschema
 import pytest
 
-from protean import Domain, handle
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Domain, Event, Projection, Projector, handle
 from protean.fields import Identifier, String
 from protean.ir import load_schema
 from protean.ir.analysis import BehavioralView
@@ -24,8 +25,8 @@ pytestmark = pytest.mark.no_test_domain
 def _build_domain() -> Domain:
     domain = Domain(name="MethodEdges", root_path=".")
     domain.register(m.Order)
-    domain.register(m.OrderLine, part_of=m.Order)
-    domain.register(m.OrderTag, part_of=m.Order)
+    domain.register(m.OrderLine)
+    domain.register(m.OrderTag)
     for event in (
         m.OrderPlaced,
         m.OrderCancelled,
@@ -34,16 +35,14 @@ def _build_domain() -> Domain:
         m.OrderRegistered,
         m.LineAdjusted,
     ):
-        domain.register(event, part_of=m.Order)
-    domain.register(m.PlaceOrder, part_of=m.Order)
-    domain.register(m.TouchOrder, part_of=m.Order)
-    domain.register(m.OrderCommandHandler, part_of=m.Order)
-    domain.register(m.OrderNotifier, part_of=m.Order)
+        domain.register(event)
+    domain.register(m.PlaceOrder)
+    domain.register(m.TouchOrder)
+    domain.register(m.OrderCommandHandler)
+    domain.register(m.OrderNotifier)
     domain.register(m.OrderProcess)
     domain.register(m.OrderView)
-    domain.register(
-        m.OrderViewProjector, projector_for=m.OrderView, aggregates=[m.Order]
-    )
+    domain.register(m.OrderViewProjector)
     domain.register(m.Catalog)
     domain.init(traverse=False)
     return domain
@@ -133,7 +132,7 @@ class TestRaises:
         domain = Domain(name="MethodEdgesLocalImport", root_path=".")
         domain.register(journal.Journal)
         for event in (j.Voided, j.Reversed, j.Archived, j.Flagged):
-            domain.register(event, part_of=journal.Journal)
+            domain.register(event)
         domain.init(traverse=False)
 
         ir = IRBuilder(domain).build()
@@ -149,13 +148,35 @@ class TestRaises:
         """``tally`` uses ``Tallied`` as a comprehension loop variable before it raises the event."""
         domain = Domain(name="MethodEdgesComprehension", root_path=".")
         domain.register(journal.Journal)
-        domain.register(j.Tallied, part_of=journal.Journal)
+        domain.register(j.Tallied)
         domain.init(traverse=False)
 
         ir = IRBuilder(domain).build()
         edges = ir["clusters"][fqn(journal.Journal)]["aggregate"]["method_edges"]
 
         assert edges["tally"] == {"raises": [fqn(j.Tallied)]}
+
+
+class Order(Aggregate):
+    name = String(max_length=50)
+
+    def place(self):
+        self.raise_(OrderPlaced(order_id=self.id))
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id = Identifier()
+
+
+class OrderView(Projection):
+    order_id = Identifier(identifier=True)
+
+
+class GhostProjector(Projector, projector_for=OrderView, aggregates=[Order]):
+    @handle(OrderPlaced)
+    def project(self, event):
+        order = Order(name="x")
+        order.place()
 
 
 class TestInvokes:
@@ -223,55 +244,49 @@ class TestInvokes:
             "invokes": [{"element": _fq("Order"), "method": "place"}]
         }
 
-    def test_handler_whose_events_are_all_unowned_gets_no_edges(self):
+    def test_handler_whose_events_are_all_unowned_gets_no_edges(self, monkeypatch):
         # A projector wired only to a stale event type has an empty scope, because
         # no cluster owns that type. Even a call that would otherwise match
         # records nothing.
         domain = Domain(name="OrphanScope", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(OrderPlaced)
 
-            def place(self):
-                self.raise_(OrderPlaced(order_id=self.id))
+            domain.register(OrderView)
 
-        @domain.event(part_of=Order)
-        class OrderPlaced:
-            order_id = Identifier()
+            domain.register(GhostProjector)
 
-        @domain.projection
-        class OrderView:
-            order_id = Identifier(identifier=True)
+            domain.init(traverse=False)
 
-        @domain.projector(projector_for=OrderView, aggregates=[Order])
-        class GhostProjector:
-            @handle(OrderPlaced)
-            def project(self, event):
-                order = Order(name="x")
-                order.place()
+            # Wired to OrderPlaced, whose cluster owns Order, ``project`` resolves the
+            # ``place`` call and records the edge. Without this baseline, a projector
+            # that never records edges would also pass the check below.
+            ir = IRBuilder(domain).build()
+            projector = ir["projections"][fqn(OrderView)]["projectors"][
+                fqn(GhostProjector)
+            ]
+            assert projector["method_edges"]["project"] == {
+                "invokes": [{"element": fqn(Order), "method": "place"}]
+            }
 
-        domain.init(traverse=False)
+            # Rewire the projector to handle only the stale type of a renamed or
+            # removed event. Only this setup gives an empty invoke scope.
+            method = next(iter(GhostProjector._handlers[OrderPlaced.__type__]))
+            stale = copy.copy(GhostProjector._handlers)
+            stale.clear()
+            stale["OrphanScope.RemovedEvent.v1"] = {method}
+            monkeypatch.setattr(GhostProjector, "_handlers", stale)
 
-        # Wired to OrderPlaced, whose cluster owns Order, ``project`` resolves the
-        # ``place`` call and records the edge. Without this baseline, a projector
-        # that never records edges would also pass the check below.
-        ir = IRBuilder(domain).build()
-        projector = ir["projections"][fqn(OrderView)]["projectors"][fqn(GhostProjector)]
-        assert projector["method_edges"]["project"] == {
-            "invokes": [{"element": fqn(Order), "method": "place"}]
-        }
+            ir = IRBuilder(domain).build()
 
-        # Rewire the projector to handle only the stale type of a renamed or
-        # removed event. Only this setup gives an empty invoke scope.
-        method = next(iter(GhostProjector._handlers[OrderPlaced.__type__]))
-        GhostProjector._handlers.clear()
-        GhostProjector._handlers["OrphanScope.RemovedEvent.v1"] = {method}
-
-        ir = IRBuilder(domain).build()
-
-        projector = ir["projections"][fqn(OrderView)]["projectors"][fqn(GhostProjector)]
-        assert "method_edges" not in projector
+            projector = ir["projections"][fqn(OrderView)]["projectors"][
+                fqn(GhostProjector)
+            ]
+            assert "method_edges" not in projector
+        finally:
+            domain.close()
 
 
 class TestSparsity:
@@ -303,12 +318,12 @@ class TestFailOpen:
 
         Ghost = type(
             "GhostOrder",
-            (BaseAggregate,),
+            (Aggregate,),
             {"name": String(max_length=20), "do_raise": _raise_method},
         )
         domain = Domain(name="GhostEdges", root_path=".")
         domain.register(m.Order)
-        domain.register(m.OrderPlaced, part_of=m.Order)
+        domain.register(m.OrderPlaced)
         domain.register(Ghost)
         domain.init(traverse=False)
 

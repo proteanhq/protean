@@ -35,16 +35,13 @@ def _domain(
     *,
     handlers: tuple[type, ...] = (),
     subscribers: tuple[type, ...] = (),
-    idempotent: bool = True,
     command_processing: str | None = "sync",
     event_store: object = None,
     databases: dict | None = None,
-    others: tuple[tuple[type, dict], ...] = (),
 ) -> Domain:
     """Build the test domain.
 
-    ``command_processing=None`` keeps the default config value. ``others``
-    registers each class with its own options.
+    ``command_processing=None`` keeps the default config value.
     """
     domain = _new_domain(name)
     if command_processing is not None:
@@ -53,24 +50,22 @@ def _domain(
         domain.config["event_store"] = event_store
     if databases is not None:
         domain.config["databases"] = databases
-    domain.register(mod.Account, event_sourced=True)
-    domain.register(mod.Ledger, event_sourced=True)
+    domain.register(mod.Account)
+    domain.register(mod.Ledger)
     domain.register(mod.Customer)
     domain.register(mod.AccountSummary)
-    domain.register(mod.AccountOpened, part_of=mod.Account)
-    domain.register(mod.LedgerOpened, part_of=mod.Ledger)
-    domain.register(mod.OpenAccount, part_of=mod.Account)
-    domain.register(mod.Deposit, part_of=mod.Account)
-    domain.register(mod.Withdraw, part_of=mod.Account)
-    domain.register(mod.RenameCustomer, part_of=mod.Customer)
-    domain.register(mod.DepositHandler, part_of=mod.Account)
-    domain.register(mod.RenameCustomerHandler, part_of=mod.Customer)
-    for cls, options in others:
-        domain.register(cls, **options)
+    domain.register(mod.AccountOpened)
+    domain.register(mod.LedgerOpened)
+    domain.register(mod.OpenAccount)
+    domain.register(mod.Deposit)
+    domain.register(mod.Withdraw)
+    domain.register(mod.RenameCustomer)
+    domain.register(mod.DepositHandler)
+    domain.register(mod.RenameCustomerHandler)
     for handler in handlers:
-        domain.register(handler, part_of=mod.Account)
+        domain.register(handler)
     for subscriber in subscribers:
-        domain.register(subscriber, stream="bank", idempotent=idempotent)
+        domain.register(subscriber)
     return domain
 
 
@@ -154,20 +149,12 @@ class TestHandlerMix:
         )
 
     @pytest.mark.parametrize(
-        ("handler", "options"),
-        [
-            (
-                mod.MixingProjector,
-                {"projector_for": mod.AccountSummary, "aggregates": [mod.Account]},
-            ),
-            (mod.MixingProcessManager, {}),
-        ],
+        "handler",
+        [mod.MixingProjector, mod.MixingProcessManager],
         ids=["projector", "process-manager"],
     )
-    def test_projectors_and_process_managers_are_scanned(self, handler, options):
-        report = _domain(handler.__name__, others=((handler, options),)).check(
-            traverse=False
-        )
+    def test_projectors_and_process_managers_are_scanned(self, handler):
+        report = _domain(handler.__name__, handlers=(handler,)).check(traverse=False)
 
         findings = _findings(report)
         assert len(findings) == 1
@@ -209,13 +196,11 @@ class TestHandlerMix:
 
     def test_suppress_checks_silences_it(self):
         domain = _new_domain("Suppressed")
-        domain.register(mod.Account, event_sourced=True)
+        domain.register(mod.Account)
         domain.register(mod.Customer)
-        domain.register(mod.AccountOpened, part_of=mod.Account)
-        domain.register(mod.OpenAccount, part_of=mod.Account)
-        domain.register(
-            mod.InlineMixHandler, part_of=mod.Account, suppress_checks=(CODE,)
-        )
+        domain.register(mod.AccountOpened)
+        domain.register(mod.OpenAccount)
+        domain.register(mod.InlineMixHandlerWithSuppressChecks)
 
         _assert_no_finding(domain.check(traverse=False))
 
@@ -336,21 +321,21 @@ class TestIdempotentSubscriber:
         assert "`Deposit`" in findings[0]["message"]
 
     @pytest.mark.parametrize(
-        ("subscriber", "command_processing", "idempotent"),
+        ("subscriber", "command_processing"),
         [
-            (mod.ProcessesDeposit, "async", True),
-            (mod.ProcessesDeposit, None, True),
-            (mod.ProcessesDepositWithNone, "async", True),
-            (mod.ProcessesDepositAsynchronously, "sync", True),
-            (mod.ProcessesDeposit, "sync", False),
-            (mod.ProcessesDepositWithFlag, "sync", True),
-            (mod.ProcessesDepositWithOptions, "sync", True),
-            (mod.ProcessesDepositThroughAttribute, "sync", True),
-            (mod.ProcessesUnhandledCommand, "sync", True),
-            (mod.ProcessesCommandFromPayload, "sync", True),
-            (mod.ProcessesNonElement, "sync", True),
-            (mod.ProcessesEvent, "sync", True),
-            (mod.ProcessesStateBasedCommand, "sync", True),
+            (mod.ProcessesDeposit, "async"),
+            (mod.ProcessesDeposit, None),
+            (mod.ProcessesDepositWithNone, "async"),
+            (mod.ProcessesDepositAsynchronously, "sync"),
+            (mod.ProcessesDepositWithoutIdempotency, "sync"),
+            (mod.ProcessesDepositWithFlag, "sync"),
+            (mod.ProcessesDepositWithOptions, "sync"),
+            (mod.ProcessesDepositThroughAttribute, "sync"),
+            (mod.ProcessesUnhandledCommand, "sync"),
+            (mod.ProcessesCommandFromPayload, "sync"),
+            (mod.ProcessesNonElement, "sync"),
+            (mod.ProcessesEvent, "sync"),
+            (mod.ProcessesStateBasedCommand, "sync"),
         ],
         ids=[
             "async-config-no-argument",
@@ -368,12 +353,11 @@ class TestIdempotentSubscriber:
             "state-based-command",
         ],
     )
-    def test_no_report(self, subscriber, command_processing, idempotent):
+    def test_no_report(self, subscriber, command_processing):
         domain = _domain(
             subscriber.__name__,
             subscribers=(subscriber,),
             command_processing=command_processing,
-            idempotent=idempotent,
         )
 
         _assert_no_finding(domain.check(traverse=False))

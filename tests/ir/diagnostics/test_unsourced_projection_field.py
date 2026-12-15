@@ -4,6 +4,7 @@ The rule reads projector method bodies through the static analysis in
 ``protean.ir.analysis``, which needs real, importable source.
 """
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -27,12 +28,12 @@ def _fields_for(ir: dict, projection: type) -> list[str]:
 
 
 @pytest.fixture(scope="module")
-def flagged_ir() -> dict:
-    """Return the IR of every corpus projection and its projectors, built once per module."""
+def flagged_ir() -> Iterator[dict]:
+    """Yield the IR of every corpus projection and its projectors, built once per module."""
     domain = Domain(name="UnsourcedProjectionField", root_path=CORPUS_ROOT)
     domain.register(catalog.Thing)
-    domain.register(catalog.ThingHappened, part_of=catalog.Thing)
-    domain.register(catalog.OtherHappened, part_of=catalog.Thing)
+    domain.register(catalog.ThingHappened)
+    domain.register(catalog.OtherHappened)
     for projection in (
         catalog.PartialProjection,
         catalog.FullProjection,
@@ -53,104 +54,29 @@ def flagged_ir() -> dict:
         remote.RemoteProjection,
     ):
         domain.register(projection)
-    domain.register(catalog.ExternalProjection, externally_populated=True)
-    domain.register(
-        catalog.PartialProjector,
-        projector_for=catalog.PartialProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.FullProjector,
-        projector_for=catalog.FullProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.GuardProjector,
-        projector_for=catalog.GuardProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.DynamicProjector,
-        projector_for=catalog.DynamicProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.IdentityOnlyProjector,
-        projector_for=catalog.IdentityOnlyProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.MultiProjectorA,
-        projector_for=catalog.MultiProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.MultiProjectorB,
-        projector_for=catalog.MultiProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.ExternalProjector,
-        projector_for=catalog.ExternalProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.CompleteProjector,
-        projector_for=catalog.CompleteProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.ReceiverProjector,
-        projector_for=catalog.ReceiverProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.DeleteProjector,
-        projector_for=catalog.DeleteProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.BulkProjector,
-        projector_for=catalog.BulkProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.HelperProjector,
-        projector_for=catalog.HelperProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.UnrelatedProjector,
-        projector_for=catalog.UnrelatedProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.NoSourceProjector,
-        projector_for=catalog.NoSourceProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.SelfHelperProjector,
-        projector_for=catalog.SelfHelperProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.StaticHelperProjector,
-        projector_for=catalog.StaticHelperProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.TemplateProjector,
-        projector_for=catalog.TemplateProjection,
-        aggregates=[catalog.Thing],
-    )
-    domain.register(
-        catalog.LocalImportProjector,
-        projector_for=remote.RemoteProjection,
-        aggregates=[catalog.Thing],
-    )
+    domain.register(catalog.ExternalProjection)
+    domain.register(catalog.PartialProjector)
+    domain.register(catalog.FullProjector)
+    domain.register(catalog.GuardProjector)
+    domain.register(catalog.DynamicProjector)
+    domain.register(catalog.IdentityOnlyProjector)
+    domain.register(catalog.MultiProjectorA)
+    domain.register(catalog.MultiProjectorB)
+    domain.register(catalog.ExternalProjector)
+    domain.register(catalog.CompleteProjector)
+    domain.register(catalog.ReceiverProjector)
+    domain.register(catalog.DeleteProjector)
+    domain.register(catalog.BulkProjector)
+    domain.register(catalog.HelperProjector)
+    domain.register(catalog.UnrelatedProjector)
+    domain.register(catalog.NoSourceProjector)
+    domain.register(catalog.SelfHelperProjector)
+    domain.register(catalog.StaticHelperProjector)
+    domain.register(catalog.TemplateProjector)
+    domain.register(catalog.LocalImportProjector)
     domain.init(traverse=False)
-    return IRBuilder(domain).build()
+    yield IRBuilder(domain).build()
+    domain.close()
 
 
 class TestUnsourcedProjectionField:

@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from protean.core.database_model import BaseDatabaseModel
+from protean import Aggregate, DatabaseModel, Projection
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.port.database import DatabasePort
@@ -10,18 +10,16 @@ from protean.port.database import DatabasePort
 domain = Domain(name="Strict")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate, domain=domain):
     reference: str | None = String()
 
 
-@domain.projection
-class Summary:
+class Summary(Projection, domain=domain):
     summary_id: str = Identifier(identifier=True)
     title: str | None = String()
 
 
-class SummaryModel(BaseDatabaseModel):
+class SummaryModel(DatabaseModel, part_of=Summary, domain=domain):
     @classmethod
     def from_entity(cls, entity: Any) -> Any:
         return {}

@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain, Event, ProcessManager
 from protean._deprecation import (
     _REMOVAL_WARNINGS,
     DEPRECATIONS,
@@ -261,31 +261,38 @@ class TestCheckArm:
         assert [s for s, e in DEPRECATIONS.items() if e.detection == "check"] == []
 
 
-def _runtime_arm_update_domain() -> tuple[Domain, type]:
-    domain = Domain(name="RuntimeArmUpdate")
+class Thing(Aggregate):
+    name = String(max_length=50)
 
-    @domain.aggregate
-    class Thing:
-        name = String(max_length=50)
+
+def _runtime_arm_update_domain() -> Domain:
+    domain = Domain(name="RuntimeArmUpdate")
+    domain.register(Thing)
 
     domain.init(traverse=False)
-    return domain, Thing
+    return domain
 
 
 def _trigger_dao_update() -> None:
-    domain, Thing = _runtime_arm_update_domain()
-    with domain.domain_context():
-        dao = domain.repository_for(Thing)._dao
-        thing = dao.create(name="before")
-        dao.update(thing, name="after")
+    domain = _runtime_arm_update_domain()
+    try:
+        with domain.domain_context():
+            dao = domain.repository_for(Thing)._dao
+            thing = dao.create(name="before")
+            dao.update(thing, name="after")
+    finally:
+        domain.close()
 
 
 def _trigger_queryset_update() -> None:
-    domain, Thing = _runtime_arm_update_domain()
-    with domain.domain_context():
-        dao = domain.repository_for(Thing)._dao
-        dao.create(name="before")
-        dao.query.filter(name="before").update(name="after")
+    domain = _runtime_arm_update_domain()
+    try:
+        with domain.domain_context():
+            dao = domain.repository_for(Thing)._dao
+            dao.create(name="before")
+            dao.query.filter(name="before").update(name="after")
+    finally:
+        domain.close()
 
 
 def _trigger_supervisor_debug() -> None:
@@ -296,28 +303,36 @@ def _trigger_reloader_debug() -> None:
     Reloader(domain_path="d", debug=True)
 
 
+class SequencedOrder(Aggregate):
+    order_id = Identifier(identifier=True)
+
+
+class SequencedOrderPlaced(Event, part_of=SequencedOrder):
+    order_id = Identifier()
+
+
+class SequencedOrderPM(
+    ProcessManager,
+    stream_categories=["pm_sequential_by::order"],
+    sequential_by=1,
+):
+    order_id = Identifier(identifier=True)
+
+    @handle(SequencedOrderPlaced, start=True, correlate="order_id")
+    def on_placed(self, event):
+        pass
+
+
 def _trigger_pm_sequential_by_non_boolean() -> None:
     domain = Domain(name="PMSequentialBy", root_path=".")
+    try:
+        domain.register(SequencedOrder)
+        domain.register(SequencedOrderPlaced)
+        domain.register(SequencedOrderPM)
 
-    @domain.aggregate
-    class Order:
-        order_id = Identifier(identifier=True)
-
-    @domain.event(part_of=Order)
-    class OrderPlaced:
-        order_id = Identifier()
-
-    @domain.process_manager(
-        stream_categories=["pm_sequential_by::order"], sequential_by=1
-    )
-    class OrderPM:
-        order_id = Identifier(identifier=True)
-
-        @handle(OrderPlaced, start=True, correlate="order_id")
-        def on_placed(self, event):
-            pass
-
-    domain.init(traverse=False)
+        domain.init(traverse=False)
+    finally:
+        domain.close()
 
 
 def _trigger_adapter_conformance_plugin() -> None:
@@ -379,22 +394,33 @@ class TestRuntimeArm:
             _RUNTIME_TRIGGERS[slug]()
 
 
+class Order(Aggregate):
+    name = String(max_length=50)
+    tags = List(String(max_length=10))
+
+
 class TestNoFalsePositives:
     """The deprecation rules stay silent on code that uses no deprecated API."""
 
     def test_clean_domain_emits_no_new_deprecation_codes(self) -> None:
         domain = Domain(name="CleanDomain", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
-            tags = List(String(max_length=10))
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
+            codes = {d["code"] for d in ir["diagnostics"]}
+            assert "DEPRECATED_FIELD" not in codes
+        finally:
+            domain.close()
 
-        codes = {d["code"] for d in ir["diagnostics"]}
-        assert "DEPRECATED_FIELD" not in codes
+
+class OrderWithSuppressChecks(
+    Aggregate,
+    suppress_checks=("DEPRECATED_OPTION", "DEPRECATED_IMPORT"),
+):
+    name = String(max_length=50)
 
 
 class TestRemovedDeprecationCodes:
@@ -407,18 +433,22 @@ class TestRemovedDeprecationCodes:
 
     def test_suppressions_naming_the_removed_codes_still_build(self) -> None:
         domain = Domain(name="StaleSuppressions", root_path=".")
-        domain.config["lint"] = {
-            "suppressions": {"DEPRECATED_IMPORT": 1, "DEPRECATED_OPTION": 2}
-        }
+        try:
+            domain.config["lint"] = {
+                "suppressions": {"DEPRECATED_IMPORT": 1, "DEPRECATED_OPTION": 2}
+            }
 
-        @domain.aggregate(suppress_checks=("DEPRECATED_OPTION", "DEPRECATED_IMPORT"))
-        class Order:
-            name = String(max_length=50)
+            domain.register(OrderWithSuppressChecks)
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        assert Order.meta_.suppress_checks == ("DEPRECATED_OPTION", "DEPRECATED_IMPORT")
-        codes = {d["code"] for d in ir["diagnostics"]}
-        assert codes
-        assert not codes & {"DEPRECATED_IMPORT", "DEPRECATED_OPTION"}
+            assert OrderWithSuppressChecks.meta_.suppress_checks == (
+                "DEPRECATED_OPTION",
+                "DEPRECATED_IMPORT",
+            )
+            codes = {d["code"] for d in ir["diagnostics"]}
+            assert codes
+            assert not codes & {"DEPRECATED_IMPORT", "DEPRECATED_OPTION"}
+        finally:
+            domain.close()

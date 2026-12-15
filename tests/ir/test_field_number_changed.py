@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from protean import Domain
+from protean import Aggregate, Domain, Event
 from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
 from protean.cli.hooks import _check_compat_single
@@ -390,12 +390,19 @@ class TestGeneratedEventsAreNotChecked:
     def test_a_fact_event_from_a_real_domain_reports_no_number_change(self):
         def build(**fields: Any) -> dict[str, Any]:
             domain = Domain(name="Bank")
-            domain.aggregate(
-                type("Account", (), {"__module__": "bank", **fields}),
-                fact_events=True,
-            )
-            domain.init(traverse=False)
-            return IRBuilder(domain).build()
+            try:
+                domain.register(
+                    type(
+                        "Account",
+                        (Aggregate,),
+                        {"__module__": "bank", **fields},
+                        fact_events=True,
+                    )
+                )
+                domain.init(traverse=False)
+                return IRBuilder(domain).build()
+            finally:
+                domain.close()
 
         left = build(name=String())
         right = build(aaa=String(), name=String())
@@ -413,13 +420,24 @@ class TestPublishedEvent:
     def test_the_change_is_in_the_report_and_not_in_the_contract_list(self):
         def build(**fields: Any) -> dict[str, Any]:
             domain = Domain(name="Shop")
-            order = domain.aggregate(
-                type("Order", (), {"__module__": "shop", "name": String()})
-            )
-            placed = type("Placed", (), {"__module__": "shop", **fields})
-            domain.event(placed, part_of=order, published=True, version=1)
-            domain.init(traverse=False)
-            return IRBuilder(domain).build()
+            try:
+                order = type(
+                    "Order", (Aggregate,), {"__module__": "shop", "name": String()}
+                )
+                domain.register(order)
+                placed = type(
+                    "Placed",
+                    (Event,),
+                    {"__module__": "shop", **fields},
+                    part_of=order,
+                    published=True,
+                    version=1,
+                )
+                domain.register(placed)
+                domain.init(traverse=False)
+                return IRBuilder(domain).build()
+            finally:
+                domain.close()
 
         left = build(amount=Integer(), customer_id=Identifier())
         right = build(customer_id=Identifier(), points=Integer(renamed_from=["amount"]))
@@ -481,13 +499,21 @@ class TestGeneratorAndCheckShareTheNumbering:
 
 def _build(**fields: Any) -> dict[str, Any]:
     domain = Domain(name="Shop")
-    order = domain.aggregate(
-        type("Order", (), {"__module__": "shop", "name": String()})
-    )
-    placed = type("Placed", (), {"__module__": "shop", **fields})
-    domain.event(placed, part_of=order, version=1)
-    domain.init(traverse=False)
-    return IRBuilder(domain).build()
+    try:
+        order = type("Order", (Aggregate,), {"__module__": "shop", "name": String()})
+        domain.register(order)
+        placed = type(
+            "Placed",
+            (Event,),
+            {"__module__": "shop", **fields},
+            part_of=order,
+            version=1,
+        )
+        domain.register(placed)
+        domain.init(traverse=False)
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
 
 
 def _write(tmp_path: Path, name: str, ir: dict) -> str:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import jsonschema
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.ir.builder import IRBuilder
 from protean.ir.generators.schema import (
     _field_to_schema,
@@ -11,7 +11,6 @@ from protean.ir.generators.schema import (
     generate_schemas,
 )
 
-from . import elements
 from .elements import (
     build_cluster_test_domain,
     build_command_event_test_domain,
@@ -22,6 +21,7 @@ from .elements import (
     build_published_event_domain,
     build_status_field_domain,
     build_via_and_min_length_domain,
+    local_fqn,
 )
 
 _META_SCHEMA_URI = "https://json-schema.org/draft/2020-12/schema"
@@ -95,26 +95,30 @@ class TestMetaSchemaValidation:
         _validate_against_meta_schema(schema)
 
 
+class Marker(Aggregate):
+    pass
+
+
 @pytest.mark.no_test_domain
 class TestEmptyAggregate:
     def test_empty_aggregate_schema(self):
         domain = Domain(name="EmptyTest", root_path=".")
+        try:
+            domain.register(Marker)
 
-        @domain.aggregate
-        class Marker:
-            pass
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            schemas = generate_schemas(ir)
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        schemas = generate_schemas(ir)
+            marker_schemas = {fqn: s for fqn, s in schemas.items() if "Marker" in fqn}
+            assert len(marker_schemas) == 1
 
-        marker_schemas = {fqn: s for fqn, s in schemas.items() if "Marker" in fqn}
-        assert len(marker_schemas) == 1
-
-        schema = next(iter(marker_schemas.values()))
-        assert schema["type"] == "object"
-        assert "id" in schema["properties"]
-        _validate_against_meta_schema(schema)
+            schema = next(iter(marker_schemas.values()))
+            assert schema["type"] == "object"
+            assert "id" in schema["properties"]
+            _validate_against_meta_schema(schema)
+        finally:
+            domain.close()
 
 
 @pytest.mark.no_test_domain
@@ -133,10 +137,10 @@ class TestDeeplyNested:
         schema = generate_element_schema(element, all_elements=flat)
 
         assert "$defs" in schema
-        assert f"{elements.__name__}.LineItem" in schema["$defs"]
+        assert local_fqn(build_integration_domain, "LineItem") in schema["$defs"]
 
         # Nested resolution adds Money to ``$defs`` as well.
-        assert f"{elements.__name__}.Money" in schema["$defs"]
+        assert local_fqn(build_integration_domain, "Money") in schema["$defs"]
 
         _validate_against_meta_schema(schema)
 

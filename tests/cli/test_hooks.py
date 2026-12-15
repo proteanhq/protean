@@ -57,8 +57,8 @@ def live_ir():
     from protean.utils.domain_discovery import derive_domain
 
     domain = derive_domain("publishing7.py")
-    domain.init()
     try:
+        domain.init()
         yield IRBuilder(domain).build()
     finally:
         domain.close()

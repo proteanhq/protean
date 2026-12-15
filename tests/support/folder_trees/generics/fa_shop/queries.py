@@ -1,21 +1,20 @@
 from typing import TypeVar
 
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
+from protean import Projection, Query
 from protean.fields import Identifier, Integer
 
 T = TypeVar("T")
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
 
 
-class GetOrder(BaseQuery[OrderSummary], part_of="OrderSummary"):
+class GetOrder(Query[OrderSummary], part_of="OrderSummary"):
     order_id = Identifier()
 
 
-class Paged(BaseQuery[T], abstract=True):
+class Paged(Query[T], abstract=True):
     page = Integer()
 
 

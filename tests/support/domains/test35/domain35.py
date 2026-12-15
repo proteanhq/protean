@@ -6,7 +6,7 @@
 covers both settings together.
 """
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 
 domain = Domain(name="TEST35")
@@ -14,6 +14,5 @@ domain.config["identity_strategy"] = "function"
 domain.config["lint"] = {"level": "error"}
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     name = String(max_length=100)

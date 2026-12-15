@@ -10,7 +10,7 @@ import jsonschema
 import pytest
 from pydantic import Field
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
 from protean.fields import Auto, Custom, Decimal, Float, Integer, List, String
@@ -30,10 +30,14 @@ _V020_SCHEMA = SCHEMA_PATH.parent.parent / "v0.2.0" / "schema.json"
 def _build(**fields: Any) -> dict[str, Any]:
     """Build the IR of a domain with one aggregate ``Account`` holding *fields*."""
     domain = Domain(name="Decimals")
-    account = type("Account", (), {"__module__": __name__, **fields})
-    domain.aggregate(account)
-    domain.init(traverse=False)
-    return IRBuilder(domain).build()
+    try:
+        domain.register(
+            type("Account", (Aggregate,), {"__module__": __name__, **fields})
+        )
+        domain.init(traverse=False)
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
 
 
 def _aggregate(ir: dict[str, Any]) -> dict[str, Any]:
@@ -116,24 +120,23 @@ def _validate(ir: dict[str, Any]) -> None:
     json.dumps(ir)
 
 
+class AccountWithDecimalBounds(Aggregate):
+    x = Decimal(
+        min_value=decimal.Decimal("0.01"),
+        max_value=decimal.Decimal("999.99"),
+    )
+
+
 class TestDecimalBounds:
     def test_to_ir_writes_decimal_bounds_on_a_decimal_field_as_strings(self):
         domain = Domain(name="Decimals")
-        account = type(
-            "Account",
-            (),
-            {
-                "__module__": __name__,
-                "x": Decimal(
-                    min_value=decimal.Decimal("0.01"),
-                    max_value=decimal.Decimal("999.99"),
-                ),
-            },
-        )
-        domain.aggregate(account)
-        domain.init(traverse=False)
+        try:
+            domain.register(AccountWithDecimalBounds)
+            domain.init(traverse=False)
 
-        ir = domain.to_ir()
+            ir = domain.to_ir()
+        finally:
+            domain.close()
 
         field = _field(ir, "x")
         assert field["min_value"] == "0.01"
@@ -412,6 +415,10 @@ class TestSchemaValidation:
             jsonschema.validate(ir, json.loads(_V020_SCHEMA.read_text()))
 
 
+class Wallet(Aggregate):
+    amount = Decimal()
+
+
 class TestJsonSchemaGenerator:
     def test_numeric_bounds_are_left_off_a_decimal(self):
         ir = _build(x=Decimal(min_value=0, max_value=100, required=True))
@@ -468,18 +475,18 @@ class TestJsonSchemaGenerator:
     )
     def test_pattern_accepts_what_the_payload_encoder_writes(self, value):
         domain = Domain(name="Payload")
+        try:
+            domain.register(Wallet)
 
-        @domain.aggregate
-        class Wallet:
-            amount = Decimal()
+            domain.init(traverse=False)
+            with domain.domain_context():
+                payload = Wallet(amount=decimal.Decimal(value)).to_dict()
 
-        domain.init(traverse=False)
-        with domain.domain_context():
-            payload = Wallet(amount=decimal.Decimal(value)).to_dict()
-
-        encoded = payload["amount"]
-        assert encoded == str(decimal.Decimal(value))
-        assert re.fullmatch(DECIMAL_PATTERN, encoded)
+            encoded = payload["amount"]
+            assert encoded == str(decimal.Decimal(value))
+            assert re.fullmatch(DECIMAL_PATTERN, encoded)
+        finally:
+            domain.close()
 
     @pytest.mark.parametrize("value", ["abc", "1.", ".5", "1,000", "NaN", ""])
     def test_pattern_rejects_non_numbers(self, value):

@@ -31,6 +31,7 @@ _STRICT_FIXTURES = [
     "strict_multi_target_assignment.py",
     "strict_sample.py",
     "strict_database_model_projection.py",
+    "decorator_strict.py",
 ]
 
 _OUTPUT_LINE = re.compile(
@@ -157,29 +158,27 @@ def test_sample_domain_runs() -> None:
 
 
 _PARENTS_MODULE = """
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.domain import Domain
 from protean.fields import Integer
 
 domain = Domain(name="Strict")
 
 
-@domain.aggregate
-class Handmade:
+class Handmade(Aggregate, domain=domain):
     def __init__(self, *, left: int = 0) -> None:
         super().__init__()
 
 
-@domain.aggregate(abstract=True)
-class Synthesized:
+class Synthesized(Aggregate, abstract=True):
     left: int | None = Integer()
 
 
-class Transformed(BaseAggregate):
+class Transformed(Aggregate):
     left: int | None = Integer()
 
 
-class Other(BaseAggregate):
+class Other(Aggregate):
     other: int | None = Integer()
 """
 
@@ -189,18 +188,15 @@ from protean.fields import Integer
 from pkg.parents import Handmade, Other, Synthesized, Transformed, domain
 
 
-@domain.aggregate
-class FromHandmade(Handmade):
+class FromHandmade(Handmade, domain=domain):
     right: int | None = Integer()
 
 
-@domain.aggregate
-class FromSynthesized(Synthesized):
+class FromSynthesized(Synthesized, domain=domain):
     right: int | None = Integer()
 
 
-@domain.aggregate
-class FromTransformed(Transformed):
+class FromTransformed(Transformed, domain=domain):
     right: int | None = Integer()
 
 
@@ -212,8 +208,7 @@ FromTransformed(left=1, right=2)
 FromTransformed(lft=1)
 
 
-@domain.aggregate
-class FromBoth(Transformed, Other):
+class FromBoth(Transformed, Other, domain=domain):
     right: int | None = Integer()
 
 

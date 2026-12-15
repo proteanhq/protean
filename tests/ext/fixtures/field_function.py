@@ -1,10 +1,10 @@
 """Fixture: a field declared by its annotation and ``field()`` types as the annotation."""
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import field
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     name: str = field()
     tags: list[str] = field(default_factory=list)
 

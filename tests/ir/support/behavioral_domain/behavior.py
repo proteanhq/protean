@@ -9,19 +9,17 @@ of the element index use them. Each method has a shape that a test asserts.
 
 from typing import Any
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.repository import BaseRepository
+from protean import Aggregate, Event, Repository
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, String
 from protean.utils.query import Q
 
 
-class OrderShipped(BaseEvent):
+class OrderShipped(Event, part_of="Order"):
     order_id = Identifier(identifier=True)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     order_id = Identifier(identifier=True)
     status = String(max_length=20)
     total = String(max_length=20)
@@ -43,7 +41,7 @@ class Order(BaseAggregate):
         self.stock += 1
 
 
-class OrderRepository(BaseRepository):
+class OrderRepository(Repository, part_of=Order):
     # ``dynamic`` comes first in the source and third by name, so a test can
     # tell name order from source order.
     def dynamic(self, **filters: str) -> None:

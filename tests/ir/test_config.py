@@ -13,11 +13,22 @@ from protean.ir.config import (
     load_config,
 )
 from tests.ir.support.git_repo import commit_ir
-from tests.shared import change_working_directory_to
+from tests.shared import change_working_directory_to, close_support_domains
 
 pytestmark = pytest.mark.usefixtures("isolated_git")
 
 runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def close_test7_domains():
+    """Close each domain under ``support/domains`` a test or a CLI call left open.
+
+    The test7 classes take their domain from the folder, so an open domain
+    keeps them, and the next test that loads test7 raises.
+    """
+    yield
+    close_support_domains()
 
 
 def _write_config(directory: Path, content: str) -> Path:
@@ -59,8 +70,8 @@ def _live_ir_for_test7() -> dict:
     from protean.utils.domain_discovery import derive_domain
 
     domain = derive_domain(_TEST7_DOMAIN)
-    domain.init()
     try:
+        domain.init()
         return IRBuilder(domain).build()
     finally:
         domain.close()

@@ -1,7 +1,7 @@
 import fa_shop.venv.mod  # noqa: F401
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import String
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name = String()

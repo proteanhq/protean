@@ -4,15 +4,13 @@ A ``*`` import can bind any name, so the builder follows no top-level function
 of this module.
 """
 
-from protean import handle
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Command, CommandHandler, handle
 from protean.fields import Identifier
 from tests.ir.support.helper_invokes_domain import Shipment
 from tests.ir.support.helper_invokes_imported import *
 
 
-class StarProbe(BaseCommand):
+class StarProbe(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
@@ -20,7 +18,7 @@ def refund_starred(shipment):
     shipment.refund()
 
 
-class StarCommandHandler(BaseCommandHandler):
+class StarCommandHandler(CommandHandler, part_of="Shipment"):
     @handle(StarProbe)
     def handle_star(self, command):
         shipment = Shipment(name="x")

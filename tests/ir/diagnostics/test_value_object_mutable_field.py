@@ -1,6 +1,6 @@
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain, ValueObject
 from protean.fields import Dict, List
 from protean.fields.simple import Float, String
 from protean.ir.builder import IRBuilder
@@ -10,100 +10,131 @@ from tests.ir.diagnostics._helpers import (
 )
 
 
+class Order(Aggregate):
+    total = Float()
+
+
+class Money(ValueObject, part_of=Order):
+    amount = Float()
+    currency = String()
+
+
+class BaseOrder(Aggregate):
+    """Registered ``abstract`` by the test that reads it."""
+
+    total = Float()
+
+
+class ShippingLabel(ValueObject, part_of=BaseOrder):
+    carrier = String()
+    tags = List()
+
+
+class ShippingLabelWithSuppressChecks(
+    ValueObject,
+    part_of=Order,
+    suppress_checks=["VALUE_OBJECT_MUTABLE_FIELD"],
+):
+    carrier = String()
+    tags = List()
+
+
+class ShippingLabelWithListTags(ValueObject, part_of=Order):
+    carrier = String()
+    tags = List()
+
+
+class ShippingLabelWithDictTags(ValueObject, part_of=Order):
+    carrier = String()
+    tags = Dict()
+
+
+class Manifest(ValueObject, part_of=Order):
+    ref = String()
+    items = List()
+
+
 # A ``list`` or ``dict`` field gives a value object mutable state, which breaks
 # equality by value.
 class TestValueObjectMutableField:
-    @pytest.mark.parametrize("mutable_field", [List, Dict], ids=["list", "dict"])
-    def test_mutable_field_flagged(self, mutable_field):
+    @pytest.mark.parametrize(
+        "label",
+        [ShippingLabelWithListTags, ShippingLabelWithDictTags],
+        ids=["list", "dict"],
+    )
+    def test_mutable_field_flagged(self, label):
         domain = Domain(name="VOMutable", root_path=".")
+        try:
+            domain.register(Order)
+            domain.register(label)
 
-        @domain.aggregate
-        class Order:
-            total = Float()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        @domain.value_object(part_of=Order)
-        class ShippingLabel:
-            carrier = String()
-            tags = mutable_field()
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        diags = [
-            d for d in ir["diagnostics"] if d["code"] == "VALUE_OBJECT_MUTABLE_FIELD"
-        ]
-        assert len(diags) == 1
-        d = diags[0]
-        assert d["element"] == fqn(ShippingLabel)
-        assert d["field"] == "tags"
-        assert d["level"] == "warning"
-        assert d["category"] == "aggregate_design"
-        assert d["rule"]["rationale"]
-        assert d["rule"]["fix"]
-        assert d["suggestion"] == d["rule"]["fix"]
+            diags = [
+                d
+                for d in ir["diagnostics"]
+                if d["code"] == "VALUE_OBJECT_MUTABLE_FIELD"
+            ]
+            assert len(diags) == 1
+            d = diags[0]
+            assert d["element"] == fqn(label)
+            assert d["field"] == "tags"
+            assert d["level"] == "warning"
+            assert d["category"] == "aggregate_design"
+            assert d["rule"]["rationale"]
+            assert d["rule"]["fix"]
+            assert d["suggestion"] == d["rule"]["fix"]
+        finally:
+            domain.close()
 
     def test_scalar_only_vo_not_flagged(self):
         domain = Domain(name="VOScalar", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            total = Float()
+            domain.register(Money)
 
-        @domain.value_object(part_of=Order)
-        class Money:
-            amount = Float()
-            currency = String()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        codes = [d["code"] for d in ir["diagnostics"]]
-        assert "VALUE_OBJECT_MUTABLE_FIELD" not in codes
+            codes = [d["code"] for d in ir["diagnostics"]]
+            assert "VALUE_OBJECT_MUTABLE_FIELD" not in codes
+        finally:
+            domain.close()
 
     def test_abstract_aggregate_vo_not_flagged(self):
         # An abstract aggregate cannot be instantiated, so the rule checks no
         # element of its cluster.
         domain = Domain(name="VOAbstract", root_path=".")
+        try:
+            domain.register(BaseOrder, abstract=True)
+            domain.register(ShippingLabel)
 
-        @domain.aggregate(abstract=True)
-        class BaseOrder:
-            total = Float()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        @domain.value_object(part_of=BaseOrder)
-        class ShippingLabel:
-            carrier = String()
-            tags = List()
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        codes = [d["code"] for d in ir["diagnostics"]]
-        assert "VALUE_OBJECT_MUTABLE_FIELD" not in codes
+            codes = [d["code"] for d in ir["diagnostics"]]
+            assert "VALUE_OBJECT_MUTABLE_FIELD" not in codes
+        finally:
+            domain.close()
 
     def test_suppress_checks_drops_code(self):
         domain = Domain(name="VOSuppress", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            total = Float()
+            domain.register(ShippingLabelWithSuppressChecks)
 
-        @domain.value_object(
-            part_of=Order, suppress_checks=["VALUE_OBJECT_MUTABLE_FIELD"]
-        )
-        class ShippingLabel:
-            carrier = String()
-            tags = List()
+            domain.register(Manifest)
 
-        @domain.value_object(part_of=Order)
-        class Manifest:
-            ref = String()
-            items = List()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        # Manifest has the same shape, a ``String`` and a ``List``, with no
-        # suppression. Manifest still gets a warning, so the rule is active
-        # and suppression applies to one element only.
-        assert "VALUE_OBJECT_MUTABLE_FIELD" not in _codes_for(ir, "ShippingLabel")
-        assert "VALUE_OBJECT_MUTABLE_FIELD" in _codes_for(ir, "Manifest")
+            # Manifest has the same shape, a ``String`` and a ``List``, with no
+            # suppression. Manifest still gets a warning, so the rule is active
+            # and suppression applies to one element only.
+            assert "VALUE_OBJECT_MUTABLE_FIELD" not in _codes_for(ir, "ShippingLabel")
+            assert "VALUE_OBJECT_MUTABLE_FIELD" in _codes_for(ir, "Manifest")
+        finally:
+            domain.close()

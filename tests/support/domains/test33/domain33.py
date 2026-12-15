@@ -5,7 +5,7 @@ It sets ``[lint].level = "info"``, so ``protean check`` exits 1 on the info
 finding.
 """
 
-from protean import Domain
+from protean import Aggregate, Command, CommandHandler, Domain, Event, EventHandler
 from protean.fields import String
 from protean.utils.mixins import handle
 
@@ -13,30 +13,25 @@ domain = Domain(name="TEST33")
 domain.config["lint"] = {"level": "info"}
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     name = String(max_length=100)
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     name = String(required=True)
 
 
-@domain.event(part_of=Order)
-class OrderNudged:
+class OrderNudged(Event, part_of=Order):
     pass
 
 
-@domain.command_handler(part_of=Order)
-class OrderHandler:
+class OrderHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command):
         pass
 
 
-@domain.event_handler(part_of=Order)
-class OrderEventHandler:
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderNudged)
     def on_nudged(self, event):
         pass

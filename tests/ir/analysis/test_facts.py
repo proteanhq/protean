@@ -60,8 +60,8 @@ def _method_facts(catalog, index, module, qualname, method_name):
 def order_domain():
     domain = Domain(name="Behavioral", root_path=PACKAGE_ROOT)
     domain.register(behavior.Order)
-    domain.register(behavior.OrderShipped, part_of=behavior.Order)
-    domain.register(behavior.OrderRepository, part_of=behavior.Order)
+    domain.register(behavior.OrderShipped)
+    domain.register(behavior.OrderRepository)
     domain.init(traverse=False)
     yield domain
     domain.close()
@@ -985,8 +985,8 @@ class TestDeterminism:
             domain = Domain(name=name, root_path=PACKAGE_ROOT)
             try:
                 domain.register(behavior.Order)
-                domain.register(behavior.OrderShipped, part_of=behavior.Order)
-                domain.register(behavior.OrderRepository, part_of=behavior.Order)
+                domain.register(behavior.OrderShipped)
+                domain.register(behavior.OrderRepository)
                 domain.init(traverse=False)
                 facts.append(FactCatalog(domain).element_facts(behavior.Order)["ship"])
             finally:

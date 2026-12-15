@@ -1,4 +1,4 @@
-from protean import Domain
+from protean import Aggregate, Domain, Event
 from protean.fields import Identifier
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
@@ -7,59 +7,87 @@ from tests.ir.diagnostics._helpers import (
 )
 
 
+class OrderCreating(Event, part_of="Order"):
+    order_id = Identifier(identifier=True)
+
+
+class OrderProcessing(Event, part_of="Order"):
+    order_id = Identifier(identifier=True)
+
+
+class Order(Aggregate):
+    name = String(max_length=50)
+
+
+class OrderPlaced(Event, part_of="Order"):
+    order_id = Identifier(identifier=True)
+
+
+class OrderCreated(Event, part_of="Order"):
+    order_id = Identifier(identifier=True)
+
+
+class OrderCancelled(Event, part_of="Order"):
+    order_id = Identifier(identifier=True)
+
+
+class OrderStatus(Event, part_of="Order"):
+    order_id = Identifier(identifier=True)
+
+
+class OrderShipping(Event, part_of="Order"):
+    order_id = Identifier(identifier=True)
+
+
+class OrderSyncing(Event, part_of="Order"):
+    order_id = Identifier(identifier=True)
+
+
 class TestEventNotPastTense:
     def test_gerund_events_flagged(self):
         domain = Domain(name="EventNaming", root_path=".")
+        try:
+            domain.register(OrderCreating)
 
-        @domain.event(part_of="Order")
-        class OrderCreating:
-            order_id = Identifier(identifier=True)
+            domain.register(OrderProcessing)
 
-        @domain.event(part_of="Order")
-        class OrderProcessing:
-            order_id = Identifier(identifier=True)
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        findings = [d for d in ir["diagnostics"] if d["code"] == "EVENT_NOT_PAST_TENSE"]
-        assert len(findings) == 2
-        flagged = {d["element"] for d in findings}
-        assert any("OrderCreating" in f for f in flagged)
-        assert any("OrderProcessing" in f for f in flagged)
-        for diag in findings:
-            _assert_naming_diagnostic_shape(diag)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            findings = [
+                d for d in ir["diagnostics"] if d["code"] == "EVENT_NOT_PAST_TENSE"
+            ]
+            assert len(findings) == 2
+            flagged = {d["element"] for d in findings}
+            assert any("OrderCreating" in f for f in flagged)
+            assert any("OrderProcessing" in f for f in flagged)
+            for diag in findings:
+                _assert_naming_diagnostic_shape(diag)
+        finally:
+            domain.close()
 
     def test_past_tense_events_not_flagged(self):
         domain = Domain(name="EventNamingClean", root_path=".")
+        try:
+            domain.register(OrderPlaced)
 
-        @domain.event(part_of="Order")
-        class OrderPlaced:
-            order_id = Identifier(identifier=True)
+            domain.register(OrderCreated)
 
-        @domain.event(part_of="Order")
-        class OrderCreated:
-            order_id = Identifier(identifier=True)
+            domain.register(OrderCancelled)
 
-        @domain.event(part_of="Order")
-        class OrderCancelled:
-            order_id = Identifier(identifier=True)
+            domain.register(OrderStatus)
 
-        @domain.event(part_of="Order")
-        class OrderStatus:
-            order_id = Identifier(identifier=True)
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        findings = [d for d in ir["diagnostics"] if d["code"] == "EVENT_NOT_PAST_TENSE"]
-        assert findings == []
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            findings = [
+                d for d in ir["diagnostics"] if d["code"] == "EVENT_NOT_PAST_TENSE"
+            ]
+            assert findings == []
+        finally:
+            domain.close()
 
     def test_framework_events_skipped(self):
         """No user chose the name of a generated event, so the rule skips ``OrderSyncing``.
@@ -69,25 +97,16 @@ class TestEventNotPastTense:
         so no domain can trigger the ``is_fact_event`` half. Reverting the guard
         fails the ``OrderSyncing`` assertion.
         """
-        from protean.core.event import BaseEvent
-
         domain = Domain(name="EventNamingFramework", root_path=".")
+        try:
+            domain.register(Order)
+            domain.register(OrderShipping)
+            domain.register(OrderSyncing, auto_generated=True)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
-
-        @domain.event(part_of="Order")
-        class OrderShipping:
-            order_id = Identifier(identifier=True)
-
-        class OrderSyncing(BaseEvent):
-            order_id = Identifier(identifier=True)
-
-        domain.register(OrderSyncing, part_of="Order", auto_generated=True)
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+        finally:
+            domain.close()
         findings = [d for d in ir["diagnostics"] if d["code"] == "EVENT_NOT_PAST_TENSE"]
         flagged = {d["element"] for d in findings}
         assert any("OrderShipping" in f for f in flagged)

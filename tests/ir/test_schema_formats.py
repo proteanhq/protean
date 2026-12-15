@@ -6,14 +6,11 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from protean import Aggregate, Entity, Event, Projection, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
-from protean.fields import Float, HasMany, Identifier, Integer, String, ValueObject
+from protean.fields import Float, HasMany, Identifier, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.ir.generators.avro import generate_avro_schema, generate_avro_schemas
 from protean.ir.generators.protobuf import generate_proto_schema, generate_proto_schemas
 from protean.ir.generators.schema_writer import (
@@ -170,18 +167,20 @@ class TestProtobufMapping:
         assert "  optional string b = 2;" in after
 
 
+class OrderWithOrderId(Aggregate):
+    order_id = Identifier(identifier=True)
+
+
+class OrderPlacedWithQuantity(Event, part_of=OrderWithOrderId):
+    __version__ = 2
+    order_id = Identifier(identifier=True)
+    qty = Integer(required=True)
+
+
 class TestSchemaWriterFormats:
     def _ir(self, test_domain):
-        class Order(BaseAggregate):
-            order_id = Identifier(identifier=True)
-
-        class OrderPlaced(BaseEvent):
-            __version__ = 2
-            order_id = Identifier(identifier=True)
-            qty = Integer(required=True)
-
-        test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderWithOrderId)
+        test_domain.register(OrderPlacedWithQuantity)
         test_domain.init(traverse=False)
         return test_domain.to_ir()
 
@@ -190,7 +189,9 @@ class TestSchemaWriterFormats:
         ir = self._ir(test_domain)
         written = write_schemas(ir, tmp_path, fmt=fmt)
         assert len(written) > 0
-        assert any(str(p).endswith(f"OrderPlaced.v2.{ext}") for p in written)
+        assert any(
+            str(p).endswith(f"OrderPlacedWithQuantity.v2.{ext}") for p in written
+        )
 
     def test_unknown_format_raises(self, tmp_path):
         with pytest.raises(ValueError, match="Unknown schema format"):
@@ -343,16 +344,36 @@ class TestAvroComplexFields:
         assert x["type"] == ["null", {"type": "map", "values": "string"}]
 
 
+class OrderPlaced(Event, part_of=OrderWithOrderId):
+    order_id = Identifier(identifier=True)
+
+
+class Customer(Aggregate):
+    email = String()
+
+
+class CustomerLookup(Projection):
+    email = Identifier(identifier=True, required=True)
+    customer_id = Identifier()
+
+
+class Ref(ValueObject):
+    ref_id = Identifier()
+
+
+class Account(Aggregate):
+    ref = ValueObjectField(Ref)
+
+
+class AccountOpened(Event, part_of=Account):
+    customer_id = Identifier(required=True)
+
+
 class TestGenerateAllSchemas:
     def test_avro_and_proto_cover_all_data_elements(self, test_domain):
-        class Order(BaseAggregate):
-            order_id = Identifier(identifier=True)
 
-        class OrderPlaced(BaseEvent):
-            order_id = Identifier(identifier=True)
-
-        test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderWithOrderId)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
         ir = test_domain.to_ir()
 
@@ -363,12 +384,6 @@ class TestGenerateAllSchemas:
         assert any("OrderPlaced" in k for k in proto)
 
     def test_identifier_fields_are_plain_strings_without_uuid(self, test_domain):
-        class Customer(BaseAggregate):
-            email = String()
-
-        class CustomerLookup(BaseProjection):
-            email = Identifier(identifier=True, required=True)
-            customer_id = Identifier()
 
         test_domain.register(Customer)
         test_domain.register(CustomerLookup)
@@ -385,18 +400,10 @@ class TestGenerateAllSchemas:
         assert _uuid_logical_types(avro) == []
 
     def test_required_and_nested_identifiers_are_plain_strings(self, test_domain):
-        class Ref(BaseValueObject):
-            ref_id = Identifier()
-
-        class Account(BaseAggregate):
-            ref = ValueObject(Ref)
-
-        class AccountOpened(BaseEvent):
-            customer_id = Identifier(required=True)
 
         test_domain.register(Ref)
         test_domain.register(Account)
-        test_domain.register(AccountOpened, part_of=Account)
+        test_domain.register(AccountOpened)
         test_domain.init(traverse=False)
 
         avro = generate_avro_schemas(test_domain.to_ir())
@@ -438,14 +445,9 @@ def _uuid_logical_types(schemas: dict[str, Any]) -> list[Any]:
 
 class TestSchemaGenerateCLI:
     def test_generate_avro_via_cli(self, test_domain, tmp_path):
-        class Order(BaseAggregate):
-            order_id = Identifier(identifier=True)
 
-        class OrderPlaced(BaseEvent):
-            order_id = Identifier(identifier=True)
-
-        test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderWithOrderId)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         ir_file = tmp_path / "ir.json"
@@ -822,38 +824,38 @@ def _vo_field(target: str, kind: str = "value_object") -> dict[str, Any]:
 
 # The class is at module level, so its fqn and proto package are a plain dotted
 # module path. A class defined in a function carries "<locals>" in its fqn.
-class Dimensions(BaseValueObject):
+class Dimensions(ValueObject, part_of="Order"):
     weight = Float()
 
 
-class Package(BaseEntity):
-    dimensions = ValueObject(Dimensions)
+class Package(Entity, part_of="Order"):
+    dimensions = ValueObjectField(Dimensions)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name = String()
     packages = HasMany(Package)
 
 
-class ShippingAddress(BaseValueObject):
+class ShippingAddress(ValueObject):
     city = String()
 
 
-class CustomerCard(BaseProjection):
+class CustomerCard(Projection):
     customer_id = Identifier(identifier=True)
-    address = ValueObject(ShippingAddress)
+    address = ValueObjectField(ShippingAddress)
 
 
-class CustomerReport(BaseProjection):
+class CustomerReport(Projection):
     customer_id = Identifier(identifier=True)
-    address = ValueObject(ShippingAddress)
+    address = ValueObjectField(ShippingAddress)
 
 
 class TestProtobufSchemaTree:
     def _repro_ir(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(Package, part_of=Order)
-        test_domain.register(Dimensions, part_of=Order)
+        test_domain.register(Package)
+        test_domain.register(Dimensions)
         test_domain.init(traverse=False)
         return test_domain.to_ir()
 

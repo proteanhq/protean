@@ -4,9 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Domain, ValueObject
 from protean.fields.simple import String
 from protean.ir.analysis import SourceProvider
 from protean.ir.builder import IRBuilder
@@ -41,6 +39,10 @@ def _close_domains_built_in_this_module():
             domain.close()
 
 
+class Order(Aggregate):
+    name = String(max_length=50)
+
+
 class TestInfraImportInDomain:
     def test_default_off_emits_nothing_and_parses_no_file(self, monkeypatch):
         """The module imports from ``protean.adapters``, and the rule still emits nothing."""
@@ -60,27 +62,28 @@ class TestInfraImportInDomain:
     def test_clean_domain_with_flag_on_is_not_flagged(self):
         """This test module imports from ``protean`` and never from ``protean.adapters``."""
         domain = Domain(name="CleanInfra", root_path=".")
-        domain.config["lint"] = {"check_infra_imports": True}
+        try:
+            domain.config["lint"] = {"check_infra_imports": True}
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(Order)
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        assert _infra_findings(ir) == []
+            assert _infra_findings(ir) == []
+        finally:
+            domain.close()
 
     def test_per_element_suppression_removes_only_that_element(self):
         domain = _build_infra_domain(
             "InfraSuppress",
             {"check_infra_imports": True},
-            suppress_checks=["INFRA_IMPORT_IN_DOMAIN"],
+            order=infra_import_domain.InfraOrderWithSuppressChecks,
         )
         ir = IRBuilder(domain).build()
 
         elements = [d["element"] for d in _infra_findings(ir)]
-        assert fqn(infra_import_domain.InfraOrder) not in elements
+        assert fqn(infra_import_domain.InfraOrderWithSuppressChecks) not in elements
         # Money is in the same module and keeps its finding.
         assert fqn(infra_import_domain.Money) in elements
 
@@ -108,10 +111,7 @@ class TestInfraImportInDomain:
     def test_non_cluster_element_is_scanned(self):
         """A repository belongs to no aggregate cluster, and the rule scans every registered domain element."""
         domain = _build_infra_domain("InfraRepo", {"check_infra_imports": True})
-        domain.register(
-            infra_import_domain.InfraOrderRepository,
-            part_of=infra_import_domain.InfraOrder,
-        )
+        domain.register(infra_import_domain.InfraOrderRepository)
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
 
@@ -158,7 +158,7 @@ class TestInfraImportInDomain:
         domain.config["lint"] = {"check_infra_imports": True}
         broken = type(
             "BrokenModuleVO",
-            (BaseValueObject,),
+            (ValueObject,),
             {"__module__": module_name, "amount": String(max_length=5)},
         )
         domain.register(broken)
@@ -214,12 +214,12 @@ class TestInfraImportInDomain:
         module = infra_import_domain.__name__
         vo = type(
             "DupElement",
-            (BaseValueObject,),
+            (ValueObject,),
             {"__module__": module, "amount": String(max_length=5)},
         )
         agg = type(
             "DupElement",
-            (BaseAggregate,),
+            (Aggregate,),
             {"__module__": module, "name": String(max_length=5)},
         )
         domain.register(vo)

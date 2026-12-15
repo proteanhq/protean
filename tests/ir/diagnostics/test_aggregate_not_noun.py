@@ -1,6 +1,6 @@
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
@@ -8,37 +8,49 @@ from tests.ir.diagnostics._helpers import (
 )
 
 
+class OrderProcessing(Aggregate):
+    reference = String(max_length=50)
+
+
+class Notify(Aggregate):
+    reference = String(max_length=50)
+
+
+class Recursive(Aggregate):
+    reference = String(max_length=50)
+
+
+class Cancelable(Aggregate):
+    reference = String(max_length=50)
+
+
 class TestAggregateNotNoun:
     def test_verb_gerund_and_adjective_aggregates_flagged(self):
         domain = Domain(name="AggNaming", root_path=".")
+        try:
+            domain.register(OrderProcessing)
 
-        @domain.aggregate
-        class OrderProcessing:
-            reference = String(max_length=50)
+            domain.register(Notify)
 
-        @domain.aggregate
-        class Notify:
-            reference = String(max_length=50)
+            domain.register(Recursive)
 
-        @domain.aggregate
-        class Recursive:
-            reference = String(max_length=50)
+            domain.register(Cancelable)
 
-        @domain.aggregate
-        class Cancelable:
-            reference = String(max_length=50)
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        findings = [d for d in ir["diagnostics"] if d["code"] == "AGGREGATE_NOT_NOUN"]
-        assert len(findings) == 4
-        flagged = {d["element"] for d in findings}
-        assert any("OrderProcessing" in f for f in flagged)
-        assert any("Notify" in f for f in flagged)
-        assert any("Recursive" in f for f in flagged)
-        assert any("Cancelable" in f for f in flagged)
-        for diag in findings:
-            _assert_naming_diagnostic_shape(diag)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            findings = [
+                d for d in ir["diagnostics"] if d["code"] == "AGGREGATE_NOT_NOUN"
+            ]
+            assert len(findings) == 4
+            flagged = {d["element"] for d in findings}
+            assert any("OrderProcessing" in f for f in flagged)
+            assert any("Notify" in f for f in flagged)
+            assert any("Recursive" in f for f in flagged)
+            assert any("Cancelable" in f for f in flagged)
+            for diag in findings:
+                _assert_naming_diagnostic_shape(diag)
+        finally:
+            domain.close()
 
     @pytest.mark.parametrize(
         "names",
@@ -60,10 +72,15 @@ class TestAggregateNotNoun:
         # ending, and adding one fails this test. ``Able`` passes because a name
         # must be longer than a matching suffix.
         domain = Domain(name="AggNamingNouns", root_path=".")
-        for name in names:
-            domain.aggregate(type(name, (), {"reference": String(max_length=50)}))
+        try:
+            for name in names:
+                domain.register(
+                    type(name, (Aggregate,), {"reference": String(max_length=50)})
+                )
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+        finally:
+            domain.close()
         findings = [d for d in ir["diagnostics"] if d["code"] == "AGGREGATE_NOT_NOUN"]
         assert findings == []

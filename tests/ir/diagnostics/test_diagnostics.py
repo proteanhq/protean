@@ -1,4 +1,12 @@
-from protean import Domain, handle
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    handle,
+)
 from protean.fields import Identifier
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
@@ -6,6 +14,38 @@ from tests.ir.diagnostics._helpers import (
     build_diagnostics_test_domain,
 )
 from tests.ir.elements import build_published_event_domain
+
+
+class ItemCreated(Event, part_of="Item"):
+    item_id = Identifier(identifier=True)
+
+
+class CreateItem(Command, part_of="Item"):
+    name = String(required=True)
+
+
+class Item(Aggregate):
+    name = String(max_length=50)
+
+
+class ItemHandler(EventHandler, part_of=Item):
+    @handle(ItemCreated)
+    def on_created(self, event):
+        pass
+
+
+class ItemCommandHandler(CommandHandler, part_of=Item):
+    @handle(CreateItem)
+    def handle_create(self, command):
+        pass
+
+
+class OrderPlaced(Event, part_of="Order"):
+    order_id = Identifier(identifier=True)
+
+
+class Order(Aggregate, fact_events=True):
+    customer_name = String(max_length=100, required=True)
 
 
 class TestDiagnostics:
@@ -26,37 +66,25 @@ class TestDiagnostics:
 
     def test_no_unhandled_when_all_handled(self):
         domain = Domain(name="NoWarn", root_path=".")
+        try:
+            domain.register(ItemCreated)
 
-        @domain.event(part_of="Item")
-        class ItemCreated:
-            item_id = Identifier(identifier=True)
+            domain.register(CreateItem)
 
-        @domain.command(part_of="Item")
-        class CreateItem:
-            name = String(required=True)
+            domain.register(Item)
 
-        @domain.aggregate
-        class Item:
-            name = String(max_length=50)
+            domain.register(ItemHandler)
 
-        @domain.event_handler(part_of=Item)
-        class ItemHandler:
-            @handle(ItemCreated)
-            def on_created(self, event):
-                pass
+            domain.register(ItemCommandHandler)
 
-        @domain.command_handler(part_of=Item)
-        class ItemCommandHandler:
-            @handle(CreateItem)
-            def handle_create(self, command):
-                pass
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        unhandled = [d for d in ir["diagnostics"] if d["code"] == "UNHANDLED_EVENT"]
-        unused = [d for d in ir["diagnostics"] if d["code"] == "UNUSED_COMMAND"]
-        assert len(unhandled) == 0
-        assert len(unused) == 0
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            unhandled = [d for d in ir["diagnostics"] if d["code"] == "UNHANDLED_EVENT"]
+            unused = [d for d in ir["diagnostics"] if d["code"] == "UNUSED_COMMAND"]
+            assert len(unhandled) == 0
+            assert len(unused) == 0
+        finally:
+            domain.close()
 
     def test_published_events_excluded_from_unhandled(self):
         """A published event is meant for consumers outside the domain, so the rule does not flag it."""
@@ -70,18 +98,16 @@ class TestDiagnostics:
 
     def test_fact_events_excluded_from_unhandled(self):
         domain = Domain(name="FactTest", root_path=".")
+        try:
+            domain.register(OrderPlaced)
 
-        @domain.event(part_of="Order")
-        class OrderPlaced:
-            order_id = Identifier(identifier=True)
+            domain.register(Order)
 
-        @domain.aggregate(fact_events=True)
-        class Order:
-            customer_name = String(max_length=100, required=True)
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        unhandled = [d for d in ir["diagnostics"] if d["code"] == "UNHANDLED_EVENT"]
-        unhandled_names = [d["element"] for d in unhandled]
-        assert not any("OrderFactEvent" in n for n in unhandled_names)
-        assert any("OrderPlaced" in n for n in unhandled_names)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            unhandled = [d for d in ir["diagnostics"] if d["code"] == "UNHANDLED_EVENT"]
+            unhandled_names = [d["element"] for d in unhandled]
+            assert not any("OrderFactEvent" in n for n in unhandled_names)
+            assert any("OrderPlaced" in n for n in unhandled_names)
+        finally:
+            domain.close()

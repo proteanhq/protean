@@ -6,20 +6,17 @@ element FQN. A projector method that constructs the projection gives a
 ``ConstructionFact`` on the projection's FQN.
 """
 
-from protean import current_domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Event, Projection, Projector, current_domain
+from protean.core.projector import on
 from protean.fields import Identifier, String
 
 
-class Thing(BaseAggregate):
+class Thing(Aggregate):
     thing_id = Identifier(identifier=True)
     name = String(max_length=50)
 
 
-class ThingHappened(BaseEvent):
+class ThingHappened(Event, part_of=Thing):
     thing_id = Identifier(identifier=True)
     name = String(max_length=50)
     email = String(max_length=100)
@@ -27,12 +24,12 @@ class ThingHappened(BaseEvent):
     region = String(max_length=50)
 
 
-class OtherHappened(BaseEvent):
+class OtherHappened(Event, part_of=Thing):
     thing_id = Identifier(identifier=True)
     email = String(max_length=100)
 
 
-class PartialProjection(BaseProjection):
+class PartialProjection(Projection):
     key = Identifier(identifier=True)
     name = String(max_length=50)
     email = String(max_length=100)
@@ -41,7 +38,7 @@ class PartialProjection(BaseProjection):
     city = String(max_length=50)
 
 
-class PartialProjector(BaseProjector):
+class PartialProjector(Projector, projector_for=PartialProjection, aggregates=[Thing]):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # Positive case: the construction names every data field except
@@ -56,7 +53,7 @@ class PartialProjector(BaseProjector):
         current_domain.repository_for(PartialProjection).add(record)
 
 
-class FullProjection(BaseProjection):
+class FullProjection(Projection):
     key = Identifier(identifier=True)
     title = String(max_length=50)
     body = String(max_length=200)
@@ -64,7 +61,7 @@ class FullProjection(BaseProjection):
     author = String(max_length=50)
 
 
-class FullProjector(BaseProjector):
+class FullProjector(Projector, projector_for=FullProjection, aggregates=[Thing]):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # Attribute writes source ``title`` and ``body``, and the rule flags
@@ -84,12 +81,12 @@ def _build_guard_record(event: ThingHappened) -> "GuardProjection":
     return GuardProjection(key=event.thing_id, label=event.name)
 
 
-class GuardProjection(BaseProjection):
+class GuardProjection(Projection):
     key = Identifier(identifier=True)
     label = String(max_length=50)
 
 
-class GuardProjector(BaseProjector):
+class GuardProjector(Projector, projector_for=GuardProjection, aggregates=[Thing]):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # The evidence guard case: the analysis finds no field write in this
@@ -98,13 +95,13 @@ class GuardProjector(BaseProjector):
         current_domain.repository_for(GuardProjection).add(record)
 
 
-class DynamicProjection(BaseProjection):
+class DynamicProjection(Projection):
     key = Identifier(identifier=True)
     first = String(max_length=50)
     second = String(max_length=50)
 
 
-class DynamicProjector(BaseProjector):
+class DynamicProjector(Projector, projector_for=DynamicProjection, aggregates=[Thing]):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # A ``**data`` splat beside a named field makes the field set
@@ -115,12 +112,14 @@ class DynamicProjector(BaseProjector):
         current_domain.repository_for(DynamicProjection).add(record)
 
 
-class IdentityOnlyProjection(BaseProjection):
+class IdentityOnlyProjection(Projection):
     key = Identifier(identifier=True)
     caption = String(max_length=50)
 
 
-class IdentityOnlyProjector(BaseProjector):
+class IdentityOnlyProjector(
+    Projector, projector_for=IdentityOnlyProjection, aggregates=[Thing]
+):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # The framework fills the identity field ``key`` on write, so the rule
@@ -129,21 +128,21 @@ class IdentityOnlyProjector(BaseProjector):
         current_domain.repository_for(IdentityOnlyProjection).add(record)
 
 
-class MultiProjection(BaseProjection):
+class MultiProjection(Projection):
     key = Identifier(identifier=True)
     alpha = String(max_length=50)
     beta = String(max_length=50)
     gamma = String(max_length=50)
 
 
-class MultiProjectorA(BaseProjector):
+class MultiProjectorA(Projector, projector_for=MultiProjection, aggregates=[Thing]):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         record = MultiProjection(key=event.thing_id, alpha=event.name)
         current_domain.repository_for(MultiProjection).add(record)
 
 
-class MultiProjectorB(BaseProjector):
+class MultiProjectorB(Projector, projector_for=MultiProjection, aggregates=[Thing]):
     @on(OtherHappened)
     def on_other_happened(self, event: OtherHappened) -> None:
         # Coverage is the union of this projector and ``MultiProjectorA``, so
@@ -153,13 +152,15 @@ class MultiProjectorB(BaseProjector):
         current_domain.repository_for(MultiProjection).add(record)
 
 
-class ExternalProjection(BaseProjection):
+class ExternalProjection(Projection, externally_populated=True):
     key = Identifier(identifier=True)
     tag = String(max_length=50)
     note = String(max_length=50)
 
 
-class ExternalProjector(BaseProjector):
+class ExternalProjector(
+    Projector, projector_for=ExternalProjection, aggregates=[Thing]
+):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # The projection is registered ``externally_populated``, so the rule
@@ -169,13 +170,15 @@ class ExternalProjector(BaseProjector):
         current_domain.repository_for(ExternalProjection).add(record)
 
 
-class CompleteProjection(BaseProjection):
+class CompleteProjection(Projection):
     key = Identifier(identifier=True)
     headline = String(max_length=50)
     summary = String(max_length=200)
 
 
-class CompleteProjector(BaseProjector):
+class CompleteProjector(
+    Projector, projector_for=CompleteProjection, aggregates=[Thing]
+):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # Every non-identity field is named, so a finding here means the rule
@@ -188,13 +191,15 @@ class CompleteProjector(BaseProjector):
         current_domain.repository_for(CompleteProjection).add(record)
 
 
-class ReceiverProjection(BaseProjection):
+class ReceiverProjection(Projection):
     key = Identifier(identifier=True)
     headline = String(max_length=50)
     byline = String(max_length=50)
 
 
-class ReceiverProjector(BaseProjector):
+class ReceiverProjector(
+    Projector, projector_for=ReceiverProjection, aggregates=[Thing]
+):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # ``self`` is a parameter of this handler and provably not the record.
@@ -205,13 +210,13 @@ class ReceiverProjector(BaseProjector):
         current_domain.repository_for(ReceiverProjection).add(record)
 
 
-class DeleteProjection(BaseProjection):
+class DeleteProjection(Projection):
     key = Identifier(identifier=True)
     kept = String(max_length=50)
     marker = String(max_length=50)
 
 
-class DeleteProjector(BaseProjector):
+class DeleteProjector(Projector, projector_for=DeleteProjection, aggregates=[Thing]):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # Both statements give ``is_write`` attribute facts. Only the store fills
@@ -222,13 +227,13 @@ class DeleteProjector(BaseProjector):
         current_domain.repository_for(DeleteProjection).add(record)
 
 
-class BulkProjection(BaseProjection):
+class BulkProjection(Projection):
     key = Identifier(identifier=True)
     first = String(max_length=50)
     second = String(max_length=50)
 
 
-class BulkProjector(BaseProjector):
+class BulkProjector(Projector, projector_for=BulkProjection, aggregates=[Thing]):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # A call fact carries only the callee name, so the rule cannot tie this
@@ -242,7 +247,7 @@ class BulkProjector(BaseProjector):
         repository._dao.query.filter(key=event.thing_id).update(**changes)
 
 
-class NoSourceProjection(BaseProjection):
+class NoSourceProjection(Projection):
     key = Identifier(identifier=True)
     label = String(max_length=50)
     extra = String(max_length=50)
@@ -260,18 +265,20 @@ def _no_source_handler(self, event: ThingHappened) -> None:
 #: reports none of its fields, ``extra`` included.
 NoSourceProjector = type(
     "NoSourceProjector",
-    (BaseProjector,),
+    (Projector,),
     {"on_thing_happened": on(ThingHappened)(_no_source_handler)},
+    projector_for=NoSourceProjection,
+    aggregates=[Thing],
 )
 
 
-class HelperProjection(BaseProjection):
+class HelperProjection(Projection):
     key = Identifier(identifier=True)
     headline = String(max_length=50)
     byline = String(max_length=50)
 
 
-class HelperProjector(BaseProjector):
+class HelperProjector(Projector, projector_for=HelperProjection, aggregates=[Thing]):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         record = HelperProjection(key=event.thing_id)
@@ -294,12 +301,14 @@ def _build_unrelated_record(event: ThingHappened) -> "UnrelatedProjection":
     return UnrelatedProjection(key=event.thing_id, label=event.name)
 
 
-class UnrelatedProjection(BaseProjection):
+class UnrelatedProjection(Projection):
     key = Identifier(identifier=True)
     label = String(max_length=50)
 
 
-class UnrelatedProjector(BaseProjector):
+class UnrelatedProjector(
+    Projector, projector_for=UnrelatedProjection, aggregates=[Thing]
+):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # ``trail`` is no field of ``UnrelatedProjection``, so its write is no
@@ -312,13 +321,15 @@ class UnrelatedProjector(BaseProjector):
         current_domain.repository_for(UnrelatedProjection).add(record)
 
 
-class SelfHelperProjection(BaseProjection):
+class SelfHelperProjection(Projection):
     key = Identifier(identifier=True)
     headline = String(max_length=50)
     byline = String(max_length=50)
 
 
-class SelfHelperProjector(BaseProjector):
+class SelfHelperProjector(
+    Projector, projector_for=SelfHelperProjection, aggregates=[Thing]
+):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         record = SelfHelperProjection(key=event.thing_id, headline=event.name)
@@ -331,13 +342,15 @@ class SelfHelperProjector(BaseProjector):
         self.byline = event.name
 
 
-class StaticHelperProjection(BaseProjection):
+class StaticHelperProjection(Projection):
     key = Identifier(identifier=True)
     tagline = String(max_length=50)
     footer = String(max_length=50)
 
 
-class StaticHelperProjector(BaseProjector):
+class StaticHelperProjector(
+    Projector, projector_for=StaticHelperProjection, aggregates=[Thing]
+):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         record = StaticHelperProjection(key=event.thing_id)
@@ -352,13 +365,15 @@ class StaticHelperProjector(BaseProjector):
         record.tagline = event.name
 
 
-class TemplateProjection(BaseProjection):
+class TemplateProjection(Projection):
     key = Identifier(identifier=True)
     first = String(max_length=50)
     second = String(max_length=50)
 
 
-class TemplateProjector(BaseProjector):
+class TemplateProjector(
+    Projector, projector_for=TemplateProjection, aggregates=[Thing]
+):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # A positional argument raises ``TypeError`` at runtime. The rule
@@ -369,7 +384,9 @@ class TemplateProjector(BaseProjector):
         current_domain.repository_for(TemplateProjection).add(record)
 
 
-class LocalImportProjector(BaseProjector):
+class LocalImportProjector(
+    Projector, projector_for="RemoteProjection", aggregates=[Thing]
+):
     @on(ThingHappened)
     def on_thing_happened(self, event: ThingHappened) -> None:
         # The import inside the handler resolves the construction, so the rule

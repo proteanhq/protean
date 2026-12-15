@@ -10,21 +10,19 @@ construction of ``Opened``. The rule matches the two facts within one method. It
 never on the receiver role.
 """
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
+from protean import Aggregate, Entity, Event
 from protean.fields import HasMany, Identifier, Reference, String
 
 
-class Opened(BaseEvent):
+class Opened(Event, part_of="Account"):
     account_id = Identifier()
 
 
-class Closed(BaseEvent):
+class Closed(Event, part_of="Account"):
     account_id = Identifier()
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     """Aggregate whose ``Closed`` event nothing raises.
 
     ``open`` raises ``Opened`` through ``self.raise_``.
@@ -36,11 +34,11 @@ class Account(BaseAggregate):
         self.raise_(Opened(account_id=self.id))
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     user_id = Identifier()
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     """Aggregate that raises ``Registered`` through the factory idiom in ``register``.
 
     The raise is on a local ``user``, so the receiver role is ``UNKNOWN``.
@@ -55,15 +53,15 @@ class User(BaseAggregate):
         return user
 
 
-class Dispatched(BaseEvent):
+class Dispatched(Event, part_of="Order"):
     order_id = Identifier()
 
 
-class Shipped(BaseEvent):
+class Shipped(Event, part_of="Order", published=True):
     order_id = Identifier()
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     """Aggregate whose ``Shipped`` event is registered ``published`` and never raised.
 
     ``dispatch`` raises ``Dispatched``. A published event that nothing raises is
@@ -76,11 +74,11 @@ class Order(BaseAggregate):
         self.raise_(Dispatched(order_id=self.id))
 
 
-class Noted(BaseEvent):
+class Noted(Event, part_of="Note"):
     note_id = Identifier()
 
 
-class Note(BaseAggregate):
+class Note(Aggregate):
     """Aggregate with no methods, so the rule flags its ``Noted`` event as unraised.
 
     The index reaches this source. The case contrasts with a fail-open cluster,
@@ -90,11 +88,11 @@ class Note(BaseAggregate):
     text = String(max_length=50)
 
 
-class LineAdded(BaseEvent):
+class LineAdded(Event, part_of="Basket"):
     basket_id = Identifier()
 
 
-class BasketLine(BaseEntity):
+class BasketLine(Entity, part_of="Basket"):
     """Entity that raises ``LineAdded``.
 
     The rule scans entity methods as well as aggregate methods.
@@ -107,16 +105,12 @@ class BasketLine(BaseEntity):
         self.raise_(LineAdded(basket_id=self.id))
 
 
-class Basket(BaseAggregate):
+class Basket(Aggregate):
     name = String(max_length=50)
     lines = HasMany(BasketLine)
 
 
-class BaseCreated(BaseEvent):
-    base_id = Identifier()
-
-
-class AbstractBase(BaseAggregate):
+class AbstractBase(Aggregate):
     """Aggregate registered ``abstract``, so the rule skips its ``BaseCreated`` event.
 
     Every other rule that walks clusters also excludes an abstract aggregate's
@@ -126,7 +120,11 @@ class AbstractBase(BaseAggregate):
     name = String(max_length=50)
 
 
-class Ledger(BaseAggregate):
+class BaseCreated(Event, part_of="AbstractBase"):
+    base_id = Identifier()
+
+
+class Ledger(Aggregate, fact_events=True):
     """Aggregate registered with ``fact_events``.
 
     The rule excludes its generated fact event, which nothing raises.
@@ -135,15 +133,15 @@ class Ledger(BaseAggregate):
     balance = String(max_length=50)
 
 
-class Prepared(BaseEvent):
+class Prepared(Event, part_of="Workflow"):
     workflow_id = Identifier()
 
 
-class Drafted(BaseEvent):
+class Drafted(Event, part_of="Workflow"):
     workflow_id = Identifier()
 
 
-class Workflow(BaseAggregate):
+class Workflow(Aggregate):
     """Aggregate whose ``draft`` method constructs ``Drafted`` and never raises it.
 
     ``prepare`` raises ``Prepared`` through ``self.raise_``. A construction
@@ -163,11 +161,11 @@ class Workflow(BaseAggregate):
         return event
 
 
-class Vanished(BaseEvent):
+class Vanished(Event, part_of="GhostAggregate"):
     ghost_id = Identifier()
 
 
-class Journal(BaseAggregate):
+class Journal(Aggregate):
     """Aggregate whose methods import their events from ``journal_events``.
 
     ``void``, ``reverse`` and ``archive`` raise their events through an

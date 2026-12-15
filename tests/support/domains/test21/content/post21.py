@@ -1,19 +1,16 @@
 from datetime import datetime
 
+from protean import Aggregate, Entity
 from protean.fields import DateTime, HasMany, Reference, String
 
-from ..publishing21 import publishing
 
-
-@publishing.aggregate
-class Post:
+class Post(Aggregate):
     title: String(max_length=50)
     created_on: DateTime(default=datetime.now)
 
     comments = HasMany("Comment")
 
 
-@publishing.entity(part_of=Post)
-class Comment:
+class Comment(Entity, part_of=Post):
     content: String(max_length=500)
     post = Reference(Post)

@@ -1,10 +1,30 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 
 import pytest
 
-from protean import Domain
+from protean import (
+    Aggregate,
+    ApplicationService,
+    Command,
+    CommandHandler,
+    DatabaseModel,
+    Domain,
+    DomainService,
+    Entity,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+    Query,
+    QueryHandler,
+    Repository,
+    Subscriber,
+    ValueObject,
+)
 from protean.exceptions import ConfigurationError
 from protean.fields import Float, Identifier, String
 from protean.ir.builder import IRBuilder
@@ -92,44 +112,77 @@ class TestNormalizeDeprecated:
         assert "trailing zeros" not in message
 
 
+class Order(Aggregate):
+    pass
+
+
+class OrderLegacyEvent(
+    Event,
+    part_of=Order,
+    deprecated={"since": "0.15", "removal": "0.18"},
+):
+    pass
+
+
+class LegacyCommand(Command, part_of=Order, deprecated="0.15"):
+    pass
+
+
+class LineItem(Entity, part_of=Order, deprecated="0.16"):
+    pass
+
+
+class Money(ValueObject, deprecated="0.15"):
+    amount: float
+    currency: str
+
+
+class OrderDeprecatedShorthand(Aggregate, deprecated="0.15"):
+    pass
+
+
+class OrderDeprecatedWithRemoval(
+    Aggregate, deprecated={"since": "0.15", "removal": "0.18"}
+):
+    pass
+
+
+class DeprecatedOrderView(Projection, deprecated="0.15"):
+    order_id = Identifier(identifier=True)
+
+
 @pytest.mark.no_test_domain
 class TestElementDeprecatedOption:
     @pytest.fixture(autouse=True)
-    def setup_domain(self) -> None:
+    def setup_domain(self) -> Iterator[None]:
         self.domain = Domain(name="TestDeprecated")
+        yield
+        self.domain.close()
 
     @pytest.mark.parametrize(
-        ("options", "expected"),
+        ("aggregate", "expected"),
         [
-            pytest.param({"deprecated": "0.15"}, {"since": "0.15"}, id="shorthand"),
+            pytest.param(OrderDeprecatedShorthand, {"since": "0.15"}, id="shorthand"),
             pytest.param(
-                {"deprecated": {"since": "0.15", "removal": "0.18"}},
+                OrderDeprecatedWithRemoval,
                 {"since": "0.15", "removal": "0.18"},
                 id="full",
             ),
-            pytest.param({}, None, id="not_deprecated"),
+            pytest.param(Order, None, id="not_deprecated"),
         ],
     )
     def test_aggregate_deprecated(
-        self, options: dict[str, object], expected: dict[str, str] | None
+        self, aggregate: type[Aggregate], expected: dict[str, str] | None
     ) -> None:
-        @self.domain.aggregate(**options)
-        class Order:
-            pass
+        self.domain.register(aggregate)
 
-        assert Order.meta_.deprecated == expected
+        assert aggregate.meta_.deprecated == expected
 
     def test_event_deprecated(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.event(
-            part_of=Order,
-            deprecated={"since": "0.15", "removal": "0.18"},
-        )
-        class OrderLegacyEvent:
-            pass
+        self.domain.register(Order)
+
+        self.domain.register(OrderLegacyEvent)
 
         assert OrderLegacyEvent.meta_.deprecated == {
             "since": "0.15",
@@ -137,52 +190,36 @@ class TestElementDeprecatedOption:
         }
 
     def test_command_deprecated(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.command(
-            part_of=Order,
-            deprecated="0.15",
-        )
-        class LegacyCommand:
-            pass
+        self.domain.register(Order)
+
+        self.domain.register(LegacyCommand)
 
         assert LegacyCommand.meta_.deprecated == {"since": "0.15"}
 
     def test_entity_deprecated(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.entity(part_of=Order, deprecated="0.16")
-        class LineItem:
-            pass
+        self.domain.register(Order)
+
+        self.domain.register(LineItem)
 
         assert LineItem.meta_.deprecated == {"since": "0.16"}
 
     def test_value_object_deprecated(self) -> None:
-        @self.domain.value_object(deprecated="0.15")
-        class Money:
-            amount: float
-            currency: str
+
+        self.domain.register(Money)
 
         assert Money.meta_.deprecated == {"since": "0.15"}
 
     def test_projection_deprecated(self) -> None:
-        from protean.fields import Identifier
+        self.domain.register(DeprecatedOrderView)
 
-        @self.domain.projection(deprecated="0.15")
-        class OrderView:
-            order_id = Identifier(identifier=True)
-
-        assert OrderView.meta_.deprecated == {"since": "0.15"}
+        assert DeprecatedOrderView.meta_.deprecated == {"since": "0.15"}
 
     def test_invalid_deprecated_raises(self) -> None:
         with pytest.raises(ConfigurationError, match="Invalid `deprecated`"):
 
-            @self.domain.aggregate(deprecated=42)
-            class Order:
+            class Order(Aggregate, deprecated=42):
                 pass
 
 
@@ -251,13 +288,19 @@ class TestFieldSpecDeprecated:
         assert "_deprecated" not in extra
 
 
+class OrderNotDeprecated(Aggregate, deprecated=False):
+    pass
+
+
 # `Field`, `FieldSpec` and the element decorator all call
 # `_normalize_deprecated`, so they accept and reject the same inputs.
 @pytest.mark.no_test_domain
 class TestNormalizerParity:
     @pytest.fixture(autouse=True)
-    def setup_domain(self) -> None:
+    def setup_domain(self) -> Iterator[None]:
         self.domain = Domain(name="TestNormalizerParity")
+        yield
+        self.domain.close()
 
     @pytest.mark.parametrize(
         "value",
@@ -269,9 +312,10 @@ class TestNormalizerParity:
         field_result = String(deprecated=value).deprecated
         fieldspec_result = FieldSpec(str, deprecated=value).deprecated
 
-        @self.domain.aggregate(deprecated=value)
-        class Order:
+        class Order(Aggregate, deprecated=value):
             pass
+
+        self.domain.register(Order)
 
         assert field_result == fieldspec_result == Order.meta_.deprecated
 
@@ -291,8 +335,7 @@ class TestNormalizerParity:
 
         with pytest.raises(ConfigurationError, match="deprecated"):
 
-            @self.domain.aggregate(deprecated=value)
-            class Order:
+            class Order(Aggregate, deprecated=value):
                 pass
 
     @pytest.mark.parametrize(
@@ -318,14 +361,12 @@ class TestNormalizerParity:
 
         with pytest.raises(ConfigurationError, match=re.escape(expected)):
 
-            @self.domain.aggregate(deprecated=value)
-            class Order:
+            class Order(Aggregate, deprecated=value):
                 pass
 
         with pytest.raises(ConfigurationError, match=re.escape(expected)):
 
-            @self.domain.event(part_of="Order", deprecated=value)
-            class OrderPlaced:
+            class OrderPlaced(Event, part_of="Order", deprecated=value):
                 pass
 
     def test_deprecated_true_raises_actionable_message(self) -> None:
@@ -334,20 +375,17 @@ class TestNormalizerParity:
 
         with pytest.raises(ConfigurationError, match="Invalid `deprecated`"):
 
-            @self.domain.aggregate(deprecated=True)
-            class Order:
+            class Order(Aggregate, deprecated=True):
                 pass
 
     def test_deprecated_false_returns_none_everywhere(self) -> None:
         from protean.fields.spec import FieldSpec
 
-        @self.domain.aggregate(deprecated=False)
-        class Order:
-            pass
+        self.domain.register(OrderNotDeprecated)
 
         assert String(deprecated=False).deprecated is None
         assert FieldSpec(str, deprecated=False).deprecated is None
-        assert Order.meta_.deprecated is None
+        assert OrderNotDeprecated.meta_.deprecated is None
 
     def test_fieldspec_missing_since_raises_actionable_message(self) -> None:
         from protean.fields.spec import FieldSpec
@@ -384,11 +422,50 @@ class TestNormalizerParity:
             Reference("SomeClass", deprecated={"removal": "0.18"})
 
 
+class DeprecatedOrder(
+    Aggregate,
+    deprecated={"since": "0.15", "removal": "0.18"},
+):
+    pass
+
+
+class CleanOrder(Aggregate):
+    pass
+
+
+class EventOrder(Aggregate):
+    pass
+
+
+class LegacyEvent(Event, part_of=EventOrder, deprecated="0.15"):
+    pass
+
+
+class ContractOrder(Aggregate):
+    pass
+
+
+class LegacyPublishedEvent(
+    Event,
+    part_of=ContractOrder,
+    published=True,
+    deprecated={"since": "0.15", "removal": "0.18"},
+):
+    pass
+
+
+class FieldOrder(Aggregate):
+    name = String()
+    old_field = String(deprecated={"since": "0.14", "removal": "0.17"})
+
+
 @pytest.mark.no_test_domain
 class TestIRBuilderDeprecated:
     @pytest.fixture(autouse=True)
-    def setup_domain(self) -> None:
+    def setup_domain(self) -> Iterator[None]:
         self.domain = Domain(name="TestIR")
+        yield
+        self.domain.close()
 
     @staticmethod
     def _find_cluster(ir: dict, cls: type) -> dict:
@@ -398,9 +475,8 @@ class TestIRBuilderDeprecated:
         return ir["clusters"][target_fqn]
 
     def test_aggregate_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate(deprecated={"since": "0.15", "removal": "0.18"})
-        class DeprecatedOrder:
-            pass
+
+        self.domain.register(DeprecatedOrder)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -412,9 +488,8 @@ class TestIRBuilderDeprecated:
         }
 
     def test_non_deprecated_aggregate_no_key(self) -> None:
-        @self.domain.aggregate
-        class CleanOrder:
-            pass
+
+        self.domain.register(CleanOrder)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -423,13 +498,10 @@ class TestIRBuilderDeprecated:
         assert "deprecated" not in cluster["aggregate"]
 
     def test_event_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class EventOrder:
-            pass
 
-        @self.domain.event(part_of=EventOrder, deprecated="0.15")
-        class LegacyEvent:
-            pass
+        self.domain.register(EventOrder)
+
+        self.domain.register(LegacyEvent)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -439,12 +511,7 @@ class TestIRBuilderDeprecated:
         assert event["deprecated"] == {"since": "0.15"}
 
     def test_field_deprecated_in_ir(self) -> None:
-        from protean.fields import String
-
-        @self.domain.aggregate
-        class FieldOrder:
-            name = String()
-            old_field = String(deprecated={"since": "0.14", "removal": "0.17"})
+        self.domain.register(FieldOrder)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -458,17 +525,10 @@ class TestIRBuilderDeprecated:
         assert "deprecated" not in fields["name"]
 
     def test_published_event_deprecated_in_contracts(self) -> None:
-        @self.domain.aggregate
-        class ContractOrder:
-            pass
 
-        @self.domain.event(
-            part_of=ContractOrder,
-            published=True,
-            deprecated={"since": "0.15", "removal": "0.18"},
-        )
-        class LegacyPublishedEvent:
-            pass
+        self.domain.register(ContractOrder)
+
+        self.domain.register(LegacyPublishedEvent)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -481,11 +541,39 @@ class TestIRBuilderDeprecated:
         }
 
 
+class OrderConfirmed(Event, part_of=Order):
+    pass
+
+
+class OrderPlaced(
+    Event,
+    part_of=Order,
+    deprecated={"since": "0.15", "removal": "0.18"},
+    superseded_by=OrderConfirmed,
+):
+    pass
+
+
+class OrderPlacedDeprecatedWithoutRemoval(
+    Event,
+    part_of=Order,
+    deprecated="0.15",
+    superseded_by="OrderConfirmed",
+):
+    pass
+
+
+class OrderPlacedWithoutSupersededBy(Event, part_of=Order, deprecated="0.15"):
+    pass
+
+
 @pytest.mark.no_test_domain
 class TestIRBuilderSupersededBy:
     @pytest.fixture(autouse=True)
-    def setup_domain(self) -> None:
+    def setup_domain(self) -> Iterator[None]:
         self.domain = Domain(name="TestSuperseded")
+        yield
+        self.domain.close()
 
     @staticmethod
     def _find_cluster(ir: dict, cls: type) -> dict:
@@ -498,21 +586,11 @@ class TestIRBuilderSupersededBy:
     ) -> None:
         from protean.utils import fqn as get_fqn
 
-        @self.domain.aggregate
-        class Order:
-            pass
+        self.domain.register(Order)
 
-        @self.domain.event(part_of=Order)
-        class OrderConfirmed:
-            pass
+        self.domain.register(OrderConfirmed)
 
-        @self.domain.event(
-            part_of=Order,
-            deprecated={"since": "0.15", "removal": "0.18"},
-            superseded_by=OrderConfirmed,
-        )
-        class OrderPlaced:
-            pass
+        self.domain.register(OrderPlaced)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -533,17 +611,10 @@ class TestIRBuilderSupersededBy:
         assert "OrderConfirmed" in dep_diags[0]["message"]
 
     def test_superseded_by_string_emitted_verbatim(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.event(
-            part_of=Order,
-            deprecated="0.15",
-            superseded_by="OrderConfirmed",
-        )
-        class OrderPlaced:
-            pass
+        self.domain.register(Order)
+
+        self.domain.register(OrderPlacedDeprecatedWithoutRemoval)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -553,13 +624,10 @@ class TestIRBuilderSupersededBy:
         assert placed["superseded_by"] == "OrderConfirmed"
 
     def test_no_successor_in_ir_or_diagnostic_when_unset(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.event(part_of=Order, deprecated="0.15")
-        class OrderPlaced:
-            pass
+        self.domain.register(Order)
+
+        self.domain.register(OrderPlacedWithoutSupersededBy)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -573,16 +641,42 @@ class TestIRBuilderSupersededBy:
         assert "superseded by" not in dep_diags[0]["message"]
 
 
+class DiagOrder(Aggregate, deprecated={"since": "0.15", "removal": "0.18"}):
+    pass
+
+
+class NoRemovalOrder(Aggregate, deprecated="0.15"):
+    pass
+
+
+class FieldDiagOrder(Aggregate):
+    name = String()
+    old_field = String(deprecated={"since": "0.14", "removal": "0.17"})
+
+
+class CleanDiagOrder(Aggregate):
+    pass
+
+
+class MultiOrder(Aggregate, deprecated="0.14"):
+    pass
+
+
+class MultiLegacyEvent(Event, part_of=MultiOrder, deprecated="0.15"):
+    pass
+
+
 @pytest.mark.no_test_domain
 class TestIRDiagnosticsDeprecated:
     @pytest.fixture(autouse=True)
-    def setup_domain(self) -> None:
+    def setup_domain(self) -> Iterator[None]:
         self.domain = Domain(name="TestDiag")
+        yield
+        self.domain.close()
 
     def test_deprecated_element_diagnostic(self) -> None:
-        @self.domain.aggregate(deprecated={"since": "0.15", "removal": "0.18"})
-        class DiagOrder:
-            pass
+
+        self.domain.register(DiagOrder)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -593,9 +687,8 @@ class TestIRDiagnosticsDeprecated:
         assert "removal in v0.18" in dep_diags[0]["message"]
 
     def test_deprecated_element_without_removal(self) -> None:
-        @self.domain.aggregate(deprecated="0.15")
-        class NoRemovalOrder:
-            pass
+
+        self.domain.register(NoRemovalOrder)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -606,12 +699,7 @@ class TestIRDiagnosticsDeprecated:
         assert "removal" not in dep_diags[0]["message"]
 
     def test_deprecated_field_diagnostic(self) -> None:
-        from protean.fields import String
-
-        @self.domain.aggregate
-        class FieldDiagOrder:
-            name = String()
-            old_field = String(deprecated={"since": "0.14", "removal": "0.17"})
+        self.domain.register(FieldDiagOrder)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -622,9 +710,8 @@ class TestIRDiagnosticsDeprecated:
         assert "deprecated since v0.14" in field_diags[0]["message"]
 
     def test_no_deprecated_diagnostics_when_clean(self) -> None:
-        @self.domain.aggregate
-        class CleanDiagOrder:
-            pass
+
+        self.domain.register(CleanDiagOrder)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -637,13 +724,10 @@ class TestIRDiagnosticsDeprecated:
         assert len(dep_diags) == 0
 
     def test_multiple_deprecated_elements(self) -> None:
-        @self.domain.aggregate(deprecated="0.14")
-        class MultiOrder:
-            pass
 
-        @self.domain.event(part_of=MultiOrder, deprecated="0.15")
-        class MultiLegacyEvent:
-            pass
+        self.domain.register(MultiOrder)
+
+        self.domain.register(MultiLegacyEvent)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1105,11 +1189,140 @@ class TestParseVersionTuple:
         assert (before, after) == ("premature_removal", "expected_removal")
 
 
+class MoneyOfOrder(ValueObject, part_of=Order, deprecated="0.15"):
+    amount: float
+    currency: str
+
+
+class PlaceOrder(
+    Command,
+    part_of=Order,
+    deprecated={"since": "0.15", "removal": "0.18"},
+):
+    pass
+
+
+class PlaceOrderWithoutDeprecated(Command, part_of=Order):
+    pass
+
+
+class OrderCommandHandler(CommandHandler, part_of=Order, deprecated="0.16"):
+    @handle(PlaceOrderWithoutDeprecated)
+    def handle_place(self, cmd):
+        pass
+
+
+class OrderPlacedWithoutDeprecated(Event, part_of=Order):
+    pass
+
+
+class OrderEventHandler(EventHandler, part_of=Order, deprecated="0.16"):
+    @handle(OrderPlacedWithoutDeprecated)
+    def handle_placed(self, event):
+        pass
+
+
+class OrderRepo(Repository, part_of=Order, deprecated="0.16"):
+    pass
+
+
+class OrderModel(DatabaseModel, part_of=Order, deprecated="0.16"):
+    pass
+
+
+class OrderService(ApplicationService, part_of=Order, deprecated="0.16"):
+    pass
+
+
+class OrderView(Projection, deprecated="0.16"):
+    order_id = Identifier(identifier=True)
+
+
+class Inventory(Aggregate):
+    pass
+
+
+class PricingService(
+    DomainService,
+    part_of=[Order, Inventory],
+    deprecated="0.16",
+):
+    pass
+
+
+class OrderSubscriber(
+    Subscriber,
+    broker="default",
+    stream="orders",
+    deprecated="0.16",
+):
+    def __call__(self, payload):
+        pass
+
+
+class PMOrder(Aggregate):
+    pass
+
+
+class PMOrderPlaced(Event, part_of=PMOrder):
+    order_id = Identifier(required=True)
+    total = Float(required=True)
+
+
+class OrderFulfillment(
+    ProcessManager,
+    stream_categories=["pm_order"],
+    deprecated="0.16",
+):
+    order_id = Identifier()
+
+    @handle(PMOrderPlaced, start=True, correlate="order_id")
+    def on_order_placed(self, event):
+        self.order_id = event.order_id
+
+
+class OrderDashboard(Projection):
+    order_id = Identifier(identifier=True)
+
+
+class OrderDashboardProjector(
+    Projector,
+    projector_for=OrderDashboard,
+    aggregates=[Order],
+    deprecated="0.16",
+):
+    @handle(OrderPlacedWithoutDeprecated)
+    def on_order_placed(self, event):
+        pass
+
+
+class OrderViewWithoutDeprecated(Projection):
+    order_id = Identifier(identifier=True)
+
+
+class GetOrder(Query, part_of=OrderViewWithoutDeprecated, deprecated="0.16"):
+    order_id = Identifier(required=True)
+
+
+class GetOrderWithoutDeprecated(Query, part_of=OrderViewWithoutDeprecated):
+    order_id = Identifier(required=True)
+
+
+class OrderQueryHandler(
+    QueryHandler, part_of=OrderViewWithoutDeprecated, deprecated="0.16"
+):
+    @read(GetOrderWithoutDeprecated)
+    def by_order(self, query):
+        pass
+
+
 @pytest.mark.no_test_domain
 class TestIRBuilderDeprecatedAllElements:
     @pytest.fixture(autouse=True)
-    def setup_domain(self) -> None:
+    def setup_domain(self) -> Iterator[None]:
         self.domain = Domain(name="TestAllElements")
+        yield
+        self.domain.close()
 
     @staticmethod
     def _find_cluster(ir: dict, cls: type) -> dict:
@@ -1118,13 +1331,10 @@ class TestIRBuilderDeprecatedAllElements:
         return ir["clusters"][get_fqn(cls)]
 
     def test_entity_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.entity(part_of=Order, deprecated="0.16")
-        class LineItem:
-            pass
+        self.domain.register(Order)
+
+        self.domain.register(LineItem)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1134,14 +1344,10 @@ class TestIRBuilderDeprecatedAllElements:
         assert entity["deprecated"] == {"since": "0.16"}
 
     def test_value_object_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.value_object(part_of=Order, deprecated="0.15")
-        class Money:
-            amount: float
-            currency: str
+        self.domain.register(Order)
+
+        self.domain.register(MoneyOfOrder)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1151,16 +1357,10 @@ class TestIRBuilderDeprecatedAllElements:
         assert vo["deprecated"] == {"since": "0.15"}
 
     def test_command_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.command(
-            part_of=Order,
-            deprecated={"since": "0.15", "removal": "0.18"},
-        )
-        class PlaceOrder:
-            pass
+        self.domain.register(Order)
+
+        self.domain.register(PlaceOrder)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1170,19 +1370,12 @@ class TestIRBuilderDeprecatedAllElements:
         assert cmd["deprecated"] == {"since": "0.15", "removal": "0.18"}
 
     def test_command_handler_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.command(part_of=Order)
-        class PlaceOrder:
-            pass
+        self.domain.register(Order)
 
-        @self.domain.command_handler(part_of=Order, deprecated="0.16")
-        class OrderCommandHandler:
-            @handle(PlaceOrder)
-            def handle_place(self, cmd):
-                pass
+        self.domain.register(PlaceOrderWithoutDeprecated)
+
+        self.domain.register(OrderCommandHandler)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1192,19 +1385,12 @@ class TestIRBuilderDeprecatedAllElements:
         assert handler["deprecated"] == {"since": "0.16"}
 
     def test_event_handler_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.event(part_of=Order)
-        class OrderPlaced:
-            pass
+        self.domain.register(Order)
 
-        @self.domain.event_handler(part_of=Order, deprecated="0.16")
-        class OrderEventHandler:
-            @handle(OrderPlaced)
-            def handle_placed(self, event):
-                pass
+        self.domain.register(OrderPlacedWithoutDeprecated)
+
+        self.domain.register(OrderEventHandler)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1214,13 +1400,10 @@ class TestIRBuilderDeprecatedAllElements:
         assert handler["deprecated"] == {"since": "0.16"}
 
     def test_repository_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.repository(part_of=Order, deprecated="0.16")
-        class OrderRepo:
-            pass
+        self.domain.register(Order)
+
+        self.domain.register(OrderRepo)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1230,13 +1413,10 @@ class TestIRBuilderDeprecatedAllElements:
         assert repo["deprecated"] == {"since": "0.16"}
 
     def test_database_model_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.database_model(part_of=Order, deprecated="0.16")
-        class OrderModel:
-            pass
+        self.domain.register(Order)
+
+        self.domain.register(OrderModel)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1246,13 +1426,10 @@ class TestIRBuilderDeprecatedAllElements:
         assert model["deprecated"] == {"since": "0.16"}
 
     def test_application_service_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.application_service(part_of=Order, deprecated="0.16")
-        class OrderService:
-            pass
+        self.domain.register(Order)
+
+        self.domain.register(OrderService)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1262,9 +1439,8 @@ class TestIRBuilderDeprecatedAllElements:
         assert svc["deprecated"] == {"since": "0.16"}
 
     def test_projection_deprecated_in_ir(self) -> None:
-        @self.domain.projection(deprecated="0.16")
-        class OrderView:
-            order_id = Identifier(identifier=True)
+
+        self.domain.register(OrderView)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1273,17 +1449,12 @@ class TestIRBuilderDeprecatedAllElements:
         assert proj["projection"]["deprecated"] == {"since": "0.16"}
 
     def test_domain_service_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.aggregate
-        class Inventory:
-            pass
+        self.domain.register(Order)
 
-        @self.domain.domain_service(part_of=[Order, Inventory], deprecated="0.16")
-        class PricingService:
-            pass
+        self.domain.register(Inventory)
+
+        self.domain.register(PricingService)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1292,10 +1463,8 @@ class TestIRBuilderDeprecatedAllElements:
         assert ds["deprecated"] == {"since": "0.16"}
 
     def test_subscriber_deprecated_in_ir(self) -> None:
-        @self.domain.subscriber(broker="default", stream="orders", deprecated="0.16")
-        class OrderSubscriber:
-            def __call__(self, payload):
-                pass
+
+        self.domain.register(OrderSubscriber)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1304,22 +1473,12 @@ class TestIRBuilderDeprecatedAllElements:
         assert sub["deprecated"] == {"since": "0.16"}
 
     def test_process_manager_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class PMOrder:
-            pass
 
-        @self.domain.event(part_of=PMOrder)
-        class PMOrderPlaced:
-            order_id = Identifier(required=True)
-            total = Float(required=True)
+        self.domain.register(PMOrder)
 
-        @self.domain.process_manager(stream_categories=["pm_order"], deprecated="0.16")
-        class OrderFulfillment:
-            order_id = Identifier()
+        self.domain.register(PMOrderPlaced)
 
-            @handle(PMOrderPlaced, start=True, correlate="order_id")
-            def on_order_placed(self, event):
-                self.order_id = event.order_id
+        self.domain.register(OrderFulfillment)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1328,27 +1487,14 @@ class TestIRBuilderDeprecatedAllElements:
         assert pm["deprecated"] == {"since": "0.16"}
 
     def test_projector_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.event(part_of=Order)
-        class OrderPlaced:
-            pass
+        self.domain.register(Order)
 
-        @self.domain.projection
-        class OrderDashboard:
-            order_id = Identifier(identifier=True)
+        self.domain.register(OrderPlacedWithoutDeprecated)
 
-        @self.domain.projector(
-            projector_for=OrderDashboard,
-            aggregates=[Order],
-            deprecated="0.16",
-        )
-        class OrderDashboardProjector:
-            @handle(OrderPlaced)
-            def on_order_placed(self, event):
-                pass
+        self.domain.register(OrderDashboard)
+
+        self.domain.register(OrderDashboardProjector)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1358,13 +1504,10 @@ class TestIRBuilderDeprecatedAllElements:
         assert projector["deprecated"] == {"since": "0.16"}
 
     def test_query_deprecated_in_ir(self) -> None:
-        @self.domain.projection
-        class OrderView:
-            order_id = Identifier(identifier=True)
 
-        @self.domain.query(part_of=OrderView, deprecated="0.16")
-        class GetOrder:
-            order_id = Identifier(required=True)
+        self.domain.register(OrderViewWithoutDeprecated)
+
+        self.domain.register(GetOrder)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1374,19 +1517,12 @@ class TestIRBuilderDeprecatedAllElements:
         assert query["deprecated"] == {"since": "0.16"}
 
     def test_query_handler_deprecated_in_ir(self) -> None:
-        @self.domain.projection
-        class OrderView:
-            order_id = Identifier(identifier=True)
 
-        @self.domain.query(part_of=OrderView)
-        class GetOrder:
-            order_id = Identifier(required=True)
+        self.domain.register(OrderViewWithoutDeprecated)
 
-        @self.domain.query_handler(part_of=OrderView, deprecated="0.16")
-        class OrderQueryHandler:
-            @read(GetOrder)
-            def by_order(self, query):
-                pass
+        self.domain.register(GetOrderWithoutDeprecated)
+
+        self.domain.register(OrderQueryHandler)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1396,16 +1532,37 @@ class TestIRBuilderDeprecatedAllElements:
         assert qh["deprecated"] == {"since": "0.16"}
 
 
+class OldView(Projection, deprecated="0.15"):
+    view_id = Identifier(identifier=True)
+
+
+class OldService(DomainService, part_of=[Order, Inventory], deprecated="0.16"):
+    pass
+
+
+class OrderWithOldField(Aggregate):
+    old_field = String(deprecated="0.14")
+
+
+class LineItemDeprecatedWithRemoval(
+    Entity,
+    part_of=Order,
+    deprecated={"since": "0.16", "removal": "0.19"},
+):
+    pass
+
+
 @pytest.mark.no_test_domain
 class TestIRDiagnosticsDeprecatedExtended:
     @pytest.fixture(autouse=True)
-    def setup_domain(self) -> None:
+    def setup_domain(self) -> Iterator[None]:
         self.domain = Domain(name="TestDiagExt")
+        yield
+        self.domain.close()
 
     def test_deprecated_projection_diagnostic(self) -> None:
-        @self.domain.projection(deprecated="0.15")
-        class OldView:
-            view_id = Identifier(identifier=True)
+
+        self.domain.register(OldView)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1415,17 +1572,12 @@ class TestIRDiagnosticsDeprecatedExtended:
         assert "deprecated since v0.15" in dep_diags[0]["message"]
 
     def test_deprecated_domain_service_diagnostic(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.aggregate
-        class Inventory:
-            pass
+        self.domain.register(Order)
 
-        @self.domain.domain_service(part_of=[Order, Inventory], deprecated="0.16")
-        class OldService:
-            pass
+        self.domain.register(Inventory)
+
+        self.domain.register(OldService)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1435,9 +1587,8 @@ class TestIRDiagnosticsDeprecatedExtended:
         assert "deprecated since v0.16" in dep_diags[0]["message"]
 
     def test_deprecated_field_without_removal_diagnostic(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            old_field = String(deprecated="0.14")
+
+        self.domain.register(OrderWithOldField)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1448,16 +1599,10 @@ class TestIRDiagnosticsDeprecatedExtended:
         assert "removal" not in field_diags[0]["message"]
 
     def test_deprecated_entity_diagnostic(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.entity(
-            part_of=Order,
-            deprecated={"since": "0.16", "removal": "0.19"},
-        )
-        class LineItem:
-            pass
+        self.domain.register(Order)
+
+        self.domain.register(LineItemDeprecatedWithRemoval)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1468,24 +1613,37 @@ class TestIRDiagnosticsDeprecatedExtended:
         assert "removal in v0.19" in dep_diags[0]["message"]
 
 
+class OrderWithName(Aggregate):
+    name = String()
+    old_name = String(deprecated={"since": "0.14", "removal": "0.17"})
+
+
+class PlaceOrderWithOldField(Command, part_of=Order):
+    old_field = String(deprecated="0.14")
+
+
+class OrderPlacedPublished(Event, part_of=Order, published=True):
+    old_field = String(deprecated={"since": "0.14", "removal": "0.17"})
+
+
 @pytest.mark.no_test_domain
 class TestIRBuilderFieldDeprecatedResolvedField:
     @pytest.fixture(autouse=True)
-    def setup_domain(self) -> None:
+    def setup_domain(self) -> Iterator[None]:
         self.domain = Domain(name="TestRFDeprecated")
+        yield
+        self.domain.close()
 
     def test_resolved_field_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            name = String()
-            old_name = String(deprecated={"since": "0.14", "removal": "0.17"})
+
+        self.domain.register(OrderWithName)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
 
         from protean.utils import fqn as get_fqn
 
-        cluster = ir["clusters"][get_fqn(Order)]
+        cluster = ir["clusters"][get_fqn(OrderWithName)]
         fields = cluster["aggregate"]["fields"]
         assert fields["old_name"]["deprecated"] == {
             "since": "0.14",
@@ -1494,13 +1652,10 @@ class TestIRBuilderFieldDeprecatedResolvedField:
         assert "deprecated" not in fields["name"]
 
     def test_command_field_deprecated_in_ir(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.command(part_of=Order)
-        class PlaceOrder:
-            old_field = String(deprecated="0.14")
+        self.domain.register(Order)
+
+        self.domain.register(PlaceOrderWithOldField)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()
@@ -1512,13 +1667,10 @@ class TestIRBuilderFieldDeprecatedResolvedField:
         assert cmd["fields"]["old_field"]["deprecated"] == {"since": "0.14"}
 
     def test_event_field_deprecated_in_published_contract(self) -> None:
-        @self.domain.aggregate
-        class Order:
-            pass
 
-        @self.domain.event(part_of=Order, published=True)
-        class OrderPlaced:
-            old_field = String(deprecated={"since": "0.14", "removal": "0.17"})
+        self.domain.register(Order)
+
+        self.domain.register(OrderPlacedPublished)
 
         self.domain.init(traverse=False)
         ir = IRBuilder(self.domain).build()

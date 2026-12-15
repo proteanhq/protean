@@ -1,12 +1,16 @@
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
     _FIXTURES,
     _build_five_finding_domain,
 )
+
+
+class Widget(Aggregate):
+    label = String(max_length=50)
 
 
 class TestSuppressionAllowList:
@@ -52,22 +56,23 @@ class TestSuppressionAllowList:
 
     def test_custom_rule_findings_are_subject_to_allow_list(self):
         domain = Domain(name="CustomAllowList", root_path=".")
-        domain.config["lint"] = {
-            "rules": [f"{_FIXTURES}.repeated_code_rule"],
-            "suppressions": {"REPEATED": 1},
-        }
+        try:
+            domain.config["lint"] = {
+                "rules": [f"{_FIXTURES}.repeated_code_rule"],
+                "suppressions": {"REPEATED": 1},
+            }
 
-        @domain.aggregate
-        class Widget:
-            label = String(max_length=50)
+            domain.register(Widget)
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        repeated = [d for d in ir["diagnostics"] if d["code"] == "REPEATED"]
-        # The allow list exempts the first of the three findings the rule emits.
-        assert len(repeated) == 2
-        assert all(d["category"] == "custom" for d in repeated)
+            repeated = [d for d in ir["diagnostics"] if d["code"] == "REPEATED"]
+            # The allow list exempts the first of the three findings the rule emits.
+            assert len(repeated) == 2
+            assert all(d["category"] == "custom" for d in repeated)
+        finally:
+            domain.close()
 
     def test_grandfathered_set_follows_sort_not_emission_order(self):
         """The rule emits findings in the order z, a, q, b, k.
@@ -77,19 +82,20 @@ class TestSuppressionAllowList:
         exempt ``z`` and ``a``, and the test would fail.
         """
         domain = Domain(name="ScrambledAllowList", root_path=".")
-        domain.config["lint"] = {
-            "rules": [f"{_FIXTURES}.scrambled_code_rule"],
-            "suppressions": {"SCRAMBLED": 2},
-        }
+        try:
+            domain.config["lint"] = {
+                "rules": [f"{_FIXTURES}.scrambled_code_rule"],
+                "suppressions": {"SCRAMBLED": 2},
+            }
 
-        @domain.aggregate
-        class Widget:
-            label = String(max_length=50)
+            domain.register(Widget)
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        survivors = sorted(
-            d["element"] for d in ir["diagnostics"] if d["code"] == "SCRAMBLED"
-        )
-        assert survivors == ["test.k", "test.q", "test.z"]
+            survivors = sorted(
+                d["element"] for d in ir["diagnostics"] if d["code"] == "SCRAMBLED"
+            )
+            assert survivors == ["test.k", "test.q", "test.z"]
+        finally:
+            domain.close()

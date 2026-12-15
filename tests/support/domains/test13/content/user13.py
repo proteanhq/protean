@@ -1,8 +1,7 @@
+from protean import Aggregate
 from protean.fields import String
-from tests.support.domains.test13.publishing13 import domain
 
 
-@domain.aggregate
-class User:
+class User(Aggregate):
     first_name: String(max_length=50)
     last_name: String(max_length=50)

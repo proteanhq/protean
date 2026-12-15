@@ -3,7 +3,7 @@
     "code": "OPPORTUNITY_QUERY_API",
     "level": "info",
     "title": "2 raw `sqlalchemy.text()` SQL site(s)",
-    "detail": "The query API shipped in 0.16.0 covers most of what raw SQL is reached for: `Q(field__isnull=)`, `F()` column comparisons, `QuerySet.count()`, `.only()`, and `.all(with_total=False)`, dispatched through `@domain.query_handler` and `domain.dispatch()`. Found at: opportunities.domain_text:22, opportunities.domain_text:26.",
+    "detail": "The query API shipped in 0.16.0 covers most of what raw SQL is reached for: `Q(field__isnull=)`, `F()` column comparisons, `QuerySet.count()`, `.only()`, and `.all(with_total=False)`, dispatched through `@domain.query_handler` and `domain.dispatch()`. Found at: opportunities.domain_text:21, opportunities.domain_text:25.",
     "remediation": "Review each site: where it is a filter, count, or projection, the query API expresses it without hand-written SQL and stays portable across adapters.",
     "element": null,
     "sql": null
@@ -12,7 +12,7 @@
     "code": "SANITIZE_DEFAULT_CHANGED",
     "level": "info",
     "title": "1 String/Text field(s) relying on the old sanitize default",
-    "detail": "0.18.0 flipped the String/Text `sanitize` default from True to False: a field declared without an explicit `sanitize=` kwarg no longer runs `bleach.clean()`, so the stored value is now the raw input. Fields that relied on the old default are at: opportunities.domain_text:18.",
+    "detail": "0.18.0 flipped the String/Text `sanitize` default from True to False: a field declared without an explicit `sanitize=` kwarg no longer runs `bleach.clean()`, so the stored value is now the raw input. Fields that relied on the old default are at: opportunities.domain_text:17.",
     "remediation": "Sanitization is a display-layer concern, so the real fix is to encode output where these values are rendered as HTML. To restore the previous behavior across the domain instead, set `[field_defaults] sanitize = true`; to restore it for one field, pass `sanitize=True` on that field.",
     "element": null,
     "sql": null

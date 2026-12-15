@@ -1,6 +1,7 @@
 """Helpers, service ports and connection URIs that tests share."""
 
 import contextlib
+import functools
 import os
 import shutil
 import stat
@@ -167,21 +168,51 @@ def change_working_directory_to(path):
 def close_support_domains() -> None:
     """Close each live domain loaded from ``support/domains``.
 
-    That covers each domain that holds a folder there, and each domain a module
-    there defines. ``protean shell`` initialises its domain without traversal,
-    so that domain claims no folder.
+    That covers each domain that holds a folder there, each domain that holds a
+    class there, and each domain a module there defines. ``protean shell``
+    initialises its domain without traversal, so that domain claims no folder.
     """
-    from protean.domain import Domain
     from protean.utils import folders
 
     support = (Path(__file__).parent / "support" / "domains").resolve()
     for root, domain in folders.claimed_folders():
         if root.is_relative_to(support):
             domain.close()
+    _close_domains_holding_classes_in(support)
+    _close_domains_defined_in(support)
+
+
+def _close_domains_holding_classes_in(support: Path) -> None:
+    # The root conftest drops the folder claims a test left open without
+    # closing the domain, so such a domain still holds its folder's classes.
+    from protean.utils import folders
+    from protean.utils.class_form import HELD_BY, folder_candidates
+
+    for cls in folder_candidates():
+        # The autouse IR fixture calls this after every test, and the
+        # candidates grow with the run, so skip unheld classes first.
+        holder = cls.__dict__.get(HELD_BY)
+        if holder is None or holder._closed:
+            continue
+        file = folders.class_file(cls)
+        if file is None or not _is_within(file, support):
+            continue
+        # Closing a holder hands a shared class to the next live sharer.
+        while (holder := cls.__dict__.get(HELD_BY)) is not None and not holder._closed:
+            holder.close()
+
+
+@functools.cache
+def _is_within(file: str, folder: Path) -> bool:
+    return Path(file).resolve().is_relative_to(folder)
+
+
+def _close_domains_defined_in(support: Path) -> None:
+    from protean.domain import Domain
 
     for module in list(sys.modules.values()):
         file = getattr(module, "__file__", None)
-        if not file or not Path(file).resolve().is_relative_to(support):
+        if not file or not _is_within(file, support):
             continue
         for value in list(vars(module).values()):
             if isinstance(value, Domain) and not value._closed:

@@ -15,26 +15,22 @@ import urllib.request
 
 import httpx
 
-from protean import handle
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, EventHandler, ProcessManager, handle
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 
 PARTNER_URL = "https://partner.example/orders"
 
 
-class IoOrder(BaseAggregate):
+class IoOrder(Aggregate):
     name = String(max_length=50)
 
 
-class IoPlaced(BaseEvent):
+class IoPlaced(Event, part_of=IoOrder):
     order_id = Identifier()
 
 
-class PersistsAndCallsOut(BaseEventHandler):
+class PersistsAndCallsOut(EventHandler, part_of=IoOrder):
     """Positive case: the call out runs inside the transaction that the repository access opened."""
 
     @handle(IoPlaced)
@@ -45,7 +41,7 @@ class PersistsAndCallsOut(BaseEventHandler):
         httpx.post(PARTNER_URL, json={"order_id": event.order_id})
 
 
-class OnlyCallsOut(BaseEventHandler):
+class OnlyCallsOut(EventHandler, part_of=IoOrder):
     """Negative case: with no repository access, no transaction is open during the call.
 
     The call then costs only wall-clock time.
@@ -56,7 +52,7 @@ class OnlyCallsOut(BaseEventHandler):
         httpx.post(PARTNER_URL, json={"order_id": event.order_id})
 
 
-class OnlyPersists(BaseEventHandler):
+class OnlyPersists(EventHandler, part_of=IoOrder):
     """Negative case: a transaction with no call out."""
 
     @handle(IoPlaced)
@@ -65,7 +61,7 @@ class OnlyPersists(BaseEventHandler):
         repo.add(IoOrder(name="recorded"))
 
 
-class SplitAcrossSiblings(BaseEventHandler):
+class SplitAcrossSiblings(EventHandler, part_of=IoOrder):
     """Most important negative case: persist and call out in separate handler methods.
 
     Authors write this shape by the ADR on handlers that persist or call out
@@ -83,7 +79,7 @@ class SplitAcrossSiblings(BaseEventHandler):
         httpx.post(PARTNER_URL, json={"order_id": event.order_id})
 
 
-class AliasedCallOut(BaseEventHandler):
+class AliasedCallOut(EventHandler, part_of=IoOrder):
     """Negative case: the call goes through a local alias, so its callee does not resolve.
 
     The rule reports nothing for that call, which keeps the result reproducible.
@@ -101,7 +97,7 @@ def _resolve_sender():
     return httpx.post
 
 
-class IoFulfillmentPM(BaseProcessManager):
+class IoFulfillmentPM(ProcessManager):
     """Positive case on a process manager.
 
     The process manager's dispatch loop also wraps each method in its own Unit
@@ -120,7 +116,7 @@ class IoFulfillmentPM(BaseProcessManager):
         httpx.post(PARTNER_URL, json={"order_id": event.order_id})
 
 
-class BuildsAUrlOnly(BaseEventHandler):
+class BuildsAUrlOnly(EventHandler, part_of=IoOrder):
     """Negative case: `urllib.parse.urlencode` comes from an I/O module and does only string work.
 
     Without the verb check, the rule would flag this call from the module name
@@ -134,7 +130,7 @@ class BuildsAUrlOnly(BaseEventHandler):
         urllib.parse.urlencode({"order_id": event.order_id})
 
 
-class BuildsAClientOnly(BaseEventHandler):
+class BuildsAClientOnly(EventHandler, part_of=IoOrder):
     """Negative case: `httpx.Client` is a constructor and sends no request."""
 
     @handle(IoPlaced)
@@ -144,7 +140,7 @@ class BuildsAClientOnly(BaseEventHandler):
         httpx.Client()
 
 
-class CallsOutBeforePersisting(BaseEventHandler):
+class CallsOutBeforePersisting(EventHandler, part_of=IoOrder):
     """Negative case: the external call runs before the first repository access and the transaction.
 
     Two calls in one method are a hazard only in the order persist, then call out.
@@ -157,7 +153,7 @@ class CallsOutBeforePersisting(BaseEventHandler):
         repo.add(IoOrder(name="before"))
 
 
-class PersistsThenReachesAnUnambiguousName(BaseEventHandler):
+class PersistsThenReachesAnUnambiguousName(EventHandler, part_of=IoOrder):
     """Positive case through a name in ``UNAMBIGUOUS_IO_NAMES``.
 
     The rule counts `urlopen` without the verb check, because it reaches the
@@ -171,7 +167,7 @@ class PersistsThenReachesAnUnambiguousName(BaseEventHandler):
         urllib.request.urlopen(PARTNER_URL)
 
 
-class PersistsThenCallsOutOnOneLine(BaseEventHandler):
+class PersistsThenCallsOutOnOneLine(EventHandler, part_of=IoOrder):
     """Positive case: the persist call and the call out share one line, with the call out second.
 
     The rule compares columns as well as lines to find the order. The

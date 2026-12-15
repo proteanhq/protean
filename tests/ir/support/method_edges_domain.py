@@ -18,49 +18,51 @@ manager and the projector each call ``Order.place`` to test their own scope
 lookup.
 """
 
-from protean import handle
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
-from protean.core.value_object import BaseValueObject
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Entity,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+    ValueObject,
+    handle,
+)
 from protean.fields import Identifier, String
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier()
 
 
-class OrderCancelled(BaseEvent):
+class OrderCancelled(Event, part_of="Order"):
     order_id = Identifier()
 
 
-class OrderShipped(BaseEvent):
+class OrderShipped(Event, part_of="Order"):
     order_id = Identifier()
 
 
-class OrderDelivered(BaseEvent):
+class OrderDelivered(Event, part_of="Order"):
     order_id = Identifier()
 
 
-class OrderRegistered(BaseEvent):
+class OrderRegistered(Event, part_of="Order"):
     order_id = Identifier()
 
 
-class LineAdjusted(BaseEvent):
+class LineAdjusted(Event, part_of="Order"):
     order_id = Identifier()
 
 
-class OrderTag(BaseValueObject):
+class OrderTag(ValueObject, part_of="Order"):
     label = String(max_length=20)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name = String(max_length=50)
 
     def place(self):
@@ -104,7 +106,7 @@ class Order(BaseAggregate):
         return self.name
 
 
-class OrderLine(BaseEntity):
+class OrderLine(Entity, part_of=Order):
     label = String(max_length=50)
 
     def adjust(self):
@@ -115,16 +117,16 @@ class OrderLine(BaseEntity):
         return self.label
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier()
     name = String()
 
 
-class TouchOrder(BaseCommand):
+class TouchOrder(Command, part_of=Order):
     order_id = Identifier()
 
 
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle_place(self, command):
         # ``place`` matches one cluster method, ``Order.place``, so the edge is
@@ -144,7 +146,7 @@ class OrderCommandHandler(BaseCommandHandler):
         {"place": order.place}[command.order_id]()
 
 
-class OrderNotifier(BaseEventHandler):
+class OrderNotifier(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_placed(self, event):
         # An event handler finds its scope through its own ``part_of`` cluster,
@@ -160,7 +162,7 @@ class OrderNotifier(BaseEventHandler):
         line.adjust()
 
 
-class OrderProcess(BaseProcessManager):
+class OrderProcess(ProcessManager):
     order_id = Identifier()
     status = String(default="new")
 
@@ -173,12 +175,12 @@ class OrderProcess(BaseProcessManager):
         order.place()
 
 
-class OrderView(BaseProjection):
+class OrderView(Projection):
     order_id = Identifier(identifier=True)
     name = String()
 
 
-class OrderViewProjector(BaseProjector):
+class OrderViewProjector(Projector, projector_for=OrderView, aggregates=[Order]):
     @handle(OrderPlaced)
     def project_placed(self, event):
         # As for a process manager, a projector's scope is the union of the
@@ -187,7 +189,7 @@ class OrderViewProjector(BaseProjector):
         order.place()
 
 
-class Catalog(BaseAggregate):
+class Catalog(Aggregate):
     """Control case: its one method neither raises nor invokes, so it has no ``method_edges`` key."""
 
     title = String(max_length=50)

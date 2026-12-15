@@ -1,5 +1,5 @@
-from protean.core.event_handler import BaseEventHandler
+from protean import EventHandler
 
 
-class AuditHandler(BaseEventHandler, part_of="Order"):
+class AuditHandler(EventHandler, part_of="Order"):
     pass

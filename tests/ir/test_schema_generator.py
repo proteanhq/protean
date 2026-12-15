@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
+from urllib.parse import quote
 
 import jsonschema
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields.simple import Float, Integer
 from protean.ir.builder import IRBuilder
 from protean.ir.generators.schema import (
@@ -15,7 +16,6 @@ from protean.ir.generators.schema import (
     generate_schemas,
 )
 
-from . import elements
 from .elements import (
     build_cluster_test_domain,
     build_command_event_test_domain,
@@ -25,11 +25,12 @@ from .elements import (
     build_published_event_domain,
     build_status_field_domain,
     build_via_and_min_length_domain,
+    local_fqn,
 )
 
 
-def _elements_fqn(name: str) -> str:
-    return f"{elements.__name__}.{name}"
+def _ref(target: str) -> str:
+    return f"#/$defs/{quote(target, safe='~')}"
 
 
 def _ir_for(builder_fn):
@@ -207,7 +208,9 @@ class TestRefAndDefs:
         # An optional value object field is an anyOf with null.
         assert "anyOf" in p
         ref_schema = p["anyOf"][0]
-        assert ref_schema["$ref"] == f"#/$defs/{_elements_fqn('ShippingAddress')}"
+        assert ref_schema["$ref"] == _ref(
+            local_fqn(build_cluster_test_domain, "ShippingAddress")
+        )
         assert p["anyOf"][1] == {"type": "null"}
 
     def test_has_many_ref(self):
@@ -216,20 +219,22 @@ class TestRefAndDefs:
         assert "anyOf" in p
         array_schema = p["anyOf"][0]
         assert array_schema["type"] == "array"
-        assert array_schema["items"]["$ref"] == f"#/$defs/{_elements_fqn('LineItem')}"
+        assert array_schema["items"]["$ref"] == _ref(
+            local_fqn(build_cluster_test_domain, "LineItem")
+        )
 
     def test_defs_shipping_address(self):
         defs = self.schema["$defs"]
-        assert _elements_fqn("ShippingAddress") in defs
-        sa = defs[_elements_fqn("ShippingAddress")]
+        assert local_fqn(build_cluster_test_domain, "ShippingAddress") in defs
+        sa = defs[local_fqn(build_cluster_test_domain, "ShippingAddress")]
         assert sa["type"] == "object"
         assert "street" in sa["properties"]
         assert "city" in sa["properties"]
 
     def test_defs_line_item(self):
         defs = self.schema["$defs"]
-        assert _elements_fqn("LineItem") in defs
-        li = defs[_elements_fqn("LineItem")]
+        assert local_fqn(build_cluster_test_domain, "LineItem") in defs
+        li = defs[local_fqn(build_cluster_test_domain, "LineItem")]
         assert li["type"] == "object"
         assert "product_name" in li["properties"]
         assert "quantity" in li["properties"]
@@ -257,7 +262,9 @@ class TestHasOneRef:
         # HasOne is optional, so its schema is an anyOf with null.
         p = schema["properties"]["featured"]
         assert "anyOf" in p
-        assert p["anyOf"][0]["$ref"] == f"#/$defs/{_elements_fqn('FeaturedItem')}"
+        assert p["anyOf"][0]["$ref"] == _ref(
+            local_fqn(build_extended_field_test_domain, "FeaturedItem")
+        )
         assert p["anyOf"][1] == {"type": "null"}
 
 
@@ -358,19 +365,25 @@ class TestStatusFieldSchema:
         assert p["default"] == "DRAFT"
 
 
+class GaugeWithIntegerChoices(Aggregate):
+    size = Integer(choices=[10, 2, 4], required=True)
+
+
 @pytest.mark.no_test_domain
 class TestNumericChoicesSchema:
     @pytest.fixture(autouse=True)
     def setup(self):
         domain = Domain(name="NumericChoicesSchema", root_path=".")
+        try:
+            domain.register(GaugeWithIntegerChoices)
 
-        @domain.aggregate
-        class Gauge:
-            size = Integer(choices=[10, 2, 4], required=True)
-
-        domain.init(traverse=False)
-        element = _find_element(IRBuilder(domain).build(), "Gauge")
-        self.prop = generate_element_schema(element)["properties"]["size"]
+            domain.init(traverse=False)
+            element = _find_element(
+                IRBuilder(domain).build(), "GaugeWithIntegerChoices"
+            )
+            self.prop = generate_element_schema(element)["properties"]["size"]
+        finally:
+            domain.close()
 
     def test_enum_lists_integers(self):
         assert self.prop["enum"] == [2, 4, 10]
@@ -384,20 +397,24 @@ class TestNumericChoicesSchema:
             jsonschema.validate("10", self.prop)
 
 
+class Gauge(Aggregate):
+    ratio = Float(choices=[1, 0.5], required=True)
+
+
 @pytest.mark.no_test_domain
 class TestMixedNumericChoicesSchema:
     def test_enum_accepts_a_float_choice(self):
         domain = Domain(name="MixedNumericChoicesSchema", root_path=".")
+        try:
+            domain.register(Gauge)
 
-        @domain.aggregate
-        class Gauge:
-            ratio = Float(choices=[1, 0.5], required=True)
-
-        domain.init(traverse=False)
-        element = _find_element(IRBuilder(domain).build(), "Gauge")
-        prop = generate_element_schema(element)["properties"]["ratio"]
-        assert prop["enum"] == [0.5, 1]
-        jsonschema.validate(0.5, prop)
+            domain.init(traverse=False)
+            element = _find_element(IRBuilder(domain).build(), "Gauge")
+            prop = generate_element_schema(element)["properties"]["ratio"]
+            assert prop["enum"] == [0.5, 1]
+            jsonschema.validate(0.5, prop)
+        finally:
+            domain.close()
 
 
 @pytest.mark.no_test_domain
@@ -592,7 +609,7 @@ class TestIntegrationDomain:
         element = _find_element(self.ir, "LineItem")
         schema = generate_element_schema(element, all_elements=flat)
         assert "$defs" in schema
-        assert _elements_fqn("Money") in schema["$defs"]
+        assert local_fqn(build_integration_domain, "Money") in schema["$defs"]
 
     def test_all_schemas_json_serializable(self):
         for schema in self.schemas.values():

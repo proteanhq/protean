@@ -2,23 +2,28 @@
 
 The test registers each element as a domain, the same as for
 ``behavioral_domain.behavior``. Each name then resolves to a registered element
-FQN. The rule needs that FQN to recognize a repository query. The test attaches
-indexes at registration with ``domain.register(Order, indexes=[...])``. One
-aggregate then serves several index shapes. This source holds only the call
-sites that the rule reads.
+FQN. The rule needs that FQN to recognize a repository query. ``Order`` carries the
+indexes that most tests read. ``OrderWithSuppressChecks`` carries
+``suppress_checks``, and ``OrderWithRawIndex`` has a database model with a raw
+index. Each has a repository that filters on ``name``. This source holds only the call sites that the rule reads.
 """
 
 from typing import Any
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.application_service import BaseApplicationService
-from protean.core.event import BaseEvent
-from protean.core.repository import BaseRepository
-from protean.core.value_object import BaseValueObject
-from protean.fields import Identifier, Reference, String, ValueObject
+from protean import (
+    Aggregate,
+    ApplicationService,
+    DatabaseModel,
+    Event,
+    Repository,
+    ValueObject,
+)
+from protean.core.index import Index
+from protean.fields import Identifier, Reference, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, indexes=[Index("status"), Index("channel", "region")]):
     order_id = Identifier(identifier=True)
     status = String(max_length=20)
     channel = String(max_length=20)
@@ -26,13 +31,13 @@ class Order(BaseAggregate):
     name = String(max_length=50)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_id = Identifier(identifier=True)
     email = String(max_length=100, unique=True)
     city = String(max_length=50)
 
 
-class OrderRepository(BaseRepository):
+class OrderRepository(Repository, part_of=Order):
     def filter_indexed(self) -> None:
         # A query rooted on ``self`` (join case 3) on an indexed field: covered.
         self._dao.filter(status="open")
@@ -85,7 +90,7 @@ class OrderRepository(BaseRepository):
         self._dao.filter(name="b")
 
 
-class AccountRepository(BaseRepository):
+class AccountRepository(Repository, part_of=Account):
     def filter_unique(self) -> None:
         # A unique constraint indexes a ``unique`` field.
         self._dao.filter(email="a@b.com")
@@ -95,7 +100,7 @@ class AccountRepository(BaseRepository):
         self._dao.filter(city="paris")
 
 
-class OrderService(BaseApplicationService):
+class OrderService(ApplicationService, part_of=Order):
     def by_plain_field(self) -> None:
         # The receiver ``Order`` names the aggregate class (join case 2). The rule
         # parses the whole package, so the receiver resolves to the registered
@@ -108,7 +113,7 @@ class OrderService(BaseApplicationService):
         rows.filter(name="widget")
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     """Registered event that a filter uses as its receiver.
 
     The rule skips a filter whose receiver resolves to an element other than a
@@ -118,7 +123,7 @@ class OrderPlaced(BaseEvent):
     order_id = Identifier(identifier=True)
 
 
-class ReceiverCaseService(BaseApplicationService):
+class ReceiverCaseService(ApplicationService, part_of=Order):
     def via_repository_class(self) -> None:
         # The receiver resolves to a registered repository class (join case 1),
         # so the target is that repository's aggregate.
@@ -130,24 +135,24 @@ class ReceiverCaseService(BaseApplicationService):
         OrderPlaced.filter(name="widget")
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street = String(max_length=100)
     city = String(max_length=50)
 
 
-class Vendor(BaseAggregate):
+class Vendor(Aggregate):
     vendor_id = Identifier(identifier=True)
     name = String(max_length=50)
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     customer_id = Identifier(identifier=True)
     name = String(max_length=50)
-    address = ValueObject(Address)
+    address = ValueObjectField(Address)
     vendor = Reference(Vendor)
 
 
-class CustomerRepository(BaseRepository):
+class CustomerRepository(Repository, part_of=Customer):
     def filter_value_object(self) -> None:
         # A value object expands into several columns, and none has the field's
         # name. No ``Index`` on the field name could serve this query, so the
@@ -165,4 +170,32 @@ class CustomerRepository(BaseRepository):
         # The positive control: a finding here shows the rule is active on this
         # domain. The skips in ``filter_value_object`` and ``filter_reference``
         # are then real exclusions.
+        self._dao.filter(name="widget")
+
+
+class OrderWithSuppressChecks(Aggregate, suppress_checks=["UNINDEXED_FILTER_PATH"]):
+    order_id = Identifier(identifier=True)
+    name = String(max_length=50)
+
+
+class OrderWithSuppressChecksRepository(Repository, part_of=OrderWithSuppressChecks):
+    def filter_plain(self) -> None:
+        self._dao.filter(name="widget")
+
+
+class OrderWithRawIndex(Aggregate):
+    order_id = Identifier(identifier=True)
+    name = String(max_length=50)
+
+
+class OrderWithRawIndexModel(
+    DatabaseModel,
+    part_of=OrderWithRawIndex,
+    indexes=[Index.from_sql("postgresql", "CREATE INDEX ix ON order (name)")],
+):
+    pass
+
+
+class OrderWithRawIndexRepository(Repository, part_of=OrderWithRawIndex):
+    def filter_plain(self) -> None:
         self._dao.filter(name="widget")

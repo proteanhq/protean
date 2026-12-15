@@ -6,13 +6,8 @@ import fastavro
 import jsonschema
 import pytest
 
+from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
 from protean.domain import Domain
 from protean.fields import (
     Dict,
@@ -23,9 +18,9 @@ from protean.fields import (
     Integer,
     List,
     String,
-    ValueObject,
     field,
 )
+from protean.fields import ValueObject as ValueObjectField
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schema, generate_avro_schemas
@@ -43,60 +38,60 @@ from protean.ir.generators.schema_writer import write_schemas
 from protean.utils import fqn
 
 
-class Address(BaseValueObject):
+class Address(ValueObject, part_of="Contact"):
     street = String(max_length=255, required=True)
     city = String(max_length=100, required=True)
 
 
-class Contact(BaseAggregate):
+class Contact(Aggregate):
     contact_id = Identifier(identifier=True)
-    address_book = Dict(value_type=ValueObject(Address))
+    address_book = Dict(value_type=ValueObjectField(Address))
     tags = Dict()
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     customer_id = Identifier(identifier=True)
-    address_book = Dict(value_type=ValueObject(Address))
-    shipping_address = ValueObject(Address)
+    address_book = Dict(value_type=ValueObjectField(Address))
+    shipping_address = ValueObjectField(Address)
 
 
-class Phone(BaseValueObject):
+class Phone(ValueObject):
     number = String(max_length=20, required=True)
 
 
-class Directory(BaseAggregate):
+class Directory(Aggregate):
     directory_id = Identifier(identifier=True)
-    phones = Dict(value_type=ValueObject(Phone))
+    phones = Dict(value_type=ValueObjectField(Phone))
 
 
-class Courier(BaseAggregate):
+class Courier(Aggregate):
     # ``depot`` sorts before ``drops``, so the plain field defines the Avro
     # record and the dict's values refer to it by full name.
     courier_id = Identifier(identifier=True)
-    depot = ValueObject(Address)
-    drops = Dict(value_type=ValueObject(Address))
+    depot = ValueObjectField(Address)
+    drops = Dict(value_type=ValueObjectField(Address))
 
 
-class Score(BaseAggregate):
+class Score(Aggregate):
     score_id = Identifier(identifier=True)
     counts: dict[str, int] = field(default_factory=dict)
 
 
-class LedgerEntry(BaseValueObject):
+class LedgerEntry(ValueObject):
     note = String(max_length=50, required=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     # protoc names the hidden entry message of the ``ledger`` map
     # ``LedgerEntry``, the same name as the value object.
     account_id = Identifier(identifier=True)
-    ledger = Dict(value_type=ValueObject(LedgerEntry))
-    primary = ValueObject(LedgerEntry)
+    ledger = Dict(value_type=ValueObjectField(LedgerEntry))
+    primary = ValueObjectField(LedgerEntry)
 
 
 @pytest.fixture
 def flat(test_domain):
-    test_domain.register(Address, part_of=Contact)
+    test_domain.register(Address)
     test_domain.register(Contact)
     test_domain.register(Customer)
     # Registered without ``part_of``: Phone joins Directory's cluster only
@@ -566,18 +561,24 @@ class TestCompatibility:
     @staticmethod
     def _build(phone_fields):
         domain = Domain(name="Book")
-        phone = domain.value_object(
-            type("Phone", (), {"__module__": "book", **phone_fields})
-        )
-        domain.aggregate(
-            type(
-                "Directory",
-                (),
-                {"__module__": "book", "phones": Dict(value_type=ValueObject(phone))},
+        try:
+            phone = type(
+                "Phone", (ValueObject,), {"__module__": "book", **phone_fields}
             )
-        )
-        domain.init(traverse=False)
-        return domain.to_ir()
+            domain.register(phone)
+            directory = type(
+                "Directory",
+                (Aggregate,),
+                {
+                    "__module__": "book",
+                    "phones": Dict(value_type=ValueObjectField(phone)),
+                },
+            )
+            domain.register(directory)
+            domain.init(traverse=False)
+            return domain.to_ir()
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_required_field_on_a_dict_only_value_object_breaks(self):
@@ -598,65 +599,74 @@ def _clusters_holding(ir, vo_cls):
     ]
 
 
-class Pebble(BaseValueObject):
+class Pebble(ValueObject):
     grain = String()
 
 
-class Seam(BaseValueObject):
-    pebbles = Dict(value_type=ValueObject(Pebble))
+class Seam(ValueObject):
+    pebbles = Dict(value_type=ValueObjectField(Pebble))
 
 
-class Core(BaseValueObject):
+class Core(ValueObject):
     name = String()
 
 
-class Vein(BaseValueObject):
-    seam = ValueObject(Seam)
+class Vein(ValueObject):
+    seam = ValueObjectField(Seam)
 
 
-class Rock(BaseValueObject):
-    cores = Dict(value_type=ValueObject(Core))
-    veins = Dict(value_type=ValueObject(Vein))
+class Rock(ValueObject):
+    cores = Dict(value_type=ValueObjectField(Core))
+    veins = Dict(value_type=ValueObjectField(Vein))
 
 
-class Ore(BaseValueObject):
+class Ore(ValueObject):
     name = String()
 
 
-class Lode(BaseValueObject):
-    ore = ValueObject(Ore)
+class Lode(ValueObject):
+    ore = ValueObjectField(Ore)
 
 
-class Quarry(BaseAggregate):
+class Quarry(Aggregate):
     quarry_id = Identifier(identifier=True)
 
 
-class QuarryField(BaseAggregate):
+class RockOfQuarry(ValueObject, part_of=Quarry):
+    cores = Dict(value_type=ValueObjectField(Core))
+    veins = Dict(value_type=ValueObjectField(Vein))
+
+
+class LodeOfQuarry(ValueObject, part_of=Quarry):
+    ore = ValueObjectField(Ore)
+
+
+class QuarryField(Aggregate):
     quarry_id = Identifier(identifier=True)
-    rock = ValueObject(Rock)
-    lode = ValueObject(Lode)
+    rock = ValueObjectField(Rock)
+    lode = ValueObjectField(Lode)
 
 
-class Shaft(BaseEntity):
-    rock = ValueObject(Rock)
-    lode = ValueObject(Lode)
+class Shaft(Entity, part_of="QuarryEntity"):
+    rock = ValueObjectField(Rock)
+    lode = ValueObjectField(Lode)
 
 
-class QuarryEntity(BaseAggregate):
+class QuarryEntity(Aggregate):
     quarry_id = Identifier(identifier=True)
     shaft = HasOne(Shaft)
 
 
-class Mined(BaseEvent):
+class Mined(Event, part_of=Quarry):
     quarry_id = Identifier()
-    rock = ValueObject(Rock)
-    lode = ValueObject(Lode)
+    rock = ValueObjectField(Rock)
+    lode = ValueObjectField(Lode)
 
 
-class Stock(BaseCommand):
+class Stock(Command, part_of=Quarry):
     quarry_id = Identifier()
-    rocks = Dict(value_type=ValueObject(Rock))
-    lodes = Dict(value_type=ValueObject(Lode))
+    rocks = Dict(value_type=ValueObjectField(Rock))
+    lodes = Dict(value_type=ValueObjectField(Lode))
 
 
 def _held_by_aggregate_field(domain):
@@ -668,7 +678,7 @@ def _held_by_aggregate_field(domain):
 
 def _held_by_entity_field(domain):
     domain.register(QuarryEntity)
-    domain.register(Shaft, part_of=QuarryEntity)
+    domain.register(Shaft)
     domain.register(Rock)
     domain.register(Lode)
     return QuarryEntity
@@ -676,14 +686,14 @@ def _held_by_entity_field(domain):
 
 def _held_by_part_of(domain):
     domain.register(Quarry)
-    domain.register(Rock, part_of=Quarry)
-    domain.register(Lode, part_of=Quarry)
+    domain.register(RockOfQuarry)
+    domain.register(LodeOfQuarry)
     return Quarry
 
 
 def _held_by_message_field(domain):
     domain.register(Quarry)
-    domain.register(Mined, part_of=Quarry)
+    domain.register(Mined)
     domain.register(Rock)
     domain.register(Lode)
     return Quarry
@@ -691,7 +701,7 @@ def _held_by_message_field(domain):
 
 def _held_by_message_dict(domain):
     domain.register(Quarry)
-    domain.register(Stock, part_of=Quarry)
+    domain.register(Stock)
     domain.register(Rock)
     domain.register(Lode)
     return Quarry
@@ -753,48 +763,48 @@ class TestNestedValueObjectCluster:
         )
 
 
-class Peak(BaseValueObject):
+class Peak(ValueObject):
     name = String()
 
 
-class Ridge(BaseValueObject):
-    peak = ValueObject(Peak)
+class Ridge(ValueObject):
+    peak = ValueObjectField(Peak)
 
 
-class Range(BaseValueObject):
-    ridge = ValueObject(Ridge)
+class Range(ValueObject):
+    ridge = ValueObjectField(Ridge)
 
 
-class Foothill(BaseValueObject):
-    peak = ValueObject(Peak)
+class Foothill(ValueObject):
+    peak = ValueObjectField(Peak)
 
 
-class Highland(BaseAggregate):
+class Highland(Aggregate):
     highland_id = Identifier(identifier=True)
-    range = ValueObject(Range)
+    range = ValueObjectField(Range)
 
 
-class Lowland(BaseAggregate):
+class Lowland(Aggregate):
     lowland_id = Identifier(identifier=True)
-    foothill = ValueObject(Foothill)
+    foothill = ValueObjectField(Foothill)
 
 
-class Crag(BaseValueObject):
-    peak = ValueObject(Peak)
+class Crag(ValueObject):
+    peak = ValueObjectField(Peak)
 
 
-class Bluff(BaseValueObject):
-    peak = ValueObject(Peak)
+class Bluff(ValueObject):
+    peak = ValueObjectField(Peak)
 
 
-class Upland(BaseAggregate):
+class Upland(Aggregate):
     upland_id = Identifier(identifier=True)
-    crag = ValueObject(Crag)
+    crag = ValueObjectField(Crag)
 
 
-class Moor(BaseAggregate):
+class Moor(Aggregate):
     moor_id = Identifier(identifier=True)
-    bluff = ValueObject(Bluff)
+    bluff = ValueObjectField(Bluff)
 
 
 class TestWalkOrder:
@@ -820,14 +830,14 @@ class TestWalkOrder:
         assert _clusters_holding(test_domain.to_ir(), Peak) == [fqn(Upland)]
 
 
-class Node(BaseValueObject):
+class Node(ValueObject):
     name = String()
     parent: "Node | None" = None
 
 
-class Tree(BaseAggregate):
+class Tree(Aggregate):
     tree_id = Identifier(identifier=True)
-    root = ValueObject(Node)
+    root = ValueObjectField(Node)
 
 
 class TestSelfReference:
@@ -870,30 +880,30 @@ class TestSelfReference:
         assert text.count("message Node {") == 1
 
 
-class Shade(BaseValueObject):
+class Shade(ValueObject):
     name = String()
 
 
-class Ghost(BaseValueObject):
-    shade = ValueObject(Shade)
+class Ghost(ValueObject):
+    shade = ValueObjectField(Shade)
 
 
-class Haunt(BaseProjection):
+class Haunt(Projection):
     haunt_id = Identifier(identifier=True)
-    ghost = ValueObject(Ghost)
+    ghost = ValueObjectField(Ghost)
 
 
-class Charm(BaseValueObject):
+class Charm(ValueObject):
     name = String()
 
 
-class Bracelet(BaseValueObject):
-    charms = List(content_type=ValueObject(Charm))
+class Bracelet(ValueObject):
+    charms = List(content_type=ValueObjectField(Charm))
 
 
-class Jeweller(BaseAggregate):
+class Jeweller(Aggregate):
     jeweller_id = Identifier(identifier=True)
-    bracelet = ValueObject(Bracelet)
+    bracelet = ValueObjectField(Bracelet)
 
 
 class TestWalkReach:
@@ -925,30 +935,30 @@ class TestWalkReach:
         assert _clusters_holding(ir, Pebble) == [fqn(QuarryField)]
 
 
-class Line(BaseValueObject):
+class Line(ValueObject):
     sku = String()
 
 
-class Rate(BaseValueObject):
+class Rate(ValueObject):
     code = String()
 
 
-class Geo(BaseValueObject):
+class Geo(ValueObject):
     lat = Float()
 
 
-class PriceBook(BaseValueObject):
-    rates = Dict(value_type=ValueObject(Rate))
-    geo = ValueObject(Geo)
+class PriceBook(ValueObject):
+    rates = Dict(value_type=ValueObjectField(Rate))
+    geo = ValueObjectField(Geo)
 
 
-class Order(BaseAggregate):
-    book = ValueObject(PriceBook)
+class Order(Aggregate):
+    book = ValueObjectField(PriceBook)
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier()
-    lines = Dict(value_type=ValueObject(Line))
+    lines = Dict(value_type=ValueObjectField(Line))
 
 
 class TestPriceBookReproduction:
@@ -956,7 +966,7 @@ class TestPriceBookReproduction:
     def ir(self, test_domain):
         for cls in (Line, Rate, Geo, PriceBook, Order):
             test_domain.register(cls)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
         ir = test_domain.to_ir()
         jsonschema.validate(ir, load_schema())
@@ -1019,26 +1029,28 @@ class TestStringReference:
     @staticmethod
     def _build(by_name):
         domain = Domain(name="Tariff")
-        rate = type(
-            "Rate", (BaseValueObject,), {"__module__": "tariff", "amount": String()}
-        )
-        target = "Rate" if by_name else rate
-        domain.aggregate(
-            type(
+        try:
+            rate = type(
+                "Rate", (ValueObject,), {"__module__": "tariff", "amount": String()}
+            )
+            target = "Rate" if by_name else rate
+            order = type(
                 "Order",
-                (),
+                (Aggregate,),
                 {
                     "__module__": "tariff",
-                    "rates": Dict(value_type=ValueObject(target)),
-                    "history": List(content_type=ValueObject(target)),
+                    "rates": Dict(value_type=ValueObjectField(target)),
+                    "history": List(content_type=ValueObjectField(target)),
                 },
             )
-        )
-        # Registered without ``part_of``: Rate joins Order's cluster only
-        # through the fields.
-        domain.value_object(rate)
-        domain.init(traverse=False)
-        return domain.to_ir()
+            domain.register(order)
+            # Registered without ``part_of``: Rate joins Order's cluster only
+            # through the fields.
+            domain.register(rate)
+            domain.init(traverse=False)
+            return domain.to_ir()
+        finally:
+            domain.close()
 
     @staticmethod
     def _fields(ir):
@@ -1085,7 +1097,10 @@ class TestStringReferenceOnOtherHolders:
     def _build(holder_base, by_name):
         domain = Domain(name="Tariff")
         rate = type(
-            "Rate", (BaseValueObject,), {"__module__": "tariff", "amount": String()}
+            "Rate",
+            (ValueObject,),
+            {"__module__": "tariff", "amount": String()},
+            part_of="Order",
         )
         target = "Rate" if by_name else rate
         holder = type(
@@ -1093,25 +1108,26 @@ class TestStringReferenceOnOtherHolders:
             (holder_base,),
             {
                 "__module__": "tariff",
-                "rates": Dict(value_type=ValueObject(target)),
-                "history": List(content_type=ValueObject(target)),
+                "rates": Dict(value_type=ValueObjectField(target)),
+                "history": List(content_type=ValueObjectField(target)),
             },
+            part_of="Order",
         )
         order = type(
             "Order",
-            (BaseAggregate,),
+            (Aggregate,),
             {"__module__": "tariff", "holder": _holder_field(holder_base, holder)},
         )
         domain.register(order)
-        domain.register(holder, part_of=order)
-        domain.register(rate, part_of=order)
+        domain.register(holder)
+        domain.register(rate)
         domain.init(traverse=False)
         return domain.to_ir()["clusters"]["tariff.Order"]
 
     @pytest.mark.no_test_domain
     def test_value_object_holder_matches_the_class_form(self):
-        by_name = self._build(BaseValueObject, by_name=True)
-        by_class = self._build(BaseValueObject, by_name=False)
+        by_name = self._build(ValueObject, by_name=True)
+        by_class = self._build(ValueObject, by_name=False)
 
         holder = by_name["value_objects"]["tariff.Holder"]["fields"]
         assert holder["rates"]["content_type"] == "Rate"
@@ -1120,8 +1136,8 @@ class TestStringReferenceOnOtherHolders:
 
     @pytest.mark.no_test_domain
     def test_entity_holder_matches_the_class_form(self):
-        by_name = self._build(BaseEntity, by_name=True)
-        by_class = self._build(BaseEntity, by_name=False)
+        by_name = self._build(Entity, by_name=True)
+        by_class = self._build(Entity, by_name=False)
 
         holder = by_name["entities"]["tariff.Holder"]["fields"]
         assert holder["rates"]["content_type"] == "Rate"
@@ -1131,6 +1147,6 @@ class TestStringReferenceOnOtherHolders:
 
 
 def _holder_field(holder_base, holder):
-    if holder_base is BaseEntity:
+    if holder_base is Entity:
         return HasMany(holder)
-    return ValueObject(holder)
+    return ValueObjectField(holder)

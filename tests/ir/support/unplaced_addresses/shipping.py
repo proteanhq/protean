@@ -1,14 +1,14 @@
 """A second ``Address`` value object in another module, held only by a projection."""
 
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
-from protean.fields import Identifier, String, ValueObject
+from protean import Projection, ValueObject
+from protean.fields import Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     city = String()
 
 
-class ShippingCard(BaseProjection):
+class ShippingCard(Projection):
     customer_id = Identifier(identifier=True)
-    address = ValueObject(Address)
+    address = ValueObjectField(Address)

@@ -1,7 +1,6 @@
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Domain
 from protean.fields import String
 from protean.ir.analysis import FactCatalog
 from protean.ir.builder import IRBuilder
@@ -42,8 +41,8 @@ class TestUnraisedEventIsFlagged:
         """``Account.open`` raises ``Opened``, and no method raises ``Closed``."""
         domain = _domain("UnraisedPositive")
         domain.register(m.Account)
-        domain.register(m.Opened, part_of=m.Account)
-        domain.register(m.Closed, part_of=m.Account)
+        domain.register(m.Opened)
+        domain.register(m.Closed)
         domain.init(traverse=False)
 
         findings = _findings(IRBuilder(domain).build(), CODE)
@@ -64,7 +63,7 @@ class TestUnraisedEventIsFlagged:
         """
         domain = _domain("UnraisedNoMethods")
         domain.register(m.Note)
-        domain.register(m.Noted, part_of=m.Note)
+        domain.register(m.Noted)
         domain.init(traverse=False)
 
         findings = _findings(IRBuilder(domain).build(), CODE)
@@ -80,8 +79,8 @@ class TestUnraisedEventIsFlagged:
         # a method in the domain still has to raise a published event.
         domain = _domain("UnraisedPublished")
         domain.register(m.Order)
-        domain.register(m.Dispatched, part_of=m.Order)
-        domain.register(m.Shipped, part_of=m.Order, published=True)
+        domain.register(m.Dispatched)
+        domain.register(m.Shipped)
         domain.init(traverse=False)
 
         findings = _findings(IRBuilder(domain).build(), CODE)
@@ -97,8 +96,8 @@ class TestUnraisedEventIsFlagged:
         """
         domain = _domain("UnraisedConstructOnly")
         domain.register(m.Workflow)
-        domain.register(m.Prepared, part_of=m.Workflow)
-        domain.register(m.Drafted, part_of=m.Workflow)
+        domain.register(m.Prepared)
+        domain.register(m.Drafted)
         domain.init(traverse=False)
 
         findings = _findings(IRBuilder(domain).build(), CODE)
@@ -115,7 +114,7 @@ class TestUnraisedEventIsFlagged:
         domain = _domain("UnraisedLocalImportNoRaise")
         domain.register(m.Journal)
         for event in (j.Voided, j.Reversed, j.Archived, j.Flagged):
-            domain.register(event, part_of=m.Journal)
+            domain.register(event)
         domain.init(traverse=False)
 
         flag_facts = FactCatalog(domain).element_facts(m.Journal)["flag"]
@@ -137,7 +136,7 @@ class TestTheRuleStaysSilent:
         """
         domain = _domain("UnraisedFactory")
         domain.register(m.User)
-        domain.register(m.Registered, part_of=m.User)
+        domain.register(m.Registered)
         domain.init(traverse=False)
 
         assert _findings(IRBuilder(domain).build(), CODE) == []
@@ -151,8 +150,8 @@ class TestTheRuleStaysSilent:
         """``Flagged`` is imported and never raised, so its finding shows that the rule still runs."""
         domain = _domain(f"UnraisedLocalImport{event.__name__}")
         domain.register(m.Journal)
-        domain.register(event, part_of=m.Journal)
-        domain.register(j.Flagged, part_of=m.Journal)
+        domain.register(event)
+        domain.register(j.Flagged)
         domain.init(traverse=False)
 
         elements = [d["element"] for d in _findings(IRBuilder(domain).build(), CODE)]
@@ -168,7 +167,7 @@ class TestTheRuleStaysSilent:
         """
         domain = _domain("UnraisedLocalImportComprehension")
         domain.register(m.Journal)
-        domain.register(j.Tallied, part_of=m.Journal)
+        domain.register(j.Tallied)
         domain.init(traverse=False)
 
         tally_facts = FactCatalog(domain).element_facts(m.Journal)["tally"]
@@ -185,15 +184,15 @@ class TestTheRuleStaysSilent:
         """
         domain = _domain("UnraisedEntity")
         domain.register(m.Basket)
-        domain.register(m.BasketLine, part_of=m.Basket)
-        domain.register(m.LineAdded, part_of=m.Basket)
+        domain.register(m.BasketLine)
+        domain.register(m.LineAdded)
         domain.init(traverse=False)
 
         assert _findings(IRBuilder(domain).build(), CODE) == []
 
     def test_a_fact_event_is_not_flagged(self):
         domain = _domain("UnraisedFact")
-        domain.register(m.Ledger, fact_events=True)
+        domain.register(m.Ledger)
         domain.init(traverse=False)
 
         assert _findings(IRBuilder(domain).build(), CODE) == []
@@ -201,18 +200,16 @@ class TestTheRuleStaysSilent:
     def test_an_event_on_an_abstract_aggregate_is_not_flagged(self):
         domain = _domain("UnraisedAbstract")
         domain.register(m.AbstractBase, abstract=True)
-        domain.register(m.BaseCreated, part_of=m.AbstractBase)
+        domain.register(m.BaseCreated)
         domain.init(traverse=False)
 
         assert _findings(IRBuilder(domain).build(), CODE) == []
 
     def test_it_fails_open_when_the_cluster_classes_are_unreachable(self):
         domain = _domain("UnraisedFailOpen")
-        ghost = type(
-            "GhostAggregate", (BaseAggregate,), {"name": String(max_length=50)}
-        )
+        ghost = type("GhostAggregate", (Aggregate,), {"name": String(max_length=50)})
         domain.register(ghost)
-        domain.register(m.Vanished, part_of=ghost)
+        domain.register(m.Vanished)
         domain.init(traverse=False)
 
         assert _findings(IRBuilder(domain).build(), CODE) == []

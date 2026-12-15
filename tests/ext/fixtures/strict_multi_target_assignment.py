@@ -6,19 +6,18 @@ names as keywords. The same holds for ``HasMany``: neither form gets
 ``add_<name>`` or ``remove_<name>``.
 """
 
+from protean import Aggregate, Entity
 from protean.domain import Domain
 from protean.fields import HasMany, String
 
 domain = Domain(name="Strict")
 
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order", domain=domain):
     sku: String(required=True)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate, domain=domain):
     left = right = String()
     first, second = String(), String()
     lines_a = lines_b = HasMany(LineItem)

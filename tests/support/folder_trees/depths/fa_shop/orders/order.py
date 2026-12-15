@@ -1,7 +1,7 @@
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import HasMany, String
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name = String(required=True)
     items = HasMany("Item")

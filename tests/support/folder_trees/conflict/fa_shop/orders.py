@@ -1,7 +1,7 @@
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import String
 from tests.support.folder_trees.links import domains
 
 
-class Order(BaseAggregate, domain=domains["other"]):
+class Order(Aggregate, domain=domains["other"]):
     name = String()
