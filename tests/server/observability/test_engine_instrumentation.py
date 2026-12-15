@@ -8,13 +8,15 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    ProcessManager,
+    apply,
+)
 from protean.fields import Float, Identifier, String
 from protean.server import Engine
 from protean.server.engine import CommandDispatcher
@@ -24,17 +26,12 @@ from protean.utils.globals import g
 from protean.utils.mixins import handle
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
 
 
-class Register(BaseCommand):
-    user_id: Identifier()
-    email: String()
-
-
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     id: Identifier(identifier=True)
     email: String()
     name: String()
@@ -44,22 +41,27 @@ class User(BaseAggregate):
         self.email = event.email
 
 
+class Register(Command, part_of=User):
+    user_id: Identifier()
+    email: String()
+
+
 handler_calls = []
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         handler_calls.append(event)
 
 
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(Register)
     def register(self, command: Register) -> None:
         handler_calls.append(command)
 
 
-class FailingEventHandler(BaseEventHandler):
+class FailingEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         raise RuntimeError("Handler exploded")
@@ -134,10 +136,10 @@ def _make_command_message(test_domain):
 class TestHandlerTraces:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
-        test_domain.register(FailingEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
+        test_domain.register(FailingEventHandler)
         test_domain.init(traverse=False)
 
     @pytest.mark.asyncio
@@ -203,9 +205,9 @@ class TestHandlerTraces:
 class TestCommandDispatcherHandlerName:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Register, part_of=User)
-        test_domain.register(UserCommandHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Register)
+        test_domain.register(UserCommandHandler)
         test_domain.init(traverse=False)
 
     @pytest.mark.asyncio
@@ -226,30 +228,33 @@ class TestCommandDispatcherHandlerName:
         assert started[0]["handler"] == "UserCommandHandler"
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer_id: Identifier()
     total: Float()
     status: String(default="new")
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier()
     customer_id: Identifier()
     total: Float()
 
 
-class Payment(BaseAggregate):
+class Payment(Aggregate):
     order_id: Identifier()
     amount: Float()
 
 
-class PaymentConfirmed(BaseEvent):
+class PaymentConfirmed(Event, part_of=Payment):
     payment_id: Identifier()
     order_id: Identifier()
     amount: Float()
 
 
-class OrderFulfillmentPM(BaseProcessManager):
+class OrderFulfillmentPM(
+    ProcessManager,
+    stream_categories=["test::order", "test::payment"],
+):
     order_id: Identifier()
     status: String(default="new")
 
@@ -267,13 +272,10 @@ class TestPMTransitionTrace:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.register(Payment)
-        test_domain.register(PaymentConfirmed, part_of=Payment)
-        test_domain.register(
-            OrderFulfillmentPM,
-            stream_categories=["test::order", "test::payment"],
-        )
+        test_domain.register(PaymentConfirmed)
+        test_domain.register(OrderFulfillmentPM)
         test_domain.init(traverse=False)
 
     def _make_order_placed_message(self, test_domain):
@@ -304,9 +306,9 @@ class TestPMTransitionTrace:
 
     @pytest.mark.asyncio
     async def test_pm_transition_not_emitted_for_regular_handler(self, test_domain):
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(domain=test_domain, test_mode=True)
@@ -322,9 +324,9 @@ class TestPMTransitionTrace:
 class TestShutdownInFlight:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
     @pytest.mark.asyncio

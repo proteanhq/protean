@@ -12,9 +12,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils.eventing import Message
@@ -24,16 +22,16 @@ attempts = 0
 errors_handled = 0
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, event_sourced=True):
     id = Identifier(identifier=True)
     note = String()
 
 
-class Submit(BaseCommand):
+class Submit(Command, part_of=Order):
     order_id = Identifier()
 
 
-class FlakyHandler(BaseCommandHandler):
+class FlakyHandler(CommandHandler, part_of=Order, retries=3, backoff="fixed"):
     @handle(Submit)
     def submit(self, command: Submit) -> None:
         global attempts
@@ -48,11 +46,11 @@ class FlakyHandler(BaseCommandHandler):
 
 @pytest.fixture(autouse=True)
 def elements(test_domain):
-    test_domain.register(Order, event_sourced=True)
-    test_domain.register(Submit, part_of=Order)
+    test_domain.register(Order)
+    test_domain.register(Submit)
     # Retries are on, and the 3600-second backoff below puts any retry past a
     # near-future deadline.
-    test_domain.register(FlakyHandler, part_of=Order, retries=3, backoff="fixed")
+    test_domain.register(FlakyHandler)
     test_domain.init(traverse=False)
     test_domain.config["server"]["transient_retry"]["base_delay_seconds"] = 3600
 

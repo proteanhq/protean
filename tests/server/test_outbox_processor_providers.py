@@ -11,9 +11,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from protean import Engine
-from protean.core.aggregate import BaseAggregate
-from protean.core.projection import BaseProjection
+from protean import Aggregate, Engine, Projection
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.server.subscription_status import (
@@ -24,6 +22,10 @@ from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import Outbox, OutboxStatus, _outbox_provider_names
 
 
+class Summary(Projection, database="reports"):
+    summary_id = Identifier(identifier=True)
+
+
 def _domain(**config_overrides) -> Domain:
     domain = Domain(name="OutboxProviders")
     domain.config["server"]["default_subscription_type"] = "stream"
@@ -32,9 +34,9 @@ def _domain(**config_overrides) -> Domain:
     return domain
 
 
-def _aggregate(domain: Domain, name: str, **options) -> type[BaseAggregate]:
-    cls = type(name, (BaseAggregate,), {"name": String()})
-    domain.register(cls, **options)
+def _aggregate(domain: Domain, name: str, **options) -> type[Aggregate]:
+    cls = type(name, (Aggregate,), {"name": String()}, **options)
+    domain.register(cls)
     return cls
 
 
@@ -121,7 +123,9 @@ class TestEngineProcessorsFollowAggregateProviders:
     def test_an_abstract_aggregate_does_not_count(self):
         domain = _domain()
         domain.config["databases"]["archive"] = {"provider": "memory"}
-        base = _aggregate(domain, "Base", abstract=True, database="archive")
+        # Only the register() form puts an abstract aggregate in the registry.
+        base = type("Base", (Aggregate,), {"name": String()})
+        domain.register(base, abstract=True, database="archive")
         order = type("Order", (base,), {})
         domain.register(order)
 
@@ -159,15 +163,14 @@ class TestOutboxProviderNames:
     def test_projections_do_not_count(self):
         domain = _domain()
         domain.config["databases"]["reports"] = {"provider": "memory"}
-        _aggregate(domain, "Order")
+        try:
+            _aggregate(domain, "Order")
+            domain.register(Summary)
+            domain.init(traverse=False)
 
-        class Summary(BaseProjection):
-            summary_id = Identifier(identifier=True)
-
-        domain.register(Summary, database="reports")
-        domain.init(traverse=False)
-
-        assert _outbox_provider_names(domain) == ["default"]
+            assert _outbox_provider_names(domain) == ["default"]
+        finally:
+            domain.close()
 
 
 @pytest.mark.no_test_domain

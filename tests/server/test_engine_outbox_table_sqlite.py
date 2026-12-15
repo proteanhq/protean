@@ -2,14 +2,13 @@
 
 import pytest
 
-from protean import Engine
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Engine
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import String
 
 
-class Record(BaseAggregate):
+class Record(Aggregate):
     name = String()
 
 

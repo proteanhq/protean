@@ -8,10 +8,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, apply
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils.eventing import (
@@ -22,12 +19,12 @@ from protean.utils.globals import g
 from protean.utils.mixins import handle
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event, part_of="User"):
     user_id = Identifier()
     email = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
 
     @apply
@@ -38,7 +35,7 @@ class User(BaseAggregate):
 captured_g_attrs: list[dict] = []
 
 
-class ExtensionCapturingHandler(BaseEventHandler):
+class ExtensionCapturingHandler(EventHandler, part_of=User):
     """Records the ``g`` attributes it sees while it handles an event."""
 
     @handle(UserRegistered)
@@ -53,11 +50,18 @@ class ExtensionCapturingHandler(BaseEventHandler):
         )
 
 
+class FailingHandler(EventHandler, part_of=User):
+    @handle(UserRegistered)
+    def on_registered(self, event: UserRegistered) -> None:
+        captured_g_attrs.append({"tenant_id": g.get("tenant_id")})
+        raise RuntimeError("intentional failure")
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(ExtensionCapturingHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(UserRegistered)
+    test_domain.register(ExtensionCapturingHandler)
     test_domain.init(traverse=False)
 
 
@@ -138,13 +142,7 @@ async def test_no_extensions_no_issue(test_domain, extensions):
 
 @pytest.mark.asyncio
 async def test_extensions_cleaned_up_on_error(test_domain):
-    class FailingHandler(BaseEventHandler):
-        @handle(UserRegistered)
-        def on_registered(self, event: UserRegistered) -> None:
-            captured_g_attrs.append({"tenant_id": g.get("tenant_id")})
-            raise RuntimeError("intentional failure")
-
-    test_domain.register(FailingHandler, part_of=User)
+    test_domain.register(FailingHandler)
     test_domain.init(traverse=False)
 
     message = _make_message_with_extensions({"tenant_id": "acme-corp"})

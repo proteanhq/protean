@@ -4,9 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.fields import Identifier, String
 from protean.server.engine import Engine
 from protean.server.subscription.event_store_subscription import (
@@ -23,17 +21,17 @@ REDIS_IDEMPOTENCY_URL = f"{REDIS_URI}/5"
 handler_call_count = 0
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_id: Identifier(identifier=True)
     name: String()
 
 
-class OpenAccount(BaseCommand):
+class OpenAccount(Command, part_of=Account):
     account_id: Identifier(identifier=True)
     name: String()
 
 
-class AccountCommandHandlers(BaseCommandHandler):
+class AccountCommandHandlers(CommandHandler, part_of=Account):
     @handle(OpenAccount)
     def open_account(self, command: OpenAccount):
         global handler_call_count
@@ -51,8 +49,8 @@ def register_elements(test_domain):
     test_domain.config["command_processing"] = "async"
 
     test_domain.register(Account)
-    test_domain.register(OpenAccount, part_of=Account)
-    test_domain.register(AccountCommandHandlers, part_of=Account)
+    test_domain.register(OpenAccount)
+    test_domain.register(AccountCommandHandlers)
     test_domain.init(traverse=False)
 
     yield

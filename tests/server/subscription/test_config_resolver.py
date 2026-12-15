@@ -2,9 +2,8 @@ import logging
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, CommandHandler, EventHandler
+from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 from protean.server.subscription.config_resolver import ConfigResolver
@@ -16,9 +15,176 @@ from protean.server.subscription.profiles import (
 )
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     customer_name: String()
+
+
+class MinimalHandler(EventHandler, part_of=Order):
+    pass
+
+
+class MinimalHandlerOnAllStream(EventHandler, stream_category="$all"):
+    pass
+
+
+class OrderEventHandler(EventHandler, part_of=Order):
+    pass
+
+
+class AllStreamHandler(EventHandler, stream_category="$all"):
+    pass
+
+
+class OrderHandler(EventHandler, part_of=Order):
+    pass
+
+
+class FastHandler(EventHandler, part_of=Order):
+    pass
+
+
+class SlowHandler(EventHandler, part_of=Order):
+    pass
+
+
+class EventStoreHandler(
+    EventHandler,
+    part_of=Order,
+    subscription_type=SubscriptionType.EVENT_STORE,
+):
+    pass
+
+
+class HandlerWithSubscriptionConfig(
+    EventHandler,
+    part_of=Order,
+    subscription_config={
+        "messages_per_tick": 42,
+        "max_retries": 7,
+    },
+):
+    pass
+
+
+class HandlerWithSourceStream(EventHandler, part_of=Order, source_stream="external"):
+    pass
+
+
+class PriorityHandler(
+    EventHandler,
+    part_of=Order,
+    subscription_config={"messages_per_tick": 3},
+):
+    pass
+
+
+class ProductionProfileHandler(
+    EventHandler, part_of=Order, subscription_profile=SubscriptionProfile.PRODUCTION
+):
+    pass
+
+
+class FastProfileHandler(
+    EventHandler, part_of=Order, subscription_profile=SubscriptionProfile.FAST
+):
+    pass
+
+
+class BatchProfileHandler(
+    EventHandler, part_of=Order, subscription_profile=SubscriptionProfile.BATCH
+):
+    pass
+
+
+class DebugProfileHandler(
+    EventHandler, part_of=Order, subscription_profile=SubscriptionProfile.DEBUG
+):
+    pass
+
+
+class ProjectionProfileHandler(
+    EventHandler,
+    stream_category="$all",
+    subscription_profile=SubscriptionProfile.PROJECTION,
+):
+    pass
+
+
+class EventStoreHandlerOnAllStream(
+    EventHandler,
+    stream_category="$all",
+    subscription_type=SubscriptionType.EVENT_STORE,
+):
+    pass
+
+
+class StreamHandler(
+    EventHandler, part_of=Order, subscription_type=SubscriptionType.STREAM
+):
+    pass
+
+
+class OrderCommandHandlerWithProductionProfile(
+    CommandHandler,
+    part_of=Order,
+    subscription_profile=SubscriptionProfile.PRODUCTION,
+):
+    pass
+
+
+class OrderCommandHandlerWithSubscriptionConfig(
+    CommandHandler,
+    part_of=Order,
+    subscription_config={"messages_per_tick": 75},
+):
+    pass
+
+
+class ProfHandler(EventHandler, part_of=Order):
+    pass
+
+
+class ProfHandlerWithMyFastProfile(
+    EventHandler, part_of=Order, subscription_profile="myfast"
+):
+    pass
+
+
+class OverrideHandler(EventHandler, part_of=Order):
+    pass
+
+
+class HighHandler(EventHandler, part_of=Order, subscription_profile="highprof"):
+    pass
+
+
+class ProjHandler(EventHandler, part_of=Order):
+    pass
+
+
+class GhostHandler(EventHandler, part_of=Order):
+    pass
+
+
+class NoProfileHandler(EventHandler, part_of=Order):
+    pass
+
+
+class BatchHandler(EventHandler, part_of=Order):
+    pass
+
+
+class DlqProjHandler(EventHandler, part_of=Order):
+    pass
+
+
+class LegacyHandler(
+    EventHandler,
+    part_of=Order,
+    subscription_config={"obsolete_option": 5},
+):
+    pass
 
 
 class TestConfigResolverInitialization:
@@ -31,9 +197,7 @@ class TestConfigResolverInitialization:
 
 class TestConfigResolverHardcodedDefaults:
     def test_uses_hardcoded_defaults_when_no_config(self, test_domain):
-        @test_domain.event_handler(part_of=Order)
-        class MinimalHandler(BaseEventHandler):
-            pass
+        test_domain.register(MinimalHandler)
 
         resolver = ConfigResolver(test_domain)
         config = resolver.resolve(MinimalHandler)
@@ -50,25 +214,24 @@ class TestConfigResolverHardcodedDefaults:
 
     @pytest.mark.no_test_domain
     def test_pure_hardcoded_defaults_without_server_config(self):
-        from protean.domain import Domain
-
         domain = Domain(name="Minimal")
         domain.config["server"] = {}
 
-        @domain.event_handler(stream_category="$all")
-        class MinimalHandler(BaseEventHandler):
-            pass
+        try:
+            domain.register(MinimalHandlerOnAllStream)
 
-        domain._initialize()
+            domain._initialize()
 
-        resolver = ConfigResolver(domain)
-        config = resolver.resolve(MinimalHandler)
+            resolver = ConfigResolver(domain)
+            config = resolver.resolve(MinimalHandlerOnAllStream)
 
-        assert config.subscription_type == SubscriptionType.STREAM
-        assert config.messages_per_tick == DEFAULT_CONFIG["messages_per_tick"]
-        assert config.tick_interval == DEFAULT_CONFIG["tick_interval"]
-        assert config.max_retries == DEFAULT_CONFIG["max_retries"]
-        assert config.enable_dlq == DEFAULT_CONFIG["enable_dlq"]
+            assert config.subscription_type == SubscriptionType.STREAM
+            assert config.messages_per_tick == DEFAULT_CONFIG["messages_per_tick"]
+            assert config.tick_interval == DEFAULT_CONFIG["tick_interval"]
+            assert config.max_retries == DEFAULT_CONFIG["max_retries"]
+            assert config.enable_dlq == DEFAULT_CONFIG["enable_dlq"]
+        finally:
+            domain.close()
 
 
 class TestConfigResolverServerDefaults:
@@ -103,41 +266,38 @@ class TestConfigResolverServerDefaults:
             section = section[key]
         section[path[-1]] = value
 
-        @test_domain.event_handler(part_of=Order)
-        class TestHandler(BaseEventHandler):
-            pass
+        test_domain.register(OrderEventHandler)
 
         resolver = ConfigResolver(test_domain)
-        config = resolver.resolve(TestHandler)
+        config = resolver.resolve(OrderEventHandler)
 
         assert getattr(config, attr) == expected
 
     @pytest.mark.no_test_domain
     def test_applies_server_default_subscription_profile(self):
-        from protean.domain import Domain
-
         domain = Domain(name="ProfileTest")
         # Set profile but clear explicit messages_per_tick so profile value is used
         domain.config["server"]["default_subscription_profile"] = "fast"
         domain.config["server"].pop("messages_per_tick", None)
 
-        @domain.event_handler(stream_category="$all")
-        class TestHandler(BaseEventHandler):
-            pass
+        try:
+            domain.register(AllStreamHandler)
 
-        domain._initialize()
+            domain._initialize()
 
-        resolver = ConfigResolver(domain)
-        config = resolver.resolve(TestHandler)
+            resolver = ConfigResolver(domain)
+            config = resolver.resolve(AllStreamHandler)
 
-        assert (
-            config.messages_per_tick
-            == PROFILE_DEFAULTS[SubscriptionProfile.FAST]["messages_per_tick"]
-        )
-        assert (
-            config.blocking_timeout_ms
-            == PROFILE_DEFAULTS[SubscriptionProfile.FAST]["blocking_timeout_ms"]
-        )
+            assert (
+                config.messages_per_tick
+                == PROFILE_DEFAULTS[SubscriptionProfile.FAST]["messages_per_tick"]
+            )
+            assert (
+                config.blocking_timeout_ms
+                == PROFILE_DEFAULTS[SubscriptionProfile.FAST]["blocking_timeout_ms"]
+            )
+        finally:
+            domain.close()
 
 
 class TestConfigResolverHandlerServerConfig:
@@ -147,9 +307,7 @@ class TestConfigResolverHandlerServerConfig:
             "messages_per_tick": 200,
         }
 
-        @test_domain.event_handler(part_of=Order)
-        class OrderHandler(BaseEventHandler):
-            pass
+        test_domain.register(OrderHandler)
 
         resolver = ConfigResolver(test_domain)
         config = resolver.resolve(OrderHandler)
@@ -162,9 +320,7 @@ class TestConfigResolverHandlerServerConfig:
             "messages_per_tick": 150,
         }
 
-        @test_domain.event_handler(part_of=Order)
-        class OrderHandler(BaseEventHandler):
-            pass
+        test_domain.register(OrderHandler)
 
         resolver = ConfigResolver(test_domain)
         config = resolver.resolve(OrderHandler)
@@ -179,13 +335,8 @@ class TestConfigResolverHandlerServerConfig:
             "messages_per_tick": 500,
         }
 
-        @test_domain.event_handler(part_of=Order)
-        class FastHandler(BaseEventHandler):
-            pass
-
-        @test_domain.event_handler(part_of=Order)
-        class SlowHandler(BaseEventHandler):
-            pass
+        test_domain.register(FastHandler)
+        test_domain.register(SlowHandler)
 
         resolver = ConfigResolver(test_domain)
 
@@ -198,45 +349,27 @@ class TestConfigResolverHandlerServerConfig:
 
 class TestConfigResolverHandlerMetaConfig:
     def test_applies_handler_meta_subscription_type(self, test_domain):
-        @test_domain.event_handler(
-            part_of=Order,
-            subscription_type=SubscriptionType.EVENT_STORE,
-        )
-        class TestHandler(BaseEventHandler):
-            pass
+        test_domain.register(EventStoreHandler)
 
         resolver = ConfigResolver(test_domain)
-        config = resolver.resolve(TestHandler)
+        config = resolver.resolve(EventStoreHandler)
 
         assert config.subscription_type == SubscriptionType.EVENT_STORE
 
     def test_applies_handler_meta_subscription_config(self, test_domain):
-        @test_domain.event_handler(
-            part_of=Order,
-            subscription_config={
-                "messages_per_tick": 42,
-                "max_retries": 7,
-            },
-        )
-        class TestHandler(BaseEventHandler):
-            pass
+        test_domain.register(HandlerWithSubscriptionConfig)
 
         resolver = ConfigResolver(test_domain)
-        config = resolver.resolve(TestHandler)
+        config = resolver.resolve(HandlerWithSubscriptionConfig)
 
         assert config.messages_per_tick == 42
         assert config.max_retries == 7
 
     def test_handler_meta_source_stream_becomes_origin_stream(self, test_domain):
-        @test_domain.event_handler(
-            part_of=Order,
-            source_stream="external",
-        )
-        class TestHandler(BaseEventHandler):
-            pass
+        test_domain.register(HandlerWithSourceStream)
 
         resolver = ConfigResolver(test_domain)
-        config = resolver.resolve(TestHandler)
+        config = resolver.resolve(HandlerWithSourceStream)
 
         assert config.origin_stream == "test::external"
 
@@ -248,12 +381,7 @@ class TestConfigResolverPriorityOrder:
             "messages_per_tick": 2,  # Handler server config
         }
 
-        @test_domain.event_handler(
-            part_of=Order,
-            subscription_config={"messages_per_tick": 3},  # Handler Meta (highest)
-        )
-        class PriorityHandler(BaseEventHandler):
-            pass
+        test_domain.register(PriorityHandler)
 
         resolver = ConfigResolver(test_domain)
         config = resolver.resolve(PriorityHandler)
@@ -264,10 +392,10 @@ class TestConfigResolverPriorityOrder:
 
 class TestConfigResolverProfileExpansion:
     @pytest.mark.parametrize(
-        "profile, expected",
+        "handler, expected",
         [
             (
-                SubscriptionProfile.PRODUCTION,
+                ProductionProfileHandler,
                 {
                     "subscription_type": SubscriptionType.STREAM,
                     "messages_per_tick": 100,
@@ -275,7 +403,7 @@ class TestConfigResolverProfileExpansion:
                 },
             ),
             (
-                SubscriptionProfile.FAST,
+                FastProfileHandler,
                 {
                     "subscription_type": SubscriptionType.STREAM,
                     "messages_per_tick": 10,
@@ -283,15 +411,15 @@ class TestConfigResolverProfileExpansion:
                 },
             ),
             (
-                SubscriptionProfile.BATCH,
+                BatchProfileHandler,
                 {"messages_per_tick": 500, "blocking_timeout_ms": 10000},
             ),
             (
-                SubscriptionProfile.DEBUG,
+                DebugProfileHandler,
                 {"messages_per_tick": 1, "enable_dlq": False},
             ),
             (
-                SubscriptionProfile.PROJECTION,
+                ProjectionProfileHandler,
                 {
                     "subscription_type": SubscriptionType.EVENT_STORE,
                     "enable_dlq": False,
@@ -299,34 +427,24 @@ class TestConfigResolverProfileExpansion:
             ),
         ],
     )
-    def test_meta_profile_expansion(self, test_domain, profile, expected):
-        target = (
-            {"stream_category": "$all"}
-            if profile == SubscriptionProfile.PROJECTION
-            else {"part_of": Order}
-        )
-
-        @test_domain.event_handler(subscription_profile=profile, **target)
-        class TestHandler(BaseEventHandler):
-            pass
+    def test_meta_profile_expansion(self, test_domain, handler, expected):
+        test_domain.register(handler)
 
         resolver = ConfigResolver(test_domain)
-        config = resolver.resolve(TestHandler)
+        config = resolver.resolve(handler)
 
         for attr, value in expected.items():
             assert getattr(config, attr) == value
 
     def test_profile_from_server_config_string(self, test_domain):
-        test_domain.config["server"]["subscriptions"]["TestHandler"] = {
+        test_domain.config["server"]["subscriptions"]["OrderEventHandler"] = {
             "profile": "fast",
         }
 
-        @test_domain.event_handler(part_of=Order)
-        class TestHandler(BaseEventHandler):
-            pass
+        test_domain.register(OrderEventHandler)
 
         resolver = ConfigResolver(test_domain)
-        config = resolver.resolve(TestHandler)
+        config = resolver.resolve(OrderEventHandler)
 
         assert (
             config.messages_per_tick
@@ -336,30 +454,22 @@ class TestConfigResolverProfileExpansion:
 
 class TestConfigResolverProductionWarning:
     @pytest.mark.parametrize(
-        "env, subscription_type, expect_warning",
+        "env, handler, expect_warning",
         [
-            ("production", SubscriptionType.EVENT_STORE, True),
-            ("development", SubscriptionType.EVENT_STORE, False),
-            ("production", SubscriptionType.STREAM, False),
+            ("production", EventStoreHandlerOnAllStream, True),
+            ("development", EventStoreHandlerOnAllStream, False),
+            ("production", StreamHandler, False),
         ],
     )
     def test_event_store_warning_only_in_production(
-        self, test_domain, monkeypatch, caplog, env, subscription_type, expect_warning
+        self, test_domain, monkeypatch, caplog, env, handler, expect_warning
     ):
         monkeypatch.setenv("PROTEAN_ENV", env)
-        target = (
-            {"stream_category": "$all"}
-            if subscription_type == SubscriptionType.EVENT_STORE
-            else {"part_of": Order}
-        )
-
-        @test_domain.event_handler(subscription_type=subscription_type, **target)
-        class TestHandler(BaseEventHandler):
-            pass
+        test_domain.register(handler)
 
         resolver = ConfigResolver(test_domain)
         with caplog.at_level(logging.WARNING):
-            resolver.resolve(TestHandler)
+            resolver.resolve(handler)
 
         warned = any(
             "EventStoreSubscription in production" in record.message
@@ -405,29 +515,19 @@ class TestConfigResolverMergeConfigs:
 
 class TestConfigResolverCommandHandler:
     def test_resolves_command_handler_config(self, test_domain):
-        @test_domain.command_handler(
-            part_of=Order,
-            subscription_profile=SubscriptionProfile.PRODUCTION,
-        )
-        class OrderCommandHandler(BaseCommandHandler):
-            pass
+        test_domain.register(OrderCommandHandlerWithProductionProfile)
 
         resolver = ConfigResolver(test_domain)
-        config = resolver.resolve(OrderCommandHandler)
+        config = resolver.resolve(OrderCommandHandlerWithProductionProfile)
 
         assert config.subscription_type == SubscriptionType.STREAM
         assert config.messages_per_tick == 100
 
     def test_command_handler_meta_config(self, test_domain):
-        @test_domain.command_handler(
-            part_of=Order,
-            subscription_config={"messages_per_tick": 75},
-        )
-        class OrderCommandHandler(BaseCommandHandler):
-            pass
+        test_domain.register(OrderCommandHandlerWithSubscriptionConfig)
 
         resolver = ConfigResolver(test_domain)
-        config = resolver.resolve(OrderCommandHandler)
+        config = resolver.resolve(OrderCommandHandlerWithSubscriptionConfig)
 
         assert config.messages_per_tick == 75
 
@@ -457,15 +557,13 @@ class TestConfigResolverUnknownProfileAndType:
 
 class TestConfigResolverDebugLogging:
     def test_logs_debug_messages_during_resolution(self, test_domain, caplog):
-        @test_domain.event_handler(part_of=Order)
-        class TestHandler(BaseEventHandler):
-            pass
+        test_domain.register(OrderEventHandler)
 
         resolver = ConfigResolver(test_domain)
         with caplog.at_level(
             logging.DEBUG, logger="protean.server.subscription.config_resolver"
         ):
-            resolver.resolve(TestHandler)
+            resolver.resolve(OrderEventHandler)
 
         debug_messages = [
             r.message for r in caplog.records if r.levelno == logging.DEBUG
@@ -478,21 +576,22 @@ class TestConfigResolverDebugLogging:
 
 class TestConfigResolverCustomProfiles:
     @pytest.mark.parametrize(
-        "named_at",
+        "named_at, handler",
         [
-            "default_subscription_profile",
-            "default_subscription_profile_other_case",
-            "handler_server_config",
-            "handler_meta",
+            ("default_subscription_profile", ProfHandler),
+            ("default_subscription_profile_other_case", ProfHandler),
+            ("handler_server_config", ProfHandler),
+            ("handler_meta", ProfHandlerWithMyFastProfile),
         ],
     )
-    def test_custom_profile_resolves_wherever_named(self, test_domain, named_at):
+    def test_custom_profile_resolves_wherever_named(
+        self, test_domain, named_at, handler
+    ):
         """Registration lowercases the profile name, so any case finds it."""
         test_domain.config["server"]["profiles"]["myfast"] = {
             "inherits": "fast",
             "messages_per_tick": 25,
         }
-        meta = {}
         if named_at.startswith("default_subscription_profile"):
             test_domain.config["server"]["default_subscription_profile"] = (
                 "MyFast" if named_at.endswith("other_case") else "myfast"
@@ -506,14 +605,10 @@ class TestConfigResolverCustomProfiles:
             test_domain.config["server"]["subscriptions"]["ProfHandler"] = {
                 "profile": "myfast",
             }
-        else:
-            meta = {"subscription_profile": "myfast"}
 
-        @test_domain.event_handler(part_of=Order, **meta)
-        class ProfHandler(BaseEventHandler):
-            pass
+        test_domain.register(handler)
 
-        config = ConfigResolver(test_domain).resolve(ProfHandler)
+        config = ConfigResolver(test_domain).resolve(handler)
 
         fast = PROFILE_DEFAULTS[SubscriptionProfile.FAST]
         assert config.messages_per_tick == 25
@@ -531,9 +626,7 @@ class TestConfigResolverCustomProfiles:
             "messages_per_tick": 77,
         }
 
-        @test_domain.event_handler(part_of=Order)
-        class OverrideHandler(BaseEventHandler):
-            pass
+        test_domain.register(OverrideHandler)
 
         config = ConfigResolver(test_domain).resolve(OverrideHandler)
 
@@ -556,9 +649,7 @@ class TestConfigResolverCustomProfiles:
             "profile": "lowprof",
         }
 
-        @test_domain.event_handler(part_of=Order, subscription_profile="highprof")
-        class HighHandler(BaseEventHandler):
-            pass
+        test_domain.register(HighHandler)
 
         config = ConfigResolver(test_domain).resolve(HighHandler)
 
@@ -584,9 +675,7 @@ class TestConfigResolverCustomProfiles:
         test_domain.config["server"].pop("default_subscription_type", None)
         test_domain.config["server"]["event_store_subscription"] = {}
 
-        @test_domain.event_handler(part_of=Order)
-        class ProjHandler(BaseEventHandler):
-            pass
+        test_domain.register(ProjHandler)
 
         config = ConfigResolver(test_domain).resolve(ProjHandler)
 
@@ -597,9 +686,7 @@ class TestConfigResolverCustomProfiles:
     def test_undefined_profile_name_raises(self, test_domain):
         test_domain.config["server"]["default_subscription_profile"] = "ghost"
 
-        @test_domain.event_handler(part_of=Order)
-        class GhostHandler(BaseEventHandler):
-            pass
+        test_domain.register(GhostHandler)
 
         with pytest.raises(ConfigurationError):
             ConfigResolver(test_domain).resolve(GhostHandler)
@@ -609,9 +696,7 @@ class TestConfigResolverCustomProfiles:
             "messages_per_tick": 1,
         }
 
-        @test_domain.event_handler(part_of=Order)
-        class NoProfileHandler(BaseEventHandler):
-            pass
+        test_domain.register(NoProfileHandler)
 
         with pytest.raises(ConfigurationError):
             ConfigResolver(test_domain).resolve(NoProfileHandler)
@@ -620,9 +705,7 @@ class TestConfigResolverCustomProfiles:
         test_domain.config["server"]["default_subscription_profile"] = "batch"
         test_domain.config["server"].pop("messages_per_tick", None)
 
-        @test_domain.event_handler(part_of=Order)
-        class BatchHandler(BaseEventHandler):
-            pass
+        test_domain.register(BatchHandler)
 
         config = ConfigResolver(test_domain).resolve(BatchHandler)
 
@@ -646,9 +729,7 @@ class TestConfigResolverCustomProfiles:
         test_domain.config["server"].pop("default_subscription_type", None)
         test_domain.config["server"]["stream_subscription"] = {}
 
-        @test_domain.event_handler(part_of=Order)
-        class DlqProjHandler(BaseEventHandler):
-            pass
+        test_domain.register(DlqProjHandler)
 
         config = ConfigResolver(test_domain).resolve(DlqProjHandler)
 
@@ -672,11 +753,7 @@ class TestUnknownSubscriptionKeysAreDropped:
             "messages_per_tick": 7,
         }
 
-        @test_domain.event_handler(
-            part_of=Order, subscription_config={"obsolete_option": 5}
-        )
-        class LegacyHandler(BaseEventHandler):
-            pass
+        test_domain.register(LegacyHandler)
 
         config = ConfigResolver(test_domain).resolve(LegacyHandler)
 

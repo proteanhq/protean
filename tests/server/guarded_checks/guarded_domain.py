@@ -6,6 +6,3 @@ domain = Domain(name="Guarded")
 
 class Lamp(Aggregate):
     colour = String()
-
-
-domain.register(Lamp)

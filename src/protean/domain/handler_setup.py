@@ -80,6 +80,36 @@ def _refresh_event_handler_category(
         handler_cls.meta_.stream_category = part_of.meta_.stream_category
 
 
+def _second_any_method_error(
+    handler_cls: type[BaseEventHandler], first_name: str, second_name: str
+) -> IncorrectUsageError:
+    return IncorrectUsageError(
+        f"Event handler `{handler_cls.__name__}` has more than one `$any` method: "
+        f'`{first_name}` and `{second_name}`. Keep one `@handle("$any")` method.'
+    )
+
+
+def _wire_event_handler_methods(handler_cls: type[BaseEventHandler]) -> None:
+    # The attribute name, because an alias shares its function's ``__name__``.
+    any_method_name: str | None = None
+    for method_name, method in _discover_handler_methods(handler_cls):
+        if method._target_cls == "$any":
+            if any_method_name is not None:
+                raise _second_any_method_error(
+                    handler_cls, any_method_name, method_name
+                )
+            any_method_name = method_name
+            handler_cls._handlers["$any"] = {method}
+        else:
+            event_type = (
+                method._target_cls.__type__
+                if inspect.isclass(method._target_cls)
+                and issubclass(method._target_cls, BaseEvent)
+                else method._target_cls
+            )
+            handler_cls._handlers.setdefault(event_type, set()).add(method)
+
+
 def _refresh_aggregate_categories(
     domain: Domain, handler_cls: type[BaseProjector | BaseProcessManager]
 ) -> None:
@@ -206,25 +236,15 @@ class HandlerConfigurator:
         First sets ``stream_category`` from the aggregate's current category,
         when this domain registered the aggregate and the handler sets no
         category of its own. A method can target an event class or the ``$any``
-        wildcard. Several methods can handle one event type.
+        wildcard. Several methods can handle one event type. A class can have
+        one ``$any`` method, and a second one raises ``IncorrectUsageError``.
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.EVENT_HANDLER.value].values():
             _refresh_event_handler_category(self._domain, element.cls)
             element.cls._handlers.clear()
 
-            for _method_name, method in _discover_handler_methods(element.cls):
-                if method._target_cls == "$any":
-                    # A class keeps one $any handler, and the last one wins.
-                    element.cls._handlers["$any"] = {method}
-                else:
-                    event_type = (
-                        method._target_cls.__type__
-                        if inspect.isclass(method._target_cls)
-                        and issubclass(method._target_cls, BaseEvent)
-                        else method._target_cls
-                    )
-                    element.cls._handlers.setdefault(event_type, set()).add(method)
+            _wire_event_handler_methods(element.cls)
 
     def setup_projectors(self) -> None:
         """Rebuild each projector's map from its ``@handle`` methods.

@@ -2,10 +2,7 @@ import logging
 
 import pytest
 
-from protean import handle
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, handle
 from protean.fields import Identifier
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
@@ -13,15 +10,15 @@ from protean.server.subscription.stream_subscription import StreamSubscription
 LOGGER = "protean.server.subscription.stream_subscription"
 
 
-class CleanupAggregate(BaseAggregate):
+class CleanupAggregate(Aggregate):
     item_id = Identifier()
 
 
-class CleanupEvent(BaseEvent):
+class CleanupEvent(Event, part_of=CleanupAggregate):
     item_id = Identifier()
 
 
-class CleanupHandler(BaseEventHandler):
+class CleanupHandler(EventHandler, part_of=CleanupAggregate):
     @handle(CleanupEvent)
     def on_event(self, event: CleanupEvent) -> None:
         pass
@@ -30,8 +27,8 @@ class CleanupHandler(BaseEventHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(CleanupAggregate)
-    test_domain.register(CleanupEvent, part_of=CleanupAggregate)
-    test_domain.register(CleanupHandler, part_of=CleanupAggregate)
+    test_domain.register(CleanupEvent)
+    test_domain.register(CleanupHandler)
     test_domain.init(traverse=False)
 
 

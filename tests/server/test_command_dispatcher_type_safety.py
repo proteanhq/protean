@@ -4,24 +4,22 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.fields import Identifier
 from protean.server.engine import CommandDispatcher
 from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     id: Identifier(identifier=True)
 
 
-class OpenAccount(BaseCommand):
+class OpenAccount(Command, part_of=Account):
     account_id: Identifier()
 
 
-class AccountCommandHandler(BaseCommandHandler):
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(OpenAccount)
     def open(self, command: OpenAccount) -> None:
         pass
@@ -53,8 +51,8 @@ class TestCommandDispatcherNullSafety:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(OpenAccount, part_of=Account)
-        test_domain.register(AccountCommandHandler, part_of=Account)
+        test_domain.register(OpenAccount)
+        test_domain.register(AccountCommandHandler)
         test_domain.init(traverse=False)
 
     def _make_dispatcher(self):

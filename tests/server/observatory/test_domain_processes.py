@@ -1,5 +1,9 @@
 import pytest
+from fastapi.testclient import TestClient
 
+from protean import Aggregate, Domain, Event, ProcessManager
+from protean.fields import Identifier, String
+from protean.server.observatory import Observatory
 from protean.server.observatory.routes.domain import (
     _build_event_to_agg_index,
     _build_graph,
@@ -8,63 +12,88 @@ from protean.server.observatory.routes.domain import (
     _event_name_from_type,
     _state_label_from_event,
 )
+from protean.utils.mixins import handle
+
+
+class Order(Aggregate):
+    customer_id = Identifier(required=True)
+    status = String(default="draft")
+
+    def place(self):
+        self.raise_(OrderPlaced(order_id=self.id, customer_id=self.customer_id))
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id = Identifier(required=True)
+    customer_id = Identifier(required=True)
+
+
+class OrderConfirmed(Event, part_of=Order):
+    order_id = Identifier(required=True)
+
+
+class Shipment(Aggregate):
+    order_id = Identifier(required=True)
+    status = String(default="pending")
+
+
+class ShipmentDispatched(Event, part_of=Shipment):
+    shipment_id = Identifier(required=True)
+
+
+class OrderFulfillment(ProcessManager, stream_categories=["order", "shipment"]):
+    order_id = Identifier(required=True)
+    status = String(default="started")
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def handle_order_placed(self, event):
+        self.order_id = event.order_id
+
+    @handle(OrderConfirmed, correlate="order_id")
+    def handle_order_confirmed(self, event):
+        pass
+
+    @handle(ShipmentDispatched, end=True, correlate="order_id")
+    def handle_shipment_dispatched(self, event):
+        pass
+
+
+class OneShotOrder(Aggregate, stream_category="order"):
+    customer_id = Identifier()
+
+
+class OneShotOrderPlaced(Event, part_of=OneShotOrder):
+    order_id = Identifier(required=True)
+
+
+class OneShotOrderCancelled(Event, part_of=OneShotOrder):
+    order_id = Identifier(required=True)
+
+
+class OrderFlow(ProcessManager, stream_categories=["order"]):
+    order_id = Identifier(required=True)
+
+    @handle(OneShotOrderPlaced, start=True, end=True, correlate="order_id")
+    def on_placed(self, event):
+        self.order_id = event.order_id
+
+    @handle(OneShotOrderCancelled, end=True, correlate="order_id")
+    def on_cancelled(self, event):
+        pass
 
 
 @pytest.fixture
 def pm_domain():
-    from protean import Domain
-    from protean.core.aggregate import BaseAggregate
-    from protean.core.event import BaseEvent
-    from protean.fields import Identifier, String
-    from protean.utils.mixins import handle
-
     domain = Domain(name="PMDomain")
-
-    @domain.aggregate
-    class Order(BaseAggregate):
-        customer_id = Identifier(required=True)
-        status = String(default="draft")
-
-        def place(self):
-            self.raise_(OrderPlaced(order_id=self.id, customer_id=self.customer_id))
-
-    @domain.event(part_of=Order)
-    class OrderPlaced(BaseEvent):
-        order_id = Identifier(required=True)
-        customer_id = Identifier(required=True)
-
-    @domain.event(part_of=Order)
-    class OrderConfirmed(BaseEvent):
-        order_id = Identifier(required=True)
-
-    @domain.aggregate
-    class Shipment(BaseAggregate):
-        order_id = Identifier(required=True)
-        status = String(default="pending")
-
-    @domain.event(part_of=Shipment)
-    class ShipmentDispatched(BaseEvent):
-        shipment_id = Identifier(required=True)
-
-    @domain.process_manager(stream_categories=["order", "shipment"])
-    class OrderFulfillment:
-        order_id = Identifier(required=True)
-        status = String(default="started")
-
-        @handle(OrderPlaced, start=True, correlate="order_id")
-        def handle_order_placed(self, event):
-            self.order_id = event.order_id
-
-        @handle(OrderConfirmed, correlate="order_id")
-        def handle_order_confirmed(self, event):
-            pass
-
-        @handle(ShipmentDispatched, end=True, correlate="order_id")
-        def handle_shipment_dispatched(self, event):
-            pass
-
+    domain.register(Order)
+    domain.register(OrderPlaced)
+    domain.register(OrderConfirmed)
+    domain.register(Shipment)
+    domain.register(ShipmentDispatched)
+    domain.register(OrderFulfillment)
     domain.init(traverse=False)
-    return domain
+    yield domain
+    domain.close()
 
 
 @pytest.fixture
@@ -432,45 +461,18 @@ class TestPMGraphAPI:
         assert "diagnostics" in data["stats"]
 
     def test_ir_endpoint_lists_the_completed_state_once(self):
-        from fastapi.testclient import TestClient
-
-        from protean import Domain
-        from protean.core.aggregate import BaseAggregate
-        from protean.core.event import BaseEvent
-        from protean.fields import Identifier
-        from protean.server.observatory import Observatory
-        from protean.utils.mixins import handle
-
         domain = Domain(name="OneShotDomain")
+        try:
+            domain.register(OneShotOrder)
+            domain.register(OneShotOrderPlaced)
+            domain.register(OneShotOrderCancelled)
+            domain.register(OrderFlow)
+            domain.init(traverse=False)
+            client = TestClient(Observatory(domains=[domain]).app)
 
-        @domain.aggregate
-        class Order(BaseAggregate):
-            customer_id = Identifier()
-
-        @domain.event(part_of=Order)
-        class OrderPlaced(BaseEvent):
-            order_id = Identifier(required=True)
-
-        @domain.event(part_of=Order)
-        class OrderCancelled(BaseEvent):
-            order_id = Identifier(required=True)
-
-        @domain.process_manager(stream_categories=["order"])
-        class OrderFlow:
-            order_id = Identifier(required=True)
-
-            @handle(OrderPlaced, start=True, end=True, correlate="order_id")
-            def on_placed(self, event):
-                self.order_id = event.order_id
-
-            @handle(OrderCancelled, end=True, correlate="order_id")
-            def on_cancelled(self, event):
-                pass
-
-        domain.init(traverse=False)
-        client = TestClient(Observatory(domains=[domain]).app)
-
-        (pm,) = client.get("/api/domain/ir").json()["pm_graphs"]
+            (pm,) = client.get("/api/domain/ir").json()["pm_graphs"]
+        finally:
+            domain.close()
 
         assert [s["id"] for s in pm["states"]] == ["initial", "completed"]
         assert [(t["source"], t["target"]) for t in pm["transitions"]] == [

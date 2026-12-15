@@ -9,8 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 import redis
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.infra.causation import (
@@ -28,18 +27,18 @@ from protean.server.observatory.routes.timeline import (
 pytestmark = pytest.mark.no_test_domain
 
 
-class UserRegistered(BaseEvent):
-    user_id = Identifier(required=True)
-    name = String(required=True)
-
-
-class UserRenamed(BaseEvent):
-    user_id = Identifier(required=True)
-    name = String(required=True)
-
-
-class User(BaseAggregate):
+class User(Aggregate):
     user_id = Identifier(identifier=True)
+    name = String(required=True)
+
+
+class UserRegistered(Event, part_of=User):
+    user_id = Identifier(required=True)
+    name = String(required=True)
+
+
+class UserRenamed(Event, part_of=User):
+    user_id = Identifier(required=True)
     name = String(required=True)
 
 
@@ -48,8 +47,8 @@ def _correlated_domain(tmp_path, config=None):
     domain = Domain(name="EnrichmentTests", root_path=str(tmp_path), config=config)
     domain._initialize()
     domain.register(User)
-    domain.register(UserRegistered, part_of=User)
-    domain.register(UserRenamed, part_of=User)
+    domain.register(UserRegistered)
+    domain.register(UserRenamed)
     domain.init(traverse=False)
 
     with domain.domain_context():

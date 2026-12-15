@@ -5,10 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, apply
 from protean.domain import Processing
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
@@ -31,13 +28,13 @@ from tests.server.test_trace_correlation import RecordingRedis, _attach_recordin
 _METRIC = "protean.subscription.circuit_breaker.state"
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String()
 
@@ -47,7 +44,7 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class ToggleEventHandler(BaseEventHandler):
+class ToggleEventHandler(EventHandler, part_of=User):
     """Fails when the event's ``name`` is ``"fail"``, succeeds otherwise.
 
     This lets a single subscription receive a controlled mix of success and
@@ -58,6 +55,28 @@ class ToggleEventHandler(BaseEventHandler):
     def on_registered(self, event: Registered) -> None:
         if event.name == "fail":
             raise RuntimeError("Handler exploded")
+
+
+class Handler(EventHandler, part_of=User):
+    @handle(Registered)
+    def on_registered(self, event: Registered) -> None:
+        pass
+
+
+class OverrideHandler(EventHandler, part_of=User):
+    @handle(Registered)
+    def on_registered(self, event: Registered) -> None:
+        pass
+
+
+class MetaHandler(
+    EventHandler,
+    part_of=User,
+    subscription_config={"circuit_breaker_threshold": 9},
+):
+    @handle(Registered)
+    def on_registered(self, event: Registered) -> None:
+        pass
 
 
 def _make_stream_subscription(test_domain, handler_cls=ToggleEventHandler, **overrides):
@@ -153,9 +172,9 @@ def _circuit_trace_events(redis: RecordingRedis) -> list[str]:
 @pytest.fixture()
 def domain(test_domain):
     test_domain.config["event_processing"] = Processing.ASYNC.value
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(ToggleEventHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(ToggleEventHandler)
     test_domain.init(traverse=False)
     yield test_domain
     if hasattr(test_domain, _DOMAIN_METRICS_KEY):
@@ -354,11 +373,7 @@ class TestCircuitBreakerConfigResolution:
             "circuit_breaker_reset_seconds"
         ] = 15
 
-        @test_domain.event_handler(part_of=User)
-        class Handler(BaseEventHandler):
-            @handle(Registered)
-            def on_registered(self, event: Registered) -> None:
-                pass
+        test_domain.register(Handler)
 
         config = ConfigResolver(test_domain).resolve(Handler)
 
@@ -373,11 +388,7 @@ class TestCircuitBreakerConfigResolution:
             "circuit_breaker_threshold": 7,
         }
 
-        @test_domain.event_handler(part_of=User)
-        class OverrideHandler(BaseEventHandler):
-            @handle(Registered)
-            def on_registered(self, event: Registered) -> None:
-                pass
+        test_domain.register(OverrideHandler)
 
         config = ConfigResolver(test_domain).resolve(OverrideHandler)
 
@@ -388,14 +399,7 @@ class TestCircuitBreakerConfigResolution:
             "circuit_breaker_threshold": 7,
         }
 
-        @test_domain.event_handler(
-            part_of=User,
-            subscription_config={"circuit_breaker_threshold": 9},
-        )
-        class MetaHandler(BaseEventHandler):
-            @handle(Registered)
-            def on_registered(self, event: Registered) -> None:
-                pass
+        test_domain.register(MetaHandler)
 
         config = ConfigResolver(test_domain).resolve(MetaHandler)
 
@@ -427,9 +431,9 @@ class TestCircuitBreakerConfigResolution:
         assert config.circuit_breaker_reset_seconds == 60
 
     def test_from_config_threads_keys_to_subscription(self, test_domain):
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(ToggleEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(ToggleEventHandler)
         test_domain.init(traverse=False)
 
         config = SubscriptionConfig(

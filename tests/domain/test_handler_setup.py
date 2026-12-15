@@ -31,6 +31,10 @@ class AccountCreated(Event, part_of=Account):
     name: String(required=True)
 
 
+class AccountClosed(Event, part_of=Account):
+    name: String(required=True)
+
+
 class OtherAggregate(Aggregate):
     value: String()
 
@@ -86,6 +90,70 @@ class AccountEventHandler(EventHandler, part_of=Account):
 class CatchAllHandler(EventHandler, part_of=Account):
     @handle("$any")
     def on_any(self, event) -> None:
+        pass
+
+
+class AuditHandler(EventHandler, part_of=Account):
+    @handle("$any")
+    def audit(self, event) -> None:
+        pass
+
+    @handle("$any")
+    def count(self, event) -> None:
+        pass
+
+
+class ThreeAnyHandler(EventHandler, part_of=Account):
+    @handle("$any")
+    def first(self, event) -> None:
+        pass
+
+    @handle("$any")
+    def second(self, event) -> None:
+        pass
+
+    @handle("$any")
+    def third(self, event) -> None:
+        pass
+
+
+class AnyWithSpecificHandler(EventHandler, part_of=Account):
+    @handle("$any")
+    def on_any(self, event) -> None:
+        pass
+
+    @handle(AccountCreated)
+    def on_created(self, event: AccountCreated) -> None:
+        pass
+
+    @handle(AccountClosed)
+    def on_closed(self, event: AccountClosed) -> None:
+        pass
+
+
+class AliasedAnyHandler(EventHandler, part_of=Account):
+    @handle("$any")
+    def zeta(self, event) -> None:
+        pass
+
+    alpha = zeta
+
+
+class InheritedAnyHandler(EventHandler, part_of=Account):
+    @handle("$any")
+    def audit(self, event) -> None:
+        pass
+
+
+class SecondAnyInSubclassHandler(InheritedAnyHandler):
+    @handle("$any")
+    def count(self, event) -> None:
+        pass
+
+
+class OverriddenAnyHandler(InheritedAnyHandler):
+    @handle("$any")
+    def audit(self, event) -> None:
         pass
 
 
@@ -261,6 +329,78 @@ class TestEventHandlerSetup:
         test_domain.init(traverse=False)
 
         assert "$any" in CatchAllHandler._handlers
+
+    def test_two_any_methods_raise_error_naming_handler_and_methods(self, test_domain):
+        test_domain.register(Account)
+        test_domain.register(AuditHandler)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert str(exc.value) == (
+            "Event handler `AuditHandler` has more than one `$any` method: "
+            '`audit` and `count`. Keep one `@handle("$any")` method.'
+        )
+
+    def test_three_any_methods_raise_error_on_the_second(self, test_domain):
+        test_domain.register(Account)
+        test_domain.register(ThreeAnyHandler)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`ThreeAnyHandler`" in str(exc.value)
+        assert "`first` and `second`" in str(exc.value)
+
+    def test_one_any_method_beside_specific_methods_is_wired(self, test_domain):
+        test_domain.register(Account)
+        test_domain.register(AccountCreated)
+        test_domain.register(AccountClosed)
+        test_domain.register(AnyWithSpecificHandler)
+        test_domain.init(traverse=False)
+
+        handlers = AnyWithSpecificHandler._handlers
+        assert handlers["$any"] == {AnyWithSpecificHandler.on_any}
+        assert handlers[AccountCreated.__type__] == {AnyWithSpecificHandler.on_created}
+        assert handlers[AccountClosed.__type__] == {AnyWithSpecificHandler.on_closed}
+
+    def test_aliased_any_method_error_names_both_attributes(self, test_domain):
+        test_domain.register(Account)
+        test_domain.register(AliasedAnyHandler)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`alpha` and `zeta`" in str(exc.value)
+
+    def test_subclass_adding_a_second_any_method_raises_error(self, test_domain):
+        test_domain.register(Account)
+        test_domain.register(SecondAnyInSubclassHandler, part_of=Account)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert str(exc.value) == (
+            "Event handler `SecondAnyInSubclassHandler` has more than one `$any` "
+            'method: `audit` and `count`. Keep one `@handle("$any")` method.'
+        )
+
+    def test_subclass_overriding_the_any_method_is_wired(self, test_domain):
+        test_domain.register(Account)
+        test_domain.register(OverriddenAnyHandler, part_of=Account)
+        test_domain.init(traverse=False)
+
+        assert OverriddenAnyHandler._handlers["$any"] == {OverriddenAnyHandler.audit}
+
+    def test_retried_init_rejects_the_second_any_method_again(self, test_domain):
+        # ``audit`` is wired before ``count`` is rejected, so the first init
+        # leaves a filled handler map behind.
+        test_domain.register(Account)
+        test_domain.register(AuditHandler)
+
+        for _ in range(2):
+            with pytest.raises(IncorrectUsageError, match="`audit` and `count`"):
+                test_domain.init(traverse=False)
 
 
 class TestProjectorSetup:

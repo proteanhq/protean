@@ -8,15 +8,18 @@ import pytest
 import redis as redis_py
 from fastapi.testclient import TestClient
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
-from protean.core.subscriber import BaseSubscriber
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+    Subscriber,
+)
 from protean.fields import Identifier, String
 from protean.server.observatory import Observatory
 from protean.server.observatory.routes.handlers import (
@@ -96,6 +99,14 @@ def _sid_str(sid):
     return sid.decode() if isinstance(sid, bytes) else sid
 
 
+class Order(Aggregate):
+    customer = String()
+
+
+class IdleHandler(EventHandler, part_of=Order):
+    pass
+
+
 def _inline_config():
     return {"brokers": {"default": {"provider": "inline"}}}
 
@@ -115,32 +126,25 @@ def _build_domain(name="Handlers", *, redis=None, event_store_subscriptions=Fals
 
     sub_opts = {"subscription_type": "event_store"} if event_store_subscriptions else {}
 
-    @domain.aggregate
-    class Order(BaseAggregate):
+    class Order(Aggregate, domain=domain):
         customer = String()
 
-    @domain.aggregate
-    class Payment(BaseAggregate):
+    class Payment(Aggregate, domain=domain):
         amount = String()
 
-    @domain.event(part_of=Order)
-    class OrderPlaced(BaseEvent):
+    class OrderPlaced(Event, domain=domain, part_of=Order):
         order_id = Identifier(required=True)
 
-    @domain.event(part_of=Order)
-    class OrderShipped(BaseEvent):
+    class OrderShipped(Event, domain=domain, part_of=Order):
         order_id = Identifier(required=True)
 
-    @domain.event(part_of=Payment)
-    class PaymentReceived(BaseEvent):
+    class PaymentReceived(Event, domain=domain, part_of=Payment):
         order_id = Identifier(required=True)
 
-    @domain.command(part_of=Order)
-    class PlaceOrder(BaseCommand):
+    class PlaceOrder(Command, domain=domain, part_of=Order):
         order_id = Identifier(required=True)
 
-    @domain.event_handler(part_of=Order, **sub_opts)
-    class OrderEventHandler(BaseEventHandler):
+    class OrderEventHandler(EventHandler, domain=domain, part_of=Order, **sub_opts):
         # Declared out of alphabetical order, so a sorted result shows sorting.
         @handle(OrderShipped)
         def a_on_shipped(self, event):
@@ -150,8 +154,7 @@ def _build_domain(name="Handlers", *, redis=None, event_store_subscriptions=Fals
         def b_on_placed(self, event):
             pass
 
-    @domain.event_handler(part_of=Order, **sub_opts)
-    class CatchAllHandler(BaseEventHandler):
+    class CatchAllHandler(EventHandler, domain=domain, part_of=Order, **sub_opts):
         @handle("$any")
         def on_any(self, event):
             pass
@@ -160,20 +163,21 @@ def _build_domain(name="Handlers", *, redis=None, event_store_subscriptions=Fals
         def on_placed(self, event):
             pass
 
-    @domain.command_handler(part_of=Order)
-    class OrderCommandHandler(BaseCommandHandler):
+    class OrderCommandHandler(CommandHandler, domain=domain, part_of=Order):
         @handle(PlaceOrder)
         def place(self, command):
             pass
 
-    @domain.projection
-    class OrderSummary(BaseProjection):
+    class OrderSummary(Projection, domain=domain):
         order_id = Identifier(identifier=True)
 
-    @domain.projector(
-        projector_for=OrderSummary, aggregates=[Order, Payment], **sub_opts
-    )
-    class OrderSummaryProjector(BaseProjector):
+    class OrderSummaryProjector(
+        Projector,
+        domain=domain,
+        projector_for=OrderSummary,
+        aggregates=[Order, Payment],
+        **sub_opts,
+    ):
         @handle(OrderPlaced)
         def on_placed(self, event):
             pass
@@ -182,15 +186,15 @@ def _build_domain(name="Handlers", *, redis=None, event_store_subscriptions=Fals
         def on_paid(self, event):
             pass
 
-    @domain.subscriber(stream="external:payments")
-    class PaymentSubscriber(BaseSubscriber):
+    class PaymentSubscriber(Subscriber, domain=domain, stream="external:payments"):
         def __call__(self, data):
             pass
 
-    @domain.process_manager(
-        stream_categories=[Order.meta_.stream_category, Payment.meta_.stream_category]
-    )
-    class OrderFulfillment:
+    class OrderFulfillment(
+        ProcessManager,
+        domain=domain,
+        stream_categories=[Order.meta_.stream_category, Payment.meta_.stream_category],
+    ):
         order_id = Identifier(required=True)
 
         @handle(OrderPlaced, start=True, correlate="order_id")
@@ -280,17 +284,13 @@ class TestExtractHandledMessages:
     @pytest.mark.no_test_domain
     def test_empty_handlers_map(self):
         domain = Domain(name="EmptyHandler", config=_inline_config())
-
-        @domain.aggregate
-        class Order(BaseAggregate):
-            customer = String()
-
-        @domain.event_handler(part_of=Order)
-        class IdleHandler(BaseEventHandler):
-            pass
-
-        domain.init(traverse=False)
-        assert _extract_handled_messages(IdleHandler) == []
+        try:
+            domain.register(Order)
+            domain.register(IdleHandler)
+            domain.init(traverse=False)
+            assert _extract_handled_messages(IdleHandler) == []
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_skips_any_key(self, handlers_domain):

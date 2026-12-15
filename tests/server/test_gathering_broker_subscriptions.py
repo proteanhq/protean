@@ -1,18 +1,18 @@
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.server import Engine
 from protean.utils import fqn
 
 
-class DummySubscriber(BaseSubscriber):
+class DummySubscriber(Subscriber, stream="test_stream"):
     def __call__(self, data: dict):
         pass
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(DummySubscriber, stream="test_stream")
+    test_domain.register(DummySubscriber)
     test_domain.init(traverse=False)
 
 

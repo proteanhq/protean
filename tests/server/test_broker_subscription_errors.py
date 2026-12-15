@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.domain import Processing
 from protean.server import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
@@ -21,18 +21,23 @@ from tests.server.test_trace_correlation import _attach_recording_redis
 call_counts: dict[str, int] = {}
 
 
-class SucceedingSubscriber(BaseSubscriber):
+class SucceedingSubscriber(Subscriber, stream="ok_stream"):
     def __call__(self, data: dict):
         call_counts["succeed"] = call_counts.get("succeed", 0) + 1
 
 
-class AlwaysFailingSubscriber(BaseSubscriber):
+class SucceedingSubscriberOnMyStream(Subscriber, stream="my_stream"):
+    def __call__(self, data: dict):
+        call_counts["succeed"] = call_counts.get("succeed", 0) + 1
+
+
+class AlwaysFailingSubscriber(Subscriber, stream="fail_stream"):
     def __call__(self, data: dict):
         call_counts["fail"] = call_counts.get("fail", 0) + 1
         raise Exception("Always fails")
 
 
-class TransientFailingSubscriber(BaseSubscriber):
+class TransientFailingSubscriber(Subscriber, stream="flaky_stream"):
     """Fails on the first call, then succeeds."""
 
     def __call__(self, data: dict):
@@ -42,7 +47,7 @@ class TransientFailingSubscriber(BaseSubscriber):
             raise Exception("Transient failure")
 
 
-class SelectiveSubscriber(BaseSubscriber):
+class SelectiveSubscriber(Subscriber, stream="mixed_stream"):
     """Fails on a payload that carries ``fail``, succeeds otherwise."""
 
     def __call__(self, data: dict):
@@ -69,8 +74,8 @@ def broker(test_domain, monkeypatch):
     return broker
 
 
-def _register_and_init(test_domain, subscriber_cls, stream: str = "test_stream"):
-    test_domain.register(subscriber_cls, stream=stream)
+def _register_and_init(test_domain, subscriber_cls):
+    test_domain.register(subscriber_cls)
     test_domain.init(traverse=False)
 
 
@@ -108,7 +113,7 @@ def _in_flight(broker, sub) -> int:
 
 class TestRetryTracking:
     async def test_failed_message_is_nacked_and_redelivered(self, test_domain, broker):
-        _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
+        _register_and_init(test_domain, AlwaysFailingSubscriber)
         sub = _make_subscription(
             test_domain,
             AlwaysFailingSubscriber,
@@ -127,7 +132,7 @@ class TestRetryTracking:
         assert _dlq_payloads(broker, "fail_stream") == []
 
     async def test_retry_count_cleared_on_success(self, test_domain, broker):
-        _register_and_init(test_domain, TransientFailingSubscriber, "flaky_stream")
+        _register_and_init(test_domain, TransientFailingSubscriber)
         sub = _make_subscription(
             test_domain,
             TransientFailingSubscriber,
@@ -145,7 +150,7 @@ class TestRetryTracking:
         assert await _deliver(sub) == ([], 0)
 
     async def test_retry_counts_are_kept_per_message(self, test_domain, broker):
-        _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
+        _register_and_init(test_domain, AlwaysFailingSubscriber)
         sub = _make_subscription(
             test_domain,
             AlwaysFailingSubscriber,
@@ -170,7 +175,7 @@ class TestRetryTracking:
 
 class TestDLQRouting:
     async def test_message_moved_to_dlq_after_max_retries(self, test_domain, broker):
-        _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
+        _register_and_init(test_domain, AlwaysFailingSubscriber)
         sub = _make_subscription(
             test_domain,
             AlwaysFailingSubscriber,
@@ -196,7 +201,7 @@ class TestDLQRouting:
         assert await _deliver(sub) == ([], 0)
 
     async def test_dlq_message_metadata(self, test_domain, broker):
-        _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
+        _register_and_init(test_domain, AlwaysFailingSubscriber)
         sub = _make_subscription(
             test_domain,
             AlwaysFailingSubscriber,
@@ -225,7 +230,7 @@ class TestDLQRouting:
 
 class TestDLQDisabled:
     async def test_exhausted_message_is_discarded(self, test_domain, broker, caplog):
-        _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
+        _register_and_init(test_domain, AlwaysFailingSubscriber)
         sub = _make_subscription(
             test_domain,
             AlwaysFailingSubscriber,
@@ -248,7 +253,7 @@ class TestDLQDisabled:
 
 class TestSuccessfulProcessing:
     async def test_successful_messages_are_acked_and_counted(self, test_domain, broker):
-        _register_and_init(test_domain, SucceedingSubscriber, "ok_stream")
+        _register_and_init(test_domain, SucceedingSubscriber)
         sub = _make_subscription(test_domain, SucceedingSubscriber)
         for data in ("a", "b", "c"):
             broker.publish("ok_stream", {"data": data})
@@ -261,7 +266,7 @@ class TestSuccessfulProcessing:
         assert await _deliver(sub) == ([], 0)
 
     async def test_mixed_batch_success_and_failure(self, test_domain, broker):
-        _register_and_init(test_domain, SelectiveSubscriber, "mixed_stream")
+        _register_and_init(test_domain, SelectiveSubscriber)
         sub = _make_subscription(
             test_domain, SelectiveSubscriber, retry_delay_seconds=0, max_retries=3
         )
@@ -278,8 +283,8 @@ class TestSuccessfulProcessing:
 
 class TestConfiguration:
     def test_default_config_values(self, test_domain):
-        _register_and_init(test_domain, SucceedingSubscriber, "my_stream")
-        sub = _make_subscription(test_domain, SucceedingSubscriber)
+        _register_and_init(test_domain, SucceedingSubscriberOnMyStream)
+        sub = _make_subscription(test_domain, SucceedingSubscriberOnMyStream)
 
         assert sub.max_retries == 3
         assert sub.retry_delay_seconds == 1.0
@@ -287,7 +292,7 @@ class TestConfiguration:
         assert sub.dlq_stream == "my_stream:dlq"
 
     def test_constructor_overrides(self, test_domain):
-        _register_and_init(test_domain, SucceedingSubscriber, "ok_stream")
+        _register_and_init(test_domain, SucceedingSubscriber)
         engine = Engine(test_domain, test_mode=True)
 
         sub = BrokerSubscription(
@@ -309,7 +314,7 @@ class TestTraceEvents:
     """The real trace emitter writes to Redis, so each test gives it a stand-in."""
 
     async def test_nacked_trace_emitted_on_retry(self, test_domain, broker):
-        _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
+        _register_and_init(test_domain, AlwaysFailingSubscriber)
         sub = _make_subscription(
             test_domain,
             AlwaysFailingSubscriber,
@@ -330,7 +335,7 @@ class TestTraceEvents:
         assert trace["metadata"]["max_retries"] == 3
 
     async def test_dlq_trace_emitted_on_exhaustion(self, test_domain, broker):
-        _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
+        _register_and_init(test_domain, AlwaysFailingSubscriber)
         sub = _make_subscription(
             test_domain,
             AlwaysFailingSubscriber,
@@ -350,7 +355,7 @@ class TestTraceEvents:
 
 class TestNACKFailure:
     async def test_nack_failure_logged(self, test_domain, broker, monkeypatch, caplog):
-        _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
+        _register_and_init(test_domain, AlwaysFailingSubscriber)
         sub = _make_subscription(
             test_domain,
             AlwaysFailingSubscriber,
@@ -386,7 +391,7 @@ class TestDLQPublishFailure:
     async def test_message_reaches_dlq_after_transient_publish_failure(
         self, test_domain, broker, monkeypatch, caplog
     ):
-        _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
+        _register_and_init(test_domain, AlwaysFailingSubscriber)
         sub = _make_subscription(
             test_domain,
             AlwaysFailingSubscriber,
@@ -414,7 +419,7 @@ class TestDLQPublishFailure:
     async def test_nack_failure_after_dlq_failure_is_logged(
         self, test_domain, broker, monkeypatch, caplog
     ):
-        _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
+        _register_and_init(test_domain, AlwaysFailingSubscriber)
         sub = _make_subscription(
             test_domain,
             AlwaysFailingSubscriber,
@@ -439,7 +444,7 @@ class TestDLQPublishFailure:
     async def test_dlq_publish_failure_backs_off_before_holding(
         self, test_domain, broker, monkeypatch
     ):
-        _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
+        _register_and_init(test_domain, AlwaysFailingSubscriber)
         sub = _make_subscription(
             test_domain,
             AlwaysFailingSubscriber,
@@ -470,7 +475,7 @@ class TestACKFailure:
     async def test_ack_failure_not_counted_as_success(
         self, test_domain, broker, monkeypatch, caplog
     ):
-        _register_and_init(test_domain, SucceedingSubscriber, "ok_stream")
+        _register_and_init(test_domain, SucceedingSubscriber)
         sub = _make_subscription(test_domain, SucceedingSubscriber)
         identifier = broker.publish("ok_stream", {"data": "test"})
         monkeypatch.setattr(broker, "ack", MagicMock(return_value=False))

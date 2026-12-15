@@ -10,11 +10,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import TraceFlags
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils.eventing import (
@@ -31,25 +27,25 @@ from protean.utils.telemetry import (
 )
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     user_id = Identifier(identifier=True)
     name = String(required=True)
     email = String(required=True)
 
 
-class RegisterUser(BaseCommand):
+class RegisterUser(Command, part_of=User):
     user_id = Identifier(identifier=True)
     name = String(required=True)
     email = String(required=True)
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event, part_of=User):
     user_id = Identifier(identifier=True)
     name = String(required=True)
     email = String(required=True)
 
 
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(RegisterUser)
     def register(self, command: RegisterUser):
         user = User(user_id=command.user_id, name=command.name, email=command.email)
@@ -64,7 +60,7 @@ class UserCommandHandler(BaseCommandHandler):
         return {"registered": command.user_id}
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(UserRegistered)
     def on_registered(self, event: UserRegistered):
         pass
@@ -95,10 +91,10 @@ EXTERNAL_TRACEPARENT = f"00-{EXTERNAL_TRACE_ID}-{EXTERNAL_SPAN_ID}-01"
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(RegisterUser, part_of=User)
-    test_domain.register(UserCommandHandler, part_of=User)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(UserEventHandler, part_of=User)
+    test_domain.register(RegisterUser)
+    test_domain.register(UserCommandHandler)
+    test_domain.register(UserRegistered)
+    test_domain.register(UserEventHandler)
     test_domain.init(traverse=False)
 
 

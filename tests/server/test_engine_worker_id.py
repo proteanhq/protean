@@ -5,10 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, apply
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.server import Engine
@@ -37,16 +34,16 @@ def _close_built_domains():
             domain.close()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier()
     customer = String()
 
 
-class FailingOrderPlaced(BaseEvent):
+class FailingOrderPlaced(Event, part_of="Order"):
     order_id = Identifier()
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, event_sourced=True):
     customer = String()
 
     @apply
@@ -63,13 +60,13 @@ class Order(BaseAggregate):
 handler_invocations: list = []
 
 
-class OrderNotificationHandler(BaseEventHandler):
+class OrderNotificationHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def notify(self, event: OrderPlaced) -> None:
         handler_invocations.append(event.order_id)
 
 
-class FailingHandler(BaseEventHandler):
+class FailingHandler(EventHandler, part_of=Order):
     @handle(FailingOrderPlaced)
     def handle(self, event: FailingOrderPlaced) -> None:
         raise RuntimeError("Intentional test failure")
@@ -86,11 +83,11 @@ def test_domain(request):
     domain.config["event_processing"] = "sync"
     domain._initialize()
 
-    domain.register(Order, event_sourced=True)
-    domain.register(OrderPlaced, part_of=Order)
-    domain.register(FailingOrderPlaced, part_of=Order)
-    domain.register(OrderNotificationHandler, part_of=Order)
-    domain.register(FailingHandler, part_of=Order)
+    domain.register(Order)
+    domain.register(OrderPlaced)
+    domain.register(FailingOrderPlaced)
+    domain.register(OrderNotificationHandler)
+    domain.register(FailingHandler)
     domain.init(traverse=False)
 
     with domain.domain_context():

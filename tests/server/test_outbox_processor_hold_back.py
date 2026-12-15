@@ -10,8 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.fields import Integer, String
 from protean.port.broker import BrokerCapabilities
 from protean.server import Engine
@@ -32,11 +31,11 @@ BASE_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 CATEGORY = "test::counter"
 
 
-class Counter(BaseAggregate):
+class Counter(Aggregate):
     name: String(max_length=50, required=True)
 
 
-class Bumped(BaseEvent):
+class Bumped(Event, part_of=Counter):
     counter_id: String(required=True)
     count: Integer(required=True)
 
@@ -67,7 +66,7 @@ def register_elements(test_domain):
     test_domain.config["enable_outbox"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.register(Counter)
-    test_domain.register(Bumped, part_of=Counter)
+    test_domain.register(Bumped)
     test_domain.init(traverse=False)
 
 

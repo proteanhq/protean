@@ -6,9 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.fields import Identifier
 from protean.server.engine import Engine
 from protean.utils import Processing
@@ -17,15 +15,15 @@ from protean.utils.mixins import handle
 _SIGNALS = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
 
 
-class User(BaseAggregate):
+class User(Aggregate, stream_category="authentication"):
     user_id: Identifier(identifier=True)
 
 
-class UserLoggedIn(BaseEvent):
+class UserLoggedIn(Event, part_of=User):
     user_id: Identifier(identifier=True)
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, stream_category="authentication"):
     @handle(UserLoggedIn)
     def count_users(self, event: UserLoggedIn) -> None:
         pass
@@ -34,9 +32,9 @@ class UserEventHandler(BaseEventHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.config["event_processing"] = Processing.ASYNC.value
-    test_domain.register(User, stream_category="authentication")
-    test_domain.register(UserLoggedIn, part_of=User)
-    test_domain.register(UserEventHandler, stream_category="authentication")
+    test_domain.register(User)
+    test_domain.register(UserLoggedIn)
+    test_domain.register(UserEventHandler)
     test_domain.init(traverse=False)
 
 

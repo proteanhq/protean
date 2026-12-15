@@ -4,9 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Domain, Event
 from protean.fields import Identifier, String
 from protean.server.observatory import Observatory
 from protean.server.observatory.routes.eventstore import (
@@ -41,25 +39,28 @@ def _new_domain(name="TestDomain"):
     )
 
 
-def _register_order(domain, **options):
-    class Order(BaseAggregate):
-        name = String()
+class Order(Aggregate, stream_category="test::order"):
+    name = String()
 
-        def place(self):
-            self.raise_(OrderPlaced(order_id=self.id))
-
-    class OrderPlaced(BaseEvent):
-        order_id = Identifier(required=True)
-
-    domain.register(Order, **options)
-    domain.register(OrderPlaced, part_of=Order)
-    return Order
+    def place(self):
+        self.raise_(OrderPlaced(order_id=self.id))
 
 
-def _register_plain(domain, cls_name, **options):
-    agg_cls = type(cls_name, (BaseAggregate,), {"name": String()})
-    domain.register(agg_cls, **options)
-    return agg_cls
+class OrderPlaced(Event, part_of=Order):
+    order_id = Identifier(required=True)
+
+
+class Account(Aggregate, event_sourced=True):
+    name = String()
+
+
+class User(Aggregate):
+    name = String()
+
+
+def _register_order(domain):
+    domain.register(Order)
+    domain.register(OrderPlaced)
 
 
 def _place_orders(domain, order_cls, count):
@@ -73,9 +74,10 @@ def _place_orders(domain, order_cls, count):
 @pytest.fixture
 def order_domain():
     domain = _new_domain()
-    order_cls = _register_order(domain, stream_category="test::order")
+    _register_order(domain)
     domain.init(traverse=False)
-    return domain, order_cls
+    yield domain, Order
+    domain.close()
 
 
 @pytest.mark.no_test_domain
@@ -101,21 +103,28 @@ class TestCollectAggregateStreamMetadata:
 
     def test_event_sourced_aggregate(self):
         domain = _new_domain()
-        _register_plain(domain, "Account", event_sourced=True)
+        domain.register(Account)
         domain.init(traverse=False)
 
-        result = collect_aggregate_stream_metadata([domain])
+        try:
+            result = collect_aggregate_stream_metadata([domain])
+        finally:
+            domain.close()
         assert result[0]["is_event_sourced"] is True
 
     def test_multiple_aggregates_across_domains(self):
         d1 = _new_domain(name="D1")
-        _register_order(d1)
-        d1.init(traverse=False)
         d2 = _new_domain(name="D2")
-        _register_plain(d2, "User")
-        d2.init(traverse=False)
+        try:
+            _register_order(d1)
+            d1.init(traverse=False)
+            d2.register(User)
+            d2.init(traverse=False)
 
-        result = collect_aggregate_stream_metadata([d1, d2])
+            result = collect_aggregate_stream_metadata([d1, d2])
+        finally:
+            d1.close()
+            d2.close()
         assert len(result) == 2
         names = {a["name"] for a in result}
         assert names == {"Order", "User"}

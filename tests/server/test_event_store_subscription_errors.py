@@ -5,10 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, apply
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 from protean.server import Engine
@@ -29,13 +26,13 @@ error_handler_counter = 0
 fail_count = 0
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email: String()
     name: String()
 
@@ -45,7 +42,7 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class AlwaysFailingEventHandler(BaseEventHandler):
+class AlwaysFailingEventHandler(EventHandler, part_of=User):
     """Fails on every event and counts its error hook calls."""
 
     @handle(Registered)
@@ -60,7 +57,7 @@ class AlwaysFailingEventHandler(BaseEventHandler):
         error_handler_counter += 1
 
 
-class TransientFailingEventHandler(BaseEventHandler):
+class TransientFailingEventHandler(EventHandler, part_of=User):
     """Fails while ``fail_count`` is above zero, then succeeds."""
 
     @handle(Registered)
@@ -72,7 +69,7 @@ class TransientFailingEventHandler(BaseEventHandler):
             raise RuntimeError("Transient failure")
 
 
-class SucceedingEventHandler(BaseEventHandler):
+class SucceedingEventHandler(EventHandler, part_of=User):
     """Succeeds on every event."""
 
     @handle(Registered)
@@ -81,7 +78,7 @@ class SucceedingEventHandler(BaseEventHandler):
         handler_counter += 1
 
 
-class ErrorInErrorHandlerEventHandler(BaseEventHandler):
+class ErrorInErrorHandlerEventHandler(EventHandler, part_of=User):
     """Raises on every event and in its error hook."""
 
     @handle(Registered)
@@ -107,12 +104,12 @@ def reset_counters():
 
 @pytest.fixture(autouse=True)
 def register(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(AlwaysFailingEventHandler, part_of=User)
-    test_domain.register(TransientFailingEventHandler, part_of=User)
-    test_domain.register(SucceedingEventHandler, part_of=User)
-    test_domain.register(ErrorInErrorHandlerEventHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(AlwaysFailingEventHandler)
+    test_domain.register(TransientFailingEventHandler)
+    test_domain.register(SucceedingEventHandler)
+    test_domain.register(ErrorInErrorHandlerEventHandler)
     test_domain.init(traverse=False)
 
 

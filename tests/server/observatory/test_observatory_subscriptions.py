@@ -10,9 +10,7 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Domain, EventHandler
 from protean.server.observatory import Observatory
 from protean.utils import fqn
 from tests.shared import FrozenClock
@@ -59,8 +57,7 @@ class _StatusDomain:
         self.clock = FrozenClock(T0)
         self.domain.clock = self.clock
 
-        @self.domain.aggregate
-        class Order(BaseAggregate):
+        class Order(Aggregate, domain=self.domain):
             pass
 
         self._aggregate = Order
@@ -83,9 +80,11 @@ class _StatusDomain:
         With ``in_group=False`` the consumer group is missing in Redis, so the lag
         cannot be read.
         """
-        handler_cls = type(name, (BaseEventHandler,), {})
-        self.domain.event_handler(
-            handler_cls,
+        handler_cls = type(
+            name,
+            (EventHandler,),
+            {},
+            domain=self.domain,
             part_of=self._aggregate,
             stream_category=stream,
             subscription_type="stream",
@@ -112,9 +111,11 @@ class _StatusDomain:
 
         With ``position=None`` the subscription has never written a position.
         """
-        handler_cls = type(name, (BaseEventHandler,), {})
-        self.domain.event_handler(
-            handler_cls,
+        handler_cls = type(
+            name,
+            (EventHandler,),
+            {},
+            domain=self.domain,
             part_of=self._aggregate,
             stream_category=stream,
             subscription_type="event_store",

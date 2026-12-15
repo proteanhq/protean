@@ -5,11 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Domain, Event, EventHandler, Subscriber
 from protean.exceptions import ConfigurationError
 from protean.fields import String
 from protean.port.broker import BrokerCapabilities
@@ -29,23 +25,23 @@ from protean.utils.telemetry import get_domain_metrics
 _LOGGER = "protean.server.dlq_maintenance"
 
 
-class DLQMaintAggregate(BaseAggregate):
+class DLQMaintAggregate(Aggregate):
     name: String(required=True)
 
 
-class DLQMaintEvent(BaseEvent):
+class DLQMaintEvent(Event, part_of=DLQMaintAggregate):
     name: String(required=True)
 
 
-class DLQMaintHandler(BaseEventHandler):
+class DLQMaintHandler(EventHandler, part_of=DLQMaintAggregate):
     pass
 
 
-class DLQMaintOtherHandler(BaseEventHandler):
+class DLQMaintOtherHandler(EventHandler, part_of=DLQMaintAggregate):
     pass
 
 
-class DLQMaintFeed(BaseSubscriber):
+class DLQMaintFeed(Subscriber, stream="partner-feed", broker="default"):
     def __call__(self, data: dict) -> None:
         pass
 
@@ -101,8 +97,8 @@ def _setup_domain(dlq_config: dict | None = None):
 
 def _register_handler(domain) -> None:
     domain.register(DLQMaintAggregate)
-    domain.register(DLQMaintEvent, part_of=DLQMaintAggregate)
-    domain.register(DLQMaintHandler, part_of=DLQMaintAggregate)
+    domain.register(DLQMaintEvent)
+    domain.register(DLQMaintHandler)
     domain.init(traverse=False)
 
 
@@ -397,7 +393,7 @@ class TestDLQMaintenanceCollectStreams:
         try:
             with domain.domain_context():
                 _register_handler(domain)
-                domain.register(DLQMaintOtherHandler, part_of=DLQMaintAggregate)
+                domain.register(DLQMaintOtherHandler)
 
                 assert len(discover_subscriptions(domain)) == 2
 
@@ -592,7 +588,7 @@ class TestEngineDLQMaintenanceIntegration:
         domain.config["server"]["drain_timeout"] = 0.1
         try:
             with domain.domain_context():
-                domain.register(DLQMaintFeed, stream="partner-feed", broker="default")
+                domain.register(DLQMaintFeed)
                 _register_handler(domain)
                 domain.setup_database()
 

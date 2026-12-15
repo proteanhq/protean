@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.domain import Processing
 from protean.server import Engine
 
@@ -11,7 +11,7 @@ def append_to_terms(term):
     terms.append(term)
 
 
-class DummySubscriber(BaseSubscriber):
+class DummySubscriber(Subscriber, stream="test_stream"):
     def __call__(self, data: dict):
         append_to_terms(data["foo"])
 
@@ -30,7 +30,7 @@ def set_message_processing_async(test_domain):
 
 
 def test_processing_broker_messages(test_domain):
-    test_domain.register(DummySubscriber, stream="test_stream")
+    test_domain.register(DummySubscriber)
     test_domain.init(traverse=False)
 
     stream = "test_stream"
@@ -48,7 +48,7 @@ def test_processing_broker_messages(test_domain):
 
 
 def test_no_processing_when_shutting_down(test_domain):
-    test_domain.register(DummySubscriber, stream="test_stream")
+    test_domain.register(DummySubscriber)
     test_domain.init(traverse=False)
 
     stream = "test_stream"

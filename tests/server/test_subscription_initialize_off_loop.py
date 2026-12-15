@@ -11,32 +11,28 @@ import time
 
 import pytest
 
-from protean import handle
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Event, EventHandler, Subscriber, handle
 from protean.fields import Identifier
 from protean.server.engine import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
 from protean.server.subscription.stream_subscription import StreamSubscription
 
 
-class Parcel(BaseAggregate):
+class Parcel(Aggregate):
     parcel_id = Identifier()
 
 
-class ParcelSent(BaseEvent):
+class ParcelSent(Event, part_of=Parcel):
     parcel_id = Identifier()
 
 
-class ParcelHandler(BaseEventHandler):
+class ParcelHandler(EventHandler, part_of=Parcel):
     @handle(ParcelSent)
     def on_sent(self, event: ParcelSent) -> None:
         pass
 
 
-class ParcelSubscriber(BaseSubscriber):
+class ParcelSubscriber(Subscriber, stream="parcels"):
     def __call__(self, data: dict) -> None:
         pass
 
@@ -44,9 +40,9 @@ class ParcelSubscriber(BaseSubscriber):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Parcel)
-    test_domain.register(ParcelSent, part_of=Parcel)
-    test_domain.register(ParcelHandler, part_of=Parcel)
-    test_domain.register(ParcelSubscriber, stream="parcels")
+    test_domain.register(ParcelSent)
+    test_domain.register(ParcelHandler)
+    test_domain.register(ParcelSubscriber)
     test_domain.init(traverse=False)
 
 

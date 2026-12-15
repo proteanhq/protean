@@ -2,33 +2,31 @@ import asyncio
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.fields import DateTime, Identifier, String
 from protean.server import Engine
 from protean.utils import fqn
 from protean.utils.mixins import handle
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class Activated(BaseEvent):
+class Activated(Event, part_of="User"):
     id = Identifier()
     activated_at = DateTime()
 
 
-class Sent(BaseEvent):
+class Sent(Event, part_of="User"):
     email = String()
     sent_on = DateTime()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String()
     password_hash = String()
@@ -38,7 +36,7 @@ def dummy(*args):
     pass
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def send_activation_email(self, event: Registered) -> None:
         dummy(event)
@@ -52,7 +50,18 @@ class UserEventHandler(BaseEventHandler):
         dummy(event)
 
 
-class EmailEventHandler(BaseEventHandler):
+class EmailEventHandler(EventHandler, part_of=User, source_stream="test::email"):
+    @handle(Sent)
+    def record_sent_email(self, event: Sent) -> None:
+        pass
+
+
+class EmailEventHandlerOnIdentityStream(
+    EventHandler,
+    part_of=User,
+    stream_category="test::identity",
+    source_stream="test::email",
+):
     @handle(Sent)
     def record_sent_email(self, event: Sent) -> None:
         pass
@@ -72,20 +81,13 @@ def setup_event_loop():
 
 
 @pytest.mark.parametrize(
-    "handler, events, options, stream_category, origin_stream",
+    "handler, events, stream_category, origin_stream",
     [
-        (UserEventHandler, [Registered, Activated], {}, "test::user", None),
+        (UserEventHandler, [Registered, Activated], "test::user", None),
+        (EmailEventHandler, [Sent], "test::user", "test::email"),
         (
-            EmailEventHandler,
+            EmailEventHandlerOnIdentityStream,
             [Sent],
-            {"source_stream": "test::email"},
-            "test::user",
-            "test::email",
-        ),
-        (
-            EmailEventHandler,
-            [Sent],
-            {"stream_category": "test::identity", "source_stream": "test::email"},
             "test::identity",
             "test::email",
         ),
@@ -93,12 +95,12 @@ def setup_event_loop():
     ids=["derived_from_aggregate", "source_stream", "stream_category_override"],
 )
 def test_event_handler_subscription(
-    test_domain, handler, events, options, stream_category, origin_stream
+    test_domain, handler, events, stream_category, origin_stream
 ):
-    test_domain.register(User, event_sourced=True)
+    test_domain.register(User)
     for event in events:
-        test_domain.register(event, part_of=User)
-    test_domain.register(handler, part_of=User, **options)
+        test_domain.register(event)
+    test_domain.register(handler)
     test_domain.init(traverse=False)
 
     engine = Engine(test_domain, test_mode=True)
