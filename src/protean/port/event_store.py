@@ -9,6 +9,13 @@ from datetime import datetime
 from enum import Flag, auto
 from typing import TYPE_CHECKING, Any, Protocol, TypedDict
 
+__all__ = [
+    "EventStoreCapabilities",
+    "EventStoreHealth",
+    "EventStorePort",
+    "RawMessage",
+]
+
 if TYPE_CHECKING:
     from protean.domain import Domain
     from protean.port.health import PoolStats

@@ -34,9 +34,33 @@ to write one.
     options:
       show_root_heading: false
 
+## DatabaseCapabilities
+
+::: protean.port.database.DatabaseCapabilities
+    options:
+      show_root_heading: false
+
 ## DatabaseHealth
 
 ::: protean.port.database.DatabaseHealth
+    options:
+      show_root_heading: false
+
+## SessionProtocol
+
+::: protean.port.database.SessionProtocol
+    options:
+      show_root_heading: false
+
+## SchemaMigrator
+
+::: protean.port.database.SchemaMigrator
+    options:
+      show_root_heading: false
+
+## PoolStats
+
+::: protean.port.health.PoolStats
     options:
       show_root_heading: false
 
@@ -88,6 +112,12 @@ ports whose flags its database declares.
 ## BoundedDeletePort
 
 ::: protean.port.dao.BoundedDeletePort
+    options:
+      show_root_heading: false
+
+## HoldBack
+
+::: protean.port.dao.HoldBack
     options:
       show_root_heading: false
 

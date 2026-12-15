@@ -111,7 +111,7 @@ leaves a member abstract, mypy reports an error on these lines:
 ## Register it with an entry point
 
 A `register()` function adds the adapter to the broker registry,
-`protean.infra.registry.brokers`, under the name a domain configuration uses
+`protean.infra.brokers`, under the name a domain configuration uses
 as `provider`:
 
 ```python

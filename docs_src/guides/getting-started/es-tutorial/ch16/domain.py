@@ -22,7 +22,7 @@ from protean import (
 )
 from protean.exceptions import ValidationError
 from protean.fields import Float, Identifier, String
-from protean.infra.causation import CausationNode
+from protean.infra import CausationNode
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
 

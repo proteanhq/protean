@@ -2,6 +2,10 @@
 
 from typing import TypedDict
 
+__all__ = [
+    "PoolStats",
+]
+
 
 class PoolStats(TypedDict):
     """The state of an adapter's connection pool.

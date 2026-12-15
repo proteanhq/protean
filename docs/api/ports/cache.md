@@ -42,6 +42,12 @@ for a worked adapter that implements these Ports.
     options:
       show_root_heading: false
 
+## CacheEntry
+
+::: protean.port.cache.CacheEntry
+    options:
+      show_root_heading: true
+
 ## Cache
 
 ::: protean.infra.cache.Cache

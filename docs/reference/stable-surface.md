@@ -11,9 +11,10 @@ importable. How precisely depends on the area:
 
 - **The Python import surface is enumerated name by name**: The
   [export index](#export-index) lists every export of `protean`,
-  `protean.fields`, and `protean.exceptions` with its tier. A test checks that
-  the table matches the shipped `__all__`. For these three modules, a name
-  absent from the index is not exported at all.
+  `protean.fields`, `protean.exceptions`, the six `protean.port.*` modules and
+  `protean.infra` with its tier. A test checks that the table matches the
+  shipped `__all__`. For these modules, a name absent from the index is
+  Internal unless a bullet below names it.
 - **The rest is defined by tier, and enumerated by its own reference page.**
   Documented `domain.toml` keys, documented CLI commands and exit codes, the
   public `protean.testing` DSL, and the public `protean.integrations.*` names
@@ -22,7 +23,7 @@ importable. How precisely depends on the area:
   or CLI flag with a reference page is covered; one you found by reading the
   source is not.
 
-So absence from the export index means "internal" only for the three modules it
+So absence from the export index means "internal" only for the modules it
 covers. Everywhere else, the tier definitions below are what to reason with.
 
 ---
@@ -83,34 +84,31 @@ disappears.
 
 ## What is Provisional
 
-- **The ports** for third-party adapter authors: the `DatabasePort`,
-  `DatabaseModelPort`, `EventStorePort`, `CachePort` and `BrokerPort` protocols, with the `DAOPort` protocol
-  which an adapter's DAO subclasses, and the `LookupPort` protocol, which an
-  adapter's lookup classes subclass, in `protean.port.dao`,
-  and the `RawQueryDAOPort`, `InsertIfAbsentPort`, `NativeClaimPort`,
-  `ClaimCandidatesPort` and `BoundedDeletePort` protocols a DAO class subclasses there to match its provider's capability
-  flags.
-  These stay provisional until
-  the adapter conformance suite ships publicly and has been exercised by an
-  adapter Protean does not maintain.
-- **`AdapterRegistry`** in `protean.infra.registry`, with its four instances
-  `databases`, `brokers`, `event_stores` and `caches`. An adapter's
-  `register()` function calls one of them. Provisional for the same reason as
-  the port ABCs.
+- **The ports** in the `protean.port.*` modules, for third-party adapter
+  authors: each Port protocol, its sub-protocols, its capability flag, the
+  typed records that cross it, and the other names the export index lists for
+  these modules, such as `LeaseLostError`. A provider implements
+  `DatabasePort`, `EventStorePort`, `CachePort` or `BrokerPort`. An adapter's
+  DAO class implements `DAOPort` and the `protean.port.dao` sub-protocols that
+  match its provider's capability flags. Its lookup classes subclass
+  `LookupPort`. The partitioning and stream retention methods are enumerated
+  in [Broker partitioning](adapters/broker/partitioning.md).
+- **The services** in `protean.infra`: `EventStore`, `Broker`, `Cache`,
+  `Database` and `DAO`, with the methods application code calls, as in
+  `domain.event_store.append(...)` or `domain.brokers["default"].publish(...)`.
+- **The containers, the registry and the records** in `protean.infra`:
+  `Brokers`, `Caches` and `Databases`, `AdapterRegistry` with its four
+  instances `databases`, `brokers`, `event_stores` and `caches`, the
+  `verify` function, and the records and the `ViolationKind` enum the export
+  index lists for `protean.infra`. An adapter's `register()` function calls
+  one of the registry instances. Import these names from `protean.infra`. The
+  export index does not cover its submodules.
+- **`REQUIRED_LOOKUPS`** in `protean.port.dao`, the set of lookups every
+  database adapter registers. It is a module constant, so `__all__` and the
+  export index leave it out.
 - **`Field`** as the base class for custom field types.
 - **`FieldBase`**, the common ancestor of the field hierarchy.
 - **`ResolvedField`**, the field-reflection API adapter authors read.
-- **The broker partitioning contract** in `protean.port.broker`: the
-  `PartitioningPort` partition discovery and fenced-lease methods an adapter
-  implements to support `sequential_by`, plus the `LeaseLostError` they
-  raise. Enumerated in [Broker partitioning](adapters/broker/partitioning.md).
-  The broker partitioning contract is not in the three modules the export
-  index covers. The index test therefore does not check it.
-- **The broker stream retention contract** in `protean.port.broker`: the
-  `StreamRetentionPort` with its `trim` method, which a broker that declares
-  `STREAM_RETENTION` implements. Documented in
-  [Broker partitioning](adapters/broker/partitioning.md#stream-retention). It
-  is outside the export index for the same reason.
 - **Observatory HTTP and JSON endpoints**: Useful for tooling, but the
   dashboard's payloads are shaped for the dashboard.
 - **`protean.server` internals reached by operations tooling**, such as the
@@ -120,6 +118,9 @@ disappears.
 
 - **Any underscore-prefixed name**, at any depth.
 - **`protean.core.*` internals** that are not re-exported at the top level.
+- **Helper functions and constants in `protean.port.*`** that the module's
+  `__all__` leaves out, such as `parse_dlq_entry` and `DLQ_SUFFIX`. The
+  framework's own modules and the built-in adapters use them.
 - **Adapter implementation modules** under `protean.adapters.*`. Configure
   adapters through `domain.toml`; do not import them.
 - **`Domain` plumbing accessors**: `registry`, `factory_for`,
@@ -166,10 +167,12 @@ as in `address = ValueObject(Address)`, in such a module.
 ## Export index
 
 The normative list **for the Python import surface**. Every name exported by
-`protean`, `protean.fields`, and `protean.exceptions`, with its tier. A test
-asserts that this table matches the shipped `__all__` declarations exactly, in
-both directions. As a result, a new export cannot ship until this table gives
-it a tier, and a row cannot remain once its export is gone.
+`protean`, `protean.fields`, `protean.exceptions`, `protean.port.event_store`,
+`protean.port.broker`, `protean.port.cache`, `protean.port.database`,
+`protean.port.dao`, `protean.port.health` and `protean.infra`, with its tier.
+A test asserts that this table matches the shipped `__all__` declarations
+exactly, in both directions. As a result, a new export cannot ship until this
+table gives it a tier, and a row cannot remain once its export is gone.
 
 This index does not cover `domain.toml` keys, CLI commands, `protean.testing`,
 or `protean.integrations.*`; see their own reference pages for those.
@@ -270,6 +273,63 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `TooManyObjectsError` | `protean.exceptions` | Stable |
 | `TransactionError` | `protean.exceptions` | Stable |
 | `ValidationError` | `protean.exceptions` | Stable |
+| `EventStoreCapabilities` | `protean.port.event_store` | Provisional |
+| `EventStoreHealth` | `protean.port.event_store` | Provisional |
+| `EventStorePort` | `protean.port.event_store` | Provisional |
+| `RawMessage` | `protean.port.event_store` | Provisional |
+| `BlockingReadPort` | `protean.port.broker` | Provisional |
+| `BrokerCapabilities` | `protean.port.broker` | Provisional |
+| `BrokerHealth` | `protean.port.broker` | Provisional |
+| `BrokerMessage` | `protean.port.broker` | Provisional |
+| `BrokerPort` | `protean.port.broker` | Provisional |
+| `ConsumerGroupInfo` | `protean.port.broker` | Provisional |
+| `ConsumerInfo` | `protean.port.broker` | Provisional |
+| `DeadLetterQueuePort` | `protean.port.broker` | Provisional |
+| `DLQEntry` | `protean.port.broker` | Provisional |
+| `LeaseLostError` | `protean.port.broker` | Provisional |
+| `PartitioningPort` | `protean.port.broker` | Provisional |
+| `StreamRetentionPort` | `protean.port.broker` | Provisional |
+| `CacheCapabilities` | `protean.port.cache` | Provisional |
+| `CacheEntry` | `protean.port.cache` | Provisional |
+| `CacheHealth` | `protean.port.cache` | Provisional |
+| `CachePatternPort` | `protean.port.cache` | Provisional |
+| `CachePort` | `protean.port.cache` | Provisional |
+| `CacheTTLPort` | `protean.port.cache` | Provisional |
+| `DatabaseCapabilities` | `protean.port.database` | Provisional |
+| `DatabaseHealth` | `protean.port.database` | Provisional |
+| `DatabaseModelPort` | `protean.port.database` | Provisional |
+| `DatabasePort` | `protean.port.database` | Provisional |
+| `RawQueryDatabasePort` | `protean.port.database` | Provisional |
+| `SchemaMigrationDatabasePort` | `protean.port.database` | Provisional |
+| `SchemaMigrator` | `protean.port.database` | Provisional |
+| `SessionProtocol` | `protean.port.database` | Provisional |
+| `BoundedDeletePort` | `protean.port.dao` | Provisional |
+| `ClaimCandidatesPort` | `protean.port.dao` | Provisional |
+| `DAOPort` | `protean.port.dao` | Provisional |
+| `HoldBack` | `protean.port.dao` | Provisional |
+| `InsertIfAbsentPort` | `protean.port.dao` | Provisional |
+| `LookupPort` | `protean.port.dao` | Provisional |
+| `NativeClaimPort` | `protean.port.dao` | Provisional |
+| `RawQueryDAOPort` | `protean.port.dao` | Provisional |
+| `PoolStats` | `protean.port.health` | Provisional |
+| `AdapterRegistry` | `protean.infra` | Provisional |
+| `Broker` | `protean.infra` | Provisional |
+| `Brokers` | `protean.infra` | Provisional |
+| `brokers` | `protean.infra` | Provisional |
+| `Cache` | `protean.infra` | Provisional |
+| `Caches` | `protean.infra` | Provisional |
+| `caches` | `protean.infra` | Provisional |
+| `CausationNode` | `protean.infra` | Provisional |
+| `DAO` | `protean.infra` | Provisional |
+| `Database` | `protean.infra` | Provisional |
+| `Databases` | `protean.infra` | Provisional |
+| `databases` | `protean.infra` | Provisional |
+| `event_stores` | `protean.infra` | Provisional |
+| `EventStore` | `protean.infra` | Provisional |
+| `IntegrityReport` | `protean.infra` | Provisional |
+| `IntegrityViolation` | `protean.infra` | Provisional |
+| `verify` | `protean.infra` | Provisional |
+| `ViolationKind` | `protean.infra` | Provisional |
 
 <!-- surface-index:end -->
 

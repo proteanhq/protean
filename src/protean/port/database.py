@@ -12,6 +12,17 @@ from protean.exceptions import ConfigurationError
 from protean.port.health import PoolStats
 from protean.utils import DomainObjects
 
+__all__ = [
+    "DatabaseCapabilities",
+    "DatabaseHealth",
+    "DatabaseModelPort",
+    "DatabasePort",
+    "RawQueryDatabasePort",
+    "SchemaMigrationDatabasePort",
+    "SchemaMigrator",
+    "SessionProtocol",
+]
+
 if TYPE_CHECKING:
     from sqlalchemy import MetaData
 

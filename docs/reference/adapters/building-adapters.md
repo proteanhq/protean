@@ -75,16 +75,16 @@ complete cache adapter added to Protean itself, from the class to the
 conformance run.
 
 They register the same way as database and broker adapters. An event store's
-`register()` function calls `protean.infra.registry.event_stores`, and its entry
+`register()` function calls `protean.infra.event_stores`, and its entry
 point goes in the `protean.event_stores` group. A cache uses
-`protean.infra.registry.caches` and the `protean.caches` group:
+`protean.infra.caches` and the `protean.caches` group:
 
 ```python
 # fragment
 # src/protean_eventstoredb/__init__.py
 def register():
     """Register the EventStoreDB event store with Protean."""
-    from protean.infra.registry import event_stores
+    from protean.infra import event_stores
 
     event_stores.register(
         "eventstoredb", "protean_eventstoredb.store.EventStoreDBStore"

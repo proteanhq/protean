@@ -16,6 +16,17 @@ from protean.port.database import (
 )
 from protean.utils.query import Q
 
+__all__ = [
+    "BoundedDeletePort",
+    "ClaimCandidatesPort",
+    "DAOPort",
+    "HoldBack",
+    "InsertIfAbsentPort",
+    "LookupPort",
+    "NativeClaimPort",
+    "RawQueryDAOPort",
+]
+
 
 @dataclass(frozen=True)
 class HoldBack:

@@ -48,6 +48,12 @@ writing an adapter.
     options:
       show_root_heading: false
 
+## BrokerCapabilities
+
+::: protean.port.broker.BrokerCapabilities
+    options:
+      show_root_heading: false
+
 ## Records
 
 ::: protean.port.broker.BrokerMessage
@@ -74,6 +80,12 @@ writing an adapter.
     options:
       show_root_heading: true
       heading_level: 3
+
+## LeaseLostError
+
+::: protean.port.broker.LeaseLostError
+    options:
+      show_root_heading: false
 
 ## Broker service
 
