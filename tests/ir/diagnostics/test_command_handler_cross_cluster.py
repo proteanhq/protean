@@ -64,7 +64,7 @@ class TestCommandHandlerCrossCluster:
             domain.init(traverse=False)
 
             # Handler setup requires the command and the handler to share part_of,
-            # so registration rejects a handler for another cluster's command. An
+            # so init() rejects a handler for another cluster's command. An
             # older or hand-edited source can still put one in materialized IR. The
             # test adds the foreign command type to the handler map to reach it.
             method = next(iter(OrderCommandHandler._handlers[PlaceOrder.__type__]))
