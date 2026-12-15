@@ -58,16 +58,22 @@ class Ticket(Aggregate):
     title: String(max_length=50)
 
 
-class TicketWithIntegerType(Aggregate):
-    ticket_id: Auto(identifier=True, identity_type="integer")
+# The refusal tests assert the class names ``Ticket``, ``Tiny`` and ``Book``.
+# Each namespace class holds one set of these names beside the module-level
+# ``Ticket``, ``Tiny`` and ``Book``.
+class IntegerTypeOnTheField:
+    class Ticket(Aggregate):
+        ticket_id: Auto(identifier=True, identity_type="integer")
 
 
-class TicketWithUuidStrategy(Aggregate):
-    ticket_id: Auto(identifier=True, identity_strategy="uuid")
+class UuidStrategyOnTheField:
+    class Ticket(Aggregate):
+        ticket_id: Auto(identifier=True, identity_strategy="uuid")
 
 
-class TicketWithIdentifierField(Aggregate):
-    ticket_id: Identifier(identifier=True)
+class IdentifierWithNoDefault:
+    class Ticket(Aggregate):
+        ticket_id: Identifier(identifier=True)
 
 
 class InMemory(Aggregate):
@@ -152,12 +158,12 @@ class StringTicketCustomModel(DatabaseModel, part_of=StringTicketWithCustomModel
     ticket_id = Column(SAString(50), primary_key=True)
 
 
-class TinyWithCustomModel(Aggregate):
-    title: String(max_length=50)
+class CustomModelWithoutTheIdentityColumn:
+    class Tiny(Aggregate):
+        title: String(max_length=50)
 
-
-class TinyCustomModel(DatabaseModel, part_of=TinyWithCustomModel):
-    title = Column(SAString(50))
+    class TinyModel(DatabaseModel, part_of=Tiny):
+        title = Column(SAString(50))
 
 
 class Account(Aggregate, event_sourced=True):
@@ -195,16 +201,16 @@ class Book(Named, Entity, part_of=Shelf):
     pass
 
 
-class LateShelf(Aggregate):
-    shelf_id: Auto(
-        identifier=True,
-        identity_strategy="function",
-        identity_function=next_int,
-    )
+class RegisteredAfterInit:
+    class Shelf(Aggregate):
+        shelf_id: Auto(
+            identifier=True,
+            identity_strategy="function",
+            identity_function=next_int,
+        )
 
-
-class LateBook(Entity, part_of=LateShelf):
-    name: String(max_length=50)
+    class Book(Entity, part_of=Shelf):
+        name: String(max_length=50)
 
 
 def round_trip(domain, aggregate_cls, **values):
@@ -292,12 +298,12 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
 
     def test_the_integer_type_from_the_field_is_refused(self, sqlite_domain):
         domain = sqlite_domain()  # A string identity with the uuid strategy.
-        domain.register(TicketWithIntegerType)
+        domain.register(IntegerTypeOnTheField.Ticket)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
 
-        _assert_refused(exc, "TicketWithIntegerType")
+        _assert_refused(exc, "Ticket")
         # The field's own integer type gives an integer column.
         assert "no SQL integer column holds it" in str(exc.value)
         assert "follows the" not in str(exc.value)
@@ -308,21 +314,21 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
             identity_strategy="function",
             identity_function=next_int,
         )
-        domain.register(TicketWithUuidStrategy)
+        domain.register(UuidStrategyOnTheField.Ticket)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
 
-        _assert_refused(exc, "TicketWithUuidStrategy")
+        _assert_refused(exc, "Ticket")
 
     def test_an_identifier_field_with_no_default_is_refused(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
-        domain.register(TicketWithIdentifierField)
+        domain.register(IdentifierWithNoDefault.Ticket)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
 
-        _assert_refused(exc, "TicketWithIdentifierField")
+        _assert_refused(exc, "Ticket")
 
     def test_only_the_aggregate_on_the_sql_provider_is_refused(self, sqlite_domain):
         domain = sqlite_domain(
@@ -408,12 +414,12 @@ class TestAnIntegerIdentityOnAnotherDomainGetsAnIntegerColumn:
             identity_strategy="function",
             identity_function=next_int,
         )
-        domain.register(TicketWithIntegerType)
+        domain.register(IntegerTypeOnTheField.Ticket)
 
         domain.init(traverse=False)
-        ticket, loaded = round_trip(domain, TicketWithIntegerType)
+        ticket, loaded = round_trip(domain, IntegerTypeOnTheField.Ticket)
         with domain.domain_context():
-            dao = domain.repository_for(TicketWithIntegerType)._dao
+            dao = domain.repository_for(IntegerTypeOnTheField.Ticket)._dao
             column = dao.database_model_cls.__table__.columns["ticket_id"]
             dialect = provider_adapter(domain, "default")._engine.dialect
 
@@ -518,13 +524,13 @@ class TestACustomModelThatDeclaresTheIdentityColumn:
 
     def test_a_custom_model_without_the_identity_column_is_refused(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
-        domain.register(TinyWithCustomModel)
-        domain.register(TinyCustomModel)
+        domain.register(CustomModelWithoutTheIdentityColumn.Tiny)
+        domain.register(CustomModelWithoutTheIdentityColumn.TinyModel)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
 
-        _assert_refused(exc, "TinyWithCustomModel")
+        _assert_refused(exc, "Tiny")
 
 
 @pytest.mark.sqlite
@@ -552,6 +558,8 @@ class TestElementsWithNoSqlTableAreNotChecked:
 
     def test_a_concrete_entity_of_an_abstract_entity_is_refused(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
+        # `register()` refuses the abstract parent `Named`, so the registry
+        # holds only `Shelf` and `Book`.
         domain.register(Shelf)
         domain.register(Book)
 
@@ -562,13 +570,13 @@ class TestElementsWithNoSqlTableAreNotChecked:
 
     def test_an_entity_registered_after_init_is_refused(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
-        domain.register(LateShelf)
+        domain.register(RegisteredAfterInit.Shelf)
 
         domain.init(traverse=False)
 
-        domain.register(LateBook)
+        domain.register(RegisteredAfterInit.Book)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.databases.validate_identity_capacity()
 
-        _assert_refused(exc, "LateBook", kind="Entity")
+        _assert_refused(exc, "Book", kind="Entity")

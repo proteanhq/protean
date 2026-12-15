@@ -361,43 +361,44 @@ class TestAssociationColumnWidth:
                 "databases": {"default": {"provider": "mysql", "database_uri": uri}},
             },
         )
-        domain.register(Post)
-        domain.register(Comment)
-        domain.init(traverse=False)
-
-        provider = provider_adapter(domain, "default")
         try:
-            with domain.domain_context():
-                domain.repository_for(Comment)._dao
-                provider._metadata.create_all(provider._engine)
+            domain.register(Post)
+            domain.register(Comment)
+            domain.init(traverse=False)
+            provider = provider_adapter(domain, "default")
+            try:
+                with domain.domain_context():
+                    domain.repository_for(Comment)._dao
+                    provider._metadata.create_all(provider._engine)
 
-                with provider._engine.connect() as conn:
-                    columns = dict(
-                        conn.execute(
-                            text(
-                                "SELECT column_name, column_type "
-                                "FROM information_schema.columns "
-                                "WHERE table_schema = DATABASE() "
-                                "AND table_name = 'comment'"
-                            )
-                        ).all()
-                    )
-                    indexed = (
-                        conn.execute(
-                            text(
-                                "SELECT column_name FROM information_schema.statistics "
-                                "WHERE table_schema = DATABASE() "
-                                "AND table_name = 'comment' AND index_name = 'ix_post'"
-                            )
+                    with provider._engine.connect() as conn:
+                        columns = dict(
+                            conn.execute(
+                                text(
+                                    "SELECT column_name, column_type "
+                                    "FROM information_schema.columns "
+                                    "WHERE table_schema = DATABASE() "
+                                    "AND table_name = 'comment'"
+                                )
+                            ).all()
                         )
-                        .scalars()
-                        .all()
-                    )
+                        indexed = (
+                            conn.execute(
+                                text(
+                                    "SELECT column_name FROM information_schema.statistics "
+                                    "WHERE table_schema = DATABASE() "
+                                    "AND table_name = 'comment' AND index_name = 'ix_post'"
+                                )
+                            )
+                            .scalars()
+                            .all()
+                        )
 
-            assert columns["post_id"] == columns["id"] == "varchar(255)"
-            assert indexed == ["post_id"]
+                assert columns["post_id"] == columns["id"] == "varchar(255)"
+                assert indexed == ["post_id"]
+            finally:
+                provider._metadata.drop_all(provider._engine)
         finally:
-            provider._metadata.drop_all(provider._engine)
             domain.close()
 
 

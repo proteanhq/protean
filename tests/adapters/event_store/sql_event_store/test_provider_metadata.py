@@ -67,8 +67,12 @@ def make_domain(backend: str, tmp_path: Path):
             backend, tmp_path
         )
         domain.config["event_store"] = event_store or {"provider": "sql"}
-        domain.register(Account)
-        domain.init(traverse=False)
+        try:
+            domain.register(Account)
+            domain.init(traverse=False)
+        except Exception:
+            domain.close()
+            raise
         context = domain.domain_context()
         context.push()
         contexts.append(context)
@@ -339,17 +343,17 @@ def test_an_element_table_named_like_a_store_table_raises(backend, tmp_path):
     domain = Domain(name="ProviderMetadataClash")
     domain.config["databases"]["default"] = shared_database(backend, tmp_path)
     domain.config["event_store"] = {"provider": "sql"}
-    domain.register(Message)
-    domain.register(MessageModel)
-    domain.init(traverse=False)
+    try:
+        domain.register(Message)
+        domain.register(MessageModel)
+        domain.init(traverse=False)
 
-    with domain.domain_context():
-        provider = provider_adapter(domain, "default")
-        try:
+        with domain.domain_context():
+            provider = provider_adapter(domain, "default")
             with pytest.raises(ConfigurationError) as exc_info:
                 provider.metadata
-        finally:
-            domain.close()
+    finally:
+        domain.close()
 
     message = str(exc_info.value)
     assert "element table named" in message

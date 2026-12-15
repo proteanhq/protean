@@ -66,6 +66,7 @@ class AccountWithRawIndex(Aggregate, indexes=[Index("email", unique=True)]):
 class AccountWithRawIndexModel(
     DatabaseModel,
     part_of=AccountWithRawIndex,
+    schema_name="account",
     indexes=[Index.from_sql("postgresql", "CREATE INDEX ix_x ON account (email)")],
 ):
     pass

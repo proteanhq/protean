@@ -116,9 +116,13 @@ def host_domain(aggregates):
             "databases": {"default": {"provider": "memory"}},
         },
     )
-    for aggregate in aggregates:
-        domain.register(aggregate)
-    domain.init(traverse=False)
+    try:
+        for aggregate in aggregates:
+            domain.register(aggregate)
+        domain.init(traverse=False)
+    except Exception:
+        domain.close()
+        raise
     return domain
 
 

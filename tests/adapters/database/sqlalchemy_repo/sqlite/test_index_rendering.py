@@ -63,6 +63,7 @@ class IndexedJobWithRawIndex(Aggregate):
 class IndexedJobWithRawIndexModel(
     DatabaseModel,
     part_of=IndexedJobWithRawIndex,
+    schema_name="indexed_job",
     indexes=[Index.from_sql("postgresql", "CREATE INDEX gx ON indexed_job (status)")],
 ):
     pass

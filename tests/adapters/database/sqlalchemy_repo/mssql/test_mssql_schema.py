@@ -94,11 +94,11 @@ class TestMSSQLSchemaHandling:
             "schema": "dbo",
         }
 
-        domain.register(UniqueMssqlSchemaTestEntity)
-        domain.init(traverse=False)
+        try:
+            domain.register(UniqueMssqlSchemaTestEntity)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            try:
+            with domain.domain_context():
                 dao = domain.repository_for(UniqueMssqlSchemaTestEntity)._dao
 
                 assert not dao.has_table()
@@ -109,8 +109,8 @@ class TestMSSQLSchemaHandling:
                 assert dao.has_table()
 
                 provider.drop_schema()
-            finally:
-                domain.close()
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_custom_schema_name_in_entity_meta(self):
@@ -121,12 +121,12 @@ class TestMSSQLSchemaHandling:
             "schema": "dbo",
         }
 
-        domain.register(UniqueMssqlCustomSchemaEntity)
-        domain.register(UniqueMssqlCustomSchemaEntityModel)
-        domain.init(traverse=False)
+        try:
+            domain.register(UniqueMssqlCustomSchemaEntity)
+            domain.register(UniqueMssqlCustomSchemaEntityModel)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            try:
+            with domain.domain_context():
                 provider = provider_adapter(domain, "default")
                 provider.create_schema()
 
@@ -136,8 +136,8 @@ class TestMSSQLSchemaHandling:
                 assert "unique_mssql_custom_table" in tables
 
                 provider.drop_schema()
-            finally:
-                domain.close()
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_mssql_json_type_handling_in_schema(self):
@@ -148,11 +148,11 @@ class TestMSSQLSchemaHandling:
             "schema": "dbo",
         }
 
-        domain.register(MssqlJsonUniqueEntity)
-        domain.init(traverse=False)
+        try:
+            domain.register(MssqlJsonUniqueEntity)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            try:
+            with domain.domain_context():
                 provider = provider_adapter(domain, "default")
 
                 with contextlib.suppress(Exception):
@@ -176,8 +176,8 @@ class TestMSSQLSchemaHandling:
                 assert retrieved.tags == ["tag1", "tag2", "tag3"]
 
                 provider.drop_schema()
-            finally:
-                domain.close()
+        finally:
+            domain.close()
 
     def test_schema_isolation_between_providers(self):
         domain = Domain("Test MSSQL Schema Isolation")

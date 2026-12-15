@@ -70,12 +70,12 @@ def test_an_integer_identifier_and_a_link_to_an_increment_bind_a_string_as_int()
     # PostgreSQL has no ``integer = character varying`` operator, so a value
     # that arrives as a string has to bind as an integer.
     domain = Domain(name="Binding")
-    for element in (Invoice, Counter, Tally):
-        domain.register(element)
-
-    domain.init(traverse=False)
     dialect = postgresql.dialect()
     try:
+        for element in (Invoice, Counter, Tally):
+            domain.register(element)
+
+        domain.init(traverse=False)
         with domain.domain_context():
             column_types = [
                 _identifier_column_type(fields(Invoice)["number"])(),

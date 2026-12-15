@@ -111,7 +111,7 @@ class TestCustomModel:
         database_model_cls = test_domain.repository_for(Provider)._database_model
         assert database_model_cls.__name__ == "ProviderCustomModel"
 
-    def test_that_model_can_be_registered_with_domain_annotation(self, test_domain):
+    def test_that_a_model_declared_with_part_of_is_registered(self, test_domain):
         test_domain.register(Receiver)
         test_domain.register(ReceiverInlineModel)
 

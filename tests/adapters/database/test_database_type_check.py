@@ -169,9 +169,10 @@ class TestRepository:
 class TestRegistrationAfterInit:
     def test_an_unknown_type_raises_and_does_not_register(self, test_domain, aggregate):
         test_domain.init(traverse=False)
+        repository = build_account_repository("nosuchdb")
 
         with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(build_account_repository("nosuchdb"))
+            test_domain.register(repository)
 
         assert exc.value.args[0].startswith(
             "`AccountRepository` declares database_type `nosuchdb`"
@@ -185,14 +186,15 @@ class TestRegistrationAfterInit:
         test_domain.register(repository)
 
         assert list(test_domain.registry.repositories) == [
-            f"{__name__}.{repository.__qualname__}"
+            f"{__name__}.build_account_repository.<locals>.AccountRepository"
         ]
 
     def test_an_unknown_model_type_raises(self, test_domain, aggregate):
         test_domain.init(traverse=False)
+        model = build_account_model("nosuchdb")
 
         with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(build_account_model("nosuchdb"))
+            test_domain.register(model)
 
         assert exc.value.args[0].startswith(
             "`AccountModel` declares database_type `nosuchdb`, which no "

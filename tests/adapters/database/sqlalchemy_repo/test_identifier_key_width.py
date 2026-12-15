@@ -49,14 +49,15 @@ class Reading(Aggregate):
 @pytest.fixture(params=["string", "integer", "uuid"])
 def domain(request):
     domain = Domain(name="KeyWidths", config={"identity_type": request.param})
-    for element in (Book, Page, Invoice, Line, Ticket, Note, Reading):
-        domain.register(element)
+    try:
+        for element in (Book, Page, Invoice, Line, Ticket, Note, Reading):
+            domain.register(element)
 
-    domain.init(traverse=False)
-    with domain.domain_context():
-        yield domain
-
-    domain.close()
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
 
 
 def _key_width(field_obj) -> int:

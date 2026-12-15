@@ -404,7 +404,7 @@ class TestRenderWithACustomModelOnSqlServer:
         assert statements == ["CREATE INDEX ix_slug ON doc (slug)"]
 
     def test_a_model_for_another_database_does_not_skip_it(self):
-        with pytest.raises(IncorrectUsageError):
+        with pytest.raises(IncorrectUsageError, match="covers slug, which maps"):
             rendered(Doc, models=[doc_model("mysql")])
 
 
@@ -509,17 +509,21 @@ class TestAssociationKeyColumnOnSqlServer:
                 "databases": {"default": {"provider": "memory"}},
             },
         )
-        domain.register(Rack)
+        try:
+            domain.register(Rack)
 
-        class Bin(
-            Entity,
-            part_of=Rack,
-            indexes=[Index(field_name, name="ix_rack")],
-            domain=domain,
-        ):
-            label: String(max_length=50)
+            class Bin(
+                Entity,
+                part_of=Rack,
+                indexes=[Index(field_name, name="ix_rack")],
+                domain=domain,
+            ):
+                label: String(max_length=50)
 
-        domain.init(traverse=False)
+            domain.init(traverse=False)
+        except Exception:
+            domain.close()
+            raise
         return domain, Bin
 
     def render(self, identity_type, field_name):

@@ -407,7 +407,7 @@ class TestCustomModel:
         assert provider is not None
         assert provider.name == "John"
 
-    def test_that_model_can_be_registered_with_domain_annotation(self, test_domain):
+    def test_that_a_model_declared_with_part_of_is_registered(self, test_domain):
         from elasticsearch.dsl import Index
 
         test_domain.register(Receiver)
@@ -428,7 +428,7 @@ class TestCustomModel:
         assert database_model_cls.__name__ == "ReceiverInlineModel"
         assert database_model_cls.name._params["fields"] == {"raw": Keyword()}
 
-    def test_persistence_via_model_registered_with_domain_annotation(self, test_domain):
+    def test_persistence_via_a_model_declared_with_part_of(self, test_domain):
         test_domain.register(Receiver)
         test_domain.register(ReceiverInlineModelWithKeywordId)
 

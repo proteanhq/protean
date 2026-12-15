@@ -98,11 +98,11 @@ def _build_domain(provider, uri, **db_options):
             }
         },
     )
-    domain.register(Item)
-    domain.register(Pair)
-    domain.register(Ranked)
-    domain.register(Shelved)
     try:
+        domain.register(Item)
+        domain.register(Pair)
+        domain.register(Ranked)
+        domain.register(Shelved)
         domain.init(traverse=False)
     except Exception:
         domain.close()
@@ -470,10 +470,10 @@ class TestSortIndexKeys:
                 }
             },
         )
-        domain.register(PairWithDescendingB)
-        domain.register(PairWithDescendingBModel)
-        domain.init(traverse=False)
         try:
+            domain.register(PairWithDescendingB)
+            domain.register(PairWithDescendingBModel)
+            domain.init(traverse=False)
             with domain.domain_context():
                 ddl = _index_ddl(domain, PairWithDescendingB, "ix_pair_a_b_nl")
         finally:
@@ -555,20 +555,22 @@ def _innodb_index_names(uri, element, model=None):
         name="InnoDB sort key limits",
         config={"databases": {"default": {"provider": "mysql", "database_uri": uri}}},
     )
-    domain.register(element)
-    if model is not None:
-        domain.register(model)
-    domain.init(traverse=False)
-    provider = provider_adapter(domain)
     try:
-        with domain.domain_context():
-            domain.repository_for(element)._dao
+        domain.register(element)
+        if model is not None:
+            domain.register(model)
+        domain.init(traverse=False)
+        provider = provider_adapter(domain)
+        try:
+            with domain.domain_context():
+                domain.repository_for(element)._dao
+                provider._metadata.drop_all(provider._engine)
+                provider._metadata.create_all(provider._engine)
+                return _live_index_names(domain, element)
+        finally:
             provider._metadata.drop_all(provider._engine)
-            provider._metadata.create_all(provider._engine)
-            return _live_index_names(domain, element)
+            provider.close()
     finally:
-        provider._metadata.drop_all(provider._engine)
-        provider.close()
         domain.close()
 
 
@@ -632,6 +634,16 @@ class TestSortIndexesWithinInnoDBLimits:
         assert names == {"ix_spread"}
 
 
+LONG_COLUMN = "f" * 62
+
+Lengthy = type(
+    "Lengthy",
+    (Aggregate,),
+    {LONG_COLUMN: Integer()},
+    indexes=[Index(LONG_COLUMN, name="ix_long")],
+)
+
+
 class TestLongNamesOnInnoDB:
     """MySQL and MariaDB allow 64 characters in a name."""
 
@@ -647,15 +659,7 @@ class TestLongNamesOnInnoDB:
 
     @pytest.mark.parametrize("uri", INNODB_SERVERS)
     def test_a_long_column_name_is_shortened(self, uri):
-        field = "f" * 62
-        element = type(
-            "Lengthy",
-            (Aggregate,),
-            {field: Integer()},
-            indexes=[Index(field, name="ix_long")],
-        )
-
-        names = _innodb_index_names(uri, element)
+        names = _innodb_index_names(uri, Lengthy)
 
         assert names == {"ix_long", "ix_long_nl"}
 
@@ -668,18 +672,20 @@ def _mssql_index_names(element):
             "databases": {"default": {"provider": "mssql", "database_uri": MSSQL_URI}}
         },
     )
-    domain.register(element)
-    domain.init(traverse=False)
-    provider = provider_adapter(domain)
     try:
-        with domain.domain_context():
-            domain.repository_for(element)._dao
+        domain.register(element)
+        domain.init(traverse=False)
+        provider = provider_adapter(domain)
+        try:
+            with domain.domain_context():
+                domain.repository_for(element)._dao
+                provider._metadata.drop_all(provider._engine)
+                provider._metadata.create_all(provider._engine)
+                return _live_index_names(domain, element)
+        finally:
             provider._metadata.drop_all(provider._engine)
-            provider._metadata.create_all(provider._engine)
-            return _live_index_names(domain, element)
+            provider.close()
     finally:
-        provider._metadata.drop_all(provider._engine)
-        provider.close()
         domain.close()
 
 
@@ -785,9 +791,9 @@ class TestGeneratedColumnNameClash:
                 }
             },
         )
-        domain.register(Clashing)
-        domain.init(traverse=False)
         try:
+            domain.register(Clashing)
+            domain.init(traverse=False)
             with domain.domain_context():
                 with pytest.raises(IncorrectUsageError, match="_nl_seq"):
                     domain.repository_for(Clashing)._dao
@@ -839,10 +845,10 @@ class TestSortIndexNameClash:
                 }
             },
         )
-        domain.register(ItemWithClashingIndex)
-        domain.register(ItemWithClashingIndexModel)
-        domain.init(traverse=False)
         try:
+            domain.register(ItemWithClashingIndex)
+            domain.register(ItemWithClashingIndexModel)
+            domain.init(traverse=False)
             with domain.domain_context():
                 with pytest.raises(IncorrectUsageError, match="ix_item_seq_nl"):
                     domain.repository_for(ItemWithClashingIndex)._dao
@@ -858,10 +864,10 @@ class TestSortIndexNameClash:
                 }
             },
         )
-        domain.register(ItemWithClashingRawIndex)
-        domain.register(ItemWithClashingRawIndexModel)
-        domain.init(traverse=False)
         try:
+            domain.register(ItemWithClashingRawIndex)
+            domain.register(ItemWithClashingRawIndexModel)
+            domain.init(traverse=False)
             with domain.domain_context():
                 with pytest.raises(IncorrectUsageError, match="ix_item_seq_nl"):
                     domain.repository_for(ItemWithClashingRawIndex)._dao
@@ -1052,9 +1058,13 @@ def _stock_domain(uri, element, model):
         name="Stock",
         config={"databases": {"default": {"provider": "sqlite", "database_uri": uri}}},
     )
-    domain.register(element)
-    domain.register(model)
-    domain.init(traverse=False)
+    try:
+        domain.register(element)
+        domain.register(model)
+        domain.init(traverse=False)
+    except Exception:
+        domain.close()
+        raise
     return domain
 
 

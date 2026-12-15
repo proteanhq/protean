@@ -44,14 +44,15 @@ class Mixed(Aggregate):
 @pytest.fixture
 def domain():
     domain = Domain(name="LinkColumns")
-    for element in (Priced, Stamped, Holder, Mixed):
-        domain.register(element)
+    try:
+        for element in (Priced, Stamped, Holder, Mixed):
+            domain.register(element)
 
-    domain.init(traverse=False)
-    with domain.domain_context():
-        yield domain
-
-    domain.close()
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
 
 
 def _compiled(field_obj, name, owner, dialect_name):
@@ -129,8 +130,8 @@ def test_links_to_decimal_and_datetime_identifiers_save_and_load_back():
     for element in (Priced, Stamped, Holder):
         domain.register(element)
 
-    domain.init(traverse=False)
     try:
+        domain.init(traverse=False)
         with domain.domain_context():
             provider_adapter(domain, "default").create_schema()
             at = datetime(2026, 1, 2, 3, 4, 5, 123456)
