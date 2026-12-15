@@ -49,6 +49,7 @@ from protean.utils import (
     _check_part_of_kind,
     _derive_element_class,
     _refuse_positional,
+    _register_invariants,
 )
 from protean.utils.class_form import (
     FRAMEWORK_BUILT,
@@ -485,10 +486,7 @@ class BaseValueObject(
         object.__setattr__(self, "_initialized", True)
 
     def _discover_invariants(self) -> None:
-        for klass in type(self).__mro__:
-            for name, attr in vars(klass).items():
-                if callable(attr) and hasattr(attr, "_invariant"):
-                    self._invariants[attr._invariant][name] = attr
+        _register_invariants(type(self), self._invariants)
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
@@ -640,16 +638,7 @@ def value_object_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> t
 
     _check_part_of_kind(vo_cls)
 
-    # A scan of the MRO avoids the deprecation warnings that
-    # ``inspect.getmembers`` emits.
-    for klass in vo_cls.__mro__:
-        for method_name, method in vars(klass).items():
-            if (
-                not (method_name.startswith("__") and method_name.endswith("__"))
-                and callable(method)
-                and hasattr(method, "_invariant")
-            ):
-                vo_cls._invariants[method._invariant][method_name] = method
+    _register_invariants(vo_cls, vo_cls._invariants)
 
     return element_cls
 

@@ -2,8 +2,13 @@ from datetime import date, timedelta
 
 import pytest
 
-from protean.exceptions import ValidationError
-from tests.docs.support import load_example
+from protean.core.aggregate import BaseAggregate
+from protean.core.entity import invariant
+from protean.domain import Domain
+from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.fields import Float
+from tests.docs.support import DOCS, load_example
+from tests.support.snippets import extract_blocks
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -201,3 +206,51 @@ def test_a_withdrawal_within_the_balance_succeeds(accounts):
     account.withdraw(40.0)
 
     assert account.balance == 60.0
+
+
+def _inheritance_section() -> str:
+    text = (DOCS / "guides" / "domain-behavior" / "invariants.md").read_text()
+    start = text.index("\n## Invariant Inheritance\n")
+    return text[start : text.index("\n## ", start + 1)]
+
+
+def test_a_subclass_invariant_replaces_the_inherited_one():
+    blocks = extract_blocks(_inheritance_section())
+    assert len(blocks) == 1
+
+    namespace = {
+        "BaseAggregate": BaseAggregate,
+        "Float": Float,
+        "ValidationError": ValidationError,
+        "invariant": invariant,
+    }
+    exec(blocks[0].source, namespace)
+
+    domain = Domain(name="Shop", root_path=".")
+    domain.register(namespace["Order"])
+    domain.register(namespace["WholesaleOrder"])
+    domain.init(traverse=False)
+    with domain.domain_context():
+        assert namespace["WholesaleOrder"](total=5000).total == 5000
+        with pytest.raises(ValidationError) as exc:
+            namespace["Order"](total=5000)
+
+    assert exc.value.messages == {"total": ["Total must be at most 1000"]}
+
+
+def test_the_page_prints_the_message_a_plain_method_raises():
+    class Order(BaseAggregate):
+        total: Float()
+
+        @invariant.post
+        def total_within_limit(self):
+            pass
+
+    class WholesaleOrder(Order):
+        def total_within_limit(self):
+            return True
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        Domain(name="Shop", root_path=".").register(WholesaleOrder)
+
+    assert f"IncorrectUsageError: {exc.value}" in _inheritance_section()

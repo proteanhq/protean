@@ -45,6 +45,7 @@ from protean.utils import (
     _derive_element_class,
     _generate_identity,
     _refuse_positional,
+    _register_invariants,
     fqn,
     inflection,
 )
@@ -823,7 +824,7 @@ def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type
     if aggregate_cls.meta_.is_event_sourced:
         refuse_unique_fields_under_event_sourcing(aggregate_cls, aggregate_cls)
 
-    _register_invariants(aggregate_cls)
+    _register_invariants(aggregate_cls, aggregate_cls._invariants)
 
     aggregate_cls.meta_.stream_category = (
         f"{domain.normalized_name}::{aggregate_cls.meta_.stream_category}"
@@ -953,18 +954,6 @@ def _normalize_reserved_names(aggregate_cls: type["BaseAggregate"]) -> None:
             f"`{aggregate_cls.__name__}` reuse a reserved name; a reserved name "
             f"can never be declared again as a field"
         )
-
-
-def _register_invariants(aggregate_cls: type["BaseAggregate"]) -> None:
-    """Record every method marked ``@invariant`` in the aggregate's MRO."""
-    for klass in aggregate_cls.__mro__:
-        for method_name, method in vars(klass).items():
-            if (
-                not (method_name.startswith("__") and method_name.endswith("__"))
-                and callable(method)
-                and hasattr(method, "_invariant")
-            ):
-                aggregate_cls._invariants[method._invariant][method_name] = method
 
 
 def _register_apply_handlers(aggregate_cls: type["BaseAggregate"]) -> None:

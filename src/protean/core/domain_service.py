@@ -10,7 +10,11 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import _invariant_code
 from protean.exceptions import IncorrectUsageError, NotSupportedError, ValidationError
-from protean.utils import DomainObjects, _derive_element_class
+from protean.utils import (
+    DomainObjects,
+    _derive_element_class,
+    _register_invariants,
+)
 from protean.utils.class_form import ADDED_BY_DOMAIN, check_held
 from protean.utils.container import Element, OptionsMixin
 
@@ -204,12 +208,10 @@ def domain_service_factory[T](
             f"Domain Service `{service_cls.__name__}` needs to be associated with two or more Aggregates"
         )
 
-    methods = inspect.getmembers(service_cls, predicate=inspect.isroutine)
-    for method_name, method in methods:
-        if not (
-            method_name.startswith("__") and method_name.endswith("__")
-        ) and hasattr(method, "_invariant"):
-            service_cls._invariants[method._invariant][method_name] = method
+    _register_invariants(service_cls, service_cls._invariants)
+    # A domain service runs its invariants in name order.
+    for stage, methods in list(service_cls._invariants.items()):
+        service_cls._invariants[stage] = dict(sorted(methods.items()))
 
     element_cls = wrap_methods_with_invariant_calls(element_cls)
 
