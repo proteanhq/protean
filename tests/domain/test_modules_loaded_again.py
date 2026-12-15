@@ -8,7 +8,9 @@ import subprocess
 import sys
 import warnings
 from collections.abc import Iterator
+from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -615,3 +617,53 @@ def test_two_live_models_for_one_aggregate_still_raise():
             domain.register(OtherItemModel)
     finally:
         domain.close()
+
+
+def _run_as_ipython(module: ModuleType, path: Path, monkeypatch) -> dict[str, Any]:
+    """Run *path* as ``%run`` does, which clears and reuses one module for a file."""
+    vars(module).clear()
+    vars(module).update(__name__="__main__", __file__=str(path))
+    with monkeypatch.context() as patch:
+        patch.setitem(sys.modules, "__main__", module)
+        exec(compile(path.read_text(encoding="utf-8"), path, "exec"), vars(module))
+    return dict(vars(module))
+
+
+def test_a_file_run_twice_in_one_cleared_module(shop, monkeypatch):
+    shop.write("domain", "single")
+    module = ModuleType("__main__")
+    first = _run_as_ipython(module, shop.folder / "domain.py", monkeypatch)
+    shop.trees.domains.append(first["domain"])
+    first["domain"].init()
+    first["domain"].close()
+
+    second = _run_as_ipython(module, shop.folder / "domain.py", monkeypatch)
+    domain = second["domain"]
+    shop.trees.domains.append(domain)
+    with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+        domain.init()
+
+    registered = _records(domain)
+    assert {second["Order"], second["OrderModel"]} <= registered
+    assert not {first["Order"], first["OrderModel"]} & registered
+
+
+def test_a_module_that_holds_the_module_of_an_old_class_raises(shop):
+    shop.write("helpers", "functions_by_module")
+    shop.first_load()
+    product = sys.modules.pop("fa_shop.product")
+    importlib.import_module("fa_shop.product")
+    assert sys.modules["fa_shop.helpers"].product is product
+    shop.reload("domain")
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        shop.load().init()
+
+    assert _message(exc) == (
+        "Module `fa_shop.helpers` refers to module `fa_shop.product` from an earlier "
+        "load. Reload `fa_shop.helpers` too, or restart the process."
+    )
+
+    shop.reload("helpers")
+    with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+        shop.load().init()

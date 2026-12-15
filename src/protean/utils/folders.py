@@ -32,12 +32,16 @@ TOOL_MARKERS = ("pyvenv.cfg", "alembic.ini", "script.py.mako")
 _claims: dict[Path, "Domain"] = {}
 
 
+# The name of the object that marks one run of a file whose module has no spec.
+_RUN_MARK = "__protean_run__"
+
+
 class _Load(NamedTuple):
-    """One load of a module file."""
+    """One load of a module file. ``run`` is the value of ``_run_of()``."""
 
     file: str | None
     module: "weakref.ref[ModuleType] | None"
-    spec: object
+    run: object
 
 
 # The load that created each element class and each of its bases, recorded when
@@ -53,7 +57,7 @@ _loaded_again: set[Path] = set()
 class _Seen(NamedTuple):
     """The load of a module that the last ``init()`` saw."""
 
-    spec: object
+    run: object
     # ``importlib.reload()`` keeps the names that the file no longer defines, so a
     # reloaded module can hold old objects that its code does not use.
     kept: "weakref.WeakSet[object]"
@@ -180,10 +184,12 @@ def record_load(cls: type) -> _Load:
 def record_module_load(module_name: str) -> _Load:
     """Return the load of the module now named *module_name*, and record it."""
     module = sys.modules.get(module_name)
+    if isinstance(module, ModuleType) and getattr(module, "__spec__", None) is None:
+        vars(module).setdefault(_RUN_MARK, object())
     load = _Load(
         _file_of(module),
         weakref.ref(module) if isinstance(module, ModuleType) else None,
-        getattr(module, "__spec__", None),
+        _run_of(module),
     )
     file = real_file(load.file)
     if file is not None:
@@ -194,11 +200,21 @@ def record_module_load(module_name: str) -> _Load:
     return load
 
 
+def _run_of(module: object) -> object:
+    """Return the object that identifies the run of its file that filled *module*.
+
+    ``importlib.reload()`` gives a module a new spec. IPython's ``%run`` clears the
+    namespace of a module with no spec and fills it again, which drops the mark.
+    """
+    spec = getattr(module, "__spec__", None)
+    return getattr(module, _RUN_MARK, None) if spec is None else spec
+
+
 def is_same_load(one: _Load, other: _Load) -> bool:
     """Return whether *one* and *other* are the same load."""
     # Each call to ``weakref.ref()`` on a module returns the same object, and the
     # loads keep that object after the module is gone.
-    return one.module is other.module and one.spec is other.spec
+    return one.module is other.module and one.run is other.run
 
 
 def is_loaded_again(load: _Load) -> bool:
@@ -219,7 +235,7 @@ def reloaded_modules(domain: "Domain") -> list[ModuleType]:
         if seen is None:
             changed = _loaded_again and real_file(_file_of(module)) in _loaded_again
         else:
-            changed = seen.spec is not getattr(module, "__spec__", None)
+            changed = seen.run is not _run_of(module)
         if changed and domain_of_file(_file_of(module)) is domain:
             reloaded.append(module)
         elif seen is None:
@@ -229,7 +245,7 @@ def reloaded_modules(domain: "Domain") -> list[ModuleType]:
 
 def record_kept(module: ModuleType, kept: Iterable[object]) -> None:
     """Record the old objects that *module* already held when its load was first seen."""
-    _seen[module] = _Seen(getattr(module, "__spec__", None), weakref.WeakSet(kept))
+    _seen[module] = _Seen(_run_of(module), weakref.WeakSet(kept))
 
 
 def is_kept(module: ModuleType, value: object) -> bool:
@@ -329,8 +345,8 @@ def _holds(module: ModuleType, cls: type) -> bool:
     load = record_load(cls)
     if load.module is not None and load.module() is module:
         # ``importlib.reload()`` keeps the module object and the names the file
-        # no longer defines, and gives the module a new spec.
-        return getattr(module, "__spec__", None) is load.spec
+        # no longer defines.
+        return _run_of(module) is load.run
     # ``multiprocessing`` copies the main script into a second module object,
     # and a module can put a wrapper of itself in ``sys.modules``.
     named: object = module
