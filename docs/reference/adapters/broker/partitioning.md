@@ -7,10 +7,9 @@ adapter, you do not need anything here.
 
 !!! info "Provisional"
 
-    This surface is [Provisional](../../stable-surface.md): usable and
-    documented, but it may change in a minor release with a changelog notice,
-    until the adapter conformance suite has been exercised by an adapter that
-    Protean does not maintain.
+    This surface is [Provisional](../../stable-surface.md#what-is-provisional):
+    usable and documented, but it may change in a minor release with a
+    changelog notice.
 
 ---
 

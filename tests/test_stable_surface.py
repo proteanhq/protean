@@ -16,6 +16,13 @@ import pytest
 import protean
 import protean.exceptions
 import protean.fields
+import protean.infra
+import protean.port.broker
+import protean.port.cache
+import protean.port.dao
+import protean.port.database
+import protean.port.event_store
+import protean.port.health
 
 REPO = Path(__file__).resolve().parents[1]
 DOCS = REPO / "docs"
@@ -28,7 +35,26 @@ MODULES = {
     "protean": protean,
     "protean.fields": protean.fields,
     "protean.exceptions": protean.exceptions,
+    "protean.port.event_store": protean.port.event_store,
+    "protean.port.broker": protean.port.broker,
+    "protean.port.cache": protean.port.cache,
+    "protean.port.database": protean.port.database,
+    "protean.port.dao": protean.port.dao,
+    "protean.port.health": protean.port.health,
+    "protean.infra": protean.infra,
 }
+
+# The adapter contract and the services that wrap it. Every export of these
+# modules is Provisional until the contract has held across third-party use.
+PROVISIONAL_MODULES = (
+    "protean.port.event_store",
+    "protean.port.broker",
+    "protean.port.cache",
+    "protean.port.database",
+    "protean.port.dao",
+    "protean.port.health",
+    "protean.infra",
+)
 
 _ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*(\w+)\s*\|$")
 
@@ -105,6 +131,16 @@ class TestIndexMatchesShippedExports:
             "are not in its __all__. Remove the rows or restore the exports."
         )
 
+    @pytest.mark.parametrize("module_name", sorted(MODULES))
+    def test_every_export_is_an_attribute(self, module_name):
+        # `__all__` is a list of strings, so a name that was moved or renamed stays
+        # in it. The index check compares strings and would still pass.
+        module = MODULES[module_name]
+        missing = [name for name in module.__all__ if not hasattr(module, name)]
+        assert not missing, (
+            f"{module_name}.__all__ names {missing}, which the module does not define."
+        )
+
     def test_every_tier_is_recognised(self, index):
         unknown = {tier for tier in index.values() if tier not in TIERS}
         assert not unknown, f"Unknown tier(s) in the export index: {sorted(unknown)}"
@@ -115,6 +151,23 @@ class TestIndexMatchesShippedExports:
         # only a recognised tier. Without this test, a move to Provisional would pass.
         assert index.get(("protean.fields", "Custom")) == "Stable", (
             "`Custom` must be classified Stable in the export index."
+        )
+
+    @pytest.mark.parametrize("module_name", PROVISIONAL_MODULES)
+    def test_port_and_infra_exports_are_provisional(self, index, module_name):
+        # The parametrized tier check asserts only a recognised tier. Without this
+        # test, a port or service name could be listed Stable or Internal.
+        rows = {
+            export: tier
+            for (module, export), tier in index.items()
+            if module == module_name
+        }
+        assert rows, f"The export index has no rows for {module_name}"
+        not_provisional = {
+            export: tier for export, tier in rows.items() if tier != "Provisional"
+        }
+        assert not not_provisional, (
+            f"{module_name} exports {not_provisional} are not Provisional."
         )
 
     def test_top_level_exports_are_all_stable(self, index):

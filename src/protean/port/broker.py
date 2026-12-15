@@ -16,6 +16,21 @@ from typing import (
 
 from protean.exceptions import ProteanException
 
+__all__ = [
+    "BlockingReadPort",
+    "BrokerCapabilities",
+    "BrokerHealth",
+    "BrokerMessage",
+    "BrokerPort",
+    "ConsumerGroupInfo",
+    "ConsumerInfo",
+    "DLQEntry",
+    "DeadLetterQueuePort",
+    "LeaseLostError",
+    "PartitioningPort",
+    "StreamRetentionPort",
+]
+
 if TYPE_CHECKING:
     from protean.domain import Domain
 

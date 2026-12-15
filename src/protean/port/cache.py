@@ -8,6 +8,15 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from protean.port.health import PoolStats
 
+__all__ = [
+    "CacheCapabilities",
+    "CacheEntry",
+    "CacheHealth",
+    "CachePatternPort",
+    "CachePort",
+    "CacheTTLPort",
+]
+
 if TYPE_CHECKING:
     from protean.domain import Domain
 

@@ -48,6 +48,12 @@ writing an adapter.
     options:
       show_root_heading: false
 
+## BrokerCapabilities
+
+::: protean.port.broker.BrokerCapabilities
+    options:
+      show_root_heading: false
+
 ## Records
 
 ::: protean.port.broker.BrokerMessage

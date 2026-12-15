@@ -34,6 +34,12 @@ to write one.
     options:
       show_root_heading: false
 
+## DatabaseCapabilities
+
+::: protean.port.database.DatabaseCapabilities
+    options:
+      show_root_heading: false
+
 ## DatabaseHealth
 
 ::: protean.port.database.DatabaseHealth
