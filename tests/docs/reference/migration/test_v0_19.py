@@ -766,7 +766,8 @@ class TestTwoAnyMethodsSection:
     def _body(self) -> str:
         text = PAGE.read_text()
         start = text.index(f"\n{self.SECTION}\n")
-        return text[start:]
+        end = text.find("\n---\n", start)
+        return text[start:] if end == -1 else text[start:end]
 
     def test_contents_list_links_the_section(self):
         assert (

@@ -131,6 +131,32 @@ class AnyWithSpecificHandler(EventHandler, part_of=Account):
         pass
 
 
+class AliasedAnyHandler(EventHandler, part_of=Account):
+    @handle("$any")
+    def zeta(self, event) -> None:
+        pass
+
+    alpha = zeta
+
+
+class InheritedAnyHandler(EventHandler, part_of=Account):
+    @handle("$any")
+    def audit(self, event) -> None:
+        pass
+
+
+class SecondAnyInSubclassHandler(InheritedAnyHandler):
+    @handle("$any")
+    def count(self, event) -> None:
+        pass
+
+
+class OverriddenAnyHandler(InheritedAnyHandler):
+    @handle("$any")
+    def audit(self, event) -> None:
+        pass
+
+
 class AccountProjection(Projection):
     name: String()
     account_id: Identifier(identifier=True)
@@ -337,6 +363,34 @@ class TestEventHandlerSetup:
         assert handlers["$any"] == {AnyWithSpecificHandler.on_any}
         assert handlers[AccountCreated.__type__] == {AnyWithSpecificHandler.on_created}
         assert handlers[AccountClosed.__type__] == {AnyWithSpecificHandler.on_closed}
+
+    def test_aliased_any_method_error_names_both_attributes(self, test_domain):
+        test_domain.register(Account)
+        test_domain.register(AliasedAnyHandler)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`alpha` and `zeta`" in str(exc.value)
+
+    def test_subclass_adding_a_second_any_method_raises_error(self, test_domain):
+        test_domain.register(Account)
+        test_domain.register(SecondAnyInSubclassHandler, part_of=Account)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert str(exc.value) == (
+            "Event handler `SecondAnyInSubclassHandler` has more than one `$any` "
+            'method: `audit` and `count`. Keep one `@handle("$any")` method.'
+        )
+
+    def test_subclass_overriding_the_any_method_is_wired(self, test_domain):
+        test_domain.register(Account)
+        test_domain.register(OverriddenAnyHandler, part_of=Account)
+        test_domain.init(traverse=False)
+
+        assert OverriddenAnyHandler._handlers["$any"] == {OverriddenAnyHandler.audit}
 
     def test_retried_init_rejects_the_second_any_method_again(self, test_domain):
         # ``audit`` is wired before ``count`` is rejected, so the first init

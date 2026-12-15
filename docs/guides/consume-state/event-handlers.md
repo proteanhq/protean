@@ -199,6 +199,9 @@ A `$any` handler stays scoped to its aggregate's stream: it receives all events
 for that aggregate, and only those. It fires under both synchronous
 (`event_processing="sync"`) and asynchronous processing.
 
+A handler class has at most one `$any` method. A second one makes
+`domain.init()` raise `IncorrectUsageError`.
+
 ## Return Values from Event Handlers
 
 Event handlers in Protean follow the standard CQRS pattern where event handlers do not return values to the caller. Protean follows this pattern for three reasons:

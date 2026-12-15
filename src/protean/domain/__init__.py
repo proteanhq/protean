@@ -820,7 +820,9 @@ class Domain:
                 reference is unresolved or matches more than one registered
                 element, as in [`init`][protean.domain.Domain.init].
             IncorrectUsageError: After ``close()``, when another live domain
-                now holds one of the domain's classes.
+                now holds one of the domain's classes. Also when handler
+                wiring fails, as when an event handler has two ``$any``
+                methods.
         """
         if traverse and not self._root_dir().is_dir():
             # ``Domain(__name__)`` passes a module name as ``root_path``, which
