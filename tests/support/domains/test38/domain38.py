@@ -8,17 +8,15 @@ emitters collapse a repeated code to one ``reportingDescriptor``. The
 descriptor comes from the first occurrence.
 """
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 
 domain = Domain(name="TEST38")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     name = String(max_length=100)
 
 
-@domain.aggregate
-class Invoice:
+class Invoice(Aggregate):
     reference = String(max_length=100)

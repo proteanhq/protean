@@ -19,9 +19,20 @@ from protean.ir.staleness import (
     load_stored_ir,
     staleness_diagnostic,
 )
-from tests.shared import change_working_directory_to
+from tests.shared import change_working_directory_to, close_support_domains
 
 runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def close_test7_domains():
+    """Close each test7 domain a test or a CLI call left open.
+
+    The test7 classes take their domain from the folder, so an open domain
+    keeps them, and the next test that loads test7 raises.
+    """
+    yield
+    close_support_domains()
 
 
 def _write_ir(directory: Path, ir_dict: dict) -> Path:

@@ -232,7 +232,7 @@ class TestServerCommand:
             mock_supervisor.run.assert_called_once()
 
     def test_server_multi_worker_stream_domain_proceeds(self):
-        change_working_directory_to("test31")
+        change_working_directory_to("test31_stream")
 
         with patch("protean.server.supervisor.Supervisor") as MockSupervisor:
             mock_supervisor = MockSupervisor.return_value

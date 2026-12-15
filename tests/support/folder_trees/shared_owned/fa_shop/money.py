@@ -1,6 +1,6 @@
-from protean.core.value_object import BaseValueObject
+from protean import ValueObject
 from protean.fields import Float
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount = Float()

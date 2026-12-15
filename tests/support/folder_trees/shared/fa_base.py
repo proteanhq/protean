@@ -1,6 +1,6 @@
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import String
 
 
-class Named(BaseAggregate, abstract=True):
+class Named(Aggregate, abstract=True):
     name = String()

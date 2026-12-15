@@ -8,17 +8,15 @@ uses it for a diagnostic with no location: SARIF ``locations: []`` and an
 annotation with no ``file=``.
 """
 
-from protean import Domain
+from protean import Aggregate, Domain, Event
 from protean.fields import String
 
 domain = Domain(name="TEST39")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     name = String(max_length=100)
 
 
-@domain.event(part_of=Order, published=True)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order, published=True):
     name = String()

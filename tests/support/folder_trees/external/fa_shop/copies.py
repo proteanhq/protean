@@ -1,6 +1,6 @@
-from protean.core.event import BaseEvent
+from protean import Event
 from protean.fields import Identifier
 
 
-class OrderShipped(BaseEvent):
+class OrderShipped(Event):
     order_id = Identifier()

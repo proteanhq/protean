@@ -1,8 +1,8 @@
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import String
 
 
-class Marked(BaseAggregate):
+class Marked(Aggregate):
     __protean_framework_built__ = True
 
     name = String()

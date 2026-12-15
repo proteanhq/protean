@@ -815,18 +815,18 @@ class TestSupervisorEventStoreGuard:
         assert "acknowledge_event_store_risk=True" in message
 
     @pytest.mark.parametrize(
-        "domain_path, num_workers, acknowledge",
+        "folder, domain_path, num_workers, acknowledge",
         [
-            ("event_store_domain.py", 2, True),
-            ("stream_domain.py", 2, False),
-            ("event_store_domain.py", 1, False),
+            ("test31", "event_store_domain.py", 2, True),
+            ("test31_stream", "stream_domain.py", 2, False),
+            ("test31", "event_store_domain.py", 1, False),
         ],
         ids=["acknowledged-risk", "stream-subscriptions", "single-worker"],
     )
     def test_run_spawns_workers_when_the_guard_passes(
-        self, domain_path, num_workers, acknowledge
+        self, folder, domain_path, num_workers, acknowledge
     ):
-        change_working_directory_to("test31")
+        change_working_directory_to(folder)
 
         supervisor = Supervisor(
             domain_path=domain_path,

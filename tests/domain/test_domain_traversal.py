@@ -45,6 +45,7 @@ class TestDomainTraversal:
 
     @pytest.fixture(autouse=True)
     def clean_modules(self):
+        close_support_domains()
         _purge_test_modules(*self._MODULE_PREFIXES)
         yield
         close_support_domains()

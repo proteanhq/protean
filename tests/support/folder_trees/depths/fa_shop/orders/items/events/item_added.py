@@ -1,6 +1,6 @@
-from protean.core.event import BaseEvent
+from protean import Event
 from protean.fields import String
 
 
-class ItemAdded(BaseEvent, part_of="Order"):
+class ItemAdded(Event, part_of="Order"):
     sku = String()

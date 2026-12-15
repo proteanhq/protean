@@ -3,13 +3,12 @@
 CLI tests use it for the error exit code and the error display in rich output.
 """
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 
 domain = Domain(name="TEST26")
 domain.config["identity_strategy"] = "function"
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     name = String(max_length=100)

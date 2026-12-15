@@ -5,30 +5,25 @@ Both upcasters target the same event and from_version, so the chain build raises
 (exit 1) and must not crash with a traceback.
 """
 
-from protean import Domain
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Domain, Event, Upcaster
 from protean.fields import String
 
 domain = Domain(name="TEST30")
 
 
-@domain.aggregate(event_sourced=True)
-class Order:
+class Order(Aggregate, event_sourced=True):
     name = String(max_length=100)
 
 
-@domain.event(part_of=Order)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order):
     name = String()
 
 
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcastA(BaseUpcaster):
+class UpcastA(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data):
         return data
 
 
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcastB(BaseUpcaster):
+class UpcastB(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data):
         return data

@@ -4,13 +4,12 @@
 any diagnostics. It checks the ``--level`` flag the same way.
 """
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 
 domain = Domain(name="TEST34")
 domain.config["lint"] = {"level": "critical"}
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     name = String(max_length=100)

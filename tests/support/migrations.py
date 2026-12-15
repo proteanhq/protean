@@ -53,7 +53,7 @@ def block_alembic(monkeypatch: Any) -> None:
 
 
 DOMAIN_HEADER = """
-from protean import Domain, Index
+from protean import Aggregate, DatabaseModel, Domain, Index
 from protean.fields import Auto, DateTime, Dict, Integer, List, String
 from protean.utils.query import Q
 
@@ -85,8 +85,7 @@ def no_change_model(dialect: str) -> str:
             'Index("sku", include=["price"], name="ix_product_sku_covering")'
         )
     return f"""
-@domain.aggregate(indexes=[{", ".join(indexes)}])
-class Product:
+class Product(Aggregate, indexes=[{", ".join(indexes)}]):
     name = String(max_length=50)
     sku = String(max_length=20, unique=True)
     price = Integer()
@@ -95,8 +94,7 @@ class Product:
     released_at = DateTime()
 
 
-@domain.aggregate
-class Counter:
+class Counter(Aggregate):
     id = Auto(increment=True, identifier=True)
     label = String(max_length=20)
 """
@@ -129,14 +127,12 @@ def raw_index_model(dialect: str, with_price_index: bool = False) -> str:
             f'Index.from_sql("{dialect}", "{RAW_PRICE_INDEX}", name="ix_product_raw_price")'
         )
     return f"""
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     name = String(max_length=50)
     price = Integer()
 
 
-@domain.database_model(part_of=Product, indexes=[{", ".join(indexes)}])
-class ProductModel:
+class ProductModel(DatabaseModel, part_of=Product, indexes=[{", ".join(indexes)}]):
     pass
 """
 

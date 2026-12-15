@@ -7,14 +7,13 @@ them.
 
 from sqlalchemy import text
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 
 domain = Domain(name="OPP_TEXT")
 
 
-@domain.aggregate
-class Report:
+class Report(Aggregate):
     name = String()
 
 
