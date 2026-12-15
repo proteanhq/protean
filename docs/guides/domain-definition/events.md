@@ -21,7 +21,7 @@ that an event has already occurred, such as `OrderPlaced` or `PaymentProcessed`.
 
 You can define an event with the `Domain.event` decorator:
 
-```python hl_lines="14-16 19-22 31-33 35-37"
+```python hl_lines="14-15 18-20 28-30 32-34"
 --8<-- "guides/domain-definition/events/001/domain.py:full"
 ```
 
@@ -378,7 +378,7 @@ Events have a default version of **1**.
 
 You can set the version with the `__version__` class attribute:
 
-```python hl_lines="3"
+```python hl_lines="2"
 --8<-- "guides/domain-definition/events/007/domain.py:event"
 ```
 
@@ -406,7 +406,7 @@ pattern for broader versioning strategies.
 The configured version is reflected in `version` and `type` attributes of the
 generated event's metadata:
 
-```python hl_lines="32 52 67 92 107"
+```python hl_lines="29 49 64 89 104"
 --8<-- "guides/domain-definition/events/002/domain.py:full"
 ```
 

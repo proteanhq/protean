@@ -12,7 +12,7 @@ class Person(Aggregate):
     country: String(max_length=2)
 
 
-class PersonRepository(Repository, part_of=Person):
+class PersonRepository(Repository, part_of=Person):  # (1)!
     def adults(self) -> list:  # (2)!
         """Find all adults."""
         return self.query.filter(age__gte=18).all().items

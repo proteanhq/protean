@@ -21,7 +21,7 @@ class Order(Aggregate):
         self.status = "PAID"
 
 
-class PaymentWebhookSubscriber(Subscriber, stream="payment_gateway"):
+class PaymentWebhookSubscriber(Subscriber, stream="payment_gateway"):  # (1)
     """Processes payment webhook notifications from an external gateway.
 
     This subscriber listens to the `payment_gateway` broker stream and updates
@@ -47,7 +47,9 @@ class PaymentWebhookSubscriber(Subscriber, stream="payment_gateway"):
         logger.error(f"Failed to process payment for order {order_id}: {exc}")
 
 
-class ShippingUpdateSubscriber(Subscriber, stream="shipping_updates", broker="default"):
+class ShippingUpdateSubscriber(
+    Subscriber, stream="shipping_updates", broker="default"
+):  # (4)
     """Processes shipping status updates from an external logistics provider."""
 
     def __call__(self, payload: dict) -> None:

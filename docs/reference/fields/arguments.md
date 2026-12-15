@@ -8,7 +8,7 @@
 A long form description of the field. This value can be used by database
 adapters to provide additional context to a field.
 
-```python hl_lines="9"
+```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/options/009/domain.py:full"
 ```
 
@@ -17,7 +17,7 @@ adapters to provide additional context to a field.
 Indicates if the field is required (must have a value). If `True`, the field
 is not allowed to be blank. Default is `False`.
 
-```python hl_lines="9"
+```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/options/001/domain.py:full"
 ```
 
@@ -35,7 +35,7 @@ ValidationError: {'name': ['is required']}
 If True, the field is an identifier for the entity, like a _primary key_ in an
 RDBMS.
 
-```python hl_lines="9"
+```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/options/002/domain.py:full"
 ```
 
@@ -111,7 +111,7 @@ builds a new one each time.
 
 For example, to give a `List` field a default list of topics, use a function:
 
-```python hl_lines="7-8 14"
+```python hl_lines="8-9 14"
 --8<-- "guides/domain-definition/fields/options/004/domain.py:full"
 ```
 
@@ -153,7 +153,7 @@ Use a lambda when the default needs to call a function with parameters.
 Indicates if the field values must be unique within the repository. If `True`,
 this field's value is validated to be unique among all entities.
 
-```python hl_lines="10"
+```python hl_lines="9"
 --8<-- "guides/domain-definition/fields/options/006/domain.py:full"
 ```
 
@@ -190,7 +190,7 @@ We will explore more about persistence in Application Layer guide.
 A set of allowed choices for the field value. When supplied as an `Enum`, the
 value of the field is validated to be one among the specified options.
 
-```python hl_lines="9-11 18"
+```python hl_lines="9-11 17"
 --8<-- "guides/domain-definition/fields/options/007/domain.py:full"
 ```
 
@@ -217,7 +217,7 @@ ValidationError: {'status': ["Input should be 'WIP' or 'DONE'"]}
 The name of the field as referenced in the database or external systems.
 Defaults to the field's name.
 
-```python hl_lines="10"
+```python hl_lines="9"
 --8<-- "guides/domain-definition/fields/options/008/domain.py:full"
 ```
 
@@ -244,7 +244,7 @@ for example, has two default validators: `MinLengthValidator` and
 `MaxLengthValidator` classes associated with `min_length` and `max_length`
 attributes.
 
-```python hl_lines="10-17 22"
+```python hl_lines="10-17 21"
 --8<-- "guides/domain-definition/fields/options/010/domain.py:full"
 ```
 
@@ -272,7 +272,7 @@ A dictionary of custom error messages, keyed by error kind such as `required`,
 records it, but the simple fields in `protean.fields` do not use it yet: a
 validation error still reports the default message.
 
-```python hl_lines="9-11"
+```python hl_lines="8-10"
 --8<-- "guides/domain-definition/fields/options/011/domain.py:full"
 ```
 

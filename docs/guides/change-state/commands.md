@@ -21,7 +21,7 @@ see [Commands concept](../../concepts/building-blocks/commands.md).
 
 A command is defined with the `Domain.command` decorator:
 
-```python hl_lines="13-16"
+```python hl_lines="13-15"
 --8<-- "guides/change-state/006/domain.py:full"
 ```
 

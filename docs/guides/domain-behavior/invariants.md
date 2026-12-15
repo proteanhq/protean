@@ -31,7 +31,7 @@ Invariants are defined using the `@invariant` decorator with either a `.pre`
 or `.post` qualifier. You must always use `@invariant.pre` or
 `@invariant.post`, plain `@invariant` without a qualifier is not valid.
 
-```python hl_lines="25-26 30-31 44-45"
+```python hl_lines="24-25 29-30 43-44"
 --8<-- "guides/domain-behavior/001/domain.py:full"
 ```
 

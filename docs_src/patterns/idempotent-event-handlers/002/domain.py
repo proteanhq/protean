@@ -24,7 +24,7 @@ from protean.utils.globals import current_domain
 domain = Domain(name="IdempotentWorkedExamples")
 
 
-# The same Order and OrderPlaced as in 001.py, which the page shows.
+# The same Order and OrderPlaced as in 001/domain.py, which the page shows.
 class Order(Aggregate):
     order_id: Identifier(identifier=True)
     customer_id: Identifier(required=True)

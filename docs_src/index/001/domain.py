@@ -6,7 +6,7 @@ from protean.utils.globals import current_domain
 domain = Domain()  # (1)!
 
 
-class Post(Aggregate):
+class Post(Aggregate):  # (2)!
     title: String(max_length=100, required=True)
     body: Text(required=True)
     status: String(max_length=20, default="DRAFT")
@@ -16,17 +16,17 @@ class Post(Aggregate):
         self.raise_(PostPublished(post_id=self.id, title=self.title))  # (3)!
 
 
-class PostPublished(Event, part_of="Post"):
+class PostPublished(Event, part_of="Post"):  # (4)!
     post_id: Identifier(required=True)
     title: String(required=True)
 
 
-class CreatePost(Command, part_of="Post"):
+class CreatePost(Command, part_of="Post"):  # (5)!
     title: String(max_length=100, required=True)
     body: Text(required=True)
 
 
-class PostCommandHandler(CommandHandler, part_of=Post):
+class PostCommandHandler(CommandHandler, part_of=Post):  # (6)!
     @handle(CreatePost)
     def create_post(self, command: CreatePost):
         post = Post(title=command.title, body=command.body)

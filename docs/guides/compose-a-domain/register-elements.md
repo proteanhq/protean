@@ -7,7 +7,7 @@ the domain.
 
 ## With decorators
 
-```python hl_lines="7-11"
+```python hl_lines="7-10"
 --8<-- "guides/compose-a-domain/002/domain.py:full"
 ```
 
@@ -148,7 +148,7 @@ test. The next test's domain can then register the same module-level classes.
 
 You can also choose to register elements manually.
 
-```python hl_lines="8-11 14"
+```python hl_lines="8-11"
 --8<-- "guides/compose-a-domain/014/domain.py:full"
 ```
 

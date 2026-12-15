@@ -19,7 +19,7 @@ class Payment(Aggregate):
         self.status = "CONFIRMED"
 
 
-class PaymentConfirmationSubscriber(Subscriber, stream="payment_gateway"):
+class PaymentConfirmationSubscriber(Subscriber, stream="payment_gateway"):  # (1)
     """Consumes payment confirmation messages from an external payment gateway."""
 
     def __call__(self, payload: dict) -> None:  # (2)

@@ -37,7 +37,7 @@ You activate a domain by pushing up its context to the top of the domain stack:
 Protean provides a context manager. You run the domain operations inside
 its block.
 
-```python hl_lines="18-20"
+```python hl_lines="17-19"
 --8<-- "guides/compose-a-domain/018/domain.py:full"
 ```
 

@@ -84,7 +84,7 @@ Process managers are defined with the `Domain.process_manager` decorator. Each
 handler method uses the `@handle` decorator with additional parameters for
 lifecycle management and event correlation.
 
-```python hl_lines="12-13 18 23 28"
+```python hl_lines="52 57 62 66"
 --8<-- "guides/consume-state/process-managers/001/domain.py:full"
 ```
 

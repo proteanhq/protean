@@ -47,7 +47,7 @@ associated with a specific projection via `projector_for`:
     --8<-- "guides/consume-state/002/domain.py:elements"
     ```
 
-```python hl_lines="1-2"
+```python hl_lines="1-5"
 --8<-- "guides/consume-state/002/domain.py:inventory_projector"
 ```
 
@@ -67,7 +67,7 @@ takes precedence.
 Projectors use the `@on` decorator (an alias for `@handle`) to specify which
 events they respond to:
 
-```python hl_lines="5 21"
+```python hl_lines="8 24"
 --8<-- "guides/consume-state/002/domain.py:inventory_projector"
 ```
 
@@ -296,7 +296,7 @@ records than that, call `.limit(None)` before `delete()`.
 In the example below, two projectors maintain two read models from a
 single aggregate:
 
-```python hl_lines="65-75 77-85 88-117 120-147"
+```python hl_lines="62-70 73-80 83-115 118-148"
 --8<-- "guides/consume-state/002/domain.py:full"
 ```
 

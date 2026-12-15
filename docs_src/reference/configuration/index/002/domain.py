@@ -5,7 +5,7 @@ domain = Domain(name="Users", config={})
 
 
 # --8<-- [start:aggregate]
-class User(Aggregate, database="sqlite"):
+class User(Aggregate, database="sqlite"):  # (1)
     name: String(max_length=50)
     email: String(max_length=254)
 

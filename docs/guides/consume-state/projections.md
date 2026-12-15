@@ -15,7 +15,7 @@ Projections are populated in response to domain events by
 
 Projections are defined with the `Domain.projection` decorator.
 
-```python hl_lines="15-16"
+```python hl_lines="8"
 --8<-- "guides/consume-state/projections/001/domain.py:projection"
 ```
 

@@ -30,7 +30,7 @@ An Application Service (or another element from the Application Layer, like
 the repository. It then invokes a method on the aggregate that mutates state.
 Below is the aggregate method that mutates state:
 
-```python hl_lines="20-25 27-30"
+```python hl_lines="18-23 25-28"
 --8<-- "guides/domain-behavior/002/domain.py:full"
 ```
 
@@ -41,7 +41,7 @@ be below the overdraft limit.
 
 You change state within an aggregate by updating its attributes.
 
-```python hl_lines="15"
+```python hl_lines="14"
 --8<-- "guides/domain-behavior/002/domain.py:account"
 ```
 

@@ -88,7 +88,7 @@ Each entity and aggregate in Protean has to have a unique identity field. A
 field can be designated as the identity by setting `identifier=True`
 in its properties.
 
-```py hl_lines="9"
+```py hl_lines="8"
 --8<-- "guides/compose-a-domain/023/domain.py:full"
 ```
 
@@ -152,7 +152,7 @@ NotSupportedError: {'_entity': ['Multiple identifier fields found in entity Orde
 The identity of an aggregate or entity element can be customized by explicit
 configuration of an `Auto` or `Identifier`:
 
-```python hl_lines="9-10 15-20"
+```python hl_lines="9-10 14-19"
 --8<-- "guides/compose-a-domain/024/domain.py:full"
 ```
 

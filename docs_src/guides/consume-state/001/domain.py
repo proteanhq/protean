@@ -58,7 +58,7 @@ class Inventory(Aggregate):
         self.applied_order_ids = [*self.applied_order_ids, order_id]
 
 
-class ManageInventory(EventHandler, part_of=Order):
+class ManageInventory(EventHandler, part_of=Order):  # (2)
     @handle(OrderShipped)
     def reduce_stock_level(self, event: OrderShipped):
         current_domain.process(

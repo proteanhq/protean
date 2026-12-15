@@ -40,7 +40,7 @@ For Flask, use `before_request` and `teardown_request` hooks to manage the
 domain context. Keep the context you push on Flask's `g`, so the teardown hook
 pops that same context:
 
-```python hl_lines="24 29 31 36"
+```python hl_lines="23 28 30 35"
 --8<-- "guides/compose-a-domain/019/domain.py:full"
 ```
 

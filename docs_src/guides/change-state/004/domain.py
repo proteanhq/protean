@@ -11,7 +11,7 @@ class Person(Aggregate):
     age: Integer(default=21)
 
 
-class CustomPersonRepository(Repository, part_of=Person):
+class CustomPersonRepository(Repository, part_of=Person):  # (1)
     def find_by_email(self, email: str) -> Person:
         return self.find_by(email=email)
 

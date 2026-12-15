@@ -13,7 +13,7 @@ Value Object within an entity or within another value object.
 - **`value_object_cls`**: The class of the value object to be embedded, or
   its name as a string. The domain resolves a name at `domain.init()`.
 
-```python hl_lines="7-15 20"
+```python hl_lines="8-15 19"
 --8<-- "guides/domain-definition/fields/container-fields/003/domain.py:full"
 ```
 
@@ -73,7 +73,7 @@ such as `String`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`,
 supported. When you leave out `content_type`, the list accepts items of any
 type.
 
-```python hl_lines="10"
+```python hl_lines="9"
 --8<-- "guides/domain-definition/fields/container-fields/001/domain.py:full"
 ```
 
@@ -104,7 +104,7 @@ persists the content of the `List` as a list of dicts, so for persistence the
 field behaves like `List(Dict())`. Unlike `List(Dict())`, it also validates each
 item against the value object.
 
-```python hl_lines="7-12 19"
+```python hl_lines="8-12 18"
 --8<-- "guides/domain-definition/fields/container-fields/004/domain.py:full"
 ```
 
@@ -171,7 +171,7 @@ in-place change is not stored. Assign a new list instead.
 
 A field that represents a dictionary.
 
-```python hl_lines="10"
+```python hl_lines="9"
 --8<-- "guides/domain-definition/fields/container-fields/002/domain.py:full"
 ```
 

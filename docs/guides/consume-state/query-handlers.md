@@ -85,7 +85,7 @@ By default `domain.dispatch()` returns `Any`. A query can declare the type its
 handler returns by subscripting `BaseQuery`, and then `dispatch` resolves to
 that type at the call site:
 
-```python hl_lines="16 34-35"
+```python hl_lines="13 30-31"
 --8<-- "guides/consume-state/query-handlers/002/domain.py:typed"
 ```
 

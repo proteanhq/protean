@@ -43,7 +43,7 @@ For basic operations, the default repository is all you need.
 When you need domain-named query methods (such as finding all overdue orders or
 looking up customers by region) you define a custom repository:
 
-```python hl_lines="16"
+```python hl_lines="14"
 --8<-- "guides/change-state/004/domain.py:full"
 ```
 
@@ -71,7 +71,7 @@ Out[4]: <Person: Person object (id: 9ba6a890-e783-455e-9a6b-a0a16c0514df)>
 A repository can contain as many query methods as needed. Name them after
 the domain concepts they represent:
 
-```python hl_lines="15-27"
+```python hl_lines="14-25"
 --8<-- "guides/change-state/009/domain.py:full"
 ```
 

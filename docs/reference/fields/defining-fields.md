@@ -11,7 +11,7 @@ style that reads best for each situation.
 
 Fields are declared as type annotations using Protean's field functions:
 
-```python hl_lines="9-11 16"
+```python hl_lines="8-10 14"
 --8<-- "guides/domain-definition/fields/defining-fields/001/domain.py:full"
 ```
 
@@ -28,7 +28,7 @@ fields declared this way.
 
 Fields are assigned as class variables, using the same field functions:
 
-```python hl_lines="9-10 15-16"
+```python hl_lines="8-9 13-14"
 --8<-- "guides/domain-definition/fields/defining-fields/002/domain.py:full"
 ```
 
@@ -41,7 +41,7 @@ validation, and persistence.
 
 A field can state its type as a plain Python annotation:
 
-```python hl_lines="11-15"
+```python hl_lines="10-14"
 --8<-- "guides/domain-definition/fields/defining-fields/006/domain.py:full"
 ```
 
@@ -127,7 +127,7 @@ Protean domain elements are Pydantic models internally, so you can declare a
 field with an `Annotated` annotation that holds Pydantic's `Field()`. Protean
 builds no `FieldSpec` for that field, and Pydantic reads it as written:
 
-```python hl_lines="15"
+```python hl_lines="14"
 --8<-- "guides/domain-definition/fields/defining-fields/003/domain.py:full"
 ```
 
@@ -146,7 +146,7 @@ a name that starts with `_` and a `ClassVar` as written.
 All four styles can coexist in a single class. Each field is processed
 according to its form:
 
-```python hl_lines="14-22"
+```python hl_lines="13-21"
 --8<-- "guides/domain-definition/fields/defining-fields/004/domain.py:full"
 ```
 

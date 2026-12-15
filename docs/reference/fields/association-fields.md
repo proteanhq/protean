@@ -20,7 +20,7 @@ Represents an one-to-one association between an aggregate and its entities.
 This field is used to define a relationship where an aggregate is associated
 with at most one instance of a child entity.
 
-```python hl_lines="10 13"
+```python hl_lines="9 12"
 --8<-- "guides/domain-definition/fields/association-fields/001/domain.py:full"
 ```
 
@@ -74,7 +74,7 @@ Represents a one-to-many association between two entities. This field is used
 to define a relationship where an aggregate has multiple instances of a child
 entity.
 
-```python hl_lines="11"
+```python hl_lines="10"
 --8<-- "guides/domain-definition/fields/association-fields/002/domain.py:full"
 ```
 
@@ -145,7 +145,7 @@ A `Reference` field establishes the inverse relationship from child entities to 
 
 Protean automatically adds a `Reference` field to every entity associated with an aggregate, unless you define one explicitly. The field name is derived from the aggregate's name (e.g., `Post` becomes `post`).
 
-```python hl_lines="10"
+```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/association-fields/003/domain.py:explicit_reference"
 ```
 
@@ -178,7 +178,7 @@ The same name has to be specified on the `HasOne` or `HasMany` field with the `v
 
 By default, association fields name the foreign key `<aggregate_name>_<identifier_name>`, such as `product_id` for a `Product` whose identifier is `id`. The `via` parameter allows you to specify a custom field name for the foreign key relationship:
 
-```python hl_lines="4 10"
+```python hl_lines="3 8"
 --8<-- "guides/domain-definition/fields/association-fields/005/domain.py:via"
 ```
 

@@ -5,7 +5,7 @@
 An aggregate can be retrieved with the repository's `get` method, if you know
 its identity:
 
-```python hl_lines="16 20"
+```python hl_lines="15 19"
 --8<-- "guides/change-state/001/domain.py:full"
 ```
 
@@ -46,7 +46,7 @@ These are available both on the repository instance returned by
 For the purposes of this guide, assume that the following `Person` aggregates
 exist in the database:
 
-```python hl_lines="7-11"
+```python hl_lines="7-10"
 --8<-- "guides/change-state/005/domain.py:full"
 ```
 
@@ -471,7 +471,7 @@ You can control this behavior in several ways.
 
 **Setting a default limit during element registration:**
 
-```python hl_lines="1"
+```python hl_lines="2"
 # fragment
 --8<-- "guides/change-state/retrieve-aggregates/004/domain.py:limit"
 ```

@@ -56,7 +56,7 @@ Protean offers, with its options.
 
 An aggregate can be initialized by passing field values as key-value pairs:
 
-```python hl_lines="17"
+```python hl_lines="19"
 --8<-- "guides/domain-definition/002/domain.py:full"
 ```
 
@@ -102,7 +102,7 @@ Often, you may want to have common attributes across aggregates in your domain.
 `created_at` and `updated_at` are great examples. You can declare these common
 attributes in a base aggregate and inherit it in concrete classes:
 
-```python hl_lines="9-10 15-16"
+```python hl_lines="9-10 14-15"
 --8<-- "guides/domain-definition/003/domain.py:full"
 ```
 
@@ -254,7 +254,7 @@ A HasOne field on an aggregate establishes a has-one relation with a child
 entity. In the example below, `Post` has exactly one `Statistic` record
 associated with it.
 
-```python hl_lines="18 22-26"
+```python hl_lines="18 22-25"
 --8<-- "guides/domain-definition/008/domain.py:full"
 ```
 
@@ -268,7 +268,7 @@ In [3]: current_domain.repository_for(Post).add(post)
 
 ### `HasMany`
 
-```python hl_lines="19 29-33"
+```python hl_lines="19 28-31"
 --8<-- "guides/domain-definition/008/domain.py:full"
 ```
 

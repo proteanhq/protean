@@ -25,7 +25,7 @@ For background on how subscribers bridge external systems, see
 
 Subscribers are defined with the `Domain.subscriber` decorator:
 
-```python hl_lines="23-33"
+```python hl_lines="21-30"
 --8<-- "guides/consume-state/003/domain.py:full"
 ```
 
@@ -375,7 +375,7 @@ systems that publish messages to a broker.
 Below is a comprehensive example showing two subscribers processing webhooks
 from different external systems, a payment gateway and a shipping provider:
 
-```python hl_lines="24-48 51-63"
+```python hl_lines="23-46 49-62"
 --8<-- "guides/consume-state/004/domain.py:full"
 ```
 

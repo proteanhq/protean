@@ -40,7 +40,7 @@ Event Handlers are defined with the `Domain.event_handler` decorator. Below is
 a simplified example of an Event Handler that syncs stock levels in
 `Inventory` in response to changes in the `Order` aggregate.
 
-```python hl_lines="34-35 59-65 75-76 78"
+```python hl_lines="40-41 63-69 78-79 81"
 --8<-- "guides/consume-state/001/domain.py:full"
 ```
 

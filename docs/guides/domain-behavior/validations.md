@@ -29,7 +29,7 @@ Layering](../../patterns/validation-layering.md) pattern.
 Field restrictions begin with the type of field chosen to represent an
 attribute.
 
-```python hl_lines="21-24"
+```python hl_lines="20-23"
 --8<-- "guides/domain-behavior/003/domain.py:full"
 ```
 
@@ -105,7 +105,7 @@ while `String` fields have `min_length` and `max_length` validators. These
 validators are typically activated by supplying them as a parameter during
 field initialization.
 
-```python hl_lines="9-10"
+```python hl_lines="8-9"
 --8<-- "guides/domain-behavior/004/domain.py:full"
 ```
 
@@ -134,7 +134,7 @@ You can also add validations at the field level by defining custom validators.
 A validator is any callable class that accepts a value and raises `ValueError`
 if the value is invalid:
 
-```python hl_lines="18-19 25"
+```python hl_lines="18-19 24"
 --8<-- "guides/domain-behavior/005/domain.py:full"
 ```
 

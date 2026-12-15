@@ -678,7 +678,7 @@ based on command-line options:
 
 ## Code on documentation pages
 
-`tests/docs/test_doc_pages_run.py` runs every `python` (or `py`) block on every page under `docs/`, except the pages in `docs/adr/` and `docs/api/`. The blocks of a page run top to bottom in one namespace, so a block can use a name an earlier block defined. Each page starts with a `domain` and the public names from `protean` and `protean.fields`. After the last block, every domain the page registered an element with is initialized, so a `part_of` must resolve by the end of the page.
+`tests/docs/test_doc_pages_run.py` runs every `python` (or `py`) block on every page under `docs/`, except the pages in `docs/adr/` and `docs/api/`. The blocks of a page run top to bottom in one module, so a block can use a name an earlier block defined. The module starts with a `domain` and the public names from `protean` and `protean.fields`. A block that builds a `Domain` starts a new module of the same kind, in a new empty folder. The new module holds none of the names the earlier blocks defined. Before the new module starts, the test initializes each earlier domain that holds an element, and then closes it. The test does the same after the last block. A `part_of` must resolve within its own module.
 
 Put runnable code in a file under `docs_src` and include it on the page by a named section. A section starts at a line <code># --8<-- &#91;start:place_order]</code> and ends at a line <code># --8<-- &#91;end:place_order]</code>. Between them goes the code the page shows:
 
@@ -698,7 +698,7 @@ A block whose first line is `# fragment` does not run. Use it only for:
 
 A `>>>` REPL session uses a `pycon` fence, and an IPython session uses `ipython`. Neither runs.
 
-Give each page its own folder under `docs_src`, at the page's path, and number the files in the order the page shows them. The examples for `docs/guides/change-state/unit-of-work.md` are `docs_src/guides/change-state/unit-of-work/001/domain.py` and `002.py`.
+Give each page its own folder under `docs_src`, at the page's path. Give each example a numbered folder in the order the page shows them, with its code in `domain.py`. The examples for `docs/guides/change-state/unit-of-work.md` are `docs_src/guides/change-state/unit-of-work/001/domain.py` and `docs_src/guides/change-state/unit-of-work/002/domain.py`.
 
 A test already runs some files, such as a test module or a `conftest.py`. When a block includes a section of such a file, mark the block `# fragment`. The page runner would otherwise run that code again in the page's namespace. Put `# fragment` on the line above the include.
 
@@ -708,7 +708,7 @@ Each page you move to `docs_src` gets behaviour tests in `tests/docs`, in one fi
 
 Once a page takes all its code from `docs_src`, add it to `PAGES` in `tests/docs/test_pages_take_code_from_docs_src.py`, in sorted order. On a page in `PAGES`, every Python block is either marked `# fragment` or holds only named-section includes, so the page cannot go back to inline code.
 
-`ruff format` formats the files in `docs_src` and skips Markdown. On a Markdown page, ruff would read an include line such as `--8<-- "guides/x/001.py:full"` as a Python expression and rewrite it, and the include would stop working. The code left inline on a page is signatures, partial code and wrong examples, which keep the layout the page gives them.
+`ruff format` formats the files in `docs_src` and skips Markdown. On a Markdown page, ruff would read an include line such as `--8<-- "guides/x/001/domain.py:full"` as a Python expression and rewrite it, and the include would stop working. The code left inline on a page is signatures, partial code and wrong examples, which keep the layout the page gives them.
 
 If a page's code fails, fix it. If you cannot fix it in the same change, add the page to `ALLOWLIST` in `tests/docs/test_doc_pages_run.py`. Do not mark a block `# fragment` to hide an error. The allowlist is strict: once a listed page passes, the test fails until you remove its entry.
 

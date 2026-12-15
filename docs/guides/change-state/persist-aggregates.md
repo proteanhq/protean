@@ -9,7 +9,7 @@ and how updates differ from inserts.
 Aggregates are saved into the configured database using `add` method of the
 repository.
 
-```python hl_lines="20"
+```python hl_lines="19"
 --8<-- "guides/change-state/001/domain.py:full"
 ```
 
@@ -41,7 +41,7 @@ The following calls are equivalent in behavior:
 Changes across the aggregate cluster are therefore committed as a single
 transaction, when the underlying database supports transactions.
 
-```python hl_lines="22-30 33"
+```python hl_lines="20-28 31"
 --8<-- "guides/change-state/002/domain.py:full"
 ```
 
@@ -54,7 +54,7 @@ transaction, when the underlying database supports transactions.
 The `add` method also publishes events to configured brokers upon successfully
 persisting to the database.
 
-```python hl_lines="15"
+```python hl_lines="14"
 --8<-- "guides/change-state/003/domain.py:full"
 ```
 

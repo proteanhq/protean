@@ -8,7 +8,7 @@
 A string field, for small- to large-sized strings. For large amounts of text,
 use [Text](#text).
 
-```python hl_lines="9"
+```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/simple-fields/001/domain.py:full"
 ```
 
@@ -51,7 +51,7 @@ value. Default is `False`: the stored value is the raw input.
 A text field for large amounts of text. Text fields do not have size
 constraints.
 
-```python hl_lines="10"
+```python hl_lines="9"
 --8<-- "guides/domain-definition/fields/simple-fields/002/domain.py:full"
 ```
 
@@ -67,7 +67,7 @@ An integer. The field accepts an `int`, or a float or string that holds a
 whole number, such as `3.0` or `"3"`. It rejects a value with a fractional
 part, and rejects `True` and `False`, with a `ValidationError`.
 
-```python hl_lines="10"
+```python hl_lines="9"
 --8<-- "guides/domain-definition/fields/simple-fields/003/domain.py:full"
 ```
 
@@ -89,7 +89,7 @@ A floating-point number represented in Python by a float instance. The field
 accepts a `float`, an `int` or a string that holds a number, and rejects `True`
 and `False` with a `ValidationError`.
 
-```python hl_lines="10"
+```python hl_lines="9"
 --8<-- "guides/domain-definition/fields/simple-fields/004/domain.py:full"
 ```
 
@@ -139,7 +139,7 @@ values, as the IR does.
 
 A date, represented in Python by a `datetime.date` instance.
 
-```python hl_lines="12"
+```python hl_lines="11"
 --8<-- "guides/domain-definition/fields/simple-fields/005/domain.py:full"
 ```
 
@@ -185,7 +185,7 @@ class of choices the same way when it builds its type. Each element of a
 with an aware value, such as `datetime.now(UTC)`: Python raises `TypeError` when
 `<` compares a naive `datetime` with an aware one.
 
-```python hl_lines="12"
+```python hl_lines="11"
 --8<-- "guides/domain-definition/fields/simple-fields/006/domain.py:full"
 ```
 
@@ -236,7 +236,7 @@ the full recipe (abstract base + timestamps + `created_by`/`updated_by`).
 
 A `True`/`False` field.
 
-```python hl_lines="10"
+```python hl_lines="9"
 --8<-- "guides/domain-definition/fields/simple-fields/007/domain.py:full"
 ```
 
@@ -288,7 +288,7 @@ schema differs from the default.
 By default, all entities and aggregates create an `Auto` field named `id`
 that represents their unique identifier.
 
-```python hl_lines="9"
+```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/simple-fields/001/domain.py:full"
 ```
 
@@ -320,7 +320,7 @@ an integer column. An `Identifier` with no default then gets a 128-bit
 integer under the `uuid` strategy, which `Domain.init()` refuses (see
 [`identity_type`](../configuration/index.md#identity_type)).
 
-```python hl_lines="13"
+```python hl_lines="12"
 --8<-- "guides/domain-definition/fields/simple-fields/008/domain.py:full"
 ```
 

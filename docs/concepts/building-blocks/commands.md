@@ -49,7 +49,7 @@ numbers are included in commands for precise tracking of origin and intent.
 Protean assigns each command a version number (defaulting to `1`), so commands
 can evolve over time. Set `__version__` on the class to override:
 
-```python hl_lines="8"
+```python hl_lines="6"
 --8<-- "concepts/building-blocks/commands/001/domain.py:versioned"
 ```
 

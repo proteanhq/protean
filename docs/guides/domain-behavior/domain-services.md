@@ -37,7 +37,7 @@ If the Domain Service has no invariants, each of its methods can be a class
 method. Each class method receives all the input the business function needs.
 The method checks the stock itself and returns the order.
 
-```python hl_lines="2-3"
+```python hl_lines="2"
 # fragment
 --8<-- "guides/domain-behavior/008/domain.py:service"
 ```
@@ -65,7 +65,7 @@ OrderPlacementService.place_order(order, inventories)
 In this flavor, the Domain Service is instantiated with the aggregates and each
 method performs a distinct business function.
 
-```python hl_lines="2-3 10"
+```python hl_lines="2 9"
 # fragment
 --8<-- "guides/domain-behavior/007/domain.py:service"
 ```
@@ -84,7 +84,7 @@ service.place_order()
 If you have a single business function, you can model it as a callable
 class:
 
-```python hl_lines="2-3 10"
+```python hl_lines="2 9"
 # fragment
 --8<-- "guides/domain-behavior/006/domain.py:service"
 ```
@@ -193,7 +193,7 @@ change never happens.
 
 ## A Full-Blown Example
 
-```python hl_lines="105-150"
+```python hl_lines="107-151"
 --8<-- "guides/domain-behavior/006/domain.py:full"
 ```
 

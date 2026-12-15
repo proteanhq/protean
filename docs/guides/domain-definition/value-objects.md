@@ -30,7 +30,7 @@ address). Any value assignment must satisfy the domain rules listed above.
 
 Below is a sample implementation of the `Email` concept as a Value Object:
 
-```python hl_lines="8-30 33-41"
+```python hl_lines="10-32 35-42"
 --8<-- "guides/domain-definition/009/domain.py:full"
 ```
 
@@ -63,7 +63,7 @@ lists each option the `@domain.value_object` decorator accepts.
 Value Objects can be embedded into Aggregates and Entities with the
 `ValueObject` field:
 
-```python hl_lines="46"
+```python hl_lines="45-46"
 --8<-- "guides/domain-definition/009/domain.py:full"
 ```
 
@@ -111,7 +111,7 @@ ValidationError: {'address': ['Invalid email address']}
 
 Value Objects are typically initialized along with the enclosing entity.
 
-```python hl_lines="20"
+```python hl_lines="19-20"
 --8<-- "guides/domain-definition/010/domain.py:full"
 ```
 
@@ -249,7 +249,7 @@ When a validation spans across multiple fields, you can specify it in an
 `invariant` method. These methods are executed every time the value object is
 initialized.
 
-```python hl_lines="13-16"
+```python hl_lines="12-15"
 --8<-- "guides/domain-definition/012/domain.py:full"
 ```
 
