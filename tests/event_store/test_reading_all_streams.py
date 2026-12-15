@@ -2,28 +2,28 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import apply
 from protean.fields import DateTime, Identifier, String, Text
 from protean.utils import _utcnow_func
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
 
 
-class Activated(BaseEvent):
+class Activated(Event, part_of="User"):
     id = Identifier(required=True)
 
 
-class Renamed(BaseEvent):
+class Renamed(Event, part_of="User"):
     id = Identifier(required=True)
     name = String(required=True, max_length=50)
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String(max_length=50)
 
@@ -56,18 +56,18 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class Created(BaseEvent):
+class Created(Event, part_of="Post"):
     id = Identifier(identifier=True)
     topic = String()
     content = Text()
 
 
-class Published(BaseEvent):
+class Published(Event, part_of="Post"):
     id = Identifier(required=True)
     published_time = DateTime(default=_utcnow_func)
 
 
-class Post(BaseAggregate):
+class Post(Aggregate, event_sourced=True):
     topic = String()
     content = Text()
 
@@ -94,14 +94,14 @@ class Post(BaseAggregate):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(Activated, part_of=User)
-    test_domain.register(Renamed, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(Activated)
+    test_domain.register(Renamed)
 
-    test_domain.register(Post, event_sourced=True)
-    test_domain.register(Created, part_of=Post)
-    test_domain.register(Published, part_of=Post)
+    test_domain.register(Post)
+    test_domain.register(Created)
+    test_domain.register(Published)
 
     test_domain.init(traverse=False)
 

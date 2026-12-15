@@ -4,22 +4,25 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    Projection,
+    Projector,
+    Query,
+    QueryHandler,
+)
+from protean.core.projector import on
 from protean.domain.context import has_domain_context
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle, read
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     order_id = Identifier(identifier=True)
     customer_name = String()
     status = String(default="pending")
@@ -34,25 +37,25 @@ class Order(BaseAggregate):
         self.raise_(OrderConfirmed(order_id=self.order_id))
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier()
     customer_name = String()
 
 
-class OrderConfirmed(BaseEvent):
+class OrderConfirmed(Event, part_of=Order):
     order_id = Identifier()
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
     customer_name = String()
 
 
-class FailingCommand(BaseCommand):
+class FailingCommand(Command, part_of=Order):
     order_id = Identifier(identifier=True)
 
 
-class PlaceOrderHandler(BaseCommandHandler):
+class PlaceOrderHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle_place_order(self, command: PlaceOrder) -> None:
         repo = current_domain.repository_for(Order)
@@ -61,13 +64,13 @@ class PlaceOrderHandler(BaseCommandHandler):
         repo.add(order)
 
 
-class FailingCommandHandler(BaseCommandHandler):
+class FailingCommandHandler(CommandHandler, part_of=Order):
     @handle(FailingCommand)
     def handle_failing(self, command: FailingCommand) -> None:
         raise ValueError("Something went wrong")
 
 
-class OrderEventHandler(BaseEventHandler):
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced) -> None:
         pass
@@ -77,23 +80,23 @@ class OrderEventHandler(BaseEventHandler):
         pass
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     customer_name = String()
     status = String()
 
 
-class OrderSummaryProjector(BaseProjector):
+class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
     @on(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced) -> None:
         pass
 
 
-class GetOrderById(BaseQuery):
+class GetOrderById(Query, part_of=OrderSummary):
     order_id = Identifier(required=True)
 
 
-class OrderQueryHandler(BaseQueryHandler):
+class OrderQueryHandler(QueryHandler, part_of=OrderSummary):
     @read(GetOrderById)
     def get_by_id(self, query: GetOrderById) -> dict:
         return {"order_id": query.order_id, "status": "pending"}
@@ -107,12 +110,12 @@ class TestCommandEmitsWideEvent:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderConfirmed, part_of=Order)
-        test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(PlaceOrderHandler, part_of=Order)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderConfirmed)
+        test_domain.register(PlaceOrder)
+        test_domain.register(PlaceOrderHandler)
         # Without an event handler, test_domain.init() reports a configuration error.
-        test_domain.register(OrderEventHandler, part_of=Order)
+        test_domain.register(OrderEventHandler)
         test_domain.init(traverse=False)
 
     def test_command_emits_wide_event_on_success(self, test_domain, caplog):
@@ -145,8 +148,8 @@ class TestCommandEmitsWideEventOnFailure:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(FailingCommand, part_of=Order)
-        test_domain.register(FailingCommandHandler, part_of=Order)
+        test_domain.register(FailingCommand)
+        test_domain.register(FailingCommandHandler)
         test_domain.init(traverse=False)
 
     def test_command_emits_wide_event_on_failure(self, test_domain, caplog):
@@ -172,11 +175,11 @@ class TestEventHandlerEmitsWideEventPerMethod:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderConfirmed, part_of=Order)
-        test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(PlaceOrderHandler, part_of=Order)
-        test_domain.register(OrderEventHandler, part_of=Order)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderConfirmed)
+        test_domain.register(PlaceOrder)
+        test_domain.register(PlaceOrderHandler)
+        test_domain.register(OrderEventHandler)
         test_domain.init(traverse=False)
 
     def test_event_handler_emits_wide_event_per_method(self, test_domain, caplog):
@@ -198,8 +201,8 @@ class TestQueryEmitsWideEvent:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrderById, part_of=OrderSummary)
-        test_domain.register(OrderQueryHandler, part_of=OrderSummary)
+        test_domain.register(GetOrderById)
+        test_domain.register(OrderQueryHandler)
         test_domain.init(traverse=False)
 
     def test_query_emits_wide_event(self, test_domain, caplog):
@@ -223,16 +226,12 @@ class TestProjectorEmitsWideEvent:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderConfirmed, part_of=Order)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderConfirmed)
         test_domain.register(OrderSummary)
-        test_domain.register(
-            OrderSummaryProjector,
-            projector_for=OrderSummary,
-            aggregates=[Order],
-        )
-        test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(PlaceOrderHandler, part_of=Order)
+        test_domain.register(OrderSummaryProjector)
+        test_domain.register(PlaceOrder)
+        test_domain.register(PlaceOrderHandler)
         test_domain.init(traverse=False)
 
     def test_projector_emits_wide_event(self, test_domain, caplog):
@@ -256,11 +255,11 @@ class TestCorrelationAndCausationPresent:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderConfirmed, part_of=Order)
-        test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(PlaceOrderHandler, part_of=Order)
-        test_domain.register(OrderEventHandler, part_of=Order)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderConfirmed)
+        test_domain.register(PlaceOrder)
+        test_domain.register(PlaceOrderHandler)
+        test_domain.register(OrderEventHandler)
         test_domain.init(traverse=False)
 
     def test_correlation_and_causation_present(self, test_domain, caplog):
@@ -302,11 +301,11 @@ class TestAccessLogEmissionFailureSafety:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderConfirmed, part_of=Order)
-        test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(PlaceOrderHandler, part_of=Order)
-        test_domain.register(OrderEventHandler, part_of=Order)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderConfirmed)
+        test_domain.register(PlaceOrder)
+        test_domain.register(PlaceOrderHandler)
+        test_domain.register(OrderEventHandler)
         test_domain.init(traverse=False)
 
     def test_emission_failure_does_not_crash_handler(self, test_domain, caplog):

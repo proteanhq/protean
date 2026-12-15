@@ -14,11 +14,10 @@ from decimal import Decimal
 import pytest
 from pydantic import AfterValidator, PlainSerializer, PlainValidator
 
-from protean import value_object_from_entity
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity, ValueObject, value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Custom, HasOne, String, ValueObject
+from protean.fields import Custom, HasOne, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.resolved import custom_field_declaration
 from protean.integrations.pytest.custom_field_conformance import (
     run_custom_field_conformance,
@@ -113,11 +112,141 @@ def parse_opaque(value: object) -> Opaque:
     raise ValueError(f"cannot parse {value!r} as an Opaque")
 
 
+def reject_origin(point: Point) -> Point:
+    if point == Point(0, 0):
+        raise ValueError("the origin is not allowed")
+    return point
+
+
+# The probes record what each stage receives. A test clears its log first.
+_parser_calls: list[object] = []
+_validator_seen: list[object] = []
+
+
+def probing_parser(value: object) -> Point | None:
+    _parser_calls.append(value)
+    # A parser that tolerates None: the value alone cannot show whether the
+    # empty check short-circuited, so the call log is the evidence.
+    if value is None:
+        return None
+    return parse_point(value)
+
+
+def probing_validator(value: object) -> object:
+    _validator_seen.append(value)
+    return value
+
+
+class Marker(Aggregate):
+    at: Point = _point_field(required=True)
+
+
+class MarkerWithOptionalPoint(Aggregate):
+    at: Point = _point_field()
+
+
+class MarkerRejectingOrigin(Aggregate):
+    at: Point = Custom(
+        Point,
+        validators=[PlainValidator(parse_point), AfterValidator(reject_origin)],
+        required=True,
+    )
+
+
+class MarkerWithProbingParser(Aggregate):
+    at: Point = Custom(Point, validators=[PlainValidator(probing_parser)])
+
+
+class MarkerWithProbingValidator(Aggregate):
+    at: Point = Custom(
+        Point,
+        validators=[
+            PlainValidator(parse_point),
+            AfterValidator(probing_validator),
+        ],
+        required=True,
+    )
+
+
+class MarkerWithPipeSerializer(Aggregate):
+    at: Point = Custom(
+        Point,
+        validators=[PlainValidator(parse_point)],
+        serializers=[PlainSerializer(lambda p: f"({p.x}|{p.y})")],
+        required=True,
+    )
+
+
+class MarkerWithDefault(Aggregate):
+    at: Point = _point_field(default=Point(0, 0))
+
+
+class MarkerWithUniquePoint(Aggregate):
+    at: Point = _point_field(required=True, unique=True)
+
+
+class MarkerWithUniqueDefault(Aggregate):
+    at: Point = _point_field(unique=True, default=Point(1, 2))
+
+
+class MarkerWithFactEvents(Aggregate, fact_events=True):
+    at: Point = _point_field(required=True)
+
+
+class Location(ValueObject):
+    at: Point = _point_field(required=True)
+
+
+class MarkerWithLocation(Aggregate):
+    label: str = String(max_length=50)
+    place = ValueObjectField(Location)
+
+
+class Tag(Aggregate):
+    code: str = Custom(
+        str,
+        validators=[PlainValidator(lambda v: str(v).upper())],
+        max_length=3,
+    )
+
+
+class Invoice(Aggregate):
+    total: Decimal = Custom(
+        Decimal,
+        validators=[PlainValidator(lambda v: Decimal(str(v)))],
+        precision=5,
+        scale=2,
+    )
+
+
+class Batch(Aggregate):
+    size: int = Custom(int, validators=[PlainValidator(lambda v: int(v))], min_value=1)
+
+
+class Holder(Aggregate):
+    count: int = Custom(int, required=True)
+
+
+class Route(Aggregate, fact_events=True):
+    label: str = String(required=True)
+    stop = HasOne("Waypoint")
+
+
+class Waypoint(Entity, part_of=Route):
+    at: Point = _point_field(required=True)
+
+
+Place = value_object_from_entity(Marker)
+
+
+class Trip(Aggregate):
+    label: str = String(max_length=50)
+    place = ValueObjectField(Place)
+
+
 class TestCustomFactory:
     def test_cast_parses_raw_input(self, test_domain):
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(required=True)
+        test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
@@ -125,9 +254,7 @@ class TestCustomFactory:
         assert marker.at == Point(3, 4)
 
     def test_existing_instance_passes_through(self, test_domain):
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(required=True)
+        test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
@@ -135,9 +262,7 @@ class TestCustomFactory:
         assert marker.at == Point(1, 2)
 
     def test_invalid_raw_value_is_rejected(self, test_domain):
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(required=True)
+        test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
@@ -145,19 +270,15 @@ class TestCustomFactory:
             Marker(at="not-a-point")
 
     def test_optional_field_left_unset_is_none(self, test_domain):
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field()
+        test_domain.register(MarkerWithOptionalPoint)
 
         test_domain.init(traverse=False)
 
-        marker = Marker()
+        marker = MarkerWithOptionalPoint()
         assert marker.at is None
 
     def test_required_field_rejects_missing_value(self, test_domain):
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(required=True)
+        test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
@@ -171,37 +292,24 @@ class TestCustomValidationOrder:
     def test_empty_short_circuits_before_cast(self, test_domain):
         # An optional field left unset is None; the cast is never called, so it
         # cannot fail on the missing value.
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field()
+        test_domain.register(MarkerWithOptionalPoint)
 
         test_domain.init(traverse=False)
 
-        assert Marker().at is None
+        assert MarkerWithOptionalPoint().at is None
 
     def test_after_validator_runs_after_cast(self, test_domain):
         # The AfterValidator sees the parsed Point (the cast ran first) and can
         # reject it. This is the "validators" stage of the order.
-        def reject_origin(point: Point) -> Point:
-            if point == Point(0, 0):
-                raise ValueError("the origin is not allowed")
-            return point
-
-        @test_domain.aggregate
-        class Marker:
-            at: Point = Custom(
-                Point,
-                validators=[PlainValidator(parse_point), AfterValidator(reject_origin)],
-                required=True,
-            )
+        test_domain.register(MarkerRejectingOrigin)
 
         test_domain.init(traverse=False)
 
         # Cast succeeds, then the AfterValidator accepts a non-origin point.
-        assert Marker(at="1,1").at == Point(1, 1)
+        assert MarkerRejectingOrigin(at="1,1").at == Point(1, 1)
         # Cast succeeds, then the AfterValidator rejects the origin.
         with pytest.raises(ValidationError):
-            Marker(at="0,0")
+            MarkerRejectingOrigin(at="0,0")
 
 
 class TestCustomValidationOrderProbes:
@@ -214,60 +322,40 @@ class TestCustomValidationOrderProbes:
     """
 
     def test_parser_is_never_called_for_a_missing_optional_value(self, test_domain):
-        calls: list[object] = []
+        _parser_calls.clear()
 
-        def probing_parser(value: object) -> Point | None:
-            calls.append(value)
-            # A parser that tolerates None: the value alone cannot show whether
-            # the empty check short-circuited, so the call log is the evidence.
-            if value is None:
-                return None
-            return parse_point(value)
-
-        @test_domain.aggregate
-        class Marker:
-            at: Point = Custom(Point, validators=[PlainValidator(probing_parser)])
+        test_domain.register(MarkerWithProbingParser)
 
         test_domain.init(traverse=False)
 
-        assert Marker().at is None
-        assert calls == [], f"the parser ran on a missing value: {calls!r}"
+        assert MarkerWithProbingParser().at is None
+        assert _parser_calls == [], (
+            f"the parser ran on a missing value: {_parser_calls!r}"
+        )
 
-        Marker(at="3,4")
-        assert calls == ["3,4"], f"the parser did not see the raw value: {calls!r}"
+        MarkerWithProbingParser(at="3,4")
+        assert _parser_calls == ["3,4"], (
+            f"the parser did not see the raw value: {_parser_calls!r}"
+        )
 
     def test_after_validator_receives_the_parsed_instance(self, test_domain):
-        seen: list[object] = []
+        _validator_seen.clear()
 
-        def probing_validator(value: object) -> object:
-            seen.append(value)
-            return value
-
-        @test_domain.aggregate
-        class Marker:
-            at: Point = Custom(
-                Point,
-                validators=[
-                    PlainValidator(parse_point),
-                    AfterValidator(probing_validator),
-                ],
-                required=True,
-            )
+        test_domain.register(MarkerWithProbingValidator)
 
         test_domain.init(traverse=False)
 
-        Marker(at="3,4")
-        assert seen == [Point(3, 4)], (
-            f"the AfterValidator did not receive the parsed instance: {seen!r}"
+        MarkerWithProbingValidator(at="3,4")
+        assert _validator_seen == [Point(3, 4)], (
+            f"the AfterValidator did not receive the parsed instance: "
+            f"{_validator_seen!r}"
         )
-        assert isinstance(seen[0], Point)
+        assert isinstance(_validator_seen[0], Point)
 
 
 class TestCustomReflection:
     def test_resolved_field_reports_required_and_field_kind(self, test_domain):
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(required=True)
+        test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
@@ -280,31 +368,18 @@ class TestCustomReflection:
         # ``as_dict`` goes through the value's ``to_dict()`` and would pass even
         # if the serializers never reached the annotation. ``model_dump`` is the
         # one path that runs the supplied ``PlainSerializer``.
-        @test_domain.aggregate
-        class Marker:
-            at: Point = Custom(
-                Point,
-                validators=[PlainValidator(parse_point)],
-                serializers=[PlainSerializer(lambda p: f"({p.x}|{p.y})")],
-                required=True,
-            )
+        test_domain.register(MarkerWithPipeSerializer)
 
         test_domain.init(traverse=False)
 
-        assert Marker(at="3,4").model_dump()["at"] == "(3|4)"
+        assert MarkerWithPipeSerializer(at="3,4").model_dump()["at"] == "(3|4)"
 
 
 class TestCustomConstraintPassthrough:
     """``**constraints`` reach the field, including the type-specific ones."""
 
     def test_max_length_applies_to_a_custom_over_str(self, test_domain):
-        @test_domain.aggregate
-        class Tag:
-            code: str = Custom(
-                str,
-                validators=[PlainValidator(lambda v: str(v).upper())],
-                max_length=3,
-            )
+        test_domain.register(Tag)
 
         test_domain.init(traverse=False)
 
@@ -316,14 +391,7 @@ class TestCustomConstraintPassthrough:
     def test_decimal_precision_and_scale_apply_to_a_custom_over_decimal(
         self, test_domain
     ):
-        @test_domain.aggregate
-        class Invoice:
-            total: Decimal = Custom(
-                Decimal,
-                validators=[PlainValidator(lambda v: Decimal(str(v)))],
-                precision=5,
-                scale=2,
-            )
+        test_domain.register(Invoice)
 
         test_domain.init(traverse=False)
 
@@ -332,11 +400,7 @@ class TestCustomConstraintPassthrough:
             Invoice(total="1234.567")
 
     def test_min_value_applies_to_a_custom_over_int(self, test_domain):
-        @test_domain.aggregate
-        class Batch:
-            size: int = Custom(
-                int, validators=[PlainValidator(lambda v: int(v))], min_value=1
-            )
+        test_domain.register(Batch)
 
         test_domain.init(traverse=False)
 
@@ -359,14 +423,12 @@ class TestCustomRejectsChoices:
 
 class TestCustomDefault:
     def test_optional_field_falls_back_to_its_default(self, test_domain):
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(default=Point(0, 0))
+        test_domain.register(MarkerWithDefault)
 
         test_domain.init(traverse=False)
 
-        assert Marker().at == Point(0, 0)
-        assert Marker(at="3,4").at == Point(3, 4)
+        assert MarkerWithDefault().at == Point(0, 0)
+        assert MarkerWithDefault(at="3,4").at == Point(3, 4)
 
     def test_a_field_with_a_default_passes_conformance(self):
         # The harness must not insist that a missing value is None: a default is
@@ -398,9 +460,7 @@ class TestCustomAtTheAdapterBoundary:
     """
 
     def test_model_dict_holds_the_serialized_value(self, test_domain):
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(required=True)
+        test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
@@ -410,25 +470,21 @@ class TestCustomAtTheAdapterBoundary:
             assert record["at"] == "3,4"
 
     def test_unique_lookup_uses_the_serialized_value(self, test_domain):
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(required=True, unique=True)
+        test_domain.register(MarkerWithUniquePoint)
 
         test_domain.init(traverse=False)
 
         with test_domain.domain_context():
-            repository = test_domain.repository_for(Marker)
-            repository.add(Marker(at="3,4"))
+            repository = test_domain.repository_for(MarkerWithUniquePoint)
+            repository.add(MarkerWithUniquePoint(at="3,4"))
 
             # The duplicate is found even though the filter carries a live Point
             # while the store holds the serialized "3,4".
             with pytest.raises(ValidationError):
-                repository.add(Marker(at="3,4"))
+                repository.add(MarkerWithUniquePoint(at="3,4"))
 
     def test_filter_accepts_an_instance_and_a_raw_value(self, test_domain):
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(required=True)
+        test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
@@ -444,21 +500,16 @@ class TestCustomAtTheAdapterBoundary:
         # An embedded value object is flattened into shadow attributes, and the
         # shadow attribute is what the adapter is handed. It carries the real
         # field, so the custom value is serialized there too.
-        @test_domain.value_object
-        class Location:
-            at: Point = _point_field(required=True)
+        test_domain.register(Location)
 
-        @test_domain.aggregate
-        class Marker:
-            label: str = String(max_length=50)
-            place = ValueObject(Location)
+        test_domain.register(MarkerWithLocation)
 
         test_domain.init(traverse=False)
 
         with test_domain.domain_context():
-            repository = test_domain.repository_for(Marker)
+            repository = test_domain.repository_for(MarkerWithLocation)
             model_cls = repository._dao.database_model_cls
-            marker = Marker(label="home", place=Location(at="3,4"))
+            marker = MarkerWithLocation(label="home", place=Location(at="3,4"))
             assert model_cls.from_entity(marker)["place_at"] == "3,4"
 
             repository.add(marker)
@@ -469,9 +520,7 @@ class TestCustomWithoutMetadata:
     """A Custom over a type Pydantic already understands needs no validators."""
 
     def test_bare_type_needs_no_validators(self, test_domain):
-        @test_domain.aggregate
-        class Holder:
-            count: int = Custom(int, required=True)
+        test_domain.register(Holder)
 
         test_domain.init(traverse=False)
 
@@ -491,9 +540,7 @@ class TestCustomFieldProjectsToValueObject:
     def test_value_object_from_entity_projects_a_custom_field(self, test_domain):
         # ``value_object_from_entity`` is a Stable public API. On an aggregate
         # with a custom field, it must build the VO and keep the field parseable.
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(required=True)
+        test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
@@ -506,15 +553,8 @@ class TestCustomFieldProjectsToValueObject:
         # through save, reload, and event replay. ``domain.init()`` builds the
         # fact event, which projects the child entity into a VO; without the
         # metadata re-attach it crashes here at schema build.
-        class Route(BaseAggregate):
-            label: str = String(required=True)
-            stop = HasOne("Waypoint")
-
-        class Waypoint(BaseEntity):
-            at: Point = _point_field(required=True)
-
-        test_domain.register(Route, fact_events=True)
-        test_domain.register(Waypoint, part_of=Route)
+        test_domain.register(Route)
+        test_domain.register(Waypoint)
         test_domain.init(traverse=False)
 
         with test_domain.domain_context():
@@ -544,9 +584,7 @@ class TestProjectedCustomFieldKeepsItsKind:
     """
 
     def test_projected_value_object_field_is_still_custom(self, test_domain):
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(required=True)
+        test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
@@ -556,23 +594,19 @@ class TestProjectedCustomFieldKeepsItsKind:
     def test_projected_unique_field_is_still_custom(self, test_domain):
         # A unique field is made optional during projection, which rewrites the
         # class attribute and would otherwise discard the marker again.
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(required=True, unique=True)
+        test_domain.register(MarkerWithUniquePoint)
 
         test_domain.init(traverse=False)
 
-        VO = value_object_from_entity(Marker)
+        VO = value_object_from_entity(MarkerWithUniquePoint)
         assert fields(VO)["at"].field_kind == "custom"
 
     def test_redeclaration_keeps_metadata_default_and_kind_only(self, test_domain):
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(unique=True, default=Point(1, 2))
+        test_domain.register(MarkerWithUniqueDefault)
 
         test_domain.init(traverse=False)
 
-        source = Marker.model_fields["at"]
+        source = MarkerWithUniqueDefault.model_fields["at"]
         annotation, attribute = custom_field_declaration(source)
 
         assert annotation.__metadata__ == tuple(source.metadata)
@@ -580,13 +614,11 @@ class TestProjectedCustomFieldKeepsItsKind:
         assert attribute.json_schema_extra == {"field_kind": "custom"}
 
     def test_fact_event_field_is_still_custom(self, test_domain):
-        @test_domain.aggregate(fact_events=True)
-        class Marker:
-            at: Point = _point_field(required=True)
+        test_domain.register(MarkerWithFactEvents)
 
         test_domain.init(traverse=False)
 
-        assert fields(Marker._fact_event_cls)["at"].field_kind == "custom"
+        assert fields(MarkerWithFactEvents._fact_event_cls)["at"].field_kind == "custom"
 
     def test_embedded_projected_value_object_reaches_the_adapter_serialized(
         self, test_domain
@@ -595,18 +627,11 @@ class TestProjectedCustomFieldKeepsItsKind:
         # shadow attribute, and that is what every adapter's ``from_entity``
         # is handed. With the marker lost the shadow carries a live Point, and
         # a driver that maps an unknown type to a string column fails on write.
-        @test_domain.aggregate
-        class Marker:
-            at: Point = _point_field(required=True)
+        test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
-        Place = value_object_from_entity(Marker)
-
-        @test_domain.aggregate
-        class Trip:
-            label: str = String(max_length=50)
-            place = ValueObject(Place)
+        test_domain.register(Trip)
 
         test_domain.init(traverse=False)
 

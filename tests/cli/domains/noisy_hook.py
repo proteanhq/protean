@@ -1,4 +1,4 @@
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 
 print("LOADING")
@@ -6,6 +6,5 @@ print("LOADING")
 domain = Domain(name="NoisyHook")
 
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     name = String(max_length=50)

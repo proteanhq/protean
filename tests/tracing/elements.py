@@ -1,47 +1,51 @@
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    Projection,
+    Projector,
+)
+from protean.core.aggregate import apply
+from protean.core.projector import on
 from protean.exceptions import ObjectNotFoundError
 from protean.fields import Float, Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)
     customer = String(required=True)
     amount = Float(required=True)
 
 
-class OrderConfirmed(BaseEvent):
+class OrderConfirmed(Event, part_of="Order"):
     order_id = Identifier(required=True)
 
 
-class OrderShipped(BaseEvent):
+class OrderShipped(Event, part_of="Order"):
     order_id = Identifier(required=True)
     tracking_number = String(required=True)
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of="Order"):
     order_id = Identifier(identifier=True)
     customer = String(required=True)
     amount = Float(required=True)
 
 
-class ConfirmOrder(BaseCommand):
+class ConfirmOrder(Command, part_of="Order"):
     order_id = Identifier(identifier=True)
 
 
-class ShipOrder(BaseCommand):
+class ShipOrder(Command, part_of="Order"):
     order_id = Identifier(identifier=True)
     tracking_number = String(required=True)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, event_sourced=True):
     order_id = Identifier(identifier=True)
     customer = String(required=True)
     amount = Float(required=True)
@@ -79,7 +83,7 @@ class Order(BaseAggregate):
         self.tracking_number = event.tracking_number
 
 
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle_place(self, command: PlaceOrder) -> str:
         order = Order.place(
@@ -107,7 +111,7 @@ class OrderCommandHandler(BaseCommandHandler):
 
 # One PlaceOrder yields the causal chain PlaceOrder, OrderPlaced, ConfirmOrder,
 # OrderConfirmed.
-class OrderPlacedAutoConfirmHandler(BaseEventHandler):
+class OrderPlacedAutoConfirmHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced) -> None:
         current_domain.process(
@@ -116,14 +120,14 @@ class OrderPlacedAutoConfirmHandler(BaseEventHandler):
         )
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     customer = String()
     amount = Float()
     status = String(default="PENDING")
 
 
-class OrderSummaryProjector(BaseProjector):
+class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
     @on(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced) -> None:
         summary = OrderSummary(

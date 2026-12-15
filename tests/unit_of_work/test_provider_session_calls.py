@@ -2,17 +2,16 @@
 
 import pytest
 
-from protean import UnitOfWork
+from protean import Aggregate, UnitOfWork
 from protean.adapters.database.memory import MemoryDatabase
-from protean.core.aggregate import BaseAggregate
 from protean.fields import Integer, String
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate):
     name = String(max_length=50)
 
 
-class Counter(BaseAggregate):
+class Counter(Aggregate, database="secondary"):
     value = Integer(default=0)
 
 
@@ -39,7 +38,7 @@ def two_providers(test_domain):
     test_domain.config["databases"]["secondary"] = {"provider": "memory"}
     test_domain._initialize()
     test_domain.register(Ledger)
-    test_domain.register(Counter, database="secondary")
+    test_domain.register(Counter)
     test_domain.init(traverse=False)
     return test_domain
 

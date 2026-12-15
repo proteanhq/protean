@@ -3,14 +3,16 @@ from datetime import UTC, datetime
 
 import pytest
 
-from protean import value_object_from_entity
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projection import BaseProjection
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Entity,
+    Event,
+    EventHandler,
+    Projection,
+    value_object_from_entity,
+)
 from protean.domain import Domain
 from protean.exceptions import ObjectNotFoundError
 from protean.fields import (
@@ -31,14 +33,14 @@ from protean.utils.mixins import handle
 from tests.shared import MESSAGE_DB_URI
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     items = HasMany("OrderItem")
     total: Float(required=True)
     ordered_at: DateTime(default=lambda: datetime.now(UTC))
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity, part_of=Order):
     product_id: Identifier(required=True)
     price: Float(required=True)
     quantity: Integer(required=True)
@@ -47,7 +49,7 @@ class OrderItem(BaseEntity):
 OrderItemVO = value_object_from_entity(OrderItem)
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     order_id: Identifier(identifier=True)
     customer_id: Identifier(required=True)
     items: List(content_type=ValueObject(OrderItemVO))
@@ -55,7 +57,7 @@ class PlaceOrder(BaseCommand):
     ordered_at: DateTime(required=True)
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(identifier=True)
     customer_id: Identifier(required=True)
     items: List(content_type=ValueObject(OrderItemVO))
@@ -63,7 +65,7 @@ class OrderPlaced(BaseEvent):
     ordered_at: DateTime(required=True)
 
 
-class OrdersCommandHandler(BaseCommandHandler):
+class OrdersCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
         items = [OrderItem.from_value_object(item) for item in command.items]
@@ -86,12 +88,12 @@ class OrdersCommandHandler(BaseCommandHandler):
         current_domain.repository_for(Order).add(order)
 
 
-class DailyOrders(BaseProjection):
+class DailyOrders(Projection):
     date: Date(identifier=True)
     total: Integer(required=True)
 
 
-class OrdersEventHandler(BaseEventHandler):
+class OrdersEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def order_placed(self, event: OrderPlaced):
         try:
@@ -103,19 +105,23 @@ class OrdersEventHandler(BaseEventHandler):
             current_domain.repository_for(DailyOrders).add(projection)
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     name: String(required=True)
     order_history = HasMany("OrderHistory")
 
 
-class OrderHistory(BaseEntity):
+class OrderHistory(Entity, part_of=Customer):
     order_id: Identifier(identifier=True)
     items: List(content_type=ValueObject(OrderItemVO))
     total: Float(required=True)
     ordered_at: DateTime(required=True)
 
 
-class CustomerOrderEventHandler(BaseEventHandler):
+class CustomerOrderEventHandler(
+    EventHandler,
+    part_of=Customer,
+    stream_category="test::order",
+):
     @handle(OrderPlaced)
     def order_placed(self, event: OrderPlaced):
         customer = current_domain.repository_for(Customer).get(event.customer_id)
@@ -129,7 +135,7 @@ class CustomerOrderEventHandler(BaseEventHandler):
         current_domain.repository_for(Customer).add(customer)
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     items: List(content_type=ValueObject(OrderItemVO))
@@ -139,7 +145,11 @@ class Shipment(BaseAggregate):
     shipped_at: DateTime()
 
 
-class ShipmentEventHandler(BaseEventHandler):
+class ShipmentEventHandler(
+    EventHandler,
+    part_of=Shipment,
+    stream_category="test::order",
+):
     @handle(OrderPlaced)
     def order_placed(self, event: OrderPlaced):
         shipment = Shipment(
@@ -162,18 +172,16 @@ def test_domain():
     test_domain.config["event_processing"] = Processing.ASYNC.value
 
     test_domain.register(Order)
-    test_domain.register(OrderItem, part_of=Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(OrdersCommandHandler, part_of=Order)
-    test_domain.register(OrdersEventHandler, part_of=Order)
+    test_domain.register(OrderItem)
+    test_domain.register(PlaceOrder)
+    test_domain.register(OrderPlaced)
+    test_domain.register(OrdersCommandHandler)
+    test_domain.register(OrdersEventHandler)
     test_domain.register(DailyOrders)
 
     test_domain.register(Customer)
-    test_domain.register(OrderHistory, part_of=Customer)
-    test_domain.register(
-        CustomerOrderEventHandler, part_of=Customer, stream_category="test::order"
-    )
+    test_domain.register(OrderHistory)
+    test_domain.register(CustomerOrderEventHandler)
     test_domain.init(traverse=False)
 
     yield test_domain
@@ -191,9 +199,7 @@ def shipment_domain():
     shipment_domain.config["event_processing"] = Processing.ASYNC.value
 
     shipment_domain.register(Shipment)
-    shipment_domain.register(
-        ShipmentEventHandler, part_of=Shipment, stream_category="test::order"
-    )
+    shipment_domain.register(ShipmentEventHandler)
 
     # ``OrderPlaced`` belongs to ``test_domain``, so the shipment domain registers
     # it as an external event. Both domains are built in Protean, so the shipment

@@ -2,89 +2,228 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+    Query,
+    QueryHandler,
+)
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle, read
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String(required=True)
 
 
-class CreateAccount(BaseCommand):
+class CreateAccount(Command, part_of=Account):
     name: String(required=True)
 
 
-class AccountCreated(BaseEvent):
+class AccountCreated(Event, part_of=Account):
     name: String(required=True)
+
+
+class OtherAggregate(Aggregate):
+    value: String()
+
+
+class RenameOther(Command, part_of=OtherAggregate):
+    value: String()
+
+
+class AccountCommandHandler(CommandHandler, part_of=Account):
+    @handle(CreateAccount)
+    def create(self, command: CreateAccount) -> None:
+        pass
+
+
+class DuplicateHandler(CommandHandler, part_of=Account):
+    @handle(CreateAccount)
+    def create_one(self, command: CreateAccount) -> None:
+        pass
+
+    @handle(CreateAccount)
+    def create_two(self, command: CreateAccount) -> None:
+        pass
+
+
+class BadHandler(CommandHandler, part_of=Account):
+    @handle(AccountCreated)
+    def handle_event(self, event: AccountCreated) -> None:
+        pass
+
+
+class MismatchedHandler(CommandHandler, part_of=OtherAggregate):
+    @handle(CreateAccount)
+    def create(self, command: CreateAccount) -> None:
+        pass
+
+
+class AccountCommandHandlerWithOtherCommand(CommandHandler, part_of=Account):
+    @handle(CreateAccount)
+    def a_create(self, command: CreateAccount) -> None:
+        pass
+
+    @handle(RenameOther)
+    def b_rename(self, command: RenameOther) -> None:
+        pass
+
+
+class AccountEventHandler(EventHandler, part_of=Account):
+    @handle(AccountCreated)
+    def on_created(self, event: AccountCreated) -> None:
+        pass
+
+
+class CatchAllHandler(EventHandler, part_of=Account):
+    @handle("$any")
+    def on_any(self, event) -> None:
+        pass
+
+
+class AccountProjection(Projection):
+    name: String()
+    account_id: Identifier(identifier=True)
+
+
+class AccountProjector(
+    Projector, projector_for=AccountProjection, aggregates=[Account]
+):
+    @handle(AccountCreated)
+    def on_created(self, event: AccountCreated) -> None:
+        pass
+
+
+class BadProjector(Projector, projector_for=AccountProjection, aggregates=[Account]):
+    @handle(CreateAccount)
+    def on_command(self, command: CreateAccount) -> None:
+        pass
+
+
+class MixedProjector(Projector, projector_for=AccountProjection, aggregates=[Account]):
+    @handle(AccountCreated)
+    def a_on_created(self, event: AccountCreated) -> None:
+        pass
+
+    @handle(CreateAccount)
+    def b_on_command(self, command: CreateAccount) -> None:
+        pass
+
+
+class BadPMWithoutStart(ProcessManager):
+    @handle(AccountCreated, correlate="name")
+    def on_created(self, event: AccountCreated) -> None:
+        pass
+
+
+class BadPMWithoutCorrelate(ProcessManager):
+    @handle(AccountCreated, start=True)
+    def on_created(self, event: AccountCreated) -> None:
+        pass
+
+
+class ValidPM(ProcessManager):
+    @handle(AccountCreated, start=True, correlate="name")
+    def on_created(self, event: AccountCreated) -> None:
+        pass
+
+
+class GetAccount(Query, part_of=AccountProjection):
+    account_id: Identifier()
+
+
+class AccountQueryHandler(QueryHandler, part_of=AccountProjection):
+    @read(GetAccount)
+    def get_account(self, query: GetAccount):
+        pass
+
+
+class DuplicateQueryHandler(QueryHandler, part_of=AccountProjection):
+    @read(GetAccount)
+    def get_one(self, query: GetAccount):
+        pass
+
+    @read(GetAccount)
+    def get_two(self, query: GetAccount):
+        pass
+
+
+class FindAccount(Query, part_of=AccountProjection):
+    name: String()
+
+
+class Projection1(Projection):
+    name: String()
+    p1_id: Identifier(identifier=True)
+
+
+class Projection2(Projection):
+    value: String()
+    p2_id: Identifier(identifier=True)
+
+
+class GetFromP1(Query, part_of=Projection1):
+    some_id: Identifier()
+
+
+class GetFromP2(Query, part_of=Projection2):
+    some_id: Identifier()
+
+
+class BadQueryHandler(QueryHandler, part_of=Projection2):
+    @read(GetFromP1)
+    def get(self, query: GetFromP1):
+        pass
+
+
+class MixedQueryHandler(QueryHandler, part_of=Projection1):
+    @read(GetFromP1)
+    def a_get(self, query: GetFromP1):
+        pass
+
+    @read(GetFromP2)
+    def b_get_other(self, query: GetFromP2):
+        pass
 
 
 class TestCommandHandlerSetup:
     def test_command_handler_is_wired(self, test_domain):
-        class AccountCommandHandler(BaseCommandHandler):
-            @handle(CreateAccount)
-            def create(self, command: CreateAccount) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(AccountCommandHandler, part_of=Account)
+        test_domain.register(CreateAccount)
+        test_domain.register(AccountCommandHandler)
         test_domain.init(traverse=False)
 
         assert len(AccountCommandHandler._handlers) == 1
 
     def test_duplicate_command_handler_raises_error(self, test_domain):
-        class DuplicateHandler(BaseCommandHandler):
-            @handle(CreateAccount)
-            def create_one(self, command: CreateAccount) -> None:
-                pass
-
-            @handle(CreateAccount)
-            def create_two(self, command: CreateAccount) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(DuplicateHandler, part_of=Account)
+        test_domain.register(CreateAccount)
+        test_domain.register(DuplicateHandler)
 
         with pytest.raises(NotSupportedError, match="multiple handlers"):
             test_domain.init(traverse=False)
 
     def test_command_handler_targeting_non_command_raises_error(self, test_domain):
-        class BadHandler(BaseCommandHandler):
-            @handle(AccountCreated)
-            def handle_event(self, event: AccountCreated) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
-        test_domain.register(BadHandler, part_of=Account)
+        test_domain.register(AccountCreated)
+        test_domain.register(BadHandler)
 
         with pytest.raises(IncorrectUsageError, match="not associated with a command"):
             test_domain.init(traverse=False)
 
     def test_command_handler_aggregate_mismatch_raises_error(self, test_domain):
-        class OtherAggregate(BaseAggregate):
-            value: String()
-
-        class MismatchedHandler(BaseCommandHandler):
-            @handle(CreateAccount)
-            def create(self, command: CreateAccount) -> None:
-                pass
-
         test_domain.register(Account)
         test_domain.register(OtherAggregate)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(MismatchedHandler, part_of=OtherAggregate)
+        test_domain.register(CreateAccount)
+        test_domain.register(MismatchedHandler)
 
         with pytest.raises(
             IncorrectUsageError, match="not associated with the same aggregate"
@@ -94,26 +233,11 @@ class TestCommandHandlerSetup:
     def test_retried_init_rejects_the_same_method_again(self, test_domain):
         # ``a_create`` is wired before ``b_rename`` is rejected, so the first
         # init leaves a filled handler map behind.
-        class OtherAggregate(BaseAggregate):
-            value: String()
-
-        class RenameOther(BaseCommand):
-            value: String()
-
-        class AccountCommandHandler(BaseCommandHandler):
-            @handle(CreateAccount)
-            def a_create(self, command: CreateAccount) -> None:
-                pass
-
-            @handle(RenameOther)
-            def b_rename(self, command: RenameOther) -> None:
-                pass
-
         test_domain.register(Account)
         test_domain.register(OtherAggregate)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(RenameOther, part_of=OtherAggregate)
-        test_domain.register(AccountCommandHandler, part_of=Account)
+        test_domain.register(CreateAccount)
+        test_domain.register(RenameOther)
+        test_domain.register(AccountCommandHandlerWithOtherCommand)
 
         for _ in range(2):
             with pytest.raises(
@@ -124,26 +248,16 @@ class TestCommandHandlerSetup:
 
 class TestEventHandlerSetup:
     def test_event_handler_is_wired(self, test_domain):
-        class AccountEventHandler(BaseEventHandler):
-            @handle(AccountCreated)
-            def on_created(self, event: AccountCreated) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
-        test_domain.register(AccountEventHandler, part_of=Account)
+        test_domain.register(AccountCreated)
+        test_domain.register(AccountEventHandler)
         test_domain.init(traverse=False)
 
         assert len(AccountEventHandler._handlers) == 1
 
     def test_any_wildcard_handler_is_wired(self, test_domain):
-        class CatchAllHandler(BaseEventHandler):
-            @handle("$any")
-            def on_any(self, event) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(CatchAllHandler, part_of=Account)
+        test_domain.register(CatchAllHandler)
         test_domain.init(traverse=False)
 
         assert "$any" in CatchAllHandler._handlers
@@ -151,45 +265,19 @@ class TestEventHandlerSetup:
 
 class TestProjectorSetup:
     def test_projector_is_wired(self, test_domain):
-        class AccountProjection(BaseProjection):
-            name: String()
-            account_id: Identifier(identifier=True)
-
-        class AccountProjector(BaseProjector):
-            @handle(AccountCreated)
-            def on_created(self, event: AccountCreated) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
+        test_domain.register(AccountCreated)
         test_domain.register(AccountProjection)
-        test_domain.register(
-            AccountProjector,
-            projector_for=AccountProjection,
-            aggregates=[Account],
-        )
+        test_domain.register(AccountProjector)
         test_domain.init(traverse=False)
 
         assert len(AccountProjector._handlers) == 1
 
     def test_projector_targeting_non_event_raises_error(self, test_domain):
-        class AccountProjection(BaseProjection):
-            name: String()
-            account_id: Identifier(identifier=True)
-
-        class BadProjector(BaseProjector):
-            @handle(CreateAccount)
-            def on_command(self, command: CreateAccount) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(CreateAccount)
         test_domain.register(AccountProjection)
-        test_domain.register(
-            BadProjector,
-            projector_for=AccountProjection,
-            aggregates=[Account],
-        )
+        test_domain.register(BadProjector)
 
         with pytest.raises(IncorrectUsageError, match="not associated with an event"):
             test_domain.init(traverse=False)
@@ -197,28 +285,11 @@ class TestProjectorSetup:
     def test_retried_init_rejects_the_same_method_again(self, test_domain):
         # ``a_on_created`` is wired before ``b_on_command`` is rejected, so the
         # first init leaves a filled handler map behind.
-        class AccountProjection(BaseProjection):
-            name: String()
-            account_id: Identifier(identifier=True)
-
-        class MixedProjector(BaseProjector):
-            @handle(AccountCreated)
-            def a_on_created(self, event: AccountCreated) -> None:
-                pass
-
-            @handle(CreateAccount)
-            def b_on_command(self, command: CreateAccount) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(AccountCreated)
+        test_domain.register(CreateAccount)
         test_domain.register(AccountProjection)
-        test_domain.register(
-            MixedProjector,
-            projector_for=AccountProjection,
-            aggregates=[Account],
-        )
+        test_domain.register(MixedProjector)
 
         for _ in range(2):
             with pytest.raises(
@@ -229,45 +300,24 @@ class TestProjectorSetup:
 
 class TestProcessManagerSetup:
     def test_process_manager_missing_start_raises_error(self, test_domain):
-        from protean.core.process_manager import BaseProcessManager
-
-        class BadPM(BaseProcessManager):
-            @handle(AccountCreated, correlate="name")
-            def on_created(self, event: AccountCreated) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
-        test_domain.register(BadPM)
+        test_domain.register(AccountCreated)
+        test_domain.register(BadPMWithoutStart)
 
         with pytest.raises(IncorrectUsageError, match="start=True"):
             test_domain.init(traverse=False)
 
     def test_process_manager_missing_correlate_raises_error(self, test_domain):
-        from protean.core.process_manager import BaseProcessManager
-
-        class BadPM(BaseProcessManager):
-            @handle(AccountCreated, start=True)
-            def on_created(self, event: AccountCreated) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
-        test_domain.register(BadPM)
+        test_domain.register(AccountCreated)
+        test_domain.register(BadPMWithoutCorrelate)
 
         with pytest.raises(IncorrectUsageError, match="correlate"):
             test_domain.init(traverse=False)
 
     def test_process_manager_generates_transition_event(self, test_domain):
-        from protean.core.process_manager import BaseProcessManager
-
-        class ValidPM(BaseProcessManager):
-            @handle(AccountCreated, start=True, correlate="name")
-            def on_created(self, event: AccountCreated) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
+        test_domain.register(AccountCreated)
         test_domain.register(ValidPM)
         test_domain.init(traverse=False)
 
@@ -275,15 +325,8 @@ class TestProcessManagerSetup:
         assert hasattr(ValidPM._transition_event_cls, "__type__")
 
     def test_process_manager_infers_stream_categories(self, test_domain):
-        from protean.core.process_manager import BaseProcessManager
-
-        class ValidPM(BaseProcessManager):
-            @handle(AccountCreated, start=True, correlate="name")
-            def on_created(self, event: AccountCreated) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
+        test_domain.register(AccountCreated)
         test_domain.register(ValidPM)
         test_domain.init(traverse=False)
 
@@ -292,46 +335,18 @@ class TestProcessManagerSetup:
 
 class TestQueryHandlerSetup:
     def test_query_handler_is_wired(self, test_domain):
-        class AccountProjection(BaseProjection):
-            name: String()
-            account_id: Identifier(identifier=True)
-
-        class GetAccount(BaseQuery):
-            account_id: Identifier()
-
-        class AccountQueryHandler(BaseQueryHandler):
-            @read(GetAccount)
-            def get_account(self, query: GetAccount):
-                pass
-
         test_domain.register(AccountProjection)
-        test_domain.register(GetAccount, part_of=AccountProjection)
-        test_domain.register(AccountQueryHandler, part_of=AccountProjection)
+        test_domain.register(GetAccount)
+        test_domain.register(AccountQueryHandler)
         test_domain.init(traverse=False)
 
         assert len(AccountQueryHandler._handlers) == 1
 
     def test_query_handler_projection_mismatch_raises_error(self, test_domain):
-        class Projection1(BaseProjection):
-            name: String()
-            p1_id: Identifier(identifier=True)
-
-        class Projection2(BaseProjection):
-            value: String()
-            p2_id: Identifier(identifier=True)
-
-        class GetFromP1(BaseQuery):
-            some_id: Identifier()
-
-        class BadQueryHandler(BaseQueryHandler):
-            @read(GetFromP1)
-            def get(self, query: GetFromP1):
-                pass
-
         test_domain.register(Projection1)
         test_domain.register(Projection2)
-        test_domain.register(GetFromP1, part_of=Projection1)
-        test_domain.register(BadQueryHandler, part_of=Projection2)
+        test_domain.register(GetFromP1)
+        test_domain.register(BadQueryHandler)
 
         with pytest.raises(
             IncorrectUsageError, match="not associated with the same projection"
@@ -341,34 +356,11 @@ class TestQueryHandlerSetup:
     def test_retried_init_rejects_the_same_method_again(self, test_domain):
         # ``a_get`` is wired before ``b_get_other`` is rejected, so the first
         # init leaves a filled handler map behind.
-        class Projection1(BaseProjection):
-            name: String()
-            p1_id: Identifier(identifier=True)
-
-        class Projection2(BaseProjection):
-            value: String()
-            p2_id: Identifier(identifier=True)
-
-        class GetFromP1(BaseQuery):
-            some_id: Identifier()
-
-        class GetFromP2(BaseQuery):
-            some_id: Identifier()
-
-        class MixedQueryHandler(BaseQueryHandler):
-            @read(GetFromP1)
-            def a_get(self, query: GetFromP1):
-                pass
-
-            @read(GetFromP2)
-            def b_get_other(self, query: GetFromP2):
-                pass
-
         test_domain.register(Projection1)
         test_domain.register(Projection2)
-        test_domain.register(GetFromP1, part_of=Projection1)
-        test_domain.register(GetFromP2, part_of=Projection2)
-        test_domain.register(MixedQueryHandler, part_of=Projection1)
+        test_domain.register(GetFromP1)
+        test_domain.register(GetFromP2)
+        test_domain.register(MixedQueryHandler)
 
         for _ in range(2):
             with pytest.raises(
@@ -377,25 +369,9 @@ class TestQueryHandlerSetup:
                 test_domain.init(traverse=False)
 
     def test_duplicate_query_handler_raises_error(self, test_domain):
-        class AccountProjection(BaseProjection):
-            name: String()
-            account_id: Identifier(identifier=True)
-
-        class GetAccount(BaseQuery):
-            account_id: Identifier()
-
-        class DuplicateQueryHandler(BaseQueryHandler):
-            @read(GetAccount)
-            def get_one(self, query: GetAccount):
-                pass
-
-            @read(GetAccount)
-            def get_two(self, query: GetAccount):
-                pass
-
         test_domain.register(AccountProjection)
-        test_domain.register(GetAccount, part_of=AccountProjection)
-        test_domain.register(DuplicateQueryHandler, part_of=AccountProjection)
+        test_domain.register(GetAccount)
+        test_domain.register(DuplicateQueryHandler)
 
         with pytest.raises(NotSupportedError, match="multiple handlers"):
             test_domain.init(traverse=False)
@@ -403,15 +379,8 @@ class TestQueryHandlerSetup:
 
 class TestQueryTypeAssignment:
     def test_query_type_is_set(self, test_domain):
-        class AccountProjection(BaseProjection):
-            name: String()
-            account_id: Identifier(identifier=True)
-
-        class FindAccount(BaseQuery):
-            name: String()
-
         test_domain.register(AccountProjection)
-        test_domain.register(FindAccount, part_of=AccountProjection)
+        test_domain.register(FindAccount)
         test_domain.init(traverse=False)
 
         assert hasattr(FindAccount, "__type__")

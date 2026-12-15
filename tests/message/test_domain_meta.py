@@ -2,9 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, Event
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 from protean.utils.eventing import (
@@ -17,18 +15,18 @@ from protean.utils.eventing import (
 )
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String(identifier=True)
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=User):
     id: Identifier(identifier=True)
     email: String()
     name: String()
@@ -37,8 +35,8 @@ class Registered(BaseEvent):
 @pytest.fixture(autouse=True)
 def register(test_domain):
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(Registered)
     test_domain.init(traverse=False)
 
 

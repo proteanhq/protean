@@ -17,9 +17,8 @@ from uuid import uuid4
 from hypothesis import HealthCheck, settings
 from hypothesis import strategies as st
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
+from protean.core.aggregate import apply
 from protean.domain import Domain
 from protean.fields import Identifier, Integer, String
 from protean.server import Engine
@@ -36,22 +35,22 @@ property_settings = settings(
 )
 
 
-class Created(BaseEvent):
+class Created(Event, part_of="Counter"):
     counter_id = Identifier(required=True)
     name = String(max_length=50, required=True)
 
 
-class Incremented(BaseEvent):
+class Incremented(Event, part_of="Counter"):
     counter_id = Identifier(required=True)
     by = Integer(required=True)
 
 
-class Renamed(BaseEvent):
+class Renamed(Event, part_of="Counter"):
     counter_id = Identifier(required=True)
     name = String(max_length=50, required=True)
 
 
-class Counter(BaseAggregate):
+class Counter(Aggregate, event_sourced=True):
     """A named count whose state changes only through its events.
 
     A replayed stream and a live-built instance are therefore directly comparable.
@@ -87,7 +86,7 @@ class Counter(BaseAggregate):
         self.name = event.name
 
 
-class AllEvents(BaseEventHandler):
+class AllEvents(EventHandler, stream_category="$all"):
     """A handler that subscribes to ``$all``, the stream of every category.
 
     ``test_checkpoint_no_skip`` checks its checkpoint. The property calls
@@ -101,11 +100,11 @@ class AllEvents(BaseEventHandler):
 
 verification_domain = Domain(name="Verification")
 verification_domain.config["event_processing"] = Processing.ASYNC.value
-verification_domain.register(Counter, event_sourced=True)
-verification_domain.register(Created, part_of=Counter)
-verification_domain.register(Incremented, part_of=Counter)
-verification_domain.register(Renamed, part_of=Counter)
-verification_domain.register(AllEvents, stream_category="$all")
+verification_domain.register(Counter)
+verification_domain.register(Created)
+verification_domain.register(Incremented)
+verification_domain.register(Renamed)
+verification_domain.register(AllEvents)
 verification_domain.init(traverse=False)
 
 
@@ -136,14 +135,14 @@ _names = st.text(
 
 
 @st.composite
-def counter_histories(draw: st.DrawFn) -> list[BaseEvent]:
+def counter_histories(draw: st.DrawFn) -> list[Event]:
     """Draw a valid Counter history with one id.
 
     The history is a ``Created`` followed by any number of ``Incremented`` and
     ``Renamed`` events.
     """
     counter_id = str(uuid4())
-    events: list[BaseEvent] = [Created(counter_id=counter_id, name=draw(_names))]
+    events: list[Event] = [Created(counter_id=counter_id, name=draw(_names))]
     for _ in range(draw(st.integers(min_value=0, max_value=12))):
         if draw(st.booleans()):
             events.append(
@@ -154,7 +153,7 @@ def counter_histories(draw: st.DrawFn) -> list[BaseEvent]:
     return events
 
 
-def expected_state(events: list[BaseEvent]) -> dict:
+def expected_state(events: list[Event]) -> dict:
     """Return the state a Counter history should produce, computed in plain Python.
 
     The computation is independent of the ``@apply`` handlers on ``Counter``.
@@ -175,7 +174,7 @@ def expected_state(events: list[BaseEvent]) -> dict:
     return {"name": name, "value": value}
 
 
-def live_build(events: list[BaseEvent]) -> Counter:
+def live_build(events: list[Event]) -> Counter:
     """Build a Counter through ``create``, then ``increment`` and ``rename``.
 
     User code builds a Counter this way, while replay uses ``from_events``.

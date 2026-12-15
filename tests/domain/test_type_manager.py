@@ -2,35 +2,91 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Command, Event, Upcaster
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Integer, String
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     name: String(required=True)
 
 
-class CreateAccount(BaseCommand):
+class CreateAccount(Command, part_of=Account):
     name: String(required=True)
 
 
-class AccountCreated(BaseEvent):
+class AccountCreated(Event, part_of=Account):
     name: String(required=True)
 
 
-class UpcastAccountCreated(BaseUpcaster):
+class UpcastAccountCreated(
+    Upcaster,
+    event_type=AccountCreated,
+    from_version=1,
+    to_version=2,
+):
     def upcast(self, data):
         return data
+
+
+class ExternalEvent(Event):
+    data: String()
+
+
+class V2Event(Event, part_of=Account):
+    __version__ = 2
+    value: String()
+
+
+class DeactivateAccount(Command, part_of=Account):
+    account_id: String(required=True)
+
+
+class AccountDeactivated(Event, part_of=Account):
+    account_id: String(required=True)
+
+
+class SomeCommand(Command):
+    value: String()
+
+
+class Order(Aggregate, fact_events=True):
+    item: String(required=True)
+
+
+class SimpleAggregate(Aggregate):
+    value: String()
+
+
+class Product(Aggregate, fact_events=True):
+    name: String(required=True)
+    sku: String(required=True)
+
+
+class Shipment(Aggregate, fact_events=True):
+    tracking_number: String()
+
+
+class Invoice(Aggregate):
+    amount: Integer()
+
+
+class InvoiceCreated(Event, part_of=Invoice):
+    amount: Integer()
+
+
+class Ticket(Aggregate):
+    title: String()
+
+
+class TicketOpened(Event, part_of=Ticket):
+    title: String()
 
 
 class TestSetAndRecordTypes:
     def test_event_type_is_set(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
+        test_domain.register(AccountCreated)
         test_domain.init(traverse=False)
 
         assert hasattr(AccountCreated, "__type__")
@@ -38,7 +94,7 @@ class TestSetAndRecordTypes:
 
     def test_command_type_is_set(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(CreateAccount)
         test_domain.init(traverse=False)
 
         assert hasattr(CreateAccount, "__type__")
@@ -46,8 +102,8 @@ class TestSetAndRecordTypes:
 
     def test_type_format_is_domain_class_version(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(AccountCreated)
+        test_domain.register(CreateAccount)
         test_domain.init(traverse=False)
 
         for cls in [AccountCreated, CreateAccount]:
@@ -59,8 +115,8 @@ class TestSetAndRecordTypes:
 
     def test_typed_events_are_recorded_in_events_and_commands(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(AccountCreated)
+        test_domain.register(CreateAccount)
         test_domain.init(traverse=False)
 
         registry = test_domain._events_and_commands
@@ -70,28 +126,18 @@ class TestSetAndRecordTypes:
         assert registry["Test.CreateAccount.v1"] is CreateAccount
 
     def test_versioned_event_type_string(self, test_domain):
-        class V2Event(BaseEvent):
-            __version__ = 2
-            value: String()
-
         test_domain.register(Account)
-        test_domain.register(V2Event, part_of=Account)
+        test_domain.register(V2Event)
         test_domain.init(traverse=False)
 
         assert V2Event.__type__ == "Test.V2Event.v2"
 
     def test_multiple_events_and_commands_all_recorded(self, test_domain):
-        class DeactivateAccount(BaseCommand):
-            account_id: String(required=True)
-
-        class AccountDeactivated(BaseEvent):
-            account_id: String(required=True)
-
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
-        test_domain.register(AccountDeactivated, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(DeactivateAccount, part_of=Account)
+        test_domain.register(AccountCreated)
+        test_domain.register(AccountDeactivated)
+        test_domain.register(CreateAccount)
+        test_domain.register(DeactivateAccount)
         test_domain.init(traverse=False)
 
         registry = test_domain._events_and_commands
@@ -104,9 +150,6 @@ class TestSetAndRecordTypes:
 
 class TestRegisterExternalEvent:
     def test_external_event_is_registered(self, test_domain):
-        class ExternalEvent(BaseEvent):
-            data: String()
-
         test_domain.register_external_event(
             ExternalEvent, "OtherDomain.ExternalEvent.v1"
         )
@@ -118,17 +161,11 @@ class TestRegisterExternalEvent:
         )
 
     def test_external_event_type_string_is_set_on_class(self, test_domain):
-        class ExternalEvent(BaseEvent):
-            data: String()
-
         test_domain.register_external_event(ExternalEvent, "Billing.PaymentReceived.v1")
 
         assert ExternalEvent.__type__ == "Billing.PaymentReceived.v1"
 
     def test_external_event_not_in_domain_registry(self, test_domain):
-        class ExternalEvent(BaseEvent):
-            data: String()
-
         test_domain.register_external_event(ExternalEvent, "Ext.ExternalEvent.v1")
 
         assert "Ext.ExternalEvent.v1" in test_domain._events_and_commands
@@ -145,19 +182,13 @@ class TestRegisterExternalEvent:
             test_domain.register_external_event(NotAnEvent, "Foo.NotAnEvent.v1")
 
     def test_registering_command_as_external_event_raises_error(self, test_domain):
-        class SomeCommand(BaseCommand):
-            value: String()
-
         with pytest.raises(IncorrectUsageError, match="is not an Event"):
             test_domain.register_external_event(SomeCommand, "Foo.SomeCommand.v1")
 
 
 class TestGenerateFactEventClasses:
     def test_fact_event_generated_for_aggregate(self, test_domain):
-        class Order(BaseAggregate):
-            item: String(required=True)
-
-        test_domain.register(Order, fact_events=True)
+        test_domain.register(Order)
         test_domain.init(traverse=False)
 
         fact_event_name = "OrderFactEvent"
@@ -167,12 +198,9 @@ class TestGenerateFactEventClasses:
             if fact_event_name in name
         ]
         assert len(fact_records) == 1
-        assert issubclass(fact_records[0].cls, BaseEvent)
+        assert issubclass(fact_records[0].cls, Event)
 
     def test_fact_event_not_generated_when_disabled(self, test_domain):
-        class SimpleAggregate(BaseAggregate):
-            value: String()
-
         test_domain.register(SimpleAggregate)
         test_domain.init(traverse=False)
 
@@ -186,11 +214,7 @@ class TestGenerateFactEventClasses:
     def test_fact_event_has_aggregate_fields(self, test_domain):
         from protean.core.aggregate import element_to_fact_event
 
-        class Product(BaseAggregate):
-            name: String(required=True)
-            sku: String(required=True)
-
-        test_domain.register(Product, fact_events=True)
+        test_domain.register(Product)
         test_domain.init(traverse=False)
 
         # The registry stores DomainRecord wrappers, so the test reads the
@@ -203,10 +227,7 @@ class TestGenerateFactEventClasses:
         assert "sku" in fact_fields
 
     def test_fact_event_receives_type_string(self, test_domain):
-        class Shipment(BaseAggregate):
-            tracking_number: String()
-
-        test_domain.register(Shipment, fact_events=True)
+        test_domain.register(Shipment)
         test_domain.init(traverse=False)
 
         fact_records = [
@@ -223,7 +244,7 @@ class TestGenerateFactEventClasses:
 class TestPropertyProxies:
     def test_events_and_commands_proxy(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
+        test_domain.register(AccountCreated)
         test_domain.init(traverse=False)
 
         proxy_result = test_domain._events_and_commands
@@ -234,14 +255,9 @@ class TestPropertyProxies:
     def test_upcasters_proxy(self, test_domain):
         # The test runs neither init() nor check(). Nothing compares the
         # AccountCreated version with the upcaster's to_version.
-        test_domain.register(Account, event_sourced=True)
-        test_domain.register(AccountCreated, part_of=Account)
-        test_domain.upcaster(
-            UpcastAccountCreated,
-            event_type=AccountCreated,
-            from_version=1,
-            to_version=2,
-        )
+        test_domain.register(Account)
+        test_domain.register(AccountCreated)
+        test_domain.register(UpcastAccountCreated)
 
         proxy_result = test_domain._upcasters
         internal_result = test_domain._type_manager.upcasters
@@ -262,33 +278,25 @@ class TestDomainNameInTypeString:
         from protean.domain import Domain
 
         domain = Domain(name="my_billing")
+        try:
+            domain.register(Invoice)
+            domain.register(InvoiceCreated)
+            domain.init(traverse=False)
 
-        class Invoice(BaseAggregate):
-            amount: Integer()
-
-        class InvoiceCreated(BaseEvent):
-            amount: Integer()
-
-        domain.register(Invoice)
-        domain.register(InvoiceCreated, part_of=Invoice)
-        domain.init(traverse=False)
-
-        assert InvoiceCreated.__type__ == "MyBilling.InvoiceCreated.v1"
+            assert InvoiceCreated.__type__ == "MyBilling.InvoiceCreated.v1"
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_hyphenated_domain_name_is_camel_cased(self):
         from protean.domain import Domain
 
         domain = Domain(name="order-management")
+        try:
+            domain.register(Ticket)
+            domain.register(TicketOpened)
+            domain.init(traverse=False)
 
-        class Ticket(BaseAggregate):
-            title: String()
-
-        class TicketOpened(BaseEvent):
-            title: String()
-
-        domain.register(Ticket)
-        domain.register(TicketOpened, part_of=Ticket)
-        domain.init(traverse=False)
-
-        assert TicketOpened.__type__.startswith("OrderManagement.")
+            assert TicketOpened.__type__.startswith("OrderManagement.")
+        finally:
+            domain.close()

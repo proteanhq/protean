@@ -5,10 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.projection import BaseProjection
+from protean import Aggregate, DatabaseModel, Domain, Projection
 from protean.domain.config import Config2
 from protean.exceptions import (
     ConfigurationError,
@@ -29,16 +26,32 @@ pytestmark = pytest.mark.no_test_domain
 # code.
 
 
-class Book(BaseAggregate):
+class Book(Aggregate):
     id = Identifier(identifier=True)
     title = String()
 
 
-class Summary(BaseProjection):
+class Summary(Projection):
     id = Identifier(identifier=True)
 
 
-class Ghost(BaseAggregate):
+class Cached(Projection, cache="default"):
+    id = Identifier(identifier=True)
+
+
+class BookModelA(DatabaseModel, part_of=Book):
+    pass
+
+
+class BookModelB(DatabaseModel, part_of=Book):
+    pass
+
+
+class BookModelC(DatabaseModel, part_of=Book):
+    pass
+
+
+class Ghost(Aggregate):
     """An aggregate that no domain registers."""
 
     id = Identifier(identifier=True)
@@ -50,13 +63,8 @@ def domain() -> Iterator[Domain]:
     d.config["caches"] = {"default": {"provider": "memory"}}
     d.register(Book)
     d.register(Summary)
-
-    @d.projection(cache="default")
-    class Cached:
-        id = Identifier(identifier=True)
-
+    d.register(Cached)
     d.init(traverse=False)
-    d.Cached = Cached  # type: ignore[attr-defined]
     yield d
     d.close()
 
@@ -79,7 +87,7 @@ class TestConfigElementLookup:
         d = Domain(name="Dups")
         a1 = type(
             "Dup",
-            (BaseAggregate,),
+            (Aggregate,),
             {
                 "__module__": "mod_a",
                 "__annotations__": {"id": Identifier(identifier=True)},
@@ -87,7 +95,7 @@ class TestConfigElementLookup:
         )
         a2 = type(
             "Dup",
-            (BaseAggregate,),
+            (Aggregate,),
             {
                 "__module__": "mod_b",
                 "__annotations__": {"id": Identifier(identifier=True)},
@@ -173,18 +181,11 @@ class TestUsageUnknownElementType:
 class TestUsageDuplicateDatabaseModel:
     def test_a_second_model_for_the_same_target_fires(self):
         d = Domain(name="Models")
-        d.register(Book)
-
-        class BookModelA(BaseDatabaseModel):
-            pass
-
-        class BookModelB(BaseDatabaseModel):
-            pass
-
-        d.register(BookModelA, part_of=Book)
         try:
+            d.register(Book)
+            d.register(BookModelA)
             with pytest.raises(IncorrectUsageError) as exc:
-                d.register(BookModelB, part_of=Book)
+                d.register(BookModelB)
         finally:
             d.close()
 
@@ -193,14 +194,12 @@ class TestUsageDuplicateDatabaseModel:
 
     def test_a_single_model_registers_cleanly(self):
         d = Domain(name="OneModel")
-        d.register(Book)
-
-        class BookModelC(BaseDatabaseModel):
-            pass
-
-        d.register(BookModelC, part_of=Book)
-        d.init(traverse=False)
-        d.close()
+        try:
+            d.register(Book)
+            d.register(BookModelC)
+            d.init(traverse=False)
+        finally:
+            d.close()
 
 
 class TestUsageEnricherNotCallable:
@@ -286,7 +285,7 @@ class TestUsageCacheBackedNoRepository:
     def test_a_cache_backed_projection_fires(self, domain):
         with domain.domain_context():
             with pytest.raises(IncorrectUsageError) as exc:
-                domain.repository_for(domain.Cached)
+                domain.repository_for(Cached)
 
         assert exc.value.code == "USAGE_CACHE_BACKED_NO_REPOSITORY"
         assert exc.value.location == "Domain.repository_for"
@@ -303,14 +302,18 @@ class TestUnsupportedElementClass:
         class NotAnElement:
             pass
 
-        with pytest.raises(NotSupportedError) as exc:
-            d.register(NotAnElement)
-        d.close()
+        try:
+            with pytest.raises(NotSupportedError) as exc:
+                d.register(NotAnElement)
+        finally:
+            d.close()
 
         assert exc.value.code == "UNSUPPORTED_ELEMENT_CLASS"
         assert exc.value.location == "Domain.register"
 
     def test_a_valid_element_registers(self):
         d = Domain(name="Register")
-        d.register(Book)
-        d.close()
+        try:
+            d.register(Book)
+        finally:
+            d.close()

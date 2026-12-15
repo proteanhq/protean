@@ -8,12 +8,8 @@ from typing import Any
 
 import pytest
 
-from protean import Domain, handle
+from protean import Aggregate, Domain, Event, Projection, Projector, handle
 from protean.adapters.cache.memory import MemoryCache
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields import Identifier, String
 from protean.infra.cache import Cache, Caches
@@ -28,7 +24,7 @@ from protean.port.cache import (
 )
 
 
-class Person(BaseProjection):
+class Person(Projection):
     key: Identifier(identifier=True)
     name: String(required=True)
 
@@ -476,19 +472,19 @@ class TestTheContainerBuildsCachesOnFirstUse:
             Caches(domain)._initialize()
 
 
-class Signup(BaseAggregate):
+class Signup(Aggregate):
     email: String()
 
 
-class SignedUp(BaseEvent):
+class SignedUp(Event, part_of=Signup):
     signup_id: Identifier(identifier=True)
 
 
-class SignupView(BaseProjection):
+class SignupView(Projection, cache="default"):
     signup_id: Identifier(identifier=True)
 
 
-class SignupViewProjector(BaseProjector):
+class SignupViewProjector(Projector, projector_for=SignupView, aggregates=[Signup]):
     @handle(SignedUp)
     def on_signed_up(self, event: SignedUp) -> None:
         pass
@@ -502,11 +498,9 @@ class TestAProjectionOnAKeyValueOnlyCache:
         domain = Domain(name="Test")
         domain.config["caches"]["default"] = {"provider": "plain"}
         domain.register(Signup)
-        domain.register(SignedUp, part_of=Signup)
-        domain.register(SignupView, cache="default")
-        domain.register(
-            SignupViewProjector, projector_for=SignupView, aggregates=[Signup]
-        )
+        domain.register(SignedUp)
+        domain.register(SignupView)
+        domain.register(SignupViewProjector)
         domain.init(traverse=False)
         with domain.domain_context():
             yield domain

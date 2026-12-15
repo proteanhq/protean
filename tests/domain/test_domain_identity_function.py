@@ -4,10 +4,18 @@ import time
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import Auto
+
+
+class SampleAggregate(Aggregate):
+    pass
+
+
+class SampleAggregateWithAutoField(Aggregate):
+    aggregate_id: Auto(identifier=True)
 
 
 def gen_ids(prefix="id"):
@@ -35,70 +43,70 @@ def test_domain_identity_function_can_be_specified_with_lambda():
 
 def test_domain_identity_function_is_used_to_generate_identity():
     domain = Domain(identity_function=gen_ids)
-    domain.config["identity_strategy"] = "function"
+    try:
+        domain.config["identity_strategy"] = "function"
 
-    class TestAggregate(BaseAggregate):
-        pass
+        domain.register(SampleAggregate)
+        domain.init(traverse=False)
 
-    domain.register(TestAggregate)
-    domain.init(traverse=False)
-
-    with domain.domain_context():
-        aggregate = TestAggregate()
-        assert aggregate.id is not None
-        assert bool(re.match(r"^id-\d{13}-\d+$", aggregate.id)) is True
+        with domain.domain_context():
+            aggregate = SampleAggregate()
+            assert aggregate.id is not None
+            assert bool(re.match(r"^id-\d{13}-\d+$", aggregate.id)) is True
+    finally:
+        domain.close()
 
 
 def test_domain_identity_function_with_params_is_used_to_generate_identity():
     domain = Domain(identity_function=lambda: gen_ids("foo"))
-    domain.config["identity_strategy"] = "function"
+    try:
+        domain.config["identity_strategy"] = "function"
 
-    class TestAggregate(BaseAggregate):
-        pass
+        domain.register(SampleAggregate)
+        domain.init(traverse=False)
 
-    domain.register(TestAggregate)
-    domain.init(traverse=False)
-
-    with domain.domain_context():
-        aggregate = TestAggregate()
-        assert aggregate.id is not None
-        assert bool(re.match(r"^foo-\d{13}-\d+$", aggregate.id)) is True
+        with domain.domain_context():
+            aggregate = SampleAggregate()
+            assert aggregate.id is not None
+            assert bool(re.match(r"^foo-\d{13}-\d+$", aggregate.id)) is True
+    finally:
+        domain.close()
 
 
 def test_domain_identity_function_is_used_with_explicit_auto_field():
     domain = Domain(identity_function=gen_ids)
-    domain.config["identity_strategy"] = "function"
+    try:
+        domain.config["identity_strategy"] = "function"
 
-    class TestAggregate(BaseAggregate):
-        aggregate_id: Auto(identifier=True)
+        domain.register(SampleAggregateWithAutoField)
+        domain.init(traverse=False)
 
-    domain.register(TestAggregate)
-    domain.init(traverse=False)
+        with domain.domain_context():
+            aggregate = SampleAggregateWithAutoField()
+            assert aggregate.aggregate_id is not None
+            assert bool(re.match(r"^id-\d{13}-\d+$", aggregate.aggregate_id)) is True
 
-    with domain.domain_context():
-        aggregate = TestAggregate()
-        assert aggregate.aggregate_id is not None
-        assert bool(re.match(r"^id-\d{13}-\d+$", aggregate.aggregate_id)) is True
-
-        aggregate2 = TestAggregate(aggregate_id="foo")
-        assert aggregate2.aggregate_id is not None
-        assert aggregate2.aggregate_id == "foo"
+            aggregate2 = SampleAggregateWithAutoField(aggregate_id="foo")
+            assert aggregate2.aggregate_id is not None
+            assert aggregate2.aggregate_id == "foo"
+    finally:
+        domain.close()
 
 
 def test_invalid_identity_function_raises_exception():
     domain = Domain(identity_function="foo")
-    domain.config["identity_strategy"] = "function"
+    try:
+        domain.config["identity_strategy"] = "function"
 
-    class TestAggregate(BaseAggregate):
-        aggregate_id: Auto(identifier=True)
+        domain.register(SampleAggregateWithAutoField)
+        domain.init(traverse=False)
 
-    domain.register(TestAggregate)
-    domain.init(traverse=False)
+        with domain.domain_context(), pytest.raises(ConfigurationError) as exc:
+            SampleAggregateWithAutoField()
 
-    with domain.domain_context(), pytest.raises(ConfigurationError) as exc:
-        TestAggregate()
-
-    assert str(exc.value) == "Identity function is invalid"
+        assert str(exc.value) == "Identity function is invalid"
+    finally:
+        domain.close()
 
 
 def test_identity_function_returns_no_value():
@@ -106,15 +114,15 @@ def test_identity_function_returns_no_value():
         return None
 
     domain = Domain(identity_function=return_no_value)
-    domain.config["identity_strategy"] = "function"
+    try:
+        domain.config["identity_strategy"] = "function"
 
-    class TestAggregate(BaseAggregate):
-        aggregate_id: Auto(identifier=True)
+        domain.register(SampleAggregateWithAutoField)
+        domain.init(traverse=False)
 
-    domain.register(TestAggregate)
-    domain.init(traverse=False)
+        with domain.domain_context(), pytest.raises(ConfigurationError) as exc:
+            SampleAggregateWithAutoField()
 
-    with domain.domain_context(), pytest.raises(ConfigurationError) as exc:
-        TestAggregate()
-
-    assert str(exc.value) == "Failed to generate identity value"
+        assert str(exc.value) == "Failed to generate identity value"
+    finally:
+        domain.close()

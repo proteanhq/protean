@@ -1,4 +1,4 @@
-from protean import Domain, Index, Q
+from protean import Aggregate, Domain, Index, Q
 
 domain = Domain(name="ShopCLI")
 domain.config["databases"]["default"] = {
@@ -7,7 +7,8 @@ domain.config["databases"]["default"] = {
 }
 
 
-@domain.aggregate(
+class Product(
+    Aggregate,
     indexes=[
         Index(
             "status",
@@ -17,9 +18,8 @@ domain.config["databases"]["default"] = {
             name="ix_prod_active",
         ),
         Index("sku", unique=True),
-    ]
-)
-class Product:
+    ],
+):
     status: str
     priority: int = 0
     sku: str

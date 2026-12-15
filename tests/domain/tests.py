@@ -1,7 +1,6 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.domain import Domain
 from protean.exceptions import (
     ConfigurationError,
@@ -13,6 +12,37 @@ from protean.utils import _fully_qualified_name
 from protean.utils.reflection import declared_fields
 
 from .elements import UserAggregate, UserEntity, UserFoo, UserVO
+
+
+class Post(Aggregate):
+    content: Text(required=True)
+    comments = HasMany("Comment")
+
+
+class Comment(Entity, part_of=Post):
+    content: Text()
+    added_on: DateTime()
+
+    post = Reference("Post")
+
+
+class UnresolvedComment(Entity, part_of=Post):
+    content: Text()
+    added_on: DateTime()
+
+    post = Reference("Post")
+    foo = Reference("Foo")
+
+
+class Account(Aggregate):
+    email: String(required=True, max_length=255, unique=True, identifier=True)
+    author = HasOne("Author")
+
+
+class Author(Entity, part_of=Account):
+    first_name: String(required=True, max_length=25)
+    last_name: String(max_length=25)
+    account = Reference("Account")
 
 
 def test_domain_name():
@@ -112,18 +142,18 @@ class TestElementRegistration:
 
         assert exc.value.args[0] == "Element `Bar` is not a valid element class"
 
-    def test_options_are_validated_on_element_registration(self, test_domain):
-        class Foo(BaseAggregate):
-            foo: String(max_length=50)
-
+    def test_options_are_validated_on_element_declaration(self):
+        """An unknown class keyword raises at the class statement."""
         with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(Foo, foo="bar")
 
-        assert exc.value.args[0] == "Unknown option(s) {'foo'}"
+            class Foo(Aggregate, foo="bar"):
+                foo: String(max_length=50)
+
+        assert exc.value.args[0].startswith("Unknown class keyword(s) on `Foo`: `foo`.")
 
 
 class TestDomainAnnotations:
-    # The test folder of each element type covers registration with its decorator.
+    # The test folder of each element type covers the registration of its classes.
 
     def test_that_only_recognized_element_types_can_be_registered(self, test_domain):
         from enum import Enum
@@ -145,10 +175,6 @@ class TestDomainLevelClassResolution:
         def test_that_unknown_class_reference_is_tracked_at_the_domain_level(
             self, test_domain
         ):
-            class Post(BaseAggregate):
-                content: Text(required=True)
-                comments = HasMany("Comment")
-
             test_domain.register(Post)
 
             assert "Comment" in test_domain._pending_class_resolutions
@@ -164,19 +190,9 @@ class TestDomainLevelClassResolution:
         def test_that_class_referenced_is_resolved_as_soon_as_element_is_registered(
             self, test_domain
         ):
-            class Post(BaseAggregate):
-                content: Text(required=True)
-                comments = HasMany("Comment")
-
             test_domain.register(Post)
 
             assert isinstance(declared_fields(Post)["comments"].to_cls, str)
-
-            class Comment(BaseEntity):
-                content: Text()
-                added_on: DateTime()
-
-                post = Reference("Post")
 
             assert isinstance(declared_fields(Comment)["post"].to_cls, str)
 
@@ -184,7 +200,7 @@ class TestDomainLevelClassResolution:
                 len(test_domain._pending_class_resolutions) == 1
             )  # Comment is not registered yet.
 
-            test_domain.register(Comment, part_of=Post)
+            test_domain.register(Comment)
             test_domain._resolve_references()
 
             assert declared_fields(Post)["comments"].to_cls == Comment
@@ -203,104 +219,69 @@ class TestDomainLevelClassResolution:
 
         def test_that_class_reference_is_tracked_at_the_domain_level(self):
             domain = Domain()
+            try:
+                domain.register(Post)
 
-            class Post(BaseAggregate):
-                content: Text(required=True)
-                comments = HasMany("Comment")
+                assert isinstance(declared_fields(Post)["comments"].to_cls, str)
 
-            domain.register(Post)
+                domain.register(Comment)
 
-            assert isinstance(declared_fields(Post)["comments"].to_cls, str)
-
-            class Comment(BaseEntity):
-                content: Text()
-                added_on: DateTime()
-
-                post = Reference("Post")
-
-            domain.register(Comment, part_of=Post)
-
-            assert len(domain._pending_class_resolutions) == 2
-            assert all(
-                field_name in domain._pending_class_resolutions
-                for field_name in ["Comment", "Post"]
-            )
+                assert len(domain._pending_class_resolutions) == 2
+                assert all(
+                    field_name in domain._pending_class_resolutions
+                    for field_name in ["Comment", "Post"]
+                )
+            finally:
+                domain.close()
 
         def test_that_class_reference_is_resolved_on_domain_initialization(self):
             domain = Domain(name="Inline Domain")
+            try:
+                domain.register(Post)
 
-            class Post(BaseAggregate):
-                content: Text(required=True)
-                comments = HasMany("Comment")
+                assert isinstance(declared_fields(Post)["comments"].to_cls, str)
 
-            domain.register(Post)
+                domain.register(Comment)
 
-            assert isinstance(declared_fields(Post)["comments"].to_cls, str)
+                domain.init(traverse=False)
 
-            class Comment(BaseEntity):
-                content: Text()
-                added_on: DateTime()
+                assert declared_fields(Post)["comments"].to_cls == Comment
+                assert declared_fields(Comment)["post"].to_cls == Post
 
-                post = Reference("Post")
-
-            domain.register(Comment, part_of=Post)
-
-            domain.init(traverse=False)
-
-            assert declared_fields(Post)["comments"].to_cls == Comment
-            assert declared_fields(Comment)["post"].to_cls == Post
-
-            assert len(domain._pending_class_resolutions) == 0
+                assert len(domain._pending_class_resolutions) == 0
+            finally:
+                domain.close()
 
         def test_that_domain_throws_exception_on_unknown_class_references_during_activation(
             self,
         ):
             domain = Domain(name="Inline Domain")
+            try:
+                domain.register(Post)
 
-            class Post(BaseAggregate):
-                content: Text(required=True)
-                comments = HasMany("Comment")
+                assert isinstance(declared_fields(Post)["comments"].to_cls, str)
 
-            domain.register(Post)
+                domain.register(UnresolvedComment)
 
-            assert isinstance(declared_fields(Post)["comments"].to_cls, str)
+                with pytest.raises(ConfigurationError) as exc:
+                    domain.init(traverse=False)
 
-            class Comment(BaseEntity):
-                content: Text()
-                added_on: DateTime()
+                assert "Unresolved references" in exc.value.args[0]["element"]
+                assert "Foo" in exc.value.args[0]["element"]
+                assert "Comment.foo" in exc.value.args[0]["element"]
 
-                post = Reference("Post")
-                foo = Reference("Foo")
+                # The exception skipped the exit of the domain context, so the test
+                # pops the context from the stack.
+                from protean.utils.globals import _domain_context_stack
 
-            domain.register(Comment, part_of=Post)
-
-            with pytest.raises(ConfigurationError) as exc:
-                domain.init(traverse=False)
-
-            assert "Unresolved references" in exc.value.args[0]["element"]
-            assert "Foo" in exc.value.args[0]["element"]
-            assert "Comment.foo" in exc.value.args[0]["element"]
-
-            # The exception skipped the exit of the domain context, so the test
-            # pops the context from the stack.
-            from protean.utils.globals import _domain_context_stack
-
-            _domain_context_stack.pop()
+                _domain_context_stack.pop()
+            finally:
+                domain.close()
 
     class TestWithDifferentTypesOfAssociations:
         def test_that_has_many_field_references_are_resolved(self, test_domain):
-            class Post(BaseAggregate):
-                content: Text(required=True)
-                comments = HasMany("Comment")
-
-            class Comment(BaseEntity):
-                content: Text()
-                added_on: DateTime()
-
-                post = Reference("Post")
-
             test_domain.register(Post)
-            test_domain.register(Comment, part_of=Post)
+            test_domain.register(Comment)
             test_domain._resolve_references()
 
             assert declared_fields(Post)["comments"].to_cls == Comment
@@ -309,19 +290,8 @@ class TestDomainLevelClassResolution:
             assert len(test_domain._pending_class_resolutions) == 0
 
         def test_that_has_one_field_references_are_resolved(self, test_domain):
-            class Account(BaseAggregate):
-                email: String(
-                    required=True, max_length=255, unique=True, identifier=True
-                )
-                author = HasOne("Author")
-
-            class Author(BaseEntity):
-                first_name: String(required=True, max_length=25)
-                last_name: String(max_length=25)
-                account = Reference("Account")
-
             test_domain.register(Account)
-            test_domain.register(Author, part_of=Account)
+            test_domain.register(Author)
             test_domain._resolve_references()
 
             assert declared_fields(Account)["author"].to_cls == Author

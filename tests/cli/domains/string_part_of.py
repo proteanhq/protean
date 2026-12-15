@@ -1,19 +1,16 @@
-from protean import Domain
+from protean import Aggregate, Domain, DomainService
 from protean.fields import String
 
 domain = Domain(__name__)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate, domain=domain):
     title = String()
 
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate, domain=domain):
     sku = String()
 
 
-@domain.domain_service(part_of=["Order", "Inventory"])
-class Placement:
+class Placement(DomainService, part_of=["Order", "Inventory"], domain=domain):
     pass

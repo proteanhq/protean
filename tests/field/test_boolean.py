@@ -1,10 +1,10 @@
 import pytest
 
-from protean.core.value_object import BaseValueObject
+from protean import ValueObject
 from protean.fields import Boolean
 
 
-class BoolVO(BaseValueObject):
+class BoolVO(ValueObject):
     flag: Boolean(required=True)
 
 

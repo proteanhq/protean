@@ -1,26 +1,29 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError
 from protean.fields import HasOne, Reference, String
 from protean.utils.reflection import attributes, declared_fields
 
 
-class Book(BaseAggregate):
+class Book(Aggregate):
     title: String(required=True, max_length=100)
     author = HasOne("Author")
 
 
-class Author(BaseEntity):
+class Author(Entity, part_of=Book):
     name: String(required=True, max_length=50)
     book = Reference("Book")
+
+
+class InvalidAggregate(Aggregate):
+    author = HasOne("Book")
 
 
 @pytest.fixture(autouse=True)
 def register(test_domain):
     test_domain.register(Book)
-    test_domain.register(Author, part_of=Book)
+    test_domain.register(Author)
     test_domain.init(traverse=False)
 
 
@@ -40,9 +43,6 @@ class TestHasOneFieldsInProperties:
 
 class TestHasOneField:
     def test_that_has_one_field_cannot_be_linked_to_aggregates(self, test_domain):
-        class InvalidAggregate(BaseAggregate):
-            author = HasOne("Book")
-
         test_domain.register(InvalidAggregate)
         # Resolve the "Book" reference so _validate_domain sees the class
         test_domain._resolve_references()

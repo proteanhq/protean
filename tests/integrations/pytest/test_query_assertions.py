@@ -2,8 +2,7 @@
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Domain
 from protean.fields import Integer, String
 from protean.integrations.pytest import (
     assert_no_overfetch,
@@ -199,7 +198,7 @@ class TestNoOpWithoutDomain:
             pass
 
 
-class _Counter(BaseAggregate):
+class _Counter(Aggregate):
     name = String(max_length=50)
     value = Integer(default=0)
 
@@ -221,6 +220,7 @@ class TestEngineResolutionFromDomain:
             domain.repository_for(_Counter)._dao
             provider._metadata.create_all(provider._engine)
             yield domain
+        domain.close()
 
     def test_resolves_default_provider_engine(self, sqlite_domain):
         repo = sqlite_domain.repository_for(_Counter)

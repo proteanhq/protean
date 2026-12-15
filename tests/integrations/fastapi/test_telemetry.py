@@ -10,26 +10,24 @@ from opentelemetry.sdk.trace import TracerProvider as SDKTracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.fields import Identifier, String
 from protean.integrations.fastapi import DomainContextMiddleware, instrument_app
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     order_id = Identifier(identifier=True)
     customer_name = String(required=True)
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
     customer_name = String(required=True)
 
 
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder):
         order = Order(order_id=command.order_id, customer_name=command.customer_name)
@@ -94,8 +92,8 @@ def _make_app(domain, *, excluded_urls=None):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(OrderCommandHandler, part_of=Order)
+    test_domain.register(PlaceOrder)
+    test_domain.register(OrderCommandHandler)
     test_domain.init(traverse=False)
 
 

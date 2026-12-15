@@ -2,29 +2,26 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, Event, apply
 from protean.fields import String
 from protean.fields.basic import Identifier
 from protean.utils.eventing import DomainMeta, Message, Metadata
 from protean.utils.globals import g
 
 
-class Register(BaseCommand):
+class Register(Command, part_of="User"):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     id: Identifier(identifier=True)
     email: String()
     name: String()
@@ -37,9 +34,9 @@ class User(BaseAggregate):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Register)
+    test_domain.register(Registered)
     test_domain.init(traverse=False)
 
 

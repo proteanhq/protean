@@ -6,9 +6,7 @@ from typing import Optional
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Domain, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Integer, field
 from protean.fields.resolved import ResolvedField
@@ -18,6 +16,91 @@ from protean.utils.reflection import id_field
 class OrderStatus(str, enum.Enum):  # noqa: UP042 - the mixin form the rule must refuse
     DRAFT = "DRAFT"
     PLACED = "PLACED"
+
+
+def _reject_x(value):
+    if "x" in value:
+        raise ValueError("no x allowed")
+
+
+class Product(Aggregate):
+    sku: str = field(
+        max_length=20,
+        min_length=3,
+        unique=True,
+        description="Stock code",
+        renamed_from="code",
+    )
+
+
+class Plain(Aggregate):
+    name: str = field()
+
+
+class Tagged(Aggregate):
+    name: str = field(validators=[_reject_x])
+
+
+class Cart(Aggregate):
+    count: int = field(min_value=1, max_value=5)
+
+
+class Price(Aggregate):
+    price: decimal.Decimal = field(precision=5, scale=2)
+
+
+class LegacyWithDeprecatedCode(Aggregate):
+    code: str = field(deprecated="0.20")
+
+
+class Book(Aggregate):
+    isbn: str = field(identifier=True, max_length=13)
+
+
+class BookWithoutIdentifier(Aggregate):
+    isbn: str = field(max_length=13)
+
+
+class Invoice(Aggregate):
+    code: str | None = field(max_length=5, pattern=r"[A-Z]+")
+    amount: decimal.Decimal | None = field(greater_than=0)
+
+
+class LegacyWithIntegerFactory(Aggregate):
+    count = Integer(max_length=5)
+
+
+class Flags(Aggregate):
+    flag: bool = field(unique=True, description="A flag")
+
+
+class Basket(Aggregate):
+    count: int = field(min_value=1, less_than=10)
+
+
+class Line(Aggregate):
+    unit_price: decimal.Decimal = field(greater_than=0)
+    count: int = field(less_than=10)
+
+
+class ProfileWithUnsetSanitize(Aggregate):
+    bio: str = field()
+
+
+class ProfileWithSanitizeOff(Aggregate):
+    bio: str = field(sanitize=False)
+
+
+class ProfileWithSanitizeOn(Aggregate):
+    bio: str = field(sanitize=True)
+
+
+class Money(ValueObject):
+    currency: str = field(max_length=3)
+
+
+class ProductWithQuotedType(Aggregate):
+    code: Optional["str"] = field(description="Code", default=None)
 
 
 def _ready(domain, cls: type) -> type:
@@ -34,20 +117,11 @@ def _declare(name: str = "Product", **annotations_and_values) -> type:
         "__annotations__": {k: v[0] for k, v in annotations_and_values.items()},
     }
     namespace.update({k: v[1] for k, v in annotations_and_values.items()})
-    return type(name, (BaseAggregate,), namespace)
+    return type(name, (Aggregate,), namespace)
 
 
 class TestKeywordsReachFieldSpec:
     def test_string_rules_map_to_the_spec_and_bound_the_value(self, test_domain):
-        class Product(BaseAggregate):
-            sku: str = field(
-                max_length=20,
-                min_length=3,
-                unique=True,
-                description="Stock code",
-                renamed_from="code",
-            )
-
         _ready(test_domain, Product)
         spec = Product.__protean_field_meta__["sku"]
         assert spec.max_length == 20
@@ -62,9 +136,6 @@ class TestKeywordsReachFieldSpec:
         assert list(exc.value.messages) == ["sku"]
 
     def test_a_bare_field_call_builds_the_same_spec_as_before(self):
-        class Plain(BaseAggregate):
-            name: str = field()
-
         spec = Plain.__protean_field_meta__["name"]
         assert spec.required is True
         assert spec.sanitize is None
@@ -77,13 +148,6 @@ class TestKeywordsReachFieldSpec:
         assert spec.less_than is None
 
     def test_validators_report_their_message_under_the_field(self, test_domain):
-        def check(value):
-            if "x" in value:
-                raise ValueError("no x allowed")
-
-        class Tagged(BaseAggregate):
-            name: str = field(validators=[check])
-
         _ready(test_domain, Tagged)
         with pytest.raises(ValidationError) as exc:
             Tagged(name="axe")
@@ -91,9 +155,6 @@ class TestKeywordsReachFieldSpec:
         assert Tagged(name="abc").name == "abc"
 
     def test_value_bounds_are_inclusive(self, test_domain):
-        class Cart(BaseAggregate):
-            count: int = field(min_value=1, max_value=5)
-
         _ready(test_domain, Cart)
         assert Cart(count=1).count == 1
         assert Cart(count=5).count == 5
@@ -103,9 +164,6 @@ class TestKeywordsReachFieldSpec:
             assert list(exc.value.messages) == ["count"]
 
     def test_precision_and_scale_bound_a_decimal(self, test_domain):
-        class Price(BaseAggregate):
-            price: decimal.Decimal = field(precision=5, scale=2)
-
         _ready(test_domain, Price)
         assert Price(price=decimal.Decimal("123.45")).price == decimal.Decimal("123.45")
         with pytest.raises(ValidationError) as exc:
@@ -113,10 +171,9 @@ class TestKeywordsReachFieldSpec:
         assert list(exc.value.messages) == ["price"]
 
     def test_deprecated_reaches_the_spec(self):
-        class Legacy(BaseAggregate):
-            code: str = field(deprecated="0.20")
-
-        assert Legacy.__protean_field_meta__["code"].deprecated == {"since": "0.20"}
+        assert LegacyWithDeprecatedCode.__protean_field_meta__["code"].deprecated == {
+            "since": "0.20"
+        }
 
     @pytest.mark.parametrize("keyword", ["max_digits", "decimal_places"])
     def test_pydantic_digit_keywords_raise_type_error(self, keyword):
@@ -146,9 +203,6 @@ class TestIdentifier:
         assert "id" not in Book.__container_fields__
 
     def test_identifier_on_a_subclass_adds_no_id(self, test_domain):
-        class Book(BaseAggregate):
-            isbn: str = field(identifier=True, max_length=13)
-
         test_domain.register(Book)
         test_domain.init(traverse=False)
 
@@ -156,13 +210,11 @@ class TestIdentifier:
         assert "id" not in Book.__container_fields__
 
     def test_a_field_without_identifier_keeps_the_added_id(self, test_domain):
-        @test_domain.aggregate
-        class Book:
-            isbn: str = field(max_length=13)
+        test_domain.register(BookWithoutIdentifier)
 
         test_domain.init(traverse=False)
 
-        assert id_field(Book).field_name == "id"
+        assert id_field(BookWithoutIdentifier).field_name == "id"
 
 
 # Every keyword that carries a type rule, a value that keyword accepts, and the
@@ -227,7 +279,7 @@ class TestFitCheck:
     def test_min_value_on_str_names_every_part(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name: str = field(min_value=1)
 
         message = str(exc.value)
@@ -251,25 +303,15 @@ class TestFitCheck:
             _declare(**{name: (annotation, field(**kwargs))})
 
     def test_optional_annotations_take_their_rules(self):
-        class Invoice(BaseAggregate):
-            code: str | None = field(max_length=5, pattern=r"[A-Z]+")
-            amount: decimal.Decimal | None = field(greater_than=0)
-
         meta = Invoice.__protean_field_meta__
         assert meta["code"].max_length == 5
         assert meta["amount"].greater_than == 0
 
     def test_a_type_named_factory_keeps_its_behaviour(self, test_domain):
-        class Legacy(BaseAggregate):
-            count = Integer(max_length=5)
-
-        _ready(test_domain, Legacy)
-        assert Legacy(count=3).count == 3
+        _ready(test_domain, LegacyWithIntegerFactory)
+        assert LegacyWithIntegerFactory(count=3).count == 3
 
     def test_unique_and_description_fit_any_type(self):
-        class Flags(BaseAggregate):
-            flag: bool = field(unique=True, description="A flag")
-
         assert Flags.__protean_field_meta__["flag"].unique is True
 
 
@@ -294,9 +336,6 @@ class TestTwoBoundsOnOneSide:
     def test_an_inclusive_and_an_exclusive_bound_on_opposite_sides_pass(
         self, test_domain
     ):
-        class Basket(BaseAggregate):
-            count: int = field(min_value=1, less_than=10)
-
         _ready(test_domain, Basket)
         assert Basket(count=1).count == 1
         assert Basket(count=9).count == 9
@@ -307,10 +346,6 @@ class TestTwoBoundsOnOneSide:
 
 class TestExclusiveBounds:
     def test_the_bound_fails_and_the_next_value_passes(self, test_domain):
-        class Line(BaseAggregate):
-            unit_price: decimal.Decimal = field(greater_than=0)
-            count: int = field(less_than=10)
-
         _ready(test_domain, Line)
         line = Line(unit_price=decimal.Decimal("0.01"), count=9)
         assert line.unit_price == decimal.Decimal("0.01")
@@ -386,10 +421,6 @@ class TestExclusiveBounds:
         assert exc.value.messages == {key: [message]}
 
     def test_resolved_field_reads_the_exclusive_bounds(self):
-        class Line(BaseAggregate):
-            unit_price: decimal.Decimal = field(greater_than=0)
-            count: int = field(less_than=10)
-
         price = Line.__container_fields__["unit_price"]
         count = Line.__container_fields__["count"]
         assert isinstance(price, ResolvedField)
@@ -399,47 +430,50 @@ class TestExclusiveBounds:
 
 class TestSanitize:
     def test_an_unset_sanitize_follows_the_domain_setting(self):
-        class Profile(BaseAggregate):
-            bio: str = field()
-
         domain = Domain(
             name="FieldSanitizeOn", config={"field_defaults": {"sanitize": True}}
         )
-        domain.register(Profile)
-        domain.init(traverse=False)
+        try:
+            domain.register(ProfileWithUnsetSanitize)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            assert (
-                Profile(bio="<script>x</script>").bio
-                == "&lt;script&gt;x&lt;/script&gt;"
-            )
+            with domain.domain_context():
+                assert (
+                    ProfileWithUnsetSanitize(bio="<script>x</script>").bio
+                    == "&lt;script&gt;x&lt;/script&gt;"
+                )
+        finally:
+            domain.close()
 
     def test_sanitize_false_wins_over_the_domain_setting(self):
-        class Profile(BaseAggregate):
-            bio: str = field(sanitize=False)
-
         domain = Domain(
             name="FieldSanitizeOff", config={"field_defaults": {"sanitize": True}}
         )
-        domain.register(Profile)
-        domain.init(traverse=False)
+        try:
+            domain.register(ProfileWithSanitizeOff)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            assert Profile(bio="<script>x</script>").bio == "<script>x</script>"
+            with domain.domain_context():
+                assert (
+                    ProfileWithSanitizeOff(bio="<script>x</script>").bio
+                    == "<script>x</script>"
+                )
+        finally:
+            domain.close()
 
     def test_sanitize_true_wins_with_no_domain_setting(self):
-        class Profile(BaseAggregate):
-            bio: str = field(sanitize=True)
-
         domain = Domain(name="FieldSanitizeExplicit")
-        domain.register(Profile)
-        domain.init(traverse=False)
+        try:
+            domain.register(ProfileWithSanitizeOn)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            assert (
-                Profile(bio="<script>x</script>").bio
-                == "&lt;script&gt;x&lt;/script&gt;"
-            )
+            with domain.domain_context():
+                assert (
+                    ProfileWithSanitizeOn(bio="<script>x</script>").bio
+                    == "&lt;script&gt;x&lt;/script&gt;"
+                )
+        finally:
+            domain.close()
 
 
 class TestValueObjectRefusesIdentity:
@@ -447,7 +481,7 @@ class TestValueObjectRefusesIdentity:
     def test_a_subclass_refuses_the_keyword(self, keyword):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Money(BaseValueObject):
+            class Money(ValueObject):
                 currency: str = field(**{keyword: True})
 
         assert str(exc.value) == (
@@ -467,9 +501,6 @@ class TestValueObjectRefusesIdentity:
         )
 
     def test_a_field_without_them_builds(self):
-        class Money(BaseValueObject):
-            currency: str = field(max_length=3)
-
         assert Money(currency="USD").currency == "USD"
 
 
@@ -491,7 +522,7 @@ class TestQuotedType:
     def test_a_rule_on_a_quoted_type_raises_naming_it(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Product(BaseAggregate):
+            class Product(Aggregate):
                 code: Optional["str"] = field(max_length=3, default=None)
 
         assert str(exc.value) == (
@@ -501,7 +532,6 @@ class TestQuotedType:
         )
 
     def test_a_keyword_that_fits_any_type_builds(self):
-        class Product(BaseAggregate):
-            code: Optional["str"] = field(description="Code", default=None)
-
-        assert Product.__protean_field_meta__["code"].description == "Code"
+        assert (
+            ProductWithQuotedType.__protean_field_meta__["code"].description == "Code"
+        )

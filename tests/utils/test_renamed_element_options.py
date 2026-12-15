@@ -1,91 +1,79 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.projection import BaseProjection
-from protean.core.repository import BaseRepository
-from protean.core.subscriber import BaseSubscriber
+from protean import (
+    Aggregate,
+    DatabaseModel,
+    Projection,
+    Repository,
+    Subscriber,
+)
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, String
+from protean.fields import String
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name = String()
 
 
-class OrderSummary(BaseProjection):
-    order_id = Identifier(identifier=True)
+class ReportingInvoice(Aggregate, database="reporting"):
+    number = String()
 
 
-class PaymentSubscriber(BaseSubscriber):
-    def __call__(self, payload: dict) -> None:
-        pass
+class Invoice(Aggregate):
+    number = String()
 
 
-class OrderRepository(BaseRepository):
-    pass
-
-
-class OrderModel(BaseDatabaseModel):
+class InvoiceRepository(Repository, part_of=Invoice, database_type="memory"):
     pass
 
 
 @pytest.mark.parametrize(
-    "element_cls, opts",
+    "base, opts",
     [
-        (Order, {}),
-        (OrderSummary, {}),
-        (PaymentSubscriber, {"stream": "payments"}),
+        (Aggregate, {}),
+        (Projection, {}),
+        (Subscriber, {"stream": "payments"}),
     ],
     ids=["aggregate", "projection", "subscriber"],
 )
-def test_provider_option_names_database(test_domain, element_cls, opts):
+def test_provider_option_names_database(base, opts):
     with pytest.raises(ConfigurationError) as exc:
-        test_domain.register(element_cls, provider="default", **opts)
 
-    assert exc.value.args[0] == "Renamed option(s): `provider` is now `database`"
+        class Invoice(base, provider="default", **opts):
+            pass
+
+    assert (
+        exc.value.args[0]
+        == "Renamed option(s) on `Invoice`: `provider` is now `database`"
+    )
 
 
 @pytest.mark.parametrize(
-    "element_cls",
-    [OrderRepository, OrderModel],
+    "base",
+    [Repository, DatabaseModel],
     ids=["repository", "database_model"],
 )
-def test_database_option_names_database_type(test_domain, element_cls):
-    test_domain.register(Order)
-
-    with pytest.raises(ConfigurationError) as exc:
-        test_domain.register(element_cls, part_of=Order, database="postgresql")
-
-    assert exc.value.args[0] == "Renamed option(s): `database` is now `database_type`"
-
-
-def test_decorator_rejects_the_provider_option(test_domain):
+def test_database_option_names_database_type(base):
     with pytest.raises(ConfigurationError) as exc:
 
-        @test_domain.aggregate(provider="default")
-        class Invoice:
-            number = String()
+        class OrderStore(base, part_of=Order, database="postgresql"):
+            pass
 
-    assert exc.value.args[0] == "Renamed option(s): `provider` is now `database`"
+    assert (
+        exc.value.args[0]
+        == "Renamed option(s) on `OrderStore`: `database` is now `database_type`"
+    )
 
 
 def test_database_option_registers_on_an_aggregate(test_domain):
-    @test_domain.aggregate(database="reporting")
-    class Invoice:
-        number = String()
+    test_domain.register(ReportingInvoice)
 
-    assert Invoice.meta_.database == "reporting"
+    assert ReportingInvoice.meta_.database == "reporting"
 
 
 def test_database_type_option_registers_on_a_repository(test_domain):
-    @test_domain.aggregate
-    class Invoice:
-        number = String()
-
-    @test_domain.repository(part_of=Invoice, database_type="memory")
-    class InvoiceRepository:
-        pass
+    test_domain.register(Invoice)
+    test_domain.register(InvoiceRepository)
 
     assert InvoiceRepository.meta_.database_type == "memory"
 

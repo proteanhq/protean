@@ -6,7 +6,7 @@ from enum import Enum, StrEnum
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import ValidationError
 from protean.fields import Date, DateTime, List
 from protean.ir.builder import IRBuilder
@@ -35,7 +35,7 @@ class _NoOffset(tzinfo):
         return None
 
 
-class Meeting(BaseAggregate):
+class Meeting(Aggregate):
     at = DateTime()
     moment = DateTime(choices=[datetime(2026, 1, 1, 9)])
     slot = DateTime(choices=(datetime(2026, 1, 1, 9),), required=True)
@@ -53,7 +53,7 @@ class Meeting(BaseAggregate):
     day = Date(choices=[date(2026, 1, 1)])
 
 
-class Bare(BaseAggregate):
+class Bare(Aggregate):
     at: datetime
     maybe: datetime | None = None
     moments: list[datetime] | None = None

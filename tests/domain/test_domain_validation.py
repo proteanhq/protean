@@ -4,35 +4,231 @@ import logging
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Entity,
+    Event,
+    Projection,
+    Projector,
+    Query,
+    QueryHandler,
+    apply,
+)
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import HasMany, HasOne, Identifier, String
+from protean.utils import fqn
 from protean.utils.mixins import handle, read
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String(required=True)
 
 
-class AccountEntity(BaseEntity):
+class AccountEntity(Entity, part_of=Account):
     label: String()
 
 
-class AccountCreated(BaseEvent):
+class AccountCreatedForAccount(Event, part_of=Account):
     name: String(required=True)
 
 
-class CreateAccount(BaseCommand):
+class CreateAccount(Command, part_of=Account):
     name: String(required=True)
+
+
+class Handler(CommandHandler, part_of=Account):
+    @handle(CreateAccount)
+    def create(self, command: CreateAccount) -> None:
+        pass
+
+
+class ESAggregate(Aggregate, event_sourced=True):
+    name: String()
+
+
+class AccountCreated(Event, part_of=ESAggregate):
+    name: String(required=True)
+
+
+class SomeEvent(Event, part_of=ESAggregate):
+    data: String()
+
+
+class CreateAccountForESAggregate(Command, part_of=ESAggregate):
+    name: String(required=True)
+
+
+class AccountCreatedWithApply(Event, part_of="ESAggregateWithApply"):
+    name: String(required=True)
+
+
+class ESAggregateWithApply(Aggregate, event_sourced=True):
+    name: String()
+
+    @apply
+    def on_created(self, event: AccountCreatedWithApply) -> None:
+        pass
+
+
+class Parent(Aggregate):
+    name: String()
+    children = HasMany("NonExistentChild")
+
+
+class Dummy(Aggregate):
+    pass
+
+
+class Order(Aggregate):
+    name: String()
+    detail = HasOne("OrderDetail")
+
+
+class OrderDetail(Entity, part_of=Order):
+    info: String()
+
+
+class Catalog(Aggregate):
+    name: String()
+    items = HasMany("CatalogItem")
+
+
+class CatalogItem(Entity, part_of=Catalog):
+    sku: String()
+
+
+class Warehouse(Aggregate):
+    name: String()
+
+
+class Shelf(Entity, part_of=Warehouse):
+    label: String()
+
+
+class Store(Aggregate):
+    name: String()
+    shelf = HasOne("Shelf")
+
+
+class Dept(Aggregate):
+    name: String()
+
+
+class Worker(Entity, part_of=Dept):
+    name: String()
+
+
+class Project(Aggregate):
+    name: String()
+    workers = HasMany("Worker")
+
+
+class SharedEvent(Event, part_of="AggA"):
+    data: String()
+
+
+class AggA(Aggregate, event_sourced=True):
+    name: String()
+
+    @apply
+    def on_shared(self, event: SharedEvent) -> None:
+        pass
+
+
+class AggB(Aggregate, event_sourced=True):
+    name: String()
+
+    @apply
+    def on_shared(self, event: SharedEvent) -> None:
+        pass
+
+
+class DeptOnPrimaryDatabase(Aggregate, database="primary"):
+    name: String()
+    dean = HasOne("Dean")
+
+
+class Dean(Entity, part_of=DeptOnPrimaryDatabase):
+    name: String()
+
+
+class UserProjection(Projection):
+    user_id: Identifier(identifier=True)
+    name: String()
+
+
+class UserProjector(Projector, projector_for=UserProjection, aggregates=[Account]):
+    @handle(AccountCreatedForAccount)
+    def on_created(self, event: AccountCreatedForAccount) -> None:
+        pass
+
+
+class GhostProjection(Projection):
+    ghost_id: Identifier(identifier=True)
+    name: String()
+
+
+class BadProjector(Projector, projector_for=GhostProjection, aggregates=[Account]):
+    pass
+
+
+class ItemProjection(Projection):
+    item_id: Identifier(identifier=True)
+    name: String()
+
+
+class FindItems(Query, part_of=ItemProjection):
+    keyword: String()
+
+
+class MissingProjection(Projection):
+    proj_id: Identifier(identifier=True)
+    name: String()
+
+
+class SearchItems(Query, part_of=MissingProjection):
+    keyword: String()
+
+
+class ReportProjection(Projection):
+    report_id: Identifier(identifier=True)
+    title: String()
+
+
+class GetReport(Query, part_of=ReportProjection):
+    report_id: Identifier()
+
+
+class ReportQueryHandler(QueryHandler, part_of=ReportProjection):
+    @read(GetReport)
+    def get(self, query: GetReport):
+        pass
+
+
+class AbsentProjection(Projection):
+    absent_id: Identifier(identifier=True)
+    name: String()
+
+
+class FetchData(Query, part_of=AbsentProjection):
+    data_id: Identifier()
+
+
+class DataQueryHandler(QueryHandler, part_of=AbsentProjection):
+    @read(FetchData)
+    def fetch(self, query: FetchData):
+        pass
+
+
+class OrderWithPublishedEvent(Aggregate):
+    name: String()
+
+
+class OrderShipped(Event, part_of=OrderWithPublishedEvent, published=True):
+    order_id: String()
 
 
 class TestCheckUnresolvedReferences:
@@ -41,41 +237,39 @@ class TestCheckUnresolvedReferences:
     @pytest.mark.no_test_domain
     def test_unresolved_has_many_raises_configuration_error(self):
         domain = Domain(__name__, "Tests")
+        try:
+            domain.register(Parent)
 
-        class Parent(BaseAggregate):
-            name: String()
-            children = HasMany("NonExistentChild")
-
-        domain.register(Parent)
-
-        with pytest.raises(ConfigurationError, match="Unresolved references"):
-            domain.init(traverse=False)
+            with pytest.raises(ConfigurationError, match="Unresolved references"):
+                domain.init(traverse=False)
+        finally:
+            domain.close()
 
 
 class TestValidateIdentityConfig:
     @pytest.mark.no_test_domain
     def test_function_strategy_without_identity_function_raises_error(self):
         domain = Domain()
-        domain.config["identity_strategy"] = "function"
+        try:
+            domain.config["identity_strategy"] = "function"
 
-        class Dummy(BaseAggregate):
-            pass
+            domain.register(Dummy)
 
-        domain.register(Dummy)
-
-        with pytest.raises(ConfigurationError, match="no Identity Function"):
-            domain.init(traverse=False)
+            with pytest.raises(ConfigurationError, match="no Identity Function"):
+                domain.init(traverse=False)
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_function_strategy_with_identity_function_passes(self):
         domain = Domain(identity_function=lambda: "test-id")
-        domain.config["identity_strategy"] = "function"
+        try:
+            domain.config["identity_strategy"] = "function"
 
-        class Dummy(BaseAggregate):
-            pass
-
-        domain.register(Dummy)
-        domain.init(traverse=False)
+            domain.register(Dummy)
+            domain.init(traverse=False)
+        finally:
+            domain.close()
 
     def test_uuid_strategy_passes_without_identity_function(self, test_domain):
         test_domain.register(Account)
@@ -84,60 +278,26 @@ class TestValidateIdentityConfig:
 
 class TestValidateAssociationFields:
     def test_valid_has_one_within_same_cluster_passes(self, test_domain):
-        class Order(BaseAggregate):
-            name: String()
-            detail = HasOne("OrderDetail")
-
-        class OrderDetail(BaseEntity):
-            info: String()
-
         test_domain.register(Order)
-        test_domain.register(OrderDetail, part_of=Order)
+        test_domain.register(OrderDetail)
         test_domain.init(traverse=False)
 
     def test_valid_has_many_within_same_cluster_passes(self, test_domain):
-        class Catalog(BaseAggregate):
-            name: String()
-            items = HasMany("CatalogItem")
-
-        class CatalogItem(BaseEntity):
-            sku: String()
-
         test_domain.register(Catalog)
-        test_domain.register(CatalogItem, part_of=Catalog)
+        test_domain.register(CatalogItem)
         test_domain.init(traverse=False)
 
     def test_has_one_targeting_cross_cluster_entity_raises_error(self, test_domain):
-        class Warehouse(BaseAggregate):
-            name: String()
-
-        class Shelf(BaseEntity):
-            label: String()
-
-        class Store(BaseAggregate):
-            name: String()
-            shelf = HasOne("Shelf")
-
         test_domain.register(Warehouse)
-        test_domain.register(Shelf, part_of=Warehouse)
+        test_domain.register(Shelf)
         test_domain.register(Store)
 
         with pytest.raises(IncorrectUsageError, match="different aggregate"):
             test_domain.init(traverse=False)
 
     def test_has_many_targeting_cross_cluster_entity_raises_error(self, test_domain):
-        class Dept(BaseAggregate):
-            name: String()
-
-        class Worker(BaseEntity):
-            name: String()
-
-        class Project(BaseAggregate):
-            name: String()
-            workers = HasMany("Worker")
-
         test_domain.register(Dept)
-        test_domain.register(Worker, part_of=Dept)
+        test_domain.register(Worker)
         test_domain.register(Project)
 
         with pytest.raises(IncorrectUsageError, match="different aggregate"):
@@ -146,44 +306,19 @@ class TestValidateAssociationFields:
 
 class TestValidateEventSourcedAggregates:
     def test_single_event_sourced_aggregate_passes(self, test_domain):
-        class Ledger(BaseAggregate):
-            name: String()
-
-            @apply
-            def on_created(self, event: AccountCreated) -> None:
-                pass
-
-        test_domain.register(Ledger, event_sourced=True)
-        test_domain.register(AccountCreated, part_of=Ledger)
+        test_domain.register(ESAggregateWithApply)
+        test_domain.register(AccountCreatedWithApply)
         test_domain.init(traverse=False)
 
-    def test_duplicate_event_across_es_aggregates_raises_error(self, test_domain):
-        class SharedEvent(BaseEvent):
-            data: String()
-
-        class AggA(BaseAggregate):
-            name: String()
-
-            @apply
-            def on_shared(self, event: SharedEvent) -> None:
-                pass
-
-        class AggB(BaseAggregate):
-            name: String()
-
-            @apply
-            def on_shared(self, event: SharedEvent) -> None:
-                pass
-
-        test_domain.register(AggA, event_sourced=True)
-        test_domain.register(AggB, event_sourced=True)
-        test_domain.register(SharedEvent, part_of=AggA)
+    def test_duplicate_event_across_es_aggregates_raises_error(
+        self, test_domain, monkeypatch
+    ):
+        test_domain.register(AggA)
+        test_domain.register(AggB)
+        test_domain.register(SharedEvent)
 
         # The test adds the event to AggB's map by hand to create the duplicate.
-
-        from protean.utils import fqn
-
-        AggB._events_cls_map[fqn(SharedEvent)] = SharedEvent
+        monkeypatch.setitem(AggB._events_cls_map, fqn(SharedEvent), SharedEvent)
 
         with pytest.raises(
             IncorrectUsageError, match="associated with multiple event sourced"
@@ -193,15 +328,8 @@ class TestValidateEventSourcedAggregates:
 
 class TestEntityDatabase:
     def test_entity_takes_the_aggregate_database(self, test_domain):
-        class Dept(BaseAggregate):
-            name: String()
-            dean = HasOne("Dean")
-
-        class Dean(BaseEntity):
-            name: String()
-
-        test_domain.register(Dept, database="primary")
-        test_domain.register(Dean, part_of=Dept)
+        test_domain.register(DeptOnPrimaryDatabase)
+        test_domain.register(Dean)
         test_domain.init(traverse=False)
 
         assert Dean.meta_.database == "primary"
@@ -209,36 +337,16 @@ class TestEntityDatabase:
 
 class TestValidateProjectorAssociations:
     def test_projector_for_registered_projection_passes(self, test_domain):
-        class UserProjection(BaseProjection):
-            user_id: Identifier(identifier=True)
-            name: String()
-
-        class UserProjector(BaseProjector):
-            @handle(AccountCreated)
-            def on_created(self, event: AccountCreated) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
+        test_domain.register(AccountCreatedForAccount)
         test_domain.register(UserProjection)
-        test_domain.register(
-            UserProjector, projector_for=UserProjection, aggregates=[Account]
-        )
+        test_domain.register(UserProjector)
         test_domain.init(traverse=False)
 
     def test_projector_for_unregistered_projection_raises_error(self, test_domain):
-        class GhostProjection(BaseProjection):
-            ghost_id: Identifier(identifier=True)
-            name: String()
-
-        class BadProjector(BaseProjector):
-            pass
-
         test_domain.register(Account)
 
-        test_domain.register(
-            BadProjector, projector_for=GhostProjection, aggregates=[Account]
-        )
+        test_domain.register(BadProjector)
 
         with pytest.raises(IncorrectUsageError, match="is not a Projection"):
             test_domain.init(traverse=False)
@@ -246,26 +354,12 @@ class TestValidateProjectorAssociations:
 
 class TestValidateQueryAssociations:
     def test_query_for_registered_projection_passes(self, test_domain):
-        class ItemProjection(BaseProjection):
-            item_id: Identifier(identifier=True)
-            name: String()
-
-        class FindItems(BaseQuery):
-            keyword: String()
-
         test_domain.register(ItemProjection)
-        test_domain.register(FindItems, part_of=ItemProjection)
+        test_domain.register(FindItems)
         test_domain.init(traverse=False)
 
     def test_query_for_unregistered_projection_raises_error(self, test_domain):
-        class MissingProjection(BaseProjection):
-            proj_id: Identifier(identifier=True)
-            name: String()
-
-        class SearchItems(BaseQuery):
-            keyword: String()
-
-        test_domain.register(SearchItems, part_of=MissingProjection)
+        test_domain.register(SearchItems)
 
         with pytest.raises(IncorrectUsageError, match="is not a Projection"):
             test_domain.init(traverse=False)
@@ -273,38 +367,14 @@ class TestValidateQueryAssociations:
 
 class TestValidateQueryHandlerAssociations:
     def test_query_handler_for_registered_projection_passes(self, test_domain):
-        class ReportProjection(BaseProjection):
-            report_id: Identifier(identifier=True)
-            title: String()
-
-        class GetReport(BaseQuery):
-            report_id: Identifier()
-
-        class ReportQueryHandler(BaseQueryHandler):
-            @read(GetReport)
-            def get(self, query: GetReport):
-                pass
-
         test_domain.register(ReportProjection)
-        test_domain.register(GetReport, part_of=ReportProjection)
-        test_domain.register(ReportQueryHandler, part_of=ReportProjection)
+        test_domain.register(GetReport)
+        test_domain.register(ReportQueryHandler)
         test_domain.init(traverse=False)
 
     def test_query_handler_for_unregistered_projection_raises_error(self, test_domain):
-        class AbsentProjection(BaseProjection):
-            absent_id: Identifier(identifier=True)
-            name: String()
-
-        class FetchData(BaseQuery):
-            data_id: Identifier()
-
-        class DataQueryHandler(BaseQueryHandler):
-            @read(FetchData)
-            def fetch(self, query: FetchData):
-                pass
-
-        test_domain.register(FetchData, part_of=AbsentProjection)
-        test_domain.register(DataQueryHandler, part_of=AbsentProjection)
+        test_domain.register(FetchData)
+        test_domain.register(DataQueryHandler)
 
         with pytest.raises(IncorrectUsageError, match="is not a Projection"):
             test_domain.init(traverse=False)
@@ -313,7 +383,7 @@ class TestValidateQueryHandlerAssociations:
 class TestWarnUnhandledCommands:
     def test_unhandled_command_logs_warning(self, test_domain, caplog):
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(CreateAccount)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain.validation"):
             test_domain.init(traverse=False)
@@ -324,14 +394,9 @@ class TestWarnUnhandledCommands:
         )
 
     def test_handled_command_no_warning(self, test_domain, caplog):
-        class Handler(BaseCommandHandler):
-            @handle(CreateAccount)
-            def create(self, command: CreateAccount) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(Handler, part_of=Account)
+        test_domain.register(CreateAccount)
+        test_domain.register(Handler)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain.validation"):
             test_domain.init(traverse=False)
@@ -344,11 +409,8 @@ class TestWarnUnhandledCommands:
 
 class TestWarnMissingApplyHandlers:
     def test_event_without_apply_handler_logs_warning(self, test_domain, caplog):
-        class ESAggregate(BaseAggregate):
-            name: String()
-
-        test_domain.register(ESAggregate, event_sourced=True)
-        test_domain.register(AccountCreated, part_of=ESAggregate)
+        test_domain.register(ESAggregate)
+        test_domain.register(AccountCreated)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain.validation"):
             test_domain.init(traverse=False)
@@ -359,15 +421,8 @@ class TestWarnMissingApplyHandlers:
         )
 
     def test_event_with_apply_handler_no_warning(self, test_domain, caplog):
-        class ESAggregate(BaseAggregate):
-            name: String()
-
-            @apply
-            def on_created(self, event: AccountCreated) -> None:
-                pass
-
-        test_domain.register(ESAggregate, event_sourced=True)
-        test_domain.register(AccountCreated, part_of=ESAggregate)
+        test_domain.register(ESAggregateWithApply)
+        test_domain.register(AccountCreatedWithApply)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain.validation"):
             test_domain.init(traverse=False)
@@ -379,7 +434,7 @@ class TestWarnMissingApplyHandlers:
 
     def test_non_es_aggregate_events_not_warned(self, test_domain, caplog):
         test_domain.register(Account)
-        test_domain.register(AccountCreated, part_of=Account)
+        test_domain.register(AccountCreatedForAccount)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain.validation"):
             test_domain.init(traverse=False)
@@ -389,16 +444,11 @@ class TestWarnMissingApplyHandlers:
 
 class TestValidateOrchestration:
     def test_valid_domain_passes_all_checks(self, test_domain):
-        class Handler(BaseCommandHandler):
-            @handle(CreateAccount)
-            def create(self, command: CreateAccount) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(AccountEntity, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(AccountCreated, part_of=Account)
-        test_domain.register(Handler, part_of=Account)
+        test_domain.register(AccountEntity)
+        test_domain.register(CreateAccount)
+        test_domain.register(AccountCreatedForAccount)
+        test_domain.register(Handler)
         test_domain.init(traverse=False)
 
 
@@ -408,7 +458,7 @@ class TestStructuredWarnings:
 
     def test_unhandled_command_collected_as_structured_warning(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(CreateAccount)
         test_domain.init(traverse=False)
 
         warnings = test_domain._validator.warnings
@@ -420,11 +470,8 @@ class TestStructuredWarnings:
         assert "handler" in w["message"]
 
     def test_missing_apply_handler_collected_as_structured_warning(self, test_domain):
-        class ESAggregate(BaseAggregate):
-            name: String()
-
-        test_domain.register(ESAggregate, event_sourced=True)
-        test_domain.register(AccountCreated, part_of=ESAggregate)
+        test_domain.register(ESAggregate)
+        test_domain.register(AccountCreated)
         test_domain.init(traverse=False)
 
         warnings = test_domain._validator.warnings
@@ -436,40 +483,31 @@ class TestStructuredWarnings:
     @pytest.mark.no_test_domain
     def test_published_event_no_broker_collected_as_structured_warning(self):
         domain = Domain(__name__, "TestPublished")
+        try:
+            domain.register(OrderWithPublishedEvent)
+            domain.register(OrderShipped)
+            domain.init(traverse=False)
 
-        class Order(BaseAggregate):
-            name: String()
-
-        class OrderShipped(BaseEvent):
-            order_id: String()
-
-        domain.register(Order)
-        domain.register(OrderShipped, part_of=Order, published=True)
-        domain.init(traverse=False)
-
-        warnings = domain._validator.warnings
-        broker_warnings = [
-            w for w in warnings if w["code"] == "PUBLISHED_NO_EXTERNAL_BROKER"
-        ]
-        assert len(broker_warnings) == 1
-        assert "published events" in broker_warnings[0]["message"]
+            warnings = domain._validator.warnings
+            broker_warnings = [
+                w for w in warnings if w["code"] == "PUBLISHED_NO_EXTERNAL_BROKER"
+            ]
+            assert len(broker_warnings) == 1
+            assert "published events" in broker_warnings[0]["message"]
+        finally:
+            domain.close()
 
     def test_no_warnings_when_domain_is_well_formed(self, test_domain):
-        class Handler(BaseCommandHandler):
-            @handle(CreateAccount)
-            def create(self, command: CreateAccount) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(Handler, part_of=Account)
+        test_domain.register(CreateAccount)
+        test_domain.register(Handler)
         test_domain.init(traverse=False)
 
         assert test_domain._validator.warnings == []
 
     def test_warnings_property_returns_copy(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(CreateAccount)
         test_domain.init(traverse=False)
 
         warnings = test_domain._validator.warnings
@@ -477,15 +515,9 @@ class TestStructuredWarnings:
         assert len(test_domain._validator.warnings) == 1
 
     def test_multiple_warnings_collected(self, test_domain):
-        class ESAggregate(BaseAggregate):
-            name: String()
-
-        class SomeEvent(BaseEvent):
-            data: String()
-
-        test_domain.register(ESAggregate, event_sourced=True)
-        test_domain.register(SomeEvent, part_of=ESAggregate)
-        test_domain.register(CreateAccount, part_of=ESAggregate)
+        test_domain.register(ESAggregate)
+        test_domain.register(SomeEvent)
+        test_domain.register(CreateAccountForESAggregate)
         test_domain.init(traverse=False)
 
         warnings = test_domain._validator.warnings
@@ -517,7 +549,7 @@ class TestStructuredErrors:
 class TestReset:
     def test_reset_clears_warnings(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(CreateAccount)
         test_domain.init(traverse=False)
 
         assert len(test_domain._validator.warnings) > 0
@@ -538,7 +570,7 @@ class TestReset:
 
     def test_reset_clears_both(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(CreateAccount)
         test_domain.init(traverse=False)
 
         test_domain._validator._errors.append(
@@ -556,24 +588,28 @@ class TestValidateOutboxSubscriptionConsistency:
     @pytest.mark.no_test_domain
     def test_outbox_with_event_store_subscription_raises_error(self):
         domain = Domain(__name__, "TestOutbox")
-        domain.config["enable_outbox"] = True
-        domain.config["server"] = {"default_subscription_type": "event_store"}
+        try:
+            domain.config["enable_outbox"] = True
+            domain.config["server"] = {"default_subscription_type": "event_store"}
 
-        domain.register(Account)
+            domain.register(Account)
 
-        with pytest.raises(ConfigurationError, match="Configuration conflict"):
-            domain.init(traverse=False)
-        domain.close()
+            with pytest.raises(ConfigurationError, match="Configuration conflict"):
+                domain.init(traverse=False)
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_outbox_with_stream_subscription_passes(self):
         domain = Domain(__name__, "TestOutbox")
-        domain.config["enable_outbox"] = True
-        domain.config["server"] = {"default_subscription_type": "stream"}
+        try:
+            domain.config["enable_outbox"] = True
+            domain.config["server"] = {"default_subscription_type": "stream"}
 
-        domain.register(Account)
-        domain.init(traverse=False)
-        domain.close()
+            domain.register(Account)
+            domain.init(traverse=False)
+        finally:
+            domain.close()
 
     def test_no_outbox_passes(self, test_domain):
         test_domain.register(Account)
@@ -584,54 +620,66 @@ class TestValidatePriorityLanesConfig:
     @pytest.mark.no_test_domain
     def test_enabled_must_be_bool(self):
         domain = Domain(__name__, "TestLanes")
-        domain.config["server"] = {"priority_lanes": {"enabled": "yes"}}
+        try:
+            domain.config["server"] = {"priority_lanes": {"enabled": "yes"}}
 
-        domain.register(Account)
+            domain.register(Account)
 
-        with pytest.raises(ConfigurationError, match="must be a bool"):
-            domain.init(traverse=False)
-        domain.close()
+            with pytest.raises(ConfigurationError, match="must be a bool"):
+                domain.init(traverse=False)
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_threshold_must_be_numeric(self):
         domain = Domain(__name__, "TestLanes")
-        domain.config["server"] = {
-            "priority_lanes": {"enabled": True, "threshold": "high"}
-        }
+        try:
+            domain.config["server"] = {
+                "priority_lanes": {"enabled": True, "threshold": "high"}
+            }
 
-        domain.register(Account)
+            domain.register(Account)
 
-        with pytest.raises(ConfigurationError, match="must be an integer"):
-            domain.init(traverse=False)
-        domain.close()
+            with pytest.raises(ConfigurationError, match="must be an integer"):
+                domain.init(traverse=False)
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_backfill_suffix_must_be_nonempty_string(self):
         domain = Domain(__name__, "TestLanes")
-        domain.config["server"] = {
-            "priority_lanes": {"enabled": True, "threshold": 100, "backfill_suffix": ""}
-        }
+        try:
+            domain.config["server"] = {
+                "priority_lanes": {
+                    "enabled": True,
+                    "threshold": 100,
+                    "backfill_suffix": "",
+                }
+            }
 
-        domain.register(Account)
+            domain.register(Account)
 
-        with pytest.raises(ConfigurationError, match="non-empty string"):
-            domain.init(traverse=False)
-        domain.close()
+            with pytest.raises(ConfigurationError, match="non-empty string"):
+                domain.init(traverse=False)
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_valid_priority_lanes_config_passes(self):
         domain = Domain(__name__, "TestLanes")
-        domain.config["server"] = {
-            "priority_lanes": {
-                "enabled": True,
-                "threshold": 100,
-                "backfill_suffix": "backfill",
+        try:
+            domain.config["server"] = {
+                "priority_lanes": {
+                    "enabled": True,
+                    "threshold": 100,
+                    "backfill_suffix": "backfill",
+                }
             }
-        }
 
-        domain.register(Account)
-        domain.init(traverse=False)
-        domain.close()
+            domain.register(Account)
+            domain.init(traverse=False)
+        finally:
+            domain.close()
 
 
 class TestValidateAll:
@@ -680,7 +728,7 @@ class TestValidateAll:
         try:
             domain.register(Account)
             # A command with no handler is a warning condition.
-            domain.register(CreateAccount, part_of=Account)
+            domain.register(CreateAccount)
 
             domain._resolve_references()
             domain._validator.check_unresolved_references()
@@ -713,14 +761,9 @@ class TestValidateAll:
             test_domain.init(traverse=False)
 
     def test_clean_domain_has_no_errors(self, test_domain):
-        class Handler(BaseCommandHandler):
-            @handle(CreateAccount)
-            def create(self, command: CreateAccount) -> None:
-                pass
-
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(Handler, part_of=Account)
+        test_domain.register(CreateAccount)
+        test_domain.register(Handler)
         test_domain.init(traverse=False)
 
         test_domain._validator.validate_all()
@@ -730,7 +773,7 @@ class TestValidateAll:
     def test_validate_all_resets_before_collecting(self, test_domain):
         test_domain.config["identity_strategy"] = "function"
         test_domain.register(Account)
-        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(CreateAccount)
 
         test_domain._prepare(traverse=False, validate=False)
 

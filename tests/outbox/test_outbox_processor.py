@@ -4,8 +4,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.fields import Integer, String
@@ -29,7 +28,7 @@ class MockEngine:
         self.emitter = Mock()
 
 
-class DummyAggregate(BaseAggregate):
+class DummyAggregate(Aggregate):
     """A named counter that raises an event on each increment."""
 
     name: String(max_length=50, required=True)
@@ -40,19 +39,19 @@ class DummyAggregate(BaseAggregate):
         self.raise_(DummyEvent(aggregate_id=self.id, name=self.name, count=self.count))
 
 
+class Ledger(Aggregate):
+    name: String(max_length=50)
+
+
 def _register_an_aggregate(domain):
     """Give ``default`` an aggregate.
 
     The engine runs outbox processors only for providers that store an aggregate.
     """
-
-    class Ledger(BaseAggregate):
-        name: String(max_length=50)
-
     domain.register(Ledger)
 
 
-class DummyEvent(BaseEvent):
+class DummyEvent(Event, part_of=DummyAggregate):
     """A counter's name and count after an increment."""
 
     aggregate_id: String(required=True)
@@ -67,7 +66,7 @@ def outbox_test_domain(test_domain):
     test_domain.config["server"]["default_subscription_type"] = "stream"
 
     test_domain.register(DummyAggregate)
-    test_domain.register(DummyEvent, part_of=DummyAggregate)
+    test_domain.register(DummyEvent)
     test_domain.init(traverse=False)
 
     return test_domain
@@ -904,18 +903,21 @@ class TestOutboxConfiguration:
         }
 
         domain = Domain(name="TestEngineCustomConfig", config=custom_config)
-        _register_an_aggregate(domain)
-        domain.init(traverse=False)
+        try:
+            _register_an_aggregate(domain)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
 
-            assert len(engine._outbox_processors) > 0
+                assert len(engine._outbox_processors) > 0
 
-            processor = next(iter(engine._outbox_processors.values()))
-            assert processor.broker_provider_name == "custom_broker"
-            assert processor.messages_per_tick == 15
-            assert processor.tick_interval == 3
+                processor = next(iter(engine._outbox_processors.values()))
+                assert processor.broker_provider_name == "custom_broker"
+                assert processor.messages_per_tick == 15
+                assert processor.tick_interval == 3
+        finally:
+            domain.close()
 
     def test_engine_validates_broker_exists_in_config(self):
         invalid_config = {
@@ -1746,15 +1748,18 @@ class TestOutboxAdaptiveBackoffConfig:
             "brokers": {"default": {"provider": "inline"}},
         }
         domain = Domain(name="TestAdaptiveBackoffConfig", config=custom_config)
-        _register_an_aggregate(domain)
-        domain.init(traverse=False)
+        try:
+            _register_an_aggregate(domain)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            assert len(engine._outbox_processors) > 0
-            for processor in engine._outbox_processors.values():
-                assert processor._base_tick_interval == 1.0
-                assert processor.max_tick_interval == 5.0
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                assert len(engine._outbox_processors) > 0
+                for processor in engine._outbox_processors.values():
+                    assert processor._base_tick_interval == 1.0
+                    assert processor.max_tick_interval == 5.0
+        finally:
+            domain.close()
 
     def test_engine_default_disables_backoff(self):
         custom_config = {
@@ -1767,12 +1772,15 @@ class TestOutboxAdaptiveBackoffConfig:
             "brokers": {"default": {"provider": "inline"}},
         }
         domain = Domain(name="TestNoBackoffConfig", config=custom_config)
-        _register_an_aggregate(domain)
-        domain.init(traverse=False)
+        try:
+            _register_an_aggregate(domain)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            engine = Engine(domain, test_mode=True)
-            assert len(engine._outbox_processors) > 0
-            for processor in engine._outbox_processors.values():
-                # A max_tick_interval equal to the base disables the doubling.
-                assert processor.max_tick_interval == processor._base_tick_interval
+            with domain.domain_context():
+                engine = Engine(domain, test_mode=True)
+                assert len(engine._outbox_processors) > 0
+                for processor in engine._outbox_processors.values():
+                    # A max_tick_interval equal to the base disables the doubling.
+                    assert processor.max_tick_interval == processor._base_tick_interval
+        finally:
+            domain.close()

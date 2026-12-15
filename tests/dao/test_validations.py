@@ -1,19 +1,19 @@
 import pytest
 
+from protean import Aggregate
 from protean._deprecation import RemovedInProtean020Warning
-from protean.core.aggregate import BaseAggregate
 from protean.exceptions import ValidationError
 from protean.fields import Auto, Integer, String
 
 from .elements import Person, PersonRepository, User
 
 
-class Member(BaseAggregate):
+class Member(Aggregate):
     name = String(required=True, unique=True, referenced_as="fullname")
     age = Integer()
 
 
-class Tag(BaseAggregate):
+class Tag(Aggregate):
     id = Auto(identifier=True, referenced_as="tag_ref")
     label = String(unique=True, referenced_as="tag_label")
     rank = Integer()
@@ -23,7 +23,7 @@ class TestValidations:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
-        test_domain.register(PersonRepository, part_of=Person)
+        test_domain.register(PersonRepository)
         test_domain.register(User)
         test_domain.register(Member)
         test_domain.register(Tag)

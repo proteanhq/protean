@@ -21,14 +21,16 @@ from pydantic import (
 )
 from pydantic import Field as PydanticField
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.value_object import BaseValueObject
+from protean import (
+    Aggregate,
+    Command,
+    Entity,
+    Event,
+    ProcessManager,
+    Projection,
+    Query,
+    ValueObject,
+)
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
     Auto,
@@ -55,47 +57,47 @@ KINDS = [
 ALL_KINDS = [*KINDS, "value_object"]
 
 
-class Holder(BaseAggregate):
+class Holder(Aggregate):
     name = String()
 
 
-class HolderCreated(BaseEvent):
+class HolderCreated(Event, part_of=Holder):
     holder_id = Identifier()
 
 
-class Board(BaseProjection):
+class Board(Projection):
     board_id = Identifier(identifier=True)
 
 
 def _build(test_domain, kind: str, fields: dict[str, Any]) -> type:
     """Register a class of ``kind`` that declares ``fields`` and return it."""
     test_domain.register(Holder)
-    test_domain.register(HolderCreated, part_of=Holder)
+    test_domain.register(HolderCreated)
     namespace = dict(fields)
 
     if kind == "aggregate":
-        cls = type("Subject", (BaseAggregate,), namespace)
+        cls = type("Subject", (Aggregate,), namespace)
         test_domain.register(cls)
     elif kind == "entity":
-        cls = type("Subject", (BaseEntity,), namespace)
-        test_domain.register(cls, part_of=Holder)
+        cls = type("Subject", (Entity,), namespace, part_of=Holder)
+        test_domain.register(cls)
     elif kind == "command":
-        cls = type("Subject", (BaseCommand,), namespace)
-        test_domain.register(cls, part_of=Holder)
+        cls = type("Subject", (Command,), namespace, part_of=Holder)
+        test_domain.register(cls)
     elif kind == "event":
-        cls = type("Subject", (BaseEvent,), namespace)
-        test_domain.register(cls, part_of=Holder)
+        cls = type("Subject", (Event,), namespace, part_of=Holder)
+        test_domain.register(cls)
     elif kind == "projection":
         namespace["subject_id"] = Identifier(identifier=True)
-        cls = type("Subject", (BaseProjection,), namespace)
+        cls = type("Subject", (Projection,), namespace)
         test_domain.register(cls)
     elif kind == "value_object":
-        cls = type("Subject", (BaseValueObject,), namespace)
+        cls = type("Subject", (ValueObject,), namespace)
         test_domain.register(cls)
     elif kind == "query":
         test_domain.register(Board)
-        cls = type("Subject", (BaseQuery,), namespace)
-        test_domain.register(cls, part_of=Board)
+        cls = type("Subject", (Query,), namespace, part_of=Board)
+        test_domain.register(cls)
     else:
         namespace["holder_id"] = Identifier()
 
@@ -104,8 +106,13 @@ def _build(test_domain, kind: str, fields: dict[str, Any]) -> type:
             self.holder_id = event.holder_id
 
         namespace["on_created"] = on_created
-        cls = type("Subject", (BaseProcessManager,), namespace)
-        test_domain.register(cls, stream_categories=["test::holder"])
+        cls = type(
+            "Subject",
+            (ProcessManager,),
+            namespace,
+            stream_categories=["test::holder"],
+        )
+        test_domain.register(cls)
 
     test_domain.init(traverse=False)
     return cls
@@ -113,7 +120,7 @@ def _build(test_domain, kind: str, fields: dict[str, Any]) -> type:
 
 def _construct(cls: type, **kwargs: Any) -> Any:
     # A projection needs its identifier. The other kinds generate or skip theirs.
-    if issubclass(cls, BaseProjection):
+    if issubclass(cls, Projection):
         kwargs.setdefault("subject_id", "1")
     return cls(**kwargs)
 
@@ -328,7 +335,7 @@ def test_a_callable_default_hint_shows_how_to_hold_the_callable(module):
         pass
 
     with pytest.raises(IncorrectUsageError) as exc:
-        _define(module, "Order", BaseAggregate, _declare(type, Carrier, "carrier"))
+        _define(module, "Order", Aggregate, _declare(type, Carrier, "carrier"))
 
     assert "`field(default_factory=lambda: Carrier)`" in str(exc.value)
 
@@ -488,7 +495,7 @@ def test_a_default_on_a_class_defined_later_is_checked_at_instance_build(
     test_domain, module
 ):
     order = _define(
-        module, "Order", BaseAggregate, _declare("OrderStatus", "UNKNOWN", "status")
+        module, "Order", Aggregate, _declare("OrderStatus", "UNKNOWN", "status")
     )
     module.OrderStatus = Enum("OrderStatus", {"PLACED": "PLACED"})
     test_domain.register(order)
@@ -506,10 +513,10 @@ def test_a_default_under_a_nested_forward_reference_is_checked_at_instance_build
     shipment = _define(
         module,
         "Shipment",
-        BaseAggregate,
+        Aggregate,
         _declare(list[ForwardRef("Parcel")] | None, None),
     )
-    parcel = _define(module, "Parcel", BaseValueObject, _declare(int | None, None))
+    parcel = _define(module, "Parcel", ValueObject, _declare(int | None, None))
     test_domain.register(shipment)
     test_domain.register(parcel)
     test_domain.init(traverse=False)
@@ -521,11 +528,11 @@ def test_a_default_of_a_class_pydantic_cannot_build_yet_is_checked_at_instance_b
     test_domain, module
 ):
     leg = _define(
-        module, "Leg", BaseValueObject, _declare("NextLeg | None", None, "next_leg")
+        module, "Leg", ValueObject, _declare("NextLeg | None", None, "next_leg")
     )
-    route = _define(module, "Route", BaseAggregate, _declare(leg | None, None, "leg"))
+    route = _define(module, "Route", Aggregate, _declare(leg | None, None, "leg"))
     next_leg = _define(
-        module, "NextLeg", BaseValueObject, _declare(str | None, None, "label")
+        module, "NextLeg", ValueObject, _declare(str | None, None, "label")
     )
     for cls in (route, leg, next_leg):
         test_domain.register(cls)
@@ -549,7 +556,7 @@ def test_a_string_annotation_that_resolves_is_checked_at_creation(
     test_domain, module, annotation
 ):
     with pytest.raises(IncorrectUsageError) as exc:
-        _define(module, "Order", BaseAggregate, _declare(annotation, "one"))
+        _define(module, "Order", Aggregate, _declare(annotation, "one"))
 
     assert "`quantity`" in str(exc.value)
     assert "which the field rejects" in str(exc.value)
@@ -559,7 +566,7 @@ def test_a_string_inside_annotated_is_checked_at_creation(module):
     annotation = Annotated["int", PydanticField(ge=5)]
 
     with pytest.raises(IncorrectUsageError) as exc:
-        _define(module, "Order", BaseAggregate, _declare(annotation, 1))
+        _define(module, "Order", Aggregate, _declare(annotation, 1))
 
     assert "greater than or equal to 5" in str(exc.value)
 
@@ -576,7 +583,7 @@ def test_a_string_inside_annotated_is_checked_at_creation(module):
 def test_a_string_annotation_that_cannot_be_rebuilt_defers_its_check(
     module, annotation
 ):
-    order = _define(module, "Order", BaseAggregate, _declare(annotation, None))
+    order = _define(module, "Order", Aggregate, _declare(annotation, None))
 
     assert order.model_fields["quantity"].default is None
 
@@ -586,19 +593,19 @@ def test_an_alias_that_refers_to_itself_reaches_pydantic(module):
     module.Tags = list[ForwardRef("Tags")]
 
     with pytest.raises(RecursionError, match="recursive type alias"):
-        _define(module, "Order", BaseAggregate, _declare("Tags", None))
+        _define(module, "Order", Aggregate, _declare("Tags", None))
 
 
 def test_a_mutable_default_raises_when_the_annotation_does_not_resolve(module):
     with pytest.raises(IncorrectUsageError) as exc:
-        _define(module, "Order", BaseAggregate, _declare("Later", [], "tags"))
+        _define(module, "Order", Aggregate, _declare("Later", [], "tags"))
 
     assert "mutable default" in str(exc.value)
 
 
 def test_a_class_variable_string_that_does_not_resolve_keeps_its_default(module):
     order = _define(
-        module, "Order", BaseAggregate, _declare("ClassVar[list[Later]]", [], "tags")
+        module, "Order", Aggregate, _declare("ClassVar[list[Later]]", [], "tags")
     )
 
     assert order.tags == []
@@ -606,9 +613,7 @@ def test_a_class_variable_string_that_does_not_resolve_keeps_its_default(module)
 
 def test_a_string_that_names_class_var_without_brackets_is_a_field(module):
     with pytest.raises(IncorrectUsageError) as exc:
-        _define(
-            module, "Order", BaseAggregate, _declare("ClassVar | Later", [], "tags")
-        )
+        _define(module, "Order", Aggregate, _declare("ClassVar | Later", [], "tags"))
 
     assert "mutable default" in str(exc.value)
 
@@ -616,10 +621,10 @@ def test_a_string_that_names_class_var_without_brackets_is_a_field(module):
 def test_an_ellipsis_default_on_an_annotation_without_a_spec_is_required(
     test_domain,
 ):
-    class Stop(BaseValueObject):
+    class Stop(ValueObject):
         city: str | None = None
 
-    class Itinerary(BaseAggregate):
+    class Itinerary(Aggregate):
         stop: Stop = ...
 
     test_domain.register(Itinerary)
@@ -634,7 +639,7 @@ def test_an_ellipsis_default_on_an_annotation_without_a_spec_is_required(
 
 
 def test_a_descriptor_default_is_checked_at_instance_build(test_domain):
-    class Gauge(BaseAggregate):
+    class Gauge(Aggregate):
         reading: int = property(lambda self: 7)
 
     test_domain.register(Gauge)
@@ -722,7 +727,7 @@ def test_a_strict_model_config_refuses_a_default_it_would_coerce(test_domain):
 
 
 def test_a_subclass_that_assigns_an_inherited_field_a_mutable_default_raises():
-    class Parent(BaseAggregate):
+    class Parent(Aggregate):
         tags: list[str] = field(default_factory=list)
 
     with pytest.raises(IncorrectUsageError) as exc:
@@ -744,7 +749,7 @@ def test_a_default_of_a_pydantic_model_is_checked_with_its_own_config(test_domai
 
 
 def test_a_subclass_that_assigns_an_inherited_field_a_wrong_value_raises():
-    class Parent(BaseAggregate):
+    class Parent(Aggregate):
         code: str = field(max_length=3)
 
     with pytest.raises(IncorrectUsageError) as exc:
@@ -758,7 +763,7 @@ def test_a_subclass_that_assigns_an_inherited_field_a_wrong_value_raises():
 def test_a_subclass_that_redeclares_an_inherited_field_with_a_field_function_builds(
     test_domain,
 ):
-    class Parent(BaseAggregate):
+    class Parent(Aggregate):
         label: str = "draft"
 
     class Child(Parent):
@@ -785,14 +790,14 @@ class _Labelled:
 def test_a_mixin_field_with_a_mutable_default_raises():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class Order(BaseAggregate, _Tagged):
+        class Order(Aggregate, _Tagged):
             pass
 
     assert "Field `tags` has the mutable default" in str(exc.value)
 
 
 def test_a_mixin_field_with_a_valid_default_builds(test_domain):
-    class Order(BaseAggregate, _Labelled):
+    class Order(Aggregate, _Labelled):
         pass
 
     test_domain.register(Order)
@@ -808,7 +813,7 @@ class _ReTagged(_Tagged):
 def test_a_mixin_field_that_a_subclass_redeclares_checks_only_the_redeclaration(
     test_domain,
 ):
-    class Order(BaseAggregate, _ReTagged):
+    class Order(Aggregate, _ReTagged):
         pass
 
     test_domain.register(Order)
@@ -822,7 +827,7 @@ def _framework_built(name: str, base: type, namespace: dict) -> type:
 
 
 def test_a_class_the_framework_builds_keeps_its_copied_defaults():
-    cls = _framework_built("Copied", BaseAggregate, _declare(list[str], [], "tags"))
+    cls = _framework_built("Copied", Aggregate, _declare(list[str], [], "tags"))
 
     assert cls.model_fields["tags"].default == []
 
@@ -882,7 +887,7 @@ def test_an_iterator_default_keeps_its_items_after_the_check(test_domain):
 
 
 def test_a_subclass_inherits_a_valid_default(test_domain):
-    class Parent(BaseAggregate):
+    class Parent(Aggregate):
         quantity: int = 3
 
     class Child(Parent):
@@ -897,7 +902,7 @@ def test_a_subclass_inherits_a_valid_default(test_domain):
 def test_a_subclass_checks_only_the_defaults_it_declares():
     # The check refuses ``tags = []``, so a check that read inherited defaults
     # would raise for the child.
-    parent = _framework_built("Parent", BaseAggregate, _declare(list[str], [], "tags"))
+    parent = _framework_built("Parent", Aggregate, _declare(list[str], [], "tags"))
 
     class Child(parent):
         label: str = "draft"
@@ -929,7 +934,7 @@ def test_a_default_that_a_field_validator_converts_builds(test_domain, kind, mod
 
 
 def test_an_inherited_field_validator_lets_a_subclass_default_build(test_domain):
-    class Parent(BaseAggregate):
+    class Parent(Aggregate):
         quantity: int = 2
 
         @field_validator("*", mode="before")
@@ -947,7 +952,7 @@ def test_an_inherited_field_validator_lets_a_subclass_default_build(test_domain)
 
 
 def test_a_subclass_after_validator_overrides_an_inherited_before_validator():
-    class Parent(BaseAggregate):
+    class Parent(Aggregate):
         quantity: int = 2
 
         @field_validator("quantity", mode="before")
@@ -971,7 +976,7 @@ def test_a_subclass_after_validator_overrides_an_inherited_before_validator():
 def test_an_after_validator_leaves_the_default_check_in_place():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             quantity: int = "one"
 
             @field_validator("quantity")
@@ -985,7 +990,7 @@ def test_an_after_validator_leaves_the_default_check_in_place():
 def test_a_field_serializer_leaves_the_default_check_in_place():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             quantity: int = "one"
 
             @field_serializer("quantity")
@@ -997,7 +1002,7 @@ def test_a_field_serializer_leaves_the_default_check_in_place():
 
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
 def test_a_default_that_a_pre_validator_converts_builds(test_domain):
-    class Order(BaseAggregate):
+    class Order(Aggregate):
         quantity: int = "one"
 
         @validator("quantity", pre=True)

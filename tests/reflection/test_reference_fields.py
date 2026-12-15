@@ -1,32 +1,42 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Integer, Reference, String
 from protean.utils.reflection import reference_fields
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     email: String(max_length=255, required=True)
     password: String(max_length=255, required=True)
 
 
-class Author(BaseEntity):
+class Author(Entity, part_of="Post"):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     account = Reference(Account)
 
 
-class Post(BaseAggregate):
+class Post(Aggregate):
     title: String(max_length=100, required=True)
     content: String(max_length=500)
     author = Reference(Author)
 
 
-class PersonWithoutReferences(BaseAggregate):
+class PersonWithoutReferences(Aggregate):
     name: String(max_length=50, required=True)
     age: Integer()
+
+
+class ArticleWithMultipleRefs(Aggregate):
+    title: String(max_length=100)
+    author = Reference(Author)
+    reviewer = Reference(Author)
+
+
+class BookWithStringRef(Aggregate):
+    title: String(max_length=100)
+    author = Reference("Author")
 
 
 def test_reference_fields():
@@ -38,10 +48,6 @@ def test_reference_fields():
 
 
 def test_reference_fields_multiple_references():
-    class ArticleWithMultipleRefs(BaseAggregate):
-        title: String(max_length=100)
-        author = Reference(Author)
-        reviewer = Reference(Author)
 
     ref_fields = reference_fields(ArticleWithMultipleRefs)
 
@@ -60,7 +66,7 @@ def test_reference_fields_on_element_without_references():
 
 def test_reference_fields_on_instance(test_domain):
     test_domain.register(Post)
-    test_domain.register(Author, part_of=Post)
+    test_domain.register(Author)
     author = Author(first_name="John", last_name="Doe")
     ref_fields = reference_fields(author)
 
@@ -93,9 +99,6 @@ def test_reference_fields_on_non_element():
 
 
 def test_reference_fields_with_string_reference():
-    class BookWithStringRef(BaseAggregate):
-        title: String(max_length=100)
-        author = Reference("Author")
 
     ref_fields = reference_fields(BookWithStringRef)
 

@@ -1,7 +1,6 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.core.unit_of_work import (
     UnitOfWork,
     _outbox_rows_for_event,
@@ -14,14 +13,14 @@ from protean.fields import Identifier, String
 from protean.utils.globals import g
 
 
-class Ticket(BaseAggregate):
+class Ticket(Aggregate):
     title = String()
 
     def open(self) -> None:
         self.raise_(TicketOpened(ticket_id=self.id, title=self.title))
 
 
-class TicketOpened(BaseEvent):
+class TicketOpened(Event, part_of=Ticket):
     ticket_id = Identifier()
     title = String()
 
@@ -29,7 +28,7 @@ class TicketOpened(BaseEvent):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Ticket)
-    test_domain.register(TicketOpened, part_of=Ticket)
+    test_domain.register(TicketOpened)
     test_domain.init(traverse=False)
 
 

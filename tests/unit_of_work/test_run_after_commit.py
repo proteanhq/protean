@@ -11,9 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.core.unit_of_work import UnitOfWork, run_after_commit
 from protean.exceptions import DuplicateCommandError, ExpectedVersionError
 from protean.fields import Identifier, String
@@ -74,29 +72,76 @@ def test_inside_a_nested_unit_of_work_waits_for_the_outermost_commit(test_domain
     assert calls == ["ran"]
 
 
-class Account(BaseAggregate):
+# Calls the handlers below record. The test class fixture clears both.
+written: list[str] = []
+retry_runs = {"open": 0, "write": 0, "close": 0}
+
+
+class Account(Aggregate):
     name: String(max_length=50)
 
 
-class OpenAccount(BaseCommand):
+class OpenAccount(Command, part_of=Account):
     account_id: Identifier(required=True)
 
 
-class WriteAccount(BaseCommand):
+class WriteAccount(Command, part_of=Account):
     account_id: Identifier(required=True)
 
 
-class CloseAccount(BaseCommand):
+class CloseAccount(Command, part_of=Account):
     account_id: Identifier(required=True)
+
+
+class AccountWriteHandler(CommandHandler, part_of=Account):
+    @handle(WriteAccount)
+    def write(self, command: WriteAccount) -> str:
+        written.append(command.account_id)
+        current_domain.repository_for(Account).add(
+            Account(id=command.account_id, name="written")
+        )
+        return command.account_id
+
+
+class AccountHandlersRetriedAfterStaleClose(CommandHandler, part_of=Account):
+    """The first close raises ``ExpectedVersionError``, so the outer open runs again."""
+
+    @handle(OpenAccount)
+    def open(self, command: OpenAccount) -> None:
+        retry_runs["open"] += 1
+        current_domain.process(
+            WriteAccount(account_id="b1"),
+            asynchronous=False,
+            idempotency_key="key-b1",
+        )
+        current_domain.process(CloseAccount(account_id="c1"), asynchronous=False)
+
+    @handle(WriteAccount)
+    def write(self, command: WriteAccount) -> None:
+        retry_runs["write"] += 1
+        current_domain.repository_for(Account).add(
+            Account(id=command.account_id, name="written")
+        )
+
+    @handle(CloseAccount)
+    def close(self, command: CloseAccount) -> None:
+        retry_runs["close"] += 1
+        if retry_runs["close"] == 1:
+            raise ExpectedVersionError("stale")
+        current_domain.repository_for(Account).add(
+            Account(id=command.account_id, name="closed")
+        )
 
 
 class TestNestedCommandIdempotency:
     @pytest.fixture(autouse=True)
     def register_accounts(self, test_domain):
+        written.clear()
+        retry_runs.update(open=0, write=0, close=0)
         test_domain.register(Account)
-        test_domain.register(OpenAccount, part_of=Account)
-        test_domain.register(WriteAccount, part_of=Account)
-        test_domain.register(CloseAccount, part_of=Account)
+        test_domain.register(OpenAccount)
+        test_domain.register(WriteAccount)
+        test_domain.register(CloseAccount)
         self.redis = DictRedis()
         test_domain.idempotency_store._redis = self.redis
 
@@ -104,43 +149,12 @@ class TestNestedCommandIdempotency:
     def test_a_keyed_nested_command_runs_again_when_the_outer_handler_retries(
         self, mock_sleep, test_domain
     ):
-        runs = {"open": 0, "write": 0, "close": 0}
-
-        class AccountHandlers(BaseCommandHandler):
-            @handle(OpenAccount)
-            def open(self, command: OpenAccount) -> None:
-                runs["open"] += 1
-                current_domain.process(
-                    WriteAccount(account_id="b1"),
-                    asynchronous=False,
-                    idempotency_key="key-b1",
-                )
-                current_domain.process(
-                    CloseAccount(account_id="c1"), asynchronous=False
-                )
-
-            @handle(WriteAccount)
-            def write(self, command: WriteAccount) -> None:
-                runs["write"] += 1
-                current_domain.repository_for(Account).add(
-                    Account(id=command.account_id, name="written")
-                )
-
-            @handle(CloseAccount)
-            def close(self, command: CloseAccount) -> None:
-                runs["close"] += 1
-                if runs["close"] == 1:
-                    raise ExpectedVersionError("stale")
-                current_domain.repository_for(Account).add(
-                    Account(id=command.account_id, name="closed")
-                )
-
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountHandlersRetriedAfterStaleClose)
         test_domain.init(traverse=False)
 
         test_domain.process(OpenAccount(account_id="a1"), asynchronous=False)
 
-        assert runs == {"open": 2, "write": 2, "close": 2}
+        assert retry_runs == {"open": 2, "write": 2, "close": 2}
         repo = test_domain.repository_for(Account)
         assert repo.get_or_none("b1") is not None
         assert repo.get_or_none("c1") is not None
@@ -149,14 +163,7 @@ class TestNestedCommandIdempotency:
     def test_a_keyed_nested_command_is_not_recorded_when_the_outer_work_rolls_back(
         self, test_domain
     ):
-        class AccountHandlers(BaseCommandHandler):
-            @handle(WriteAccount)
-            def write(self, command: WriteAccount) -> None:
-                current_domain.repository_for(Account).add(
-                    Account(id=command.account_id, name="written")
-                )
-
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountWriteHandler)
         test_domain.init(traverse=False)
 
         with pytest.raises(RuntimeError):
@@ -172,14 +179,7 @@ class TestNestedCommandIdempotency:
         assert test_domain.repository_for(Account).get_or_none("b1") is None
 
     def test_a_keyed_top_level_command_is_recorded(self, test_domain):
-        class AccountHandlers(BaseCommandHandler):
-            @handle(WriteAccount)
-            def write(self, command: WriteAccount) -> None:
-                current_domain.repository_for(Account).add(
-                    Account(id=command.account_id, name="written")
-                )
-
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountWriteHandler)
         test_domain.init(traverse=False)
 
         test_domain.process(
@@ -191,20 +191,9 @@ class TestNestedCommandIdempotency:
         assert "idempotency:key-b1" in self.redis.data
 
     def _register_counting_writer(self, test_domain):
-        runs = []
-
-        class AccountHandlers(BaseCommandHandler):
-            @handle(WriteAccount)
-            def write(self, command: WriteAccount) -> str:
-                runs.append(command.account_id)
-                current_domain.repository_for(Account).add(
-                    Account(id=command.account_id, name="written")
-                )
-                return command.account_id
-
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountWriteHandler)
         test_domain.init(traverse=False)
-        return runs
+        return written
 
     def test_a_repeated_key_in_one_transaction_runs_the_command_once(self, test_domain):
         runs = self._register_counting_writer(test_domain)

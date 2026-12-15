@@ -8,20 +8,19 @@ import logging
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, Integer, String
 from protean.utils.mixins import handle
 
 
-class Bumped(BaseEvent):
+class Bumped(Event, part_of="Tally"):
     tally_id: Identifier()
     value: Integer()
 
 
-class Tally(BaseAggregate):
+class Tally(Aggregate):
     name: String(max_length=50)
     value: Integer(default=0)
 
@@ -30,28 +29,28 @@ class Tally(BaseAggregate):
         self.raise_(Bumped(tally_id=self.id, value=self.value))
 
 
-class Pinged(BaseEvent):
+class Pinged(Event, part_of="Marker"):
     marker_id: Identifier()
 
 
-class Marker(BaseAggregate):
+class Marker(Aggregate):
     name: String(max_length=50)
 
     def ping(self) -> None:
         self.raise_(Pinged(marker_id=self.id))
 
 
-class Opened(BaseEvent):
+class Opened(Event, part_of="Ledger"):
     ledger_id: Identifier()
     name: String(max_length=50)
 
 
-class Renamed(BaseEvent):
+class Renamed(Event, part_of="Ledger"):
     ledger_id: Identifier()
     name: String(max_length=50)
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate, event_sourced=True):
     name: String(max_length=50)
 
     @classmethod
@@ -76,7 +75,7 @@ class Ledger(BaseAggregate):
 received: list[int] = []
 
 
-class BumpedReceiver(BaseEventHandler):
+class BumpedReceiver(EventHandler, part_of=Tally):
     @handle(Bumped)
     def record(self, event: Bumped) -> None:
         received.append(event.value)
@@ -87,13 +86,13 @@ def register_elements(test_domain):
     test_domain.config["enable_outbox"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.register(Tally)
-    test_domain.register(Bumped, part_of=Tally)
+    test_domain.register(Bumped)
     test_domain.register(Marker)
-    test_domain.register(Pinged, part_of=Marker)
-    test_domain.register(Ledger, event_sourced=True)
-    test_domain.register(Opened, part_of=Ledger)
-    test_domain.register(Renamed, part_of=Ledger)
-    test_domain.register(BumpedReceiver, part_of=Tally)
+    test_domain.register(Pinged)
+    test_domain.register(Ledger)
+    test_domain.register(Opened)
+    test_domain.register(Renamed)
+    test_domain.register(BumpedReceiver)
     received.clear()
     test_domain.init(traverse=False)
 
@@ -112,7 +111,7 @@ def ledger(test_domain) -> Ledger:
     return ledger
 
 
-def _stored_types(test_domain, aggregate: BaseAggregate) -> list[str]:
+def _stored_types(test_domain, aggregate: Aggregate) -> list[str]:
     stream = f"{type(aggregate).meta_.stream_category}-{aggregate.id}"
     return [
         message.metadata.headers.type

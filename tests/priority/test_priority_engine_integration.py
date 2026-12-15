@@ -8,28 +8,24 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.fields import Identifier, String
 from protean.server.outbox_processor import OutboxProcessor
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.mixins import handle
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     email: String()
     name: String()
 
 
-class AccountRegistered(BaseEvent):
+class AccountRegistered(Event):
     id: Identifier()
     email: String()
 
 
-class RegisterAccount(BaseCommand):
+class RegisterAccount(Command):
     email: String()
     name: String()
 
@@ -38,13 +34,13 @@ def _noop(*args, **kwargs):
     pass
 
 
-class AccountEventHandler(BaseEventHandler):
+class AccountEventHandler(EventHandler):
     @handle(AccountRegistered)
     def handle_account_registered(self, event: AccountRegistered) -> None:
         _noop(event)
 
 
-class AccountCommandHandler(BaseCommandHandler):
+class AccountCommandHandler(CommandHandler):
     @handle(RegisterAccount)
     def handle_register_account(self, command: RegisterAccount) -> None:
         _noop(command)

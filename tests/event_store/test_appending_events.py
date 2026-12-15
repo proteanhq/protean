@@ -2,17 +2,17 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import apply
 from protean.fields.basic import Identifier
 from protean.utils.eventing import Message
 
 
-class UserLoggedIn(BaseEvent):
+class UserLoggedIn(Event, part_of="User"):
     user_id = Identifier(identifier=True)
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True, stream_category="authentication"):
     user_id = Identifier(identifier=True)
 
     @apply
@@ -22,8 +22,8 @@ class User(BaseAggregate):
 
 @pytest.mark.eventstore
 def test_appending_raw_events(test_domain):
-    test_domain.register(User, event_sourced=True, stream_category="authentication")
-    test_domain.register(UserLoggedIn, part_of=User)
+    test_domain.register(User)
+    test_domain.register(UserLoggedIn)
     test_domain.init(traverse=False)
 
     identifier = str(uuid4())

@@ -3,53 +3,55 @@ import warnings
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.value_object import BaseValueObject
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Entity,
+    Event,
+    ProcessManager,
+    Projection,
+    Query,
+    ValueObject,
+)
 from protean.fields import Identifier, String
 from protean.utils.eventing import DomainMeta, Metadata
 from protean.utils.mixins import handle
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     name: String(max_length=50)
     email: String(max_length=254)
 
 
-class Address(BaseEntity):
+class Address(Entity, part_of=Customer):
     street: String(max_length=50)
 
 
-class Email(BaseValueObject):
+class Email(ValueObject):
     address: String(max_length=254)
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=Customer):
     customer_id: Identifier()
     name: String(max_length=50)
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=Customer):
     customer_id: Identifier(identifier=True)
     name: String(max_length=50)
 
 
-class CustomerSummary(BaseProjection):
+class CustomerSummary(Projection):
     customer_id: str = Field(json_schema_extra={"identifier": True})
     name: str | None = None
 
 
-class GetCustomer(BaseQuery):
+class GetCustomer(Query, part_of=CustomerSummary):
     name: String(max_length=50)
 
 
-class Onboarding(BaseProcessManager):
+class Onboarding(ProcessManager, aggregates=[Customer]):
     customer_id: Identifier()
 
     @handle(Registered, start=True, correlate="customer_id")
@@ -57,7 +59,7 @@ class Onboarding(BaseProcessManager):
         self.customer_id = event.customer_id
 
 
-class CachedCustomer(BaseProjection):
+class CachedCustomer(Projection, cache="default"):
     customer_id: str = Field(json_schema_extra={"identifier": True})
     name: str | None = None
 
@@ -65,7 +67,7 @@ class CachedCustomer(BaseProjection):
 handled: list[Register] = []
 
 
-class RegisterHandler(BaseCommandHandler):
+class RegisterHandler(CommandHandler, part_of=Customer):
     @handle(Register)
     def register(self, command: Register) -> None:
         handled.append(command)
@@ -74,15 +76,15 @@ class RegisterHandler(BaseCommandHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Customer)
-    test_domain.register(Address, part_of=Customer)
+    test_domain.register(Address)
     test_domain.register(Email)
-    test_domain.register(Registered, part_of=Customer)
-    test_domain.register(Register, part_of=Customer)
+    test_domain.register(Registered)
+    test_domain.register(Register)
     test_domain.register(CustomerSummary)
-    test_domain.register(GetCustomer, part_of=CustomerSummary)
-    test_domain.register(Onboarding, aggregates=[Customer])
-    test_domain.register(CachedCustomer, cache="default")
-    test_domain.register(RegisterHandler, part_of=Customer)
+    test_domain.register(GetCustomer)
+    test_domain.register(Onboarding)
+    test_domain.register(CachedCustomer)
+    test_domain.register(RegisterHandler)
     test_domain.init(traverse=False)
     handled.clear()
 

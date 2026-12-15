@@ -1,14 +1,18 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields.basic import Integer, String
 from protean.utils.reflection import attributes
 from tests.shared import get_value_from_key_or_attr, has_key_or_attr
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     name: String(max_length=50, referenced_as="full_name")
     age: Integer(default=21, referenced_as="years")
+
+
+class BareUser(Aggregate):
+    name: String(max_length=50)
 
 
 @pytest.fixture(autouse=True)
@@ -18,9 +22,6 @@ def register_elements(test_domain):
 
 
 def test_attribute_name_is_field_name_when_no_referenced_as_specified():
-    class BareUser(BaseAggregate):
-        name: String(max_length=50)
-
     attrs = attributes(BareUser)
     assert "name" in attrs
     assert attrs["name"].field_name == "name"

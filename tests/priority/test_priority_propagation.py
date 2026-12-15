@@ -1,9 +1,6 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, CommandHandler, Event
 from protean.fields import Identifier, Integer, String
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
@@ -12,7 +9,7 @@ from protean.utils.processing import Priority, processing_priority
 pytestmark = pytest.mark.no_test_domain
 
 
-class Widget(BaseAggregate):
+class Widget(Aggregate):
     name: String(max_length=100, required=True)
     quantity: Integer(default=0)
 
@@ -27,28 +24,28 @@ class Widget(BaseAggregate):
         self.raise_(WidgetDeactivated(widget_id=self.id, name=self.name))
 
 
-class WidgetActivated(BaseEvent):
+class WidgetActivated(Event, part_of=Widget):
     widget_id: String(required=True)
     name: String(required=True)
 
 
-class WidgetUpdated(BaseEvent):
+class WidgetUpdated(Event, part_of=Widget):
     widget_id: String(required=True)
     name: String(required=True)
     quantity: Integer(required=True)
 
 
-class WidgetDeactivated(BaseEvent):
+class WidgetDeactivated(Event, part_of=Widget):
     widget_id: String(required=True)
     name: String(required=True)
 
 
-class CreateWidget(BaseCommand):
+class CreateWidget(Command, part_of=Widget):
     widget_id: Identifier(identifier=True)
     name: String(required=True)
 
 
-class CreateWidgetTriple(BaseCommand):
+class CreateWidgetTriple(Command, part_of=Widget):
     """A request to create a widget and raise three events for it."""
 
     widget_id: Identifier(identifier=True)
@@ -56,7 +53,7 @@ class CreateWidgetTriple(BaseCommand):
     quantity: Integer(default=0)
 
 
-class WidgetCommandHandler(BaseCommandHandler):
+class WidgetCommandHandler(CommandHandler, part_of=Widget):
     @handle(CreateWidget)
     def create_widget(self, command: CreateWidget):
         widget = Widget(id=command.widget_id, name=command.name)
@@ -97,12 +94,12 @@ def test_domain():
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Widget)
-    test_domain.register(WidgetActivated, part_of=Widget)
-    test_domain.register(WidgetUpdated, part_of=Widget)
-    test_domain.register(WidgetDeactivated, part_of=Widget)
-    test_domain.register(CreateWidget, part_of=Widget)
-    test_domain.register(CreateWidgetTriple, part_of=Widget)
-    test_domain.register(WidgetCommandHandler, part_of=Widget)
+    test_domain.register(WidgetActivated)
+    test_domain.register(WidgetUpdated)
+    test_domain.register(WidgetDeactivated)
+    test_domain.register(CreateWidget)
+    test_domain.register(CreateWidgetTriple)
+    test_domain.register(WidgetCommandHandler)
     test_domain.init(traverse=False)
 
 

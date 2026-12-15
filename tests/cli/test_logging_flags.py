@@ -10,7 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from protean.cli import app
-from tests.shared import change_working_directory_to
+from tests.shared import change_working_directory_to, close_support_domains
 
 runner = CliRunner()
 
@@ -24,6 +24,7 @@ def _reset_path():
     original_path = sys.path[:]
     cwd = Path.cwd()
     yield
+    close_support_domains()
     sys.path[:] = original_path
     os.chdir(cwd)
 

@@ -1,29 +1,26 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.application_service import BaseApplicationService
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
+from protean import Aggregate, ApplicationService, Command, Entity
 from protean.fields import String
 from protean.fields.basic import Identifier
 from protean.utils.reflection import has_id_field
 
 
-class Aggregate1(BaseAggregate):
+class Aggregate1(Aggregate):
     foo: String()
 
 
-class Entity1(BaseEntity):
+class Entity1(Entity):
     foo: String()
 
 
-class ApplicationService1(BaseApplicationService):
+class ApplicationService1(ApplicationService):
     pass
 
 
-class CommandWithId(BaseCommand):
+class CommandWithId(Command):
     foo_id: Identifier(identifier=True)
 
 
-class CommandWithoutId(BaseCommand):
+class CommandWithoutId(Command):
     foo_id: Identifier()
 
 

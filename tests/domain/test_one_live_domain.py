@@ -32,6 +32,40 @@ class Renamed(Event, part_of=Customer):
     name = String()
 
 
+class Shopper(Aggregate):
+    address = ValueObjectField(Address)
+
+
+class Seller(Aggregate):
+    address = ValueObjectField(Address)
+
+
+class Badge(ValueObject, part_of=Customer):
+    label = String()
+
+
+class Money(ValueObject):
+    amount = String()
+
+
+class Order(Aggregate):
+    total = ValueObjectField("Money")
+
+
+class BigOrder(Order):
+    pass
+
+
+class Account(Aggregate):
+    address = ValueObjectField("Address")
+
+
+class Book(Aggregate):
+    places = List(content_type=ValueObjectField("Place"))
+    by_label = Dict(value_type=ValueObjectField("Place"))
+    history = ValueObjectList(content_type=ValueObjectField("Place"))
+
+
 @pytest.fixture
 def alpha() -> Iterator[Domain]:
     domain = Domain(name="Alpha")
@@ -94,12 +128,6 @@ class TestASharedValueObject:
     def test_two_live_domains_use_it_and_save_their_aggregates(
         self, alpha: Domain, beta: Domain
     ) -> None:
-        class Shopper(Aggregate):
-            address = ValueObjectField(Address)
-
-        class Seller(Aggregate):
-            address = ValueObjectField(Address)
-
         alpha.register(Address)
         alpha.register(Shopper)
         alpha.init(traverse=False)
@@ -123,9 +151,6 @@ class TestASharedValueObject:
     def test_a_value_object_with_part_of_stays_with_its_holder(
         self, alpha: Domain, beta: Domain
     ) -> None:
-        class Badge(ValueObject, part_of=Customer):
-            label = String()
-
         alpha.register(Customer)
         alpha.register(Badge)
 
@@ -161,12 +186,6 @@ class TestASharedValueObject:
     def test_the_holder_closing_hands_it_to_the_other_sharer(
         self, alpha: Domain, beta: Domain
     ) -> None:
-        class Shopper(Aggregate):
-            address = ValueObjectField(Address)
-
-        class Seller(Aggregate):
-            address = ValueObjectField(Address)
-
         alpha.register(Address)
         alpha.register(Shopper)
         alpha.init(traverse=False)
@@ -242,15 +261,6 @@ class TestASubclassInAnotherDomain:
     def test_closing_the_base_s_domain_keeps_the_shared_field(
         self, alpha: Domain, beta: Domain
     ) -> None:
-        class Money(ValueObject):
-            amount = String()
-
-        class Order(Aggregate):
-            total = ValueObjectField("Money")
-
-        class BigOrder(Order):
-            pass
-
         assert declared_fields(BigOrder)["total"] is declared_fields(Order)["total"]
         alpha.register(Order)
         alpha.register(Money)
@@ -270,25 +280,17 @@ class TestASubclassInAnotherDomain:
     def test_the_last_close_gives_the_shared_field_its_declared_target(
         self, first: str
     ) -> None:
-        class Money(ValueObject):
-            amount = String()
-
-        class Order(Aggregate):
-            total = ValueObjectField("Money")
-
-        class BigOrder(Order):
-            pass
-
         alpha = Domain(name="Alpha")
-        alpha.register(Order)
-        alpha.register(Money)
-        alpha.init(traverse=False)
         beta = Domain(name="Beta")
-        beta.register(BigOrder)
-        domains = [alpha, beta] if first == "alpha" else [beta, alpha]
-
-        for domain in domains:
-            domain.close()
+        try:
+            alpha.register(Order)
+            alpha.register(Money)
+            alpha.init(traverse=False)
+            beta.register(BigOrder)
+        finally:
+            domains = [alpha, beta] if first == "alpha" else [beta, alpha]
+            for domain in domains:
+                domain.close()
 
         assert declared_fields(Order)["total"].value_object_cls == "Money"
         gamma = Domain(name="Gamma")
@@ -308,29 +310,14 @@ class TestAValueObjectField:
     def test_the_next_domain_builds_its_own_attributes(
         self, alpha: Domain, beta: Domain
     ) -> None:
-        class Account(Aggregate):
-            address = ValueObjectField("Address")
-
-        def address_with_city() -> type:
-            class Address(ValueObject, part_of=Account):
-                city = String()
-
-            return Address
-
-        def address_with_street() -> type:
-            class Address(ValueObject, part_of=Account):
-                street = String()
-
-            return Address
-
         alpha.register(Account)
-        alpha.register(address_with_city())
+        alpha.register(_value_object_named("Address", "city", part_of=Account))
         alpha.init(traverse=False)
         assert "address_city" in attributes(Account)
         alpha.close()
 
         beta.register(Account)
-        beta.register(address_with_street())
+        beta.register(_value_object_named("Address", "street", part_of=Account))
         beta.init(traverse=False)
 
         assert "address_street" in attributes(Account)
@@ -339,11 +326,6 @@ class TestAValueObjectField:
     def test_the_next_domain_resolves_container_values_to_its_own_class(
         self, alpha: Domain, beta: Domain
     ) -> None:
-        class Book(Aggregate):
-            places = List(content_type=ValueObjectField("Place"))
-            by_label = Dict(value_type=ValueObjectField("Place"))
-            history = ValueObjectList(content_type=ValueObjectField("Place"))
-
         for domain in (alpha, beta):
             place = _value_object_named("Place", "city")
             domain.register(Book)
@@ -361,6 +343,6 @@ class TestAValueObjectField:
             domain.close()
 
 
-def _value_object_named(name: str, field_name: str) -> type:
+def _value_object_named(name: str, field_name: str, **options: object) -> type:
     """Return a new value object class called *name* with one string field."""
-    return type(name, (ValueObject,), {field_name: String()})
+    return type(name, (ValueObject,), {field_name: String()}, **options)

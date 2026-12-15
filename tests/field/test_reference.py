@@ -1,23 +1,22 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import ValidationError
 from protean.fields import Reference, String
 
 
-class Address(BaseEntity):
+class Address(Entity, part_of="User"):
     postal_code: String(max_length=6)
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     address = Reference(Address, required=True)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Address, part_of=User)
+    test_domain.register(Address)
     test_domain.init(traverse=False)
 
 

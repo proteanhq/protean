@@ -4,8 +4,7 @@ import re
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Domain
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import field
 from protean.fields.validators import PatternValidator, RegexValidator
@@ -14,11 +13,25 @@ SKU = r"[A-Z]{3}-\d{3}"
 SKU_MESSAGE = f"String should match pattern '{SKU}'"
 
 
+class Product(Aggregate):
+    sku: str = field(pattern=SKU)
+
+
+class Coupon(Aggregate):
+    code: str | None = field(default=None, pattern=r"[A-Z]+")
+
+
+class Note(Aggregate):
+    # Matches the escaped form of ``<script>`` and nothing with a raw ``<``.
+    body: str = field(sanitize=True, pattern=r"&lt;script&gt;")
+
+
+class Code(Aggregate):
+    code: str = field(validators=[RegexValidator(r"\d")])
+
+
 @pytest.fixture
 def product(test_domain):
-    class Product(BaseAggregate):
-        sku: str = field(pattern=SKU)
-
     test_domain.register(Product)
     test_domain.init(traverse=False)
     return Product
@@ -43,9 +56,6 @@ class TestPatternMatchesTheWholeValue:
         assert exc.value.messages == {"sku": [SKU_MESSAGE]}
 
     def test_none_skips_the_check(self, test_domain):
-        class Coupon(BaseAggregate):
-            code: str | None = field(default=None, pattern=r"[A-Z]+")
-
         test_domain.register(Coupon)
         test_domain.init(traverse=False)
 
@@ -53,9 +63,6 @@ class TestPatternMatchesTheWholeValue:
         assert Coupon(code=None).code is None
 
     def test_an_empty_string_is_checked(self, test_domain):
-        class Coupon(BaseAggregate):
-            code: str | None = field(default=None, pattern=r"[A-Z]+")
-
         test_domain.register(Coupon)
         test_domain.init(traverse=False)
 
@@ -65,25 +72,24 @@ class TestPatternMatchesTheWholeValue:
         assert exc.value.messages == {"code": ["String should match pattern '[A-Z]+'"]}
 
     def test_the_check_sees_the_sanitized_value(self):
-        class Note(BaseAggregate):
-            # Matches the escaped form of ``<script>`` and nothing with a raw ``<``.
-            body: str = field(sanitize=True, pattern=r"&lt;script&gt;")
-
         domain = Domain(name="PatternAfterSanitize")
-        domain.register(Note)
-        domain.init(traverse=False)
+        try:
+            domain.register(Note)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            assert Note(body="<script>").body == "&lt;script&gt;"
-            with pytest.raises(ValidationError):
-                Note(body="&lt;script&gt;x")
+            with domain.domain_context():
+                assert Note(body="<script>").body == "&lt;script&gt;"
+                with pytest.raises(ValidationError):
+                    Note(body="&lt;script&gt;x")
+        finally:
+            domain.close()
 
 
 class TestPatternAtClassCreation:
     def test_an_invalid_expression_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Product(BaseAggregate):
+            class Product(Aggregate):
                 sku: str = field(pattern="[")
 
         message = str(exc.value)
@@ -93,7 +99,7 @@ class TestPatternAtClassCreation:
     def test_a_compiled_pattern_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Product(BaseAggregate):
+            class Product(Aggregate):
                 sku: str = field(pattern=re.compile(r"\d+"))
 
         message = str(exc.value)
@@ -103,7 +109,7 @@ class TestPatternAtClassCreation:
     def test_a_leading_global_flag_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Product(BaseAggregate):
+            class Product(Aggregate):
                 sku: str = field(pattern="(?i)abc")
 
         message = str(exc.value)
@@ -122,9 +128,6 @@ class TestRegexValidatorKeepsSearching:
     def test_regex_validator_through_validators_passes_a_partial_match(
         self, test_domain
     ):
-        class Code(BaseAggregate):
-            code: str = field(validators=[RegexValidator(r"\d")])
-
         test_domain.register(Code)
         test_domain.init(traverse=False)
 

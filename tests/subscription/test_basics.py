@@ -1,23 +1,20 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Event, EventHandler, Subscriber
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils import fqn
 from protean.utils.mixins import handle
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String()
     password_hash = String()
@@ -32,13 +29,13 @@ class User(BaseAggregate):
         return user
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def send_notification(self, event: Registered) -> None:
         pass
 
 
-class UserSubscriber(BaseSubscriber):
+class UserSubscriber(Subscriber, stream="user"):
     @handle(Registered)
     def send_notification(self, event: Registered) -> None:
         pass
@@ -46,10 +43,10 @@ class UserSubscriber(BaseSubscriber):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(UserEventHandler, part_of=User)
-    test_domain.register(UserSubscriber, stream="user")
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(UserEventHandler)
+    test_domain.register(UserSubscriber)
     test_domain.init(traverse=False)
 
 

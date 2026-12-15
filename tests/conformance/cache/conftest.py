@@ -6,7 +6,7 @@ default cache, and clears and closes that adapter after each test.
 
 import pytest
 
-from protean.core.projection import BaseProjection
+from protean import Projection
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.infra.cache import Cache
@@ -18,7 +18,7 @@ SHORT_TTL = 0.5
 PAST_SHORT_TTL = 1.0
 
 
-class CacheEntry(BaseProjection):
+class CacheEntry(Projection):
     """A key and its value, stored in the cache under test.
 
     The suite does not test value shapes that a JSON round trip changes. A `Dict`

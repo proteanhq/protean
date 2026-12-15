@@ -13,15 +13,18 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy import text
 
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Upcaster,
+)
 from protean.adapters.database.memory import MemorySession
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
-from protean.core.upcaster import BaseUpcaster
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, Integer, String
@@ -47,23 +50,34 @@ from tests.shared import MESSAGE_DB_URI, POSTGRES_URI, FrozenClock, provider_ada
 # ``Account`` stands for the aggregates reconcile must skip.
 
 
-class Funded(BaseEvent):
+class Funded(Event, part_of="Wallet"):
     wallet_id = Identifier(required=True)
     amount = Integer(required=True)
 
 
-class Credited(BaseEvent):
+class Credited(Event, part_of="Wallet", published=True):
     wallet_id = Identifier(required=True)
     amount = Integer(required=True)
 
 
-class Withdrawn(BaseEvent):
+class CreditedUnpublished(Event, part_of="Wallet"):
+    wallet_id = Identifier(required=True)
+    amount = Integer(required=True)
+
+
+class Withdrawn(Event, part_of="Wallet"):
     wallet_id = Identifier(required=True)
     amount = Integer(required=True)
     __version__ = 2
 
 
-class Wallet(BaseAggregate):
+class WithdrawnPublished(Event, part_of="Wallet", published=True):
+    wallet_id = Identifier(required=True)
+    amount = Integer(required=True)
+    __version__ = 2
+
+
+class Wallet(Aggregate, event_sourced=True):
     balance = Integer(default=0)
 
     # Any of these events can be a wallet's first, and a wallet rebuilt from
@@ -77,20 +91,28 @@ class Wallet(BaseAggregate):
         self.balance = (self.balance or 0) + event.amount
 
     @apply
+    def credited_unpublished(self, event: CreditedUnpublished) -> None:
+        self.balance = (self.balance or 0) + event.amount
+
+    @apply
     def withdrawn(self, event: Withdrawn) -> None:
         self.balance = (self.balance or 0) - event.amount
 
+    @apply
+    def withdrawn_published(self, event: WithdrawnPublished) -> None:
+        self.balance = (self.balance or 0) - event.amount
 
-class Account(BaseAggregate):
+
+class Account(Aggregate):
     balance = Integer(default=0)
 
 
-class Deposited(BaseEvent):
+class Deposited(Event, part_of=Account):
     account_id = Identifier(required=True)
     amount = Integer(required=True)
 
 
-class Audited(BaseEvent):
+class Audited(Event, part_of=Account, published=True):
     account_id = Identifier(required=True)
 
 
@@ -115,10 +137,10 @@ def _close_built_domains():
 
 
 def _register_wallet_and_account(domain):
-    domain.register(Wallet, event_sourced=True)
-    domain.register(Funded, part_of=Wallet)
+    domain.register(Wallet)
+    domain.register(Funded)
     domain.register(Account)
-    domain.register(Deposited, part_of=Account)
+    domain.register(Deposited)
 
 
 def _make_domain(tmp_path, event_store=None):
@@ -621,18 +643,18 @@ class TestReconcileBesideALiveUnitOfWorkOnPostgres:
 # a shared store, commands, and process manager transitions.
 
 
-class Fund(BaseCommand):
+class Fund(Command, part_of=Wallet):
     wallet_id = Identifier(required=True)
     amount = Integer(required=True)
 
 
-class WalletCommandHandler(BaseCommandHandler):
+class WalletCommandHandler(CommandHandler, part_of=Wallet):
     @handle(Fund)
     def fund(self, command):
         pass
 
 
-class FundTrackerPM(BaseProcessManager):
+class FundTrackerPM(ProcessManager, stream_categories=["reconcile::wallet"]):
     wallet_id = Identifier()
 
     @handle(Funded, start=True, correlate="wallet_id")
@@ -640,25 +662,25 @@ class FundTrackerPM(BaseProcessManager):
         self.wallet_id = event.wallet_id
 
 
-class SequencedFundHandler(BaseEventHandler):
+class SequencedFundHandler(EventHandler, part_of=Wallet, sequential_by="wallet_id"):
     @handle(Funded)
     def on_funded(self, event):
         pass
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     status = Integer(default=0)
 
 
-class Shipped(BaseEvent):
+class Shipped(Event, part_of=Shipment):
     shipment_id = Identifier(required=True)
 
 
-class Posted(BaseEvent):
+class Posted(Event, part_of="Ledger"):
     ledger_id = Identifier(required=True)
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate, event_sourced=True):
     status = Integer(default=0)
 
     @apply
@@ -666,11 +688,11 @@ class Ledger(BaseAggregate):
         self.status = 1
 
 
-class ReportFiled(BaseEvent):
+class ReportFiled(Event, part_of="Report"):
     report_id = Identifier(required=True)
 
 
-class Report(BaseAggregate):
+class Report(Aggregate, database="analytics", event_sourced=True):
     title = String(default="")
 
     @apply
@@ -682,7 +704,7 @@ def _make_foreign_domain(**config):
     """Return a domain whose events stand in for another bounded context in a shared event store."""
     domain = _new_domain(name="Other", config=config or None)
     domain.register(Shipment)
-    domain.register(Shipped, part_of=Shipment)
+    domain.register(Shipped)
     domain.init(traverse=False)
     return domain
 
@@ -724,8 +746,8 @@ def _make_domain_with(tmp_path, *elements, before_init=None):
     domain.config["enable_outbox"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     _register_wallet_and_account(domain)
-    for cls, kwargs in elements:
-        domain.register(cls, **kwargs)
+    for cls in elements:
+        domain.register(cls)
     if before_init is not None:
         before_init(domain)
     domain.init(traverse=False)
@@ -872,8 +894,8 @@ class TestReconcileSkipsCommands:
     def domain_and_repo(self, tmp_path):
         domain = _make_domain_with(
             tmp_path,
-            (Fund, {"part_of": Wallet}),
-            (WalletCommandHandler, {"part_of": Wallet}),
+            Fund,
+            WalletCommandHandler,
         )
         with domain.domain_context():
             try:
@@ -920,7 +942,7 @@ class TestReconcileSkipsProcessManagerTransitions:
     def domain_and_repo(self, tmp_path):
         domain = _make_domain_with(
             tmp_path,
-            (FundTrackerPM, {"stream_categories": ["reconcile::wallet"]}),
+            FundTrackerPM,
         )
         with domain.domain_context():
             try:
@@ -970,12 +992,9 @@ class TestReconcilePartitionKey:
     def partitioned(self, tmp_path):
         domain = _make_domain_with(
             tmp_path,
-            (
-                SequencedFundHandler,
-                {"part_of": Wallet, "sequential_by": "wallet_id"},
-            ),
-            (Ledger, {"event_sourced": True}),
-            (Posted, {"part_of": Ledger}),
+            SequencedFundHandler,
+            Ledger,
+            Posted,
         )
         with domain.domain_context():
             try:
@@ -1133,8 +1152,8 @@ class TestReconcileHonorsTheProvider:
 
         domain = _make_domain_with(
             tmp_path,
-            (Report, {"database": "analytics", "event_sourced": True}),
-            (ReportFiled, {"part_of": Report}),
+            Report,
+            ReportFiled,
             before_init=add_analytics_database,
         )
         with domain.domain_context():
@@ -1204,7 +1223,7 @@ class TestReconcileRejectsAnUnknownProvider:
         domain.config["enable_outbox"] = True
         domain.config["server"] = {"default_subscription_type": "stream"}
         domain.register(Account)
-        domain.register(Deposited, part_of=Account)
+        domain.register(Deposited)
         domain.init(traverse=False)
 
         try:
@@ -1241,9 +1260,24 @@ class TestReconcileRejectsAnUnknownProvider:
             domain.close()
 
 
-class UpcastWithdrawn(BaseUpcaster):
+class UpcastWithdrawn(Upcaster, event_type=Withdrawn, from_version=1, to_version=2):
     def upcast(self, data):
         return data
+
+
+class UpcastWithdrawnPublished(
+    Upcaster, event_type=WithdrawnPublished, from_version=1, to_version=2
+):
+    def upcast(self, data):
+        return data
+
+
+class Note(Aggregate, database="analytics"):
+    title = String(default="")
+
+
+class NoteAdded(Event, part_of=Note):
+    note_id = Identifier(required=True)
 
 
 @pytest.mark.no_test_domain
@@ -1254,33 +1288,36 @@ class TestReconcileRepairsOlderEventVersions:
     domain.
     """
 
-    def _v1_message(self):
-        # This is the event as it was before the version bump.
-        class Withdrawn(BaseEvent):
-            wallet_id = Identifier(required=True)
-            amount = Integer(required=True)
+    def _v1_message(self, event_name="Withdrawn"):
+        old_domain = _new_domain(name="Reconcile")
 
         # A stand-in with the same name gives the stored message the same
         # stream, and leaves the shared event-sourced ``Wallet`` unregistered.
-        class Wallet(BaseAggregate):
+        class Wallet(Aggregate, domain=old_domain):
             balance = Integer(default=0)
 
-        old_domain = _new_domain(name="Reconcile")
-        old_domain.register(Wallet)
-        old_domain.register(Withdrawn, part_of=Wallet)
+        # This is the event as it was before the version bump.
+        old_event = type(
+            event_name,
+            (Event,),
+            {
+                "wallet_id": Identifier(required=True),
+                "amount": Integer(required=True),
+            },
+            domain=old_domain,
+            part_of=Wallet,
+        )
         old_domain.init(traverse=False)
         with old_domain.domain_context():
             wallet = Wallet()
-            wallet.raise_(Withdrawn(wallet_id=wallet.id, amount=5))
+            wallet.raise_(old_event(wallet_id=wallet.id, amount=5))
             return Message.from_domain_object(wallet._events[-1])
 
     def test_lost_row_of_an_older_version_is_repaired(self, tmp_path):
         domain = _make_domain_with(
             tmp_path,
-            (Withdrawn, {"part_of": Wallet}),
-            before_init=lambda d: d.upcaster(
-                UpcastWithdrawn, event_type=Withdrawn, from_version=1, to_version=2
-            ),
+            Withdrawn,
+            before_init=lambda d: d.register(UpcastWithdrawn),
         )
         message = self._v1_message()
         assert message.metadata.headers.type == "Reconcile.Withdrawn.v1"
@@ -1345,17 +1382,17 @@ class TestReconcileTwoDomainsOnSharedMessageDB:
             assert outbox_repo.find_all_by_message_id(foreign_id) == []
 
 
-class SequencedCreditHandler(BaseEventHandler):
+class SequencedCreditHandler(EventHandler, part_of=Wallet, sequential_by="wallet_id"):
     @handle(Credited)
     def on_credited(self, event):
         pass
 
 
-class CreditWallet(BaseCommand):
+class CreditWallet(Command, part_of=Wallet):
     amount = Integer(required=True)
 
 
-class CreditHandler(BaseCommandHandler):
+class CreditHandler(CommandHandler, part_of=Wallet):
     @handle(CreditWallet)
     def credit(self, command):
         wallet = Wallet()
@@ -1377,15 +1414,15 @@ class TestReconcileExternalBrokers:
     def _domain(self, tmp_path, *brokers, published=True, elements=()):
         domain = _make_domain_with(
             tmp_path,
-            (Credited, {"part_of": Wallet, "published": published}),
+            Credited if published else CreditedUnpublished,
             *elements,
             before_init=_with_external_brokers(*brokers),
         )
         return domain
 
-    def _credit(self, domain, key=None):
+    def _credit(self, domain, key=None, event_cls=Credited):
         wallet = Wallet()
-        wallet.raise_(Credited(wallet_id=key or wallet.id, amount=100))
+        wallet.raise_(event_cls(wallet_id=key or wallet.id, amount=100))
         domain.repository_for(Wallet).add(wallet)
         return domain.event_store.read_last_message("$all").metadata.headers.id
 
@@ -1454,8 +1491,8 @@ class TestReconcileExternalBrokers:
             "ext-a",
             "ext-b",
             elements=(
-                (CreditWallet, {"part_of": Wallet}),
-                (CreditHandler, {"part_of": Wallet}),
+                CreditWallet,
+                CreditHandler,
             ),
         )
         fields = (
@@ -1494,12 +1531,7 @@ class TestReconcileExternalBrokers:
         domain = self._domain(
             tmp_path,
             "ext-a",
-            elements=(
-                (
-                    SequencedCreditHandler,
-                    {"part_of": Wallet, "sequential_by": "wallet_id"},
-                ),
-            ),
+            elements=(SequencedCreditHandler,),
         )
         with domain.domain_context():
             outbox_repo = _create_tables(domain)
@@ -1517,12 +1549,7 @@ class TestReconcileExternalBrokers:
         domain = self._domain(
             tmp_path,
             "ext-a",
-            elements=(
-                (
-                    SequencedCreditHandler,
-                    {"part_of": Wallet, "sequential_by": "wallet_id"},
-                ),
-            ),
+            elements=(SequencedCreditHandler,),
         )
         with domain.domain_context():
             outbox_repo = _create_tables(domain)
@@ -1548,16 +1575,16 @@ class TestReconcileExternalBrokers:
     def test_older_version_of_a_published_event_gets_its_external_row(self, tmp_path):
         domain = _make_domain_with(
             tmp_path,
-            (Withdrawn, {"part_of": Wallet, "published": True}),
+            WithdrawnPublished,
             before_init=lambda d: (
                 _with_external_brokers("ext-a")(d),
-                d.upcaster(
-                    UpcastWithdrawn, event_type=Withdrawn, from_version=1, to_version=2
-                ),
+                d.register(UpcastWithdrawnPublished),
             ),
         )
-        message = TestReconcileRepairsOlderEventVersions()._v1_message()
-        assert message.metadata.headers.type == "Reconcile.Withdrawn.v1"
+        message = TestReconcileRepairsOlderEventVersions()._v1_message(
+            "WithdrawnPublished"
+        )
+        assert message.metadata.headers.type == "Reconcile.WithdrawnPublished.v1"
         with domain.domain_context():
             outbox_repo = _create_tables(domain)
             domain.event_store._adapter.write_message(
@@ -1570,13 +1597,13 @@ class TestReconcileExternalBrokers:
             assert reconcile_outbox(domain) == 2
             rows = outbox_repo.find_all_by_message_id(message.metadata.headers.id)
             assert sorted(row.target_broker for row in rows) == ["default", "ext-a"]
-            assert {row.type for row in rows} == {"Reconcile.Withdrawn.v1"}
+            assert {row.type for row in rows} == {"Reconcile.WithdrawnPublished.v1"}
 
     def test_unpublished_event_gets_only_its_internal_row(self, tmp_path):
         domain = self._domain(tmp_path, "ext-a", published=False)
         with domain.domain_context():
             outbox_repo = _create_tables(domain)
-            message_id = self._credit(domain)
+            message_id = self._credit(domain, event_cls=CreditedUnpublished)
             assert self._brokers(outbox_repo, message_id) == ["default"]
 
             outbox_repo._dao.delete_all()
@@ -1662,7 +1689,7 @@ class TestReconcileSkipsRowsCleanupMayHaveDeleted:
 
         domain = _make_domain_with(
             tmp_path,
-            (Credited, {"part_of": Wallet, "published": True}),
+            Credited,
             before_init=configure,
         )
         domain.clock = FrozenClock(datetime.now(UTC))
@@ -1791,7 +1818,7 @@ class TestReconcileSkipsStateBasedAggregates:
     ):
         domain = _make_domain_with(
             tmp_path,
-            (Audited, {"part_of": Account, "published": True}),
+            Audited,
             before_init=_with_external_brokers("ext-a", "ext-b"),
         )
         with domain.domain_context():
@@ -1874,7 +1901,7 @@ class TestReconcileSkipsStateBasedAggregates:
         domain.config["enable_outbox"] = True
         domain.config["server"] = {"default_subscription_type": "stream"}
         domain.register(Account)
-        domain.register(Deposited, part_of=Account)
+        domain.register(Deposited)
         domain.init(traverse=False)
         with domain.domain_context():
             outbox_repo = _create_tables(domain)
@@ -1900,14 +1927,6 @@ class TestReconcileSkipsStateBasedAggregates:
     ):
         """The event-sourced ``Wallet`` is on ``default``, and only a state-based aggregate is on ``analytics``."""
 
-        # The test defines these classes locally, so registering them
-        # state-based leaves the module's event-sourced ``Report`` untouched.
-        class Note(BaseAggregate):
-            title = String(default="")
-
-        class NoteAdded(BaseEvent):
-            note_id = Identifier(required=True)
-
         def add_analytics_database(domain):
             domain.config["databases"]["analytics"] = {
                 "provider": "sqlite",
@@ -1916,8 +1935,8 @@ class TestReconcileSkipsStateBasedAggregates:
 
         domain = _make_domain_with(
             tmp_path,
-            (Note, {"database": "analytics"}),
-            (NoteAdded, {"part_of": Note}),
+            Note,
+            NoteAdded,
             before_init=add_analytics_database,
         )
         with domain.domain_context():
@@ -1958,7 +1977,7 @@ def _make_memory_domain(*brokers):
     domain.config["enable_outbox"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     _register_wallet_and_account(domain)
-    domain.register(Credited, part_of=Wallet, published=True)
+    domain.register(Credited)
     _with_external_brokers(*brokers)(domain)
     domain.init(traverse=False)
     return domain

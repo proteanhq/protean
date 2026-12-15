@@ -1,7 +1,6 @@
 import pytest
 
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
+from protean import Projection, Projector
 from protean.fields import Identifier
 from protean.utils.container import Options
 
@@ -27,29 +26,31 @@ class TestOptionsEdgeCases:
         assert isinstance(merged, Options)
 
 
+class Ledger(Projection):
+    ledger_id: Identifier(identifier=True)
+
+
+class FirstProjector(Projector, projector_for=Ledger, stream_categories=["ledger"]):
+    pass
+
+
+class SecondProjector(Projector, projector_for=Ledger, stream_categories=["ledger"]):
+    pass
+
+
 class TestMutableDefaultOptions:
     def test_mutating_one_class_default_leaves_another_class_unchanged(
         self, test_domain
     ):
-        class Ledger(BaseProjection):
-            ledger_id: Identifier(identifier=True)
-
-        class FirstProjector(BaseProjector):
-            pass
-
-        class SecondProjector(BaseProjector):
-            pass
-
         test_domain.register(Ledger)
-        first = test_domain.register(
-            FirstProjector, projector_for=Ledger, stream_categories=["ledger"]
-        )
-        second = test_domain.register(
-            SecondProjector, projector_for=Ledger, stream_categories=["ledger"]
-        )
+        first = test_domain.register(FirstProjector)
+        second = test_domain.register(SecondProjector)
 
         first.meta_.aggregates.append("x")
         first.meta_.subscription_config["k"] = "v"
-
-        assert second.meta_.aggregates == []
-        assert second.meta_.subscription_config == {}
+        try:
+            assert second.meta_.aggregates == []
+            assert second.meta_.subscription_config == {}
+        finally:
+            first.meta_.aggregates.remove("x")
+            del first.meta_.subscription_config["k"]

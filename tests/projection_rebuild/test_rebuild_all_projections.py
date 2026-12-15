@@ -21,7 +21,7 @@ class TestRebuildAllWithNoProjections:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(User)
-        test_domain.register(Registered, part_of=User)
+        test_domain.register(Registered)
         test_domain.init(traverse=False)
 
     def test_rebuild_all_returns_empty_dict(self, test_domain):
@@ -33,21 +33,13 @@ class TestRebuildAllWithMultipleProjections:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(User)
-        test_domain.register(Registered, part_of=User)
+        test_domain.register(Registered)
         test_domain.register(Transaction)
-        test_domain.register(Transacted, part_of=Transaction)
+        test_domain.register(Transacted)
         test_domain.register(Balances)
-        test_domain.register(
-            TransactionProjector,
-            projector_for=Balances,
-            aggregates=[Transaction, User],
-        )
+        test_domain.register(TransactionProjector)
         test_domain.register(UserDirectory)
-        test_domain.register(
-            UserDirectoryProjector,
-            projector_for=UserDirectory,
-            aggregates=[User],
-        )
+        test_domain.register(UserDirectoryProjector)
         test_domain.init(traverse=False)
 
     def test_rebuild_all_rebuilds_every_projection(self, test_domain):
@@ -86,15 +78,11 @@ class TestRebuildAllSkipsInternalProjections:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(User)
-        test_domain.register(Registered, part_of=User)
+        test_domain.register(Registered)
         test_domain.register(Transaction)
-        test_domain.register(Transacted, part_of=Transaction)
+        test_domain.register(Transacted)
         test_domain.register(Balances)
-        test_domain.register(
-            TransactionProjector,
-            projector_for=Balances,
-            aggregates=[Transaction, User],
-        )
+        test_domain.register(TransactionProjector)
         test_domain.init(traverse=False)
 
     def test_internal_projections_skipped(self, test_domain):

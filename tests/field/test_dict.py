@@ -15,16 +15,19 @@ import pydantic
 import pytest
 from pydantic_core import PydanticCustomError
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.value_object import BaseValueObject
+from protean import (
+    Aggregate,
+    Command,
+    Entity,
+    Event,
+    ProcessManager,
+    Projection,
+    Query,
+    ValueObject,
+)
 from protean.exceptions import ValidationError
-from protean.fields import Dict, Identifier, List, String, ValueObject
+from protean.fields import Dict, Identifier, List, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import _require_json_content
 from protean.utils.mixins import handle
 
@@ -49,48 +52,48 @@ class BadRepr:
         return 1
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     name = String()
     attributes = Dict()
 
 
-class Dimension(BaseValueObject):
+class Dimension(ValueObject):
     unit = String()
 
 
-class Shelf(BaseAggregate):
-    dimensions = Dict(value_type=ValueObject(Dimension))
+class Shelf(Aggregate):
+    dimensions = Dict(value_type=ValueObjectField(Dimension))
     readings = List()
     rows = List(content_type=Dict())
     grids = List(content_type=List(content_type=Dict()))
 
 
-class Variant(BaseEntity):
+class Variant(Entity, part_of=Product):
     attributes = Dict()
 
 
-class Spec(BaseValueObject):
+class Spec(ValueObject):
     attributes = Dict()
 
 
-class TagProduct(BaseCommand):
+class TagProduct(Command, part_of=Product):
     attributes = Dict()
 
 
-class ProductTagged(BaseEvent):
+class ProductTagged(Event, part_of=Product):
     attributes = Dict()
 
 
-class ProductView(BaseProjection):
+class ProductView(Projection):
     view_id = Identifier(identifier=True)
     attributes = Dict()
 
 
-class FindProducts(BaseQuery):
+class FindProducts(Query, part_of=ProductView):
     attributes = Dict()
 
 
-class Tagging(BaseProcessManager):
+class Tagging(ProcessManager, stream_categories=["test::product"]):
     product_id = Identifier()
     attributes = Dict()
 
@@ -104,13 +107,13 @@ def register_elements(test_domain):
     test_domain.register(Product)
     test_domain.register(Dimension)
     test_domain.register(Shelf)
-    test_domain.register(Variant, part_of=Product)
+    test_domain.register(Variant)
     test_domain.register(Spec)
-    test_domain.register(TagProduct, part_of=Product)
-    test_domain.register(ProductTagged, part_of=Product)
+    test_domain.register(TagProduct)
+    test_domain.register(ProductTagged)
     test_domain.register(ProductView)
-    test_domain.register(FindProducts, part_of=ProductView)
-    test_domain.register(Tagging, stream_categories=["test::product"])
+    test_domain.register(FindProducts)
+    test_domain.register(Tagging)
     test_domain.init(traverse=False)
 
 

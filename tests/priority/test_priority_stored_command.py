@@ -8,10 +8,7 @@ the events it raises, at the same priority.
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, CommandHandler, Event
 from protean.fields import Identifier, String
 from protean.server.engine import Engine
 from protean.utils.globals import current_domain
@@ -21,24 +18,24 @@ from protean.utils.processing import Priority, processing_priority
 pytestmark = pytest.mark.no_test_domain
 
 
-class Gadget(BaseAggregate):
+class Gadget(Aggregate):
     name: String(max_length=100, required=True)
 
     def activate(self):
         self.raise_(GadgetActivated(gadget_id=self.id, name=self.name))
 
 
-class GadgetActivated(BaseEvent):
+class GadgetActivated(Event, part_of=Gadget):
     gadget_id: String(required=True)
     name: String(required=True)
 
 
-class CreateGadget(BaseCommand):
+class CreateGadget(Command, part_of=Gadget):
     gadget_id: Identifier(identifier=True)
     name: String(required=True)
 
 
-class GadgetCommandHandler(BaseCommandHandler):
+class GadgetCommandHandler(CommandHandler, part_of=Gadget):
     @handle(CreateGadget)
     def create_gadget(self, command: CreateGadget):
         gadget = Gadget(id=command.gadget_id, name=command.name)
@@ -46,12 +43,12 @@ class GadgetCommandHandler(BaseCommandHandler):
         current_domain.repository_for(Gadget).add(gadget)
 
 
-class RegisterGadget(BaseCommand):
+class RegisterGadget(Command, part_of=Gadget):
     gadget_id: Identifier(identifier=True)
     name: String(required=True)
 
 
-class GadgetRegistrationHandler(BaseCommandHandler):
+class GadgetRegistrationHandler(CommandHandler, part_of=Gadget):
     @handle(RegisterGadget)
     def register_gadget(self, command: RegisterGadget):
         current_domain.process(
@@ -79,11 +76,11 @@ def _build_domain(command_processing: str):
     domain.config["event_processing"] = "sync"
 
     domain.register(Gadget)
-    domain.register(GadgetActivated, part_of=Gadget)
-    domain.register(CreateGadget, part_of=Gadget)
-    domain.register(GadgetCommandHandler, part_of=Gadget)
-    domain.register(RegisterGadget, part_of=Gadget)
-    domain.register(GadgetRegistrationHandler, part_of=Gadget)
+    domain.register(GadgetActivated)
+    domain.register(CreateGadget)
+    domain.register(GadgetCommandHandler)
+    domain.register(RegisterGadget)
+    domain.register(GadgetRegistrationHandler)
     domain.init(traverse=False)
     return domain
 

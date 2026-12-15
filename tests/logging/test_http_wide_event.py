@@ -10,9 +10,7 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.fields import Identifier, String
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.utils.globals import current_domain
@@ -24,21 +22,21 @@ from protean.utils.logging import (
 from protean.utils.mixins import handle
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, fact_events=True):
     order_id = Identifier(identifier=True)
     customer_name = String(required=True)
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
     customer_name = String(required=True)
 
 
-class ShipOrder(BaseCommand):
+class ShipOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
 
 
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> None:
         current_domain.repository_for(Order).add(
@@ -54,10 +52,10 @@ class OrderCommandHandler(BaseCommandHandler):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Order, fact_events=True)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(ShipOrder, part_of=Order)
-    test_domain.register(OrderCommandHandler, part_of=Order)
+    test_domain.register(Order)
+    test_domain.register(PlaceOrder)
+    test_domain.register(ShipOrder)
+    test_domain.register(OrderCommandHandler)
     test_domain.init(traverse=False)
 
 

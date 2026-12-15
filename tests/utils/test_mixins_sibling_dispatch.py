@@ -8,11 +8,7 @@ import logging
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
+from protean import Aggregate, Event, EventHandler, Projection, Projector
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.fields import Identifier, String
@@ -29,15 +25,15 @@ class OneFailed(Exception): ...
 class AnotherFailed(Exception): ...
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name: String()
 
 
-class Placed(BaseEvent):
+class Placed(Event, part_of=Order):
     order_id: Identifier()
 
 
-class OneSiblingFails(BaseEventHandler):
+class OneSiblingFails(EventHandler, part_of=Order):
     @handle(Placed)
     def alpha(self, event: Placed) -> None:
         ran.append("alpha")
@@ -52,7 +48,7 @@ class OneSiblingFails(BaseEventHandler):
         ran.append("gamma")
 
 
-class TwoSiblingsFail(BaseEventHandler):
+class TwoSiblingsFail(EventHandler, part_of=Order):
     @handle(Placed)
     def alpha(self, event: Placed) -> None:
         ran.append("alpha")
@@ -68,7 +64,7 @@ class TwoSiblingsFail(BaseEventHandler):
         ran.append("gamma")
 
 
-class NoSiblingFails(BaseEventHandler):
+class NoSiblingFails(EventHandler, part_of=Order):
     @handle(Placed)
     def alpha(self, event: Placed) -> None:
         ran.append("alpha")
@@ -78,7 +74,7 @@ class NoSiblingFails(BaseEventHandler):
         ran.append("beta")
 
 
-class SiblingsRecordTheirUnitOfWork(BaseEventHandler):
+class SiblingsRecordTheirUnitOfWork(EventHandler, part_of=Order):
     @handle(Placed)
     def alpha(self, event: Placed) -> None:
         seen_uows.append(current_uow._get_current_object())
@@ -88,7 +84,7 @@ class SiblingsRecordTheirUnitOfWork(BaseEventHandler):
         seen_uows.append(current_uow._get_current_object())
 
 
-class SiblingRaisesBaseException(BaseEventHandler):
+class SiblingRaisesBaseException(EventHandler, part_of=Order):
     @handle(Placed)
     def alpha(self, event: Placed) -> None:
         ran.append("alpha")
@@ -99,7 +95,7 @@ class SiblingRaisesBaseException(BaseEventHandler):
         ran.append("beta")
 
 
-class TwoSiblingsConflict(BaseEventHandler):
+class TwoSiblingsConflict(EventHandler, part_of=Order):
     @handle(Placed)
     def alpha(self, event: Placed) -> None:
         ran.append("alpha")
@@ -111,7 +107,7 @@ class TwoSiblingsConflict(BaseEventHandler):
         raise ExpectedVersionError("beta lost the race")
 
 
-class MixedFailures(BaseEventHandler):
+class MixedFailures(EventHandler, part_of=Order):
     @handle(Placed)
     def plain(self, event: Placed) -> None:
         ran.append("plain")
@@ -123,7 +119,7 @@ class MixedFailures(BaseEventHandler):
         raise ExpectedVersionError("conflicting lost the race")
 
 
-class MixedInterrupt(BaseEventHandler):
+class MixedInterrupt(EventHandler, part_of=Order):
     @handle(Placed)
     def plain(self, event: Placed) -> None:
         ran.append("plain")
@@ -142,7 +138,7 @@ class Unprintable(Exception):
         raise RuntimeError("str exploded")
 
 
-class UnprintableThenInterrupt(BaseEventHandler):
+class UnprintableThenInterrupt(EventHandler, part_of=Order):
     @handle(Placed)
     def unprintable(self, event: Placed) -> None:
         ran.append("unprintable")
@@ -154,12 +150,12 @@ class UnprintableThenInterrupt(BaseEventHandler):
         raise KeyboardInterrupt("operator stopped the process")
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id: Identifier(identifier=True)
     name: String()
 
 
-class SummaryProjector(BaseProjector):
+class SummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
     @handle(Placed)
     def alpha(self, event: Placed) -> None:
         ran.append("alpha")
@@ -175,20 +171,18 @@ def registered_domain(test_domain):
     ran.clear()
     seen_uows.clear()
     test_domain.register(Order)
-    test_domain.register(Placed, part_of=Order)
-    test_domain.register(OneSiblingFails, part_of=Order)
-    test_domain.register(TwoSiblingsFail, part_of=Order)
-    test_domain.register(NoSiblingFails, part_of=Order)
-    test_domain.register(SiblingsRecordTheirUnitOfWork, part_of=Order)
-    test_domain.register(SiblingRaisesBaseException, part_of=Order)
-    test_domain.register(TwoSiblingsConflict, part_of=Order)
-    test_domain.register(MixedFailures, part_of=Order)
-    test_domain.register(MixedInterrupt, part_of=Order)
-    test_domain.register(UnprintableThenInterrupt, part_of=Order)
+    test_domain.register(Placed)
+    test_domain.register(OneSiblingFails)
+    test_domain.register(TwoSiblingsFail)
+    test_domain.register(NoSiblingFails)
+    test_domain.register(SiblingsRecordTheirUnitOfWork)
+    test_domain.register(SiblingRaisesBaseException)
+    test_domain.register(TwoSiblingsConflict)
+    test_domain.register(MixedFailures)
+    test_domain.register(MixedInterrupt)
+    test_domain.register(UnprintableThenInterrupt)
     test_domain.register(OrderSummary)
-    test_domain.register(
-        SummaryProjector, projector_for=OrderSummary, aggregates=[Order]
-    )
+    test_domain.register(SummaryProjector)
     test_domain.init(traverse=False)
     return test_domain
 

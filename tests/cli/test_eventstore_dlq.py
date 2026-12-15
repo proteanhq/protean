@@ -14,13 +14,17 @@ from uuid import uuid4
 import pytest
 from typer.testing import CliRunner
 
-from protean import apply
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    Subscriber,
+    apply,
+)
 from protean.cli import app
 from protean.cli.result import EXIT_USAGE
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
@@ -35,13 +39,13 @@ from tests.cli._envelope import assert_envelope
 runner = CliRunner()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String()
 
@@ -51,7 +55,7 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class AlwaysFailingEventHandler(BaseEventHandler):
+class AlwaysFailingEventHandler(EventHandler, part_of=User):
     """Fail on every event, so the subscription exhausts its position."""
 
     @handle(Registered)
@@ -59,7 +63,21 @@ class AlwaysFailingEventHandler(BaseEventHandler):
         raise RuntimeError("Permanent failure")
 
 
-class NotifySubscriber(BaseSubscriber):
+class Order(Aggregate):
+    total: str
+
+
+class PlaceOrder(Command, part_of=Order):
+    total: str
+
+
+class OrderCommandHandler(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command):
+        pass
+
+
+class NotifySubscriber(Subscriber, stream="person_added"):
     """A broker subscriber, which has no failed-positions stream in the event store."""
 
     def __call__(self, payload: dict) -> None:
@@ -95,9 +113,9 @@ def _write_event_to_store(test_domain, msg: Message) -> None:
 
 
 def _register(test_domain) -> None:
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(AlwaysFailingEventHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(AlwaysFailingEventHandler)
     test_domain.init(traverse=False)
 
 
@@ -234,7 +252,7 @@ class TestEventstoreDlqList:
 
     def test_broker_subscriber_is_excluded(self, test_domain):
         _register(test_domain)
-        test_domain.register(NotifySubscriber, stream="person_added")
+        test_domain.register(NotifySubscriber)
         test_domain.init(traverse=False)
         _drive_to_exhaustion(test_domain)
 
@@ -250,19 +268,9 @@ class TestEventstoreDlqList:
         assert User.meta_.stream_category in categories
 
     def test_command_handler_reports_dispatcher_identity(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            total: str
-
-        @test_domain.command(part_of=Order)
-        class PlaceOrder:
-            total: str
-
-        @test_domain.command_handler(part_of=Order)
-        class OrderCommandHandler:
-            @handle(PlaceOrder)
-            def place(self, command):
-                pass
+        test_domain.register(Order)
+        test_domain.register(PlaceOrder)
+        test_domain.register(OrderCommandHandler)
 
         test_domain.init(traverse=False)
 

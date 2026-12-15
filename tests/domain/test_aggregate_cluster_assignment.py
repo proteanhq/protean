@@ -1,31 +1,28 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, Entity, Event
 from protean.fields import HasMany, HasOne, Identifier, Integer, String
 
 
-class University(BaseAggregate):
+class University(Aggregate):
     name: String(max_length=50)
     departments = HasMany("Department")
 
 
-class CloseDepartment(BaseCommand):
+class CloseDepartment(Command, part_of=University):
     department_id: Integer()
 
 
-class DepartmentClosed(BaseEvent):
+class DepartmentClosed(Event, part_of=University):
     department_id: Integer()
 
 
-class Department(BaseEntity):
+class Department(Entity, part_of=University):
     name: String(max_length=50)
     dean = HasOne("Dean")
 
 
-class Dean(BaseEntity):
+class Dean(Entity, part_of=Department):
     name: String(max_length=50)
     age: Integer(min_value=21)
 
@@ -34,10 +31,10 @@ class TestAggregateClusterAssignment:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(University)
-        test_domain.register(CloseDepartment, part_of=University)
-        test_domain.register(DepartmentClosed, part_of=University)
-        test_domain.register(Department, part_of=University)
-        test_domain.register(Dean, part_of=Department)
+        test_domain.register(CloseDepartment)
+        test_domain.register(DepartmentClosed)
+        test_domain.register(Department)
+        test_domain.register(Dean)
         test_domain.init(traverse=False)
 
     def test_aggregate_cluster_assignment(self):
@@ -52,19 +49,19 @@ class TestAggregateClusterAssignment:
         assert DepartmentClosed.meta_.aggregate_cluster == University
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=User):
     id: Identifier()
     email: String()
     name: String()
@@ -74,9 +71,9 @@ class Registered(BaseEvent):
 class TestEventSourcedAggregateClusterAssignment:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Register, part_of=User)
-        test_domain.register(Registered, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Register)
+        test_domain.register(Registered)
         test_domain.init(traverse=False)
 
     def test_aggregate_cluster_assignment(self):

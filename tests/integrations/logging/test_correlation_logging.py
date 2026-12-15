@@ -2,9 +2,7 @@ import logging
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.fields import Identifier, String
 from protean.integrations.logging import (
     ProteanCorrelationFilter,
@@ -20,12 +18,12 @@ from protean.utils.globals import g
 from protean.utils.mixins import handle
 
 
-class Widget(BaseAggregate):
+class Widget(Aggregate):
     widget_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class CreateWidget(BaseCommand):
+class CreateWidget(Command, part_of=Widget):
     widget_id = Identifier(identifier=True)
     name = String(required=True)
 
@@ -33,7 +31,7 @@ class CreateWidget(BaseCommand):
 _captured: dict = {}
 
 
-class WidgetCommandHandler(BaseCommandHandler):
+class WidgetCommandHandler(CommandHandler, part_of=Widget):
     @handle(CreateWidget)
     def create(self, command: CreateWidget) -> None:
         # The correlation context exists only while the handler runs, so the handler
@@ -303,8 +301,8 @@ class TestDomainConfigureLogging:
 class TestEndToEndCorrelationInLogs:
     def test_correlation_id_visible_during_command_handling(self, test_domain):
         test_domain.register(Widget)
-        test_domain.register(CreateWidget, part_of=Widget)
-        test_domain.register(WidgetCommandHandler, part_of=Widget)
+        test_domain.register(CreateWidget)
+        test_domain.register(WidgetCommandHandler)
         test_domain.init(traverse=False)
 
         _captured.clear()
@@ -319,8 +317,8 @@ class TestEndToEndCorrelationInLogs:
 
     def test_auto_generated_correlation_id_visible(self, test_domain):
         test_domain.register(Widget)
-        test_domain.register(CreateWidget, part_of=Widget)
-        test_domain.register(WidgetCommandHandler, part_of=Widget)
+        test_domain.register(CreateWidget)
+        test_domain.register(WidgetCommandHandler)
         test_domain.init(traverse=False)
 
         _captured.clear()

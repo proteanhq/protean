@@ -9,8 +9,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
 from protean.fields import (
     Auto,
@@ -26,64 +25,150 @@ from protean.fields import (
 )
 
 
+class StringStatusChoices(enum.Enum):
+    PENDING = "Pending"
+    SUCCESS = "Success"
+    ERROR = "Error"
+
+
+class IntegerStatusChoices(enum.Enum):
+    PENDING = 0
+    SUCCESS = 1
+    ERROR = 2
+
+
+class NameVO(ValueObject):
+    name = String(max_length=10)
+
+
+class PriceVO(ValueObject):
+    price = String(max_length=10)
+
+
+class NameWithMinLength(ValueObject):
+    name = String(min_length=5, max_length=10)
+
+
+class NameWithMaxLengthFive(ValueObject):
+    name = String(max_length=5)
+
+
+class StringStatusVO(ValueObject):
+    status = String(max_length=10, choices=StringStatusChoices)
+
+
+class AgeVO(ValueObject):
+    age = Integer()
+
+
+class AgeWithMinValue(ValueObject):
+    age = Integer(min_value=5)
+
+
+class AgeWithMaxValue(ValueObject):
+    age = Integer(max_value=5)
+
+
+class IntegerStatusVO(ValueObject):
+    status = Integer(choices=IntegerStatusChoices)
+
+
+class ScoreVO(ValueObject):
+    score = Float()
+
+
+class ScoreWithMinValue(ValueObject):
+    score = Float(min_value=5.4)
+
+
+class ScoreWithMaxValue(ValueObject):
+    score = Float(max_value=5.5)
+
+
+class PercentageWithMinValue(ValueObject):
+    percentage = Float(min_value=0.0)
+
+
+class PercentageWithMaxValue(ValueObject):
+    percentage = Float(max_value=100.0)
+
+
+class MarriedVO(ValueObject):
+    married = Boolean()
+
+
+class Youth(Aggregate):
+    name = String(max_length=50)
+    married = Boolean(default=False)
+
+
+class Adult(Aggregate):
+    name = String(max_length=50)
+    married = Boolean(default=True)
+
+
+class TagsVO(ValueObject):
+    tags = List()
+
+
+class NumbersVO(ValueObject):
+    numbers = List(content_type=Integer)
+
+
+class StatusListVO(ValueObject):
+    status = List(content_type=String(max_length=10, choices=StringStatusChoices))
+
+
+class AddInfoVO(ValueObject):
+    add_info = Dict()
+
+
+class BirthdayVO(ValueObject):
+    birthday = Date()
+
+
+class CreatedAtVO(ValueObject):
+    created_at = DateTime()
+
+
+class AddressVO(ValueObject):
+    address = Text()
+
+
 class TestStringField:
     def test_init(self):
         name = String(max_length=10)
         assert name is not None
 
     def test_returns_none_as_it_is(self):
-        class VO(BaseValueObject):
-            name = String(max_length=10)
-
-        vo = VO(name=None)
+        vo = NameVO(name=None)
         assert vo.name is None
 
     def test_type_validation(self):
-        class VO(BaseValueObject):
-            name = String(max_length=10)
-
         with pytest.raises(ValidationError):
-            VO(name=1)
+            NameVO(name=1)
 
     def test_float_rejected_by_string_field(self):
         """Pydantic v2 type-checks string fields strictly and never coerces 999.99 to "999.99"."""
-
-        class VO(BaseValueObject):
-            price = String(max_length=10)
-
         with pytest.raises(ValidationError) as exc:
-            VO(price=999.99)
+            PriceVO(price=999.99)
 
         assert "price" in exc.value.messages
 
     def test_min_length(self):
-        class VO(BaseValueObject):
-            name = String(min_length=5, max_length=10)
-
         with pytest.raises(ValidationError):
-            VO(name="Dum")
+            NameWithMinLength(name="Dum")
 
     def test_max_length(self):
-        class VO(BaseValueObject):
-            name = String(max_length=5)
-
         with pytest.raises(ValidationError):
-            VO(name="Dummy Dummy")
+            NameWithMaxLengthFive(name="Dummy Dummy")
 
     def test_choice(self):
-        class StatusChoices(enum.Enum):
-            PENDING = "Pending"
-            SUCCESS = "Success"
-            ERROR = "Error"
-
-        class VO(BaseValueObject):
-            status = String(max_length=10, choices=StatusChoices)
-
-        vo = VO(status="Pending")
+        vo = StringStatusVO(status="Pending")
         assert vo.status == "Pending"
 
         with pytest.raises(ValidationError):
-            VO(status="Failure")
+            StringStatusVO(status="Failure")
 
 
 class TestIntegerField:
@@ -92,53 +177,33 @@ class TestIntegerField:
         assert age is not None
 
     def test_various_input_values(self):
-        class VO(BaseValueObject):
-            age = Integer()
-
-        vo = VO(age=12)
+        vo = AgeVO(age=12)
         assert vo.age == 12
 
-        vo = VO(age="12")
+        vo = AgeVO(age="12")
         assert vo.age == 12
 
-        vo = VO(age=None)
+        vo = AgeVO(age=None)
         assert vo.age is None
 
     def test_type_validation(self):
-        class VO(BaseValueObject):
-            age = Integer()
-
         with pytest.raises(ValidationError):
-            VO(age="x")
+            AgeVO(age="x")
 
     def test_min_value(self):
-        class VO(BaseValueObject):
-            age = Integer(min_value=5)
-
         with pytest.raises(ValidationError):
-            VO(age=3)
+            AgeWithMinValue(age=3)
 
     def test_max_value(self):
-        class VO(BaseValueObject):
-            age = Integer(max_value=5)
-
         with pytest.raises(ValidationError):
-            VO(age=6)
+            AgeWithMaxValue(age=6)
 
     def test_choice(self):
-        class StatusChoices(enum.Enum):
-            PENDING = 0
-            SUCCESS = 1
-            ERROR = 2
-
-        class VO(BaseValueObject):
-            status = Integer(choices=StatusChoices)
-
-        vo = VO(status=0)
+        vo = IntegerStatusVO(status=0)
         assert vo.status == 0
 
         with pytest.raises(ValidationError):
-            VO(status=4)
+            IntegerStatusVO(status=4)
 
 
 class TestFloatField:
@@ -147,73 +212,42 @@ class TestFloatField:
         assert score is not None
 
     def test_type_validation(self):
-        class VO(BaseValueObject):
-            score = Float()
-
         with pytest.raises(ValidationError):
-            VO(score="x")
+            ScoreVO(score="x")
 
     def test_min_value(self):
-        class VO(BaseValueObject):
-            score = Float(min_value=5.4)
-
         with pytest.raises(ValidationError):
-            VO(score=5.3)
+            ScoreWithMinValue(score=5.3)
 
     def test_max_value(self):
-        class VO(BaseValueObject):
-            score = Float(max_value=5.5)
-
         with pytest.raises(ValidationError):
-            VO(score=5.6)
+            ScoreWithMaxValue(score=5.6)
 
     def test_min_value_error_message_format(self):
         """FieldSpec maps min_value to Pydantic's `ge` constraint, so Pydantic writes the message."""
-
-        class VO(BaseValueObject):
-            percentage = Float(min_value=0.0)
-
         with pytest.raises(ValidationError) as exc:
-            VO(percentage=-10.0)
+            PercentageWithMinValue(percentage=-10.0)
 
         assert "Input should be greater than or equal to 0" in str(exc.value)
 
     def test_max_value_error_message_format(self):
         """FieldSpec maps max_value to Pydantic's `le` constraint, so Pydantic writes the message."""
-
-        class VO(BaseValueObject):
-            percentage = Float(max_value=100.0)
-
         with pytest.raises(ValidationError) as exc:
-            VO(percentage=150.0)
+            PercentageWithMaxValue(percentage=150.0)
 
         assert "Input should be less than or equal to 100" in str(exc.value)
 
 
 class TestBooleanField:
     def test_init(self):
-        class VO(BaseValueObject):
-            married = Boolean()
-
-        vo = VO(married=True)
+        vo = MarriedVO(married=True)
         assert vo.married is True
 
     def test_type_validation(self):
-        class VO(BaseValueObject):
-            married = Boolean()
-
         with pytest.raises(ValidationError):
-            VO(married="x")
+            MarriedVO(married="x")
 
     def test_default_value(self, test_domain):
-        class Youth(BaseAggregate):
-            name = String(max_length=50)
-            married = Boolean(default=False)
-
-        class Adult(BaseAggregate):
-            name = String(max_length=50)
-            married = Boolean(default=True)
-
         test_domain.register(Youth)
         test_domain.register(Adult)
         test_domain.init(traverse=False)
@@ -227,49 +261,29 @@ class TestBooleanField:
 
 class TestListField:
     def test_init(self):
-        class VO(BaseValueObject):
-            tags = List()
-
-        vo = VO(tags=["x", "y", "z"])
+        vo = TagsVO(tags=["x", "y", "z"])
         assert vo.tags == ["x", "y", "z"]
 
     def test_type_validation(self):
-        class VO(BaseValueObject):
-            numbers = List(content_type=Integer)
-
         with pytest.raises(ValidationError):
-            VO(numbers="x")
+            NumbersVO(numbers="x")
 
     def test_choice(self):
-        class StatusChoices(enum.Enum):
-            PENDING = "Pending"
-            SUCCESS = "Success"
-            ERROR = "Error"
-
-        class VO(BaseValueObject):
-            status = List(content_type=String(max_length=10, choices=StatusChoices))
-
-        vo = VO(status=["Pending"])
+        vo = StatusListVO(status=["Pending"])
         assert vo.status == ["Pending"]
 
         with pytest.raises(ValidationError):
-            VO(status=["Pending", "Failure"])
+            StatusListVO(status=["Pending", "Failure"])
 
 
 class TestDictField:
     def test_init(self):
-        class VO(BaseValueObject):
-            add_info = Dict()
-
-        vo = VO(add_info={"available": "weekdays"})
+        vo = AddInfoVO(add_info={"available": "weekdays"})
         assert vo.add_info == {"available": "weekdays"}
 
     def test_type_validation(self):
-        class VO(BaseValueObject):
-            add_info = Dict()
-
         with pytest.raises(ValidationError):
-            VO(add_info="x")
+            AddInfoVO(add_info="x")
 
 
 class TestAutoField:
@@ -288,55 +302,37 @@ class TestAutoField:
 
 class TestDateField:
     def test_init(self):
-        class VO(BaseValueObject):
-            birthday = Date()
-
-        vo = VO(birthday=datetime.now().date())
+        vo = BirthdayVO(birthday=datetime.now().date())
         assert vo.birthday == datetime.now().date()
 
     def test_type_casting(self):
-        class VO(BaseValueObject):
-            birthday = Date()
-
         expected = datetime(2018, 3, 16).date()
-        vo = VO(birthday="2018-03-16")
+        vo = BirthdayVO(birthday="2018-03-16")
         assert vo.birthday == expected
 
         with pytest.raises(ValidationError):
-            VO(birthday="15 Marchs")
+            BirthdayVO(birthday="15 Marchs")
 
     def test_null_values(self):
-        class VO(BaseValueObject):
-            birthday = Date()
-
-        vo = VO(birthday=None)
+        vo = BirthdayVO(birthday=None)
         assert vo.birthday is None
 
 
 class TestDateTimeField:
     def test_init(self):
-        class VO(BaseValueObject):
-            created_at = DateTime()
-
         value = datetime.now(UTC)
-        vo = VO(created_at=value)
+        vo = CreatedAtVO(created_at=value)
         assert vo.created_at == value
 
     def test_type_casting(self):
-        class VO(BaseValueObject):
-            created_at = DateTime()
-
-        vo = VO(created_at="2018-03-16")
+        vo = CreatedAtVO(created_at="2018-03-16")
         assert vo.created_at == datetime(2018, 3, 16, tzinfo=UTC)
 
-        vo = VO(created_at="2018-03-16T10:23:32")
+        vo = CreatedAtVO(created_at="2018-03-16T10:23:32")
         assert vo.created_at == datetime(2018, 3, 16, 10, 23, 32, tzinfo=UTC)
 
     def test_null_values(self):
-        class VO(BaseValueObject):
-            created_at = DateTime()
-
-        vo = VO(created_at=None)
+        vo = CreatedAtVO(created_at=None)
         assert vo.created_at is None
 
 
@@ -346,8 +342,5 @@ class TestTextField:
         assert address is not None
 
     def test_type_validation(self):
-        class VO(BaseValueObject):
-            address = Text()
-
-        vo = VO(address="My home address")
+        vo = AddressVO(address="My home address")
         assert vo.address == "My home address"

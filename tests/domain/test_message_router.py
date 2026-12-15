@@ -1,14 +1,17 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.event_sourced_repository import BaseEventSourcedRepository
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    EventSourcedRepository,
+    ProcessManager,
+    Projection,
+    Projector,
+)
+from protean.core.projector import on
 from protean.domain import Domain
 from protean.domain.routing import MessageRouter
 from protean.exceptions import ConfigurationError
@@ -16,48 +19,48 @@ from protean.fields import DateTime, Identifier, String
 from protean.utils.mixins import handle
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String()
     password_hash = String()
 
 
-class Email(BaseAggregate):
+class Email(Aggregate, event_sourced=True):
     email = String()
     sent_at = DateTime()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=User):
     id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class Activated(BaseEvent):
+class Activated(Event, part_of=User):
     id = Identifier()
     activated_at = DateTime()
 
 
-class Sent(BaseEvent):
+class Sent(Event, part_of=Email):
     email = String()
     sent_at = DateTime()
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     id = Identifier()
     email = String()
 
 
-class Activate(BaseCommand):
+class Activate(Command, part_of=User):
     id = Identifier()
 
 
-class UnknownCommand(BaseCommand):
+class UnknownCommand(Command):
     foo = String()
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def send_activation_email(self, event: Registered) -> None:
         pass
@@ -67,53 +70,53 @@ class UserEventHandler(BaseEventHandler):
         pass
 
 
-class EmailEventHandler(BaseEventHandler):
+class EmailEventHandler(EventHandler, part_of=Email):
     @handle(Sent)
     def record_sent_email(self, event: Sent) -> None:
         pass
 
 
-class UserMetrics(BaseEventHandler):
+class UserMetrics(EventHandler, part_of=User):
     @handle(Registered)
     def count_registrations(self, event: Registered) -> None:
         pass
 
 
-class AllEventsHandler(BaseEventHandler):
+class AllEventsHandler(EventHandler, stream_category="$all"):
     @handle("$any")
-    def universal_handler(self, event: BaseEvent) -> None:
+    def universal_handler(self, event: Event) -> None:
         pass
 
 
-class UserAuditHandler(BaseEventHandler):
+class UserAuditHandler(EventHandler, part_of=User):
     @handle("$any")
-    def audit(self, event: BaseEvent) -> None:
+    def audit(self, event: Event) -> None:
         pass
 
 
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(Register)
     def register(self, command: Register) -> None:
         pass
 
 
-class UserReport(BaseProjection):
+class UserReport(Projection):
     id = Identifier(identifier=True)
     email = String()
 
 
-class EmailReport(BaseProjection):
+class EmailReport(Projection):
     id = Identifier(identifier=True)
     email = String()
 
 
-class UserReportProjector(BaseProjector):
+class UserReportProjector(Projector, projector_for=UserReport, aggregates=[User]):
     @on(Registered)
     def on_registered(self, event: Registered) -> None:
         pass
 
 
-class OnboardingPM(BaseProcessManager):
+class OnboardingPM(ProcessManager, stream_categories=["test::user"]):
     user_id = Identifier()
 
     @handle(Registered, start=True, correlate="id")
@@ -121,18 +124,28 @@ class OnboardingPM(BaseProcessManager):
         self.user_id = event.id
 
 
+class ExternalRegistered(Event):
+    foo = String()
+
+
+class ExternalHandler(EventHandler, part_of=Email):
+    @handle(ExternalRegistered)
+    def on_external(self, event: ExternalRegistered) -> None:
+        pass
+
+
 @pytest.fixture(autouse=True)
 def register(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(Activated, part_of=User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(Activate, part_of=User)
-    test_domain.register(Email, event_sourced=True)
-    test_domain.register(Sent, part_of=Email)
-    test_domain.register(UserEventHandler, part_of=User)
-    test_domain.register(EmailEventHandler, part_of=Email)
-    test_domain.register(UserCommandHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(Activated)
+    test_domain.register(Register)
+    test_domain.register(Activate)
+    test_domain.register(Email)
+    test_domain.register(Sent)
+    test_domain.register(UserEventHandler)
+    test_domain.register(EmailEventHandler)
+    test_domain.register(UserCommandHandler)
 
 
 class TestEventRouting:
@@ -144,7 +157,7 @@ class TestEventRouting:
         assert router.handlers_for(Sent()) == {EmailEventHandler}
 
     def test_all_stream_handler_is_returned_for_every_internal_event(self, test_domain):
-        test_domain.register(AllEventsHandler, stream_category="$all")
+        test_domain.register(AllEventsHandler)
         test_domain.init(traverse=False)
 
         router = test_domain._router
@@ -155,7 +168,7 @@ class TestEventRouting:
         assert router.handlers_for(Sent()) == {EmailEventHandler, AllEventsHandler}
 
     def test_part_of_any_handler_stays_on_its_aggregate_stream(self, test_domain):
-        test_domain.register(UserAuditHandler, part_of=User)
+        test_domain.register(UserAuditHandler)
         test_domain.init(traverse=False)
 
         router = test_domain._router
@@ -163,20 +176,12 @@ class TestEventRouting:
         assert router.handlers_for(Sent()) == {EmailEventHandler}
 
     def test_external_event_routes_by_type_plus_all_stream(self, test_domain):
-        class ExternalRegistered(BaseEvent):
-            foo = String()
-
-        class ExternalHandler(BaseEventHandler):
-            @handle(ExternalRegistered)
-            def on_external(self, event: ExternalRegistered) -> None:
-                pass
-
         test_domain.register_external_event(
             ExternalRegistered, "Bar.ExternalRegistered.v1"
         )
-        test_domain.register(ExternalHandler, part_of=Email)
-        test_domain.register(AllEventsHandler, stream_category="$all")
-        test_domain.register(UserAuditHandler, part_of=User)
+        test_domain.register(ExternalHandler)
+        test_domain.register(AllEventsHandler)
+        test_domain.register(UserAuditHandler)
         test_domain.init(traverse=False)
 
         assert test_domain._router.handlers_for(ExternalRegistered(foo="x")) == {
@@ -185,7 +190,7 @@ class TestEventRouting:
         }
 
     def test_process_manager_routes_on_its_stream_categories(self, test_domain):
-        test_domain.register(OnboardingPM, stream_categories=["test::user"])
+        test_domain.register(OnboardingPM)
         test_domain.init(traverse=False)
 
         router = test_domain._router
@@ -193,7 +198,7 @@ class TestEventRouting:
         assert router.handlers_for(Sent()) == {EmailEventHandler}
 
     def test_domain_handlers_for_reads_the_router(self, test_domain):
-        test_domain.register(UserMetrics, part_of=User)
+        test_domain.register(UserMetrics)
         test_domain.init(traverse=False)
 
         assert test_domain.handlers_for(Registered()) == {
@@ -206,9 +211,7 @@ class TestProjectorRouting:
     def test_projectors_for_returns_the_projection_projector(self, test_domain):
         test_domain.register(UserReport)
         test_domain.register(EmailReport)
-        test_domain.register(
-            UserReportProjector, projector_for=UserReport, aggregates=[User]
-        )
+        test_domain.register(UserReportProjector)
         test_domain.init(traverse=False)
 
         assert test_domain._router.projectors_for(UserReport) == {UserReportProjector}
@@ -266,17 +269,19 @@ class TestEmptyRouter:
         # A separate domain with routable elements registered and no `init()`.
         test_domain.close()
         domain = Domain(name="Uninitialized")
-        domain.register(User, event_sourced=True)
-        domain.register(Registered, part_of=User)
-        domain.register(Register, part_of=User)
-        domain.register(UserEventHandler, part_of=User)
-        domain.register(UserCommandHandler, part_of=User)
-        # Messages need a `__type__` to be constructed; `init()` is not called.
-        domain._set_and_record_event_and_command_type()
+        try:
+            domain.register(User)
+            domain.register(Registered)
+            domain.register(Register)
+            domain.register(UserEventHandler)
+            domain.register(UserCommandHandler)
+            # Messages need a `__type__` to be constructed; `init()` is not called.
+            domain._set_and_record_event_and_command_type()
 
-        assert domain._router.handlers_for(Registered()) == set()
-        assert domain._router.command_handler_for(Register()) is None
-        domain.close()
+            assert domain._router.handlers_for(Registered()) == set()
+            assert domain._router.command_handler_for(Register()) is None
+        finally:
+            domain.close()
 
 
 class TestReinitialization:
@@ -285,7 +290,7 @@ class TestReinitialization:
         before = test_domain._router
         assert before.handlers_for(Registered()) == {UserEventHandler}
 
-        test_domain.register(UserMetrics, part_of=User)
+        test_domain.register(UserMetrics)
         test_domain.init(traverse=False)
 
         after = test_domain._router
@@ -295,7 +300,7 @@ class TestReinitialization:
         assert before.handlers_for(Registered()) == {UserEventHandler}
 
     def test_reinit_drops_a_route_that_left_the_registry(self, test_domain):
-        test_domain.register(UserMetrics, part_of=User)
+        test_domain.register(UserMetrics)
         test_domain.init(traverse=False)
         assert test_domain.handlers_for(Registered()) == {
             UserEventHandler,
@@ -303,9 +308,9 @@ class TestReinitialization:
         }
 
         test_domain.registry._reset()
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
         assert test_domain.handlers_for(Registered()) == {UserEventHandler}
@@ -316,11 +321,11 @@ class TestEventSourcedRepository:
         test_domain.init(traverse=False)
 
         repository = test_domain.repository_for(User)
-        assert isinstance(repository, BaseEventSourcedRepository)
+        assert isinstance(repository, EventSourcedRepository)
         assert repository.meta_.part_of is User
 
         direct = test_domain._event_sourced_repository_for(Email)
-        assert isinstance(direct, BaseEventSourcedRepository)
+        assert isinstance(direct, EventSourcedRepository)
         assert direct.meta_.part_of is Email
 
 

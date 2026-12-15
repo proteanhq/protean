@@ -2,12 +2,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Command, CommandHandler, Event, Projection, Projector
+from protean.core.projector import on
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from protean.fields import Float, Identifier, String
 from protean.testing import EventLog, ProcessResult, drain, process_and_wait
@@ -15,13 +11,13 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)
     customer = String(required=True)
     amount = Float(required=True)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer = String(required=True)
     amount = Float(required=True)
     status = String(default="PLACED")
@@ -32,13 +28,13 @@ class Order(BaseAggregate):
         )
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
     customer = String(required=True)
     amount = Float(required=True)
 
 
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle_place(self, command: PlaceOrder) -> str:
         if command.amount <= 0:
@@ -51,13 +47,13 @@ class OrderCommandHandler(BaseCommandHandler):
         return order.id
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     customer = String()
     amount = Float()
 
 
-class OrderSummaryProjector(BaseProjector):
+class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
     @on(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         repo = current_domain.repository_for(OrderSummary)
@@ -73,13 +69,11 @@ class OrderSummaryProjector(BaseProjector):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(OrderCommandHandler, part_of=Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(PlaceOrder)
+    test_domain.register(OrderCommandHandler)
     test_domain.register(OrderSummary)
-    test_domain.register(
-        OrderSummaryProjector, projector_for=OrderSummary, aggregates=[Order]
-    )
+    test_domain.register(OrderSummaryProjector)
     test_domain.init(traverse=False)
 
 

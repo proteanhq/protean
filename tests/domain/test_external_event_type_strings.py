@@ -24,6 +24,10 @@ class Invoice(Aggregate):
     pass
 
 
+class Shipped(Event):
+    order_id = Identifier()
+
+
 received: list[str] = []
 
 
@@ -126,9 +130,6 @@ class TestAnotherString:
 
 class TestTwoMappersOfAnUnheldClass:
     def test_another_string_raises_and_names_both(self) -> None:
-        class Shipped(Event):
-            order_id = Identifier()
-
         billing = Domain(name="Billing")
         audit = Domain(name="Audit")
         try:
@@ -150,17 +151,16 @@ class TestTwoMappersOfAnUnheldClass:
             audit.close()
 
             other = Domain(name="Other")
-            other.register_external_event(Shipped, "Ship.Shipped.v2")
-            assert Shipped.__type__ == "Ship.Shipped.v2"
-            other.close()
+            try:
+                other.register_external_event(Shipped, "Ship.Shipped.v2")
+                assert Shipped.__type__ == "Ship.Shipped.v2"
+            finally:
+                other.close()
         finally:
             billing.close()
             audit.close()
 
     def test_the_same_string_succeeds(self) -> None:
-        class Shipped(Event):
-            order_id = Identifier()
-
         billing = Domain(name="Billing")
         audit = Domain(name="Audit")
         try:
@@ -236,9 +236,6 @@ class TestAHolderThatMapsItsOwnEvent:
 
 class TestTwoDomainsWithOneName:
     def test_the_message_names_the_other_domain_as_another(self) -> None:
-        class Shipped(Event):
-            order_id = Identifier()
-
         first = Domain(name="Test")
         second = Domain(name="Test")
         try:

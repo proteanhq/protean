@@ -3,8 +3,7 @@ from unittest.mock import PropertyMock, patch
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.core.queryset import Record
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import NotSupportedError, TooManyObjectsError
@@ -16,12 +15,12 @@ from protean.utils.query import Q
 from .elements import Person
 
 
-class Shelf(BaseAggregate):
+class Shelf(Aggregate):
     name: String(max_length=50, required=True)
     books = HasMany("Book")
 
 
-class Book(BaseEntity):
+class Book(Entity, part_of=Shelf):
     title: String(max_length=50, required=True)
     pages: Integer(default=0)
 
@@ -34,7 +33,7 @@ def _tracked(person):
 def register_elements(test_domain):
     test_domain.register(Person)
     test_domain.register(Shelf)
-    test_domain.register(Book, part_of=Shelf)
+    test_domain.register(Book)
     test_domain.init(traverse=False)
 
 

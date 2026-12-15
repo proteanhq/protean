@@ -13,14 +13,17 @@ from typing import Any
 
 import pytest
 
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    Projection,
+    Subscriber,
+)
 from protean.core import unit_of_work
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projection import BaseProjection
-from protean.core.subscriber import BaseSubscriber
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork, run_after_commit
 from protean.exceptions import (
     ExpectedVersionError,
@@ -37,16 +40,16 @@ from tests.shared import provider_adapter
 from tests.unit_of_work.test_run_after_commit import DictRedis
 
 
-class Opened(BaseEvent):
+class Opened(Event, part_of="Account"):
     account_id = Identifier(required=True)
 
 
-class Deposited(BaseEvent):
+class Deposited(Event, part_of="Account"):
     account_id = Identifier(required=True)
     amount = Integer(required=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     account_id = Identifier(identifier=True)
     balance = Integer(default=0)
 
@@ -69,11 +72,11 @@ class Account(BaseAggregate):
         self.balance += event.amount
 
 
-class Renamed(BaseEvent):
+class Renamed(Event, part_of="Customer"):
     customer_id = Identifier(required=True)
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     name = String(max_length=50)
 
     def rename(self, name: str) -> None:
@@ -81,12 +84,12 @@ class Customer(BaseAggregate):
         self.raise_(Renamed(customer_id=self.id))
 
 
-class Balance(BaseProjection):
+class Balance(Projection):
     account_id = Identifier(identifier=True)
     amount = Integer(default=0)
 
 
-class Deposit(BaseCommand):
+class Deposit(Command, part_of=Account):
     account_id = Identifier(required=True)
     amount = Integer(required=True)
 
@@ -94,7 +97,7 @@ class Deposit(BaseCommand):
 handler_runs: list[str] = []
 
 
-class AccountHandler(BaseCommandHandler):
+class AccountHandler(CommandHandler, part_of=Account):
     @handle(Deposit)
     def deposit(self, command: Deposit) -> int:
         handler_runs.append(command.account_id)
@@ -105,7 +108,7 @@ class AccountHandler(BaseCommandHandler):
         return account.balance
 
 
-class DepositFromPayment(BaseSubscriber):
+class DepositFromPayment(Subscriber, stream="payments", idempotent=True):
     errors: list[Exception] = []
 
     def __call__(self, payload: dict) -> None:
@@ -118,7 +121,7 @@ class DepositFromPayment(BaseSubscriber):
         cls.errors.append(exc)
 
 
-class DepositAndRecordPayer(BaseSubscriber):
+class DepositAndRecordPayer(Subscriber, stream="payments", idempotent=True):
     errors: list[Exception] = []
 
     def __call__(self, payload: dict) -> None:
@@ -135,7 +138,7 @@ class DepositAndRecordPayer(BaseSubscriber):
 deposits_seen: list[int] = []
 
 
-class DepositRecorder(BaseEventHandler):
+class DepositRecorder(EventHandler, part_of=Account):
     @handle(Deposited)
     def record(self, event: Deposited) -> None:
         deposits_seen.append(event.amount)
@@ -147,13 +150,13 @@ def register_elements(test_domain):
     deposits_seen.clear()
     DepositFromPayment.errors = []
     DepositAndRecordPayer.errors = []
-    test_domain.register(Account, event_sourced=True)
-    test_domain.register(Opened, part_of=Account)
-    test_domain.register(Deposited, part_of=Account)
-    test_domain.register(Deposit, part_of=Account)
-    test_domain.register(AccountHandler, part_of=Account)
+    test_domain.register(Account)
+    test_domain.register(Opened)
+    test_domain.register(Deposited)
+    test_domain.register(Deposit)
+    test_domain.register(AccountHandler)
     test_domain.register(Customer)
-    test_domain.register(Renamed, part_of=Customer)
+    test_domain.register(Renamed)
     test_domain.register(Balance)
 
 
@@ -377,7 +380,7 @@ class TestTheWorkAfterASwallowedFailure:
         assert calls == ["ran"]
 
     def test_a_sync_event_handler_runs(self, test_domain, monkeypatch):
-        test_domain.register(DepositRecorder, part_of=Account)
+        test_domain.register(DepositRecorder)
         test_domain.init(traverse=False)
         with UnitOfWork():
             test_domain.repository_for(Account).add(Account.open("acc-1"))
@@ -489,7 +492,7 @@ class TestTheRefusal:
     def test_an_idempotent_subscriber_processing_the_command_is_refused(
         self, test_domain
     ):
-        test_domain.register(DepositFromPayment, stream="payments", idempotent=True)
+        test_domain.register(DepositFromPayment)
         test_domain.init(traverse=False)
         with UnitOfWork():
             test_domain.repository_for(Account).add(Account.open("acc-1"))
@@ -586,7 +589,7 @@ class TestTheRefusal:
     def test_a_marker_beside_another_write_names_both_and_gives_the_advice(
         self, test_domain
     ):
-        test_domain.register(DepositAndRecordPayer, stream="payments", idempotent=True)
+        test_domain.register(DepositAndRecordPayer)
         test_domain.init(traverse=False)
         with UnitOfWork():
             test_domain.repository_for(Account).add(Account.open("acc-1"))

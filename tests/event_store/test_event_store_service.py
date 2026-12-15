@@ -2,10 +2,10 @@ from uuid import uuid4
 
 import pytest
 
+from protean import Aggregate, Event
 from protean.adapters.event_store.memory import MemoryEventStore
 from protean.adapters.event_store.message_db import MessageDBStore
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ObjectNotFoundError
 from protean.fields import Identifier, Integer
@@ -15,16 +15,16 @@ from protean.port.event_store import SNAPSHOT_TYPE
 pytestmark = pytest.mark.eventstore
 
 
-class Opened(BaseEvent):
+class Opened(Event, part_of="Counter"):
     counter_id: Identifier(required=True)
 
 
-class Ticked(BaseEvent):
+class Ticked(Event, part_of="Counter"):
     counter_id: Identifier(required=True)
     value: Integer(required=True)
 
 
-class Counter(BaseAggregate):
+class Counter(Aggregate, event_sourced=True):
     counter_id: Identifier(identifier=True)
     value: Integer(default=0)
 
@@ -49,9 +49,9 @@ class Counter(BaseAggregate):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Counter, event_sourced=True)
-    test_domain.register(Opened, part_of=Counter)
-    test_domain.register(Ticked, part_of=Counter)
+    test_domain.register(Counter)
+    test_domain.register(Opened)
+    test_domain.register(Ticked)
     test_domain.init(traverse=False)
 
 

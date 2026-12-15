@@ -10,7 +10,7 @@ from opentelemetry.sdk.trace import TracerProvider as SDKTracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.server import Engine
 from protean.utils.eventing import Message
@@ -60,14 +60,14 @@ def _init_telemetry_in_memory(domain):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Order, event_sourced=True)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(OrderConfirmed, part_of=Order)
-    test_domain.register(OrderShipped, part_of=Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(ConfirmOrder, part_of=Order)
-    test_domain.register(ShipOrder, part_of=Order)
-    test_domain.register(OrderCommandHandler, part_of=Order)
+    test_domain.register(Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(OrderConfirmed)
+    test_domain.register(OrderShipped)
+    test_domain.register(PlaceOrder)
+    test_domain.register(ConfirmOrder)
+    test_domain.register(ShipOrder)
+    test_domain.register(OrderCommandHandler)
     test_domain.init(traverse=False)
 
 
@@ -90,13 +90,9 @@ class TestFullChainCorrelationPropagation:
 
     @pytest.fixture(autouse=True)
     def register_chain_elements(self, test_domain):
-        test_domain.register(OrderPlacedAutoConfirmHandler, part_of=Order)
+        test_domain.register(OrderPlacedAutoConfirmHandler)
         test_domain.register(OrderSummary)
-        test_domain.register(
-            OrderSummaryProjector,
-            projector_for=OrderSummary,
-            aggregates=[Order],
-        )
+        test_domain.register(OrderSummaryProjector)
         test_domain.init(traverse=False)
 
     @pytest.mark.eventstore
@@ -258,7 +254,7 @@ class TestExternalCorrelationIdViaHTTP:
         assert len(response.headers["X-Correlation-ID"]) > 0
 
 
-class _PlaceOrderSubscriber(BaseSubscriber):
+class _PlaceOrderSubscriber(Subscriber, stream="external_orders"):
     """Places an order from an external broker message."""
 
     def __call__(self, data: dict) -> None:
@@ -277,7 +273,7 @@ class TestBrokerSubscriberCorrelationPropagation:
     """The inline broker carries the messages, so these tests need no Redis."""
 
     def _register_subscriber(self, test_domain):
-        test_domain.register(_PlaceOrderSubscriber, stream="external_orders")
+        test_domain.register(_PlaceOrderSubscriber)
         test_domain.init(traverse=False)
 
     @pytest.mark.asyncio
@@ -377,7 +373,7 @@ class TestBrokerSubscriberCorrelationPropagation:
 class TestEventHandlerCausationChain:
     @pytest.fixture(autouse=True)
     def register_event_handler(self, test_domain):
-        test_domain.register(OrderPlacedAutoConfirmHandler, part_of=Order)
+        test_domain.register(OrderPlacedAutoConfirmHandler)
         test_domain.init(traverse=False)
 
     @pytest.mark.eventstore
@@ -541,7 +537,7 @@ class TestOtelSpanCorrelationAttributes:
     def test_handler_execute_span_has_causation_id(
         self, test_domain, span_exporter, order_id
     ):
-        test_domain.register(OrderPlacedAutoConfirmHandler, part_of=Order)
+        test_domain.register(OrderPlacedAutoConfirmHandler)
         test_domain.init(traverse=False)
 
         external_corr = "otel-causation-chain"

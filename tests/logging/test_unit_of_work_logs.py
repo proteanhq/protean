@@ -3,13 +3,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
 from protean.fields import Identifier, String
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 

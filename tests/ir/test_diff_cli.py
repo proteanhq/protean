@@ -692,8 +692,11 @@ class TestDiffAutoBaseline:
         from protean.utils.domain_discovery import derive_domain
 
         domain = derive_domain("publishing7.py")
-        domain.init(traverse=False)
-        return IRBuilder(domain).build()
+        try:
+            domain.init()
+            return IRBuilder(domain).build()
+        finally:
+            domain.close()
 
     def test_auto_baseline_no_changes(self):
         live_ir = self._live_ir()
@@ -831,8 +834,11 @@ class TestDiffGitBaseline:
         from protean.utils.domain_discovery import derive_domain
 
         domain = derive_domain(_TEST7_DOMAIN)
-        domain.init(traverse=False)
-        return IRBuilder(domain).build()
+        try:
+            domain.init()
+            return IRBuilder(domain).build()
+        finally:
+            domain.close()
 
     def _diff(self, *extra):
         return runner.invoke(

@@ -2,27 +2,32 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
+from protean import Aggregate, Command
 from protean.exceptions import IncorrectUsageError
 from protean.fields import String
 from protean.fields.basic import Identifier
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command):
+    user_id: Identifier(identifier=True)
+    email: String()
+    name: String()
+
+
+class RegisterForUser(Command, part_of=User):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
 def test_command_submission_without_aggregate(test_domain):
-    test_domain.register(User, event_sourced=True)
+    test_domain.register(User)
     test_domain.init(traverse=False)
 
     with pytest.raises(IncorrectUsageError) as exc:
@@ -36,13 +41,13 @@ def test_command_submission_without_aggregate(test_domain):
 
 @pytest.mark.eventstore
 def test_command_submission(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
+    test_domain.register(User)
+    test_domain.register(RegisterForUser)
     test_domain.init(traverse=False)
 
     identifier = str(uuid4())
     test_domain.process(
-        Register(
+        RegisterForUser(
             user_id=identifier,
             email="john.doe@gmail.com",
             name="John Doe",

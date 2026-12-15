@@ -2,79 +2,233 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.value_object import BaseValueObject
-from protean.fields import (
-    HasMany,
-    HasOne,
-    Identifier,
-    Integer,
-    Reference,
-    String,
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Entity,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Repository,
     ValueObject,
 )
+from protean.domain import Domain
+from protean.exceptions import ConfigurationError
+from protean.fields import HasMany, HasOne, Identifier, Integer, Reference, String
+from protean.fields import ValueObject as ValueObjectField
+from protean.utils.mixins import handle
 from protean.utils.reflection import declared_fields
 
 
-class Post(BaseAggregate):
+class Post(Aggregate):
     title: String(max_length=100)
 
 
-class Comment(BaseEntity):
+class Comment(Entity, part_of=Post):
     body: String(max_length=500)
 
 
-class Tag(BaseEntity):
+class PostPublished(Event, part_of=Post):
+    post_id: Identifier()
+
+
+class PublishPost(Command, part_of=Post):
+    post_id: Identifier()
+
+
+class Email(ValueObject):
+    address: String(max_length=255)
+
+
+class Blog(Aggregate):
+    title: String(max_length=100)
+    comments = HasMany("BlogComment")
+
+
+class BlogComment(Entity, part_of=Blog):
+    body: String(max_length=500)
+
+
+class Article(Aggregate):
+    title: String(max_length=100)
+    featured_tag = HasOne("Tag")
+
+
+class Tag(Entity, part_of=Article):
     label: String(max_length=50)
 
 
-class PostPublished(BaseEvent):
+class Bookmark(Entity, part_of=Post):
+    note: String(max_length=200)
+    post = Reference("Post")
+
+
+class Author(Aggregate):
+    name: String(max_length=100)
+    email = ValueObjectField("Email")
+
+
+class Reaction(Entity, part_of="Post"):
+    emoji: String(max_length=10)
+
+
+class PostArchived(Event, part_of="Post"):
     post_id: Identifier()
 
 
-class PublishPost(BaseCommand):
+class ArchivePost(Command, part_of="Post"):
     post_id: Identifier()
 
 
-class Email(BaseValueObject):
-    address: String(max_length=255)
+class PublishPostCmd(Command, part_of="Post"):
+    post_id: Identifier()
+
+
+class PostCommandHandler(CommandHandler, part_of="Post"):
+    @handle(PublishPostCmd)
+    def publish(self, command: PublishPostCmd) -> None:
+        pass
+
+
+class PostWasPublished(Event, part_of="Post"):
+    post_id: Identifier()
+
+
+class PostEventHandler(EventHandler, part_of="Post"):
+    @handle(PostWasPublished)
+    def on_published(self, event: PostWasPublished) -> None:
+        pass
+
+
+class PostEventHandlerWithStreamCategory(
+    EventHandler, part_of="Post", stream_category="custom-stream"
+):
+    @handle(PostWasPublished)
+    def on_published(self, event: PostWasPublished) -> None:
+        pass
+
+
+class ArchivePostCmd(Command, part_of="Post"):
+    post_id: Identifier()
+
+
+class StringRefHandler(CommandHandler, part_of="Post"):
+    @handle(PublishPostCmd)
+    def publish(self, command: PublishPostCmd) -> None:
+        pass
+
+
+class ClassRefHandler(CommandHandler, part_of=Post):
+    @handle(ArchivePostCmd)
+    def archive(self, command: ArchivePostCmd) -> None:
+        pass
+
+
+class PostRepository(Repository, part_of="Post"):
+    pass
+
+
+class CommentRepository(Repository, part_of="Comment"):
+    pass
+
+
+class Catalog(Aggregate):
+    name: String(max_length=100)
+    items = HasMany("CatalogItem")
+
+
+class Order(Aggregate):
+    ref: String(max_length=50)
+
+
+class LineItem(Entity, part_of=Order):
+    sku: String(max_length=50)
+
+
+class Discount(Entity, part_of=LineItem):
+    percent: Integer()
+
+
+class PaymentReceived(Event, part_of=Post):
+    order_id: Identifier()
+
+
+class FulfillmentPM(ProcessManager):
+    @handle(PaymentReceived, start=True, correlate="order_id")
+    def on_payment(self, event: PaymentReceived) -> None:
+        pass
+
+
+class Warehouse(Aggregate, database="custom_db"):
+    name: String(max_length=100)
+
+
+class Shelf(Entity, part_of=Warehouse):
+    label: String(max_length=50)
+
+
+class Store(Aggregate):
+    name: String(max_length=100)
+    products = HasMany("Product")
+    manager = HasOne("Manager")
+
+
+class Product(Entity, part_of=Store):
+    name: String(max_length=100)
+
+
+class Manager(Entity, part_of=Store):
+    name: String(max_length=100)
+
+
+class Contact(Aggregate):
+    name: String(max_length=100)
+    email = ValueObjectField("Email")
+    notes = HasMany("Note")
+
+
+class Note(Entity, part_of=Contact):
+    text: String(max_length=500)
+
+
+class Company(Aggregate):
+    name: String(max_length=100)
+    employees = HasMany("Employee")
+
+
+class Employee(Entity, part_of=Company):
+    name: String(max_length=100)
+
+
+class HireEmployee(Command, part_of=Company):
+    employee_name: String(max_length=100)
+
+
+class EmployeeHired(Event, part_of=Company):
+    employee_name: String(max_length=100)
 
 
 class TestResolveHasManyStringReference:
     def test_has_many_string_resolves_to_entity_class(self, test_domain):
-        class Blog(BaseAggregate):
-            title: String(max_length=100)
-            comments = HasMany("Comment")
-
         test_domain.register(Blog)
-        test_domain.register(Comment, part_of=Blog)
+        test_domain.register(BlogComment)
         test_domain.init(traverse=False)
 
-        assert declared_fields(Blog)["comments"].to_cls is Comment
+        assert declared_fields(Blog)["comments"].to_cls is BlogComment
 
     def test_has_many_pending_resolutions_cleared_after_init(self, test_domain):
-        class Blog(BaseAggregate):
-            title: String(max_length=100)
-            comments = HasMany("Comment")
-
         test_domain.register(Blog)
-        test_domain.register(Comment, part_of=Blog)
+        test_domain.register(BlogComment)
         test_domain.init(traverse=False)
 
-        assert "Comment" not in test_domain._pending_class_resolutions
+        assert "BlogComment" not in test_domain._pending_class_resolutions
 
 
 class TestResolveHasOneStringReference:
     def test_has_one_string_resolves_to_entity_class(self, test_domain):
-        class Article(BaseAggregate):
-            title: String(max_length=100)
-            featured_tag = HasOne("Tag")
-
         test_domain.register(Article)
-        test_domain.register(Tag, part_of=Article)
+        test_domain.register(Tag)
         test_domain.init(traverse=False)
 
         assert declared_fields(Article)["featured_tag"].to_cls is Tag
@@ -82,12 +236,8 @@ class TestResolveHasOneStringReference:
 
 class TestResolveReferenceStringReference:
     def test_reference_string_resolves_to_aggregate_class(self, test_domain):
-        class Bookmark(BaseEntity):
-            note: String(max_length=200)
-            post = Reference("Post")
-
         test_domain.register(Post)
-        test_domain.register(Bookmark, part_of=Post)
+        test_domain.register(Bookmark)
         test_domain.init(traverse=False)
 
         assert declared_fields(Bookmark)["post"].to_cls is Post
@@ -95,10 +245,6 @@ class TestResolveReferenceStringReference:
 
 class TestResolveValueObjectStringReference:
     def test_value_object_string_resolves_to_vo_class(self, test_domain):
-        class Author(BaseAggregate):
-            name: String(max_length=100)
-            email = ValueObject("Email")
-
         test_domain.register(Author)
         test_domain.register(Email)
         test_domain.init(traverse=False)
@@ -106,10 +252,6 @@ class TestResolveValueObjectStringReference:
         assert declared_fields(Author)["email"].value_object_cls is Email
 
     def test_value_object_pending_resolutions_cleared(self, test_domain):
-        class Author(BaseAggregate):
-            name: String(max_length=100)
-            email = ValueObject("Email")
-
         test_domain.register(Author)
         test_domain.register(Email)
         test_domain.init(traverse=False)
@@ -119,31 +261,22 @@ class TestResolveValueObjectStringReference:
 
 class TestResolveAggregateClsStringReference:
     def test_entity_part_of_string_resolves_to_aggregate(self, test_domain):
-        class Reaction(BaseEntity):
-            emoji: String(max_length=10)
-
         test_domain.register(Post)
-        test_domain.register(Reaction, part_of="Post")
+        test_domain.register(Reaction)
         test_domain.init(traverse=False)
 
         assert Reaction.meta_.part_of is Post
 
     def test_event_part_of_string_resolves_to_aggregate(self, test_domain):
-        class PostArchived(BaseEvent):
-            post_id: Identifier()
-
         test_domain.register(Post)
-        test_domain.register(PostArchived, part_of="Post")
+        test_domain.register(PostArchived)
         test_domain.init(traverse=False)
 
         assert PostArchived.meta_.part_of is Post
 
     def test_command_part_of_string_resolves_to_aggregate(self, test_domain):
-        class ArchivePost(BaseCommand):
-            post_id: Identifier()
-
         test_domain.register(Post)
-        test_domain.register(ArchivePost, part_of="Post")
+        test_domain.register(ArchivePost)
         test_domain.init(traverse=False)
 
         assert ArchivePost.meta_.part_of is Post
@@ -155,20 +288,9 @@ class TestResolveHandlerAndRepositoryStringReference:
     def test_command_handler_part_of_string_resolves_and_derives_stream(
         self, test_domain
     ):
-        from protean.core.command_handler import BaseCommandHandler
-        from protean.utils.mixins import handle
-
-        class PublishPostCmd(BaseCommand):
-            post_id: Identifier()
-
-        class PostCommandHandler(BaseCommandHandler):
-            @handle(PublishPostCmd)
-            def publish(self, command: PublishPostCmd) -> None:
-                pass
-
         test_domain.register(Post)
-        test_domain.register(PublishPostCmd, part_of="Post")
-        test_domain.register(PostCommandHandler, part_of="Post")
+        test_domain.register(PublishPostCmd)
+        test_domain.register(PostCommandHandler)
         test_domain.init(traverse=False)
 
         assert PostCommandHandler.meta_.part_of is Post
@@ -181,20 +303,9 @@ class TestResolveHandlerAndRepositoryStringReference:
     def test_event_handler_part_of_string_resolves_and_derives_stream(
         self, test_domain
     ):
-        from protean.core.event_handler import BaseEventHandler
-        from protean.utils.mixins import handle
-
-        class PostWasPublished(BaseEvent):
-            post_id: Identifier()
-
-        class PostEventHandler(BaseEventHandler):
-            @handle(PostWasPublished)
-            def on_published(self, event: PostWasPublished) -> None:
-                pass
-
         test_domain.register(Post)
-        test_domain.register(PostWasPublished, part_of="Post")
-        test_domain.register(PostEventHandler, part_of="Post")
+        test_domain.register(PostWasPublished)
+        test_domain.register(PostEventHandler)
         test_domain.init(traverse=False)
 
         assert PostEventHandler.meta_.part_of is Post
@@ -203,30 +314,11 @@ class TestResolveHandlerAndRepositoryStringReference:
     def test_string_and_class_part_of_yield_identical_stream_category(
         self, test_domain
     ):
-        from protean.core.command_handler import BaseCommandHandler
-        from protean.utils.mixins import handle
-
-        class PublishPostCmd(BaseCommand):
-            post_id: Identifier()
-
-        class ArchivePostCmd(BaseCommand):
-            post_id: Identifier()
-
-        class StringRefHandler(BaseCommandHandler):
-            @handle(PublishPostCmd)
-            def publish(self, command: PublishPostCmd) -> None:
-                pass
-
-        class ClassRefHandler(BaseCommandHandler):
-            @handle(ArchivePostCmd)
-            def archive(self, command: ArchivePostCmd) -> None:
-                pass
-
         test_domain.register(Post)
-        test_domain.register(PublishPostCmd, part_of="Post")
-        test_domain.register(ArchivePostCmd, part_of="Post")
-        test_domain.register(StringRefHandler, part_of="Post")
-        test_domain.register(ClassRefHandler, part_of=Post)
+        test_domain.register(PublishPostCmd)
+        test_domain.register(ArchivePostCmd)
+        test_domain.register(StringRefHandler)
+        test_domain.register(ClassRefHandler)
         test_domain.init(traverse=False)
 
         assert (
@@ -235,51 +327,30 @@ class TestResolveHandlerAndRepositoryStringReference:
         )
 
     def test_event_handler_explicit_stream_category_is_preserved(self, test_domain):
-        from protean.core.event_handler import BaseEventHandler
-        from protean.utils.mixins import handle
-
-        class PostWasPublished(BaseEvent):
-            post_id: Identifier()
-
-        class PostEventHandler(BaseEventHandler):
-            @handle(PostWasPublished)
-            def on_published(self, event: PostWasPublished) -> None:
-                pass
-
         test_domain.register(Post)
-        test_domain.register(PostWasPublished, part_of="Post")
-        test_domain.register(
-            PostEventHandler, part_of="Post", stream_category="custom-stream"
-        )
+        test_domain.register(PostWasPublished)
+        test_domain.register(PostEventHandlerWithStreamCategory)
         test_domain.init(traverse=False)
 
-        assert PostEventHandler.meta_.part_of is Post
-        assert PostEventHandler.meta_.stream_category == "test::custom-stream"
+        assert PostEventHandlerWithStreamCategory.meta_.part_of is Post
+        assert (
+            PostEventHandlerWithStreamCategory.meta_.stream_category
+            == "test::custom-stream"
+        )
 
     def test_repository_part_of_string_resolves_to_aggregate(self, test_domain):
-        from protean.core.repository import BaseRepository
-
-        class PostRepository(BaseRepository):
-            pass
-
         test_domain.register(Post)
-        test_domain.register(PostRepository, part_of="Post")
+        test_domain.register(PostRepository)
         test_domain.init(traverse=False)
 
         assert PostRepository.meta_.part_of is Post
 
     def test_repository_string_part_of_to_non_aggregate_is_rejected(self, test_domain):
-        from protean.core.repository import BaseRepository
-        from protean.exceptions import ConfigurationError
-
-        class PostRepository(BaseRepository):
-            pass
-
         # The resolver matches the string only against registered aggregates,
         # so the entity name stays unresolved.
         test_domain.register(Post)
-        test_domain.register(Comment, part_of=Post)
-        test_domain.register(PostRepository, part_of="Comment")
+        test_domain.register(Comment)
+        test_domain.register(CommentRepository)
 
         with pytest.raises(ConfigurationError):
             test_domain.init(traverse=False)
@@ -288,20 +359,16 @@ class TestResolveHandlerAndRepositoryStringReference:
 class TestUnresolvedReferencesRemainPending:
     @pytest.mark.no_test_domain
     def test_unresolved_has_many_stays_pending(self):
-        from protean.domain import Domain
-
         domain = Domain(__name__, "Tests")
+        try:
+            domain.register(Catalog)
 
-        class Catalog(BaseAggregate):
-            name: String(max_length=100)
-            items = HasMany("CatalogItem")
+            # ``init()`` would also validate, so the test calls the resolver alone.
+            domain._resolver.resolve_references()
 
-        domain.register(Catalog)
-
-        # ``init()`` would also validate, so the test calls the resolver alone.
-        domain._resolver.resolve_references()
-
-        assert "CatalogItem" in domain._pending_class_resolutions
+            assert "CatalogItem" in domain._pending_class_resolutions
+        finally:
+            domain.close()
 
 
 class TestAssignAggregateClusterToAggregate:
@@ -315,24 +382,15 @@ class TestAssignAggregateClusterToAggregate:
 class TestAssignAggregateClusterToEntity:
     def test_direct_child_entity_gets_aggregate_cluster(self, test_domain):
         test_domain.register(Post)
-        test_domain.register(Comment, part_of=Post)
+        test_domain.register(Comment)
         test_domain.init(traverse=False)
 
         assert Comment.meta_.aggregate_cluster is Post
 
     def test_nested_entity_gets_root_aggregate_cluster(self, test_domain):
-        class Order(BaseAggregate):
-            ref: String(max_length=50)
-
-        class LineItem(BaseEntity):
-            sku: String(max_length=50)
-
-        class Discount(BaseEntity):
-            percent: Integer()
-
         test_domain.register(Order)
-        test_domain.register(LineItem, part_of=Order)
-        test_domain.register(Discount, part_of=LineItem)
+        test_domain.register(LineItem)
+        test_domain.register(Discount)
         test_domain.init(traverse=False)
 
         assert LineItem.meta_.aggregate_cluster is Order
@@ -342,7 +400,7 @@ class TestAssignAggregateClusterToEntity:
 class TestAssignAggregateClusterToEvent:
     def test_event_gets_aggregate_cluster(self, test_domain):
         test_domain.register(Post)
-        test_domain.register(PostPublished, part_of=Post)
+        test_domain.register(PostPublished)
         test_domain.init(traverse=False)
 
         assert PostPublished.meta_.aggregate_cluster is Post
@@ -351,7 +409,7 @@ class TestAssignAggregateClusterToEvent:
 class TestAssignAggregateClusterToCommand:
     def test_command_gets_aggregate_cluster(self, test_domain):
         test_domain.register(Post)
-        test_domain.register(PublishPost, part_of=Post)
+        test_domain.register(PublishPost)
         test_domain.init(traverse=False)
 
         assert PublishPost.meta_.aggregate_cluster is Post
@@ -359,19 +417,8 @@ class TestAssignAggregateClusterToCommand:
 
 class TestAssignAggregateClusterToProcessManager:
     def test_process_manager_is_its_own_cluster(self, test_domain):
-        from protean.core.process_manager import BaseProcessManager
-        from protean.utils.mixins import handle
-
-        class PaymentReceived(BaseEvent):
-            order_id: Identifier()
-
-        class FulfillmentPM(BaseProcessManager):
-            @handle(PaymentReceived, start=True, correlate="order_id")
-            def on_payment(self, event: PaymentReceived) -> None:
-                pass
-
         test_domain.register(Post)
-        test_domain.register(PaymentReceived, part_of=Post)
+        test_domain.register(PaymentReceived)
         test_domain.register(FulfillmentPM)
         test_domain.init(traverse=False)
 
@@ -381,21 +428,15 @@ class TestAssignAggregateClusterToProcessManager:
 class TestSetAggregateClusterOptions:
     def test_entity_and_aggregate_share_default_provider(self, test_domain):
         test_domain.register(Post)
-        test_domain.register(Comment, part_of=Post)
+        test_domain.register(Comment)
         test_domain.init(traverse=False)
 
         assert Post.meta_.database == "default"
         assert Comment.meta_.database == "default"
 
     def test_entity_takes_the_database_of_its_aggregate(self, test_domain):
-        class Warehouse(BaseAggregate):
-            name: String(max_length=100)
-
-        class Shelf(BaseEntity):
-            label: String(max_length=50)
-
-        test_domain.register(Warehouse, database="custom_db")
-        test_domain.register(Shelf, part_of=Warehouse)
+        test_domain.register(Warehouse)
+        test_domain.register(Shelf)
         test_domain.init(traverse=False)
 
         assert Warehouse.meta_.database == "custom_db"
@@ -404,20 +445,9 @@ class TestSetAggregateClusterOptions:
 
 class TestMultipleResolutionsInSinglePass:
     def test_multiple_association_types_resolved_together(self, test_domain):
-        class Store(BaseAggregate):
-            name: String(max_length=100)
-            products = HasMany("Product")
-            manager = HasOne("Manager")
-
-        class Product(BaseEntity):
-            name: String(max_length=100)
-
-        class Manager(BaseEntity):
-            name: String(max_length=100)
-
         test_domain.register(Store)
-        test_domain.register(Product, part_of=Store)
-        test_domain.register(Manager, part_of=Store)
+        test_domain.register(Product)
+        test_domain.register(Manager)
         test_domain.init(traverse=False)
 
         assert declared_fields(Store)["products"].to_cls is Product
@@ -428,17 +458,9 @@ class TestMultipleResolutionsInSinglePass:
 
 class TestMixedResolution:
     def test_association_and_value_object_resolved_together(self, test_domain):
-        class Contact(BaseAggregate):
-            name: String(max_length=100)
-            email = ValueObject("Email")
-            notes = HasMany("Note")
-
-        class Note(BaseEntity):
-            text: String(max_length=500)
-
         test_domain.register(Contact)
         test_domain.register(Email)
-        test_domain.register(Note, part_of=Contact)
+        test_domain.register(Note)
         test_domain.init(traverse=False)
 
         assert declared_fields(Contact)["email"].value_object_cls is Email
@@ -447,23 +469,10 @@ class TestMixedResolution:
 
 class TestFullResolverPipeline:
     def test_full_pipeline_resolves_and_assigns_cluster(self, test_domain):
-        class Company(BaseAggregate):
-            name: String(max_length=100)
-            employees = HasMany("Employee")
-
-        class Employee(BaseEntity):
-            name: String(max_length=100)
-
-        class HireEmployee(BaseCommand):
-            employee_name: String(max_length=100)
-
-        class EmployeeHired(BaseEvent):
-            employee_name: String(max_length=100)
-
         test_domain.register(Company)
-        test_domain.register(Employee, part_of=Company)
-        test_domain.register(HireEmployee, part_of=Company)
-        test_domain.register(EmployeeHired, part_of=Company)
+        test_domain.register(Employee)
+        test_domain.register(HireEmployee)
+        test_domain.register(EmployeeHired)
         test_domain.init(traverse=False)
 
         assert declared_fields(Company)["employees"].to_cls is Employee

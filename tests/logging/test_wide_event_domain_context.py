@@ -3,20 +3,22 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    Projection,
+    Query,
+    QueryHandler,
+)
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle, read
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     product_id = Identifier(identifier=True)
     name = String()
     status = String(default="draft")
@@ -30,32 +32,32 @@ class Product(BaseAggregate):
         self.raise_(ProductArchived(product_id=self.product_id))
 
 
-class ProductPublished(BaseEvent):
+class ProductPublished(Event, part_of=Product):
     product_id = Identifier()
     name = String()
 
 
-class ProductArchived(BaseEvent):
+class ProductArchived(Event, part_of=Product):
     product_id = Identifier()
 
 
-class PublishProduct(BaseCommand):
+class PublishProduct(Command, part_of=Product):
     product_id = Identifier(identifier=True)
     name = String()
 
 
-class PublishAndArchive(BaseCommand):
+class PublishAndArchive(Command, part_of=Product):
     """Publish a product and then archive it, which raises two events."""
 
     product_id = Identifier(identifier=True)
     name = String()
 
 
-class FailingPublish(BaseCommand):
+class FailingPublish(Command, part_of=Product):
     product_id = Identifier(identifier=True)
 
 
-class PublishProductHandler(BaseCommandHandler):
+class PublishProductHandler(CommandHandler, part_of=Product):
     @handle(PublishProduct)
     def handle_publish(self, command: PublishProduct) -> None:
         repo = current_domain.repository_for(Product)
@@ -64,7 +66,7 @@ class PublishProductHandler(BaseCommandHandler):
         repo.add(product)
 
 
-class PublishAndArchiveHandler(BaseCommandHandler):
+class PublishAndArchiveHandler(CommandHandler, part_of=Product):
     @handle(PublishAndArchive)
     def handle_publish_and_archive(self, command: PublishAndArchive) -> None:
         repo = current_domain.repository_for(Product)
@@ -74,13 +76,13 @@ class PublishAndArchiveHandler(BaseCommandHandler):
         repo.add(product)
 
 
-class FailingPublishHandler(BaseCommandHandler):
+class FailingPublishHandler(CommandHandler, part_of=Product):
     @handle(FailingPublish)
     def handle_failing(self, command: FailingPublish) -> None:
         raise RuntimeError("Publish failed")
 
 
-class LoadAndSaveHandler(BaseCommandHandler):
+class LoadAndSaveHandler(CommandHandler, part_of=Product):
     """Add a product through the repository, then get it twice."""
 
     @handle(PublishProduct)
@@ -92,22 +94,22 @@ class LoadAndSaveHandler(BaseCommandHandler):
         repo.get(command.product_id)
 
 
-class ProductEventHandler(BaseEventHandler):
+class ProductEventHandler(EventHandler, part_of=Product):
     @handle(ProductPublished)
     def on_published(self, event: ProductPublished) -> None:
         pass
 
 
-class ProductSummary(BaseProjection):
+class ProductSummary(Projection):
     product_id = Identifier(identifier=True)
     name = String()
 
 
-class GetProductById(BaseQuery):
+class GetProductById(Query, part_of=ProductSummary):
     product_id = Identifier(required=True)
 
 
-class ProductQueryHandler(BaseQueryHandler):
+class ProductQueryHandler(QueryHandler, part_of=ProductSummary):
     @read(GetProductById)
     def get_by_id(self, query: GetProductById) -> dict:
         return {"product_id": query.product_id, "name": "Test Product"}
@@ -121,11 +123,11 @@ class TestAggregateTypeAndIdPopulated:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Product)
-        test_domain.register(ProductPublished, part_of=Product)
-        test_domain.register(ProductArchived, part_of=Product)
-        test_domain.register(PublishProduct, part_of=Product)
-        test_domain.register(PublishProductHandler, part_of=Product)
-        test_domain.register(ProductEventHandler, part_of=Product)
+        test_domain.register(ProductPublished)
+        test_domain.register(ProductArchived)
+        test_domain.register(PublishProduct)
+        test_domain.register(PublishProductHandler)
+        test_domain.register(ProductEventHandler)
         test_domain.init(traverse=False)
 
     def test_aggregate_type_and_id_populated(self, test_domain, caplog):
@@ -146,10 +148,10 @@ class TestEventsRaisedTracked:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Product)
-        test_domain.register(ProductPublished, part_of=Product)
-        test_domain.register(ProductArchived, part_of=Product)
-        test_domain.register(PublishAndArchive, part_of=Product)
-        test_domain.register(PublishAndArchiveHandler, part_of=Product)
+        test_domain.register(ProductPublished)
+        test_domain.register(ProductArchived)
+        test_domain.register(PublishAndArchive)
+        test_domain.register(PublishAndArchiveHandler)
         test_domain.init(traverse=False)
 
     def test_events_raised_tracked(self, test_domain, caplog):
@@ -173,10 +175,10 @@ class TestRepoOperationsCounted:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Product)
-        test_domain.register(ProductPublished, part_of=Product)
-        test_domain.register(ProductArchived, part_of=Product)
-        test_domain.register(PublishProduct, part_of=Product)
-        test_domain.register(LoadAndSaveHandler, part_of=Product)
+        test_domain.register(ProductPublished)
+        test_domain.register(ProductArchived)
+        test_domain.register(PublishProduct)
+        test_domain.register(LoadAndSaveHandler)
         test_domain.init(traverse=False)
 
     def test_repo_operations_counted(self, test_domain, caplog):
@@ -199,11 +201,11 @@ class TestUoWCommittedOnSuccess:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Product)
-        test_domain.register(ProductPublished, part_of=Product)
-        test_domain.register(ProductArchived, part_of=Product)
-        test_domain.register(PublishProduct, part_of=Product)
-        test_domain.register(PublishProductHandler, part_of=Product)
-        test_domain.register(ProductEventHandler, part_of=Product)
+        test_domain.register(ProductPublished)
+        test_domain.register(ProductArchived)
+        test_domain.register(PublishProduct)
+        test_domain.register(PublishProductHandler)
+        test_domain.register(ProductEventHandler)
         test_domain.init(traverse=False)
 
     def test_uow_committed_on_success(self, test_domain, caplog):
@@ -222,10 +224,10 @@ class TestUoWRolledBackOnFailure:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Product)
-        test_domain.register(ProductPublished, part_of=Product)
-        test_domain.register(ProductArchived, part_of=Product)
-        test_domain.register(FailingPublish, part_of=Product)
-        test_domain.register(FailingPublishHandler, part_of=Product)
+        test_domain.register(ProductPublished)
+        test_domain.register(ProductArchived)
+        test_domain.register(FailingPublish)
+        test_domain.register(FailingPublishHandler)
         test_domain.init(traverse=False)
 
     def test_uow_rolled_back_on_failure(self, test_domain, caplog):
@@ -242,8 +244,8 @@ class TestNoUoWForQuery:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(ProductSummary)
-        test_domain.register(GetProductById, part_of=ProductSummary)
-        test_domain.register(ProductQueryHandler, part_of=ProductSummary)
+        test_domain.register(GetProductById)
+        test_domain.register(ProductQueryHandler)
         test_domain.init(traverse=False)
 
     def test_no_uow_for_query(self, test_domain, caplog):

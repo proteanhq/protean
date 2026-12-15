@@ -1,10 +1,11 @@
-from protean import Domain, Index
+from protean import Aggregate, Domain, Index
 from protean.fields import Integer, String
 
 domain = Domain(name="Shop")
 
 
-@domain.aggregate(
+class Product(
+    Aggregate,
     indexes=[
         Index("price", desc=["price"], name="ix_product_price_desc"),
         Index.from_sql(
@@ -17,8 +18,7 @@ domain = Domain(name="Shop")
             "CREATE INDEX ix_product_raw_price ON product (price)",
             name="ix_product_raw_price",
         ),
-    ]
-)
-class Product:
+    ],
+):
     name = String(max_length=50)
     price = Integer()

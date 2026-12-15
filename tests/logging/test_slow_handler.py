@@ -4,32 +4,30 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.fields import Identifier, String
 from protean.utils.logging import _get_slow_handler_threshold
 from protean.utils.mixins import handle
 
 
-class Item(BaseAggregate):
+class Item(Aggregate):
     item_id = Identifier(identifier=True)
     name = String()
 
 
-class CreateItem(BaseCommand):
+class CreateItem(Command, part_of=Item):
     item_id = Identifier(identifier=True)
     name = String()
 
 
-class SlowHandler(BaseCommandHandler):
+class SlowHandler(CommandHandler, part_of=Item):
     @handle(CreateItem)
     def handle_create(self, command: CreateItem) -> None:
         # 60 ms exceeds the 10 ms threshold that TestSlowHandlerWarningEmitted sets.
         time.sleep(0.06)
 
 
-class FastHandler(BaseCommandHandler):
+class FastHandler(CommandHandler, part_of=Item):
     @handle(CreateItem)
     def handle_create(self, command: CreateItem) -> None:
         pass
@@ -48,8 +46,8 @@ class TestSlowHandlerWarningEmitted:
     def register_elements(self, test_domain):
         test_domain.config["logging"]["slow_handler_threshold_ms"] = 10
         test_domain.register(Item)
-        test_domain.register(CreateItem, part_of=Item)
-        test_domain.register(SlowHandler, part_of=Item)
+        test_domain.register(CreateItem)
+        test_domain.register(SlowHandler)
         test_domain.init(traverse=False)
 
     def test_slow_handler_warning_emitted(self, test_domain, caplog):
@@ -76,8 +74,8 @@ class TestFastHandlerNoSlowWarning:
     def register_elements(self, test_domain):
         test_domain.config["logging"]["slow_handler_threshold_ms"] = 10
         test_domain.register(Item)
-        test_domain.register(CreateItem, part_of=Item)
-        test_domain.register(FastHandler, part_of=Item)
+        test_domain.register(CreateItem)
+        test_domain.register(FastHandler)
         test_domain.init(traverse=False)
 
     def test_fast_handler_no_slow_warning(self, test_domain, caplog):
@@ -108,8 +106,8 @@ class TestThresholdZeroDisablesSlowDetection:
     def register_elements(self, test_domain):
         test_domain.config["logging"]["slow_handler_threshold_ms"] = 0
         test_domain.register(Item)
-        test_domain.register(CreateItem, part_of=Item)
-        test_domain.register(SlowHandler, part_of=Item)
+        test_domain.register(CreateItem)
+        test_domain.register(SlowHandler)
         test_domain.init(traverse=False)
 
     def test_threshold_zero_disables_slow_detection(self, test_domain, caplog):

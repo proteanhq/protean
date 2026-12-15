@@ -12,13 +12,10 @@ import pytest
 from sqlalchemy import create_engine, text
 from typer.testing import CliRunner
 
-from protean import Domain
+from protean import Aggregate, Domain, Event, EventHandler, ProcessManager
 from protean.cli import app
 from protean.cli import eventstore as eventstore_cli
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, String
 from protean.server import Engine
@@ -76,17 +73,17 @@ def _close_built_domains():
             domain.close()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     user_id = Identifier(required=True)
     name = String()
 
 
-class Renamed(BaseEvent):
+class Renamed(Event, part_of="User"):
     user_id = Identifier(required=True)
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     name = String()
 
     @apply
@@ -99,35 +96,41 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class Noted(BaseEvent):
+class Noted(Event, part_of="Account"):
     account_id = Identifier(required=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     @apply
     def on_noted(self, event: Noted) -> None:
         self.id = event.account_id
 
 
-class Listener(BaseEventHandler):
+class Listener(EventHandler, part_of=User):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         pass
 
 
-class OtherListener(BaseEventHandler):
+class StreamListener(EventHandler, part_of=User, subscription_type="stream"):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         pass
 
 
-class AllListener(BaseEventHandler):
+class OtherListener(EventHandler, part_of=User):
+    @handle(Registered)
+    def on_registered(self, event: Registered) -> None:
+        pass
+
+
+class AllListener(EventHandler, stream_category="$all"):
     @handle("$any")
-    def on_any(self, event: BaseEvent) -> None:
+    def on_any(self, event: Event) -> None:
         pass
 
 
-class FailingListener(BaseEventHandler):
+class FailingListener(EventHandler, part_of=User):
     @handle(Renamed)
     def on_renamed(self, event: Renamed) -> None:
         raise RuntimeError("boom")
@@ -137,14 +140,14 @@ class FailingListener(BaseEventHandler):
 FLAKY = {"fail": True}
 
 
-class FlakyListener(BaseEventHandler):
+class FlakyListener(EventHandler, part_of=User):
     @handle(Renamed)
     def on_renamed(self, event: Renamed) -> None:
         if FLAKY["fail"]:
             raise RuntimeError("boom")
 
 
-class Onboarding(BaseProcessManager):
+class Onboarding(ProcessManager, stream_categories=["prune_cli::user"]):
     user_id = Identifier()
 
     @handle(Registered, start=True, correlate="user_id")
@@ -170,13 +173,12 @@ def _pg_schema(statement: str) -> None:
 def make_domain(backend: str, tmp_path: Path) -> Iterator[Callable[..., Domain]]:
     """Build a domain on a SQL event store, with ``User`` and ``Account`` registered.
 
-    Each element passed in is registered on ``User``, or with the options of
-    an ``(element, options)`` pair. The domain's context stays active until
-    the test ends.
+    Each element passed in is registered too. The domain's context stays
+    active until the test ends.
     """
     made: list[tuple[Domain, Any]] = []
 
-    def make(*elements: type | tuple[type, dict[str, Any]]) -> Domain:
+    def make(*elements: type) -> Domain:
         if backend == "postgresql":
             _pg_schema(f'CREATE SCHEMA IF NOT EXISTS "{PG_SCHEMA}"')
             store = {
@@ -195,16 +197,13 @@ def make_domain(backend: str, tmp_path: Path) -> Iterator[Callable[..., Domain]]
         domain.config["event_processing"] = "async"
         # The tests write their snapshots themselves.
         domain.config["snapshot_threshold"] = 1000
-        domain.register(User, event_sourced=True)
-        domain.register(Registered, part_of=User)
-        domain.register(Renamed, part_of=User)
-        domain.register(Account, event_sourced=True)
-        domain.register(Noted, part_of=Account)
+        domain.register(User)
+        domain.register(Registered)
+        domain.register(Renamed)
+        domain.register(Account)
+        domain.register(Noted)
         for element in elements:
-            if isinstance(element, tuple):
-                domain.register(element[0], **element[1])
-            else:
-                domain.register(element, part_of=User)
+            domain.register(element)
         domain.init(traverse=False)
         context = domain.domain_context()
         context.push()
@@ -271,7 +270,7 @@ def global_position(domain: Domain, stream: str, position: int) -> int:
 
 def run_subscription(
     domain: Domain,
-    handler_cls: type[BaseEventHandler],
+    handler_cls: type[EventHandler],
     action: Callable[[EventStoreSubscription], Any],
     stream_category: str | None = None,
 ) -> None:
@@ -299,7 +298,7 @@ def run_subscription(
 
 def store_position(
     domain: Domain,
-    handler_cls: type[BaseEventHandler],
+    handler_cls: type[EventHandler],
     position: int,
     stream_category: str | None = None,
 ) -> None:
@@ -309,9 +308,7 @@ def store_position(
     run_subscription(domain, handler_cls, write, stream_category)
 
 
-def fail_once(
-    domain: Domain, handler_cls: type[BaseEventHandler], position: int
-) -> int:
+def fail_once(domain: Domain, handler_cls: type[EventHandler], position: int) -> int:
     """Fail ``handler_cls`` once on user ``1``'s event at ``position``.
 
     Returns the event's global position, which stays Failed.
@@ -325,7 +322,7 @@ def fail_once(
     return global_position(domain, user_stream(), position)
 
 
-def exhaust(domain: Domain, handler_cls: type[BaseEventHandler], position: int) -> int:
+def exhaust(domain: Domain, handler_cls: type[EventHandler], position: int) -> int:
     """Fail ``handler_cls`` on user ``1``'s event at ``position`` until it is Exhausted.
 
     Returns the event's global position.
@@ -501,9 +498,7 @@ class TestScope:
         assert stream_positions(domain, user_stream()) == list(range(10))
 
     def test_stream_refuses_a_process_manager_stream(self, make_domain):
-        domain = make_domain(
-            (Onboarding, {"stream_categories": [User.meta_.stream_category]})
-        )
+        domain = make_domain(Onboarding)
         stream = f"{Onboarding.meta_.stream_category}-1"
         for _ in range(3):
             domain.event_store._require_adapter().write_message(
@@ -519,9 +514,7 @@ class TestScope:
     def test_stream_prunes_an_aggregate_stream_next_to_a_process_manager(
         self, make_domain
     ):
-        domain = make_domain(
-            (Onboarding, {"stream_categories": [User.meta_.stream_category]})
-        )
+        domain = make_domain(Onboarding)
         write_account(domain, notes=4)
 
         result = _invoke(domain, "--stream", account_stream(), "--yes")
@@ -679,9 +672,7 @@ class TestSubscriptions:
         assert stream_positions(domain, user_stream()) == list(range(10))
 
     def test_a_stream_subscription_does_not_count(self, make_domain):
-        domain = make_domain(
-            (Listener, {"part_of": User, "subscription_type": "stream"})
-        )
+        domain = make_domain(StreamListener)
         write_user(domain)
         snapshot_user(domain, 5)
         statuses = collect_subscription_statuses(domain)
@@ -720,7 +711,7 @@ class TestSubscriptions:
         assert stream_positions(domain, user_stream()) == list(range(2, 10))
 
     def test_an_all_subscription_limits_every_category(self, make_domain):
-        domain = make_domain((AllListener, {"stream_category": "$all"}))
+        domain = make_domain(AllListener)
         write_user(domain)
         snapshot_user(domain, 5)
         store_position(
@@ -770,11 +761,11 @@ class TestSubscriptions:
         assert stream_positions(domain, user_stream()) == list(range(10))
 
 
-class Posted(BaseEvent):
+class Posted(Event, part_of="Ledger"):
     ledger_id = Identifier(required=True)
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate, event_sourced=True, stream_category="position"):
     @apply
     def on_posted(self, event: Posted) -> None:
         self.id = event.ledger_id
@@ -796,9 +787,7 @@ def subscription_streams(domain: Domain) -> tuple[str, str]:
     return found.position_stream, found.recovery_checkpoint_stream
 
 
-def named_status(
-    domain: Domain, handler_cls: type[BaseEventHandler]
-) -> SubscriptionStatus:
+def named_status(domain: Domain, handler_cls: type[EventHandler]) -> SubscriptionStatus:
     """Return the subscription status of ``handler_cls``."""
     [found] = [
         status
@@ -809,7 +798,7 @@ def named_status(
 
 
 def store_positions(
-    domain: Domain, handler_cls: type[BaseEventHandler], positions: range
+    domain: Domain, handler_cls: type[EventHandler], positions: range
 ) -> None:
     async def write(subscription: EventStoreSubscription) -> None:
         for position in positions:
@@ -818,7 +807,7 @@ def store_positions(
     run_subscription(domain, handler_cls, write)
 
 
-def start(domain: Domain, handler_cls: type[BaseEventHandler]) -> int:
+def start(domain: Domain, handler_cls: type[EventHandler]) -> int:
     """Start ``handler_cls``'s subscription and return the position it starts at."""
     started: list[int] = []
 
@@ -830,9 +819,7 @@ def start(domain: Domain, handler_cls: type[BaseEventHandler]) -> int:
     return started[0]
 
 
-def checkpoint_three_failures(
-    domain: Domain, handler_cls: type[BaseEventHandler]
-) -> None:
+def checkpoint_three_failures(domain: Domain, handler_cls: type[EventHandler]) -> None:
     """Fail ``handler_cls`` on three events, with a start after each failure.
 
     Each start merges the new failed record and writes a recovery checkpoint.
@@ -905,8 +892,8 @@ class TestSubscriptionRecords:
     ):
         domain = make_domain(
             Listener,
-            (Ledger, {"event_sourced": True, "stream_category": "position"}),
-            (Posted, {"part_of": Ledger}),
+            Ledger,
+            Posted,
         )
         write_ledger(domain, "1", posts=4)
         write_ledger(domain, "2", posts=4)
@@ -1029,7 +1016,7 @@ class TestSubscriptionRecords:
         assert stream_positions(domain, position_stream) == [2]
 
     def test_an_all_subscription_keeps_the_records_it_has_not_read(self, make_domain):
-        domain = make_domain(Listener, (AllListener, {"stream_category": "$all"}))
+        domain = make_domain(Listener, AllListener)
         store_positions(domain, Listener, range(1, 6))
         position_stream = named_status(domain, Listener).position_stream
         assert position_stream is not None
@@ -1049,7 +1036,7 @@ class TestSubscriptionRecords:
     def test_an_all_subscription_with_no_stored_position_keeps_every_record(
         self, make_domain
     ):
-        domain = make_domain(Listener, (AllListener, {"stream_category": "$all"}))
+        domain = make_domain(Listener, AllListener)
         store_positions(domain, Listener, range(1, 6))
         position_stream = named_status(domain, Listener).position_stream
         assert position_stream is not None
