@@ -6,6 +6,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.domain_service import BaseDomainService
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.utils import clone_class
 
 
 class Aggregate1(BaseAggregate):
@@ -119,3 +120,13 @@ def test_plain_method_shadowing_a_registered_service_invariant_raises(test_domai
         test_domain.register(Child, part_of=[Aggregate1, Aggregate2])
 
     assert "`BaseService`" in str(exc.value)
+
+
+def test_clone_of_a_service_keeps_its_invariants(test_domain):
+    # ``clone_class`` builds the copy in ``protean.utils``.
+    clone = clone_class(StrictService, "StrictServiceCopy")
+    test_domain.register(clone, part_of=[Aggregate1, Aggregate2])
+
+    assert set(clone._invariants["post"]) == {"n_rule"}
+    with pytest.raises(ValidationError):
+        clone(Aggregate1(), Aggregate2())()

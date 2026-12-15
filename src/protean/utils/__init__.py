@@ -415,9 +415,14 @@ def _check_invariant(klass: type, name: str, attr: Any, plain: dict[str, type]) 
         IncorrectUsageError: The invariant is a ``classmethod`` or
             ``staticmethod``, or a plain method in *plain* shadows it.
     """
-    if isinstance(attr, (classmethod, staticmethod)):
+    # ``@invariant`` above ``@classmethod`` hides the descriptor under
+    # ``__wrapped__``.
+    inner = inspect.unwrap(
+        attr, stop=lambda f: isinstance(f, (classmethod, staticmethod))
+    )
+    if isinstance(inner, (classmethod, staticmethod)):
         raise IncorrectUsageError(
-            f"`{klass.__name__}.{name}` is a {type(attr).__name__}. An "
+            f"`{klass.__name__}.{name}` is a {type(inner).__name__}. An "
             "invariant must be an instance method."
         )
     if name in plain:
@@ -437,6 +442,8 @@ def _record_invariants(
 ) -> None:
     """Add each method *klass* defines under a name not in *seen* to *found* or *plain*.
 
+    The plain methods of Protean and pydantic base classes are skipped.
+
     Raises:
         IncorrectUsageError: *klass* declares an invariant named in *plain*, or
             declares an invariant as a ``classmethod`` or ``staticmethod``.
@@ -452,6 +459,8 @@ def _record_invariants(
         if stage is not None:
             seen.add(name)
             found[stage][name] = attr
+        elif _is_framework_class(klass):
+            continue
         elif callable(attr) or isinstance(attr, (classmethod, staticmethod)):
             seen.add(name)
             plain[name] = klass
@@ -465,8 +474,8 @@ def _register_invariants(
     The most derived method of each name decides, whether it is an
     ``@invariant`` method or a plain one. An ``@invariant`` method replaces an
     inherited invariant of the same name under its own stage. Attributes that
-    are not methods, and the methods of Protean and pydantic base classes,
-    are skipped.
+    are not methods, and the plain methods of Protean and pydantic base
+    classes, are skipped.
 
     Raises:
         IncorrectUsageError: A plain method shadows an inherited invariant, or
@@ -479,8 +488,7 @@ def _register_invariants(
     # Maps the name of each plain method to the class that defines it.
     plain: dict[str, type] = {}
     for klass in cls.__mro__:
-        if not _is_framework_class(klass):
-            _record_invariants(klass, found, seen, plain)
+        _record_invariants(klass, found, seen, plain)
 
     # Each stage gets a new dict, so a ``_run_invariants`` call that iterates
     # the old one in another thread sees no change in size.

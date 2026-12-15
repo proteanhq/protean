@@ -198,6 +198,24 @@ class TestInvariantOverride:
             "an instance method."
         )
 
+    @pytest.mark.parametrize("wrapper", [classmethod, staticmethod])
+    def test_invariant_wrapping_a_classmethod_or_staticmethod_raises(
+        self, test_domain, wrapper
+    ):
+        def check(*args):
+            pass
+
+        class Child(Base):
+            other_rule = invariant.post(wrapper(check))
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(Child)
+
+        assert str(exc.value) == (
+            f"`Child.other_rule` is a {wrapper.__name__}. An invariant must be "
+            "an instance method."
+        )
+
     def test_unknown_marker_value_is_a_plain_attribute(self, test_domain):
         # ``unittest.mock.MagicMock`` answers ``_invariant`` with another mock.
         def notify(self):
