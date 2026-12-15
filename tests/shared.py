@@ -183,11 +183,11 @@ def _close_domains_holding_classes_in(support: Path) -> None:
     from protean.utils.class_form import HELD_BY, folder_candidates
 
     for cls in folder_candidates():
-        holder = cls.__dict__.get(HELD_BY)
-        if holder is None or holder._closed:
-            continue
         file = folders.class_file(cls)
-        if file is not None and Path(file).resolve().is_relative_to(support):
+        if file is None or not Path(file).resolve().is_relative_to(support):
+            continue
+        # Closing a holder hands a shared class to the next live sharer.
+        while (holder := cls.__dict__.get(HELD_BY)) is not None and not holder._closed:
             holder.close()
 
 
