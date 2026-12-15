@@ -22,7 +22,7 @@ runner = CliRunner()
 
 @pytest.fixture(autouse=True)
 def close_test7_domains():
-    """Close each test7 domain a test or a CLI call left open.
+    """Close each domain under ``support/domains`` a test or a CLI call left open.
 
     The test7 classes take their domain from the folder, so an open domain
     keeps them, and the next test that loads test7 raises.
