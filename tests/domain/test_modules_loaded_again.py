@@ -190,6 +190,23 @@ class TestEveryModuleLoadedAgain:
         assert {module.Order, module.OrderModel} <= _records(module.domain)
         assert old not in _records(module.domain)
 
+    def test_the_classes_of_a_file_run_by_path_twice(self, shop):
+        shop.write("domain", "single")
+        first = runpy.run_path(str(shop.folder / "domain.py"))
+        shop.trees.domains.append(first["domain"])
+        first["domain"].init()
+        first["domain"].close()
+
+        second = runpy.run_path(str(shop.folder / "domain.py"))
+        domain = second["domain"]
+        shop.trees.domains.append(domain)
+        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+            domain.init()
+
+        registered = _records(domain)
+        assert {second["Order"], second["OrderModel"]} <= registered
+        assert not {first["Order"], first["OrderModel"]} & registered
+
     def test_the_classes_of_a_deleted_file_stay_out(self, shop):
         shop.write("customer", "customer")
         first = shop.first_load()
@@ -284,7 +301,9 @@ def test_a_module_put_back_in_sys_modules_keeps_its_classes(shop):
 
 
 def test_a_class_with_no_module_file_is_from_no_earlier_load():
-    assert folders.from_earlier_loads([int]) == set()
+    made = type("Made", (), {"__module__": "fa_no_such_module"})
+
+    assert folders.from_earlier_loads([int, made]) == set()
 
 
 # Each file in ``variants/referrers``, and the class of ``product`` it refers to.
@@ -334,8 +353,27 @@ class TestSomeModulesLoadedAgain:
 
         assert "Referrer" in _names(domain)
 
-    def test_a_module_that_uses_an_old_class_in_a_method_body_raises(self, shop):
-        shop.write("service", "service")
+    def test_an_earlier_load_kept_under_another_name_raises_nothing(
+        self, shop, monkeypatch
+    ):
+        shop.first_load()
+        kept = sys.modules["fa_shop.product"]
+
+        domain = shop.load_again("forget")
+        product = shop.cls("product", "Product")
+        monkeypatch.setitem(sys.modules, "fa_shop.product_copy", kept)
+        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+            domain.init()
+
+        registered = _records(domain)
+        assert product in registered
+        assert kept.Product not in registered
+
+    @pytest.mark.parametrize("variant", ["service", "functions"])
+    def test_a_module_that_uses_an_old_class_in_a_function_body_raises(
+        self, shop, variant
+    ):
+        shop.write("service", variant)
         shop.first_load()
         shop.reload("domain", "product")
 

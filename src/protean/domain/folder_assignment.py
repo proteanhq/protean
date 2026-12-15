@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
 import warnings
 from typing import TYPE_CHECKING
 
@@ -118,11 +117,10 @@ def _current_classes(domain: Domain) -> list[type]:
     _refuse_old_classes_held(domain, old)
     current = [cls for cls in in_folder if cls not in old]
     _refuse_old_references(current, old)
-    _refuse_old_imports(domain, current, old)
+    _refuse_old_imports(domain, old)
 
-    candidates = [
-        cls for cls in folder_candidates() if folders.domain_of_class(cls) is domain
-    ]
+    inside = set(in_folder)
+    candidates = [cls for cls in folder_candidates() if cls in inside]
     left_out = [cls for cls in candidates if cls in old]
     if left_out:
         _warn_left_out(domain, left_out, current)
@@ -154,16 +152,19 @@ def _refuse_old_references(current: list[type], old: set[type]) -> None:
                 )
 
 
-def _refuse_old_imports(domain: Domain, current: list[type], old: set[type]) -> None:
+def _refuse_old_imports(domain: Domain, old: set[type]) -> None:
     """Raise when a module that was not reloaded holds an old class or domain.
 
-    A method body can use such a class, and a class can be registered with such
-    a domain. A reloaded module is left alone, because ``importlib.reload()``
-    keeps the names of imports that the file no longer has.
+    A function body can use such a class, and a class can be registered with such
+    a domain. Every module of a reloaded file is left alone:
+    ``importlib.reload()`` keeps the names of imports that the file no longer
+    has, and ``sys.modules`` can hold an earlier load under another name.
     """
-    reloaded = {cls.__module__ for cls in old}
-    for name in sorted({cls.__module__ for cls in current} - reloaded):
-        for value in list(getattr(sys.modules.get(name), "__dict__", {}).values()):
+    reloaded = {os.path.realpath(folders.class_file(cls) or "") for cls in old}
+    for name, module in sorted(folders.modules_in_folder(domain).items()):
+        if os.path.realpath(folders.module_file(name) or "") in reloaded:
+            continue
+        for value in list(getattr(module, "__dict__", {}).values()):
             if isinstance(value, type) and value in old:
                 held = (
                     f"`{value.__name__}` from an earlier load of `{value.__module__}`"

@@ -157,16 +157,63 @@ def class_file(cls: type) -> str | None:
 
 def classes_in_folder(domain: "Domain") -> list[type]:
     """Return each recorded class whose module file lies in the folder of *domain*."""
-    return [cls for cls in list(_loads) if domain_of_class(cls) is domain]
+    by_file: dict[str | None, list[type]] = {}
+    for cls, load in list(_loads.items()):
+        by_file.setdefault(load.file, []).append(cls)
+    return [
+        cls
+        for file, classes in by_file.items()
+        if domain_of_file(file) is domain
+        for cls in classes
+    ]
+
+
+def modules_in_folder(domain: "Domain") -> dict[str, ModuleType]:
+    """Return the modules in ``sys.modules`` whose file lies in the folder of *domain*."""
+    root = domain._root_dir()
+    # A text match first, because resolving the file of every module is slow.
+    prefixes = tuple({str(root.absolute()), str(root.resolve())})
+    return {
+        name: module
+        for name, module in list(sys.modules.items())
+        if (file := _file_of(module)) is not None
+        and file.startswith(prefixes)
+        and domain_of_file(file) is domain
+    }
 
 
 def from_earlier_loads(classes: Iterable[type]) -> set[type]:
     """Return the classes whose module file was loaded again or deleted since.
 
-    A class whose file exists and has no module in ``sys.modules`` is current.
+    When ``sys.modules`` holds no module from a file that exists, as after
+    ``runpy.run_path()``, the classes of its last recorded load are current.
     """
+    # Most modules are loaded once. Their classes skip the index, which resolves
+    # the file of every loaded module.
+    unsure = [cls for cls in classes if not _is_module_unchanged(cls)]
+    if not unsure:
+        return set()
     loaded = _modules_by_file()
-    return {cls for cls in classes if _is_from_earlier_load(cls, loaded)}
+    last_loads = {
+        _real(Path(load.file)): load
+        for load in list(_loads.values())
+        if load.file is not None
+    }
+    return {cls for cls in unsure if _is_from_earlier_load(cls, loaded, last_loads)}
+
+
+def _is_module_unchanged(cls: type) -> bool:
+    """Return whether the module that created *cls* still has that load and name."""
+    file = class_file(cls)
+    module = sys.modules.get(cls.__module__)
+    created_by = _loads[cls].module
+    return (
+        module is not None
+        and created_by is not None
+        and created_by() is module
+        and _file_of(module) == file
+        and _holds(module, cls)
+    )
 
 
 def _modules_by_file() -> dict[Path, list[ModuleType]]:
@@ -178,13 +225,21 @@ def _modules_by_file() -> dict[Path, list[ModuleType]]:
     return loaded
 
 
-def _is_from_earlier_load(cls: type, loaded: dict[Path, list[ModuleType]]) -> bool:
+def _is_from_earlier_load(
+    cls: type,
+    loaded: dict[Path, list[ModuleType]],
+    last_loads: dict[Path, _Load],
+) -> bool:
     file = class_file(cls)
     if file is None:
         return False
-    modules = loaded.get(_real(Path(file)), [])
+    real = _real(Path(file))
+    modules = loaded.get(real, [])
     if not modules:
-        return not os.path.exists(file)
+        # The classes of one load share one weak reference to its module.
+        last, load = last_loads[real], _loads[cls]
+        same = last.module is load.module and last.spec is load.spec
+        return not same or not os.path.exists(file)
     # The traversal can keep an earlier load in ``sys.modules`` under another
     # name, so the module under the class's own name decides when it is there.
     named = sys.modules.get(cls.__module__)
