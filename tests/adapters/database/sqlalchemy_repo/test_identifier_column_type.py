@@ -35,6 +35,18 @@ class Loan(Entity):
     borrower = Reference("Borrower")
 
 
+class Invoice(Aggregate):
+    number: Integer(identifier=True)
+
+
+class Counter(Aggregate):
+    seq: Auto(identifier=True, increment=True)
+
+
+class Tally(Aggregate):
+    counter: Reference("Counter")
+
+
 def test_an_identifier_with_choices_of_mixed_types_gets_a_string_column():
     assert _identifier_column_type(fields(Badge)["code"]) is sa_types.String
 
@@ -58,29 +70,19 @@ def test_an_integer_identifier_and_a_link_to_an_increment_bind_a_string_as_int()
     # PostgreSQL has no ``integer = character varying`` operator, so a value
     # that arrives as a string has to bind as an integer.
     domain = Domain(name="Binding")
-
-    class Invoice(Aggregate):
-        number: Integer(identifier=True)
-
-    domain.register(Invoice)
-
-    class Counter(Aggregate):
-        seq: Auto(identifier=True, increment=True)
-
-    domain.register(Counter)
-
-    class Tally(Aggregate):
-        counter: Reference("Counter")
-
-    domain.register(Tally)
+    for element in (Invoice, Counter, Tally):
+        domain.register(element)
 
     domain.init(traverse=False)
     dialect = postgresql.dialect()
-    with domain.domain_context():
-        column_types = [
-            _identifier_column_type(fields(Invoice)["number"])(),
-            _link_column_type(attributes(Tally)["counter_seq"])(),
-        ]
+    try:
+        with domain.domain_context():
+            column_types = [
+                _identifier_column_type(fields(Invoice)["number"])(),
+                _link_column_type(attributes(Tally)["counter_seq"])(),
+            ]
+    finally:
+        domain.close()
 
     for column_type in column_types:
         bind = column_type.bind_processor(dialect)

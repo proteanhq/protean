@@ -14,15 +14,15 @@ class Address(ValueObject):
     city = String(max_length=50)
 
 
-class OrderItem(Entity):
-    product_name = String(max_length=100, required=True)
-    quantity = Integer(default=1)
-
-
 class Order(Aggregate):
     customer_name = String(max_length=50, required=True)
     amount = Integer(default=0)
-    items = HasMany(OrderItem)
+    items = HasMany("OrderItem")
+
+
+class OrderItem(Entity, part_of=Order):
+    product_name = String(max_length=100, required=True)
+    quantity = Integer(default=1)
 
 
 class PersonWithVO(Aggregate):
@@ -39,7 +39,7 @@ class TestEntityToDictBasic:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
     def test_simple_aggregate_extraction(self, test_domain):
@@ -106,7 +106,7 @@ class TestEntityToDictWithReference:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
     def test_child_entity_includes_reference_attribute(self, test_domain):

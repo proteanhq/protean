@@ -36,7 +36,7 @@ def test_each_member_is_a_class_method_with_the_contract_parameters(member):
 
 class TestMemoryModel:
     def test_subclasses_the_port_after_the_base_database_model(self):
-        """`BaseDatabaseModel` comes first, so Python finds its `to_entity` and `to_records` first.
+        """`DatabaseModel` comes first, so Python finds its `to_entity` and `to_records` first.
 
         The port's abstract stubs return `None`.
         """
@@ -56,7 +56,31 @@ class Person(Aggregate):
     name: String(max_length=50)
 
 
-class PersonModel(DatabaseModel):
+class PersonModel(DatabaseModel, part_of=Person):
+    @classmethod
+    def from_entity(cls, entity: Any) -> Any:
+        return cls._entity_to_dict(entity)
+
+
+class UnrelatedMeta(ABCMeta):
+    pass
+
+
+class PersonModelWithUnrelatedMetaclass(
+    DatabaseModel, metaclass=UnrelatedMeta, part_of=Person
+):
+    @classmethod
+    def from_entity(cls, entity: Any) -> Any:
+        return cls._entity_to_dict(entity)
+
+
+class ProtocolDerivedMeta(type(Protocol)):
+    pass
+
+
+class PersonModelWithProtocolDerivedMetaclass(
+    DatabaseModel, metaclass=ProtocolDerivedMeta, part_of=Person
+):
     @classmethod
     def from_entity(cls, entity: Any) -> Any:
         return cls._entity_to_dict(entity)
@@ -64,7 +88,7 @@ class PersonModel(DatabaseModel):
 
 def _register_person_model(domain: Any, model_cls: type) -> None:
     domain.register(Person)
-    domain.register(model_cls, part_of=Person)
+    domain.register(model_cls)
     domain.init(traverse=False)
 
 
@@ -96,19 +120,11 @@ class TestDecoratedMemoryModel:
         assert model_cls.__module__ == "protean.adapters.database.memory"
 
     def test_a_user_model_with_an_unrelated_metaclass_builds(self, test_domain):
-        class CustomMeta(ABCMeta):
-            pass
-
-        class MetaPersonModel(DatabaseModel, metaclass=CustomMeta):
-            @classmethod
-            def from_entity(cls, entity: Any) -> Any:
-                return cls._entity_to_dict(entity)
-
-        _register_person_model(test_domain, MetaPersonModel)
+        _register_person_model(test_domain, PersonModelWithUnrelatedMetaclass)
 
         model_cls = test_domain.repository_for(Person)._database_model
         assert issubclass(model_cls, MemoryModel)
-        assert isinstance(model_cls, CustomMeta)
+        assert isinstance(model_cls, UnrelatedMeta)
         assert isinstance(model_cls, type(Protocol))
 
         person = Person(name="John")
@@ -116,19 +132,11 @@ class TestDecoratedMemoryModel:
         assert restored.name == "John"
 
     def test_a_user_model_with_a_protocol_derived_metaclass_builds(self, test_domain):
-        class CustomMeta(type(Protocol)):
-            pass
-
-        class MetaPersonModel(DatabaseModel, metaclass=CustomMeta):
-            @classmethod
-            def from_entity(cls, entity: Any) -> Any:
-                return cls._entity_to_dict(entity)
-
-        _register_person_model(test_domain, MetaPersonModel)
+        _register_person_model(test_domain, PersonModelWithProtocolDerivedMetaclass)
 
         model_cls = test_domain.repository_for(Person)._database_model
         assert issubclass(model_cls, MemoryModel)
-        assert type(model_cls) is CustomMeta
+        assert type(model_cls) is ProtocolDerivedMeta
 
 
 class _AttributeModel: ...

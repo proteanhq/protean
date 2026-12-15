@@ -15,7 +15,7 @@ class Person(Aggregate):
     created_at: DateTime(default=datetime.now())
 
 
-class PersonRepository(Repository):
+class PersonRepository(Repository, part_of=Person):
     pass
 
 

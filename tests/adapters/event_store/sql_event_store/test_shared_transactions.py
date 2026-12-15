@@ -17,11 +17,11 @@ from .conftest import BACKENDS, row_count
 attempts: list[str] = []
 
 
-class Opened(Event):
+class Opened(Event, part_of="Account"):
     account_id = Identifier(required=True)
 
 
-class Renamed(Event):
+class Renamed(Event, part_of="Account"):
     account_id = Identifier(required=True)
     name = String(required=True)
 
@@ -75,8 +75,8 @@ def rename_elsewhere(domain: Domain) -> None:
 
 def register(domain: Domain) -> None:
     domain.register(Account)
-    domain.register(Opened, part_of=Account)
-    domain.register(Renamed, part_of=Account)
+    domain.register(Opened)
+    domain.register(Renamed)
     domain.register(Rename)
     domain.register(RenameHandler)
 

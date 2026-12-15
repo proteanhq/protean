@@ -24,34 +24,34 @@ DIALECTS = {
 DIALECT_NAMES = [pytest.param(name, id=f"{name}-ddl") for name in DIALECTS]
 
 
+class Priced(Aggregate):
+    price: Decimal(identifier=True, precision=12, scale=2)
+
+
+class Stamped(Aggregate):
+    at: DateTime(identifier=True)
+
+
+class Holder(Aggregate):
+    priced: Reference("Priced")
+    stamped: Reference("Stamped")
+
+
+class Mixed(Aggregate):
+    key: Annotated[list[int] | str, Field(json_schema_extra={"identifier": True})]
+
+
 @pytest.fixture
 def domain():
     domain = Domain(name="LinkColumns")
-
-    class Priced(Aggregate):
-        price: Decimal(identifier=True, precision=12, scale=2)
-
-    domain.register(Priced)
-
-    class Stamped(Aggregate):
-        at: DateTime(identifier=True)
-
-    domain.register(Stamped)
-
-    class Holder(Aggregate):
-        priced: Reference("Priced")
-        stamped: Reference("Stamped")
-
-    domain.register(Holder)
-
-    class Mixed(Aggregate):
-        key: Annotated[list[int] | str, Field(json_schema_extra={"identifier": True})]
-
-    domain.register(Mixed)
+    for element in (Priced, Stamped, Holder, Mixed):
+        domain.register(element)
 
     domain.init(traverse=False)
     with domain.domain_context():
         yield domain
+
+    domain.close()
 
 
 def _compiled(field_obj, name, owner, dialect_name):
@@ -126,34 +126,24 @@ def test_links_to_decimal_and_datetime_identifiers_save_and_load_back():
         },
     )
 
-    class Priced(Aggregate):
-        price: Decimal(identifier=True, precision=12, scale=2)
-
-    domain.register(Priced)
-
-    class Stamped(Aggregate):
-        at: DateTime(identifier=True)
-
-    domain.register(Stamped)
-
-    class Holder(Aggregate):
-        priced: Reference("Priced")
-        stamped: Reference("Stamped")
-
-    domain.register(Holder)
+    for element in (Priced, Stamped, Holder):
+        domain.register(element)
 
     domain.init(traverse=False)
-    with domain.domain_context():
-        provider_adapter(domain, "default").create_schema()
-        at = datetime(2026, 1, 2, 3, 4, 5, 123456)
-        price = decimal.Decimal("10.25")
-        domain.repository_for(Priced).add(Priced(price=price))
-        domain.repository_for(Stamped).add(Stamped(at=at))
-        holder = Holder(priced_price=price, stamped_at=at)
-        domain.repository_for(Holder).add(holder)
+    try:
+        with domain.domain_context():
+            provider_adapter(domain, "default").create_schema()
+            at = datetime(2026, 1, 2, 3, 4, 5, 123456)
+            price = decimal.Decimal("10.25")
+            domain.repository_for(Priced).add(Priced(price=price))
+            domain.repository_for(Stamped).add(Stamped(at=at))
+            holder = Holder(priced_price=price, stamped_at=at)
+            domain.repository_for(Holder).add(holder)
 
-        loaded = domain.repository_for(Holder).get(holder.id)
+            loaded = domain.repository_for(Holder).get(holder.id)
 
-        assert loaded.priced_price == price
-        assert loaded.stamped_at.replace(tzinfo=None) == at
-        assert domain.repository_for(Priced).get(loaded.priced_price).price == price
+            assert loaded.priced_price == price
+            assert loaded.stamped_at.replace(tzinfo=None) == at
+            assert domain.repository_for(Priced).get(loaded.priced_price).price == price
+    finally:
+        domain.close()

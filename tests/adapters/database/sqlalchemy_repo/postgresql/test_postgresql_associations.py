@@ -8,16 +8,16 @@ from protean.fields import DateTime, Dict, HasMany, Reference, Text
 from protean.fields import ValueObject as ValueObjectField
 
 
-class Comment(Entity):
+class Post(Aggregate):
+    content: Text(required=True)
+    comments = HasMany("Comment")
+
+
+class Comment(Entity, part_of=Post):
     content: Text()
     added_on: DateTime()
 
     post = Reference("Post")
-
-
-class Post(Aggregate):
-    content: Text(required=True)
-    comments = HasMany(Comment)
 
 
 class Permission(ValueObject):
@@ -31,7 +31,7 @@ class Audit(Aggregate):
 @pytest.mark.postgresql
 def test_updating_a_has_many_association(test_domain):
     test_domain.register(Post)
-    test_domain.register(Comment, part_of=Post)
+    test_domain.register(Comment)
     test_domain.init(traverse=False)
 
     post_repo = test_domain.repository_for(Post)

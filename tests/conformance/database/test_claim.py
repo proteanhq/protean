@@ -43,6 +43,9 @@ class ClaimJobView(Projection):
     status: String(max_length=20, default="ready")
 
 
+# Its own table name: a local database can still hold a uuid-keyed
+# ``claim_job`` table that older checkouts of the PostgreSQL claim test
+# created and never dropped. Reusing it fails on psycopg 3.
 class ClaimJobModel(DatabaseModel, part_of=ClaimJob, schema_name="generic_claim_job"):
     pass
 
@@ -61,9 +64,6 @@ class ClaimJobViewModel(
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    # Its own table name: a local database can still hold a uuid-keyed
-    # ``claim_job`` table that older checkouts of the PostgreSQL claim test
-    # created and never dropped. Reusing it fails on psycopg 3.
     test_domain.register(ClaimJob)
     test_domain.register(ClaimJobModel)
     test_domain.register(KeyedJob)

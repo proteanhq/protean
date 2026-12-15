@@ -32,7 +32,7 @@ class Person(Aggregate):
     addresses = HasMany("Address")
 
 
-class Address(Entity):
+class Address(Entity, part_of=Person):
     street: String(required=True)
 
 
@@ -54,7 +54,9 @@ class Invoice(Aggregate, database="other"):
     number: String(required=True)
 
 
-class AbstractRecord(Aggregate, abstract=True):
+# `register()` refuses a class declared abstract, so this one takes the
+# `abstract` option at registration instead.
+class AbstractRecord(Aggregate):
     created_by: String()
 
 
@@ -94,7 +96,7 @@ def _domain(
         domain.config["server"] = {"default_subscription_type": "stream"}
 
     domain.register(Person)
-    domain.register(Address, part_of=Person)
+    domain.register(Address)
     domain.register(PersonSummary)
     if idempotent_projector:
         domain.register(PersonRenamed)
@@ -121,7 +123,7 @@ class TestMetadataContents:
             "database_uri": "sqlite:///:memory:",
         }
         domain.register(Person)
-        domain.register(Address, part_of=Person)
+        domain.register(Address)
         domain.register(PersonSummary)
         domain.register(Ledger)
         domain.register(Leaderboard)
@@ -155,9 +157,9 @@ class TestMetadataContents:
             "provider": "sqlite",
             "database_uri": "sqlite:///:memory:",
         }
-        domain.register(AbstractRecord)
+        domain.register(AbstractRecord, abstract=True)
         domain.register(Person)
-        domain.register(Address, part_of=Person)
+        domain.register(Address)
         domain.register(PersonSummary)
         domain.init(traverse=False)
 
@@ -166,7 +168,7 @@ class TestMetadataContents:
             assert _table_names(provider.metadata) == ELEMENT_TABLES
 
             domain.setup_database()
-            assert set(inspect(provider._engine).get_table_names()) == (ELEMENT_TABLES)
+            assert set(inspect(provider._engine).get_table_names()) == ELEMENT_TABLES
 
     def test_holds_outbox_table_when_outbox_is_enabled(self):
         domain = _domain(outbox=True)
@@ -277,7 +279,7 @@ def test_tables_take_the_configured_schema():
     domain.config["enable_outbox"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     domain.register(Person)
-    domain.register(Address, part_of=Person)
+    domain.register(Address)
     domain.register(PersonSummary)
     domain.init(traverse=False)
 

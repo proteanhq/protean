@@ -407,12 +407,12 @@ class TestTrimStreams:
 # The aggregate the load tests prune.
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     user_id = Identifier(required=True)
     name = String()
 
 
-class Renamed(Event):
+class Renamed(Event, part_of="User"):
     user_id = Identifier(required=True)
     name = String()
 
@@ -432,8 +432,8 @@ class User(Aggregate, event_sourced=True):
 
 def register_user(domain: Domain) -> None:
     domain.register(User)
-    domain.register(Registered, part_of=User)
-    domain.register(Renamed, part_of=User)
+    domain.register(Registered)
+    domain.register(Renamed)
 
 
 @pytest.fixture

@@ -12,20 +12,20 @@ class Address(ValueObject):
     country: String(max_length=25)
 
 
-class Customer(Entity):
+class Order(Aggregate):
+    customer = HasOne("Customer")
+
+
+class Customer(Entity, part_of=Order):
     name: String(max_length=50, required=True)
     email: String(max_length=254, required=True)
     addresses: List(content_type=ValueObjectField(Address))
 
 
-class Order(Aggregate):
-    customer = HasOne(Customer)
-
-
 @pytest.mark.postgresql
 def test_persisting_and_retrieving_list_of_value_objects(test_domain):
     test_domain.register(Order)
-    test_domain.register(Customer, part_of=Order)
+    test_domain.register(Customer)
     test_domain.register(Address)
     test_domain.init(traverse=False)
 

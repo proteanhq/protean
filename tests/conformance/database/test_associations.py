@@ -7,7 +7,7 @@ from protean.fields import DateTime, HasMany, HasOne, Reference, String, Text
 from protean.port.database import DatabaseCapabilities
 
 
-class Comment(Entity):
+class Comment(Entity, part_of="Post"):
     content: Text()
     added_on: DateTime()
 
@@ -20,7 +20,7 @@ class Post(Aggregate):
     comments = HasMany(Comment)
 
 
-class Cover(Entity):
+class Cover(Entity, part_of="Album"):
     image: String(max_length=255, required=True)
 
     album = Reference("Album")
@@ -34,9 +34,9 @@ class Album(Aggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
-    test_domain.register(Comment, part_of=Post)
+    test_domain.register(Comment)
     test_domain.register(Album)
-    test_domain.register(Cover, part_of=Album)
+    test_domain.register(Cover)
     test_domain.init(traverse=False)
 
 

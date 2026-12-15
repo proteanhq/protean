@@ -7,7 +7,7 @@ class TestCustomModelAttributePreservation:
     @pytest.fixture(autouse=True)
     def register(self, test_domain):
         test_domain.register(Widget)
-        test_domain.register(WidgetCustomModel, part_of=Widget)
+        test_domain.register(WidgetCustomModel)
         test_domain.init(traverse=False)
 
     def test_custom_from_entity_override_is_used(self, test_domain):

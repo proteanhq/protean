@@ -191,13 +191,8 @@ class TestDateTimeOnOtherDatabases:
         assert column.type.impl.fsp == 6
 
 
-def index_domain(aggregate_cls, indexes, *, models=()):
-    """Return a memory-backed domain that owns ``aggregate_cls`` with ``indexes``.
-
-    Each entry of ``models`` is a ``(model_cls, database_type)`` pair, or a
-    ``(model_cls, database_type, raw_indexes)`` triple, registered as a custom
-    database model of ``aggregate_cls``.
-    """
+def index_domain(aggregate_cls, models=()):
+    """Return a memory-backed domain that owns ``aggregate_cls`` and its custom ``models``."""
     domain = Domain(
         name="MSSQL indexes",
         config={
@@ -205,27 +200,20 @@ def index_domain(aggregate_cls, indexes, *, models=()):
             "databases": {"default": {"provider": "memory"}},
         },
     )
-    domain.register(aggregate_cls, indexes=indexes)
-    for model in models:
-        model_cls, database_type, *raw_indexes = model
-        domain.register(
-            model_cls,
-            part_of=aggregate_cls,
-            database_type=database_type,
-            **({"indexes": raw_indexes[0]} if raw_indexes else {}),
-        )
+    domain.register(aggregate_cls)
+    for model_cls in models:
+        domain.register(model_cls)
     domain.init(traverse=False)
     return domain
 
 
-def mssql_index_names(aggregate_cls, indexes, model_cls=None, **engine_args):
+def mssql_index_names(aggregate_cls, model_cls=None, **engine_args):
     """Return the index names on the table the SQL Server provider builds.
 
     With ``model_cls``, the table is built from that custom model.
     ``engine_args`` go to ``create_engine`` through the provider config.
     """
-    models = [(model_cls, "mssql")] if model_cls else []
-    domain = index_domain(aggregate_cls, indexes, models=models)
+    domain = index_domain(aggregate_cls, [model_cls] if model_cls else [])
     try:
         provider = MssqlDatabase(
             name="sql",
@@ -244,9 +232,9 @@ def mssql_index_names(aggregate_cls, indexes, model_cls=None, **engine_args):
         domain.close()
 
 
-def rendered(aggregate_cls, indexes, dialect="mssql", models=()):
+def rendered(aggregate_cls, dialect="mssql", models=()):
     """Return the ``CREATE INDEX`` statements rendered offline for ``dialect``."""
-    domain = index_domain(aggregate_cls, indexes, models=models)
+    domain = index_domain(aggregate_cls, models)
     try:
         with domain.domain_context():
             return render_index_ddl(aggregate_cls, dialect)
@@ -254,16 +242,35 @@ def rendered(aggregate_cls, indexes, dialect="mssql", models=()):
         domain.close()
 
 
-class User(Aggregate):
-    name: String(max_length=100)
-    city: String(max_length=None)
-    bio: Text()
-    prefs: Dict()
-    tags: List()
-    zip_code: String(max_length=255)
-    summary: Text(max_length=200)
-    alias: String(max_length=None, referenced_as="alias_col")
-    windows: List(content_type=ValueObjectField(Window))
+def user(*indexes):
+    """Return a fresh ``User`` aggregate that declares ``indexes``."""
+
+    class User(Aggregate, indexes=list(indexes)):
+        name: String(max_length=100)
+        city: String(max_length=None)
+        bio: Text()
+        prefs: Dict()
+        tags: List()
+        zip_code: String(max_length=255)
+        summary: Text(max_length=200)
+        alias: String(max_length=None, referenced_as="alias_col")
+        windows: List(content_type=ValueObjectField(Window))
+
+    return User
+
+
+def user_model(user_cls, *raw_indexes):
+    """Return a SQL Server model of ``user_cls`` that declares ``raw_indexes``."""
+
+    class UserModel(
+        DatabaseModel,
+        part_of=user_cls,
+        database_type="mssql",
+        indexes=list(raw_indexes),
+    ):
+        pass
+
+    return UserModel
 
 
 class TestIndexKeyColumnsOnSqlServer:
@@ -277,7 +284,7 @@ class TestIndexKeyColumnsOnSqlServer:
     @pytest.mark.parametrize("field_name", UNBOUNDED)
     def test_the_model_refuses_an_unbounded_key_column(self, field_name):
         with pytest.raises(IncorrectUsageError) as exc:
-            mssql_index_names(User, [Index(field_name, name="ix_key")])
+            mssql_index_names(user(Index(field_name, name="ix_key")))
 
         message = str(exc.value)
         assert f"on 'User' covers {field_name}, which maps" in message
@@ -288,7 +295,7 @@ class TestIndexKeyColumnsOnSqlServer:
     @pytest.mark.parametrize("field_name", UNBOUNDED)
     def test_the_renderer_refuses_an_unbounded_key_column(self, field_name):
         with pytest.raises(IncorrectUsageError) as exc:
-            rendered(User, [Index(field_name, name="ix_key")])
+            rendered(user(Index(field_name, name="ix_key")))
 
         assert f"on 'User' covers {field_name}, which maps" in str(exc.value)
 
@@ -296,42 +303,40 @@ class TestIndexKeyColumnsOnSqlServer:
     def test_one_unbounded_column_in_a_composite_key_is_refused(self, fields):
         for build in (mssql_index_names, rendered):
             with pytest.raises(IncorrectUsageError) as exc:
-                build(User, [Index(*fields, name="ix_both")])
+                build(user(Index(*fields, name="ix_both")))
 
             assert "covers city, which maps" in str(exc.value)
 
     def test_every_unbounded_column_is_named_once(self):
         for build in (mssql_index_names, rendered):
             with pytest.raises(IncorrectUsageError) as exc:
-                build(User, [Index("city", "bio", "city", name="ix_many")])
+                build(user(Index("city", "bio", "city", name="ix_many")))
 
             assert "covers city, bio, which map to" in str(exc.value)
 
     def test_an_unnamed_index_is_named_by_its_fields(self):
         with pytest.raises(IncorrectUsageError) as exc:
-            rendered(User, [Index("city")])
+            rendered(user(Index("city")))
 
         assert "'over city'" in str(exc.value)
 
     def test_a_bounded_key_column_is_accepted(self):
         index = Index("zip_code", name="ix_zip")
 
-        assert "ix_zip" in mssql_index_names(User, [index])
-        assert rendered(User, [index]) == ["CREATE INDEX ix_zip ON [user] (zip_code)"]
+        assert "ix_zip" in mssql_index_names(user(index))
+        assert rendered(user(index)) == ["CREATE INDEX ix_zip ON [user] (zip_code)"]
 
     def test_a_text_field_with_a_max_length_is_accepted(self):
         index = Index("summary", name="ix_summary")
 
-        assert "ix_summary" in mssql_index_names(User, [index])
-        assert rendered(User, [index]) == [
-            "CREATE INDEX ix_summary ON [user] (summary)"
-        ]
+        assert "ix_summary" in mssql_index_names(user(index))
+        assert rendered(user(index)) == ["CREATE INDEX ix_summary ON [user] (summary)"]
 
     def test_an_unbounded_include_column_is_accepted(self):
         index = Index("zip_code", include=["city", "bio"], name="ix_zip")
 
-        assert "ix_zip" in mssql_index_names(User, [index])
-        statements = rendered(User, [index])
+        assert "ix_zip" in mssql_index_names(user(index))
+        statements = rendered(user(index))
         assert len(statements) == 1
         assert "INCLUDE (city, bio)" in statements[0]
 
@@ -339,20 +344,19 @@ class TestIndexKeyColumnsOnSqlServer:
         """A raw index lives on the database model, outside the key-column check."""
         raw = Index.from_sql("mssql", "CREATE INDEX ix_raw ON [user] (city)")
 
-        class UserModel(BaseDatabaseModel):
-            pass
+        user_cls = user()
 
-        assert rendered(User, [], models=[(UserModel, "mssql", [raw])]) == [
+        assert rendered(user_cls, models=[user_model(user_cls, raw)]) == [
             "CREATE INDEX ix_raw ON [user] (city)"
         ]
 
     def test_other_dialects_render_the_same_index(self):
-        assert rendered(User, [Index("city", name="ix_city")], "postgresql") == [
+        assert rendered(user(Index("city", name="ix_city")), "postgresql") == [
             'CREATE INDEX ix_city ON "user" (city)'
         ]
 
 
-class Place(Aggregate):
+class Place(Aggregate, indexes=[Index("window", "city", name="ix_place")]):
     city: String(max_length=None)
     window: ValueObjectField(Window)
 
@@ -360,23 +364,28 @@ class Place(Aggregate):
 class TestValueObjectNameInAKeyOnSqlServer:
     def test_the_renderer_checks_the_other_key_columns(self):
         with pytest.raises(IncorrectUsageError) as exc:
-            rendered(Place, [Index("window", "city", name="ix_place")])
+            rendered(Place)
 
         assert "covers city, which maps" in str(exc.value)
 
     def test_the_model_checks_the_other_key_columns(self):
         with pytest.raises(IncorrectUsageError) as exc:
-            mssql_index_names(Place, [Index("window", "city", name="ix_place")])
+            mssql_index_names(Place)
 
         assert "covers city, which maps" in str(exc.value)
 
 
-class Doc(Aggregate):
+class Doc(Aggregate, indexes=[Index("slug", name="ix_slug")]):
     slug: String(max_length=None)
 
 
-class DocModel(DatabaseModel):
-    slug = Column(sa_types.String(100))
+def doc_model(database_type):
+    """Return a fresh custom model of ``Doc`` for ``database_type``."""
+
+    class DocModel(DatabaseModel, part_of=Doc, database_type=database_type):
+        slug = Column(sa_types.String(100))
+
+    return DocModel
 
 
 class TestRenderWithACustomModelOnSqlServer:
@@ -390,41 +399,46 @@ class TestRenderWithACustomModelOnSqlServer:
         "database_type", ["mssql", None], ids=["sql-server-model", "any-database"]
     )
     def test_a_custom_model_skips_the_check(self, database_type):
-        statements = rendered(
-            Doc, [Index("slug", name="ix_slug")], models=[(DocModel, database_type)]
-        )
+        statements = rendered(Doc, models=[doc_model(database_type)])
 
         assert statements == ["CREATE INDEX ix_slug ON doc (slug)"]
 
     def test_a_model_for_another_database_does_not_skip_it(self):
         with pytest.raises(IncorrectUsageError):
-            rendered(Doc, [Index("slug", name="ix_slug")], models=[(DocModel, "mysql")])
+            rendered(Doc, models=[doc_model("mysql")])
 
 
-class Note(Aggregate):
-    summary: String(max_length=None)
-    body: String(max_length=None)
-    digest: String(max_length=None)
-    blob: String(max_length=None)
-    wide: String(max_length=None)
-    nwide: String(max_length=None)
-    doc: String(max_length=None)
-    tags: String(max_length=None)
-    legacy: String(max_length=None)
-    nlegacy: String(max_length=None)
+def note_index_names(index, **engine_args):
+    """Return the index names on a fresh ``Note`` that declares ``index``.
 
+    The SQL Server provider builds the table from the custom model ``NoteModel``.
+    """
 
-class NoteModel(DatabaseModel):
-    summary = Column(sa_types.Text(200))
-    body = Column(sa_types.Text())
-    digest = Column(sa_types.LargeBinary(64))
-    blob = Column(sa_types.LargeBinary())
-    wide = Column(sa_types.String("max"))
-    nwide = Column(mssql_dialect.NVARCHAR("max"))
-    doc = Column(sa_types.JSON())
-    tags = Column(postgresql_dialect.ARRAY(sa_types.Integer))
-    legacy = Column(mssql_dialect.TEXT(collation="Latin1_General_CI_AS"))
-    nlegacy = Column(mssql_dialect.NTEXT(collation="Latin1_General_CI_AS"))
+    class Note(Aggregate, indexes=[index]):
+        summary: String(max_length=None)
+        body: String(max_length=None)
+        digest: String(max_length=None)
+        blob: String(max_length=None)
+        wide: String(max_length=None)
+        nwide: String(max_length=None)
+        doc: String(max_length=None)
+        tags: String(max_length=None)
+        legacy: String(max_length=None)
+        nlegacy: String(max_length=None)
+
+    class NoteModel(DatabaseModel, part_of=Note, database_type="mssql"):
+        summary = Column(sa_types.Text(200))
+        body = Column(sa_types.Text())
+        digest = Column(sa_types.LargeBinary(64))
+        blob = Column(sa_types.LargeBinary())
+        wide = Column(sa_types.String("max"))
+        nwide = Column(mssql_dialect.NVARCHAR("max"))
+        doc = Column(sa_types.JSON())
+        tags = Column(postgresql_dialect.ARRAY(sa_types.Integer))
+        legacy = Column(mssql_dialect.TEXT(collation="Latin1_General_CI_AS"))
+        nlegacy = Column(mssql_dialect.NTEXT(collation="Latin1_General_CI_AS"))
+
+    return mssql_index_names(Note, model_cls=NoteModel, **engine_args)
 
 
 class TestCustomModelKeyColumnsOnSqlServer:
@@ -434,14 +448,12 @@ class TestCustomModelKeyColumnsOnSqlServer:
     def test_a_lengthed_text_or_binary_column_is_accepted(self, field_name):
         index = Index(field_name, name="ix_key")
 
-        assert "ix_key" in mssql_index_names(Note, [index], model_cls=NoteModel)
+        assert "ix_key" in note_index_names(index)
 
     @pytest.mark.parametrize("field_name", ["body", "blob", "wide", "nwide", "doc"])
     def test_a_max_column_is_refused(self, field_name):
         with pytest.raises(IncorrectUsageError) as exc:
-            mssql_index_names(
-                Note, [Index(field_name, name="ix_key")], model_cls=NoteModel
-            )
+            note_index_names(Index(field_name, name="ix_key"))
 
         message = str(exc.value)
         assert f"covers {field_name}, which maps" in message
@@ -450,9 +462,7 @@ class TestCustomModelKeyColumnsOnSqlServer:
     @pytest.mark.parametrize("field_name", ["legacy", "nlegacy"])
     def test_a_collated_text_or_ntext_column_is_refused(self, field_name):
         with pytest.raises(IncorrectUsageError) as exc:
-            mssql_index_names(
-                Note, [Index(field_name, name="ix_key")], model_cls=NoteModel
-            )
+            note_index_names(Index(field_name, name="ix_key"))
 
         message = str(exc.value)
         assert f"covers {field_name}, which maps" in message
@@ -465,11 +475,8 @@ class TestCustomModelKeyColumnsOnSqlServer:
         This holds with ``deprecate_large_types=False``.
         """
         with pytest.raises(IncorrectUsageError) as exc:
-            mssql_index_names(
-                Note,
-                [Index(field_name, name="ix_key")],
-                model_cls=NoteModel,
-                deprecate_large_types=False,
+            note_index_names(
+                Index(field_name, name="ix_key"), deprecate_large_types=False
             )
 
         assert f"covers {field_name}, which maps" in str(exc.value)
@@ -477,16 +484,12 @@ class TestCustomModelKeyColumnsOnSqlServer:
     def test_a_column_sql_server_cannot_compile_is_left_to_create_table(self):
         index = Index("tags", name="ix_tags")
 
-        assert "ix_tags" in mssql_index_names(Note, [index], model_cls=NoteModel)
+        assert "ix_tags" in note_index_names(index)
 
 
 class Rack(Aggregate):
     name: String(max_length=50)
     slots = HasMany("Bin")
-
-
-class Bin(Entity):
-    label: String(max_length=50)
 
 
 class TestAssociationKeyColumnOnSqlServer:
@@ -498,6 +501,7 @@ class TestAssociationKeyColumnOnSqlServer:
 
     @staticmethod
     def bin_domain(identity_type, field_name):
+        """Return a domain and its fresh ``Bin`` with an index over ``field_name``."""
         domain = Domain(
             name="MSSQL references",
             config={
@@ -506,20 +510,28 @@ class TestAssociationKeyColumnOnSqlServer:
             },
         )
         domain.register(Rack)
-        domain.register(Bin, part_of=Rack, indexes=[Index(field_name, name="ix_rack")])
+
+        class Bin(
+            Entity,
+            part_of=Rack,
+            indexes=[Index(field_name, name="ix_rack")],
+            domain=domain,
+        ):
+            label: String(max_length=50)
+
         domain.init(traverse=False)
-        return domain
+        return domain, Bin
 
     def render(self, identity_type, field_name):
-        domain = self.bin_domain(identity_type, field_name)
+        domain, bin_cls = self.bin_domain(identity_type, field_name)
         try:
             with domain.domain_context():
-                return render_index_ddl(Bin, "mssql")
+                return render_index_ddl(bin_cls, "mssql")
         finally:
             domain.close()
 
     def model_index_names(self, identity_type, field_name):
-        domain = self.bin_domain(identity_type, field_name)
+        domain, bin_cls = self.bin_domain(identity_type, field_name)
         try:
             provider = MssqlDatabase(
                 name="sql",
@@ -531,7 +543,7 @@ class TestAssociationKeyColumnOnSqlServer:
                 },
             )
             with domain.domain_context():
-                table = provider.model_for(Bin).__table__
+                table = provider.model_for(bin_cls).__table__
             return {index.name for index in table.indexes}
         finally:
             domain.close()

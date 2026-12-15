@@ -7,9 +7,16 @@ from protean.fields import String
 from tests.shared import provider_adapter
 
 
-@pytest.mark.sqlite
-@pytest.mark.no_test_domain
-def test_an_aggregate_round_trips_through_a_string_part_of_model():
+class OrderModel(DatabaseModel, part_of="Order", schema_name="custom_orders"):
+    pass
+
+
+class Order(Aggregate):
+    name: String(max_length=50)
+
+
+@pytest.fixture
+def domain():
     domain = Domain(
         name="StringPartOfModel",
         config={
@@ -18,17 +25,16 @@ def test_an_aggregate_round_trips_through_a_string_part_of_model():
             }
         },
     )
+    yield domain
+    domain.close()
 
-    class OrderModel(DatabaseModel, part_of="Order", schema_name="custom_orders"):
-        pass
 
+@pytest.mark.sqlite
+@pytest.mark.no_test_domain
+def test_an_aggregate_round_trips_through_a_string_part_of_model(domain):
+    # The model registers before the aggregate its string ``part_of`` names.
     domain.register(OrderModel)
-
-    class Order(Aggregate):
-        name: String(max_length=50)
-
     domain.register(Order)
-
     domain.init(traverse=False)
 
     with domain.domain_context():

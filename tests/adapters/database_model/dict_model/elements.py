@@ -39,7 +39,7 @@ class Provider(Aggregate):
     age = Integer()
 
 
-class ProviderCustomModel(DatabaseModel):
+class ProviderCustomModel(DatabaseModel, part_of=Provider, schema_name="adults"):
     name = Text()
 
 
@@ -53,7 +53,7 @@ class Widget(Aggregate):
     weight = Integer()
 
 
-class WidgetCustomModel(DatabaseModel):
+class WidgetCustomModel(DatabaseModel, part_of=Widget):
     """A database model with attributes of its own.
 
     ``model_for`` must keep them when it rebuilds the model class with ``type()``.

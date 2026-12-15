@@ -50,7 +50,7 @@ class Provider(Aggregate):
     about = ProteanText()
 
 
-class ProviderCustomModel(DatabaseModel):
+class ProviderCustomModel(DatabaseModel, part_of=Provider, schema_name="providers"):
     id = Keyword()
     name = Text(fields={"raw": Keyword()})
     about = Text()

@@ -8,7 +8,7 @@ from ..elements import Person, PersonAdded
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
-    test_domain.register(PersonAdded, part_of=Person)
+    test_domain.register(PersonAdded)
     test_domain.init(traverse=False)
 
 

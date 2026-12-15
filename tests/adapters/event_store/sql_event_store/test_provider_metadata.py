@@ -31,6 +31,14 @@ class Account(Aggregate):
     name: String()
 
 
+class Message(Aggregate):
+    body: String()
+
+
+class MessageModel(DatabaseModel, part_of=Message, schema_name="messages"):
+    pass
+
+
 def _table_names(provider: SADatabase) -> set[str]:
     return {table.name for table in provider.metadata.tables.values()}
 
@@ -328,12 +336,6 @@ def test_store_beside_a_memory_default_database_writes_and_reads(tmp_path):
     ],
 )
 def test_an_element_table_named_like_a_store_table_raises(backend, tmp_path):
-    class Message(Aggregate):
-        body: String()
-
-    class MessageModel(DatabaseModel, part_of=Message, schema_name="messages"):
-        pass
-
     domain = Domain(name="ProviderMetadataClash")
     domain.config["databases"]["default"] = shared_database(backend, tmp_path)
     domain.config["event_store"] = {"provider": "sql"}

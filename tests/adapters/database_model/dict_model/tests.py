@@ -8,6 +8,14 @@ from protean.fields import Text
 from .elements import Email, Person, Provider, ProviderCustomModel, Receiver, User
 
 
+class ReceiverModelWithExtraField(DatabaseModel, part_of=Receiver):
+    about = Text()
+
+
+class ProviderCustomMemoryModel(MemoryModel, part_of=Provider, schema_name="adults"):
+    name = Text()
+
+
 class TestDatabaseModel:
     @pytest.fixture(autouse=True)
     def register_person_aggregate(self, test_domain):
@@ -88,9 +96,7 @@ class TestModelWithVO:
 class TestCustomModel:
     def test_that_custom_model_is_associated_with_entity(self, test_domain):
         test_domain.register(Provider)
-        test_domain.register(
-            ProviderCustomModel, part_of=Provider, schema_name="adults"
-        )
+        test_domain.register(ProviderCustomModel)
 
         assert (
             test_domain.repository_for(Provider)._database_model.__name__
@@ -101,22 +107,11 @@ class TestCustomModel:
         test_domain.register(Receiver)
 
         with pytest.raises(IncorrectUsageError) as exc:
-
-            class ReceiverInlineModel(DatabaseModel, part_of=Receiver):
-                about = Text()
-
-            test_domain.register(ReceiverInlineModel)
+            test_domain.register(ReceiverModelWithExtraField)
 
         assert "about" in str(exc.value)
 
     def test_explicit_model_is_returned_if_provided(self, test_domain):
-        class ProviderCustomMemoryModel(
-            MemoryModel,
-            part_of=Provider,
-            schema_name="adults",
-        ):
-            name = Text()
-
         test_domain.register(Provider)
         test_domain.register(ProviderCustomMemoryModel)
 

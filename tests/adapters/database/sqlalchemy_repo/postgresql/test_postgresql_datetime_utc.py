@@ -33,40 +33,42 @@ def test_values_round_trip_in_a_non_utc_session():
             }
         },
     )
-    domain.register(Booking)
-    domain.init(traverse=False)
-    with domain.domain_context():
-        repo = domain.repository_for(Booking)
-        # Reading the DAO registers the table in the provider's metadata.
-        repo._dao
-        provider = provider_adapter(domain, "default")
-        provider._metadata.create_all(provider._engine)
-        try:
-            booking = Booking(
-                at=datetime(2026, 1, 1, 11, tzinfo=timezone(timedelta(hours=2))),
-                moment=datetime(2026, 1, 1, 9),
-                times=[
-                    datetime(2026, 1, 1, 9),
-                    datetime(2026, 1, 1, 11, tzinfo=timezone(timedelta(hours=2))),
-                ],
-            )
-            repo.add(booking)
-            loaded = repo.get(booking.id)
-            found = repo.query.filter(
-                times__any=datetime(2026, 1, 1, 9, tzinfo=UTC)
-            ).all()
-            with provider._engine.connect() as conn:
-                session_zone = conn.exec_driver_sql("SHOW TimeZone").scalar()
-        finally:
-            provider._metadata.drop_all(provider._engine)
-            domain.databases.close()
+    try:
+        domain.register(Booking)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            repo = domain.repository_for(Booking)
+            # Reading the DAO registers the table in the provider's metadata.
+            repo._dao
+            provider = provider_adapter(domain, "default")
+            provider._metadata.create_all(provider._engine)
+            try:
+                booking = Booking(
+                    at=datetime(2026, 1, 1, 11, tzinfo=timezone(timedelta(hours=2))),
+                    moment=datetime(2026, 1, 1, 9),
+                    times=[
+                        datetime(2026, 1, 1, 9),
+                        datetime(2026, 1, 1, 11, tzinfo=timezone(timedelta(hours=2))),
+                    ],
+                )
+                repo.add(booking)
+                loaded = repo.get(booking.id)
+                found = repo.query.filter(
+                    times__any=datetime(2026, 1, 1, 9, tzinfo=UTC)
+                ).all()
+                with provider._engine.connect() as conn:
+                    session_zone = conn.exec_driver_sql("SHOW TimeZone").scalar()
+            finally:
+                provider._metadata.drop_all(provider._engine)
 
-    assert session_zone == "Asia/Kolkata"
-    assert loaded.at == datetime(2026, 1, 1, 9, tzinfo=UTC)
-    assert loaded.at.tzinfo is UTC
-    assert loaded.moment == datetime(2026, 1, 1, 9, tzinfo=UTC)
-    assert loaded.times == [
-        datetime(2026, 1, 1, 9, tzinfo=UTC),
-        datetime(2026, 1, 1, 9, tzinfo=UTC),
-    ]
-    assert [item.id for item in found.items] == [booking.id]
+        assert session_zone == "Asia/Kolkata"
+        assert loaded.at == datetime(2026, 1, 1, 9, tzinfo=UTC)
+        assert loaded.at.tzinfo is UTC
+        assert loaded.moment == datetime(2026, 1, 1, 9, tzinfo=UTC)
+        assert loaded.times == [
+            datetime(2026, 1, 1, 9, tzinfo=UTC),
+            datetime(2026, 1, 1, 9, tzinfo=UTC),
+        ]
+        assert [item.id for item in found.items] == [booking.id]
+    finally:
+        domain.close()

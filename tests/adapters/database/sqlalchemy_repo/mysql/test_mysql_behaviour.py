@@ -41,6 +41,31 @@ class Note(Aggregate):
     read_count: Integer(default=0)
 
 
+class Profile(ValueObject):
+    handle: String(max_length=None)
+
+
+class Author(Aggregate, indexes=[Index("profile_handle", name="ix_handle")]):
+    profile: ValueObjectField(Profile)
+
+
+class Bio(ValueObject):
+    text: String(max_length=900)
+
+
+class Writer(Aggregate, indexes=[Index("bio_text", name="ix_bio")]):
+    bio: ValueObjectField(Bio)
+
+
+class Post(Aggregate):
+    title: String(max_length=50)
+    comments = HasMany("Comment")
+
+
+class Comment(Entity, part_of=Post, indexes=[Index("post_id", name="ix_post")]):
+    body: String(max_length=100)
+
+
 @pytest.fixture(params=SERVERS)
 def mysql_domain(request):
     domain = Domain(
@@ -240,7 +265,7 @@ class TestIndexKeyWidthGuard:
     """
 
     @staticmethod
-    def build(uri, aggregate_cls, value_object_cls, indexes):
+    def build(uri, aggregate_cls, value_object_cls):
         domain = Domain(
             name="MySQL key widths",
             config={
@@ -248,45 +273,33 @@ class TestIndexKeyWidthGuard:
                 "databases": {"default": {"provider": "mysql", "database_uri": uri}},
             },
         )
-        domain.register(value_object_cls)
-        domain.register(aggregate_cls, indexes=indexes)
-        domain.init(traverse=False)
-
-        provider = provider_adapter(domain, "default")
         try:
-            with domain.domain_context():
-                domain.repository_for(aggregate_cls)._dao
-                provider._metadata.create_all(provider._engine)
+            domain.register(value_object_cls)
+            domain.register(aggregate_cls)
+            domain.init(traverse=False)
+
+            provider = provider_adapter(domain, "default")
+            try:
+                with domain.domain_context():
+                    domain.repository_for(aggregate_cls)._dao
+                    provider._metadata.create_all(provider._engine)
+            finally:
+                provider._metadata.drop_all(provider._engine)
         finally:
-            provider._metadata.drop_all(provider._engine)
             domain.close()
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_an_unbounded_value_object_column_is_named(self, uri):
-        class Profile(ValueObject):
-            handle: String(max_length=None)
-
-        class Author(Aggregate):
-            profile: ValueObjectField(Profile)
-
         with pytest.raises(IncorrectUsageError) as exc:
-            self.build(
-                uri, Author, Profile, [Index("profile_handle", name="ix_handle")]
-            )
+            self.build(uri, Author, Profile)
 
         assert "profile_handle" in str(exc.value)
         assert "TEXT" in str(exc.value)
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_an_oversized_value_object_column_is_named(self, uri):
-        class Bio(ValueObject):
-            text: String(max_length=900)
-
-        class Writer(Aggregate):
-            bio: ValueObjectField(Bio)
-
         with pytest.raises(IncorrectUsageError) as exc:
-            self.build(uri, Writer, Bio, [Index("bio_text", name="ix_bio")])
+            self.build(uri, Writer, Bio)
 
         assert "bio_text" in str(exc.value)
         assert "3600 bytes" in str(exc.value)
@@ -341,13 +354,6 @@ class TestAssociationColumnWidth:
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_the_foreign_key_matches_the_identity_it_points_at(self, uri):
-        class Comment(Entity):
-            body: String(max_length=100)
-
-        class Post(Aggregate):
-            title: String(max_length=50)
-            comments = HasMany(Comment)
-
         domain = Domain(
             name="MySQL associations",
             config={
@@ -356,9 +362,7 @@ class TestAssociationColumnWidth:
             },
         )
         domain.register(Post)
-        domain.register(
-            Comment, part_of=Post, indexes=[Index("post_id", name="ix_post")]
-        )
+        domain.register(Comment)
         domain.init(traverse=False)
 
         provider = provider_adapter(domain, "default")
@@ -486,10 +490,6 @@ class TestCompositeKeyBoundary:
 
     @staticmethod
     def build(uri, max_length):
-        class Edge(Aggregate, indexes=[Index("slug", "rank", name="ix_edge")]):
-            slug: String(max_length=max_length)
-            rank: Integer()
-
         domain = Domain(
             name=f"MySQL boundary {max_length}",
             config={
@@ -497,7 +497,13 @@ class TestCompositeKeyBoundary:
                 "databases": {"default": {"provider": "mysql", "database_uri": uri}},
             },
         )
-        domain.register(Edge)
+
+        class Edge(
+            Aggregate, indexes=[Index("slug", "rank", name="ix_edge")], domain=domain
+        ):
+            slug: String(max_length=max_length)
+            rank: Integer()
+
         domain.init(traverse=False)
 
         provider = provider_adapter(domain, "default")

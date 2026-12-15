@@ -23,7 +23,7 @@ from .conftest import BACKENDS, row_count
 notified: list[str] = []
 
 
-class Opened(Event):
+class Opened(Event, part_of="Account"):
     account_id = Identifier(required=True)
 
 
@@ -35,12 +35,12 @@ class Account(Aggregate, event_sourced=True):
         self.id = event.account_id
 
 
-class Invoiced(Event):
-    invoice_id = Identifier(required=True)
-
-
 class Invoice(Aggregate):
     number = String()
+
+
+class Invoiced(Event, part_of=Invoice):
+    invoice_id = Identifier(required=True)
 
 
 class Open(Command, part_of=Account):
@@ -76,13 +76,13 @@ class NotifyHandler(CommandHandler, part_of=Account):
 
 def register(domain: Domain) -> None:
     domain.register(Account)
-    domain.register(Opened, part_of=Account)
+    domain.register(Opened)
     domain.register(Open)
     domain.register(Notify)
     domain.register(AccountHandler)
     domain.register(NotifyHandler)
     domain.register(Invoice)
-    domain.register(Invoiced, part_of=Invoice)
+    domain.register(Invoiced)
 
 
 # Stream subscriptions turn the outbox on.

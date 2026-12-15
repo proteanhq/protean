@@ -84,25 +84,29 @@ def test_an_integer_identity_saves_and_loads_back(
     aggregate_cls, config, values, column_type
 ):
     domain = postgres_domain(aggregate_cls, **config)
-    with domain.domain_context():
-        repo = domain.repository_for(aggregate_cls)
-        provider = provider_adapter(domain, "default")
-        table = repo._dao.database_model_cls.__table__
-        id_name = id_field(aggregate_cls).field_name
-        compiled = table.columns[id_name].type.compile(dialect=provider._engine.dialect)
-        assert compiled == column_type
+    try:
+        with domain.domain_context():
+            repo = domain.repository_for(aggregate_cls)
+            provider = provider_adapter(domain, "default")
+            table = repo._dao.database_model_cls.__table__
+            id_name = id_field(aggregate_cls).field_name
+            compiled = table.columns[id_name].type.compile(
+                dialect=provider._engine.dialect
+            )
+            assert compiled == column_type
 
-        provider._metadata.create_all(provider._engine)
-        try:
-            saved = aggregate_cls(title="first", **values)
-            repo.add(saved)
-            loaded = repo.get(getattr(saved, id_name))
-        finally:
-            provider._metadata.drop_all(provider._engine)
-            domain.databases.close()
+            provider._metadata.create_all(provider._engine)
+            try:
+                saved = aggregate_cls(title="first", **values)
+                repo.add(saved)
+                loaded = repo.get(getattr(saved, id_name))
+            finally:
+                provider._metadata.drop_all(provider._engine)
 
-    assert getattr(loaded, id_name) == getattr(saved, id_name)
-    assert loaded.title == "first"
+        assert getattr(loaded, id_name) == getattr(saved, id_name)
+        assert loaded.title == "first"
+    finally:
+        domain.close()
 
 
 class TiedJob(Aggregate):
@@ -127,25 +131,27 @@ def test_a_claim_breaks_order_ties_by_the_integer_id_value():
         },
         identity_function=lambda: next(ids),
     )
-    domain.register(TiedJob)
-    domain.init(traverse=False)
-    with domain.domain_context():
-        repo = domain.repository_for(TiedJob)
-        # Reading the DAO registers the table in the provider's metadata.
-        dao = repo._dao
-        provider = provider_adapter(domain, "default")
-        provider._metadata.create_all(provider._engine)
-        try:
-            repo.add(TiedJob(seq=0))
-            repo.add(TiedJob(seq=0))
-            claimed = dao.claim(
-                Q(status="ready"),
-                {"status": "claimed"},
-                limit=10,
-                order_by=["seq", "job_id"],
-            )
-        finally:
-            provider._metadata.drop_all(provider._engine)
-            domain.databases.close()
+    try:
+        domain.register(TiedJob)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            repo = domain.repository_for(TiedJob)
+            # Reading the DAO registers the table in the provider's metadata.
+            dao = repo._dao
+            provider = provider_adapter(domain, "default")
+            provider._metadata.create_all(provider._engine)
+            try:
+                repo.add(TiedJob(seq=0))
+                repo.add(TiedJob(seq=0))
+                claimed = dao.claim(
+                    Q(status="ready"),
+                    {"status": "claimed"},
+                    limit=10,
+                    order_by=["seq", "job_id"],
+                )
+            finally:
+                provider._metadata.drop_all(provider._engine)
 
-    assert [job.job_id for job in claimed] == ["2", "10"]
+        assert [job.job_id for job in claimed] == ["2", "10"]
+    finally:
+        domain.close()

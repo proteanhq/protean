@@ -15,51 +15,48 @@ pytestmark = pytest.mark.no_test_domain
 STRING_KEY_WIDTH = _IDENTITY_STRING_LENGTH * _MYSQL_BYTES_PER_CHAR
 
 
+class Book(Aggregate):
+    isbn: String(identifier=True)
+    pages: HasMany("Page")
+
+
+class Page(Entity, part_of=Book):
+    number: Integer()
+
+
+class Invoice(Aggregate):
+    number: Integer(identifier=True)
+    lines: HasMany("Line")
+
+
+class Line(Entity, part_of=Invoice):
+    amount: Integer()
+
+
+class Ticket(Aggregate):
+    ticket_id: Auto(identifier=True, increment=True)
+    notes: HasMany("Note")
+
+
+class Note(Entity, part_of=Ticket):
+    body: String()
+
+
+class Reading(Aggregate):
+    taken_at: DateTime(identifier=True)
+
+
 @pytest.fixture(params=["string", "integer", "uuid"])
 def domain(request):
     domain = Domain(name="KeyWidths", config={"identity_type": request.param})
-
-    class Book(Aggregate):
-        isbn: String(identifier=True)
-        pages: HasMany("Page")
-
-    domain.register(Book)
-
-    class Page(Entity, part_of=Book):
-        number: Integer()
-
-    domain.register(Page)
-
-    class Invoice(Aggregate):
-        number: Integer(identifier=True)
-        lines: HasMany("Line")
-
-    domain.register(Invoice)
-
-    class Line(Entity, part_of=Invoice):
-        amount: Integer()
-
-    domain.register(Line)
-
-    class Ticket(Aggregate):
-        ticket_id: Auto(identifier=True, increment=True)
-        notes: HasMany("Note")
-
-    domain.register(Ticket)
-
-    class Note(Entity, part_of=Ticket):
-        body: String()
-
-    domain.register(Note)
-
-    class Reading(Aggregate):
-        taken_at: DateTime(identifier=True)
-
-    domain.register(Reading)
+    for element in (Book, Page, Invoice, Line, Ticket, Note, Reading):
+        domain.register(element)
 
     domain.init(traverse=False)
     with domain.domain_context():
         yield domain
+
+    domain.close()
 
 
 def _key_width(field_obj) -> int:

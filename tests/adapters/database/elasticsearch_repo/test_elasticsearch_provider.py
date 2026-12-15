@@ -173,12 +173,12 @@ class TestCreateArtifactsCacheBackedProjectionFilter:
                 domain.close()
 
 
-class ESAuditLog(Subscriber):
+class ESAuditLog(Subscriber, stream="audit", idempotent=True):
     def __call__(self, payload: dict) -> None:
         pass
 
 
-class ESAbstractRecord(Aggregate, abstract=True):
+class ESAbstractRecord(Aggregate):
     label: String()
 
 
@@ -318,7 +318,7 @@ class TestSchemaCommandsCoverInternalIndices:
         prefix = "es_processed_drop"
         domain = _domain_with_prefix("ES-Processed-Message-Drop-Test", prefix)
         domain.register(Person)
-        domain.register(ESAuditLog, stream="audit", idempotent=True)
+        domain.register(ESAuditLog)
         domain.init(traverse=False)
 
         with domain.domain_context():
@@ -346,7 +346,7 @@ class TestSchemaCommandsCoverInternalIndices:
         prefix = "es_processed_clear"
         domain = _domain_with_prefix("ES-Processed-Message-Clear-Test", prefix)
         domain.register(Person)
-        domain.register(ESAuditLog, stream="audit", idempotent=True)
+        domain.register(ESAuditLog)
         domain.init(traverse=False)
 
         with domain.domain_context():
@@ -377,7 +377,9 @@ class TestSchemaCommandsCoverInternalIndices:
         prefix = "es_abstract"
         domain = _domain_with_prefix("ES-Abstract-Aggregate-Test", prefix)
         domain.register(Person)
-        domain.register(ESAbstractRecord)
+        # `register()` refuses a class declared abstract, so only its
+        # `abstract` option puts an abstract aggregate in the registry.
+        domain.register(ESAbstractRecord, abstract=True)
         domain.init(traverse=False)
 
         with domain.domain_context():

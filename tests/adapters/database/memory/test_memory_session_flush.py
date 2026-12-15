@@ -16,11 +16,6 @@ class Counter(Aggregate):
     value: Integer(default=0)
 
 
-class Renamed(Event):
-    id: Identifier()
-    name: String()
-
-
 class User(Aggregate):
     name: String()
 
@@ -29,11 +24,20 @@ class User(Aggregate):
         self.raise_(Renamed(id=self.id, name=name))
 
 
+class Renamed(Event, part_of=User):
+    id: Identifier()
+    name: String()
+
+
+class Gauge(Aggregate, database="secondary"):
+    value: Integer(default=0)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Counter)
     test_domain.register(User)
-    test_domain.register(Renamed, part_of=User)
+    test_domain.register(Renamed)
     test_domain.init(traverse=False)
 
 
@@ -258,10 +262,6 @@ def test_opposite_enlistment_orders_across_two_providers_do_not_deadlock(
     test_domain,
 ):
     """Both commit, because each Unit of Work flushes the providers in the same order."""
-
-    class Gauge(Aggregate, database="secondary"):
-        value: Integer(default=0)
-
     test_domain.config["databases"]["secondary"] = {"provider": "memory"}
     test_domain._initialize()
     test_domain.register(Gauge)

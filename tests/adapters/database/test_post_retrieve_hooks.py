@@ -5,13 +5,8 @@ from protean.fields import HasOne, Identifier, Integer, String
 from protean.infra.dao_tracking import sync_event_position
 
 
-class Wallet(Entity):
+class Wallet(Entity, part_of="Customer"):
     balance: Integer(default=0)
-
-
-class BalanceUpdated(Event):
-    customer_id: Identifier(required=True)
-    new_balance: Integer(required=True)
 
 
 class Customer(Aggregate):
@@ -25,13 +20,18 @@ class Customer(Aggregate):
         self.raise_(BalanceUpdated(customer_id=self.id, new_balance=new_balance))
 
 
+class BalanceUpdated(Event, part_of=Customer):
+    customer_id: Identifier(required=True)
+    new_balance: Integer(required=True)
+
+
 class CustomerRegistered(Event, part_of=Customer):
     customer_id: Identifier(required=True)
     name: String(max_length=100, required=True)
     email: String(max_length=255, required=True)
 
 
-class SimpleEntity(Entity):
+class SimpleEntity(Entity, part_of="SimpleAggregate"):
     """A named child entity of ``SimpleAggregate``."""
 
     name: String(max_length=50)
@@ -45,11 +45,11 @@ class SimpleAggregate(Aggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Customer)
-    test_domain.register(Wallet, part_of=Customer)
-    test_domain.register(BalanceUpdated, part_of=Customer)
+    test_domain.register(Wallet)
+    test_domain.register(BalanceUpdated)
     test_domain.register(CustomerRegistered)
     test_domain.register(SimpleAggregate)
-    test_domain.register(SimpleEntity, part_of=SimpleAggregate)
+    test_domain.register(SimpleEntity)
     test_domain.init(traverse=False)
 
 

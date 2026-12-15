@@ -23,15 +23,15 @@ class ClaimJob(Aggregate):
     locked_until = DateTime()
 
 
+# This module leaves its table in place. Under the default name, the generic
+# claim tests would reuse the table and its uuid identity for their string
+# identity.
 class ClaimJobModel(DatabaseModel, part_of=ClaimJob, schema_name="pg_claim_job"):
     pass
 
 
 @pytest.fixture
 def claim_domain(test_domain):
-    # This module leaves its table in place. Under the default name, the generic
-    # claim tests would reuse the table and its uuid identity for their string
-    # identity.
     test_domain.register(ClaimJob)
     test_domain.register(ClaimJobModel)
     test_domain.init(traverse=False)

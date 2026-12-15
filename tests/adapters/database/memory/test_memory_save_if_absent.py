@@ -263,11 +263,6 @@ def test_a_unique_field_failure_outside_the_key_logs_the_error(
     assert [r.getMessage() for r in caplog.records] == [message]
 
 
-class Registered(Event):
-    member_id: Identifier()
-    email: String(max_length=50)
-
-
 class Member(Aggregate, indexes=[Index("email", unique=True)]):
     email: String(max_length=50)
     note: String(max_length=50)
@@ -276,8 +271,9 @@ class Member(Aggregate, indexes=[Index("email", unique=True)]):
         self.raise_(Registered(member_id=self.id, email=self.email))
 
 
-class AutoRegistered(Event):
-    auto_member_id: Identifier()
+class Registered(Event, part_of=Member):
+    member_id: Identifier()
+    email: String(max_length=50)
 
 
 class AutoMember(Aggregate, indexes=[Index("email", unique=True)]):
@@ -288,8 +284,8 @@ class AutoMember(Aggregate, indexes=[Index("email", unique=True)]):
         self.raise_(AutoRegistered(auto_member_id=self.id))
 
 
-class Noted(Event):
-    bystander_id: Identifier()
+class AutoRegistered(Event, part_of=AutoMember):
+    auto_member_id: Identifier()
 
 
 class Bystander(Aggregate):
@@ -299,14 +295,18 @@ class Bystander(Aggregate):
         self.raise_(Noted(bystander_id=self.id))
 
 
+class Noted(Event, part_of=Bystander):
+    bystander_id: Identifier()
+
+
 @pytest.fixture
 def members(test_domain):
     test_domain.register(Member)
-    test_domain.register(Registered, part_of=Member)
+    test_domain.register(Registered)
     test_domain.register(AutoMember)
-    test_domain.register(AutoRegistered, part_of=AutoMember)
+    test_domain.register(AutoRegistered)
     test_domain.register(Bystander)
-    test_domain.register(Noted, part_of=Bystander)
+    test_domain.register(Noted)
     test_domain.init(traverse=False)
 
 

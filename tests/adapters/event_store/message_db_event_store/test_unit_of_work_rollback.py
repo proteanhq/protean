@@ -9,19 +9,19 @@ from protean.fields import Identifier, String
 pytestmark = pytest.mark.message_db
 
 
-class Registered(Event):
-    id = Identifier()
+class User(Aggregate):
     name = String()
 
 
-class User(Aggregate):
+class Registered(Event, part_of=User):
+    id = Identifier()
     name = String()
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.init(traverse=False)
 
 

@@ -25,14 +25,14 @@ from tests.shared import MSSQL_URI, provider_adapter
 pytestmark = [pytest.mark.mssql, pytest.mark.no_test_domain]
 
 
-class Posting(Entity):
-    memo: String(max_length=100, required=False)
-    register = Reference("Register")
-
-
 class Register(Aggregate):
     title: String(max_length=100, required=False)
-    postings = HasMany(Posting)
+    postings = HasMany("Posting")
+
+
+class Posting(Entity, part_of=Register):
+    memo: String(max_length=100, required=False)
+    register = Reference("Register")
 
 
 class Wallet(Aggregate):
@@ -62,7 +62,7 @@ def uow_domain():
         },
     )
     domain.register(Register)
-    domain.register(Posting, part_of=Register)
+    domain.register(Posting)
     domain.register(Wallet)
     domain.init(traverse=False)
 

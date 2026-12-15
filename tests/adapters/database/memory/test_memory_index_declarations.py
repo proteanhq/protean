@@ -2,17 +2,17 @@ from protean import Aggregate, Index
 from protean.fields import String
 
 
+class Job(Aggregate, indexes=[Index("status"), Index("ref", unique=True)]):
+    ref = String(max_length=20, identifier=True)
+    status = String(max_length=20)
+
+
 def test_memory_adapter_persists_and_queries_with_indexes_declared(test_domain):
     """Only SQL adapters render indexes as DDL, so the memory store ignores a non-unique index.
 
     The memory store enforces a unique index. ``test_memory_unique_index_enforcement.py``
     tests that.
     """
-
-    class Job(Aggregate, indexes=[Index("status"), Index("ref", unique=True)]):
-        ref = String(max_length=20, identifier=True)
-        status = String(max_length=20)
-
     test_domain.register(Job)
 
     test_domain.init(traverse=False)

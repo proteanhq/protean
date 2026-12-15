@@ -27,9 +27,7 @@ def _setup_domain():
         domain.register(Person)
         domain.register(Provider)
         domain.register(User)
-        domain.register_database_model(
-            ProviderCustomModel, part_of=Provider, schema_name="adults"
-        )
+        domain.register(ProviderCustomModel)
         domain.init(traverse=False)
 
         domain.repository_for(ArrayUser)._dao

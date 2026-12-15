@@ -27,7 +27,7 @@ class Person(Aggregate):
         return newcomer
 
 
-class PersonAdded(Event):
+class PersonAdded(Event, part_of=Person):
     id: Auto(identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)

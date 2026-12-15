@@ -32,11 +32,11 @@ from protean.utils.mixins import handle
 from .conftest import BACKENDS, row_count, sqlite_uri
 
 
-class Opened(Event):
+class Opened(Event, part_of="Account"):
     account_id = Identifier(required=True)
 
 
-class Deposited(Event):
+class Deposited(Event, part_of="Account"):
     account_id = Identifier(required=True)
     amount = Integer(required=True)
 
@@ -87,8 +87,8 @@ class BalanceUpdater(EventHandler, part_of=Account):
 
 def register(domain: Domain) -> None:
     domain.register(Account)
-    domain.register(Opened, part_of=Account)
-    domain.register(Deposited, part_of=Account)
+    domain.register(Opened)
+    domain.register(Deposited)
     domain.register(Deposit)
     domain.register(AccountHandler)
     domain.register(Customer)

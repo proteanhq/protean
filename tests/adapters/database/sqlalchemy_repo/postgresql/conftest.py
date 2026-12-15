@@ -30,12 +30,12 @@ def _setup_domain():
         domain.register(Person)
         domain.register(User)
         domain.register(Post)
-        domain.register(Comment, part_of=Post)
+        domain.register(Comment)
         domain.register(Audit)
         domain.register(Directory)
         domain.register(Ledger)
         domain.register(Order)
-        domain.register(Customer, part_of=Order)
+        domain.register(Customer)
         domain.init(traverse=False)
 
         domain.repository_for(Alien)._dao

@@ -1,8 +1,6 @@
-from protean import Aggregate, Domain
+from protean import Aggregate
 from protean.fields import String
 
-domain: Domain = globals()["domain"]
 
-
-class Order(Aggregate, domain=domain):
+class Order(Aggregate):
     name = String(max_length=50)

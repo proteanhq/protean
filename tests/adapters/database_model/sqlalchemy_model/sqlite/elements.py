@@ -43,7 +43,7 @@ class Provider(Aggregate):
     age: Integer()
 
 
-class ProviderCustomModel(DatabaseModel):
+class ProviderCustomModel(DatabaseModel, part_of=Provider, schema_name="adults"):
     name = Column(Text)
 
 
