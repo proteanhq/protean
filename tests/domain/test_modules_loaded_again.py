@@ -523,6 +523,35 @@ class TestSomeModulesLoadedAgain:
         assert hasattr(sys.modules["fa_shop.helpers"], "Product")
         assert shop.cls("product", "Product") in _records(domain)
 
+    def test_the_name_of_a_removed_import_raises_nothing_at_a_second_init(self, shop):
+        shop.write("helpers", "functions")
+        shop.first_load()
+        shop.write("helpers", "functions_without_import")
+        domain = shop.load_again("reload", "domain", "product", "helpers")
+        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+            domain.init()
+        domain.close()
+
+        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+            domain.init()
+
+        assert shop.cls("product", "Product") in _records(domain)
+
+    @pytest.mark.parametrize("variant", ["service", "functions"])
+    def test_a_module_left_out_of_a_later_reload_raises(self, shop, variant):
+        shop.write("service", variant)
+        shop.first_load()
+        domain = shop.load_again("reload", "domain", "product", "service")
+        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+            domain.init()
+        domain.close()
+
+        domain = shop.load_again("reload", "domain", "product")
+        with pytest.raises(IncorrectUsageError) as exc:
+            domain.init()
+
+        assert "Module `fa_shop.service` refers to `Product`" in _message(exc)
+
     def test_a_closed_domain_from_the_same_factory_raises_nothing(
         self, shop, monkeypatch
     ):

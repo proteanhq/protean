@@ -49,11 +49,17 @@ _loads: "weakref.WeakKeyDictionary[type, _Load]" = weakref.WeakKeyDictionary()
 _last_loads: dict[Path, _Load] = {}
 _loaded_again: set[Path] = set()
 
-# The spec each module had at the first ``init()`` that saw it.
-# ``importlib.reload()`` gives the module a new one.
-_first_specs: "weakref.WeakKeyDictionary[ModuleType, object]" = (
-    weakref.WeakKeyDictionary()
-)
+
+class _Seen(NamedTuple):
+    """The load of a module that the last ``init()`` saw."""
+
+    spec: object
+    # ``importlib.reload()`` keeps the names that the file no longer defines, so a
+    # reloaded module can hold old objects that its code does not use.
+    kept: "weakref.WeakSet[object]"
+
+
+_seen: "weakref.WeakKeyDictionary[ModuleType, _Seen]" = weakref.WeakKeyDictionary()
 
 
 def is_skipped(path: Path) -> bool:
@@ -200,19 +206,48 @@ def is_loaded_again(load: _Load) -> bool:
     return real_file(load.file) in _loaded_again
 
 
-def record_specs() -> None:
-    """Record the spec of every module in ``sys.modules`` not seen before."""
+def reloaded_modules(domain: "Domain") -> list[ModuleType]:
+    """Return the modules in the folder of *domain* reloaded since the last ``init()``.
+
+    The caller passes each one to ``record_kept()``.
+    """
+    reloaded = []
     for module in list(sys.modules.values()):
-        # ``cffi`` enters objects that pass ``isinstance()`` as a module and take
-        # no weak reference.
-        if issubclass(type(module), ModuleType) and module not in _first_specs:
-            _first_specs[module] = getattr(module, "__spec__", None)
+        if not _is_module(module):
+            continue
+        seen = _seen.get(module)
+        if seen is None:
+            changed = _loaded_again and real_file(_file_of(module)) in _loaded_again
+        else:
+            changed = seen.spec is not getattr(module, "__spec__", None)
+        if changed and domain_of_file(_file_of(module)) is domain:
+            reloaded.append(module)
+        elif seen is None:
+            record_kept(module, ())
+    return reloaded
 
 
-def is_reloaded(module: ModuleType) -> bool:
-    """Return whether *module* was reloaded after an ``init()`` first saw it."""
-    spec = getattr(module, "__spec__", None)
-    return _first_specs.get(module, spec) is not spec
+def record_kept(module: ModuleType, kept: Iterable[object]) -> None:
+    """Record the old objects that *module* already held when its load was first seen."""
+    _seen[module] = _Seen(getattr(module, "__spec__", None), weakref.WeakSet(kept))
+
+
+def is_kept(module: ModuleType, value: object) -> bool:
+    """Return whether ``record_kept()`` recorded *value* for the load *module* has now."""
+    return value in _seen[module].kept
+
+
+def is_replaced(module: ModuleType) -> bool:
+    """Return whether another module is the latest load of the file of *module*."""
+    file = real_file(_file_of(module))
+    last = None if file is None else _last_loads.get(file)
+    return last is not None and last.module is not weakref.ref(module)
+
+
+def _is_module(module: object) -> bool:
+    # ``cffi`` enters objects that pass ``isinstance()`` as a module and take no
+    # weak reference.
+    return issubclass(type(module), ModuleType)
 
 
 def classes_in_folder(domain: "Domain") -> list[type]:
@@ -233,7 +268,7 @@ def modules_in_folder(domain: "Domain") -> dict[str, ModuleType]:
     return {
         name: module
         for name, module in list(sys.modules.items())
-        if domain_of_file(_file_of(module)) is domain
+        if _is_module(module) and domain_of_file(_file_of(module)) is domain
     }
 
 

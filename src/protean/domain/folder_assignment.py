@@ -20,6 +20,8 @@ from protean.utils.class_form import (
 )
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
@@ -118,7 +120,8 @@ def _current_classes(domain: Domain) -> list[type]:
     if old:
         _refuse_old_classes_held(domain, old)
         _refuse_old_references(current, old)
-    folders.record_specs()
+    for module in folders.reloaded_modules(domain):
+        folders.record_kept(module, _old_values(module, domain, old))
     if old or folders.is_loaded_again(domain._created_by):
         _refuse_old_imports(domain, old)
 
@@ -157,29 +160,38 @@ def _refuse_old_imports(domain: Domain, old: set[type]) -> None:
     """Raise when a module that was not reloaded holds an old class or domain.
 
     A function body can use such a class, and a class can be registered with such
-    a domain. Every module of a reloaded file is left alone:
-    ``importlib.reload()`` keeps the names of imports that the file no longer
-    has, and ``sys.modules`` can hold an earlier load under another name.
+    a domain. ``sys.modules`` can hold an earlier load of a file under another
+    name, and that module is left alone.
     """
-    reloaded_files = {folders.real_file(folders.class_file(cls)) for cls in old}
-    created_in = Path(domain._created_in)
     for name, module in sorted(folders.modules_in_folder(domain).items()):
-        file = folders.real_file(module.__file__)
-        if file in reloaded_files or folders.is_reloaded(module):
+        if folders.is_replaced(module):
             continue
-        for value in list(getattr(module, "__dict__", {}).values()):
-            if isinstance(value, type) and value in old:
+        for value in _old_values(module, domain, old):
+            if folders.is_kept(module, value):
+                continue
+            if isinstance(value, type):
                 held = (
                     f"`{value.__name__}` from an earlier load of `{value.__module__}`"
                 )
-            elif file != created_in and _is_replaced_by(value, domain):
-                held = f"domain `{value.name}` from an earlier load of its module"
             else:
-                continue
+                held = f"domain `{value.name}` from an earlier load of its module"
             raise IncorrectUsageError(
                 f"Module `{name}` refers to {held}. Reload `{name}` too, or "
                 f"restart the process."
             )
+
+
+def _old_values(
+    module: ModuleType, domain: Domain, old: set[type]
+) -> list[type | Domain]:
+    """Return the old classes, and the domains that *domain* replaced, in *module*."""
+    is_domain_file = folders.real_file(module.__file__) == Path(domain._created_in)
+    return [
+        value
+        for value in list(vars(module).values())
+        if (isinstance(value, type) and value in old)
+        or (not is_domain_file and _is_replaced_by(value, domain))
+    ]
 
 
 def _is_replaced_by(value: object, domain: Domain) -> TypeGuard[Domain]:
