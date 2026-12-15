@@ -122,17 +122,20 @@ registry maps it.
       `init()`, and the error names the first domain.
     - `init()` leaves out a class whose module file was loaded again after the
       class was created, as `importlib.reload()` does, and emits one
-      `RuntimeWarning` that names the modules. When the domain or a class in
-      its folder still holds a class of the earlier load, `init()` raises, and
-      the message names the module to reload.
+      `RuntimeWarning` that names the modules. `init()` raises when the domain
+      still holds a class of the earlier load, or when a module in the folder
+      that was not reloaded refers to such a class or to the earlier domain
+      object. The message says what to reload.
+    - `init()` never imports the file that created the domain, because that
+      file has already run.
 
     Django, outside the four reference frameworks, uses the same rule: it
     assigns a model to the installed application whose package holds its
     module. A `domain=` that overrides the folder would give a class two
     sources for its domain. With the folder rule, an element module no longer
     imports the domain object. Django also warns when a model's module is loaded
-    again. A module that nobody reloads keeps the old classes, so Protean warns
-    on a full reload and raises on a partial one.
+    again. A module that was not reloaded can keep the old classes, and Protean
+    raises for one that does.
 
 4. **A class outside every domain's folder gets its domain from `domain=`, its
    base class or its `part_of` class, or from `domain.register(cls)`.**

@@ -236,21 +236,16 @@ def _class_domain_of(cls: type, holder: type) -> "Domain | None":
     )
 
 
-# The attributes that hold the message class of a marked method.
-_MESSAGE_MARKS = ("_target_cls", "_event_cls")
-
-# The attributes of a field or a field spec that can hold an element class, or
-# an annotation that names one.
-_FIELD_TARGETS = ("to_cls", "value_object_cls", "content_type", "_python_type")
-
-
 def _linked_classes(keywords: dict[str, Any]) -> list[tuple[str, type]]:
     linked: list[tuple[str, type]] = []
     for keyword in _LINK_KEYWORDS:
-        value = keywords.get(keyword)
-        values = value if isinstance(value, (list, tuple)) else [value]
-        linked.extend((keyword, item) for item in values if isinstance(item, type))
+        linked.extend((keyword, item) for item in _types_in(keywords.get(keyword)))
     return linked
+
+
+def _types_in(value: Any) -> list[type]:
+    values = value if isinstance(value, (list, tuple)) else [value]
+    return [item for item in values if isinstance(item, type)]
 
 
 def _resolve_domain(
@@ -312,6 +307,10 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
             f"options as class keywords on the class statement, or as decorator "
             f"arguments."
         )
+
+    for recorded in cls.__mro__:
+        # A plain base class has no other moment that records its load.
+        folders.class_file(recorded)
 
     keywords = {**own.get(PASSED_KEYWORDS, {}), **kwargs}
     domain = keywords.pop("domain", None)
@@ -426,22 +425,29 @@ def _refuse_held_links(
             _refuse_two_domains(cls, source, held_by, folder_domain)
 
 
+# The attributes that hold the message class of a marked method.
+_MESSAGE_MARKS = ("_target_cls", "_event_cls")
+
+# The attributes of a field that hold an element class, or an annotation that
+# names one.
+_FIELD_TARGETS = ("to_cls", "value_object_cls", "_python_type")
+
+
 def referenced_classes(cls: type) -> Iterator[type]:
     """Yield each class that *cls* refers to by class object.
 
-    These are its bases, the classes its class keywords name, the messages its
-    marked methods take and the classes its fields hold.
+    These are its ancestors, the classes its class keywords name, the messages
+    its marked methods take and the classes its fields hold.
     """
     yield from cls.__mro__[1:]
     for value in cls.__dict__.get(CLASS_KEYWORDS, {}).values():
-        values = value if isinstance(value, (list, tuple)) else [value]
-        yield from (item for item in values if isinstance(item, type))
+        yield from _types_in(value)
     for base in cls.__mro__:
         for method in vars(base).values():
             if isinstance(method, FunctionType):
                 # ``handle``, ``read`` and ``apply`` mark a method this way.
-                marks = (vars(method).get(name) for name in _MESSAGE_MARKS)
-                yield from (mark for mark in marks if isinstance(mark, type))
+                for name in _MESSAGE_MARKS:
+                    yield from _types_in(getattr(method, name, None))
     for part in _field_parts(cls, inherited=True):
         for name in _FIELD_TARGETS:
             yield from _classes_in(getattr(part, name, None))

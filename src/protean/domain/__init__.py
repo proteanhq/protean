@@ -297,6 +297,9 @@ class Domain:
             self.root_path = root_path
 
         caller_frame = inspect.stack()[1]
+        # This file already ran, also when ``sys.modules`` holds no module from
+        # it, as after IPython's ``%run`` or ``runpy.run_path()``.
+        self._created_in: str = caller_frame.filename
         self.name = name if name else caller_frame.frame.f_globals["__name__"]
 
         self._domain_registry = _DomainRegistry()
@@ -673,8 +676,8 @@ class Domain:
                 classes again, and raises when another live domain now holds
                 one of them, or when another live domain mapped one of its
                 events under another type string. It also raises when the
-                domain, or a class in its folder, holds a class from an earlier
-                load of a module file.
+                domain, or a module in its folder that was not reloaded, still
+                holds a class or a domain from an earlier load.
             ConfigurationError: When an imported module creates a concrete
                 element class with no domain outside the domain's root folder.
                 A value object with no ``part_of``, a mapped external event, an
@@ -953,9 +956,15 @@ class Domain:
             imported.alias(full_file_path, _file_module_name(filename, module_name))
 
         for full_file_path, directory, filename, module_name in modules:
-            if not imported.holds(full_file_path):
+            if not imported.holds(full_file_path) and not self._was_created_in(
+                full_file_path
+            ):
                 _load_domain_module(directory, filename, module_name)
                 logger.debug(f"Loaded {filename}")
+
+    def _was_created_in(self, file_path: str) -> bool:
+        """Return whether code in ``file_path`` created this domain."""
+        return os.path.realpath(self._created_in) == os.path.realpath(file_path)
 
     def _is_domain_file(self, file_path: str) -> bool:
         """Return whether a frame on the call stack runs code from ``file_path``.

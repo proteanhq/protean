@@ -1,15 +1,13 @@
 """``init()`` when a domain's module files are loaded a second time in one process."""
 
 import importlib
-import importlib.util
 import os
+import runpy
 import shutil
+import subprocess
 import sys
 import warnings
 from collections.abc import Iterator
-from pathlib import Path
-from types import ModuleType
-from typing import Any
 
 import pytest
 
@@ -17,316 +15,295 @@ from protean import Aggregate, DatabaseModel
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
 from protean.fields import String
-from protean.utils import folders
+from tests.domain.test_folder_assignment import (  # noqa: F401
+    TREES,
+    Trees,
+    _import_file,
+    _message,
+    _records,
+    no_other_claims,
+    trees,
+)
 
 pytestmark = pytest.mark.no_test_domain
 
-DOMAIN = """
-from protean import Domain
-
-domain = Domain(name="Shop")
-domain.config["command_processing"] = "sync"
-"""
-
-PRODUCT = """
-from protean import Aggregate, Command, Entity, Event, ValueObject
-from protean.fields import String
-
-
-class Money(ValueObject):
-    currency = String()
-
-
-class Product(Aggregate):
-    name = String()
-
-
-class AddProduct(Command, part_of=Product):
-    name = String()
-
-
-class ProductAdded(Event, part_of=Product):
-    name = String()
-
-
-class Part(Entity, part_of=Product):
-    name = String()
-"""
-
-GONE = """
-
-class Gone(Aggregate):
-    name = String()
-"""
-
-MODEL = """
-from protean import DatabaseModel
-from shop.product import Product
-
-
-class ProductModel(DatabaseModel, part_of=Product):
-    pass
-"""
-
-HANDLER = """
-from protean import CommandHandler, handle
-from shop import product
-
-
-class {name}(CommandHandler, part_of="Product"):
-    @handle(product.AddProduct)
-    def add(self, command):
-        return command.name
-"""
+VARIANTS = TREES / "reloaded" / "variants"
+LEFT_OUT = "left out classes from an earlier load"
 
 
 class Shop:
-    """A ``shop`` package in a temporary folder, and its modules."""
+    """The ``fa_shop`` package in a temporary folder, and its modules."""
 
-    def __init__(self, root: Path) -> None:
-        self.folder = root / "shop"
-        self.folder.mkdir()
-        self.domains: list[Domain] = []
-        self.write("__init__", "")
-        self.write("domain", DOMAIN)
-        self.write("product", PRODUCT)
+    def __init__(self, trees: Trees) -> None:  # noqa: F811
+        self.trees = trees
+        self.folder = trees.copy("reloaded") / "fa_shop"
 
-    def write(self, name: str, source: str) -> None:
-        (self.folder / f"{name}.py").write_text(source, encoding="utf-8")
+    def write(self, name: str, variant: str) -> None:
+        shutil.copyfile(VARIANTS / f"{variant}.py", self.folder / f"{name}.py")
+        self._forget_bytecode()
+
+    def delete(self, name: str) -> None:
+        (self.folder / f"{name}.py").unlink()
+        self._forget_bytecode()
+
+    def _forget_bytecode(self) -> None:
         # A rewrite of the same size within one second would load old bytecode.
         shutil.rmtree(self.folder / "__pycache__", ignore_errors=True)
 
-    def module(self, name: str) -> ModuleType:
-        return importlib.import_module(f"shop.{name}")
+    def cls(self, module: str, name: str) -> type:
+        return getattr(importlib.import_module(f"fa_shop.{module}"), name)
 
     def load(self) -> Domain:
-        domain: Domain = self.module("domain").domain
-        self.domains.append(domain)
+        domain = self.trees.module("fa_shop.domain").domain
+        self.trees.domains.append(domain)
+        return domain
+
+    def new_domain(self) -> Domain:
+        return self.trees.domain("fa_shop", "Shop")
+
+    def first_load(self) -> Domain:
+        domain = self.load()
+        domain.init()
+        domain.close()
         return domain
 
     def forget(self) -> None:
-        for name, module in list(sys.modules.items()):
-            file = getattr(module, "__file__", None)
-            if isinstance(file, str) and os.path.realpath(file).startswith(
-                str(self.folder.resolve())
-            ):
-                del sys.modules[name]
+        for name in [n for n in sys.modules if n.split(".")[0] == "fa_shop"]:
+            del sys.modules[name]
 
     def reload(self, *names: str) -> None:
         for name in names:
-            importlib.reload(sys.modules[f"shop.{name}"])
+            importlib.reload(sys.modules[f"fa_shop.{name}"])
+
+    def load_again(self, how: str, *names: str) -> Domain:
+        if how == "forget":
+            self.forget()
+        else:
+            self.reload(*names)
+        return self.load()
 
 
 @pytest.fixture
-def shop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Shop]:
-    monkeypatch.syspath_prepend(str(tmp_path))
-    claims = dict(folders._claims)
-    folders._claims.clear()
-    shop = Shop(tmp_path)
-    yield shop
-    for domain in shop.domains:
-        domain.close()
-    shop.forget()
-    folders._claims.clear()
-    folders._claims.update(claims)
+def shop(trees: Trees) -> Iterator[Shop]:  # noqa: F811
+    return Shop(trees)
 
 
 def _names(domain: Domain) -> set[str]:
-    return {record.cls.__name__ for record in _records(domain)}
-
-
-def _records(domain: Domain) -> list[Any]:
-    return [
-        record
-        for records in domain.registry._elements.values()
-        for record in records.values()
-        if record.cls.__module__.startswith("shop.")
-    ]
-
-
-def _first_load(shop: Shop) -> Domain:
-    domain = shop.load()
-    domain.init()
-    domain.close()
-    return domain
-
-
-LEFT_OUT = "left out classes from an earlier load"
+    return {cls.__name__ for cls in _records(domain)}
 
 
 class TestEveryModuleLoadedAgain:
     @pytest.mark.parametrize("how", ["forget", "reload"])
     def test_only_the_classes_of_the_second_load_register(self, shop, how):
-        shop.write("model", MODEL)
-        _first_load(shop)
-        old = shop.module("product").Product, shop.module("model").ProductModel
-        if how == "forget":
-            shop.forget()
-        else:
-            shop.reload("domain", "product", "model")
+        shop.write("model", "model")
+        shop.first_load()
+        old = {shop.cls("product", "Product"), shop.cls("model", "ProductModel")}
 
-        domain = shop.load()
+        domain = shop.load_again(how, "domain", "product", "model")
         with pytest.warns(RuntimeWarning, match=LEFT_OUT):
             domain.init()
 
-        registered = {record.cls for record in _records(domain)}
-        assert shop.module("product").Product in registered
-        assert shop.module("model").ProductModel in registered
-        assert not registered & set(old)
+        registered = _records(domain)
+        assert shop.cls("product", "Product") in registered
+        assert shop.cls("model", "ProductModel") in registered
+        assert not registered & old
 
     @pytest.mark.parametrize("how", ["forget", "reload"])
     def test_a_deleted_aggregate_and_a_renamed_handler_stay_out(self, shop, how):
-        shop.write("product", PRODUCT + GONE)
-        shop.write("handler", HANDLER.format(name="OldHandler"))
-        first = _first_load(shop)
+        shop.write("product", "product_and_gone")
+        shop.write("handler", "old_handler")
+        first = shop.first_load()
         assert {"Gone", "OldHandler"} <= _names(first)
-        shop.write("product", PRODUCT)
-        shop.write("handler", HANDLER.format(name="NewHandler"))
-        if how == "forget":
-            shop.forget()
-        else:
-            shop.reload("domain", "product", "handler")
+        shop.write("product", "../fa_shop/product")
+        shop.write("handler", "new_handler")
 
-        domain = shop.load()
-        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+        domain = shop.load_again(how, "domain", "product", "handler")
+        with pytest.warns(
+            RuntimeWarning, match="The latest load has no `Gone`, `OldHandler`"
+        ):
             domain.init()
 
         names = _names(domain)
         assert "NewHandler" in names
         assert not {"Gone", "OldHandler"} & names
         with domain.domain_context():
-            command = shop.module("product").AddProduct(name="Lamp")
+            command = shop.cls("product", "AddProduct")(name="Lamp")
             assert domain.process(command, asynchronous=False) == "Lamp"
 
     def test_one_warning_names_each_module_and_points_at_the_caller(self, shop):
-        shop.write("model", MODEL)
-        _first_load(shop)
-        shop.forget()
-        domain = shop.load()
+        shop.write("model", "model")
+        first = shop.first_load()
+        domain = shop.load_again("forget")
 
         with pytest.warns(RuntimeWarning, match=LEFT_OUT) as caught:
             domain.init()
 
+        assert first is not domain
         ours = [w for w in caught if LEFT_OUT in str(w.message)]
         assert len(ours) == 1
-        assert "`shop.model`, `shop.product`" in str(ours[0].message)
+        assert "`fa_shop.model`, `fa_shop.product`" in str(ours[0].message)
+        assert "The latest load has no" not in str(ours[0].message)
         assert ours[0].filename == __file__
 
     def test_a_file_loaded_again_under_another_name_counts(self, shop):
-        _first_load(shop)
-        old = shop.module("product").Product
+        shop.first_load()
+        old = shop.cls("product", "Product")
         shop.forget()
-        domain = Domain(name="Shop", root_path=str(shop.folder))
-        shop.domains.append(domain)
-        spec = importlib.util.spec_from_file_location(
-            "other_name", shop.folder / "product.py"
-        )
-        module = importlib.util.module_from_spec(spec)
-        sys.modules["other_name"] = module
-        spec.loader.exec_module(module)
+        domain = shop.new_domain()
+        module = _import_file("fa_other_name", shop.folder / "product.py")
 
         with pytest.warns(RuntimeWarning, match=LEFT_OUT):
             domain.init()
 
-        registered = {
-            record.cls for record in domain.registry._elements["AGGREGATE"].values()
-        }
-        assert module.Product in registered
-        assert old not in registered
+        assert module.Product in _records(domain)
+        assert old not in _records(domain)
+
+    def test_one_file_with_the_domain_and_its_classes(self, trees):  # noqa: F811
+        (trees.root / "fa_single").mkdir()
+        shutil.copyfile(VARIANTS / "single.py", trees.root / "fa_single" / "single.py")
+        module = trees.module("fa_single.single")
+        trees.domains.append(module.domain)
+        module.domain.init()
+        module.domain.close()
+        old = module.Order
+
+        importlib.reload(module)
+        trees.domains.append(module.domain)
+        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+            module.domain.init()
+
+        assert {module.Order, module.OrderModel} <= _records(module.domain)
+        assert old not in _records(module.domain)
+
+    def test_the_classes_of_a_deleted_file_stay_out(self, shop):
+        shop.write("customer", "customer")
+        first = shop.first_load()
+        assert "Customer" in _names(first)
+        shop.delete("customer")
+
+        domain = shop.load_again("forget")
+        with pytest.warns(RuntimeWarning, match="The latest load has no `Customer`"):
+            domain.init()
+
+        assert "Customer" not in _names(domain)
+        assert "Product" in _names(domain)
+
+    def test_the_warning_names_the_classes_that_a_failed_reload_lost(self, shop):
+        first = shop.first_load()
+        assert "Product" in _names(first)
+        shop.write("product", "broken")
+        shop.reload("domain")
+        with pytest.raises(RuntimeError, match="half-written"):
+            shop.reload("product")
+
+        with pytest.warns(RuntimeWarning, match="has no .*`Product`"):
+            shop.load().init()
 
 
 class TestModulesLoadedOnce:
-    def test_a_new_domain_on_the_folder_takes_the_classes_without_a_warning(self, shop):
-        first = _first_load(shop)
-        second = Domain(name="Shop", root_path=str(shop.folder))
-        shop.domains.append(second)
+    @pytest.fixture(autouse=True)
+    def no_warning(self) -> Iterator[None]:
+        with warnings.catch_warnings():
+            warnings.filterwarnings("error", message=f".*{LEFT_OUT}")
+            yield
 
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            second.init()
+    def test_a_new_domain_on_the_folder_takes_the_classes(self, shop):
+        first = shop.first_load()
+        second = shop.new_domain()
 
-        assert "Product" in _names(second)
-        assert _names(second) == _names(first)
-        assert not [w for w in caught if LEFT_OUT in str(w.message)]
+        second.init()
 
-    def test_a_module_put_back_in_sys_modules_keeps_its_classes(self, shop):
-        _first_load(shop)
-        saved = {n: m for n, m in sys.modules.items() if n.split(".")[0] == "shop"}
-        shop.forget()
-        shop.module("product")
-        sys.modules.update(saved)
-        domain = Domain(name="Shop", root_path=str(shop.folder))
-        shop.domains.append(domain)
+        product = shop.cls("product", "Product")
+        assert product in _records(first)
+        assert product in _records(second)
 
-        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
-            domain.init()
+    def test_a_module_that_replaces_itself_in_sys_modules_keeps_its_classes(self, shop):
+        shop.write("product", "wrapped")
+        domain = shop.load()
 
-        assert saved["shop.product"].Product in {r.cls for r in _records(domain)}
+        domain.init()
+
+        assert shop.cls("product", "Product") in _records(domain)
+
+    def test_init_leaves_a_domain_file_run_by_path_alone(self, shop):
+        shop.write("domain", "single")
+        namespace = runpy.run_path(str(shop.folder / "domain.py"))
+        domain = namespace["domain"]
+        shop.trees.domains.append(domain)
+
+        domain.init()
+
+        orders = {cls for cls in _records(domain) if cls.__name__ == "Order"}
+        assert orders == {namespace["Order"]}
+
+    def test_the_script_of_a_spawned_process_keeps_its_classes(self, shop):
+        shop.write("spawned", "spawned")
+
+        result = subprocess.run(
+            [sys.executable, str(shop.folder / "spawned.py"), "spawn"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env={**os.environ, "PROTEAN_NO_AUTO_LOGGING": "1"},
+            check=False,
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert "built Lamp" in result.stdout
+        assert LEFT_OUT not in result.stderr
 
 
+def test_a_module_put_back_in_sys_modules_keeps_its_classes(shop):
+    shop.first_load()
+    saved = {n: m for n, m in sys.modules.items() if n.split(".")[0] == "fa_shop"}
+    shop.forget()
+    temporary = shop.cls("product", "Product")
+    sys.modules.update(saved)
+    domain = shop.new_domain()
+
+    with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+        domain.init()
+
+    assert saved["fa_shop.product"].Product in _records(domain)
+    assert temporary not in _records(domain)
+
+
+# Each file in ``variants/referrers``, and the class of ``product`` it refers to.
 REFERRERS = {
-    "base class": "class Referrer(product.Product):\n    pass",
-    "class keyword": "class Referrer(Entity, part_of=product.Product):\n    pass",
-    "list keyword": (
-        "class View(Projection):\n"
-        "    id = Identifier(identifier=True)\n\n"
-        "class Referrer(Projector, projector_for=View, aggregates=[product.Product]):\n"
-        "    pass"
-    ),
-    "handled message": (
-        'class Referrer(CommandHandler, part_of="Product"):\n'
-        "    @handle(product.AddProduct)\n"
-        "    def add(self, command):\n"
-        "        pass"
-    ),
-    "applied event": (
-        "class Referrer(Aggregate, event_sourced=True):\n"
-        "    @apply\n"
-        "    def added(self, event: product.ProductAdded) -> None:\n"
-        "        pass"
-    ),
-    "child entity": "class Referrer(Aggregate):\n    parts = HasMany(product.Part)",
-    "annotated value object": (
-        "class Referrer(Aggregate):\n    price: product.Money | None = None"
-    ),
-    "list of value objects": (
-        "class Referrer(Aggregate):\n"
-        "    prices = List(content_type=ValueObject(product.Money))"
-    ),
-    "value object field": (
-        "class Referrer(Aggregate):\n    price = ValueObject(product.Money)"
-    ),
+    "base_class": "Product",
+    "plain_base_class": "Priced",
+    "class_keyword": "Product",
+    "list_keyword": "Product",
+    "handled_message": "AddProduct",
+    "applied_event": "ProductAdded",
+    "child_entity": "Part",
+    "annotated_value_object": "Money",
+    "list_of_value_objects": "Money",
+    "value_object_field": "Money",
 }
-
-REFERRER_IMPORTS = """
-from protean import Aggregate, CommandHandler, Entity, Projection, Projector, apply, handle
-from protean.fields import HasMany, Identifier, List, ValueObject
-from shop import product
-
-
-"""
 
 
 class TestSomeModulesLoadedAgain:
-    @pytest.mark.parametrize("kind", REFERRERS)
-    def test_a_class_that_refers_to_an_old_class_raises(self, shop, kind):
-        shop.write("referrer", REFERRER_IMPORTS + REFERRERS[kind])
+    @pytest.mark.parametrize("variant", REFERRERS)
+    def test_a_class_that_refers_to_an_old_class_raises(self, shop, variant):
+        shop.write("referrer", f"referrers/{variant}")
         shop.load()
-        shop.module("referrer")
+        shop.trees.module("fa_shop.referrer")
         shop.reload("domain", "product")
 
         with pytest.raises(IncorrectUsageError) as exc:
             shop.load().init()
 
-        message = exc.value.args[0]
-        assert message.startswith("`Referrer` refers to `")
-        assert "from an earlier load of `shop.product`" in message
-        assert "Reload `shop.referrer` too" in message
+        assert _message(exc) == (
+            f"`Referrer` refers to `{REFERRERS[variant]}` from an earlier load of "
+            f"`fa_shop.product`. Reload `fa_shop.referrer` too, or restart the "
+            f"process."
+        )
 
     def test_reloading_the_named_module_clears_the_error(self, shop):
-        shop.write("referrer", REFERRER_IMPORTS + REFERRERS["class keyword"])
+        shop.write("referrer", "referrers/class_keyword")
         shop.load()
-        shop.module("referrer")
+        shop.trees.module("fa_shop.referrer")
         shop.reload("domain", "product")
         domain = shop.load()
         with pytest.raises(IncorrectUsageError):
@@ -338,15 +315,88 @@ class TestSomeModulesLoadedAgain:
 
         assert "Referrer" in _names(domain)
 
-    def test_a_domain_whose_own_module_was_not_reloaded_raises(self, shop):
-        domain = _first_load(shop)
+    def test_a_module_that_uses_an_old_class_in_a_method_body_raises(self, shop):
+        shop.write("service", "service")
+        shop.first_load()
+        shop.reload("domain", "product")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            shop.load().init()
+
+        assert _message(exc).startswith(
+            "Module `fa_shop.service` refers to `Product` from an earlier load"
+        )
+
+    def test_the_name_of_a_removed_import_raises_nothing(self, shop):
+        shop.write("service", "service")
+        shop.first_load()
+        old = shop.cls("product", "Product")
+        shop.write("service", "service_without_import")
+
+        domain = shop.load_again("reload", "domain", "product", "service")
+        assert shop.cls("service", "Product") is old
+        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+            domain.init()
+
+        assert "AddService" in _names(domain)
+
+    def test_a_module_that_refers_to_no_old_class_registers(self, shop):
+        shop.write("customer", "customer")
+        shop.first_load()
+        customer = shop.cls("customer", "Customer")
+
+        domain = shop.load_again("reload", "domain", "product")
+        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+            domain.init()
+
+        assert customer in _records(domain)
+
+    @pytest.mark.parametrize(
+        ("variant", "deleted_from"),
+        [
+            ("product_and_gone", "../fa_shop/product"),
+            ("bound_product_and_gone", "bound_product"),
+            ("decorated_product_and_gone", "decorated_product"),
+        ],
+    )
+    def test_a_domain_whose_own_module_was_not_reloaded_raises(
+        self, shop, variant, deleted_from
+    ):
+        shop.write("product", variant)
+        domain = shop.first_load()
+        shop.write("product", deleted_from)
         shop.reload("product")
 
         with pytest.raises(IncorrectUsageError) as exc:
             domain.init()
 
-        assert "Domain `Shop` holds `" in exc.value.args[0]
-        assert "Reload the module that creates the domain too" in exc.value.args[0]
+        assert "Domain `Shop` holds `" in _message(exc)
+        assert "Reload the module that creates the domain too" in _message(exc)
+
+    @pytest.mark.parametrize("variant", ["bound_handler", "decorated_handler"])
+    def test_a_module_that_holds_the_old_domain_raises(self, shop, variant):
+        shop.write("handler", variant)
+        shop.first_load()
+        shop.reload("domain", "product")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            shop.load().init()
+
+        assert _message(exc) == (
+            "Module `fa_shop.handler` refers to domain `Shop` from an earlier load "
+            "of its module. Reload `fa_shop.handler` too, or restart the process."
+        )
+
+    def test_a_full_reload_of_classes_that_name_the_domain_registers_them(self, shop):
+        shop.write("product", "bound_product_and_gone")
+        shop.first_load()
+        shop.write("product", "bound_product")
+
+        domain = shop.load_again("reload", "domain", "product")
+        domain.init()
+
+        assert shop.cls("product", "Product") in _records(domain)
+        assert "Gone" not in _names(domain)
 
 
 class Item(Aggregate):

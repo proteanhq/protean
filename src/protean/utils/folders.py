@@ -11,9 +11,10 @@ import functools
 import os
 import sys
 import weakref
+from collections.abc import Iterable
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from protean.exceptions import IncorrectUsageError
 
@@ -30,14 +31,18 @@ TOOL_MARKERS = ("pyvenv.cfg", "alembic.ini", "script.py.mako")
 # The resolved folder of each domain that has claimed one, in claim order.
 _claims: dict[Path, "Domain"] = {}
 
-# The module file of each element class, recorded when the class is created.
-_class_files: "weakref.WeakKeyDictionary[type, str | None]" = (
-    weakref.WeakKeyDictionary()
-)
 
-# The module that created each element class, and the spec it had then.
-# ``importlib.reload()`` keeps the module object and gives it a new spec.
-_class_loads: "weakref.WeakKeyDictionary[type, tuple[weakref.ref[ModuleType], object]]" = weakref.WeakKeyDictionary()
+class _Load(NamedTuple):
+    """The load of a module file that created a class."""
+
+    file: str | None
+    module: "weakref.ref[ModuleType] | None"
+    spec: object
+
+
+# The load that created each element class and each of its bases, recorded when
+# the element class is created.
+_loads: "weakref.WeakKeyDictionary[type, _Load]" = weakref.WeakKeyDictionary()
 
 
 def is_skipped(path: Path) -> bool:
@@ -104,7 +109,10 @@ def _clear_caches() -> None:
 
 def module_file(module_name: str) -> str | None:
     """Return the file of the module named *module_name*, or ``None`` for none."""
-    module = sys.modules.get(module_name)
+    return _file_of(sys.modules.get(module_name))
+
+
+def _file_of(module: object) -> str | None:
     file = getattr(module, "__file__", None)
     return file if isinstance(file, str) else None
 
@@ -133,48 +141,68 @@ def domain_of_file(file: str | None) -> "Domain | None":
 def class_file(cls: type) -> str | None:
     """Return the file of the module that created *cls*, or ``None`` for none.
 
-    The first call records the file. A module imported again under the same
-    name gives a new module, and the file of an older class stays its own.
+    The first call records the load of the module. A module imported again under
+    the same name gives a new module, and the file of an older class stays its own.
     """
-    try:
-        return _class_files[cls]
-    except KeyError:
-        file = _class_files[cls] = module_file(cls.__module__)
+    load = _loads.get(cls)
+    if load is None:
         module = sys.modules.get(cls.__module__)
-        if module is not None:
-            _class_loads[cls] = (weakref.ref(module), _spec_of(module))
-        return file
+        load = _loads[cls] = _Load(
+            _file_of(module),
+            weakref.ref(module) if isinstance(module, ModuleType) else None,
+            getattr(module, "__spec__", None),
+        )
+    return load.file
 
 
-def _spec_of(module: ModuleType) -> object:
-    # IPython's ``%run`` builds a module with no ``__spec__``.
-    return getattr(module, "__spec__", None)
+def classes_in_folder(domain: "Domain") -> list[type]:
+    """Return each recorded class whose module file lies in the folder of *domain*."""
+    return [cls for cls in list(_loads) if domain_of_class(cls) is domain]
 
 
-def is_from_earlier_load(cls: type) -> bool:
-    """Return whether the module file that created *cls* was loaded again since.
+def from_earlier_loads(classes: Iterable[type]) -> set[type]:
+    """Return the classes whose module file was loaded again or deleted since.
 
-    ``sys.modules`` then holds a later load of the file. A class whose file no
-    module in ``sys.modules`` comes from is from no earlier load.
+    A class whose file exists and has no module in ``sys.modules`` is current.
     """
-    file = class_file(cls)
-    load = _class_loads.get(cls)
-    if file is None or load is None:
-        return False
-    module, spec = load[0](), load[1]
-    named = sys.modules.get(cls.__module__)
-    if named is not None and module_file(cls.__module__) == file:
-        return named is not module or _spec_of(named) is not spec
-    # The later load can have another name, as when a test imports the file by path.
-    loads = [
-        other
-        for other in list(sys.modules.values())
-        if isinstance(other_file := getattr(other, "__file__", None), str)
-        and _real(Path(other_file)) == _real(Path(file))
-    ]
-    return bool(loads) and not any(
-        other is module and _spec_of(other) is spec for other in loads
-    )
+    by_file: dict[Path, list[ModuleType]] = {}
+    for module in list(sys.modules.values()):
+        file = _file_of(module)
+        if file is not None:
+            by_file.setdefault(_real(Path(file)), []).append(module)
+
+    earlier = set()
+    for cls in classes:
+        file = class_file(cls)
+        if file is None:
+            continue
+        # The traversal can keep an earlier load in ``sys.modules`` under
+        # another name, so the module under the class's own name decides first.
+        if module_file(cls.__module__) == file:
+            modules = [sys.modules[cls.__module__]]
+        else:
+            modules = by_file.get(_real(Path(file)), [])
+        if modules:
+            if not any(_holds(module, cls) for module in modules):
+                earlier.add(cls)
+        elif not os.path.exists(file):
+            earlier.add(cls)
+    return earlier
+
+
+def _holds(module: ModuleType, cls: type) -> bool:
+    """Return whether the load that *module* has now created *cls*."""
+    load = _loads[cls]
+    if load.module is not None and load.module() is module:
+        # ``importlib.reload()`` keeps the module object and the names the file
+        # no longer defines, and gives the module a new spec.
+        return getattr(module, "__spec__", None) is load.spec
+    # ``multiprocessing`` copies the main script into a second module object,
+    # and a module can put a wrapper of itself in ``sys.modules``.
+    named: object = module
+    for name in cls.__qualname__.split("."):
+        named = getattr(named, name, None)
+    return named is cls or getattr(module, cls.__name__, None) is cls
 
 
 def domain_of_class(cls: type) -> "Domain | None":

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import logging
+import os
+import sys
 import warnings
-from pathlib import Path
 from typing import TYPE_CHECKING
 
+from protean._deprecation import external_stacklevel
 from protean.domain.validation import check_created_classes
 from protean.exceptions import IncorrectUsageError
 from protean.utils import DomainObjects, folders
@@ -23,8 +25,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_PACKAGE = str(Path(__file__).resolve().parents[1])
-
 
 def claim_and_assign(domain: Domain) -> None:
     """Claim the domain's folder, import its modules and register its classes.
@@ -34,7 +34,9 @@ def claim_and_assign(domain: Domain) -> None:
 
     Raises:
         IncorrectUsageError: When the folder overlaps another live domain's
-            folder, or when another live domain holds a class in the folder.
+            folder, when another live domain holds a class in the folder, or
+            when the domain or a module in its folder still holds a class or a
+            domain from an earlier load.
         ConfigurationError: When the traversal created a concrete class with no
             domain whose module lies outside the domain's root folder and
             outside every other live domain's folder.
@@ -79,8 +81,8 @@ def _assign(domain: Domain) -> None:
     Raises:
         IncorrectUsageError: When a class in the folder gets another domain
             from its class statement, a base class, a linked class or a
-            registration, or when the domain or one of its classes holds a
-            class from an earlier load.
+            registration, or when the domain or a module in its folder still
+            holds a class or a domain from an earlier load.
     """
     mapped = {id(cls) for cls in domain._events_and_commands.values()}
     for cls in _current_classes(domain):
@@ -105,49 +107,113 @@ def _assign(domain: Domain) -> None:
 
 
 def _current_classes(domain: Domain) -> list[type]:
-    """Return the classes in the folder, without those from an earlier load.
+    """Return the candidates in the folder, without those from an earlier load.
 
     Raises:
-        IncorrectUsageError: When the domain or one of the returned classes
-            holds a class from an earlier load.
+        IncorrectUsageError: When the domain or a module in the folder still
+            holds a class or a domain from an earlier load.
     """
-    in_folder = [
+    in_folder = folders.classes_in_folder(domain)
+    old = folders.from_earlier_loads(in_folder)
+    _refuse_old_classes_held(domain, old)
+    current = [cls for cls in in_folder if cls not in old]
+    _refuse_old_references(current, old)
+    _refuse_old_imports(domain, current, old)
+
+    candidates = [
         cls for cls in folder_candidates() if folders.domain_of_class(cls) is domain
     ]
-    current = []
-    left_out = []
-    for cls in in_folder:
-        if not folders.is_from_earlier_load(cls):
-            current.append(cls)
-        elif cls.__dict__.get(HELD_BY) is domain:
-            raise IncorrectUsageError(
-                f"Domain `{domain.name}` holds `{cls.__name__}` from an earlier "
-                f"load of `{cls.__module__}`. Reload the module that creates the "
-                f"domain too, or restart the process."
-            )
-        else:
-            left_out.append(cls)
+    left_out = [cls for cls in candidates if cls in old]
+    if left_out:
+        _warn_left_out(domain, left_out, current)
+    return [cls for cls in candidates if cls not in old]
+
+
+def _refuse_old_classes_held(domain: Domain, old: set[type]) -> None:
+    for records in domain.registry._elements.values():
+        for record in records.values():
+            cls = record.cls
+            if cls in old:
+                raise IncorrectUsageError(
+                    f"Domain `{domain.name}` holds `{cls.__name__}` from an "
+                    f"earlier load of `{cls.__module__}`. Reload the module that "
+                    f"creates the domain too, or restart the process."
+                )
+
+
+def _refuse_old_references(current: list[type], old: set[type]) -> None:
+    if not old:
+        return
     for cls in current:
         for referred in referenced_classes(cls):
-            if folders.is_from_earlier_load(referred):
+            if referred in old:
                 raise IncorrectUsageError(
                     f"`{cls.__name__}` refers to `{referred.__name__}` from an "
                     f"earlier load of `{referred.__module__}`. Reload "
                     f"`{cls.__module__}` too, or restart the process."
                 )
-    if left_out:
-        modules = ", ".join(
-            f"`{name}`" for name in sorted({c.__module__ for c in left_out})
+
+
+def _refuse_old_imports(domain: Domain, current: list[type], old: set[type]) -> None:
+    """Raise when a module that was not reloaded holds an old class or domain.
+
+    A method body can use such a class, and a class can be registered with such
+    a domain. A reloaded module is left alone, because ``importlib.reload()``
+    keeps the names of imports that the file no longer has.
+    """
+    reloaded = {cls.__module__ for cls in old}
+    for name in sorted({cls.__module__ for cls in current} - reloaded):
+        for value in list(getattr(sys.modules.get(name), "__dict__", {}).values()):
+            if isinstance(value, type) and value in old:
+                held = (
+                    f"`{value.__name__}` from an earlier load of `{value.__module__}`"
+                )
+            elif _is_replaced_by(value, domain, name):
+                held = f"domain `{value.name}` from an earlier load of its module"
+            else:
+                continue
+            raise IncorrectUsageError(
+                f"Module `{name}` refers to {held}. Reload `{name}` too, or "
+                f"restart the process."
+            )
+
+
+def _is_replaced_by(value: object, domain: Domain, module: str) -> bool:
+    """Return whether *value*, held by *module*, is a closed domain *domain* replaced.
+
+    The same file created both, and *module* is another file.
+    """
+    if not isinstance(value, type(domain)) or value is domain or not value._closed:
+        return False
+    created_in = os.path.realpath(domain._created_in)
+    return (
+        os.path.realpath(value._created_in) == created_in
+        and os.path.realpath(folders.module_file(module) or "") != created_in
+    )
+
+
+def _warn_left_out(domain: Domain, left_out: list[type], current: list[type]) -> None:
+    modules = ", ".join(
+        f"`{name}`" for name in sorted({c.__module__ for c in left_out})
+    )
+    replaced = {(folders.class_file(cls), cls.__qualname__) for cls in current}
+    missing = ", ".join(
+        sorted(
+            f"`{cls.__name__}`"
+            for cls in left_out
+            if (folders.class_file(cls), cls.__qualname__) not in replaced
         )
-        warnings.warn(
-            f"Domain `{domain.name}` left out classes from an earlier load of "
-            f"{modules}. Reloading domain modules is not advised, because a "
-            f"module that is not reloaded keeps the old classes. Restart the "
-            f"process if the domain behaves unexpectedly.",
-            RuntimeWarning,
-            skip_file_prefixes=(_PACKAGE,),
-        )
-    return current
+    )
+    warnings.warn(
+        f"Domain `{domain.name}` left out classes from an earlier load of "
+        f"{modules}. "
+        + (f"The latest load has no {missing}. " if missing else "")
+        + "Reloading domain modules is not advised, because a module that is "
+        "not reloaded keeps the old classes. Restart the process if the domain "
+        "behaves unexpectedly.",
+        RuntimeWarning,
+        stacklevel=external_stacklevel(),
+    )
 
 
 def _shared_kind(cls: type) -> bool:

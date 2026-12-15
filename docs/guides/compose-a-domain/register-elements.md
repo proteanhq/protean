@@ -152,23 +152,29 @@ and reload every module of the domain, each module after the ones it imports:
 
 ```python
 # fragment
-shop.domain.domain.close()
-for module in (shop.domain, shop.product, shop.model):
-    importlib.reload(module)
-shop.domain.domain.init()
+domain.close()
+for name in ("shop.domain", "shop.product", "shop.model"):
+    importlib.reload(sys.modules[name])
+
+domain = sys.modules["shop.domain"].domain
+domain.init()
 ```
 
-`init()` registers only the classes of the latest load, and emits a
-`RuntimeWarning` that names the reloaded modules. When a module that was not
-reloaded still refers to an old class, `init()` raises `IncorrectUsageError`:
+`init()` leaves out the classes of the earlier load and emits a
+`RuntimeWarning`. The warning names the reloaded modules, and each class that
+the latest load no longer has. `init()` raises `IncorrectUsageError` when a
+module in the folder was not reloaded and still refers to an old class:
 
 ```text
 `ProductModel` refers to `Product` from an earlier load of `shop.product`.
 Reload `shop.model` too, or restart the process.
 ```
 
-IPython's `%run domain.py`, run twice in one session, is not recognised as a
-reload.
+It raises too when such a module holds the old domain object, or when the domain
+that calls `init()` holds an old class.
+
+`init()` does not detect one file that two module names load at the same time,
+such as `shop.product` and `product`. The classes of both loads register.
 
 ## Explicit registration
 
