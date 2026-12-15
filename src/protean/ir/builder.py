@@ -1159,19 +1159,13 @@ class IRBuilder:
         }
 
     def _extract_indexes(self, cls: type[_ElementCls]) -> list[dict[str, Any]]:
-        """Return a JSON-safe summary of the element's index declarations.
+        """Return a JSON-safe summary of the element's portable index declarations.
 
         A ``where`` partial predicate appears as ``partial: true``. The rendered
         DDL (``protean schema render --indexes``) carries the exact predicate.
         """
         declared = getattr(getattr(cls, "meta_", None), "indexes", ()) or ()
-        result: list[dict[str, Any]] = []
-        for idx in declared:
-            if isinstance(idx, RawIndex):
-                result.append(self._raw_index_entry(idx))
-            elif isinstance(idx, Index):
-                result.append(self._index_entry(idx))
-        return result
+        return [self._index_entry(idx) for idx in declared if isinstance(idx, Index)]
 
     @staticmethod
     def _raw_index_entry(idx: RawIndex) -> dict[str, Any]:
@@ -1599,12 +1593,22 @@ class IRBuilder:
 
         entry["element_type"] = "DATABASE_MODEL"
         entry["fqn"] = fqn(cls)
+
+        raw_indexes = [
+            self._raw_index_entry(idx)
+            for idx in getattr(cls.meta_, "indexes", ()) or ()
+            if isinstance(idx, RawIndex)
+        ]
+        if raw_indexes:
+            entry["indexes"] = raw_indexes
+
         entry["module"] = cls.__module__
         entry["name"] = cls.__name__
 
-        agg_cls = self._resolve_aggregate_cls(cls)
-        if agg_cls is not None:
-            entry["part_of"] = fqn(agg_cls)
+        # A projection's model has no aggregate, so it names its projection.
+        owner = self._resolve_aggregate_cls(cls) or getattr(cls.meta_, "part_of", None)
+        if isinstance(owner, type):
+            entry["part_of"] = fqn(owner)
 
         schema_name = getattr(cls.meta_, "schema_name", None)
         if schema_name is not None:
@@ -1746,6 +1750,7 @@ class IRBuilder:
             proj_cls = record.cls
             proj_fqn = fqn(proj_cls)
             projections[proj_fqn] = {
+                "database_models": {},
                 "projection": self._extract_projection(proj_cls, record),
                 "projectors": {},
                 "queries": {},
@@ -1769,10 +1774,27 @@ class IRBuilder:
             "query_handlers",
             self._extract_query_handler,
         )
+        self._attach_to_projections(
+            projections,
+            "DATABASE_MODEL",
+            "part_of",
+            "database_models",
+            self._extract_database_model,
+        )
 
         for proj in projections.values():
-            for section in ("projectors", "queries", "query_handlers"):
-                proj[section] = dict(sorted(proj[section].items()))
+            # A projection with no database model carries no section, so the
+            # IR of a domain that registers none is unchanged.
+            if not proj["database_models"]:
+                del proj["database_models"]
+            for section in (
+                "database_models",
+                "projectors",
+                "queries",
+                "query_handlers",
+            ):
+                if section in proj:
+                    proj[section] = dict(sorted(proj[section].items()))
 
         return dict(sorted(projections.items()))
 
@@ -3342,12 +3364,6 @@ class IRBuilder:
             if aggregate["fqn"] in abstract_fqns:
                 continue
             for index in aggregate.get("indexes", []):
-                # Only ``Index`` entries carry a ``fields`` key. A ``RawIndex``
-                # entry carries verbatim, opaque DDL and no ``fields``, so the
-                # missing key marks a RawIndex and keeps the lookup below from
-                # raising.
-                if "fields" not in index:
-                    continue
                 self._diagnose_unbounded_index(aggregate, index)
 
     def _diagnose_unbounded_index(
@@ -3522,8 +3538,7 @@ class IRBuilder:
 
         The identity field is covered (every aggregate IR carries a non-empty
         ``identity_field``). So is any field with a single-column ``unique``
-        constraint, and the leading column of each ``Index``. ``RawIndex``
-        entries carry no ``fields`` key and are skipped. A non-leading composite
+        constraint, and the leading column of each ``Index``. A non-leading composite
         column is not covered, because a filter on it alone cannot use the
         composite index.
         """
@@ -4402,7 +4417,12 @@ class IRBuilder:
         """Yield each projection, then its projectors, queries and handlers."""
         for proj_entry in ir["projections"].values():
             yield proj_entry["projection"]
-            for section in ("projectors", "queries", "query_handlers"):
+            for section in (
+                "database_models",
+                "projectors",
+                "queries",
+                "query_handlers",
+            ):
                 yield from proj_entry.get(section, {}).values()
 
     def _check_element_deprecated(self, element: dict[str, Any]) -> None:

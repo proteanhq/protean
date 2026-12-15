@@ -24,6 +24,7 @@ from protean.core.entity import (
     _write_shadow_values,
     check_status_assignment,
 )
+from protean.core.index import reject_raw_indexes
 from protean.exceptions import (
     IncorrectUsageError,
     InvalidOperationError,
@@ -51,7 +52,12 @@ from protean.utils import (
     inflection,
 )
 from protean.utils.class_form import ElementModelMetaclass, check_held
-from protean.utils.container import DerivedDefault, Element, OptionsMixin
+from protean.utils.container import (
+    SCHEMA_NAME_MOVED,
+    DerivedDefault,
+    Element,
+    OptionsMixin,
+)
 from protean.utils.reflection import (
     _FIELDS,
     _ID_FIELD_NAME,
@@ -103,10 +109,10 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     | ``abstract`` | ``bool`` | ``False`` | The class is a base for other projections. It needs no identifier and cannot be instantiated. |
     | ``cache`` | ``str`` | ``None`` | The cache that stores the projection, by its name in the cache config. When set, it replaces ``database``. |
     | ``externally_populated`` | ``bool`` | ``False`` | A subscriber or event handler fills the projection, instead of a ``@projector`` in this domain. Turns off the ``PROJECTION_WITHOUT_PROJECTOR`` check. |
-    | ``indexes`` | ``tuple`` | ``()`` | ``Index`` declarations for the persistence layer. |
+    | ``indexes`` | ``tuple`` | ``()`` | ``Index`` declarations for the persistence layer. A raw SQL index from ``Index.from_sql`` raises ``IncorrectUsageError``, because it belongs in a database model's ``indexes``. |
     | ``order_by`` | ``tuple`` | ``()`` | The default sort of the projection's queries: field names or attribute names, each with an optional leading ``-`` for descending order. A query with no ``order_by()`` call sorts by it, and an ``order_by()`` call with at least one field replaces it. ``Domain.init()`` raises ``IncorrectUsageError`` for a value that is not a tuple or list, for a name that is neither a field nor an attribute, and for a value object, list or dict field. |
     | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that persists the projection. |
-    | ``schema_name`` | ``str`` | Class name in snake case | The storage table or collection name. |
+    | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name Protean derives and stores on ``meta_``. A database model's ``schema_name`` sets the table name, and passing ``schema_name`` here raises ``ConfigurationError``. |
     | ``limit`` | ``int`` | ``100`` | The most results a query returns when it sets no limit of its own. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this projection. |
 
@@ -145,7 +151,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             indexes: "tuple[Index, ...]" = (),
             order_by: tuple[str, ...] = (),
             database: str = "default",
-            schema_name: str | None = None,
             limit: int | None = 100,
             suppress_checks: tuple[str, ...] = (),
             deprecated: "str | dict[str, str] | None" = None,
@@ -217,6 +222,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     ]
 
     _renamed_options: ClassVar[Mapping[str, str]] = {"provider": "database"}
+    _moved_options: ClassVar[Mapping[str, str]] = SCHEMA_NAME_MOVED
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
@@ -489,6 +495,7 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
     base_cls = BaseProjection
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
+    reject_raw_indexes(element_cls)
 
     # ``_derive_element_class`` returns a ``BaseProjection`` subclass. The cast
     # shows ``meta_`` to the type checker.

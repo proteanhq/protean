@@ -28,6 +28,7 @@ from sqlalchemy.engine import make_url
 from typer.testing import CliRunner
 
 from protean.cli import app
+from protean.utils.class_form import _folder_candidates
 from protean.utils.domain_discovery import derive_domain
 
 runner = CliRunner()
@@ -117,7 +118,7 @@ OTHER_DIALECT_INDEX = "CREATE INDEX ix_product_other ON product (name)"
 
 
 def raw_index_model(dialect: str, with_price_index: bool = False) -> str:
-    """Return a ``Product`` with raw indexes for ``dialect`` and for another dialect."""
+    """Return a ``Product`` whose database model holds raw indexes for ``dialect`` and for another dialect."""
     other = "sqlite" if dialect != "sqlite" else "postgresql"
     indexes = [
         f'Index.from_sql("{dialect}", "{RAW_NAME_INDEX[dialect]}", name="ix_product_raw")',
@@ -128,10 +129,15 @@ def raw_index_model(dialect: str, with_price_index: bool = False) -> str:
             f'Index.from_sql("{dialect}", "{RAW_PRICE_INDEX}", name="ix_product_raw_price")'
         )
     return f"""
-@domain.aggregate(indexes=[{", ".join(indexes)}])
+@domain.aggregate
 class Product:
     name = String(max_length=50)
     price = Integer()
+
+
+@domain.database_model(part_of=Product, indexes=[{", ".join(indexes)}])
+class ProductModel:
+    pass
 """
 
 
@@ -311,10 +317,18 @@ class MigrationsProject:
 
     def forget_modules(self) -> None:
         """Drop every module imported from ``root``, so the next load reads the files."""
+        forgotten = set()
         for name, module in list(sys.modules.items()):
             module_file = getattr(module, "__file__", None) or ""
             if module_file.startswith(str(self.root)):
                 del sys.modules[name]
+                forgotten.add(name)
+        # A class from a forgotten module would stay a folder assignment
+        # candidate, and the next ``init()`` would register it beside the class
+        # of the same name that the next load creates.
+        for cls in list(_folder_candidates.keys()):
+            if cls.__module__ in forgotten:
+                del _folder_candidates[cls]
 
     def _close_loaded_domain(self) -> None:
         module = sys.modules.get("domain")

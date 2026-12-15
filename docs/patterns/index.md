@@ -210,7 +210,7 @@ If you are new to these patterns, these sequences build on each other:
 
 - **[Treat Projection Rebuilds as a Deployment Strategy](projection-rebuilds-as-deployment.md)**:
   Rebuild projections from the event store instead of migrating database
-  schemas. Covers simple rebuilds, blue-green deployment with `schema_name`,
+  schemas. Covers simple rebuilds, blue-green deployment with a new table,
   monitoring progress with `RebuildResult`, and keeping large rebuilds away
   from production traffic.
 

@@ -13,7 +13,7 @@ domain.config["databases"]["default"] = {
 }
 
 
-@domain.aggregate(schema_name="catalog_products")
+@domain.aggregate
 class Product:
     name = String(required=True)
     description = Text()
@@ -34,5 +34,6 @@ domain.register(
     ProductSearchModel,
     part_of=Product,
     database_type="elasticsearch",
+    schema_name="catalog_products",
 )
 # --8<-- [end:field_types]

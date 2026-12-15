@@ -352,7 +352,7 @@ _CLUSTER_SUBSECTIONS = (
     "application_services",
 )
 
-_PROJECTION_SUBSECTIONS = ("projectors", "queries", "query_handlers")
+_PROJECTION_SUBSECTIONS = ("database_models", "projectors", "queries", "query_handlers")
 
 _FLOW_SUBSECTIONS = ("domain_services", "process_managers", "subscribers")
 
@@ -1772,15 +1772,25 @@ def _classify_clusters(
             )
 
         for section in _PERSISTED_CLUSTER_SUBSECTIONS:
-            section_diff = cluster_delta.get(section, {})
-            if not section_diff:
-                continue
-            element_type = _SECTION_TO_ELEMENT_TYPE[section]
-            _classify_added_and_removed(section_diff, element_type, report)
-            for fqn, element_delta in section_diff.get("changed", {}).items():
-                _classify_element_delta(
-                    element_delta, fqn, element_type, report, current_version
-                )
+            _classify_persisted_section(cluster_delta, section, report, current_version)
+
+
+def _classify_persisted_section(
+    group_delta: dict[str, Any],
+    section: str,
+    report: CompatibilityReport,
+    current_version: str | None = None,
+) -> None:
+    """Classify the added, removed and changed elements of one section."""
+    section_diff = group_delta.get(section, {})
+    if not section_diff:
+        return
+    element_type = _SECTION_TO_ELEMENT_TYPE[section]
+    _classify_added_and_removed(section_diff, element_type, report)
+    for fqn, element_delta in section_diff.get("changed", {}).items():
+        _classify_element_delta(
+            element_delta, fqn, element_type, report, current_version
+        )
 
 
 def _classify_unplaced_value_objects(
@@ -1852,6 +1862,9 @@ def _classify_projections(
             _classify_element_delta(
                 proj_element_delta, proj_fqn, "PROJECTION", report, current_version
             )
+        _classify_persisted_section(
+            proj_delta, "database_models", report, current_version
+        )
 
 
 def _classify_element_delta(

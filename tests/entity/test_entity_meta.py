@@ -1,5 +1,6 @@
 import pytest
 
+from protean.core.database_model import BaseDatabaseModel
 from protean.fields.resolved import ResolvedField
 from protean.utils.container import Options
 from protean.utils.reflection import attributes, declared_fields
@@ -17,6 +18,18 @@ from .elements import (
 )
 
 
+class SqlPersonModel(BaseDatabaseModel):
+    pass
+
+
+class DbPersonModel(BaseDatabaseModel):
+    pass
+
+
+class AdultModel(BaseDatabaseModel):
+    pass
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Account)
@@ -25,9 +38,12 @@ def register_elements(test_domain):
     test_domain.register(Person, part_of=Account)
     test_domain.register(PersonAutoSSN, part_of=Account)
     test_domain.register(Relative, part_of=Account)
-    test_domain.register(SqlPerson, part_of=Account, schema_name="people")
-    test_domain.register(DbPerson, part_of=Account, schema_name="pepes")
-    test_domain.register(Adult, part_of=Account, schema_name="adults")
+    test_domain.register(SqlPerson, part_of=Account)
+    test_domain.register(SqlPersonModel, part_of=SqlPerson, schema_name="people")
+    test_domain.register(DbPerson, part_of=Account)
+    test_domain.register(DbPersonModel, part_of=DbPerson, schema_name="pepes")
+    test_domain.register(Adult, part_of=Account)
+    test_domain.register(AdultModel, part_of=Adult, schema_name="adults")
     test_domain.init(traverse=False)
 
 
@@ -64,16 +80,13 @@ class TestEntityMeta:
         assert hasattr(ConcretePerson.meta_, "abstract")
         assert ConcretePerson.meta_.abstract is False
 
-    def test_default_and_overridden_schema_name_in_meta(self):
+    def test_a_database_model_leaves_the_derived_schema_name(self):
         assert Person.meta_.schema_name == "person"
-        assert DbPerson.meta_.schema_name == "pepes"
+        assert DbPersonModel.meta_.schema_name == "pepes"
+        assert DbPerson.meta_.schema_name == "db_person"
 
-    def test_schema_name_can_be_overridden_in_entity_subclass(self):
-        assert hasattr(SqlPerson.meta_, "schema_name")
-        assert SqlPerson.meta_.schema_name == "people"
-
-    def test_that_schema_is_not_inherited(self):
-        assert Person.meta_.schema_name != Adult.meta_.schema_name
+    def test_a_subclass_derives_its_own_schema_name(self):
+        assert Adult.meta_.schema_name == "adult"
 
     def test_entity_meta_has_attributes_on_construction(self):
         assert list(attributes(Person).keys()) == [

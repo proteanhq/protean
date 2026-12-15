@@ -784,7 +784,7 @@ def check_index_ddl_dialect(dialect_name: str) -> None:
     declares an index.
 
     The accepted names are ``RENDERED_INDEX_DIALECTS``, the same set
-    ``validate_indexes`` accepts a ``RawIndex`` dialect against, so a dialect a
+    ``validate_model_indexes`` accepts a ``RawIndex`` dialect against, so a dialect a
     domain can declare is always one the renderer can compile.
     """
     if dialect_name not in RENDERED_INDEX_DIALECTS:
@@ -933,20 +933,15 @@ def _make_sa_indexes(
     table_name: str,
     dialect_name: str,
     owner_name: str,
-) -> tuple[list[SAIndex], list[RawIndex]]:
+) -> list[SAIndex]:
     """Translate ``Index`` declarations into SQLAlchemy indexes.
 
-    Returns the SQLAlchemy indexes, and the ``RawIndex`` declarations as they
-    are. ``column_for`` resolves a field to its column, so the mapped model and
-    the DDL renderer both use this function.
+    ``column_for`` resolves a field to its column, so the mapped model and the
+    DDL renderer both use this function.
     """
     sa_indexes: list[SAIndex] = []
-    raw_indexes: list[RawIndex] = []
 
     for index in declared:
-        if isinstance(index, RawIndex):
-            raw_indexes.append(index)
-            continue
         if not isinstance(index, ProteanIndex):
             continue
 
@@ -960,7 +955,7 @@ def _make_sa_indexes(
         )
         sa_indexes.append(SAIndex(name, *columns, **kwargs))
 
-    return sa_indexes, raw_indexes
+    return sa_indexes
 
 
 # The dialects that sort NULL as the smallest value. A sort on a nullable column
@@ -1953,11 +1948,13 @@ def _build_sa_indexes(
     """Translate an entity's ``Index`` declarations into SQLAlchemy constructs.
 
     Returns the SQLAlchemy ``Index`` objects to attach to the table, and the
-    ``RawIndex`` declarations, whose DDL is emitted separately.
+    ``RawIndex`` declarations of ``model_cls``, whose DDL is emitted
+    separately. A model that Protean generates carries no raw index.
     """
+    raw_indexes = list(getattr(model_cls.meta_, "indexes", ()) or ())
     declared = getattr(entity_cls.meta_, "indexes", ()) or ()
     if not declared:
-        return [], []
+        return [], raw_indexes
 
     attr_for = _attribute_map(entity_cls)
 
@@ -1974,7 +1971,7 @@ def _build_sa_indexes(
             declared, entity_cls, declared_column_for, deprecate_large_types
         )
 
-    return _make_sa_indexes(
+    sa_indexes = _make_sa_indexes(
         declared,
         column_for,
         attr_for,
@@ -1982,6 +1979,7 @@ def _build_sa_indexes(
         dialect_name,
         entity_cls.__name__,
     )
+    return sa_indexes, raw_indexes
 
 
 def _database_type_for_dialect(dialect_name: str) -> str:
@@ -1998,11 +1996,11 @@ def _database_type_for_dialect(dialect_name: str) -> str:
     }[dialect_name]
 
 
-def _index_ddl_table_name(entity_cls: typing.Any, dialect_name: str) -> str:
-    """Return the table that ``render_index_ddl`` names for ``dialect_name``."""
-    model_cls = _registered_database_model(
-        entity_cls, _database_type_for_dialect(dialect_name)
-    )
+def _index_ddl_table_name(entity_cls: typing.Any, model_cls: typing.Any) -> str:
+    """Return the table that ``render_index_ddl`` names.
+
+    ``model_cls`` is the registered database model, or ``None``.
+    """
     if model_cls is not None:
         return str(model_cls.derive_schema_name())
     return str(entity_cls.meta_.schema_name or entity_cls.derive_schema_name())
@@ -2016,16 +2014,19 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     identifier or association column can follow the domain's
     ``identity_type``. ``write_index_ddl`` pushes one.
 
-    In an active domain context, the table name comes from the database model
+    In an active domain context, the function reads the database model
     registered for the dialect's database type, or a model registered with no
     database type. The model's ``schema_name`` names the table and the default
-    index names. With no context, or no such model, the table name is the
-    entity's schema name.
+    index names, and the model's raw indexes whose dialect is exactly
+    ``dialect_name`` follow the entity's portable indexes. The ``mariadb``
+    dialect reads the ``mysql`` model and renders only its ``mariadb`` raw
+    indexes. With no context, or no such model, the table
+    name is the entity's schema name and no raw index is rendered.
 
     Returns:
-        One statement per declared index for ``dialect_name``, including the
-        raw indexes written for that dialect. An empty list when the entity
-        declares no indexes.
+        One statement per portable index of the entity, then one per raw index
+        of the database model written for ``dialect_name``. An empty list when
+        neither declares an index.
 
     Raises:
         IncorrectUsageError: ``dialect_name`` is not a member of
@@ -2038,7 +2039,13 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     check_index_ddl_dialect(dialect_name)
 
     declared = getattr(entity_cls.meta_, "indexes", ()) or ()
-    if not declared:
+    model_cls = _registered_database_model(
+        entity_cls, _database_type_for_dialect(dialect_name)
+    )
+    raw_indexes = (
+        getattr(model_cls.meta_, "indexes", ()) or () if model_cls is not None else ()
+    )
+    if not declared and not raw_indexes:
         return []
 
     # Same guards as the live model builder. Without them, the rendered DDL
@@ -2053,7 +2060,7 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
         _check_mssql_index_key_columns(declared, entity_cls)
 
     attr_for = _attribute_map(entity_cls)
-    table_name = _index_ddl_table_name(entity_cls, dialect_name)
+    table_name = _index_ddl_table_name(entity_cls, model_cls)
 
     referenced: set[str] = set()
     for index in declared:
@@ -2073,7 +2080,7 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     def column_for(field_name: str) -> typing.Any:
         return table.c[attr_for.get(field_name, field_name)]
 
-    sa_indexes, raw_indexes = _make_sa_indexes(
+    sa_indexes = _make_sa_indexes(
         declared, column_for, attr_for, table_name, dialect_name, entity_cls.__name__
     )
 
@@ -3668,8 +3675,8 @@ class SADatabase(
                     raise ConfigurationError(
                         f"Database '{self.name}' holds an element table named "
                         f"'{table.key}', and the SQL event store that shares "
-                        "this database has a table of the same name. Give the "
-                        "element another `schema_name`."
+                        "this database has a table of the same name. Set another "
+                        "`schema_name` on the element's database model."
                     )
                 # A present copy stays: a second ``to_metadata`` of one table
                 # into one ``MetaData`` emits an ``SAWarning``.

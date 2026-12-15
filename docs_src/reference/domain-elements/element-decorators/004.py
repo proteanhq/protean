@@ -5,7 +5,7 @@ domain = Domain(name="Identity")
 
 
 # --8<-- [start:class_statement]
-class User(Aggregate, domain=domain, schema_name="users", fact_events=True):
+class User(Aggregate, domain=domain, limit=50, fact_events=True):
     name = String(required=True)
     addresses = HasMany("Address")
 

@@ -9,12 +9,13 @@ Usage:
 """
 
 from protean import Domain
+from protean.core.database_model import BaseDatabaseModel
 from protean.fields import Identifier, Integer, String
 
 domain = Domain()
 
 
-@domain.projection(schema_name="user_directory_view", order_by=("last_name",), limit=50)
+@domain.projection(order_by=("last_name",), limit=50)
 class UserDirectory:
     """A read model for looking up users."""
 
@@ -22,6 +23,11 @@ class UserDirectory:
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     email: String(required=True)
+
+
+@domain.database_model(part_of=UserDirectory, schema_name="user_directory_view")
+class UserDirectoryModel(BaseDatabaseModel):
+    """Sets the table name for UserDirectory."""
 
 
 @domain.projection(limit=None)
@@ -62,10 +68,10 @@ if __name__ == "__main__":
         )
         domain.repository_for(UserDirectory).add(user)
 
-        print(f"Schema: {UserDirectory.meta_.schema_name}")
+        print(f"Schema: {UserDirectoryModel.meta_.schema_name}")
         print(f"Order by: {UserDirectory.meta_.order_by}")
         print(f"Limit: {UserDirectory.meta_.limit}")
-        assert UserDirectory.meta_.schema_name == "user_directory_view"
+        assert UserDirectoryModel.meta_.schema_name == "user_directory_view"
         assert UserDirectory.meta_.order_by == ("last_name",)
         assert UserDirectory.meta_.limit == 50
 

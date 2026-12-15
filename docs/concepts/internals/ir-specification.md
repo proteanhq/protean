@@ -275,7 +275,7 @@ The aggregate element includes options, identity, fields, invariants, and
 | `is_event_sourced` | bool | `false` | Uses event sourcing |
 | `fact_events` | bool | `false` | Auto-generate fact events on persistence |
 | `provider` | string | `"default"` | Database provider name |
-| `schema_name` | string | underscore(class_name) | Storage table/collection name |
+| `schema_name` | string | underscore(class_name) | Derived table/collection name. A database model's `schema_name` overrides it in storage |
 | `stream_category` | string | `{normalized_name}::{underscore(class_name)}` | Event stream prefix |
 | `auto_add_id_field` | bool | `true` | Auto-inject an `id` field |
 | `limit` | int | `100` | Default query result limit |
@@ -354,7 +354,10 @@ and type as on command handlers.
 
 `application_services`, `repositories`, and `database_models` carry base
 attributes plus `part_of`. Database models additionally carry `database` and
-`schema_name`.
+`schema_name`. A database model that declares `Index.from_sql` entries carries
+an `indexes` list. Each entry holds `raw: true`, `dialect` and `ddl`, and
+`name` when the declaration gives one. The aggregate, entity and projection
+entries list only portable indexes.
 
 ### Method Edges
 
@@ -586,6 +589,7 @@ aggregate streams.
 {
   "projections": {
     "<projection_fqn>": {
+      "database_models": { },
       "projection": { },
       "projectors": { },
       "queries": { },
@@ -608,6 +612,10 @@ local read-side operations, not cross-context messages. Format:
 `{Domain}.{ClassName}`.
 
 **Query handlers** have standard handler maps keyed by query `__type__`.
+
+**Database models** registered with `part_of` naming the projection have the
+shape of a cluster's database models, with `part_of` set to the projection FQN.
+The `database_models` key is absent when the projection has no database model.
 
 ---
 

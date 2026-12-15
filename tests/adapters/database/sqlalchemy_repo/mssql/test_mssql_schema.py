@@ -6,6 +6,7 @@ from sqlalchemy import inspect
 from protean import Domain
 from protean.adapters.database.sqlalchemy import MssqlDatabase
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.fields import Dict, Integer, List, String
 from tests.shared import MSSQL_URI, provider_adapter
 
@@ -105,8 +106,14 @@ class TestMSSQLSchemaHandling:
             title: String(max_length=200, required=True)
             data: Dict()
 
+        class UniqueMssqlCustomSchemaEntityModel(BaseDatabaseModel):
+            pass
+
+        domain.register(UniqueMssqlCustomSchemaEntity)
         domain.register(
-            UniqueMssqlCustomSchemaEntity, schema_name="unique_mssql_custom_table"
+            UniqueMssqlCustomSchemaEntityModel,
+            part_of=UniqueMssqlCustomSchemaEntity,
+            schema_name="unique_mssql_custom_table",
         )
         domain.init(traverse=False)
 

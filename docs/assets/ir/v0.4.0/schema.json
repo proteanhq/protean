@@ -983,8 +983,12 @@
 
     "projection_group": {
       "type": "object",
-      "description": "Projection with its projectors, queries, and query handlers",
+      "description": "Projection with its projectors, queries, query handlers, and database models",
       "properties": {
+        "database_models": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/database_model" }
+        },
         "projection": { "$ref": "#/$defs/projection" },
         "projectors": {
           "type": "object",

@@ -121,10 +121,11 @@ _EXPRESSIBLE_FIELD_KEYS = frozenset(
 # promotes back to a slice with different runtime behaviour.
 #
 # ``_option_defaults`` computes ``schema_name`` and ``stream_category`` from the
-# element and domain names. The emitter compares them too, because a hand-set
-# value changes persistence or event routing. The emitter refuses a cluster with
-# an option key missing from this table, so a new framework option is refused
-# and never guessed.
+# element and domain names. The emitter compares them too. A hand-set
+# ``stream_category`` changes event routing, and an IR ``schema_name`` that
+# differs from the derived name changes persistence. The emitter refuses a
+# cluster with an option key missing from this table, so a new framework option
+# is refused and never guessed.
 _DEFAULT_OPTIONS: dict[str, dict[str, Any]] = {
     "aggregate": {
         "auto_add_id_field": True,
@@ -848,13 +849,14 @@ def emit_model(ir: dict[str, Any], cluster_fqn: str) -> str:
               participant.
             - Behaviour the grammar has no syntax for: a non-default class
               keyword (``event_sourced``, ``fact_events``, a projection's
-              ``cache``, a custom ``database``, ``schema_name`` or
-              ``stream_category``), a projector's custom stream categories or
-              subscription, a declared invariant, a participant key outside the
-              expressible set (an event's ``published``), a command or event
-              above version 1, or a domain identity other than the
-              UUID-as-string one that version 1 of the grammar (ADR-0041)
-              targets.
+              ``cache``, a custom ``database`` or ``stream_category``), a
+              ``schema_name`` other than the derived one, a database model on
+              the aggregate or the projection, a projector's custom
+              stream categories or subscription, a declared invariant, a
+              participant key outside the expressible set (an event's
+              ``published``), a command or event above version 1, or a domain
+              identity other than the UUID-as-string one that version 1 of the
+              grammar (ADR-0041) targets.
             - A model that :func:`parse_model` would reject.
     """
     clusters = ir.get("clusters", {})
@@ -863,6 +865,7 @@ def emit_model(ir: dict[str, Any], cluster_fqn: str) -> str:
     cluster = clusters[cluster_fqn]
 
     aggregate = cluster["aggregate"]
+    _check_no_database_models(aggregate["name"], cluster)
 
     command = _single_command(cluster, cluster_fqn)
     event = _single_authored_event(cluster, cluster_fqn)
@@ -990,7 +993,22 @@ def _resolve_read_side(
             f"projector {projector['name']!r} handles {sorted(handlers)}; the "
             "grammar covers a projector that consumes exactly one event"
         )
+    _check_no_database_models(group["projection"]["name"], group)
     return group["projection"], projector
+
+
+def _check_no_database_models(owner_name: str, group: dict[str, Any]) -> None:
+    """Refuse an IR group that declares a database model.
+
+    The grammar has no syntax for a database model. Promotion would drop the
+    model, and with it a custom table name, raw indexes and the database type.
+    """
+    models = group.get("database_models") or {}
+    if models:
+        raise ModelEmitError(
+            f"{owner_name!r} has database models {sorted(models)}, which the "
+            "grammar cannot express"
+        )
 
 
 def _check_identity(cluster_fqn: str, domain: dict[str, Any]) -> None:

@@ -75,7 +75,8 @@ def test_from_sql_declares_a_raw_index_for_postgresql():
     example = load_example("reference/domain-elements/indexes/002.py")
     example.domain.init(traverse=False)
 
-    indexes = example.Order.meta_.indexes
+    assert not example.Order.meta_.indexes
+    indexes = example.OrderModel.meta_.indexes
     assert len(indexes) == 1
     raw = indexes[0]
 
@@ -89,13 +90,31 @@ def test_from_sql_declares_a_raw_index_for_postgresql():
 def test_from_sql_rejects_a_misspelled_dialect():
     example = load_example("reference/domain-elements/indexes/002.py")
 
-    @example.domain.aggregate(
-        indexes=[Index.from_sql("postgres", "CREATE INDEX ix_a ON audit (data)")]
-    )
+    @example.domain.aggregate
     class Audit:
         data: String()
 
     with pytest.raises(IncorrectUsageError) as exc:
-        example.domain.init(traverse=False)
+
+        @example.domain.database_model(
+            part_of=Audit,
+            indexes=[Index.from_sql("postgres", "CREATE INDEX ix_a ON audit (data)")],
+        )
+        class AuditModel:
+            pass
 
     assert "postgres" in str(exc.value)
+
+
+def test_from_sql_on_the_aggregate_is_rejected():
+    example = load_example("reference/domain-elements/indexes/002.py")
+
+    with pytest.raises(IncorrectUsageError) as exc:
+
+        @example.domain.aggregate(
+            indexes=[Index.from_sql("postgresql", "CREATE INDEX ix_a ON audit (data)")]
+        )
+        class Audit:
+            data: String()
+
+    assert "@domain.database_model(part_of=Audit)" in str(exc.value)

@@ -1,11 +1,16 @@
-from protean import Aggregate, Domain, Index
+from protean import Aggregate, DatabaseModel, Domain, Index
 from protean.fields import String
 
 domain = Domain(name="Shop")
 
 
-class Order(
-    Aggregate,
+class Order(Aggregate):
+    name = String(max_length=50)
+
+
+class OrderModel(
+    DatabaseModel,
+    part_of=Order,
     indexes=[
         Index.from_sql(
             "sqlite",
@@ -14,4 +19,4 @@ class Order(
         ),
     ],
 ):
-    name = String(max_length=50)
+    pass

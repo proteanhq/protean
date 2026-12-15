@@ -130,9 +130,13 @@ def _make_entity(name: str, fqn: str, fields: dict | None = None) -> dict:
 
 
 def _make_projection_group(
-    name: str, fields: dict | None = None, projectors: dict | None = None
+    name: str,
+    fields: dict | None = None,
+    projectors: dict | None = None,
+    database_models: dict | None = None,
 ) -> dict:
     return {
+        "database_models": database_models or {},
         "projection": {
             "element_type": "PROJECTION",
             "fields": fields or {},
@@ -2417,6 +2421,49 @@ class TestClassifyProjectionChanges:
         assert report.is_breaking is True
         change = report.breaking_changes[0]
         assert change.change_type == "field_type_changed"
+
+    def test_removed_projection_database_model_is_breaking(self):
+        # Removing the model restores the derived table name.
+        model = {
+            "element_type": "DATABASE_MODEL",
+            "fqn": "app.DashboardModel",
+            "module": "app",
+            "name": "DashboardModel",
+            "part_of": "app.Dashboard",
+            "schema_name": "dashboards",
+        }
+        left_group = _make_projection_group(
+            "Dashboard", database_models={"app.DashboardModel": model}
+        )
+        right_group = _make_projection_group("Dashboard")
+        left = _minimal_ir(projections={"app.Dashboard": left_group})
+        right = _minimal_ir(projections={"app.Dashboard": right_group})
+        report = _run(left, right)
+        assert report.is_breaking is True
+        change = report.breaking_changes[0]
+        assert change.change_type == "element_removed"
+        assert change.element_fqn == "app.DashboardModel"
+        assert change.message == "DATABASE_MODEL 'app.DashboardModel' was removed"
+
+    def test_added_projection_database_model_is_safe(self):
+        model = {
+            "element_type": "DATABASE_MODEL",
+            "fqn": "app.DashboardModel",
+            "module": "app",
+            "name": "DashboardModel",
+            "part_of": "app.Dashboard",
+        }
+        left_group = _make_projection_group("Dashboard")
+        right_group = _make_projection_group(
+            "Dashboard", database_models={"app.DashboardModel": model}
+        )
+        left = _minimal_ir(projections={"app.Dashboard": left_group})
+        right = _minimal_ir(projections={"app.Dashboard": right_group})
+        report = _run(left, right)
+        assert report.is_breaking is False
+        change = report.safe_changes[0]
+        assert change.change_type == "element_added"
+        assert change.element_fqn == "app.DashboardModel"
 
     def test_projection_group_change_with_only_projector_added_not_classified(self):
         projector = {

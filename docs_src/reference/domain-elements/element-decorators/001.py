@@ -5,7 +5,7 @@ domain = Domain(name="Identity")
 
 
 # --8<-- [start:options]
-@domain.aggregate(schema_name="users", fact_events=True)
+@domain.aggregate(limit=50, fact_events=True)
 class User:
     name = String(required=True)
 

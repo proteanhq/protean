@@ -4,6 +4,7 @@ from sqlalchemy import inspect
 from protean import Domain
 from protean.adapters.database.sqlalchemy import PostgresqlDatabase
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.fields import Integer, String
 from tests.shared import POSTGRES_URI, provider_adapter
 
@@ -101,8 +102,14 @@ class TestPostgreSQLSchemaHandling:
         class UniqueCustomSchemaEntity(BaseAggregate):
             title: String(max_length=200, required=True)
 
+        class UniqueCustomSchemaEntityModel(BaseDatabaseModel):
+            pass
+
+        domain.register(UniqueCustomSchemaEntity)
         domain.register(
-            UniqueCustomSchemaEntity, schema_name="unique_custom_table_name"
+            UniqueCustomSchemaEntityModel,
+            part_of=UniqueCustomSchemaEntity,
+            schema_name="unique_custom_table_name",
         )
         domain.init(traverse=False)
 

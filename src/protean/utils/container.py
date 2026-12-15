@@ -8,6 +8,13 @@ from typing import Any, ClassVar, override
 logger = logging.getLogger(__name__)
 
 
+# The ``_moved_options`` entry of the aggregate, entity and projection. The
+# check formats ``{name}`` with the element's class name.
+SCHEMA_NAME_MOVED: Mapping[str, str] = {
+    "schema_name": "`@domain.database_model(part_of={name})`"
+}
+
+
 class DerivedDefault:
     """Compute an option default from the element class.
 
@@ -125,6 +132,11 @@ class OptionsMixin:
     # this. Registration rejects an old name with an error that names its
     # replacement.
     _renamed_options: ClassVar[Mapping[str, str]] = {}
+
+    # Options that moved to another element, mapped to their new home as text.
+    # Element roots override this. Registration rejects a moved option with an
+    # error that names its new home.
+    _moved_options: ClassVar[Mapping[str, str]] = {}
 
     @classmethod
     def _set_defaults(cls) -> None:

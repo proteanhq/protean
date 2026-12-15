@@ -52,24 +52,17 @@ domain.register(MyProjection, database=None, cache=None)
 
 ## Schema options
 
-### schema_name
-
-Sets the table or collection name. It defaults to the underscore-cased class name (`ProductInventory` becomes `product_inventory`):
-
-```python
-@domain.projection(schema_name="product_inventory_view")
-class ProductCatalog:
-    product_id: Identifier(identifier=True)
-    ...
-```
-
-Schema names are **not inherited** by subclasses: each subclass gets its own derived name.
-
 ### Custom database models
 
-Protean builds a database model for every projection. To control the mapping
-yourself, register your own model with `@domain.database_model`. Declare only
-the columns you want to control; Protean fills in the rest of the projection's
+`ProductInventory.meta_.schema_name` holds the
+underscore-cased class name (`product_inventory`)
+and is **not inherited** by subclasses: each subclass gets its own derived
+name.
+
+Protean builds a database model for every projection. To set the table or
+collection name yourself, register your own model with
+`@domain.database_model(part_of=..., schema_name=...)`. Declare only the
+columns you want to control; Protean fills in the rest of the projection's
 fields.
 
 ```python

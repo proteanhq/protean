@@ -63,8 +63,12 @@ class ActiveSession:
 |--------|---------|---------|
 | `database` | `"default"` | Database provider name |
 | `cache` | `None` | Cache provider name |
-| `schema_name` | auto-derived | Custom table/collection name |
 | `order_by` | `()` | Default query ordering |
 | `limit` | `100` | Default query result limit |
 
 When both `database` and `cache` are specified, `cache` takes precedence.
+
+Protean derives the table or collection name from the class name and stores it
+on the projection's `meta_.schema_name`. A database model sets a different table
+name with `@domain.database_model(part_of=<Projection>, schema_name=...)`. The
+projection's `meta_.schema_name` keeps the derived name.

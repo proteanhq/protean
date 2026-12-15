@@ -77,8 +77,9 @@ The core principles:
    store. Staging catches transformation errors before production.
 
 3. **Use blue-green deployment for zero-downtime rebuilds**: Deploy a new
-   projection class with a different `schema_name`, rebuild it in the
-   background, then switch traffic once the rebuild completes.
+   projection class whose database model sets a different `schema_name`,
+   rebuild it in the background, then switch traffic once the rebuild
+   completes.
 
 4. **Monitor rebuild progress**: Use the `RebuildResult` dataclass to track
    events dispatched, events skipped, and errors. Treat a rebuild with
@@ -148,9 +149,10 @@ For projections that serve live traffic (e.g. an API endpoint backed by
 `OrderSummary`), you cannot truncate and rebuild in place without a period
 where the projection is empty or incomplete. Blue-green deployment solves this.
 
-**Step 1: Deploy a new projection class with a different `schema_name`.**
+**Step 1: Deploy a new projection class with a different table name.**
 
-Keep the old `OrderSummary` running. Deploy a new class alongside it:
+Keep the old `OrderSummary` running. Deploy a new class alongside it. Its
+database model sets `schema_name`, which names the new table:
 
 ```python
 --8<-- "patterns/projection-rebuilds-as-deployment/003.py:blue_green"
@@ -201,8 +203,8 @@ be a feature flag, a configuration change, or a code deployment.
 
 After you confirm the switch is stable, remove the old `OrderSummary` class and
 its projector. Then drop the `order_summary` table. Optionally rename
-`OrderSummaryV2` to `OrderSummary` and set `schema_name="order_summary_v2"`
-explicitly to preserve the table name.
+`OrderSummaryV2` to `OrderSummary`. Keep `schema_name="order_summary_v2"` on
+its database model to preserve the table name.
 
 !!! warning "Keep both projectors running during the transition"
     While both projections are live, both projectors must be processing events.
@@ -355,8 +357,8 @@ During the replay, the projection is incomplete. Any API endpoint reading from
 it will return partial or empty results.
 
 **Instead:** Use the blue-green deployment pattern described above. Deploy a
-new projection class with a different `schema_name`, rebuild in the background,
-then switch traffic once the rebuild completes.
+new projection class whose database model sets a different `schema_name`,
+rebuild in the background, then switch traffic once the rebuild completes.
 
 ---
 

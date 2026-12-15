@@ -324,7 +324,6 @@ Pass options to the decorator:
 @domain.aggregate(
     auto_add_id_field=False,    # Control automatic ID field
     database="default",         # Database name from the domain config's `databases` section
-    schema_name="customer_orders",  # Table/collection name
     stream_category="order"     # Event sourcing stream category
 )
 class ArchivedOrder:

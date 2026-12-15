@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.core.entity import BaseEntity
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
@@ -66,38 +67,84 @@ def _raw_unique_token_indexes():
     ]
 
 
+class KeyedRowModel(BaseDatabaseModel):
+    pass
+
+
+class UnkeyedRowModel(BaseDatabaseModel):
+    pass
+
+
+class RawKeyedRowModel(BaseDatabaseModel):
+    pass
+
+
+class RenamedKeyRowModel(BaseDatabaseModel):
+    pass
+
+
+class StoredNameKeyRowModel(BaseDatabaseModel):
+    pass
+
+
+class UniqueFieldKeyRowModel(BaseDatabaseModel):
+    pass
+
+
+class KeyedParentModel(BaseDatabaseModel):
+    pass
+
+
+class KeyedChildModel(BaseDatabaseModel):
+    pass
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
+    test_domain.register(KeyedRow, indexes=_KEYED_INDEXES)
     test_domain.register(
-        KeyedRow, schema_name="generic_keyed_row", indexes=_KEYED_INDEXES
+        KeyedRowModel, part_of=KeyedRow, schema_name="generic_keyed_row"
     )
-    test_domain.register(UnkeyedRow, schema_name="generic_unkeyed_row")
+    test_domain.register(UnkeyedRow)
     test_domain.register(
-        RawKeyedRow,
+        UnkeyedRowModel, part_of=UnkeyedRow, schema_name="generic_unkeyed_row"
+    )
+    test_domain.register(RawKeyedRow)
+    test_domain.register(
+        RawKeyedRowModel,
+        part_of=RawKeyedRow,
         schema_name="generic_raw_keyed_row",
         indexes=_raw_unique_token_indexes(),
     )
+    test_domain.register(RenamedKeyRow, indexes=[Index("email", unique=True)])
     test_domain.register(
-        RenamedKeyRow,
+        RenamedKeyRowModel,
+        part_of=RenamedKeyRow,
         schema_name="generic_renamed_key_row",
-        indexes=[Index("email", unique=True)],
     )
     test_domain.register(
-        StoredNameKeyRow,
+        StoredNameKeyRow, indexes=[Index("email_address", unique=True)]
+    )
+    test_domain.register(
+        StoredNameKeyRowModel,
+        part_of=StoredNameKeyRow,
         schema_name="generic_stored_name_key_row",
-        indexes=[Index("email_address", unique=True)],
     )
+    test_domain.register(UniqueFieldKeyRow, indexes=[Index("email", unique=True)])
     test_domain.register(
-        UniqueFieldKeyRow,
+        UniqueFieldKeyRowModel,
+        part_of=UniqueFieldKeyRow,
         schema_name="generic_unique_field_key_row",
-        indexes=[Index("email", unique=True)],
     )
-    test_domain.register(KeyedParent, schema_name="generic_keyed_parent")
+    test_domain.register(KeyedParent)
     test_domain.register(
-        KeyedChild,
-        part_of=KeyedParent,
-        schema_name="generic_keyed_child",
-        indexes=[Index("code", unique=True)],
+        KeyedParentModel, part_of=KeyedParent, schema_name="generic_keyed_parent"
+    )
+    test_domain.register(
+        KeyedChild, part_of=KeyedParent, indexes=[Index("code", unique=True)]
+    )
+    test_domain.register(
+        KeyedChildModel, part_of=KeyedChild, schema_name="generic_keyed_child"
     )
     test_domain.init(traverse=False)
 

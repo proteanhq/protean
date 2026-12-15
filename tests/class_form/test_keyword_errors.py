@@ -42,6 +42,18 @@ def test_an_unknown_keyword_without_a_close_match_lists_the_known_keywords():
     assert "`part_of`" in message
 
 
+@pytest.mark.parametrize("base", [Aggregate, Entity])
+def test_an_unknown_keyword_never_suggests_a_moved_option(base):
+    with pytest.raises(ConfigurationError) as error:
+
+        class Order(base, schema_nam="orders"):
+            name = String()
+
+    message = str(error.value)
+    assert "`schema_nam`" in message
+    assert "schema_name" not in message
+
+
 def test_a_renamed_keyword_names_its_new_name():
     with pytest.raises(ConfigurationError, match="`provider` is now `database`"):
 

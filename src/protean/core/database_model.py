@@ -4,6 +4,7 @@ from abc import abstractmethod
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
+from protean.core.index import validate_model_indexes
 from protean.core.queryset import Record
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields.embedded import _ShadowField
@@ -19,6 +20,7 @@ from protean.utils.reflection import attributes, declared_fields, id_field
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
+    from protean.core.index import RawIndex
     from protean.core.projection import BaseProjection
     from protean.domain import Domain
 
@@ -45,6 +47,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
     |--------|------|---------|-------------|
     | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other database models. A class statement does not register it in a domain. |
     | ``database_type`` | ``str`` | ``None`` | The database type this model serves, as the ``database_type`` of a registered database adapter, such as ``"sqlite"``. It is not a provider name. ``None``: the model serves every database type that has no model of its own. |
+    | ``indexes`` | ``tuple`` of ``RawIndex`` | ``()`` | Raw SQL indexes, each from ``Index.from_sql(...)``, that the adapter of a matching dialect creates on the model's table. A portable ``Index`` belongs in the ``indexes`` option of the ``part_of`` element. |
     | ``part_of`` | ``type`` or ``str`` | Required | The aggregate, entity or projection this model maps, as the class or its name. A name is resolved at ``domain.init()``. |
     | ``schema_name`` | ``str`` | ``None`` | The storage table or collection name. ``None`` uses the ``schema_name`` of the ``part_of`` element. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this model. |
@@ -61,6 +64,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
             domain: "Domain | None" = None,
             abstract: bool = False,
             database_type: str | None = None,
+            indexes: "tuple[RawIndex, ...]" = (),
             part_of: type | str | None = None,
             schema_name: str | None = None,
             suppress_checks: tuple[str, ...] = (),
@@ -76,6 +80,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
     _default_options: ClassVar[list[tuple[str, Any]]] = [
         ("abstract", False),
         ("database_type", None),
+        ("indexes", ()),
         ("part_of", None),
         ("schema_name", None),
         ("suppress_checks", ()),
@@ -294,6 +299,7 @@ def database_model_factory[T](
         )
 
     _check_part_of_kind(model_cls)
+    validate_model_indexes(model_cls)
 
     # A string target is resolved at ``domain.init()``, which runs this
     # check once the target class is known.

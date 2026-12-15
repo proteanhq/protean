@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from protean.adapters.database.sqlalchemy import _OCC_TRACE_CREATED
 from protean.core.aggregate import BaseAggregate, atomic_change
+from protean.core.database_model import BaseDatabaseModel
 from protean.core.event import BaseEvent
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
@@ -59,6 +60,26 @@ def _raw_unique_token_indexes():
     ]
 
 
+class KeyedRowModel(BaseDatabaseModel):
+    pass
+
+
+class RawKeyedRowModel(BaseDatabaseModel):
+    pass
+
+
+class UniqueFieldKeyRowModel(BaseDatabaseModel):
+    pass
+
+
+class CountedRowModel(BaseDatabaseModel):
+    pass
+
+
+class ShipmentModel(BaseDatabaseModel):
+    pass
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.config["enable_outbox"] = True
@@ -67,23 +88,27 @@ def register_elements(test_domain):
     test_domain.config["brokers"]["ext1"] = {"provider": "inline"}
     test_domain.config["brokers"]["ext2"] = {"provider": "inline"}
 
+    test_domain.register(KeyedRow, indexes=[Index("key_a", "key_b", unique=True)])
+    test_domain.register(KeyedRowModel, part_of=KeyedRow, schema_name="batch_keyed_row")
+    test_domain.register(RawKeyedRow)
     test_domain.register(
-        KeyedRow,
-        schema_name="batch_keyed_row",
-        indexes=[Index("key_a", "key_b", unique=True)],
-    )
-    test_domain.register(
-        RawKeyedRow,
+        RawKeyedRowModel,
+        part_of=RawKeyedRow,
         schema_name="batch_raw_keyed_row",
         indexes=_raw_unique_token_indexes(),
     )
+    test_domain.register(UniqueFieldKeyRow, indexes=[Index("email", unique=True)])
     test_domain.register(
-        UniqueFieldKeyRow,
+        UniqueFieldKeyRowModel,
+        part_of=UniqueFieldKeyRow,
         schema_name="batch_unique_field_row",
-        indexes=[Index("email", unique=True)],
     )
-    test_domain.register(CountedRow, schema_name="batch_counted_row")
-    test_domain.register(Shipment, schema_name="batch_shipment")
+    test_domain.register(CountedRow)
+    test_domain.register(
+        CountedRowModel, part_of=CountedRow, schema_name="batch_counted_row"
+    )
+    test_domain.register(Shipment)
+    test_domain.register(ShipmentModel, part_of=Shipment, schema_name="batch_shipment")
     test_domain.register(ShipmentDispatched, part_of=Shipment, published=True)
     test_domain.init(traverse=False)
 

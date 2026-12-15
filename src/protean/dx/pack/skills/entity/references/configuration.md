@@ -87,33 +87,16 @@ class LineItem:
 - Only one field can be marked as the identifier. Protean does not support composite keys.
 - Use the auto-generated `id` unless you have a strong business reason for a natural key such as `line_number`.
 
-### `schema_name`
-
-Customizes the name used in persistence storage.
-
-```python
-# Default: uses snake_case version of class name
-@domain.entity(part_of="Order")
-class LineItem:
-    # Stored as 'line_item' in database
-    pass
-
-# Custom schema name
-@domain.entity(part_of="Order", schema_name="order_items")
-class LineItem:
-    # Stored as 'order_items' in database
-    pass
-```
-
 ### Custom database models
 
-Protean builds a database model for every entity. To control the mapping
-yourself, register your own model against the entity with
-`@domain.database_model`.
+`LineItem.meta_.schema_name` holds the snake-case version of
+the class name (`line_item`). Protean builds a database model for every
+entity. To set the table or collection name yourself, register your own model
+against the entity with `@domain.database_model`.
 
 Declare only the columns you want to control. Protean fills in the rest of the
 entity's fields, including the foreign key back to the aggregate, and
-`schema_name` sets the table name.
+`schema_name` on the database model sets the table name.
 
 ```python
 import sqlalchemy as sa
@@ -148,10 +131,10 @@ class LineItem:
     product_id: Identifier(required=True)
 
     class Meta:  # Raises ConfigurationError
-        schema_name = "order_items"
+        limit = 50
 ```
 
-Write it as `@domain.entity(part_of="Order", schema_name="order_items")` instead.
+Write it as `@domain.entity(part_of="Order", limit=50)` instead.
 
 ## Testing Configuration
 
@@ -160,7 +143,7 @@ Read the applied options from the entity's `meta_`, and its fields with `declare
 ```python
 from protean.utils.reflection import declared_fields
 
-@domain.entity(part_of="Order", schema_name="order_items")
+@domain.entity(part_of="Order")
 class LineItem:
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
@@ -171,7 +154,7 @@ def test_entity_configuration():
     domain.init(traverse=False)
 
     # Verify configuration
-    assert LineItem.meta_.schema_name == "order_items"
+    assert LineItem.meta_.schema_name == "line_item"
     assert LineItem.meta_.part_of is Order
 
     # Verify fields

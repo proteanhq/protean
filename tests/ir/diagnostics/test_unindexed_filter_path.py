@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from protean import Domain
+from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import Index
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
@@ -289,11 +290,17 @@ class TestUnindexedFilterPathBoundary:
         domain.close()
         assert _flagged(ir) == []
 
-    def test_raw_index_does_not_cover_a_filtered_field(self):
-        """A ``RawIndex`` carries opaque DDL and no ``fields`` key, so the rule reads no covered column from it."""
+    def test_raw_index_on_a_database_model_does_not_cover_a_filtered_field(self):
+        """The rule reads an aggregate's own indexes, never a database model's raw indexes."""
         domain = Domain(name="RawIndexTarget", root_path=CORPUS_ROOT)
+        domain.register(catalog.Order, indexes=[])
+
+        class OrderModel(BaseDatabaseModel):
+            pass
+
         domain.register(
-            catalog.Order,
+            OrderModel,
+            part_of=catalog.Order,
             indexes=[Index.from_sql("postgresql", "CREATE INDEX ix ON order (name)")],
         )
         domain.register(catalog.OrderRepository, part_of=catalog.Order)

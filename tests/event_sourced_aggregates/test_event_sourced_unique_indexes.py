@@ -65,15 +65,16 @@ class TestUniqueIndexOnEventSourcedAggregate:
 
         assert "`Account` declares `Index('email', unique=True)`" in str(exc.value)
 
-    def test_raw_index_initializes(self, test_domain):
+    def test_a_raw_index_is_refused_as_misplaced(self, test_domain):
         raw = Index.from_sql(
             "postgresql", "CREATE UNIQUE INDEX account_email ON account (email)"
         )
-        Account = _register_account(test_domain, event_sourced=True, indexes=[raw])
 
-        test_domain.init(traverse=False)
+        with pytest.raises(IncorrectUsageError) as exc:
+            _register_account(test_domain, event_sourced=True, indexes=[raw])
 
-        assert Account.meta_.indexes == [raw]
+        assert "Declare raw SQL indexes in `indexes` on" in str(exc.value)
+        assert "is event-sourced" not in str(exc.value)
 
     def test_check_reports_malformed_indexes_without_crashing(self, test_domain):
         _register_account(

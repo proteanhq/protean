@@ -1,4 +1,4 @@
-"""Index declarations for aggregates and entities, and their validation."""
+"""Index declarations for domain elements and database models, and their validation."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 # Each consumer matches a ``RawIndex`` dialect to the renderer's dialect by
 # exact string. A name outside this set renders nothing on any adapter, so
-# ``validate_indexes`` rejects it at ``Domain.init()``.
+# ``validate_model_indexes`` rejects it when a database model registers.
 #
 # ``_SA_DIALECT_FACTORIES`` in ``protean/adapters/database/sqlalchemy.py`` holds
 # one SQLAlchemy compiler per name in this set.
@@ -24,10 +24,23 @@ RENDERED_INDEX_DIALECTS = frozenset(
     {"postgresql", "sqlite", "mssql", "mysql", "mariadb"}
 )
 
+# The raw index dialects each built-in database type applies. MariaDB has no
+# database type of its own, so the ``mysql`` type serves both servers. A
+# database type outside this map, such as one a plugin adapter adds, is not
+# checked.
+_RAW_INDEX_DIALECTS_BY_DATABASE_TYPE: dict[str, frozenset[str]] = {
+    "elasticsearch": frozenset(),
+    "memory": frozenset(),
+    "mssql": frozenset({"mssql"}),
+    "mysql": frozenset({"mysql", "mariadb"}),
+    "postgresql": frozenset({"postgresql"}),
+    "sqlite": frozenset({"sqlite"}),
+}
+
 
 @dataclass(frozen=True, init=False)
 class Index:
-    """A portable index declaration on an aggregate or entity.
+    """A portable index declaration on an aggregate, entity or projection.
 
     Every adapter honors ``fields``, ``name``, ``unique`` and ``desc``.
 
@@ -90,22 +103,27 @@ class Index:
         """Declare verbatim index DDL for one SQL dialect.
 
         It covers indexes that ``Index`` cannot describe, such as GIN and
-        expression indexes. The schema generator emits ``ddl`` only when the
+        expression indexes. A raw index belongs in the ``indexes`` option of a
+        database model. The schema generator emits ``ddl`` only when the
         configured dialect matches ``dialect``.
 
         Args:
-            dialect: The dialect the DDL targets. ``Domain.init()`` raises
-                ``IncorrectUsageError`` for a name outside
+            dialect: The dialect the DDL targets. Registering the database
+                model raises ``IncorrectUsageError`` for a name outside
                 ``RENDERED_INDEX_DIALECTS``.
             ddl: The verbatim ``CREATE INDEX`` statement.
             name: A name for reporting and deduplication.
 
         Example:
             ```python
-            Index.from_sql(
-                "postgresql",
-                "CREATE INDEX ix_data_gin ON outbox USING gin (data)",
-            )
+            @domain.database_model(part_of=Order, indexes=[
+                Index.from_sql(
+                    "postgresql",
+                    'CREATE INDEX ix_tags_gin ON "order" USING gin (tags)',
+                ),
+            ])
+            class OrderModel:
+                ...
             ```
         """
         return RawIndex(dialect=dialect, ddl=ddl, name=name)
@@ -125,8 +143,8 @@ class Index:
 class RawIndex:
     """Verbatim index DDL for one SQL dialect, built by :meth:`Index.from_sql`.
 
-    Only the adapter whose dialect matches ``dialect`` applies it. Every other
-    adapter ignores it.
+    A database model's ``indexes`` option holds it. Only the adapter whose
+    dialect matches ``dialect`` applies it. Every other adapter ignores it.
     """
 
     dialect: str
@@ -134,26 +152,88 @@ class RawIndex:
     name: str | None = None
 
 
-def validate_indexes(element_cls: type) -> None:
-    """Validate the ``indexes`` declared on an element.
+def reject_raw_indexes(element_cls: type) -> None:
+    """Raise ``IncorrectUsageError`` when the element's ``indexes`` holds a :class:`RawIndex`.
 
-    Call it after the element's string references are resolved, as
-    ``Domain.init()`` does. Before then, some fields and attributes are
-    unknown. It does not inspect the DDL of a :class:`RawIndex`.
+    An aggregate, entity or projection takes only portable indexes. A raw SQL
+    index belongs on a database model. The check reads only the type of each
+    entry, so it runs at registration, before field references resolve.
+    """
+    indexes = getattr(getattr(element_cls, "meta_", None), "indexes", ())
+    if isinstance(indexes, RawIndex):
+        indexes = (indexes,)
+    # A generator is left unread here. ``validate_indexes`` refuses it at
+    # ``Domain.init()``.
+    if not isinstance(indexes, (list, tuple, set, frozenset)):
+        return
+    raw = next((index for index in indexes if isinstance(index, RawIndex)), None)
+    if raw is not None:
+        name = element_cls.__name__
+        raise IncorrectUsageError(
+            f"`indexes` on '{name}' holds the raw SQL index "
+            f"'{raw.name or raw.ddl}'. Declare raw SQL indexes in `indexes` on "
+            f"`@domain.database_model(part_of={name})`."
+        )
+
+
+def validate_model_indexes(model_cls: type) -> None:
+    """Validate the ``indexes`` declared on a database model.
 
     Raises:
         IncorrectUsageError: On the first of these problems:
 
-            - ``indexes`` is not a list or tuple of :class:`Index` and
-              :class:`RawIndex` entries.
+            - ``indexes`` is not a list or tuple.
+            - An entry is not a :class:`RawIndex`. The message names the
+              ``indexes`` option of the ``part_of`` element, the home of a
+              portable :class:`Index`.
+            - A :class:`RawIndex` names a dialect outside
+              :data:`RENDERED_INDEX_DIALECTS`.
+            - A :class:`RawIndex` names a dialect that the model's built-in
+              ``database_type`` never applies, such as ``sqlite`` on a
+              ``postgresql`` model.
+    """
+    meta = getattr(model_cls, "meta_", None)
+    indexes = getattr(meta, "indexes", ())
+    if indexes is None:
+        indexes = ()
+
+    if not isinstance(indexes, (list, tuple)):
+        raise IncorrectUsageError(
+            f"`indexes` on '{model_cls.__name__}' must be a list of "
+            f"`Index.from_sql(...)` declarations, got {type(indexes).__name__}."
+        )
+
+    for index in indexes:
+        if not isinstance(index, RawIndex):
+            part_of = getattr(meta, "part_of", None)
+            owner = getattr(part_of, "__name__", None) or str(part_of)
+            raise IncorrectUsageError(
+                f"`indexes` on database model '{model_cls.__name__}' takes only "
+                f"`Index.from_sql(...)` entries, got {type(index).__name__}. "
+                f"Declare a portable `Index` in `indexes` on '{owner}'."
+            )
+        _validate_raw_index(model_cls, index)
+
+
+def validate_indexes(element_cls: type) -> None:
+    """Validate the portable ``indexes`` declared on an element.
+
+    Call it after the element's string references are resolved, as
+    ``Domain.init()`` does. Before then, some fields and attributes are
+    unknown.
+
+    Raises:
+        IncorrectUsageError: On the first of these problems:
+
+            - ``indexes`` is not a list or tuple of :class:`Index` entries.
             - An :class:`Index` names a field in ``fields``, ``desc`` or
               ``include`` that the element does not declare.
             - A ``desc`` entry is not also in ``fields``.
-            - A :class:`RawIndex` names a dialect outside
-              :data:`RENDERED_INDEX_DIALECTS`.
     """
     meta = getattr(element_cls, "meta_", None)
-    indexes = getattr(meta, "indexes", ()) or ()
+    indexes = getattr(meta, "indexes", ())
+    if indexes is None:
+        indexes = ()
 
     if not isinstance(indexes, (list, tuple)):
         raise IncorrectUsageError(
@@ -172,9 +252,6 @@ def validate_indexes(element_cls: type) -> None:
     known = set(fields(element_cls)) | set(attributes(element_cls))
 
     for index in indexes:
-        if isinstance(index, RawIndex):
-            _validate_raw_index(element_cls, index)
-            continue
         if not isinstance(index, Index):
             raise IncorrectUsageError(
                 f"`indexes` on '{element_cls.__name__}' must contain Index "
@@ -190,9 +267,9 @@ def refuse_unique_indexes_under_event_sourcing(
 
     ``aggregate_cls`` is the event-sourced aggregate whose cluster holds
     ``element_cls``. Pass the aggregate as both arguments to check the
-    aggregate's own indexes. A non-unique :class:`Index`, a
-    :class:`RawIndex` and an ``indexes`` option that is not a list or tuple
-    pass, because :func:`validate_indexes` reports a malformed option.
+    aggregate's own indexes. A non-unique :class:`Index` passes. Any other
+    entry, and an ``indexes`` option that is not a list or tuple, passes too,
+    because :func:`validate_indexes` reports a malformed option.
 
     Raises:
         IncorrectUsageError: When an :class:`Index` declares ``unique=True``.
@@ -223,14 +300,26 @@ def refuse_unique_indexes_under_event_sourcing(
         )
 
 
-def _validate_raw_index(element_cls: type, index: RawIndex) -> None:
+def _validate_raw_index(model_cls: type, index: RawIndex) -> None:
+    identifier = index.name or index.ddl
     if index.dialect not in RENDERED_INDEX_DIALECTS:
-        identifier = index.name or index.ddl
         raise IncorrectUsageError(
-            f"RawIndex '{identifier}' on '{element_cls.__name__}' "
+            f"RawIndex '{identifier}' on '{model_cls.__name__}' "
             f"targets unknown dialect '{index.dialect}'. The framework "
             f"renders index DDL only for "
             f"{sorted(RENDERED_INDEX_DIALECTS)}."
+        )
+
+    database_type = getattr(getattr(model_cls, "meta_", None), "database_type", None)
+    if database_type is None:
+        return
+    applied = _RAW_INDEX_DIALECTS_BY_DATABASE_TYPE.get(database_type)
+    if applied is not None and index.dialect not in applied:
+        raise IncorrectUsageError(
+            f"RawIndex '{identifier}' on '{model_cls.__name__}' targets "
+            f"dialect '{index.dialect}', which a '{database_type}' database "
+            f"never applies. Declare it on a database model for that "
+            f"dialect's database type, or on one with no `database_type`."
         )
 
 

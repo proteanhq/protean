@@ -618,14 +618,25 @@ class TestDeclaredIndexKeyWidths:
         class Raw(BaseAggregate):
             slug: String(max_length=769)
 
-        table = table_for(
-            Raw,
+        domain = host_domain([Raw])
+
+        class RawModel(BaseDatabaseModel):
+            pass
+
+        domain.register(
+            RawModel,
+            part_of=Raw,
             indexes=[
                 Index.from_sql(
                     "mysql", "CREATE INDEX ix_raw ON raw (slug(50))", name="ix_raw"
                 )
             ],
         )
+        domain.init(traverse=False)
+        provider = mysql_provider(domain)
+
+        with domain.domain_context():
+            table = provider.model_for(Raw, RawModel).__table__
 
         assert table is not None
 

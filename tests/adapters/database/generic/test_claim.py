@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 import pytest
 
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.core.projection import BaseProjection
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, Integer, String
@@ -44,14 +45,35 @@ class ClaimJobView(BaseProjection):
     status: String(max_length=20, default="ready")
 
 
+class ClaimJobModel(BaseDatabaseModel):
+    pass
+
+
+class KeyedJobModel(BaseDatabaseModel):
+    pass
+
+
+class ClaimJobViewModel(BaseDatabaseModel):
+    pass
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     # Its own table name: a local database can still hold a uuid-keyed
     # ``claim_job`` table that older checkouts of the PostgreSQL claim test
     # created and never dropped. Reusing it fails on psycopg 3.
-    test_domain.register(ClaimJob, schema_name="generic_claim_job")
-    test_domain.register(KeyedJob, schema_name="generic_keyed_job")
-    test_domain.register(ClaimJobView, schema_name="generic_claim_job_view")
+    test_domain.register(ClaimJob)
+    test_domain.register(
+        ClaimJobModel, part_of=ClaimJob, schema_name="generic_claim_job"
+    )
+    test_domain.register(KeyedJob)
+    test_domain.register(
+        KeyedJobModel, part_of=KeyedJob, schema_name="generic_keyed_job"
+    )
+    test_domain.register(ClaimJobView)
+    test_domain.register(
+        ClaimJobViewModel, part_of=ClaimJobView, schema_name="generic_claim_job_view"
+    )
     test_domain.init(traverse=False)
 
 

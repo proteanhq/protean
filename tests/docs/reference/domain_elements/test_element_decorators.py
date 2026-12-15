@@ -12,7 +12,7 @@ def test_decorator_options_show_up_in_meta():
     example = load_example("reference/domain-elements/element-decorators/001.py")
     example.domain.init(traverse=False)
 
-    assert example.User.meta_.schema_name == "users"
+    assert example.User.meta_.limit == 50
     assert example.User.meta_.fact_events is True
 
 
@@ -22,7 +22,7 @@ def test_options_left_out_keep_their_defaults():
 
     assert example.User.meta_.abstract is False
     assert example.User.meta_.database == "default"
-    assert example.User.meta_.limit == 100
+    assert example.User.meta_.schema_name == "user"
     assert example.User.meta_.suppress_checks == ()
 
 
@@ -80,7 +80,7 @@ def test_class_keywords_show_up_in_meta():
     example = load_example("reference/domain-elements/element-decorators/004.py")
     example.domain.init(traverse=False)
 
-    assert example.User.meta_.schema_name == "users"
+    assert example.User.meta_.limit == 50
     assert example.User.meta_.fact_events is True
 
 

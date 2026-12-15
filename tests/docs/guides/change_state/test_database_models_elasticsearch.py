@@ -2,8 +2,8 @@
 
 Run them with ``protean test -c FULL``. Each example configures its domain
 with an Elasticsearch database. Every test builds the example's indexes under
-a prefix and drops them afterwards. A model with its own ``schema_name`` keeps
-that name as given.
+a prefix and drops them afterwards. The prefix applies to a model's own
+``schema_name`` too.
 """
 
 import pytest
@@ -70,5 +70,5 @@ def test_an_elasticsearch_provider_uses_the_elasticsearch_model():
 
     index_name, properties = index_mapping(example, example.Customer)
 
-    assert index_name == "customer_index"
+    assert index_name == "docs-models_customer_index"
     assert properties["name"] == {"type": "keyword"}
