@@ -102,7 +102,7 @@ def test_record_drops_the_event_when_the_capture_ends_before_the_lock(monkeypatc
     assert recovery_trace.is_active() is False
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
@@ -154,7 +154,7 @@ def _reset_budget():
 @pytest.fixture
 def register(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.register(BudgetedHandler)
     test_domain.register(AlwaysFailingHandler)
     test_domain.register(SucceedingHandler)

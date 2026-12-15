@@ -40,7 +40,7 @@ def _new_domain(name="TestDomain"):
 
 
 def _register_order(domain, **options):
-    class Order(Aggregate):
+    class Order(Aggregate, **options):
         name = String()
 
         def place(self):
@@ -49,14 +49,14 @@ def _register_order(domain, **options):
     class OrderPlaced(Event, part_of=Order):
         order_id = Identifier(required=True)
 
-    domain.register(Order, **options)
+    domain.register(Order)
     domain.register(OrderPlaced)
     return Order
 
 
 def _register_plain(domain, cls_name, **options):
-    agg_cls = type(cls_name, (Aggregate,), {"name": String()})
-    domain.register(agg_cls, **options)
+    agg_cls = type(cls_name, (Aggregate,), {"name": String()}, **options)
+    domain.register(agg_cls)
     return agg_cls
 
 

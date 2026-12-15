@@ -16,7 +16,7 @@ def count_up():
     counter += 1
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
@@ -44,7 +44,7 @@ class UserEventHandler(EventHandler, part_of=User):
 @pytest.mark.asyncio
 async def test_that_an_event_handler_can_be_associated_with_an_all_stream(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.register(UserEventHandler)
     test_domain.init(traverse=False)
 

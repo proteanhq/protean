@@ -18,7 +18,7 @@ from protean.server.observatory.metrics import (
 from protean.utils import fqn
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     user_id = Identifier()
     email = String()
     name = String()
@@ -54,7 +54,7 @@ class TokensProjector(Projector, projector_for=Tokens, aggregates=[User]):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.register(Balances)
     test_domain.register(BalancesProjector)
     # Tokens has no position written, so its staleness is None and the gauge

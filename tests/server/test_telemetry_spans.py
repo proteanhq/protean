@@ -88,7 +88,7 @@ class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
         ]
 
 
-class WalletOpened(Event):
+class WalletOpened(Event, part_of="Wallet"):
     wallet_id = Identifier(identifier=True)
     owner = String(required=True)
 
@@ -121,7 +121,7 @@ class WalletCommandHandler(CommandHandler, part_of=Wallet):
         return {"opened": command.wallet_id}
 
 
-class AccountOpened(Event):
+class AccountOpened(Event, part_of="AccountWithEvent"):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 
@@ -174,11 +174,11 @@ def register_elements(test_domain):
     test_domain.register(GetOrdersByCustomer)
     test_domain.register(OrderSummaryQueryHandler)
     test_domain.register(Wallet)
-    test_domain.register(WalletOpened, part_of=Wallet)
+    test_domain.register(WalletOpened)
     test_domain.register(OpenWallet)
     test_domain.register(WalletCommandHandler)
     test_domain.register(AccountWithEvent)
-    test_domain.register(AccountOpened, part_of=AccountWithEvent)
+    test_domain.register(AccountOpened)
     test_domain.register(OpenAccountWithEvent)
     test_domain.register(AccountWithEventHandler)
     test_domain.init(traverse=False)

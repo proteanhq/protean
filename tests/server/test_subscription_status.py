@@ -66,7 +66,7 @@ class OrderPlaced(Event, part_of=Order):
     client_id = String()
 
 
-class PlaceOrder(Command):
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
 
 
@@ -86,7 +86,25 @@ class OpenAccount(Command, part_of=Account):
     account_id = Identifier(identifier=True)
 
 
-class OrderNotifier(EventHandler):
+class OrderNotifier(EventHandler, part_of=Order):
+    @handle(OrderPlaced)
+    def on_placed(self, event: OrderPlaced) -> None:
+        pass
+
+
+class OrderNotifierOnAuditStream(EventHandler, stream_category="audit"):
+    @handle(OrderPlaced)
+    def on_placed(self, event: OrderPlaced) -> None:
+        pass
+
+
+class OrderNotifierOnOrderStream(EventHandler, stream_category="order"):
+    @handle(OrderPlaced)
+    def on_placed(self, event: OrderPlaced) -> None:
+        pass
+
+
+class OrderNotifierOfUnresolvedOrder(EventHandler, part_of="Order"):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         pass
@@ -100,7 +118,12 @@ class OrderMirror(EventHandler, part_of=Order, subscription_type="stream"):
         pass
 
 
-class OrderSequencer(EventHandler):
+class OrderSequencer(
+    EventHandler,
+    part_of=Order,
+    sequential_by="client_id",
+    subscription_type="stream",
+):
     """Process each client's placed orders in sequence."""
 
     @handle(OrderPlaced)
@@ -114,7 +137,21 @@ class AccountWatcher(EventHandler, part_of=Account, subscription_type="stream"):
         pass
 
 
-class PlaceOrderHandler(CommandHandler):
+class PlaceOrderHandler(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder) -> None:
+        pass
+
+
+class PlaceOrderHandlerWithStreamSubscription(
+    CommandHandler, part_of=Order, subscription_type="stream"
+):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder) -> None:
+        pass
+
+
+class PlaceOrderHandlerOfUnresolvedOrder(CommandHandler, part_of="Order"):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> None:
         pass
@@ -136,13 +173,28 @@ class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
 
 
-class OrderSummaryProjector(Projector):
+class OrderSummaryProjector(
+    Projector,
+    projector_for=OrderSummary,
+    stream_categories=["test::order", "test::payment"],
+):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         pass
 
 
-class Fulfillment(ProcessManager):
+class OrderSummaryProjectorWithStreamSubscription(
+    Projector,
+    projector_for=OrderSummary,
+    stream_categories=["test::order"],
+    subscription_type="stream",
+):
+    @handle(OrderPlaced)
+    def on_placed(self, event: OrderPlaced) -> None:
+        pass
+
+
+class Fulfillment(ProcessManager, stream_categories=["test::order", "test::payment"]):
     order_id = Identifier()
 
     @handle(OrderPlaced, start=True, correlate="order_id")
@@ -150,7 +202,22 @@ class Fulfillment(ProcessManager):
         pass
 
 
-class PartnerFeed(Subscriber):
+class FulfillmentWithStreamSubscription(
+    ProcessManager, stream_categories=["test::order"], subscription_type="stream"
+):
+    order_id = Identifier()
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_placed(self, event: OrderPlaced) -> None:
+        pass
+
+
+class PartnerFeed(Subscriber, stream="partner-feed", broker="default"):
+    def __call__(self, payload: dict) -> None:
+        pass
+
+
+class PartnerFeedOnPartnerBroker(Subscriber, stream="partner-feed", broker="partner"):
     def __call__(self, payload: dict) -> None:
         pass
 
@@ -256,7 +323,7 @@ class TestDiscovery:
 
     def test_event_handler_is_read_from_the_event_store(self, test_domain):
         category = _register_order(test_domain)
-        test_domain.register(OrderNotifier, part_of=Order)
+        test_domain.register(OrderNotifier)
         test_domain.init(traverse=False)
 
         status = _statuses(test_domain)[fqn(OrderNotifier)]
@@ -268,13 +335,16 @@ class TestDiscovery:
 
     def test_explicit_stream_category_wins(self, test_domain):
         _register_order(test_domain)
-        test_domain.register(OrderNotifier, stream_category="audit")
+        test_domain.register(OrderNotifierOnAuditStream)
         test_domain.init(traverse=False)
 
-        status = _statuses(test_domain)[fqn(OrderNotifier)]
+        status = _statuses(test_domain)[fqn(OrderNotifierOnAuditStream)]
 
         assert status.stream_category == "test::audit"
-        assert status.position_stream == f"position-{fqn(OrderNotifier)}-test::audit"
+        assert (
+            status.position_stream
+            == f"position-{fqn(OrderNotifierOnAuditStream)}-test::audit"
+        )
 
     def test_stream_handler_without_a_redis_broker_is_unknown(self, test_domain):
         # The inline broker has no Redis client to read the stream with.
@@ -294,12 +364,7 @@ class TestDiscovery:
         self, test_domain
     ):
         category = _register_order(test_domain)
-        test_domain.register(
-            OrderSequencer,
-            part_of=Order,
-            sequential_by="client_id",
-            subscription_type="stream",
-        )
+        test_domain.register(OrderSequencer)
         test_domain.init(traverse=False)
 
         status = _statuses(test_domain)[fqn(OrderSequencer)]
@@ -311,12 +376,7 @@ class TestDiscovery:
     def test_a_partitioning_broker_without_a_redis_client_is_unknown(self, test_domain):
         # The status reads partitions through a Redis client.
         category = _register_order(test_domain)
-        test_domain.register(
-            OrderSequencer,
-            part_of=Order,
-            sequential_by="client_id",
-            subscription_type="stream",
-        )
+        test_domain.register(OrderSequencer)
         test_domain.init(traverse=False)
         broker = test_domain.brokers["default"]
         partitioning = broker.capabilities | BrokerCapabilities.STREAM_PARTITIONING
@@ -339,9 +399,9 @@ class TestDiscovery:
         # The Engine runs one dispatcher per command stream. The status reads the
         # checkpoint of that dispatcher.
         _register_order(test_domain)
-        test_domain.register(PlaceOrder, part_of=Order)
+        test_domain.register(PlaceOrder)
         test_domain.register(CancelOrder)
-        test_domain.register(PlaceOrderHandler, part_of=Order)
+        test_domain.register(PlaceOrderHandler)
         test_domain.register(CancelOrderHandler)
         test_domain.init(traverse=False)
         command_stream = f"{Order.meta_.stream_category}:command"
@@ -358,10 +418,8 @@ class TestDiscovery:
 
     def test_stream_command_handler_is_read_from_the_broker(self, test_domain):
         _register_order(test_domain)
-        test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(
-            PlaceOrderHandler, part_of=Order, subscription_type="stream"
-        )
+        test_domain.register(PlaceOrder)
+        test_domain.register(PlaceOrderHandlerWithStreamSubscription)
         test_domain.init(traverse=False)
         command_stream = f"{Order.meta_.stream_category}:command"
 
@@ -373,11 +431,7 @@ class TestDiscovery:
     def test_projector_reports_one_row_per_stream_category(self, test_domain):
         category = _register_order(test_domain)
         test_domain.register(OrderSummary)
-        test_domain.register(
-            OrderSummaryProjector,
-            projector_for=OrderSummary,
-            stream_categories=[category, "test::payment"],
-        )
+        test_domain.register(OrderSummaryProjector)
         test_domain.init(traverse=False)
         name = fqn(OrderSummaryProjector)
 
@@ -391,22 +445,18 @@ class TestDiscovery:
     def test_stream_projector_is_read_from_the_broker(self, test_domain):
         category = _register_order(test_domain)
         test_domain.register(OrderSummary)
-        test_domain.register(
-            OrderSummaryProjector,
-            projector_for=OrderSummary,
-            stream_categories=[category],
-            subscription_type="stream",
-        )
+        test_domain.register(OrderSummaryProjectorWithStreamSubscription)
         test_domain.init(traverse=False)
+        name = fqn(OrderSummaryProjectorWithStreamSubscription)
 
-        status = _statuses(test_domain)[f"{fqn(OrderSummaryProjector)}-{category}"]
+        status = _statuses(test_domain)[f"{name}-{category}"]
 
         assert status.subscription_type == "stream"
         assert status.status == "unknown"
 
     def test_process_manager_reports_one_row_per_stream_category(self, test_domain):
         category = _register_order(test_domain)
-        test_domain.register(Fulfillment, stream_categories=[category, "test::payment"])
+        test_domain.register(Fulfillment)
         test_domain.init(traverse=False)
         name = fqn(Fulfillment)
 
@@ -419,12 +469,11 @@ class TestDiscovery:
 
     def test_stream_process_manager_is_read_from_the_broker(self, test_domain):
         category = _register_order(test_domain)
-        test_domain.register(
-            Fulfillment, stream_categories=[category], subscription_type="stream"
-        )
+        test_domain.register(FulfillmentWithStreamSubscription)
         test_domain.init(traverse=False)
+        name = fqn(FulfillmentWithStreamSubscription)
 
-        status = _statuses(test_domain)[f"{fqn(Fulfillment)}-{category}"]
+        status = _statuses(test_domain)[f"{name}-{category}"]
 
         assert status.subscription_type == "stream"
         assert status.status == "unknown"
@@ -434,8 +483,8 @@ class TestDiscovery:
         """``part_of="Order"`` never resolves to an aggregate here, so the handler has no stream to read."""
         domain = _new_domain(name="Unresolved")
         try:
-            domain.register(OrderNotifier, part_of="Order")
-            domain.register(PlaceOrderHandler, part_of="Order")
+            domain.register(OrderNotifierOfUnresolvedOrder)
+            domain.register(PlaceOrderHandlerOfUnresolvedOrder)
 
             with caplog.at_level(logging.DEBUG, logger=STATUS_LOGGER):
                 result = collect_subscription_statuses(domain)
@@ -445,8 +494,8 @@ class TestDiscovery:
                 r for r in caplog.records if "out of the subscription" in r.message
             ]
             assert [r.getMessage() for r in skipped] == [
-                f"Leaving {fqn(OrderNotifier)} out of the subscription status",
-                f"Leaving {fqn(PlaceOrderHandler)} out of the subscription status",
+                f"Leaving {fqn(OrderNotifierOfUnresolvedOrder)} out of the subscription status",
+                f"Leaving {fqn(PlaceOrderHandlerOfUnresolvedOrder)} out of the subscription status",
             ]
             assert [r.levelno for r in skipped] == [logging.DEBUG, logging.DEBUG]
             assert [type(r.exc_info[1]) for r in skipped] == [ValueError, ValueError]
@@ -458,7 +507,7 @@ class TestEventStoreStatus:
     @pytest.fixture(autouse=True)
     def register(self, test_domain):
         self.category = _register_order(test_domain)
-        test_domain.register(OrderNotifier, part_of=Order)
+        test_domain.register(OrderNotifier)
         test_domain.init(traverse=False)
         self.store = test_domain.event_store._adapter
         self.position_stream = f"position-{fqn(OrderNotifier)}-{self.category}"
@@ -572,25 +621,25 @@ def test_event_store_status_is_unknown_when_the_domain_has_no_store():
     # ``protean recover`` scans the recovery streams, so the status names them even
     # with no store.
     domain = _new_domain(name="NoStore")
-    domain.register(OrderNotifier, stream_category="order")
+    domain.register(OrderNotifierOnOrderStream)
 
-    status = _statuses(domain)[fqn(OrderNotifier)]
+    status = _statuses(domain)[fqn(OrderNotifierOnOrderStream)]
 
     assert status.status == "unknown"
     assert status.subscription_type == "event_store"
     assert status.position_stream is None
     assert status.recovery_checkpoint_stream == (
-        f"recovery-checkpoint-{fqn(OrderNotifier)}-nostore::order"
+        f"recovery-checkpoint-{fqn(OrderNotifierOnOrderStream)}-nostore::order"
     )
     assert status.failed_positions_stream == (
-        f"failed-{fqn(OrderNotifier)}-nostore::order"
+        f"failed-{fqn(OrderNotifierOnOrderStream)}-nostore::order"
     )
 
 
 class TestBrokerStatusWithoutRedis:
     @pytest.fixture(autouse=True)
     def register(self, test_domain):
-        test_domain.register(PartnerFeed, stream="partner-feed", broker="default")
+        test_domain.register(PartnerFeed)
         test_domain.init(traverse=False)
         self.broker = test_domain.brokers["default"]
 
@@ -654,9 +703,9 @@ class TestBrokerStatusWithoutRedis:
 @pytest.mark.no_test_domain
 def test_broker_subscriber_on_an_unconfigured_broker_is_unknown():
     domain = _new_domain(name="NoBroker")
-    domain.register(PartnerFeed, stream="partner-feed", broker="partner")
+    domain.register(PartnerFeedOnPartnerBroker)
 
-    status = _statuses(domain)[fqn(PartnerFeed)]
+    status = _statuses(domain)[fqn(PartnerFeedOnPartnerBroker)]
 
     assert status.subscription_type == "broker"
     assert status.stream_category == "partner-feed"
@@ -851,15 +900,10 @@ def _redis_domain() -> Domain:
     domain.register(Account)
     domain.register(AccountOpened)
     domain.register(OpenAccount)
-    domain.register(
-        OrderSequencer,
-        part_of=Order,
-        sequential_by="client_id",
-        subscription_type="stream",
-    )
+    domain.register(OrderSequencer)
     domain.register(AccountWatcher)
     domain.register(OpenAccountHandler)
-    domain.register(PartnerFeed, stream="partner-feed", broker="default")
+    domain.register(PartnerFeed)
     domain.init(traverse=False)
     return domain
 

@@ -34,12 +34,12 @@ def _close_built_domains():
             domain.close()
 
 
-class OrderPlaced(Event):
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier()
     customer = String()
 
 
-class FailingOrderPlaced(Event):
+class FailingOrderPlaced(Event, part_of="Order"):
     order_id = Identifier()
 
 
@@ -84,8 +84,8 @@ def test_domain(request):
     domain._initialize()
 
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
-    domain.register(FailingOrderPlaced, part_of=Order)
+    domain.register(OrderPlaced)
+    domain.register(FailingOrderPlaced)
     domain.register(OrderNotificationHandler)
     domain.register(FailingHandler)
     domain.init(traverse=False)

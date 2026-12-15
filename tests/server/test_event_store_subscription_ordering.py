@@ -22,7 +22,7 @@ from protean.utils.eventing import EventStoreMeta, Message, Metadata
 from protean.utils.mixins import handle
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id = Identifier()
     name = String()
 
@@ -86,7 +86,7 @@ class _ActiveIdempotencyStore:
 @pytest.fixture
 def register(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.register(NameCheckingHandler)
     test_domain.init(traverse=False)
     return test_domain

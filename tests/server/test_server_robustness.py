@@ -47,14 +47,14 @@ def reset_counters():
 
 
 # @apply resolves the event type hints, so the events come first.
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
     password_hash: String()
 
 
-class EmailSent(Event):
+class EmailSent(Event, part_of="User"):
     id: Identifier()
     email: String()
 
@@ -216,8 +216,8 @@ def robust_test_domain(test_domain):
     test_domain.config["command_processing"] = Processing.ASYNC.value
 
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(EmailSent, part_of=User)
+    test_domain.register(Registered)
+    test_domain.register(EmailSent)
     test_domain.register(SuccessfulEventHandler)
     test_domain.register(FailingEventHandler)
     test_domain.register(FailingErrorHandlerEventHandler)

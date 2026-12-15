@@ -28,7 +28,7 @@ VERSIONS = 10
 FAILING_VERSION = 1
 
 
-class Restocked(Event):
+class Restocked(Event, part_of="Product"):
     product_id = Identifier(required=True)
     version = Integer(required=True)
 
@@ -93,7 +93,7 @@ def domain():
     domain.config["server"]["default_subscription_type"] = "stream"
     domain._initialize()
     domain.register(Product)
-    domain.register(Restocked, part_of=Product)
+    domain.register(Restocked)
     domain.register(StockProjector)
     domain.init(traverse=False)
 

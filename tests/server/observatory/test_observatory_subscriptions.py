@@ -57,10 +57,8 @@ class _StatusDomain:
         self.clock = FrozenClock(T0)
         self.domain.clock = self.clock
 
-        class Order(Aggregate):
+        class Order(Aggregate, domain=self.domain):
             pass
-
-        self.domain.register(Order)
 
         self._aggregate = Order
         self._groups: dict[str, list[dict]] = {}
@@ -82,9 +80,11 @@ class _StatusDomain:
         With ``in_group=False`` the consumer group is missing in Redis, so the lag
         cannot be read.
         """
-        handler_cls = type(name, (EventHandler,), {})
-        self.domain.event_handler(
-            handler_cls,
+        handler_cls = type(
+            name,
+            (EventHandler,),
+            {},
+            domain=self.domain,
             part_of=self._aggregate,
             stream_category=stream,
             subscription_type="stream",
@@ -111,9 +111,11 @@ class _StatusDomain:
 
         With ``position=None`` the subscription has never written a position.
         """
-        handler_cls = type(name, (EventHandler,), {})
-        self.domain.event_handler(
-            handler_cls,
+        handler_cls = type(
+            name,
+            (EventHandler,),
+            {},
+            domain=self.domain,
             part_of=self._aggregate,
             stream_category=stream,
             subscription_type="event_store",

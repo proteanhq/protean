@@ -19,14 +19,14 @@ broker_counter = 0
 
 
 # @apply resolves the event type hints, so the events come first.
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
     password_hash: String()
 
 
-class SyncRegistered(Event):
+class SyncRegistered(Event, part_of="User"):
     """A registration that the tests send with the synchronous flag."""
 
     id: Identifier()
@@ -34,7 +34,7 @@ class SyncRegistered(Event):
     name: String()
 
 
-class EmailSent(Event):
+class EmailSent(Event, part_of="User"):
     id: Identifier()
     email: String()
 
@@ -160,9 +160,9 @@ def reset_counters():
 @pytest.fixture(autouse=True)
 def register(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(SyncRegistered, part_of=User)
-    test_domain.register(EmailSent, part_of=User)
+    test_domain.register(Registered)
+    test_domain.register(SyncRegistered)
+    test_domain.register(EmailSent)
 
     test_domain.register(CountingEventHandler)
     test_domain.register(FailingEventHandler)

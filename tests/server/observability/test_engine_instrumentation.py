@@ -26,17 +26,17 @@ from protean.utils.globals import g
 from protean.utils.mixins import handle
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
 
 
-class Register(Command):
+class Register(Command, part_of="User"):
     user_id: Identifier()
     email: String()
 
 
-class User(Aggregate):
+class User(Aggregate, event_sourced=True):
     id: Identifier(identifier=True)
     email: String()
     name: String()
@@ -49,7 +49,7 @@ class User(Aggregate):
 handler_calls = []
 
 
-class UserEventHandler(EventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         handler_calls.append(event)
@@ -136,9 +136,9 @@ def _make_command_message(test_domain):
 class TestHandlerTraces:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
         test_domain.register(FailingEventHandler)
         test_domain.init(traverse=False)
 
@@ -205,8 +205,8 @@ class TestHandlerTraces:
 class TestCommandDispatcherHandlerName:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Register, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Register)
         test_domain.register(UserCommandHandler)
         test_domain.init(traverse=False)
 
@@ -306,9 +306,9 @@ class TestPMTransitionTrace:
 
     @pytest.mark.asyncio
     async def test_pm_transition_not_emitted_for_regular_handler(self, test_domain):
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(domain=test_domain, test_mode=True)
@@ -324,9 +324,9 @@ class TestPMTransitionTrace:
 class TestShutdownInFlight:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
     @pytest.mark.asyncio

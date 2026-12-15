@@ -54,7 +54,9 @@ def _register_fulfillment(domain, **pm_options):
     class OrderShipped(Event, part_of=Shipment):
         order_id = Identifier(required=True)
 
-    class OrderFulfillment(ProcessManager):
+    class OrderFulfillment(
+        ProcessManager, stream_categories=["order", "shipment"], **pm_options
+    ):
         order_id = Identifier()
         status = String(default="new")
 
@@ -71,9 +73,7 @@ def _register_fulfillment(domain, **pm_options):
     domain.register(Shipment)
     domain.register(OrderPlaced)
     domain.register(OrderShipped)
-    domain.register(
-        OrderFulfillment, stream_categories=["order", "shipment"], **pm_options
-    )
+    domain.register(OrderFulfillment)
     domain.init(traverse=False)
 
     return SimpleNamespace(
@@ -181,18 +181,58 @@ def _make_trace_entry(
     return json.dumps(trace).encode("utf-8")
 
 
+Idle = type("Idle", (Aggregate,), {})
+
+
+class IdleHandler(EventHandler, part_of=Idle):
+    pass
+
+
+class Ledger(Aggregate):
+    name = String()
+
+
+class LedgerOpened(Event, part_of=Ledger):
+    name = String()
+
+
+class LedgerAudit(EventHandler, part_of=Ledger):
+    @handle("$any")
+    def on_any(self, event):
+        pass
+
+    @handle(LedgerOpened)
+    def on_opened(self, event):
+        pass
+
+
+class Money(ValueObject):
+    currency = String()
+
+
+class Invoice(Aggregate):
+    order_id = Identifier()
+
+
+class InvoiceRaised(Event, part_of=Invoice):
+    order_id = Identifier(required=True)
+
+
+class BillingFlow(ProcessManager, stream_categories=["invoice"]):
+    order_id = Identifier()
+
+    @handle(InvoiceRaised, start=True, end=True, correlate="order_id")
+    def on_raised(self, event):
+        self.order_id = event.order_id
+
+
 def _handler_class_with_keys(*type_keys):
     return type("KeyedHandler", (), {"_handlers": {k: set() for k in type_keys}})
 
 
 class TestExtractHandledMessages:
     def test_empty_handlers(self, test_domain):
-        class IdleHandler(
-            EventHandler,
-            part_of=test_domain.aggregate(type("Idle", (), {})),
-        ):
-            pass
-
+        test_domain.register(Idle)
         test_domain.register(IdleHandler)
 
         test_domain.init(traverse=False)
@@ -206,25 +246,8 @@ class TestExtractHandledMessages:
         assert result == ["OrderPlaced", "OrderShipped"]
 
     def test_skips_dollar_any(self, test_domain):
-        class Ledger(Aggregate):
-            name = String()
-
         test_domain.register(Ledger)
-
-        class LedgerOpened(Event, part_of=Ledger):
-            name = String()
-
         test_domain.register(LedgerOpened)
-
-        class LedgerAudit(EventHandler, part_of=Ledger):
-            @handle("$any")
-            def on_any(self, event):
-                pass
-
-            @handle(LedgerOpened)
-            def on_opened(self, event):
-                pass
-
         test_domain.register(LedgerAudit)
 
         test_domain.init(traverse=False)
@@ -491,10 +514,6 @@ class TestCollectPMTraceMetrics:
 @pytest.fixture
 def plain_value_object(test_domain):
     """Register a value object, whose ``meta_`` has no stream category."""
-
-    class Money(ValueObject):
-        currency = String()
-
     test_domain.register(Money)
 
     return Money
@@ -688,28 +707,17 @@ class TestProcessesInstancesEndpoint:
 
     def test_skips_a_process_manager_with_another_name(self, fulfillment, test_domain):
         billing = Domain(name="Billing")
+        try:
+            billing.register(Invoice)
+            billing.register(InvoiceRaised)
+            billing.register(BillingFlow)
+            billing.init(traverse=False)
+            order_id = _start_order(fulfillment)
+            client = TestClient(Observatory(domains=[billing, test_domain]).app)
 
-        class Invoice(Aggregate):
-            order_id = Identifier()
-
-        class InvoiceRaised(Event, part_of=Invoice):
-            order_id = Identifier(required=True)
-
-        class BillingFlow(ProcessManager, stream_categories=["invoice"]):
-            order_id = Identifier()
-
-            @handle(InvoiceRaised, start=True, end=True, correlate="order_id")
-            def on_raised(self, event):
-                self.order_id = event.order_id
-
-        billing.register(Invoice)
-        billing.register(InvoiceRaised)
-        billing.register(BillingFlow)
-        billing.init(traverse=False)
-        order_id = _start_order(fulfillment)
-        client = TestClient(Observatory(domains=[billing, test_domain]).app)
-
-        resp = client.get("/api/processes/OrderFulfillment/instances")
+            resp = client.get("/api/processes/OrderFulfillment/instances")
+        finally:
+            billing.close()
 
         assert resp.status_code == 200
         data = resp.json()

@@ -607,13 +607,13 @@ class HealthUserRegistered(Event, part_of=HealthUser):
     email: String()
 
 
-class HealthUserHandler(EventHandler):
+class HealthUserHandler(EventHandler, part_of=HealthUser):
     @handle(HealthUserRegistered)
     def on_registered(self, event: HealthUserRegistered):
         pass
 
 
-class HealthUserAuditHandler(EventHandler):
+class HealthUserAuditHandler(EventHandler, part_of=HealthUser):
     @handle(HealthUserRegistered)
     def on_registered(self, event: HealthUserRegistered):
         pass
@@ -639,7 +639,7 @@ def _handler_domain(*handlers):
     domain.register(HealthUser)
     domain.register(HealthUserRegistered)
     for handler in handlers or (HealthUserHandler,):
-        domain.register(handler, part_of=HealthUser)
+        domain.register(handler)
     domain.init(traverse=False)
     return domain
 

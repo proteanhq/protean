@@ -22,28 +22,28 @@ from protean.server.observatory.routes.timeline import (
 pytestmark = pytest.mark.no_test_domain
 
 
-class UserRegistered(Event):
-    user_id = Identifier(required=True)
-    name = String(required=True)
-
-
-class UserRenamed(Event):
-    user_id = Identifier(required=True)
-    name = String(required=True)
-
-
 class User(Aggregate):
     user_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class OrderPlaced(Event):
-    order_id = Identifier(required=True)
-    total = String(required=True)
+class UserRegistered(Event, part_of=User):
+    user_id = Identifier(required=True)
+    name = String(required=True)
+
+
+class UserRenamed(Event, part_of=User):
+    user_id = Identifier(required=True)
+    name = String(required=True)
 
 
 class Order(Aggregate):
     order_id = Identifier(identifier=True)
+    total = String(required=True)
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id = Identifier(required=True)
     total = String(required=True)
 
 
@@ -53,10 +53,10 @@ def trace_domain(tmp_path):
     domain = Domain(name="TraceTests", root_path=str(tmp_path))
     domain._initialize()
     domain.register(User)
-    domain.register(UserRegistered, part_of=User)
-    domain.register(UserRenamed, part_of=User)
+    domain.register(UserRegistered)
+    domain.register(UserRenamed)
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
+    domain.register(OrderPlaced)
     domain.init(traverse=False)
 
     with domain.domain_context():
@@ -196,7 +196,7 @@ def empty_domain(tmp_path):
     domain = Domain(name="EmptyTests", root_path=str(tmp_path))
     domain._initialize()
     domain.register(User)
-    domain.register(UserRegistered, part_of=User)
+    domain.register(UserRegistered)
     domain.init(traverse=False)
 
     with domain.domain_context():

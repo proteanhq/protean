@@ -109,13 +109,13 @@ class User(Aggregate):
     name = String()
 
 
-class Registered(Event):
+class Registered(Event, part_of=User):
     id = Identifier()
     email = String()
     name = String()
 
 
-class UserEventHandler(EventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         pass
@@ -136,8 +136,8 @@ class TestEngineHandleMessageCorrelation:
     @pytest.mark.asyncio
     async def test_handler_started_and_completed_carry_ids(self, test_domain):
         test_domain.register(User)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(domain=test_domain, test_mode=True)
@@ -183,7 +183,7 @@ class TestEngineHandleMessageCorrelation:
     @pytest.mark.asyncio
     async def test_handler_failed_carries_ids(self, test_domain):
         test_domain.register(User)
-        test_domain.register(Registered, part_of=User)
+        test_domain.register(Registered)
         test_domain.register(FailingEventHandler)
         test_domain.init(traverse=False)
 
@@ -223,8 +223,8 @@ class TestEngineHandleMessageCorrelation:
     @pytest.mark.asyncio
     async def test_missing_correlation_defaults_to_none(self, test_domain):
         test_domain.register(User)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(domain=test_domain, test_mode=True)

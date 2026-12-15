@@ -38,15 +38,15 @@ class Order(Aggregate):
     client_id = String()
 
 
-class OrderPlaced(Event):
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier(identifier=True)
 
 
-class PlaceOrder(Command):
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
 
 
-class OrderNotifier(EventHandler):
+class OrderNotifier(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         pass
@@ -58,7 +58,7 @@ class OrderAuditor(EventHandler, part_of=Order):
         pass
 
 
-class PlaceOrderHandler(CommandHandler):
+class PlaceOrderHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> None:
         pass
@@ -93,8 +93,8 @@ class TestEventStoreDlqDepth:
     @pytest.fixture(autouse=True)
     def register(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderNotifier, part_of=Order)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderNotifier)
         test_domain.init(traverse=False)
         self.store = test_domain.event_store._adapter
         self.category = Order.meta_.stream_category
@@ -179,8 +179,8 @@ class TestEventStoreDlqDepth:
 
 def test_command_dispatcher_row_counts_its_exhausted_positions(test_domain):
     test_domain.register(Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(PlaceOrderHandler, part_of=Order)
+    test_domain.register(PlaceOrder)
+    test_domain.register(PlaceOrderHandler)
     test_domain.init(traverse=False)
     store = test_domain.event_store._adapter
     command_stream = f"{Order.meta_.stream_category}:command"
@@ -196,11 +196,11 @@ def test_command_dispatcher_row_counts_its_exhausted_positions(test_domain):
 
 def test_depth_matches_what_eventstore_dlq_list_reports(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(OrderNotifier, part_of=Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(PlaceOrder)
+    test_domain.register(OrderNotifier)
     test_domain.register(OrderAuditor)
-    test_domain.register(PlaceOrderHandler, part_of=Order)
+    test_domain.register(PlaceOrderHandler)
     test_domain.init(traverse=False)
     store = test_domain.event_store._adapter
     category = Order.meta_.stream_category

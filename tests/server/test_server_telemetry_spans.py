@@ -24,14 +24,14 @@ from protean.utils.mixins import handle
 from protean.utils.outbox import Outbox
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class User(Aggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String()
     password_hash = String()
@@ -43,13 +43,13 @@ class User(Aggregate):
         self.password_hash = event.password_hash
 
 
-class UserEventHandler(EventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         pass
 
 
-class FailingEventHandler(EventHandler):
+class FailingEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         raise RuntimeError("Handler exploded")
@@ -200,10 +200,10 @@ def _engine_span(span_exporter):
 class TestEngineHandleMessageSpan:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
-        test_domain.register(FailingEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
+        test_domain.register(FailingEventHandler)
         test_domain.register(Register)
         test_domain.register(UserCommandHandler)
         test_domain.init(traverse=False)
@@ -279,10 +279,10 @@ class TestEngineHandleMessageSpan:
 class TestEngineHandleMessageWithoutTelemetry:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
-        test_domain.register(FailingEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
+        test_domain.register(FailingEventHandler)
         test_domain.register(SpanProbeEventHandler)
         test_domain.init(traverse=False)
 

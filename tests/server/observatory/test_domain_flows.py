@@ -1,124 +1,132 @@
 import pytest
 
-from protean import ProcessManager
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+)
+from protean.core.projector import on
+from protean.fields import DateTime, Float, Identifier, String
+from protean.ir.builder import IRBuilder
 from protean.server.observatory.routes.domain import _build_flow_graph
+from protean.utils.mixins import handle
 
 
 @pytest.fixture
 def multi_agg_flow_graph(multi_agg_domain):
-    from protean.ir.builder import IRBuilder
-
     with multi_agg_domain.domain_context():
         ir = IRBuilder(multi_agg_domain).build()
     return _build_flow_graph(ir)
 
 
+class Order(Aggregate):
+    customer_id = Identifier(required=True)
+    status = String(default="draft")
+
+    def place(self):
+        self.raise_(OrderPlaced(order_id=self.id, customer_id=self.customer_id))
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id = Identifier(required=True)
+    customer_id = Identifier(required=True)
+
+
+class PlaceOrder(Command, part_of=Order):
+    order_id = Identifier(required=True)
+    customer_id = Identifier(required=True)
+
+
+class OrderCommandHandler(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def handle_place_order(self, command):
+        pass
+
+
+class Shipment(Aggregate):
+    order_id = Identifier(required=True)
+    status = String(default="pending")
+
+
+class ShipmentDispatched(Event, part_of=Shipment):
+    shipment_id = Identifier(required=True)
+
+
+class ShipmentOrderHandler(EventHandler, part_of=Shipment, stream_category="order"):
+    @handle(OrderPlaced)
+    def on_order_placed(self, event):
+        pass
+
+
+class OrderFulfillment(ProcessManager, stream_categories=["order", "shipment"]):
+    order_id = Identifier(required=True)
+    status = String(default="started")
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def handle_order_placed(self, event):
+        self.order_id = event.order_id
+
+    @handle(ShipmentDispatched, end=True, correlate="order_id")
+    def handle_shipment_dispatched(self, event):
+        pass
+
+
+class OrderSummary(Projection):
+    order_id = Identifier(identifier=True)
+    customer_id = String()
+    placed_at = DateTime()
+    total = Float()
+
+
+class OrderSummaryProjector(
+    Projector,
+    projector_for=OrderSummary,
+    aggregates=[Order],
+):
+    @on(OrderPlaced)
+    def on_order_placed(self, event):
+        pass
+
+
+class Product(Aggregate):
+    name = String(required=True)
+
+
+class Account(Aggregate, fact_events=True):
+    name = String(required=True)
+
+
+class AccountOpened(Event, part_of=Account):
+    account_id = Identifier(required=True)
+
+
 @pytest.fixture
 def rich_domain():
     """Domain with a process manager, a projector and fact events."""
-    from protean import (
-        Aggregate,
-        Command,
-        CommandHandler,
-        Domain,
-        Event,
-        EventHandler,
-        Projection,
-        Projector,
-    )
-    from protean.core.projector import on
-    from protean.fields import DateTime, Float, Identifier, String
-    from protean.utils.mixins import handle
-
     domain = Domain(name="RichDomain")
-
-    class Order(Aggregate):
-        customer_id = Identifier(required=True)
-        status = String(default="draft")
-
-        def place(self):
-            self.raise_(OrderPlaced(order_id=self.id, customer_id=self.customer_id))
-
     domain.register(Order)
-
-    class OrderPlaced(Event, part_of=Order):
-        order_id = Identifier(required=True)
-        customer_id = Identifier(required=True)
-
     domain.register(OrderPlaced)
-
-    class PlaceOrder(Command, part_of=Order):
-        order_id = Identifier(required=True)
-        customer_id = Identifier(required=True)
-
     domain.register(PlaceOrder)
-
-    class OrderCommandHandler(CommandHandler, part_of=Order):
-        @handle(PlaceOrder)
-        def handle_place_order(self, command):
-            pass
-
     domain.register(OrderCommandHandler)
-
-    class Shipment(Aggregate):
-        order_id = Identifier(required=True)
-        status = String(default="pending")
-
     domain.register(Shipment)
-
-    class ShipmentDispatched(Event, part_of=Shipment):
-        shipment_id = Identifier(required=True)
-
     domain.register(ShipmentDispatched)
-
-    class ShipmentOrderHandler(EventHandler, part_of=Shipment, stream_category="order"):
-        @handle(OrderPlaced)
-        def on_order_placed(self, event):
-            pass
-
     domain.register(ShipmentOrderHandler)
-
-    class OrderFulfillment(ProcessManager, stream_categories=["order", "shipment"]):
-        order_id = Identifier(required=True)
-        status = String(default="started")
-
-        @handle(OrderPlaced, start=True, correlate="order_id")
-        def handle_order_placed(self, event):
-            self.order_id = event.order_id
-
-        @handle(ShipmentDispatched, end=True, correlate="order_id")
-        def handle_shipment_dispatched(self, event):
-            pass
-
     domain.register(OrderFulfillment)
-
-    class OrderSummary(Projection):
-        order_id = Identifier(identifier=True)
-        customer_id = String()
-        placed_at = DateTime()
-        total = Float()
-
     domain.register(OrderSummary)
-
-    class OrderSummaryProjector(
-        Projector,
-        projector_for=OrderSummary,
-        aggregates=[Order],
-    ):
-        @on(OrderPlaced)
-        def on_order_placed(self, event):
-            pass
-
     domain.register(OrderSummaryProjector)
-
     domain.init(traverse=False)
-    return domain
+    yield domain
+    domain.close()
 
 
 @pytest.fixture
 def rich_flow_graph(rich_domain):
-    from protean.ir.builder import IRBuilder
-
     with rich_domain.domain_context():
         ir = IRBuilder(rich_domain).build()
     return _build_flow_graph(ir)
@@ -236,21 +244,15 @@ class TestBuildFlowGraph:
 
     @pytest.mark.no_test_domain
     def test_single_aggregate_produces_aggregate_node(self):
-        from protean import Aggregate, Domain
-        from protean.fields import String
-        from protean.ir.builder import IRBuilder
-
         domain = Domain(name="SingleAgg")
+        try:
+            domain.register(Product)
+            domain.init(traverse=False)
 
-        class Product(Aggregate):
-            name = String(required=True)
-
-        domain.register(Product)
-
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            ir = IRBuilder(domain).build()
+            with domain.domain_context():
+                ir = IRBuilder(domain).build()
+        finally:
+            domain.close()
         graph = _build_flow_graph(ir)
 
         agg_nodes = [n for n in graph["nodes"] if n["type"] == "aggregate"]
@@ -354,26 +356,16 @@ class TestBuildFlowGraph:
 
     @pytest.mark.no_test_domain
     def test_fact_events_excluded(self):
-        from protean import Aggregate, Domain, Event
-        from protean.fields import Identifier, String
-        from protean.ir.builder import IRBuilder
-
         domain = Domain(name="FactTest")
+        try:
+            domain.register(Account)
+            domain.register(AccountOpened)
+            domain.init(traverse=False)
 
-        class Account(Aggregate, fact_events=True):
-            name = String(required=True)
-
-        domain.register(Account)
-
-        class AccountOpened(Event, part_of=Account):
-            account_id = Identifier(required=True)
-
-        domain.register(AccountOpened)
-
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            ir = IRBuilder(domain).build()
+            with domain.domain_context():
+                ir = IRBuilder(domain).build()
+        finally:
+            domain.close()
         graph = _build_flow_graph(ir)
 
         assert sorted((n["type"], n["name"]) for n in graph["nodes"]) == [

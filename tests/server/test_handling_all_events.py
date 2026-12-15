@@ -16,7 +16,7 @@ def count_up():
     counter += 1
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
@@ -35,7 +35,7 @@ class User(Aggregate, event_sourced=True):
         self.password_hash = event.password_hash
 
 
-class Created(Event):
+class Created(Event, part_of="Post"):
     id: Identifier(identifier=True)
     topic: String()
     content: Text()
@@ -61,9 +61,9 @@ class SystemMetrics(EventHandler, stream_category="$all"):
 @pytest.mark.eventstore
 async def test_that_any_message_can_be_handled_with_any_handler(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.register(Post)
-    test_domain.register(Created, part_of=Post)
+    test_domain.register(Created)
     test_domain.register(SystemMetrics)
     test_domain.init(traverse=False)
 

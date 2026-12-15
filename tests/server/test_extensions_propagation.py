@@ -19,7 +19,7 @@ from protean.utils.globals import g
 from protean.utils.mixins import handle
 
 
-class UserRegistered(Event):
+class UserRegistered(Event, part_of="User"):
     user_id = Identifier()
     email = String()
 
@@ -50,10 +50,17 @@ class ExtensionCapturingHandler(EventHandler, part_of=User):
         )
 
 
+class FailingHandler(EventHandler, part_of=User):
+    @handle(UserRegistered)
+    def on_registered(self, event: UserRegistered) -> None:
+        captured_g_attrs.append({"tenant_id": g.get("tenant_id")})
+        raise RuntimeError("intentional failure")
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(UserRegistered, part_of=User)
+    test_domain.register(UserRegistered)
     test_domain.register(ExtensionCapturingHandler)
     test_domain.init(traverse=False)
 
@@ -135,12 +142,6 @@ async def test_no_extensions_no_issue(test_domain, extensions):
 
 @pytest.mark.asyncio
 async def test_extensions_cleaned_up_on_error(test_domain):
-    class FailingHandler(EventHandler, part_of=User):
-        @handle(UserRegistered)
-        def on_registered(self, event: UserRegistered) -> None:
-            captured_g_attrs.append({"tenant_id": g.get("tenant_id")})
-            raise RuntimeError("intentional failure")
-
     test_domain.register(FailingHandler)
     test_domain.init(traverse=False)
 

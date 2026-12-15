@@ -24,7 +24,7 @@ from tests.shared import FrozenClock
 MAX_RETRIES = 2
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
@@ -57,11 +57,11 @@ class Order(Aggregate):
     total = String()
 
 
-class PlaceOrder(Command):
+class PlaceOrder(Command, part_of=Order):
     total = String()
 
 
-class ToggleCommandHandler(CommandHandler):
+class ToggleCommandHandler(CommandHandler, part_of=Order):
     """Fails each PlaceOrder command while ``should_fail`` is set, and counts every call."""
 
     should_fail = True
@@ -83,7 +83,7 @@ def _reset_toggle():
 @pytest.fixture(autouse=True)
 def register(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.register(ToggleHandler)
     test_domain.init(traverse=False)
 
@@ -334,8 +334,8 @@ class TestReplayCommandDispatcher:
         # failure. The engine checks isinstance(handler_cls, type) first to
         # prevent that.
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(ToggleCommandHandler, part_of=Order)
+        test_domain.register(PlaceOrder)
+        test_domain.register(ToggleCommandHandler)
         test_domain.init(traverse=False)
         ToggleCommandHandler.should_fail = True
         ToggleCommandHandler.calls = 0
@@ -417,8 +417,8 @@ NOW = datetime(2026, 1, 1, tzinfo=UTC)
 def _command_subscription(test_domain) -> EventStoreSubscription:
     """Register the command elements and build a subscription on their stream."""
     test_domain.register(Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(ToggleCommandHandler, part_of=Order)
+    test_domain.register(PlaceOrder)
+    test_domain.register(ToggleCommandHandler)
     test_domain.init(traverse=False)
 
     info, _failed_stream = next(

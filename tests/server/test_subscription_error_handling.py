@@ -16,7 +16,7 @@ def reset_counters():
     error_handler_counter = 0
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
@@ -62,7 +62,7 @@ def test_domain_setup(test_domain):
     test_domain.config["event_processing"] = Processing.ASYNC.value
 
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.register(ErrorHandlerEventHandler)
     test_domain.register(ErrorHandlerSubscriber)
 

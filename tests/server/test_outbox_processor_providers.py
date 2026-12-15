@@ -22,6 +22,10 @@ from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import Outbox, OutboxStatus, _outbox_provider_names
 
 
+class Summary(Projection, database="reports"):
+    summary_id = Identifier(identifier=True)
+
+
 def _domain(**config_overrides) -> Domain:
     domain = Domain(name="OutboxProviders")
     domain.config["server"]["default_subscription_type"] = "stream"
@@ -31,8 +35,8 @@ def _domain(**config_overrides) -> Domain:
 
 
 def _aggregate(domain: Domain, name: str, **options) -> type[Aggregate]:
-    cls = type(name, (Aggregate,), {"name": String()})
-    domain.register(cls, **options)
+    cls = type(name, (Aggregate,), {"name": String()}, **options)
+    domain.register(cls)
     return cls
 
 
@@ -119,7 +123,14 @@ class TestEngineProcessorsFollowAggregateProviders:
     def test_an_abstract_aggregate_does_not_count(self):
         domain = _domain()
         domain.config["databases"]["archive"] = {"provider": "memory"}
-        base = _aggregate(domain, "Base", abstract=True, database="archive")
+        # The domain refuses to register an abstract class, so only Order registers.
+        base = type(
+            "Base",
+            (Aggregate,),
+            {"name": String()},
+            abstract=True,
+            database="archive",
+        )
         order = type("Order", (base,), {})
         domain.register(order)
 
@@ -157,15 +168,14 @@ class TestOutboxProviderNames:
     def test_projections_do_not_count(self):
         domain = _domain()
         domain.config["databases"]["reports"] = {"provider": "memory"}
-        _aggregate(domain, "Order")
+        try:
+            _aggregate(domain, "Order")
+            domain.register(Summary)
+            domain.init(traverse=False)
 
-        class Summary(Projection, database="reports"):
-            summary_id = Identifier(identifier=True)
-
-        domain.register(Summary)
-        domain.init(traverse=False)
-
-        assert _outbox_provider_names(domain) == ["default"]
+            assert _outbox_provider_names(domain) == ["default"]
+        finally:
+            domain.close()
 
 
 @pytest.mark.no_test_domain

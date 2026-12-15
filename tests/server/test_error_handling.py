@@ -10,7 +10,7 @@ from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
@@ -44,7 +44,7 @@ def register_elements(test_domain):
     test_domain.config["event_processing"] = Processing.ASYNC.value
 
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.register(UserEventHandler)
     test_domain.init(traverse=False)
 

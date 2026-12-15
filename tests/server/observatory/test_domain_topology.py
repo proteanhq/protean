@@ -1,6 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from protean import Aggregate, Domain, Event
+from protean.fields import Identifier, String
 from protean.server.observatory import Observatory
 from protean.server.observatory.routes.domain import (
     _build_event_to_agg_index,
@@ -19,26 +21,23 @@ def client(observatory):
     return TestClient(observatory.app)
 
 
+class Product(Aggregate):
+    name = String(required=True)
+
+
+class ProductCreated(Event, part_of=Product):
+    product_id = Identifier(required=True)
+
+
 @pytest.fixture
 def single_agg_domain():
     """Domain with one aggregate, so it has no links between aggregates."""
-    from protean import Aggregate, Domain, Event
-    from protean.fields import Identifier, String
-
     domain = Domain(name="SingleAgg")
-
-    class Product(Aggregate):
-        name = String(required=True)
-
     domain.register(Product)
-
-    class ProductCreated(Event, part_of=Product):
-        product_id = Identifier(required=True)
-
     domain.register(ProductCreated)
-
     domain.init(traverse=False)
-    return domain
+    yield domain
+    domain.close()
 
 
 @pytest.fixture

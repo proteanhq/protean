@@ -16,12 +16,12 @@ from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.mixins import handle
 
 
-class User(Aggregate):
+class User(Aggregate, event_sourced=True):
     email: String()
     name: String()
 
 
-class UserRegistered(Event):
+class UserRegistered(Event, part_of=User):
     id: Identifier()
     email: String()
     name: String()
@@ -36,8 +36,7 @@ def dummy(*args):
     pass
 
 
-# The engine fixture calls register() with each handler's subscription options.
-class UserEventHandler(EventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(UserRegistered)
     def handle_user_registered(self, event: UserRegistered) -> None:
         dummy(event)
@@ -61,7 +60,11 @@ class ProductionHandler(
         dummy(event)
 
 
-class ProjectionHandler(EventHandler):
+class ProjectionHandler(
+    EventHandler,
+    stream_category="$all",
+    subscription_type=SubscriptionType.EVENT_STORE,
+):
     """Registered with the EVENT_STORE subscription type, as a projection uses."""
 
     @handle(UserRegistered)
@@ -109,7 +112,12 @@ class CustomConfigHandler(
         dummy(event)
 
 
-class ProfileWithOverridesHandler(EventHandler):
+class ProfileWithOverridesHandler(
+    EventHandler,
+    part_of=User,
+    subscription_profile=SubscriptionProfile.PRODUCTION,
+    subscription_config={"messages_per_tick": 50},
+):
     """Registered with the PRODUCTION profile and its own messages_per_tick."""
 
     @handle(UserRegistered)
@@ -122,27 +130,18 @@ def engine(test_domain):
     # The default-path tests assert that the factory builds a StreamSubscription.
     test_domain.config["server"]["default_subscription_type"] = "stream"
 
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(UserRegistered, part_of=User)
+    test_domain.register(User)
+    test_domain.register(UserRegistered)
     test_domain.register(RegisterUser)
 
-    test_domain.register(UserEventHandler, part_of=User)
+    test_domain.register(UserEventHandler)
     test_domain.register(UserCommandHandler)
     test_domain.register(ProductionHandler)
-    test_domain.register(
-        ProjectionHandler,
-        stream_category="$all",
-        subscription_type=SubscriptionType.EVENT_STORE,
-    )
+    test_domain.register(ProjectionHandler)
     test_domain.register(FastHandler)
     test_domain.register(BatchHandler)
     test_domain.register(CustomConfigHandler)
-    test_domain.register(
-        ProfileWithOverridesHandler,
-        part_of=User,
-        subscription_profile=SubscriptionProfile.PRODUCTION,
-        subscription_config={"messages_per_tick": 50},
-    )
+    test_domain.register(ProfileWithOverridesHandler)
     test_domain.init(traverse=False)
 
     return Engine(test_domain, test_mode=True)
@@ -257,9 +256,9 @@ class TestSubscriptionFactoryWithServerConfig:
             "default_subscription_type": "event_store",
         }
 
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(UserRegistered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(UserRegistered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(test_domain, test_mode=True)
@@ -277,9 +276,9 @@ class TestSubscriptionFactoryWithServerConfig:
             "default_subscription_profile": "batch",
         }
 
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(UserRegistered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(UserRegistered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(test_domain, test_mode=True)
@@ -301,9 +300,9 @@ class TestSubscriptionFactoryWithServerConfig:
             }
         }
 
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(UserRegistered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(UserRegistered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(test_domain, test_mode=True)
@@ -324,13 +323,9 @@ class TestSubscriptionFactoryWithServerConfig:
             "messages_per_tick": 200,
         }
 
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(UserRegistered, part_of=User)
-        test_domain.register(
-            ProjectionHandler,
-            stream_category="$all",
-            subscription_type=SubscriptionType.EVENT_STORE,
-        )
+        test_domain.register(User)
+        test_domain.register(UserRegistered)
+        test_domain.register(ProjectionHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(test_domain, test_mode=True)
@@ -393,14 +388,9 @@ class TestSubscriptionFactoryConfigResolution:
             }
         }
 
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(UserRegistered, part_of=User)
-        test_domain.register(
-            ProfileWithOverridesHandler,
-            part_of=User,
-            subscription_profile=SubscriptionProfile.PRODUCTION,
-            subscription_config={"messages_per_tick": 50},
-        )
+        test_domain.register(User)
+        test_domain.register(UserRegistered)
+        test_domain.register(ProfileWithOverridesHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(test_domain, test_mode=True)

@@ -61,7 +61,7 @@ def _close_built_domains():
             domain.close()
 
 
-class OrderPlaced(Event):
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(identifier=True)
     client_id = String()
     seq = Integer()
@@ -72,7 +72,7 @@ class Order(Aggregate):
     seq = Integer()
 
 
-class OrderTracker(EventHandler):
+class OrderTracker(EventHandler, part_of=Order, sequential_by="client_id"):
     @handle(OrderPlaced)
     def track(self, event: OrderPlaced) -> None:
         # A poisoned (client_id, seq) pair fails on every attempt, so its partition
@@ -82,7 +82,7 @@ class OrderTracker(EventHandler):
         processed[event.client_id].append(event.seq)
 
 
-class PaymentReceived(Event):
+class PaymentReceived(Event, part_of="Payment"):
     payment_id = Identifier(identifier=True)
     order_id = Identifier()
     seq = Integer()
@@ -135,13 +135,13 @@ def _build_domain(
     }
     domain._initialize()
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
+    domain.register(OrderPlaced)
     if with_pm:
         domain.register(Payment)
-        domain.register(PaymentReceived, part_of=Payment)
+        domain.register(PaymentReceived)
         domain.register(OrderSaga)
     else:
-        domain.register(OrderTracker, part_of=Order, sequential_by="client_id")
+        domain.register(OrderTracker)
     domain.init(traverse=False)
     return domain
 
@@ -284,8 +284,8 @@ def test_factory_plain_stream_when_broker_cannot_partition() -> None:
     domain.config["event_processing"] = "sync"
     domain._initialize()
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
-    domain.register(OrderTracker, part_of=Order, sequential_by="client_id")
+    domain.register(OrderPlaced)
+    domain.register(OrderTracker)
     domain.init(traverse=False)
     with domain.domain_context():
         engine = Engine(domain=domain, test_mode=True)

@@ -36,26 +36,26 @@ def reset_counters():
     broker_error_handler_counter = 0
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
     password_hash: String()
 
 
-class Register(Command):
+class Register(Command, part_of="User"):
     email: String()
     name: String()
     password_hash: String()
 
 
-class RegisterWithError(Command):
+class RegisterWithError(Command, part_of="User"):
     email: String()
     name: String()
     password_hash: String()
 
 
-class RegisterWithErrorInErrorHandler(Command):
+class RegisterWithErrorInErrorHandler(Command, part_of="User"):
     email: String()
     name: String()
     password_hash: String()
@@ -196,10 +196,10 @@ def register(test_domain):
     test_domain.config["command_processing"] = Processing.ASYNC.value
 
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(RegisterWithError, part_of=User)
-    test_domain.register(RegisterWithErrorInErrorHandler, part_of=User)
+    test_domain.register(Registered)
+    test_domain.register(Register)
+    test_domain.register(RegisterWithError)
+    test_domain.register(RegisterWithErrorInErrorHandler)
 
     test_domain.register(NormalEventHandler)
     test_domain.register(ErrorEventHandler)

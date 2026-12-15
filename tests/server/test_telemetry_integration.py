@@ -72,7 +72,7 @@ class CustomerEventHandler(EventHandler, part_of=Customer):
         pass
 
 
-class WalletCreated(Event):
+class WalletCreated(Event, part_of="Wallet"):
     wallet_id = Identifier(identifier=True)
     owner = String(required=True)
 
@@ -208,7 +208,7 @@ def register_elements(test_domain):
     test_domain.register(FailingCustomerHandler)
     test_domain.register(CustomerEventHandler)
     test_domain.register(Wallet)
-    test_domain.register(WalletCreated, part_of=Wallet)
+    test_domain.register(WalletCreated)
     test_domain.register(CreateWallet)
     test_domain.register(WalletCommandHandler)
     test_domain.init(traverse=False)

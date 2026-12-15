@@ -65,7 +65,7 @@ class Account(Aggregate):
     name = String(required=True)
 
 
-class AccountCreated(Event):
+class AccountCreated(Event, part_of="AccountWithEvent"):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 
@@ -149,7 +149,7 @@ def register_elements(test_domain):
     test_domain.register(FailingCommand)
     test_domain.register(FailingCommandHandler)
     test_domain.register(AccountWithEvent)
-    test_domain.register(AccountCreated, part_of=AccountWithEvent)
+    test_domain.register(AccountCreated)
     test_domain.register(CreateAccountWithEvent)
     test_domain.register(AccountWithEventHandler)
     test_domain.init(traverse=False)

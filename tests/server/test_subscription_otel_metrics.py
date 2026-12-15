@@ -41,13 +41,13 @@ from protean.utils.telemetry import (
 )
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
 
 
-class User(Aggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String()
 
@@ -57,13 +57,13 @@ class User(Aggregate):
         self.name = event.name
 
 
-class UserEventHandler(EventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         pass
 
 
-class FailingEventHandler(EventHandler):
+class FailingEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         raise RuntimeError("Handler exploded")
@@ -74,7 +74,7 @@ class SucceedingSubscriber(Subscriber, stream="test_stream"):
         pass
 
 
-class FailingSubscriber(Subscriber):
+class FailingSubscriber(Subscriber, stream="fail_stream"):
     def __call__(self, data: dict):
         raise Exception("Subscriber failed")
 
@@ -169,10 +169,10 @@ class TestStreamSubscriptionMessagesProcessed:
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
         test_domain.config["event_processing"] = Processing.ASYNC.value
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
-        test_domain.register(FailingEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
+        test_domain.register(FailingEventHandler)
         test_domain.init(traverse=False)
 
     @pytest.fixture()
@@ -237,9 +237,9 @@ class TestStreamSubscriptionRetries:
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
         test_domain.config["event_processing"] = Processing.ASYNC.value
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(FailingEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(FailingEventHandler)
         test_domain.init(traverse=False)
 
     @pytest.fixture()
@@ -278,9 +278,9 @@ class TestStreamSubscriptionDLQRouted:
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
         test_domain.config["event_processing"] = Processing.ASYNC.value
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(FailingEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(FailingEventHandler)
         test_domain.init(traverse=False)
 
     @pytest.fixture()
@@ -321,7 +321,7 @@ class TestBrokerSubscriptionMessagesProcessed:
     def setup(self, test_domain):
         test_domain.config["message_processing"] = Processing.ASYNC.value
         test_domain.register(SucceedingSubscriber)
-        test_domain.register(FailingSubscriber, stream="fail_stream")
+        test_domain.register(FailingSubscriber)
         test_domain.init(traverse=False)
 
     @pytest.fixture()
@@ -395,7 +395,7 @@ class TestBrokerSubscriptionDLQRouted:
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
         test_domain.config["message_processing"] = Processing.ASYNC.value
-        test_domain.register(FailingSubscriber, stream="fail_stream")
+        test_domain.register(FailingSubscriber)
         test_domain.init(traverse=False)
 
     @pytest.fixture()
@@ -434,9 +434,9 @@ class TestEngineObservableGauges:
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
         test_domain.config["event_processing"] = Processing.ASYNC.value
-        test_domain.register(User, event_sourced=True)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
     @pytest.fixture()
@@ -522,14 +522,32 @@ class TestSubscriptionMetricsInDomainMetrics:
             assert len(points) >= 1, f"No data points for {name}"
 
 
+class StateStoredUserRegistered(Event, part_of="StateStoredUser"):
+    id = Identifier()
+    email = String()
+    name = String()
+
+
+class StateStoredUser(Aggregate):
+    email = String()
+    name = String()
+
+    @apply
+    def on_registered(self, event: StateStoredUserRegistered) -> None:
+        self.email = event.email
+        self.name = event.name
+
+
 class LagProjection(Projection):
     user_id = Identifier(identifier=True)
     name = String()
 
 
-class LagProjector(Projector, projector_for=LagProjection, aggregates=[User]):
-    @on(Registered)
-    def on_registered(self, event: Registered):
+class LagProjector(
+    Projector, projector_for=LagProjection, aggregates=[StateStoredUser]
+):
+    @on(StateStoredUserRegistered)
+    def on_registered(self, event: StateStoredUserRegistered):
         pass
 
 
@@ -557,8 +575,8 @@ def _seed_lagging(test_domain, seconds_behind: int = 120) -> None:
 class TestSubscriptionLagSecondsGauge:
     @pytest.fixture(autouse=True)
     def _elements(self, test_domain):
-        test_domain.register(User)
-        test_domain.register(Registered, part_of=User)
+        test_domain.register(StateStoredUser)
+        test_domain.register(StateStoredUserRegistered)
         test_domain.register(LagProjection)
         test_domain.register(LagProjector)
         test_domain.init(traverse=False)

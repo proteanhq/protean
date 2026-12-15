@@ -131,7 +131,7 @@ class Order(Aggregate):
     name = String()
 
 
-class OrderPlaced(Event):
+class OrderPlaced(Event, part_of=Order):
     id = Identifier()
 
 
@@ -147,7 +147,7 @@ def _outbox_domain(rows: dict[str, int]) -> Domain:
     domain.config["enable_outbox"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
+    domain.register(OrderPlaced)
     domain.init(traverse=False)
 
     metadata = Metadata(
@@ -564,7 +564,7 @@ class TestHandRolledPoolMetrics:
         # The handler's stream category has no events yet. It has no head position,
         # so its lag is unknown.
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.register(OrderEventHandler)
         test_domain.init(traverse=False)
 
