@@ -1,7 +1,9 @@
 """Fixture: a decorator-only query dispatches and resolves to ``Any``.
 
-``@domain.query`` returns the class it was handed, so no checker sees Query in
-its MRO. The query carries no fields because mypy and pyright disagree about
+``@domain.query`` returns the class it was handed. Without the Protean mypy
+plugin, a checker sees a plain class. With the plugin, mypy adds ``BaseQuery``
+with no type argument. ``dispatch`` resolves to ``Any`` in both cases. The
+query carries no fields because mypy and pyright disagree about
 how an unannotated field specifier reads on a plain class, which has nothing
 to do with how ``dispatch`` types its result.
 """
