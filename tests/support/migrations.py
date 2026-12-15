@@ -28,6 +28,7 @@ from sqlalchemy.engine import make_url
 from typer.testing import CliRunner
 
 from protean.cli import app
+from protean.utils.class_form import _folder_candidates
 from protean.utils.domain_discovery import derive_domain
 
 runner = CliRunner()
@@ -316,10 +317,18 @@ class MigrationsProject:
 
     def forget_modules(self) -> None:
         """Drop every module imported from ``root``, so the next load reads the files."""
+        forgotten = set()
         for name, module in list(sys.modules.items()):
             module_file = getattr(module, "__file__", None) or ""
             if module_file.startswith(str(self.root)):
                 del sys.modules[name]
+                forgotten.add(name)
+        # A class from a forgotten module would stay a folder assignment
+        # candidate, and the next ``init()`` would register it beside the class
+        # of the same name that the next load creates.
+        for cls in list(_folder_candidates.keys()):
+            if cls.__module__ in forgotten:
+                del _folder_candidates[cls]
 
     def _close_loaded_domain(self) -> None:
         module = sys.modules.get("domain")
