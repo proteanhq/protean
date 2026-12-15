@@ -22,8 +22,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from protean import Domain, UnitOfWork
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Domain, UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.fields import Auto, Integer
 from protean.utils import occ_trace
@@ -32,11 +31,11 @@ from tests.shared import POSTGRES_PORT, provider_adapter
 pytestmark = [pytest.mark.postgresql, pytest.mark.no_test_domain]
 
 
-class OCCTraceCounter(BaseAggregate):
+class OCCTraceCounter(Aggregate):
     value = Integer(default=0)
 
 
-class OCCTraceTally(BaseAggregate):
+class OCCTraceTally(Aggregate):
     id = Auto(identifier=True, increment=True)
     value = Integer(default=0)
 

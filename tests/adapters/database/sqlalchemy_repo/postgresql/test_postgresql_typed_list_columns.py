@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.domain import Domain
 from protean.fields import String
 from tests.shared import POSTGRES_URI, provider_adapter
@@ -9,12 +9,12 @@ from tests.shared import POSTGRES_URI, provider_adapter
 pytestmark = [pytest.mark.postgresql, pytest.mark.no_test_domain]
 
 
-class TypedTagHolder(BaseAggregate):
+class TypedTagHolder(Aggregate):
     name: String(max_length=50)
     tags: list[str]
 
 
-class TypedScoreHolder(BaseAggregate):
+class TypedScoreHolder(Aggregate):
     player: String(max_length=50)
     scores: list[int]
 

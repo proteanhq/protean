@@ -3,33 +3,33 @@ from datetime import date
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Date, Decimal, Dict, List, String
 from protean.port.database import DatabaseCapabilities
 
 
-class TaggedItem(BaseAggregate):
+class TaggedItem(Aggregate):
     name: String(max_length=100, required=True)
     tags: List(content_type=String)
 
 
-class MetadataHolder(BaseAggregate):
+class MetadataHolder(Aggregate):
     name: String(max_length=100, required=True)
     metadata_field: Dict()
 
 
-class Config(BaseAggregate):
+class Config(Aggregate):
     name: String(max_length=100, required=True)
     tags: List(content_type=String)
     metadata_field: Dict()
 
 
-class Money(BaseAggregate):
+class Money(Aggregate):
     label: String(max_length=100, required=True)
     amount: Decimal(precision=19, scale=4)
 
 
-class Campaign(BaseAggregate):
+class Campaign(Aggregate):
     label: String(max_length=100, required=True)
     starts_on: Date()
 

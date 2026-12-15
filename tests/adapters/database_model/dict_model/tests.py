@@ -1,5 +1,6 @@
 import pytest
 
+from protean import DatabaseModel
 from protean.adapters.database.memory import MemoryModel
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Text
@@ -101,20 +102,23 @@ class TestCustomModel:
 
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @test_domain.database_model(part_of=Receiver)
-            class ReceiverInlineModel:
+            class ReceiverInlineModel(DatabaseModel, part_of=Receiver):
                 about = Text()
+
+            test_domain.register(ReceiverInlineModel)
 
         assert "about" in str(exc.value)
 
     def test_explicit_model_is_returned_if_provided(self, test_domain):
-        class ProviderCustomMemoryModel(MemoryModel):
+        class ProviderCustomMemoryModel(
+            MemoryModel,
+            part_of=Provider,
+            schema_name="adults",
+        ):
             name = Text()
 
         test_domain.register(Provider)
-        test_domain.register(
-            ProviderCustomMemoryModel, part_of=Provider, schema_name="adults"
-        )
+        test_domain.register(ProviderCustomMemoryModel)
 
         assert (
             test_domain.repository_for(Provider)._database_model

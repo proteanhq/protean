@@ -1,9 +1,8 @@
 import pytest
 from elasticsearch.dsl import Keyword, Text
 
+from protean import Aggregate, DatabaseModel
 from protean.adapters.database.elasticsearch import ElasticsearchModel
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.fields import String
 from protean.fields import Text as ProteanText
 
@@ -20,21 +19,21 @@ from .elements import (
 @pytest.mark.elasticsearch
 class TestElasticsearchModelInheritance:
     def test_elasticsearch_model_is_subclass_of_base_database_model(self):
-        from protean.core.database_model import BaseDatabaseModel
+        from protean import DatabaseModel
 
-        assert issubclass(ElasticsearchModel, BaseDatabaseModel)
+        assert issubclass(ElasticsearchModel, DatabaseModel)
 
     def test_auto_constructed_model_is_subclass_of_base_database_model(
         self, test_domain
     ):
-        from protean.core.database_model import BaseDatabaseModel
+        from protean import DatabaseModel
 
         test_domain.register(Person)
         database_model_cls = test_domain.repository_for(Person)._database_model
-        assert issubclass(database_model_cls, BaseDatabaseModel)
+        assert issubclass(database_model_cls, DatabaseModel)
 
     def test_custom_model_is_subclass_of_base_database_model(self, test_domain):
-        from protean.core.database_model import BaseDatabaseModel
+        from protean import DatabaseModel
 
         test_domain.register(Provider)
         test_domain.register_database_model(
@@ -42,7 +41,7 @@ class TestElasticsearchModelInheritance:
         )
 
         database_model_cls = test_domain.repository_for(Provider)._database_model
-        assert issubclass(database_model_cls, BaseDatabaseModel)
+        assert issubclass(database_model_cls, DatabaseModel)
 
     def test_elasticsearch_model_inherits_entity_to_dict(self):
         assert hasattr(ElasticsearchModel, "_entity_to_dict")
@@ -115,7 +114,7 @@ class TestDefaultModel:
 class TestModelOptions:
     class TestModelName:
         def test_default_generated_index_name(self, test_domain):
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
@@ -128,27 +127,25 @@ class TestModelOptions:
             assert database_model_cls._index._name == "person"
 
         def test_explicit_index_name(self, test_domain):
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
-            class PersonModel(BaseDatabaseModel):
+            class PersonModel(DatabaseModel, part_of=Person, schema_name="people"):
                 pass
 
             test_domain.register(Person)
-            test_domain.register_database_model(
-                PersonModel, part_of=Person, schema_name="people"
-            )
+            test_domain.register(PersonModel)
             database_model_cls = test_domain.repository_for(Person)._database_model
 
             assert database_model_cls._index._name == "people"
 
         def test_explicit_index_name_in_custom_model(self, test_domain):
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
-            class PeopleModel(ElasticsearchModel):
+            class PeopleModel(ElasticsearchModel, DatabaseModel, part_of=Person):
                 name = Text(fields={"raw": Keyword()})
                 about = Text()
 
@@ -156,7 +153,7 @@ class TestModelOptions:
                     name = "people"
 
             test_domain.register(Person)
-            test_domain.register_database_model(PeopleModel, part_of=Person)
+            test_domain.register(PeopleModel)
 
             database_model_cls = test_domain.repository_for(Person)._database_model
             assert database_model_cls.__name__ == "PeopleModel"
@@ -165,18 +162,21 @@ class TestModelOptions:
         def test_custom_model_with_no_inner_index_takes_its_schema_name(
             self, test_domain
         ):
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
-            class PeopleModel(ElasticsearchModel):
+            class PeopleModel(
+                ElasticsearchModel,
+                DatabaseModel,
+                part_of=Person,
+                schema_name="crm_people",
+            ):
                 name = Text(fields={"raw": Keyword()})
                 about = Text()
 
             test_domain.register(Person)
-            test_domain.register_database_model(
-                PeopleModel, part_of=Person, schema_name="crm_people"
-            )
+            test_domain.register(PeopleModel)
 
             database_model_cls = test_domain.repository_for(Person)._database_model
             assert database_model_cls is PeopleModel
@@ -189,7 +189,7 @@ class TestModelOptions:
             test_domain.config["databases"]["default"]["NAMESPACE_PREFIX"] = "foo"
 
         def test_generated_index_name_with_namespace_prefix(self, test_domain):
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
@@ -202,7 +202,7 @@ class TestModelOptions:
         def test_generated_index_name_with_namespace_separator(self, test_domain):
             test_domain.config["databases"]["default"]["NAMESPACE_SEPARATOR"] = "#"
 
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
@@ -213,17 +213,15 @@ class TestModelOptions:
             assert database_model_cls._index._name == "foo#person"
 
         def test_explicit_index_name_with_namespace_prefix(self, test_domain):
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
-            class PersonModel(BaseDatabaseModel):
+            class PersonModel(DatabaseModel, part_of=Person, schema_name="people"):
                 pass
 
             test_domain.register(Person)
-            test_domain.register_database_model(
-                PersonModel, part_of=Person, schema_name="people"
-            )
+            test_domain.register(PersonModel)
             database_model_cls = test_domain.repository_for(Person)._database_model
 
             assert database_model_cls._index._name == "foo_people"
@@ -231,17 +229,15 @@ class TestModelOptions:
         def test_explicit_index_name_with_namespace_separator(self, test_domain):
             test_domain.config["databases"]["default"]["NAMESPACE_SEPARATOR"] = "#"
 
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
-            class PersonModel(BaseDatabaseModel):
+            class PersonModel(DatabaseModel, part_of=Person, schema_name="people"):
                 pass
 
             test_domain.register(Person)
-            test_domain.register_database_model(
-                PersonModel, part_of=Person, schema_name="people"
-            )
+            test_domain.register(PersonModel)
             database_model_cls = test_domain.repository_for(Person)._database_model
 
             assert database_model_cls._index._name == "foo#people"
@@ -249,18 +245,21 @@ class TestModelOptions:
         def test_custom_model_with_no_inner_index_takes_prefixed_schema_name(
             self, test_domain
         ):
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
-            class PeopleModel(ElasticsearchModel):
+            class PeopleModel(
+                ElasticsearchModel,
+                DatabaseModel,
+                part_of=Person,
+                schema_name="people",
+            ):
                 name = Text(fields={"raw": Keyword()})
                 about = Text()
 
             test_domain.register(Person)
-            test_domain.register_database_model(
-                PeopleModel, part_of=Person, schema_name="people"
-            )
+            test_domain.register(PeopleModel)
 
             database_model_cls = test_domain.repository_for(Person)._database_model
             assert database_model_cls is PeopleModel
@@ -269,11 +268,11 @@ class TestModelOptions:
         def test_explicit_index_name_with_namespace_prefix_in_custom_model(
             self, test_domain
         ):
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
-            class PeopleModel(ElasticsearchModel):
+            class PeopleModel(ElasticsearchModel, DatabaseModel, part_of=Person):
                 name = Text(fields={"raw": Keyword()})
                 about = Text()
 
@@ -281,7 +280,7 @@ class TestModelOptions:
                     name = "custom-people"
 
             test_domain.register(Person)
-            test_domain.register_database_model(PeopleModel, part_of=Person)
+            test_domain.register(PeopleModel)
 
             database_model_cls = test_domain.repository_for(Person)._database_model
             assert database_model_cls.__name__ == "PeopleModel"
@@ -295,7 +294,7 @@ class TestModelOptions:
             }
 
         def test_provider_level_settings(self, test_domain):
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
@@ -305,11 +304,11 @@ class TestModelOptions:
             assert database_model_cls._index._settings == {"number_of_shards": 2}
 
         def test_settings_override_in_custom_model(self, test_domain):
-            class Person(BaseAggregate):
+            class Person(Aggregate):
                 name = String(max_length=50, required=True)
                 about = ProteanText()
 
-            class PeopleModel(ElasticsearchModel):
+            class PeopleModel(ElasticsearchModel, DatabaseModel, part_of=Person):
                 name = Text(fields={"raw": Keyword()})
                 about = Text()
 
@@ -318,7 +317,7 @@ class TestModelOptions:
                     settings = {"number_of_shards": 2}
 
             test_domain.register(Person)
-            test_domain.register_database_model(PeopleModel, part_of=Person)
+            test_domain.register(PeopleModel)
 
             database_model_cls = test_domain.repository_for(Person)._database_model
             assert database_model_cls.__name__ == "PeopleModel"
@@ -425,9 +424,10 @@ class TestCustomModel:
 
         test_domain.register(Receiver)
 
-        @test_domain.database_model(part_of=Receiver)
-        class ReceiverInlineModel:
+        class ReceiverInlineModel(DatabaseModel, part_of=Receiver):
             name = Text(fields={"raw": Keyword()})
+
+        test_domain.register(ReceiverInlineModel)
 
         test_domain.init(traverse=False)
 
@@ -449,10 +449,11 @@ class TestCustomModel:
 
         test_domain.register(Receiver)
 
-        @test_domain.database_model(part_of=Receiver)
-        class ReceiverInlineModel:
+        class ReceiverInlineModel(DatabaseModel, part_of=Receiver):
             id = Keyword()
             name = Text(fields={"raw": Keyword()})
+
+        test_domain.register(ReceiverInlineModel)
 
         database_model_cls = test_domain.repository_for(Receiver)._database_model
         conn = test_domain.databases["default"].get_connection()

@@ -2,7 +2,7 @@ import itertools
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.domain import Domain
 from protean.fields import Auto, DateTime, Integer, String
 from protean.infra import dao as dao_module
@@ -12,7 +12,7 @@ from protean.utils.query import Q
 from tests.shared import provider_adapter
 
 
-class ClaimJob(BaseAggregate):
+class ClaimJob(Aggregate):
     status = String(max_length=20, default="ready")
     priority = Integer(default=0)
     locked_by = String(max_length=50)
@@ -99,12 +99,13 @@ class TestSqliteClaimHoldBackWithIntegerIdentity:
             identity_function=lambda: next(ids),
         )
 
-        @domain.aggregate
-        class IntKeyedJob(BaseAggregate):
+        class IntKeyedJob(Aggregate):
             job_id: Auto(identifier=True)
             status: String(max_length=20, default="ready")
             key: String(max_length=20)
             seq: Integer(required=True)
+
+        domain.register(IntKeyedJob)
 
         domain.init(traverse=False)
         with domain.domain_context():

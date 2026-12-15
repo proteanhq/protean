@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import postgresql
 
+from protean import Aggregate, Entity
 from protean.adapters.database.sqlalchemy import (
     GUID,
     _identifier_column_type,
@@ -11,8 +12,6 @@ from protean.adapters.database.sqlalchemy import (
     _IntegerIdentity,
     _link_column_type,
 )
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import Auto, Integer, Reference, String
@@ -28,11 +27,11 @@ class Code(Enum):
     NUMBER = 1
 
 
-class Badge(BaseAggregate):
+class Badge(Aggregate):
     code: String(identifier=True, choices=Code)
 
 
-class Loan(BaseEntity):
+class Loan(Entity):
     borrower = Reference("Borrower")
 
 
@@ -60,17 +59,20 @@ def test_an_integer_identifier_and_a_link_to_an_increment_bind_a_string_as_int()
     # that arrives as a string has to bind as an integer.
     domain = Domain(name="Binding")
 
-    @domain.aggregate
-    class Invoice(BaseAggregate):
+    class Invoice(Aggregate):
         number: Integer(identifier=True)
 
-    @domain.aggregate
-    class Counter(BaseAggregate):
+    domain.register(Invoice)
+
+    class Counter(Aggregate):
         seq: Auto(identifier=True, increment=True)
 
-    @domain.aggregate
-    class Tally(BaseAggregate):
+    domain.register(Counter)
+
+    class Tally(Aggregate):
         counter: Reference("Counter")
+
+    domain.register(Tally)
 
     domain.init(traverse=False)
     dialect = postgresql.dialect()

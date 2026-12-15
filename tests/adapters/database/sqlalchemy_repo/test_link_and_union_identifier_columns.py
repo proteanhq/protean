@@ -6,8 +6,8 @@ import pytest
 from pydantic import Field
 from sqlalchemy.dialects import mssql, mysql, postgresql
 
+from protean import Aggregate
 from protean.adapters.database.sqlalchemy import UTCDateTime, _build_column
-from protean.core.aggregate import BaseAggregate
 from protean.domain import Domain
 from protean.fields import DateTime, Decimal, Reference
 from protean.utils.reflection import attributes, fields
@@ -28,22 +28,26 @@ DIALECT_NAMES = [pytest.param(name, id=f"{name}-ddl") for name in DIALECTS]
 def domain():
     domain = Domain(name="LinkColumns")
 
-    @domain.aggregate
-    class Priced(BaseAggregate):
+    class Priced(Aggregate):
         price: Decimal(identifier=True, precision=12, scale=2)
 
-    @domain.aggregate
-    class Stamped(BaseAggregate):
+    domain.register(Priced)
+
+    class Stamped(Aggregate):
         at: DateTime(identifier=True)
 
-    @domain.aggregate
-    class Holder(BaseAggregate):
+    domain.register(Stamped)
+
+    class Holder(Aggregate):
         priced: Reference("Priced")
         stamped: Reference("Stamped")
 
-    @domain.aggregate
-    class Mixed(BaseAggregate):
+    domain.register(Holder)
+
+    class Mixed(Aggregate):
         key: Annotated[list[int] | str, Field(json_schema_extra={"identifier": True})]
+
+    domain.register(Mixed)
 
     domain.init(traverse=False)
     with domain.domain_context():
@@ -122,18 +126,21 @@ def test_links_to_decimal_and_datetime_identifiers_save_and_load_back():
         },
     )
 
-    @domain.aggregate
-    class Priced(BaseAggregate):
+    class Priced(Aggregate):
         price: Decimal(identifier=True, precision=12, scale=2)
 
-    @domain.aggregate
-    class Stamped(BaseAggregate):
+    domain.register(Priced)
+
+    class Stamped(Aggregate):
         at: DateTime(identifier=True)
 
-    @domain.aggregate
-    class Holder(BaseAggregate):
+    domain.register(Stamped)
+
+    class Holder(Aggregate):
         priced: Reference("Priced")
         stamped: Reference("Stamped")
+
+    domain.register(Holder)
 
     domain.init(traverse=False)
     with domain.domain_context():

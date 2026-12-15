@@ -1,11 +1,11 @@
 import pytest
 
+from protean import Aggregate
 from protean.adapters.database.sqlalchemy import Any, Contains, In, Overlap
-from protean.core.aggregate import BaseAggregate
 from protean.fields import List, String
 
 
-class GenericPostgres(BaseAggregate):
+class GenericPostgres(Aggregate):
     ids: List(content_type=String())
     role: String()
 

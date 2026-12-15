@@ -12,6 +12,7 @@ import pytest
 import sqlalchemy
 from sqlalchemy import Column, Text
 
+from protean import Aggregate, DatabaseModel
 from protean.adapters.database import schema_migrator
 from protean.adapters.database.schema_migrator import (
     run_migrations,
@@ -25,8 +26,6 @@ from protean.adapters.database.sqlalchemy import (
     SqliteDatabase,
     _alembic_extra,
 )
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import Index
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
@@ -54,7 +53,7 @@ def mock_running_thread(ident):
 MIGRATOR_MODULE = "protean.adapters.database.schema_migrator.alembic_migrator"
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     name = String(max_length=50)
     released_at = DateTime()
 
@@ -323,11 +322,11 @@ class TestCheckThroughTheProvider:
             migrator.check()
 
 
-class Archive(BaseAggregate):
+class Archive(Aggregate):
     title = String(max_length=50)
 
 
-class ArchiveModel(BaseDatabaseModel):
+class ArchiveModel(DatabaseModel):
     __table_args__ = {"schema": "reporting"}
     title = Column(Text)
 
@@ -545,11 +544,11 @@ class TestTableInASecondSchema:
         assert self.unrelated_indexes(provider) == [UNRELATED_INDEX_STORED]
 
 
-class Note(BaseAggregate):
+class Note(Aggregate):
     body = String(max_length=50)
 
 
-class NoteModel(BaseDatabaseModel):
+class NoteModel(DatabaseModel):
     pass
 
 

@@ -2,14 +2,14 @@ from datetime import UTC, datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import DateTime, String
 from protean.utils.globals import g
 
 _SENTINEL = datetime(2000, 1, 1, tzinfo=UTC)
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate):
     name: String(max_length=50)
     created_at: DateTime(auto_now_add=True)
     updated_at: DateTime(auto_now=True)

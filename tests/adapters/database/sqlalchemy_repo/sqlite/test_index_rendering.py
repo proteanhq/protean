@@ -4,21 +4,19 @@ from uuid import UUID
 import pytest
 from sqlalchemy import inspect, text
 
-from protean import Index, Q
+from protean import Aggregate, DatabaseModel, Index, Q
 from protean.adapters.database.sqlalchemy import (
     _SA_DIALECT_FACTORIES,
     _merge_table_args,
     render_index_ddl,
 )
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import RENDERED_INDEX_DIALECTS
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Integer, String
 from tests.shared import provider_adapter
 
 
-class IndexedJob(BaseAggregate):
+class IndexedJob(Aggregate):
     status = String(max_length=32, default="pending")
     priority = Integer(default=0)
     message_id = String(max_length=64)
@@ -131,7 +129,7 @@ class TestRenderIndexDDL:
         ]
 
     def test_no_indexes_returns_empty(self, test_domain):
-        class Plain(BaseAggregate):
+        class Plain(Aggregate):
             name = String(max_length=32)
 
         test_domain.register(Plain)
@@ -158,7 +156,7 @@ class TestRenderUnknownDialect:
     def test_unknown_dialect_raises_before_the_no_indexes_shortcut(self, test_domain):
         # The check runs ahead of the empty-declarations early return, so an
         # element with no indexes reports the bad dialect rather than [].
-        class Plain(BaseAggregate):
+        class Plain(Aggregate):
             name = String(max_length=32)
 
         test_domain.register(Plain)
@@ -285,12 +283,12 @@ class TestPartialIndexPredicate:
         assert any("does not support" in r.message for r in caplog.records)
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     email = String(max_length=100)
 
 
 def register_customer_model(domain, **opts):
-    class CustomerModel(BaseDatabaseModel):
+    class CustomerModel(DatabaseModel):
         pass
 
     domain.register(CustomerModel, part_of=Customer, **opts)

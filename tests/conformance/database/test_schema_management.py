@@ -1,39 +1,37 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.projection import BaseProjection
+from protean import Aggregate, Entity, Projection
 from protean.fields import HasMany, Identifier, Integer, String
 from protean.port.database import DatabaseCapabilities
 from tests.shared import provider_adapter
 
 
-class SchemaUser(BaseAggregate):
+class SchemaUser(Aggregate):
     name: String(max_length=100, required=True)
     email: String(max_length=255, required=True)
 
 
-class SchemaOrder(BaseAggregate):
+class SchemaOrder(Aggregate):
     customer_name: String(max_length=100, required=True)
     total: Integer(default=0)
     line_items = HasMany("SchemaLineItem")
 
 
-class SchemaLineItem(BaseEntity):
+class SchemaLineItem(Entity, part_of=SchemaOrder):
     sku: String(max_length=50, required=True)
     quantity: Integer(default=1)
 
 
-class SchemaEventSourcedOrder(BaseAggregate):
+class SchemaEventSourcedOrder(Aggregate, event_sourced=True):
     name: String(max_length=100, required=True)
     items = HasMany("SchemaEventSourcedItem")
 
 
-class SchemaEventSourcedItem(BaseEntity):
+class SchemaEventSourcedItem(Entity, part_of=SchemaEventSourcedOrder):
     sku: String(max_length=50, required=True)
 
 
-class SchemaCachedLeaderboard(BaseProjection):
+class SchemaCachedLeaderboard(Projection, cache="default"):
     entry_id: Identifier(identifier=True)
     score: Integer()
 
@@ -75,7 +73,7 @@ class TestCreateDatabaseArtifacts:
 
     def test_create_artifacts_for_multiple_aggregates(self, test_domain):
         test_domain.register(SchemaOrder)
-        test_domain.register(SchemaLineItem, part_of=SchemaOrder)
+        test_domain.register(SchemaLineItem)
         test_domain.init(traverse=False)
 
         provider = provider_adapter(test_domain, "default")
@@ -101,9 +99,9 @@ class TestCreateArtifactsSkipsElementsStoredElsewhere:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(SchemaUser)
-        test_domain.register(SchemaEventSourcedOrder, event_sourced=True)
-        test_domain.register(SchemaEventSourcedItem, part_of=SchemaEventSourcedOrder)
-        test_domain.register(SchemaCachedLeaderboard, cache="default")
+        test_domain.register(SchemaEventSourcedOrder)
+        test_domain.register(SchemaEventSourcedItem)
+        test_domain.register(SchemaCachedLeaderboard)
         test_domain.init(traverse=False)
 
     def test_create_schema_succeeds_with_event_sourced_and_cached_elements(

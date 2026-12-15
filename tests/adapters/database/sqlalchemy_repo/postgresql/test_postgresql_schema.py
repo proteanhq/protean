@@ -1,10 +1,8 @@
 import pytest
 from sqlalchemy import inspect
 
-from protean import Domain
+from protean import Aggregate, DatabaseModel, Domain
 from protean.adapters.database.sqlalchemy import PostgresqlDatabase
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.fields import Integer, String
 from tests.shared import POSTGRES_URI, provider_adapter
 
@@ -69,7 +67,7 @@ class TestPostgreSQLSchemaHandling:
         }
 
         # A unique name keeps this table apart from the tables of other tests.
-        class UniqueSchemaTestEntity(BaseAggregate):
+        class UniqueSchemaTestEntity(Aggregate):
             name: String(max_length=100, required=True)
             count: Integer(default=0)
 
@@ -99,18 +97,18 @@ class TestPostgreSQLSchemaHandling:
             "database_uri": POSTGRES_URI,
         }
 
-        class UniqueCustomSchemaEntity(BaseAggregate):
+        class UniqueCustomSchemaEntity(Aggregate):
             title: String(max_length=200, required=True)
 
-        class UniqueCustomSchemaEntityModel(BaseDatabaseModel):
+        class UniqueCustomSchemaEntityModel(
+            DatabaseModel,
+            part_of=UniqueCustomSchemaEntity,
+            schema_name="unique_custom_table_name",
+        ):
             pass
 
         domain.register(UniqueCustomSchemaEntity)
-        domain.register(
-            UniqueCustomSchemaEntityModel,
-            part_of=UniqueCustomSchemaEntity,
-            schema_name="unique_custom_table_name",
-        )
+        domain.register(UniqueCustomSchemaEntityModel)
         domain.init(traverse=False)
 
         with domain.domain_context():
@@ -184,7 +182,7 @@ class TestPostgreSQLSchemaHandling:
             "database_uri": POSTGRES_URI,
         }
 
-        class DropTestEntity(BaseAggregate):
+        class DropTestEntity(Aggregate):
             name: String(max_length=100, required=True)
 
         domain.register(DropTestEntity)

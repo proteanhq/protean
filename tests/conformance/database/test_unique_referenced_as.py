@@ -1,17 +1,17 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import ValidationError
 from protean.fields import Identifier, Integer, String
 from protean.port.database import DatabaseCapabilities
 
 
-class Member(BaseAggregate):
+class Member(Aggregate):
     name: String(max_length=50, required=True, unique=True, referenced_as="fullname")
     age: Integer(referenced_as="years")
 
 
-class Badge(BaseAggregate):
+class Badge(Aggregate):
     code: Identifier(identifier=True, referenced_as="badge_code")
     label: String(max_length=50)
 

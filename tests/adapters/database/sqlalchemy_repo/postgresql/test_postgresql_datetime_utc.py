@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.domain import Domain
 from protean.fields import DateTime, List
 from tests.shared import POSTGRES_URI, provider_adapter
@@ -13,7 +13,7 @@ from tests.shared import POSTGRES_URI, provider_adapter
 KOLKATA_SESSION_URI = f"{POSTGRES_URI}?options=-c%20TimeZone%3DAsia%2FKolkata"
 
 
-class Booking(BaseAggregate):
+class Booking(Aggregate):
     at = DateTime()
     moment = DateTime(choices=[datetime(2026, 1, 1, 9), datetime(2026, 1, 1, 17)])
     times = List(content_type=DateTime())

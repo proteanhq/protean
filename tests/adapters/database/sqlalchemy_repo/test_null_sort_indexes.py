@@ -19,14 +19,12 @@ from sqlalchemy import event, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.schema import CreateIndex
 
-from protean import Domain, Index
+from protean import Aggregate, DatabaseModel, Domain, Index
 from protean.adapters.database.schema_migrator.autogenerate import (
     _compare,
     configure_options,
 )
 from protean.adapters.database.sqlalchemy import _null_sort_dialect
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import RawIndex
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import Integer, String
@@ -61,21 +59,21 @@ GENERATED_COLUMN_SERVERS = [
 ROW_COUNT = 2000
 
 
-class Item(BaseAggregate):
+class Item(Aggregate):
     seq = Integer()
     label = String(max_length=20)
 
 
-class Pair(BaseAggregate):
+class Pair(Aggregate):
     a = Integer()
     b = Integer()
 
 
-class Ranked(BaseAggregate):
+class Ranked(Aggregate, indexes=[Index("rank")]):
     rank = Integer(required=True)
 
 
-class Shelved(BaseAggregate):
+class Shelved(Aggregate):
     """An identifier-ordered element for the claim and bounded-delete paths."""
 
     status = String(max_length=20)
@@ -92,7 +90,7 @@ def _build_domain(provider, uri, **db_options):
     )
     domain.register(Item, indexes=[Index("seq")])
     domain.register(Pair, indexes=[Index("a", "b")])
-    domain.register(Ranked, indexes=[Index("rank")])
+    domain.register(Ranked)
     domain.register(Shelved)
     try:
         domain.init(traverse=False)
@@ -544,7 +542,7 @@ def _innodb_index_names(uri, element, index):
 
 
 def _wide_element(max_length):
-    class Edge(BaseAggregate):
+    class Edge(Aggregate):
         slug = String(max_length=max_length)
         rank = Integer()
 
@@ -552,7 +550,7 @@ def _wide_element(max_length):
 
 
 def _many_column_element(count):
-    return type("Spread", (BaseAggregate,), {f"c{i}": Integer() for i in range(count)})
+    return type("Spread", (Aggregate,), {f"c{i}": Integer() for i in range(count)})
 
 
 class TestSortIndexesWithinInnoDBLimits:
@@ -613,7 +611,7 @@ class TestLongNamesOnInnoDB:
     @pytest.mark.parametrize("uri", INNODB_SERVERS)
     def test_a_long_column_name_is_shortened(self, uri):
         field = "f" * 62
-        element = type("Lengthy", (BaseAggregate,), {field: Integer()})
+        element = type("Lengthy", (Aggregate,), {field: Integer()})
 
         names = _innodb_index_names(uri, element, Index(field, name="ix_long"))
 
@@ -732,7 +730,7 @@ class TestNullSortIndexesSetting:
 @pytest.mark.mssql
 class TestGeneratedColumnNameClash:
     def test_a_column_with_the_generated_name_is_refused(self):
-        class Clashing(BaseAggregate):
+        class Clashing(Aggregate, indexes=[Index("seq")]):
             seq = Integer()
             nl_seq = Integer(referenced_as="_nl_seq")
 
@@ -744,7 +742,7 @@ class TestGeneratedColumnNameClash:
                 }
             },
         )
-        domain.register(Clashing, indexes=[Index("seq")])
+        domain.register(Clashing)
         domain.init(traverse=False)
         with domain.domain_context():
             with pytest.raises(IncorrectUsageError, match="_nl_seq"):
@@ -785,11 +783,8 @@ class TestSortIndexNameClash:
         )
         domain.register(Item, indexes=[Index("seq")])
 
-        class ItemModel(BaseDatabaseModel):
-            pass
-
-        domain.register(
-            ItemModel,
+        class ItemModel(
+            DatabaseModel,
             part_of=Item,
             indexes=[
                 Index.from_sql(
@@ -798,7 +793,10 @@ class TestSortIndexNameClash:
                     name="ix_item_seq_nl",
                 ),
             ],
-        )
+        ):
+            pass
+
+        domain.register(ItemModel)
         domain.init(traverse=False)
         with domain.domain_context():
             with pytest.raises(IncorrectUsageError, match="ix_item_seq_nl"):
@@ -924,16 +922,16 @@ class TestSchemaMigrations:
         assert _live_index_names(domain, Item) == {"ix_item_seq"}
 
 
-class Stock(BaseAggregate):
+class Stock(Aggregate):
     seq = Integer()
     label = String(max_length=20)
 
 
-class StockWithoutSeq(BaseAggregate):
+class StockWithoutSeq(Aggregate):
     label = String(max_length=20)
 
 
-class StockWithNote(BaseAggregate):
+class StockWithNote(Aggregate):
     seq = Integer()
     label = String(max_length=20)
     note = String(max_length=20)
@@ -953,10 +951,10 @@ def _stock_domain(uri, element, indexes):
     raw = [index for index in indexes if isinstance(index, RawIndex)]
     domain.register(element, indexes=portable)
 
-    class StockModel(BaseDatabaseModel):
+    class StockModel(DatabaseModel, part_of=element, schema_name="stock", indexes=raw):
         pass
 
-    domain.register(StockModel, part_of=element, schema_name="stock", indexes=raw)
+    domain.register(StockModel)
     domain.init(traverse=False)
     return domain
 

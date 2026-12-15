@@ -2,12 +2,12 @@ from typing import Any
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import String
 from tests.shared import provider_adapter
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate):
     name: String(max_length=50)
     history: list[Any] | None
 

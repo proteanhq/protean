@@ -2,13 +2,13 @@ from unittest.mock import Mock, PropertyMock, patch
 
 import pytest
 
+from protean import Subscriber
 from protean.adapters.broker.inline import InlineBroker
-from protean.core.subscriber import BaseSubscriber
 from protean.infra.broker import Broker, is_connection_error
 from protean.port.broker import BrokerCapabilities, BrokerHealth, BrokerMessage
 
 
-class DummySubscriber(BaseSubscriber):
+class DummySubscriber(Subscriber):
     """A subscriber that ignores every message."""
 
     def __call__(self, message):

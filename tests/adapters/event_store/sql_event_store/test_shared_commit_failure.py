@@ -12,14 +12,17 @@ from typing import Any
 
 import pytest
 
-from protean import Domain
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    Projection,
+)
 from protean.core import unit_of_work
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projection import BaseProjection
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, TransactionError
 from protean.fields import Identifier, Integer, String
@@ -29,16 +32,16 @@ from protean.utils.mixins import handle
 from .conftest import BACKENDS, row_count, sqlite_uri
 
 
-class Opened(BaseEvent):
+class Opened(Event):
     account_id = Identifier(required=True)
 
 
-class Deposited(BaseEvent):
+class Deposited(Event):
     account_id = Identifier(required=True)
     amount = Integer(required=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     balance = Integer(default=0)
 
     @apply
@@ -51,16 +54,16 @@ class Account(BaseAggregate):
         self.balance += event.amount
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     name = String(max_length=50)
 
 
-class Deposit(BaseCommand):
+class Deposit(Command, part_of=Account):
     account_id = Identifier(required=True)
     amount = Integer(required=True)
 
 
-class AccountHandler(BaseCommandHandler):
+class AccountHandler(CommandHandler, part_of=Account):
     @handle(Deposit)
     def deposit(self, command: Deposit) -> None:
         repo = current_domain.repository_for(Account)
@@ -69,12 +72,12 @@ class AccountHandler(BaseCommandHandler):
         repo.add(account)
 
 
-class Balance(BaseProjection):
+class Balance(Projection):
     account_id = Identifier(identifier=True)
     amount = Integer(default=0)
 
 
-class BalanceUpdater(BaseEventHandler):
+class BalanceUpdater(EventHandler, part_of=Account):
     @handle(Deposited)
     def record(self, event: Deposited) -> None:
         current_domain.repository_for(Balance).add(
@@ -83,18 +86,18 @@ class BalanceUpdater(BaseEventHandler):
 
 
 def register(domain: Domain) -> None:
-    domain.register(Account, event_sourced=True)
+    domain.register(Account)
     domain.register(Opened, part_of=Account)
     domain.register(Deposited, part_of=Account)
-    domain.register(Deposit, part_of=Account)
-    domain.register(AccountHandler, part_of=Account)
+    domain.register(Deposit)
+    domain.register(AccountHandler)
     domain.register(Customer)
 
 
 def register_with_balance(domain: Domain) -> None:
     register(domain)
     domain.register(Balance)
-    domain.register(BalanceUpdater, part_of=Account)
+    domain.register(BalanceUpdater)
 
 
 def fail_once(monkeypatch: pytest.MonkeyPatch) -> list[str]:

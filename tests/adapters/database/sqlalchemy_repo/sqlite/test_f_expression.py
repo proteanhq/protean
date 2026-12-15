@@ -1,13 +1,12 @@
 import pytest
 
-from protean import F
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, F
 from protean.fields import Integer, String
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
 
-class FJob(BaseAggregate):
+class FJob(Aggregate):
     name = String(max_length=50)
     retry_count = Integer(default=0)
     max_retries = Integer(default=3)

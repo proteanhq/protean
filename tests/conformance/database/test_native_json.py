@@ -5,12 +5,12 @@ Memory and SQLite store JSON as serialized text.
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Dict, String
 from protean.port.database import DatabaseCapabilities
 
 
-class JsonDocument(BaseAggregate):
+class JsonDocument(Aggregate):
     name: String(max_length=100, required=True)
     data: Dict()
 

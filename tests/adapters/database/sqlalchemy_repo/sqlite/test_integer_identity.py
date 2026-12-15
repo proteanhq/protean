@@ -11,11 +11,7 @@ from pydantic import Field as PydanticField
 from sqlalchemy import Column
 from sqlalchemy import String as SAString
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
+from protean import Aggregate, DatabaseModel, Entity, Event, Projection
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import Auto, HasMany, Identifier, Integer, String
@@ -66,9 +62,10 @@ class TestIntegerIdentityUnderFunctionStrategy:
         return domain
 
     def test_the_model_builds_with_an_integer_id_column(self, domain):
-        @domain.aggregate
-        class Tiny(BaseAggregate):
+        class Tiny(Aggregate):
             title: String(max_length=50)
+
+        domain.register(Tiny)
 
         domain.init(traverse=False)
         with domain.domain_context():
@@ -79,9 +76,10 @@ class TestIntegerIdentityUnderFunctionStrategy:
         assert column.type.compile(dialect=dialect) == "INTEGER"
 
     def test_an_aggregate_saves_and_loads_back(self, domain):
-        @domain.aggregate
-        class Tiny(BaseAggregate):
+        class Tiny(Aggregate):
             title: String(max_length=50)
+
+        domain.register(Tiny)
 
         domain.init(traverse=False)
         tiny, loaded = round_trip(domain, Tiny, title="first")
@@ -90,10 +88,11 @@ class TestIntegerIdentityUnderFunctionStrategy:
         assert loaded.title == "first"
 
     def test_a_declared_auto_identifier_saves_and_loads_back(self, domain):
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Auto(identifier=True)
             title: String(max_length=50)
+
+        domain.register(Ticket)
 
         domain.init(traverse=False)
         ticket, loaded = round_trip(domain, Ticket, title="first")
@@ -116,9 +115,10 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
     def test_the_implicit_id_is_refused(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Tiny(BaseAggregate):
+        class Tiny(Aggregate):
             title: String(max_length=50)
+
+        domain.register(Tiny)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -129,9 +129,10 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
     def test_an_explicit_auto_identifier_is_refused(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Auto(identifier=True)
+
+        domain.register(Ticket)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -141,9 +142,10 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
     def test_the_integer_type_from_the_field_is_refused(self):
         domain = sqlite_domain()  # A string identity with the uuid strategy.
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Auto(identifier=True, identity_type="integer")
+
+        domain.register(Ticket)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -160,9 +162,10 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
             identity_function=next_int,
         )
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Auto(identifier=True, identity_strategy="uuid")
+
+        domain.register(Ticket)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -172,9 +175,10 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
     def test_an_identifier_field_with_no_default_is_refused(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Identifier(identifier=True)
+
+        domain.register(Ticket)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -187,15 +191,17 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
             databases={"default": MEMORY, "sqlite": SQLITE},
         )
 
-        @domain.aggregate
-        class InMemory(BaseAggregate):
+        class InMemory(Aggregate):
             title: String(max_length=50)
+
+        domain.register(InMemory)
 
         domain.init(traverse=False)  # The memory adapter holds a 128-bit integer.
 
-        @domain.aggregate(database="sqlite")
-        class OnSqlite(BaseAggregate):
+        class OnSqlite(Aggregate, database="sqlite"):
             title: String(max_length=50)
+
+        domain.register(OnSqlite)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -206,8 +212,7 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
     def test_an_entity_on_the_domain_strategy_is_refused(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id: Auto(
                 identifier=True,
                 identity_strategy="function",
@@ -215,9 +220,12 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
             )
             lines: HasMany("Line")
 
-        @domain.entity(part_of=Order)
-        class Line(BaseEntity):
+        domain.register(Order)
+
+        class Line(Entity, part_of=Order):
             quantity: Integer()
+
+        domain.register(Line)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -227,10 +235,11 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
     def test_a_projection_is_refused(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.projection
-        class Board(BaseProjection):
+        class Board(Projection):
             board_id: Auto(identifier=True)
             title: String(max_length=50)
+
+        domain.register(Board)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -241,9 +250,10 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
         domain = sqlite_domain(identity_type="integer")
         domain.init(traverse=False)
 
-        @domain.aggregate
-        class Late(BaseAggregate):
+        class Late(Aggregate):
             title: String(max_length=50)
+
+        domain.register(Late)
 
         with domain.domain_context():
             with pytest.raises(ConfigurationError) as exc:
@@ -260,9 +270,10 @@ class TestANonIntegerIdentityOnAnIntegerDomainIsStored:
     def test_a_field_that_overrides_the_type(self, identity_type, column_type):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Auto(identifier=True, identity_type=identity_type)
+
+        domain.register(Ticket)
 
         domain.init(traverse=False)
         ticket, loaded = round_trip(domain, Ticket)
@@ -286,9 +297,10 @@ class TestAnIntegerIdentityOnAnotherDomainGetsAnIntegerColumn:
             identity_function=next_int,
         )
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Auto(identifier=True, identity_type="integer")
+
+        domain.register(Ticket)
 
         domain.init(traverse=False)
         ticket, loaded = round_trip(domain, Ticket)
@@ -308,10 +320,11 @@ class TestIntegerIdentityThatSqliteStores:
     def test_an_increment_identifier(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Auto(identifier=True, increment=True)
             title: String(max_length=50)
+
+        domain.register(Ticket)
 
         domain.init(traverse=False)
         _, loaded = round_trip(domain, Ticket, title="first")
@@ -322,13 +335,14 @@ class TestIntegerIdentityThatSqliteStores:
     def test_a_field_that_overrides_the_strategy_to_function(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Auto(
                 identifier=True,
                 identity_strategy="function",
                 identity_function=next_int,
             )
+
+        domain.register(Ticket)
 
         domain.init(traverse=False)
         ticket, loaded = round_trip(domain, Ticket)
@@ -338,9 +352,10 @@ class TestIntegerIdentityThatSqliteStores:
     def test_an_identifier_with_its_own_default(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Identifier(identifier=True, default="1")
+
+        domain.register(Ticket)
 
         domain.init(traverse=False)
         _, loaded = round_trip(domain, Ticket)
@@ -350,9 +365,10 @@ class TestIntegerIdentityThatSqliteStores:
     def test_an_identifier_with_its_own_default_factory(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Identifier(identifier=True, default_factory=lambda: "7")
+
+        domain.register(Ticket)
 
         domain.init(traverse=False)
         _, loaded = round_trip(domain, Ticket)
@@ -362,9 +378,10 @@ class TestIntegerIdentityThatSqliteStores:
     def test_a_numeric_string_identifier_the_caller_fills(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             code: String(identifier=True, max_length=20)
+
+        domain.register(Ticket)
 
         domain.init(traverse=False)
         _, loaded = round_trip(domain, Ticket, code="42")
@@ -374,9 +391,10 @@ class TestIntegerIdentityThatSqliteStores:
     def test_an_integer_identifier_declared_with_a_plain_pydantic_field(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             code: Annotated[int, PydanticField(json_schema_extra={"identifier": True})]
+
+        domain.register(Ticket)
 
         domain.init(traverse=False)
         _, loaded = round_trip(domain, Ticket, code=42)
@@ -387,9 +405,10 @@ class TestIntegerIdentityThatSqliteStores:
     def test_a_non_integer_domain_identity(self, identity_type):
         domain = sqlite_domain(identity_type=identity_type)
 
-        @domain.aggregate
-        class Tiny(BaseAggregate):
+        class Tiny(Aggregate):
             title: String(max_length=50)
+
+        domain.register(Tiny)
 
         domain.init(traverse=False)
         tiny, loaded = round_trip(domain, Tiny, title="first")
@@ -402,13 +421,15 @@ class TestACustomModelThatDeclaresTheIdentityColumn:
     def test_an_integer_identity_under_the_uuid_strategy_is_stored(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Auto(identifier=True)
 
-        @domain.database_model(part_of=Ticket)
-        class TicketModel(BaseDatabaseModel):
+        domain.register(Ticket)
+
+        class TicketModel(DatabaseModel, part_of=Ticket):
             ticket_id = Column(SAString(50), primary_key=True)
+
+        domain.register(TicketModel)
 
         domain.init(traverse=False)
         ticket, loaded = round_trip(domain, Ticket)
@@ -419,13 +440,15 @@ class TestACustomModelThatDeclaresTheIdentityColumn:
     def test_a_field_that_overrides_the_type_is_stored(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Ticket(BaseAggregate):
+        class Ticket(Aggregate):
             ticket_id: Auto(identifier=True, identity_type="string")
 
-        @domain.database_model(part_of=Ticket)
-        class TicketModel(BaseDatabaseModel):
+        domain.register(Ticket)
+
+        class TicketModel(DatabaseModel, part_of=Ticket):
             ticket_id = Column(SAString(50), primary_key=True)
+
+        domain.register(TicketModel)
 
         domain.init(traverse=False)
         ticket, loaded = round_trip(domain, Ticket)
@@ -435,13 +458,15 @@ class TestACustomModelThatDeclaresTheIdentityColumn:
     def test_a_custom_model_without_the_identity_column_is_refused(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Tiny(BaseAggregate):
+        class Tiny(Aggregate):
             title: String(max_length=50)
 
-        @domain.database_model(part_of=Tiny)
-        class TinyModel(BaseDatabaseModel):
+        domain.register(Tiny)
+
+        class TinyModel(DatabaseModel, part_of=Tiny):
             title = Column(SAString(50))
+
+        domain.register(TinyModel)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -454,21 +479,22 @@ class TestElementsWithNoSqlTableAreNotChecked:
     def test_an_event_sourced_aggregate(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate(event_sourced=True)
-        class Account(BaseAggregate):
+        class Account(Aggregate, event_sourced=True):
             name: String(max_length=50)
 
-        @domain.event(part_of=Account)
-        class Opened(BaseEvent):
+        domain.register(Account)
+
+        class Opened(Event, part_of=Account):
             name: String(max_length=50)
+
+        domain.register(Opened)
 
         domain.init(traverse=False)
 
     def test_an_abstract_aggregate(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate(abstract=True)
-        class Base(BaseAggregate):
+        class Base(Aggregate, abstract=True):
             name: String(max_length=50)
 
         domain.init(traverse=False)
@@ -476,8 +502,7 @@ class TestElementsWithNoSqlTableAreNotChecked:
     def test_an_abstract_entity(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.entity(abstract=True)
-        class Named(BaseEntity):
+        class Named(Entity, abstract=True):
             name: String(max_length=50)
 
         domain.init(traverse=False)
@@ -487,12 +512,10 @@ class TestElementsWithNoSqlTableAreNotChecked:
     def test_a_concrete_entity_of_an_abstract_entity_is_refused(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.entity(abstract=True)
-        class Named(BaseEntity):
+        class Named(Entity, abstract=True):
             name: String(max_length=50)
 
-        @domain.aggregate
-        class Shelf(BaseAggregate):
+        class Shelf(Aggregate):
             shelf_id: Auto(
                 identifier=True,
                 identity_strategy="function",
@@ -500,9 +523,12 @@ class TestElementsWithNoSqlTableAreNotChecked:
             )
             books: HasMany("Book")
 
-        @domain.entity(part_of=Shelf)
-        class Book(Named):
+        domain.register(Shelf)
+
+        class Book(Named, Entity, part_of=Shelf):
             pass
+
+        domain.register(Book)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -512,19 +538,21 @@ class TestElementsWithNoSqlTableAreNotChecked:
     def test_an_entity_registered_after_init_is_refused(self):
         domain = sqlite_domain(identity_type="integer")
 
-        @domain.aggregate
-        class Shelf(BaseAggregate):
+        class Shelf(Aggregate):
             shelf_id: Auto(
                 identifier=True,
                 identity_strategy="function",
                 identity_function=next_int,
             )
 
+        domain.register(Shelf)
+
         domain.init(traverse=False)
 
-        @domain.entity(part_of=Shelf)
-        class Book(BaseEntity):
+        class Book(Entity, part_of=Shelf):
             name: String(max_length=50)
+
+        domain.register(Book)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.databases.validate_identity_capacity()

@@ -10,10 +10,10 @@ instance when it binds it.
 import pytest
 from pydantic import PlainSerializer, PlainValidator
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Custom, String, ValueObject
+from protean.fields import Custom, String
+from protean.fields import ValueObject as ValueObjectField
 from tests.shared import provider_adapter
 
 
@@ -41,7 +41,7 @@ def parse_color(value: object) -> Color:
     return Color(value)  # type: ignore[arg-type]
 
 
-class Brand(BaseAggregate):
+class Brand(Aggregate):
     name = String(max_length=50, required=True)
     color = Custom(
         Color,
@@ -97,7 +97,7 @@ class TestCustomFieldAgainstSqlite:
         assert dao.find_by(color="#FF0000").id == brand.id
 
 
-class Palette(BaseValueObject):
+class Palette(ValueObject):
     primary = Custom(
         Color,
         validators=[PlainValidator(parse_color)],
@@ -106,9 +106,9 @@ class Palette(BaseValueObject):
     )
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     title = String(max_length=50, required=True)
-    palette = ValueObject(Palette)
+    palette = ValueObjectField(Palette)
 
 
 @pytest.fixture

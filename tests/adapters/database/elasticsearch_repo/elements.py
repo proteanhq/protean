@@ -1,37 +1,36 @@
 import re
 from datetime import datetime
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Repository, ValueObject
 from protean.core.entity import invariant
-from protean.core.repository import BaseRepository
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import ValidationError
-from protean.fields import DateTime, Integer, String, ValueObject
+from protean.fields import DateTime, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
     created_at: DateTime(default=datetime.now())
 
 
-class PersonRepository(BaseRepository):
+class PersonRepository(Repository):
     pass
 
 
-class Alien(BaseAggregate):
+class Alien(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String(max_length=255, required=True, unique=True)
     password: String(max_length=3026)
 
 
-class Email(BaseValueObject):
+class Email(ValueObject):
     REGEXP = r"\"?([-a-zA-Z0-9.`?{}]+@\w+\.\w+)\"?"
 
     address: String(max_length=254, required=True)
@@ -42,6 +41,6 @@ class Email(BaseValueObject):
             raise ValidationError({"address": ["email address"]})
 
 
-class ComplexUser(BaseAggregate):
-    email = ValueObject(Email, required=True)
+class ComplexUser(Aggregate):
+    email = ValueObjectField(Email, required=True)
     password: String(required=True, max_length=255)

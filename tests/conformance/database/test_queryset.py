@@ -1,19 +1,17 @@
 import pytest
 
-from protean import Record
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity, Record
 from protean.fields import Float, HasMany, Integer, String
 from protean.port.database import DatabaseCapabilities
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity):
     product_id: String(max_length=50)
     quantity: Integer()
     price: Float()
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     items = HasMany(OrderItem)
 
 
@@ -98,7 +96,7 @@ class TestQuerySetLimit:
         assert len(order.items) == 101
 
 
-class Member(BaseAggregate):
+class Member(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
@@ -149,7 +147,7 @@ class TestQuerySetCount:
         assert lite.total == len(lite.items)
 
 
-class Article(BaseAggregate):
+class Article(Aggregate):
     title: String(max_length=50, required=True)
     status: String(max_length=20, default="draft")
     body: String(max_length=5000)

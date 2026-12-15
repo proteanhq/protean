@@ -1,5 +1,4 @@
-from protean import Index
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Index
 from protean.fields import String
 
 
@@ -10,10 +9,11 @@ def test_memory_adapter_persists_and_queries_with_indexes_declared(test_domain):
     tests that.
     """
 
-    @test_domain.aggregate(indexes=[Index("status"), Index("ref", unique=True)])
-    class Job(BaseAggregate):
+    class Job(Aggregate, indexes=[Index("status"), Index("ref", unique=True)]):
         ref = String(max_length=20, identifier=True)
         status = String(max_length=20)
+
+    test_domain.register(Job)
 
     test_domain.init(traverse=False)
 

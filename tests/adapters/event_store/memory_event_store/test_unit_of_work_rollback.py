@@ -2,18 +2,17 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, String
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     id = Identifier()
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     name = String()
 
 

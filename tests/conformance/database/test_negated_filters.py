@@ -1,12 +1,12 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import String
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
-class Pet(BaseAggregate):
+class Pet(Aggregate):
     kind: String(max_length=20)
     name: String(max_length=20)
 

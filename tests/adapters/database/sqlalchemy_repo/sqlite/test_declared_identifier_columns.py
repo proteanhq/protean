@@ -14,8 +14,7 @@ import pytest
 from pydantic import Field
 from sqlalchemy import inspect
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.domain import Domain
 from protean.fields import (
     Auto,
@@ -99,15 +98,17 @@ class TestADeclaredIdentifierGetsItsOwnColumnType:
     def domain(self, identity_type):
         domain = sqlite_domain(identity_type)
 
-        @domain.aggregate
-        class Book(BaseAggregate):
+        class Book(Aggregate):
             isbn: String(identifier=True)
             title: String(max_length=50)
 
-        @domain.aggregate
-        class Invoice(BaseAggregate):
+        domain.register(Book)
+
+        class Invoice(Aggregate):
             number: Integer(identifier=True)
             customer: String(max_length=50)
+
+        domain.register(Invoice)
 
         domain.init(traverse=False)
         with domain.domain_context():
@@ -149,47 +150,57 @@ class TestALinkColumnTakesTheParentIdentifierType:
     def domain(self, identity_type):
         domain = sqlite_domain(identity_type)
 
-        @domain.aggregate
-        class StringParent(BaseAggregate):
+        class StringParent(Aggregate):
             code: String(identifier=True)
             children: HasMany("StringChild")
 
-        @domain.entity(part_of=StringParent)
-        class StringChild(BaseEntity):
+        domain.register(StringParent)
+
+        class StringChild(Entity, part_of=StringParent):
             name: String(max_length=50)
 
-        @domain.aggregate
-        class IntegerParent(BaseAggregate):
+        domain.register(StringChild)
+
+        class IntegerParent(Aggregate):
             number: Integer(identifier=True)
             children: HasMany("IntegerChild")
 
-        @domain.entity(part_of=IntegerParent)
-        class IntegerChild(BaseEntity):
+        domain.register(IntegerParent)
+
+        class IntegerChild(Entity, part_of=IntegerParent):
             name: String(max_length=50)
 
-        @domain.aggregate
-        class ImplicitParent(BaseAggregate):
+        domain.register(IntegerChild)
+
+        class ImplicitParent(Aggregate):
             children: HasMany("ImplicitChild")
 
-        @domain.entity(part_of=ImplicitParent)
-        class ImplicitChild(BaseEntity):
+        domain.register(ImplicitParent)
+
+        class ImplicitChild(Entity, part_of=ImplicitParent):
             name: String(max_length=50)
 
-        @domain.aggregate
-        class Loan(BaseAggregate):
+        domain.register(ImplicitChild)
+
+        class Loan(Aggregate):
             invoice: Reference("IntegerParent")
 
-        @domain.aggregate
-        class Lease(BaseAggregate):
+        domain.register(Loan)
+
+        class Lease(Aggregate):
             book: Reference("StringParent")
 
-        @domain.aggregate
-        class Counter(BaseAggregate):
+        domain.register(Lease)
+
+        class Counter(Aggregate):
             seq: Auto(identifier=True, increment=True)
 
-        @domain.aggregate
-        class Tally(BaseAggregate):
+        domain.register(Counter)
+
+        class Tally(Aggregate):
             counter: Reference("Counter")
+
+        domain.register(Tally)
 
         domain.init(traverse=False)
         with domain.domain_context():
@@ -307,17 +318,20 @@ class TestAnIdentifierWithNoTypeFollowsTheDomain:
     def domain(self, identity_type):
         domain = sqlite_domain(identity_type)
 
-        @domain.aggregate
-        class Implicit(BaseAggregate):
+        class Implicit(Aggregate):
             title: String(max_length=50)
 
-        @domain.aggregate
-        class WithAuto(BaseAggregate):
+        domain.register(Implicit)
+
+        class WithAuto(Aggregate):
             ref: Auto(identifier=True)
 
-        @domain.aggregate
-        class WithIdentifier(BaseAggregate):
+        domain.register(WithAuto)
+
+        class WithIdentifier(Aggregate):
             ref: Identifier(identifier=True)
+
+        domain.register(WithIdentifier)
 
         domain.init(traverse=False)
         with domain.domain_context():
@@ -342,21 +356,25 @@ class TestAnIdentifierOfAnotherTypeGetsItsOwnColumn:
     def domain(self, identity_type):
         domain = sqlite_domain(identity_type)
 
-        @domain.aggregate
-        class Device(BaseAggregate):
+        class Device(Aggregate):
             serial: Annotated[uuid.UUID, Field(json_schema_extra={"identifier": True})]
 
-        @domain.aggregate
-        class Mixed(BaseAggregate):
+        domain.register(Device)
+
+        class Mixed(Aggregate):
             key: Annotated[int | str, Field(json_schema_extra={"identifier": True})]
 
-        @domain.aggregate
-        class Priced(BaseAggregate):
+        domain.register(Mixed)
+
+        class Priced(Aggregate):
             price: Annotated[Decimal, Field(json_schema_extra={"identifier": True})]
 
-        @domain.aggregate
-        class Weighed(BaseAggregate):
+        domain.register(Priced)
+
+        class Weighed(Aggregate):
             weight: Float(identifier=True)
+
+        domain.register(Weighed)
 
         domain.init(traverse=False)
         with domain.domain_context():

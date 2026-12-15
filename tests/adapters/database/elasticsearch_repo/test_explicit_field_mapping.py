@@ -3,9 +3,7 @@ from datetime import datetime
 import pytest
 from elasticsearch.dsl import Text
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, DatabaseModel, ValueObject
 from protean.fields import (
     Boolean,
     Date,
@@ -15,13 +13,13 @@ from protean.fields import (
     Integer,
     List,
     String,
-    ValueObject,
     ValueObjectList,
 )
+from protean.fields import ValueObject as ValueObjectField
 from tests.shared import provider_adapter
 
 
-class MappedAggregate(BaseAggregate):
+class MappedAggregate(Aggregate):
     """An aggregate with one field of each type the Elasticsearch mapping covers."""
 
     name: String(max_length=100, required=True)
@@ -119,22 +117,22 @@ class TestExplicitFieldMapping:
         assert set(props.keys()) == expected_fields
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(max_length=200)
     city: String(max_length=100)
 
 
-class Tag(BaseValueObject):
+class Tag(ValueObject):
     label: String(max_length=50)
 
 
-class AggregateWithVO(BaseAggregate):
+class AggregateWithVO(Aggregate):
     name: String(max_length=100, required=True)
-    address = ValueObject(Address)
-    tags = ValueObjectList(content_type=ValueObject(value_object_cls=Tag))
+    address = ValueObjectField(Address)
+    tags = ValueObjectList(content_type=ValueObjectField(value_object_cls=Tag))
 
 
-class PartialCustomModel(BaseDatabaseModel):
+class PartialCustomModel(DatabaseModel):
     """A model that maps only ``name`` and leaves the rest to the automatic mapping."""
 
     name = Text(analyzer="standard")

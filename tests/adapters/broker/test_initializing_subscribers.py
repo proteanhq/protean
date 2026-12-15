@@ -1,10 +1,10 @@
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.exceptions import ConfigurationError
 
 
-class DummySubscriber(BaseSubscriber):
+class DummySubscriber(Subscriber):
     def __call__(self, data: dict):
         print("Received data: ", data)
 

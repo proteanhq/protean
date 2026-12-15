@@ -1,13 +1,14 @@
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.adapters.event_store.memory import MemoryEventStore
 
 
 def test_memory_event_store_registers_no_domain_element():
     domain = Domain(name="MemoryStoreRegistry")
 
-    @domain.aggregate
-    class Account:
+    class Account(Aggregate):
         pass
+
+    domain.register(Account)
 
     domain.init(traverse=False)
 

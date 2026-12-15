@@ -2,26 +2,25 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
+from protean import Aggregate, DatabaseModel
 from protean.fields import Auto, String
 from protean.utils import occ_trace
 from tests.shared import provider_adapter
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     email: String(max_length=100)
     sequence: Auto(increment=True)
 
 
-class CustomerModel(BaseDatabaseModel):
+class CustomerModel(DatabaseModel, part_of=Customer, schema_name="crm_customers"):
     pass
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Customer)
-    test_domain.register(CustomerModel, part_of=Customer, schema_name="crm_customers")
+    test_domain.register(CustomerModel)
     test_domain.init(traverse=False)
 
 

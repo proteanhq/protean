@@ -2,8 +2,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from protean import F
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, F
 from protean.core.queryset import QuerySet
 from protean.exceptions import TooManyObjectsError
 from protean.fields import DateTime, Integer, String
@@ -11,7 +10,7 @@ from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
@@ -450,7 +449,7 @@ class TestDAOLookupRegistration:
         assert SADatabase.get_lookups().get("sample") == sample_lookup_cls
 
 
-class Contact(BaseAggregate):
+class Contact(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
@@ -505,7 +504,7 @@ class TestIsNullAndRangeLookups:
         assert {c.age for c in result} == {25, 30}
 
 
-class RetryTask(BaseAggregate):
+class RetryTask(Aggregate):
     retry_count: Integer(default=0)
     max_retries: Integer(default=3)
 

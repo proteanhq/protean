@@ -3,12 +3,8 @@ import traceback
 import pytest
 from elasticsearch import Elasticsearch
 
-from protean import Domain
+from protean import Aggregate, Domain, Entity, Projection, Subscriber
 from protean.adapters.database.elasticsearch import ESDatabase
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.projection import BaseProjection
-from protean.core.subscriber import BaseSubscriber
 from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, Identifier, Integer, String
 from tests.shared import initialize_domain, provider_adapter
@@ -89,16 +85,16 @@ class TestESDatabase:
         )
 
 
-class ESOrder(BaseAggregate):
+class ESOrder(Aggregate, event_sourced=True):
     name: String(required=True)
     items = HasMany("ESLineItem")
 
 
-class ESLineItem(BaseEntity):
+class ESLineItem(Entity, part_of=ESOrder):
     sku: String(required=True)
 
 
-class CacheLeaderboard(BaseProjection):
+class CacheLeaderboard(Projection, cache="default"):
     entry_id: Identifier(identifier=True)
     score: Integer()
 
@@ -110,8 +106,8 @@ class TestCreateArtifactsEventSourcedFilter:
         domain = initialize_domain(name="ES-EventSourced-Test", root_path=__file__)
 
         domain.register(Person)
-        domain.register(ESOrder, event_sourced=True)
-        domain.register(ESLineItem, part_of=ESOrder)
+        domain.register(ESOrder)
+        domain.register(ESLineItem)
         domain.init(traverse=False)
 
         with domain.domain_context():
@@ -148,7 +144,7 @@ class TestCreateArtifactsCacheBackedProjectionFilter:
         domain = initialize_domain(name="ES-Cache-Projection-Test", root_path=__file__)
 
         domain.register(Person)
-        domain.register(CacheLeaderboard, cache="default")
+        domain.register(CacheLeaderboard)
         domain.init(traverse=False)
 
         with domain.domain_context():
@@ -177,25 +173,25 @@ class TestCreateArtifactsCacheBackedProjectionFilter:
                 domain.close()
 
 
-class ESAuditLog(BaseSubscriber):
+class ESAuditLog(Subscriber):
     def __call__(self, payload: dict) -> None:
         pass
 
 
-class ESAbstractRecord(BaseAggregate):
+class ESAbstractRecord(Aggregate, abstract=True):
     label: String()
 
 
-class ESShelf(BaseAggregate):
+class ESShelf(Aggregate):
     name: String(required=True)
     items = HasMany("ESShelfItem")
 
 
-class ESShelfItem(BaseEntity):
+class ESShelfItem(Entity, part_of=ESShelf):
     sku: String(required=True)
 
 
-class ESShelfSummary(BaseProjection):
+class ESShelfSummary(Projection):
     shelf_id: Identifier(identifier=True)
     item_count: Integer()
 
@@ -228,7 +224,7 @@ class TestSchemaCommandsCoverInternalIndices:
         prefix = "es_entity_projection"
         domain = _domain_with_prefix("ES-Entity-Projection-Test", prefix)
         domain.register(ESShelf)
-        domain.register(ESShelfItem, part_of=ESShelf)
+        domain.register(ESShelfItem)
         domain.register(ESShelfSummary)
         domain.init(traverse=False)
 
@@ -381,7 +377,7 @@ class TestSchemaCommandsCoverInternalIndices:
         prefix = "es_abstract"
         domain = _domain_with_prefix("ES-Abstract-Aggregate-Test", prefix)
         domain.register(Person)
-        domain.register(ESAbstractRecord, abstract=True)
+        domain.register(ESAbstractRecord)
         domain.init(traverse=False)
 
         with domain.domain_context():

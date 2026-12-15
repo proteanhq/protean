@@ -7,15 +7,15 @@ import math
 import pytest
 from redis import Redis
 
+from protean import Projection
 from protean.adapters.cache.redis import RedisCache
-from protean.core.projection import BaseProjection
 from protean.fields import Identifier, String
 from tests.shared import REDIS_URI
 
 pytestmark = pytest.mark.redis
 
 
-class Token(BaseProjection):
+class Token(Projection):
     key: Identifier(identifier=True)
     user_id: Identifier(required=True)
     email: String(required=True)

@@ -18,21 +18,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DatabaseError
 
-from protean import Domain, Index, UnitOfWork
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Domain, Entity, Index, UnitOfWork, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import (
-    DateTime,
-    Dict,
-    HasMany,
-    Integer,
-    List,
-    String,
-    Text,
-    ValueObject,
-)
+from protean.fields import DateTime, Dict, HasMany, Integer, List, String, Text
+from protean.fields import ValueObject as ValueObjectField
 from tests.shared import MARIADB_URI, MYSQL_URI, provider_adapter
 
 pytestmark = [pytest.mark.mysql, pytest.mark.no_test_domain]
@@ -43,7 +32,7 @@ SERVERS = [
 ]
 
 
-class Note(BaseAggregate):
+class Note(Aggregate):
     title: String(max_length=50)
     body: Text()
     written_at: DateTime()
@@ -274,11 +263,11 @@ class TestIndexKeyWidthGuard:
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_an_unbounded_value_object_column_is_named(self, uri):
-        class Profile(BaseValueObject):
+        class Profile(ValueObject):
             handle: String(max_length=None)
 
-        class Author(BaseAggregate):
-            profile: ValueObject(Profile)
+        class Author(Aggregate):
+            profile: ValueObjectField(Profile)
 
         with pytest.raises(IncorrectUsageError) as exc:
             self.build(
@@ -290,11 +279,11 @@ class TestIndexKeyWidthGuard:
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_an_oversized_value_object_column_is_named(self, uri):
-        class Bio(BaseValueObject):
+        class Bio(ValueObject):
             text: String(max_length=900)
 
-        class Writer(BaseAggregate):
-            bio: ValueObject(Bio)
+        class Writer(Aggregate):
+            bio: ValueObjectField(Bio)
 
         with pytest.raises(IncorrectUsageError) as exc:
             self.build(uri, Writer, Bio, [Index("bio_text", name="ix_bio")])
@@ -352,10 +341,10 @@ class TestAssociationColumnWidth:
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_the_foreign_key_matches_the_identity_it_points_at(self, uri):
-        class Comment(BaseEntity):
+        class Comment(Entity):
             body: String(max_length=100)
 
-        class Post(BaseAggregate):
+        class Post(Aggregate):
             title: String(max_length=50)
             comments = HasMany(Comment)
 
@@ -497,7 +486,7 @@ class TestCompositeKeyBoundary:
 
     @staticmethod
     def build(uri, max_length):
-        class Edge(BaseAggregate):
+        class Edge(Aggregate, indexes=[Index("slug", "rank", name="ix_edge")]):
             slug: String(max_length=max_length)
             rank: Integer()
 
@@ -508,7 +497,7 @@ class TestCompositeKeyBoundary:
                 "databases": {"default": {"provider": "mysql", "database_uri": uri}},
             },
         )
-        domain.register(Edge, indexes=[Index("slug", "rank", name="ix_edge")])
+        domain.register(Edge)
         domain.init(traverse=False)
 
         provider = provider_adapter(domain, "default")

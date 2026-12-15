@@ -5,47 +5,39 @@ An unset optional value object leaves all its columns NULL.
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Entity, Projection, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Float,
-    HasMany,
-    Identifier,
-    String,
-    ValueObject,
-)
+from protean.fields import Float, HasMany, Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 from tests.shared import provider_adapter
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount = Float(required=True)
     currency = String(max_length=3, default="USD")
 
 
-class Price(BaseValueObject):
-    money = ValueObject(Money, required=True)
+class Price(ValueObject):
+    money = ValueObjectField(Money, required=True)
     label = String(max_length=20)
 
 
-class Order(BaseAggregate):
-    total = ValueObject(Money, required=True)
-    discount = ValueObject(Money)
-    price = ValueObject(Price)
-    list_price = ValueObject(Price, required=True)
+class Order(Aggregate):
+    total = ValueObjectField(Money, required=True)
+    discount = ValueObjectField(Money)
+    price = ValueObjectField(Price)
+    list_price = ValueObjectField(Price, required=True)
     reference = String(max_length=20, required=True)
     lines = HasMany("OrderLine")
 
 
-class OrderLine(BaseEntity):
-    rebate = ValueObject(Money)
+class OrderLine(Entity, part_of=Order):
+    rebate = ValueObjectField(Money)
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
-    discount = ValueObject(Money)
+    discount = ValueObjectField(Money)
 
 
 def _columns(domain, element_cls):
@@ -56,7 +48,7 @@ def _columns(domain, element_cls):
 @pytest.fixture
 def order_domain(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderLine, part_of=Order)
+    test_domain.register(OrderLine)
     test_domain.register(OrderSummary)
     test_domain.init(traverse=False)
     provider = provider_adapter(test_domain, "default")

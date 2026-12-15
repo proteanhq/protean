@@ -10,8 +10,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.schema import CreateTable
 
+from protean import Aggregate
 from protean.adapters.database.sqlalchemy import UTCDateTime
-from protean.core.aggregate import BaseAggregate
 from protean.fields import DateTime, String
 from tests.shared import provider_adapter
 
@@ -29,7 +29,7 @@ LATER = datetime(2026, 10, 20, 11, 0, tzinfo=MINUS_TWO)
 SAME_INSTANT = datetime(2026, 10, 20, 14, 0, tzinfo=PLUS_TWO)
 
 
-class Slot(BaseAggregate):
+class Slot(Aggregate):
     name = String(max_length=50)
     at = DateTime()
 

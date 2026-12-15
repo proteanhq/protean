@@ -3,35 +3,34 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Entity, ValueObject
 from protean.core.database_model import _entity_to_dict
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
-from protean.fields import HasMany, Integer, String, ValueObject
+from protean.fields import HasMany, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street = String(max_length=100)
     city = String(max_length=50)
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity):
     product_name = String(max_length=100, required=True)
     quantity = Integer(default=1)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer_name = String(max_length=50, required=True)
     amount = Integer(default=0)
     items = HasMany(OrderItem)
 
 
-class PersonWithVO(BaseAggregate):
+class PersonWithVO(Aggregate):
     name = String(max_length=50, required=True)
-    address = ValueObject(Address)
+    address = ValueObjectField(Address)
 
 
-class UserWithReferencedAs(BaseAggregate):
+class UserWithReferencedAs(Aggregate):
     name = String(max_length=50, referenced_as="full_name")
     age = Integer(default=21, referenced_as="years")
 

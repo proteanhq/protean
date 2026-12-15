@@ -1,30 +1,29 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
-from protean.fields import Float, HasMany, HasOne, Reference, String, ValueObject
+from protean import Aggregate, Entity, ValueObject
+from protean.fields import Float, HasMany, HasOne, Reference, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.port.database import DatabaseCapabilities
 
 
-class Price(BaseValueObject):
+class Price(ValueObject):
     amount: float | None = Float()
     currency: str | None = String(max_length=3)
 
 
-class Parcel(BaseAggregate):
+class Parcel(Aggregate):
     name: str = String(max_length=50, required=True)
     items: list["ParcelItem"] = HasMany("ParcelItem")
     label: "ParcelLabel | None" = HasOne("ParcelLabel")
-    price: Price | None = ValueObject(Price)
+    price: Price | None = ValueObjectField(Price)
 
 
-class ParcelItem(BaseEntity):
+class ParcelItem(Entity, part_of=Parcel):
     sku: str = String(max_length=50, required=True)
     parcel: "Parcel | None" = Reference("Parcel")
 
 
-class ParcelLabel(BaseEntity):
+class ParcelLabel(Entity, part_of=Parcel):
     text: str | None = String(max_length=50)
 
 
@@ -32,8 +31,8 @@ class ParcelLabel(BaseEntity):
 def register_elements(test_domain):
     test_domain.register(Price)
     test_domain.register(Parcel)
-    test_domain.register(ParcelItem, part_of=Parcel)
-    test_domain.register(ParcelLabel, part_of=Parcel)
+    test_domain.register(ParcelItem)
+    test_domain.register(ParcelLabel)
     test_domain.init(traverse=False)
 
 

@@ -18,9 +18,7 @@ import threading
 import pytest
 from sqlalchemy import text
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Domain, Entity
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.fields import HasMany, Integer, Reference, String
@@ -31,17 +29,17 @@ pytestmark = pytest.mark.no_test_domain
 _WORKERS = 8
 
 
-class OCCCounter(BaseAggregate):
+class OCCCounter(Aggregate):
     label: String(max_length=20, required=False)
     value: Integer(default=0)
 
 
-class OCCOrder(BaseAggregate):
+class OCCOrder(Aggregate):
     label: String(max_length=20, required=False)
     lines = HasMany("OCCLine")
 
 
-class OCCLine(BaseEntity):
+class OCCLine(Entity, part_of=OCCOrder):
     sku: String(max_length=20, required=True)
     quantity: Integer(default=0)
 
@@ -69,7 +67,7 @@ def concurrency_domain():
     )
     domain.register(OCCCounter)
     domain.register(OCCOrder)
-    domain.register(OCCLine, part_of=OCCOrder)
+    domain.register(OCCLine)
     domain.init(traverse=False)
 
     provider = provider_adapter(domain, "default")

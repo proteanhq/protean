@@ -6,11 +6,11 @@ tests cover the registry side of the check, which needs no SQL database.
 
 import sys
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import String
 
 
-class Note(BaseAggregate):
+class Note(Aggregate):
     title = String(max_length=50)
 
 

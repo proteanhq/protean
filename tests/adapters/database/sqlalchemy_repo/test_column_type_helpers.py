@@ -10,26 +10,26 @@ import pytest
 import sqlalchemy.dialects.postgresql as psql
 from sqlalchemy import types as sa_types
 
+from protean import ValueObject
 from protean.adapters.database.sqlalchemy import (
     _field_mapping_for,
     _postgresql_array_item_type,
     _union_column_arm,
 )
-from protean.core.value_object import BaseValueObject
 from protean.fields import Dict, Float, String
 from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import ValueObject
+from protean.fields.embedded import ValueObject as ValueObjectField
 
 pytestmark = pytest.mark.no_test_domain
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(max_length=50)
 
 
 class TestFieldMappingForEmbeddedFields:
     def test_value_object_list_maps_to_pickle_type(self):
-        field = ValueObjectList(content_type=ValueObject(Address))
+        field = ValueObjectList(content_type=ValueObjectField(Address))
         assert _field_mapping_for(field) is sa_types.PickleType
 
     def test_unknown_field_object_maps_to_string(self):
@@ -39,13 +39,13 @@ class TestFieldMappingForEmbeddedFields:
 class TestPostgresqlArrayItemType:
     def test_value_object_item_is_json_when_not_pickled(self):
         assert (
-            _postgresql_array_item_type(ValueObject(Address), pickled=False)
+            _postgresql_array_item_type(ValueObjectField(Address), pickled=False)
             is psql.JSON
         )
 
     def test_value_object_item_is_pickle_type_when_pickled(self):
         assert (
-            _postgresql_array_item_type(ValueObject(Address), pickled=True)
+            _postgresql_array_item_type(ValueObjectField(Address), pickled=True)
             is sa_types.PickleType
         )
 

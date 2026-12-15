@@ -1,42 +1,42 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Auto, String
 from protean.infra import dao_write
 from protean.utils.query import Q
 
 
-class AutoEntity(BaseAggregate):
+class AutoEntity(Aggregate):
     name: String(max_length=100)
     sequence: Auto(increment=True)
 
 
-class AutoIdentifierEntity(BaseAggregate):
+class AutoIdentifierEntity(Aggregate):
     id: Auto(identifier=True, increment=True)
     name: String(max_length=100)
 
 
-class UniqueAutoEntity(BaseAggregate):
+class UniqueAutoEntity(Aggregate):
     name: String(max_length=100)
     number: Auto(increment=True, unique=True)
 
 
-class ReferencedAutoEntity(BaseAggregate):
+class ReferencedAutoEntity(Aggregate):
     name: String(max_length=100)
     seq: Auto(increment=True, referenced_as="seq_no")
 
 
-class ReferencedAutoIdentifierEntity(BaseAggregate):
+class ReferencedAutoIdentifierEntity(Aggregate):
     ticket_no: Auto(identifier=True, increment=True, referenced_as="tno")
     name: String(max_length=100)
 
 
-class NoAutoEntity(BaseAggregate):
+class NoAutoEntity(Aggregate):
     name: String(max_length=100)
 
 
-class MultipleAutoEntity(BaseAggregate):
+class MultipleAutoEntity(Aggregate):
     name: String(max_length=100)
     seq1: Auto(increment=True)
     seq2: Auto(increment=True)

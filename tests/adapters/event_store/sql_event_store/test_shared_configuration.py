@@ -10,9 +10,8 @@ import pytest
 from sqlalchemy import event
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.adapters.event_store.sql.store import _on_sqlite_connect
-from protean.core.aggregate import BaseAggregate
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ConfigurationError
 from protean.fields import String
@@ -269,7 +268,7 @@ class TestSqliteSettingsOnTheSharedEngine:
         )
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate):
     name = String()
 
 

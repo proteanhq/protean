@@ -8,7 +8,7 @@ import itertools
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.domain import Domain
 from protean.fields import Auto, Identifier, Integer, String
 from protean.utils.query import Q
@@ -22,28 +22,28 @@ def next_int() -> int:
     return next(_counter)
 
 
-class Counted(BaseAggregate):
+class Counted(Aggregate):
     title: String(max_length=50)
 
 
-class DeclaredAuto(BaseAggregate):
+class DeclaredAuto(Aggregate):
     ticket_id: Auto(identifier=True)
     title: String(max_length=50)
 
 
-class FieldFunction(BaseAggregate):
+class FieldFunction(Aggregate):
     ticket_id: Auto(
         identifier=True, identity_strategy="function", identity_function=next_int
     )
     title: String(max_length=50)
 
 
-class IdentifierDefault(BaseAggregate):
+class IdentifierDefault(Aggregate):
     ticket_id: Identifier(identifier=True, default="7")
     title: String(max_length=50)
 
 
-class CallerFilled(BaseAggregate):
+class CallerFilled(Aggregate):
     code: String(identifier=True, max_length=20)
     title: String(max_length=50)
 
@@ -105,7 +105,7 @@ def test_an_integer_identity_saves_and_loads_back(
     assert loaded.title == "first"
 
 
-class TiedJob(BaseAggregate):
+class TiedJob(Aggregate):
     job_id: Auto(identifier=True)
     status: String(max_length=20, default="ready")
     seq: Integer(required=True)

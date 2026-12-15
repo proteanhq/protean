@@ -10,16 +10,15 @@ from typing import Any
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.adapters.database.sqlalchemy import PostgresqlDatabase
-from protean.core.aggregate import BaseAggregate
 from protean.fields import Dict, Integer, List, String
 from tests.shared import POSTGRES_URI
 
 pytestmark = pytest.mark.no_test_domain
 
 
-class Shelf(BaseAggregate):
+class Shelf(Aggregate):
     name: String(max_length=50)
     declared_list: List()
     any_list: list[Any]

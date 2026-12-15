@@ -7,11 +7,9 @@ import pytest
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import SAWarning
 
-from protean import Domain
+from protean import Aggregate, DatabaseModel, Domain
 from protean.adapters.database.sqlalchemy import SADatabase
 from protean.adapters.event_store.sql.store import SqlEventStore
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.exceptions import ConfigurationError
 from protean.fields import String
 from tests.shared import POSTGRES_URI, provider_adapter
@@ -29,7 +27,7 @@ STORE_TABLES = {"messages", "snapshots"}
 OWN_SCHEMA = f"{PG_SCHEMA}_own"
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String()
 
 
@@ -330,17 +328,17 @@ def test_store_beside_a_memory_default_database_writes_and_reads(tmp_path):
     ],
 )
 def test_an_element_table_named_like_a_store_table_raises(backend, tmp_path):
-    class Message(BaseAggregate):
+    class Message(Aggregate):
         body: String()
 
-    class MessageModel(BaseDatabaseModel):
+    class MessageModel(DatabaseModel, part_of=Message, schema_name="messages"):
         pass
 
     domain = Domain(name="ProviderMetadataClash")
     domain.config["databases"]["default"] = shared_database(backend, tmp_path)
     domain.config["event_store"] = {"provider": "sql"}
     domain.register(Message)
-    domain.register(MessageModel, part_of=Message, schema_name="messages")
+    domain.register(MessageModel)
     domain.init(traverse=False)
 
     with domain.domain_context():

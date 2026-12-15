@@ -20,7 +20,7 @@ from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import mysql as mysql_dialect
 from sqlalchemy.schema import CreateTable
 
-from protean import Domain, Index, Q
+from protean import Aggregate, DatabaseModel, Domain, Entity, Index, Q, ValueObject
 from protean.adapters.database.sqlalchemy import (
     _MARIADB_DEFAULT_COLLATION,
     _MYSQL_DEFAULT_COLLATION,
@@ -36,11 +36,7 @@ from protean.adapters.database.sqlalchemy import (
     _mysql_table_kwargs,
     render_index_ddl,
 )
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.entity import BaseEntity
 from protean.core.index import RENDERED_INDEX_DIALECTS
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import (
     Boolean,
@@ -53,10 +49,10 @@ from protean.fields import (
     List,
     String,
     Text,
-    ValueObject,
     ValueObjectList,
 )
 from protean.fields import Decimal as ProteanDecimal
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.embedded import ValueObject as VOField
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import _domain_context_stack
@@ -104,7 +100,7 @@ def table_for(
         domain.close()
 
 
-class Article(BaseAggregate):
+class Article(Aggregate):
     title: String(max_length=50)
     body: Text()
     unbounded: String(max_length=None)
@@ -287,7 +283,7 @@ class TestKeyColumnGuards:
     """InnoDB caps an index key at 3072 bytes, which is 768 utf8mb4 characters."""
 
     def test_unique_string_with_no_length_is_rejected(self):
-        class Unbounded(BaseAggregate):
+        class Unbounded(Aggregate):
             slug: String(max_length=None, unique=True)
 
         domain = host_domain([Unbounded])
@@ -299,7 +295,7 @@ class TestKeyColumnGuards:
         assert "max_length" in str(exc.value)
 
     def test_unique_string_longer_than_the_key_limit_is_rejected(self):
-        class TooWide(BaseAggregate):
+        class TooWide(Aggregate):
             slug: String(max_length=769, unique=True)
 
         domain = host_domain([TooWide])
@@ -311,7 +307,7 @@ class TestKeyColumnGuards:
         assert "768" in str(exc.value)
 
     def test_a_string_at_the_key_limit_is_accepted(self):
-        class AtLimit(BaseAggregate):
+        class AtLimit(Aggregate):
             slug: String(max_length=768, unique=True)
 
         assert table_for(AtLimit).c["slug"].type.length == 768
@@ -324,10 +320,10 @@ class TestKeyColumnGuards:
         error 1170. The width guard has no declared ``Index`` to catch.
         """
 
-        class Item(BaseValueObject):
+        class Item(ValueObject):
             sku: String(max_length=20)
 
-        class Cart(BaseAggregate):
+        class Cart(Aggregate):
             items = ValueObjectList(VOField(Item), pickled=True, unique=True)
 
         domain = host_domain([])
@@ -343,10 +339,10 @@ class TestKeyColumnGuards:
         assert "BLOB" in str(exc.value)
 
     def test_a_pickled_value_object_list_that_is_not_a_key_is_accepted(self):
-        class Item(BaseValueObject):
+        class Item(ValueObject):
             sku: String(max_length=20)
 
-        class Basket(BaseAggregate):
+        class Basket(Aggregate):
             items = ValueObjectList(VOField(Item), pickled=True)
 
         domain = host_domain([])
@@ -363,7 +359,7 @@ class TestKeyColumnGuards:
     def test_a_long_string_that_is_not_a_key_is_accepted(self):
         """The cap is an index limit, so an unindexed column is unaffected."""
 
-        class LongProse(BaseAggregate):
+        class LongProse(Aggregate):
             essay: String(max_length=4000)
 
         assert table_for(LongProse).c["essay"].type.length == 4000
@@ -378,7 +374,7 @@ class TestDeclaredIndexKeyWidths:
     """
 
     def test_a_single_wide_field_is_rejected(self):
-        class WideIndexed(BaseAggregate):
+        class WideIndexed(Aggregate):
             slug: String(max_length=769)
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -389,7 +385,7 @@ class TestDeclaredIndexKeyWidths:
         assert "3072" in str(exc.value)
 
     def test_a_composite_index_sums_its_fields(self):
-        class Composite(BaseAggregate):
+        class Composite(Aggregate):
             first: String(max_length=500)
             second: String(max_length=500)
 
@@ -402,7 +398,7 @@ class TestDeclaredIndexKeyWidths:
     def test_a_text_field_cannot_be_indexed(self):
         """An unbounded string maps to TEXT, and InnoDB indexes TEXT only with a prefix length."""
 
-        class Prose(BaseAggregate):
+        class Prose(Aggregate):
             essay: Text()
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -411,7 +407,7 @@ class TestDeclaredIndexKeyWidths:
         assert "essay" in str(exc.value)
 
     def test_an_index_within_the_cap_is_accepted(self):
-        class Fits(BaseAggregate):
+        class Fits(Aggregate):
             slug: String(max_length=768)
 
         table = table_for(Fits, indexes=[Index("slug", name="ix_fits")])
@@ -421,7 +417,7 @@ class TestDeclaredIndexKeyWidths:
     def test_a_mixed_index_well_inside_the_cap_is_accepted(self):
         # A 700-character string takes 2800 bytes, an Integer 4 bytes and a UUID
         # identity 128 bytes, so the key takes 2932 bytes.
-        class Mixed(BaseAggregate):
+        class Mixed(Aggregate):
             slug: String(max_length=700)
             rank: Integer()
 
@@ -446,7 +442,7 @@ class TestDeclaredIndexKeyWidths:
         # VARCHAR(768) fills the 3072-byte key, so any other column exceeds it.
         # Each width is the byte cost measured on MySQL and on MariaDB. A
         # DateTime is DATETIME(6), which takes 8 bytes.
-        class Edge(BaseAggregate):
+        class Edge(Aggregate):
             slug: String(max_length=768)
             other = field
 
@@ -458,7 +454,7 @@ class TestDeclaredIndexKeyWidths:
     def test_the_key_that_exactly_fills_the_budget_is_accepted(self):
         """767 characters and an Integer take exactly 3072 bytes, and both servers create the index."""
 
-        class Fits(BaseAggregate):
+        class Fits(Aggregate):
             slug: String(max_length=767)
             rank: Integer()
 
@@ -473,11 +469,11 @@ class TestDeclaredIndexKeyWidths:
         The 767-character string takes 3068 bytes, 4 short of the cap.
         """
 
-        class Edge(BaseAggregate):
+        class Edge(Aggregate):
             slug: String(max_length=767)
             ratio: Float()
 
-        class EdgeCustomModel(BaseDatabaseModel):
+        class EdgeCustomModel(DatabaseModel):
             ratio = Column(column_type)
 
         return TestMappedColumnKeyWidths.table_with_custom_model(
@@ -518,7 +514,7 @@ class TestDeclaredIndexKeyWidths:
     def test_a_decimal_is_measured_from_its_precision_and_scale(self):
         """MySQL packs nine digits per four bytes: DECIMAL(10,2) is 5."""
 
-        class Priced(BaseAggregate):
+        class Priced(Aggregate):
             slug: String(max_length=768)
             amount = ProteanDecimal(precision=10, scale=2)
 
@@ -531,7 +527,7 @@ class TestDeclaredIndexKeyWidths:
         # The domain's identity_type sets the width of the identifier, whatever
         # its max_length. A string identity is VARCHAR(255), which takes 1020
         # bytes.
-        class KeyedByString(BaseAggregate):
+        class KeyedByString(Aggregate):
             slug: String(max_length=600)
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -556,11 +552,11 @@ class TestDeclaredIndexKeyWidths:
         computes the widths and needs no MySQL server.
         """
 
-        class Keyed(BaseAggregate):
+        class Keyed(Aggregate, indexes=[Index("slug", "id", name="ix_keyed")]):
             slug: String(max_length=max_length)
 
         domain = host_domain([], identity_type="integer")
-        domain.register(Keyed, indexes=[Index("slug", "id", name="ix_keyed")])
+        domain.register(Keyed)
         domain.init(traverse=False)
 
         with domain.domain_context():
@@ -577,7 +573,7 @@ class TestDeclaredIndexKeyWidths:
     def test_a_uuid_identity_is_char_32_not_varchar_255(self):
         # CHAR(32) takes 128 bytes, where a string identity's VARCHAR(255) takes
         # 1020 bytes.
-        class KeyedByUuid(BaseAggregate):
+        class KeyedByUuid(Aggregate):
             slug: String(max_length=600)
 
         table = table_for(KeyedByUuid, indexes=[Index("id", "slug", name="ix_uuid_id")])
@@ -595,12 +591,12 @@ class TestDeclaredIndexKeyWidths:
         limitation. This test does not cover it.
         """
 
-        class Money(BaseValueObject):
+        class Money(ValueObject):
             amount: Integer()
             currency: String(max_length=3)
 
-        class Priced(BaseAggregate):
-            price: ValueObject(Money)
+        class Priced(Aggregate):
+            price: ValueObjectField(Money)
             slug: String(max_length=700)
 
         domain = host_domain([])
@@ -615,7 +611,7 @@ class TestDeclaredIndexKeyWidths:
         )
 
     def test_a_non_field_index_entry_is_skipped(self):
-        class Raw(BaseAggregate):
+        class Raw(Aggregate):
             slug: String(max_length=769)
 
         domain = host_domain([Raw])
@@ -648,15 +644,15 @@ class TestDeclaredIndexKeyWidths:
         field underneath it.
         """
 
-        class Profile(BaseValueObject):
+        class Profile(ValueObject):
             bio: String(max_length=900)
 
-        class Author(BaseAggregate):
-            profile: ValueObject(Profile)
+        class Author(Aggregate, indexes=[Index("profile_bio", name="ix_bio")]):
+            profile: ValueObjectField(Profile)
 
         domain = host_domain([])
         domain.register(Profile)
-        domain.register(Author, indexes=[Index("profile_bio", name="ix_bio")])
+        domain.register(Author)
         domain.init(traverse=False)
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -668,15 +664,15 @@ class TestDeclaredIndexKeyWidths:
     def test_an_unbounded_value_object_shadow_column_is_rejected(self):
         """The guard raises before MySQL can fail ``create_all()`` with error 1071."""
 
-        class Handle(BaseValueObject):
+        class Handle(ValueObject):
             nickname: String(max_length=None)
 
-        class Member(BaseAggregate):
-            handle: ValueObject(Handle)
+        class Member(Aggregate, indexes=[Index("handle_nickname", name="ix_nick")]):
+            handle: ValueObjectField(Handle)
 
         domain = host_domain([])
         domain.register(Handle)
-        domain.register(Member, indexes=[Index("handle_nickname", name="ix_nick")])
+        domain.register(Member)
         domain.init(traverse=False)
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -688,21 +684,21 @@ class TestDeclaredIndexKeyWidths:
         assert "TEXT" in str(exc.value)
 
     def test_a_shadow_column_within_the_cap_is_accepted(self):
-        class Address(BaseValueObject):
+        class Address(ValueObject):
             city: String(max_length=100)
 
-        class Store(BaseAggregate):
-            address: ValueObject(Address)
+        class Store(Aggregate, indexes=[Index("address_city", name="ix_city")]):
+            address: ValueObjectField(Address)
 
         domain = host_domain([])
         domain.register(Address)
-        domain.register(Store, indexes=[Index("address_city", name="ix_city")])
+        domain.register(Store)
         domain.init(traverse=False)
 
         _check_mysql_index_key_widths([Index("address_city", name="ix_city")], Store)
 
     def test_the_guard_is_mysql_only(self):
-        class WideElsewhere(BaseAggregate):
+        class WideElsewhere(Aggregate):
             slug: String(max_length=769)
 
         domain = host_domain([WideElsewhere], indexes=[Index("slug", name="ix_pg")])
@@ -718,7 +714,7 @@ class TestDeclaredIndexKeyWidths:
         assert "ix_pg" in {index.name for index in table.indexes}
 
 
-class JsonHolder(BaseAggregate):
+class JsonHolder(Aggregate):
     payload: Dict()
     labels: List()
     name: String(max_length=50)
@@ -733,7 +729,7 @@ class TestJsonKeyColumns:
     """
 
     def test_a_unique_json_field_is_rejected(self):
-        class Tagged(BaseAggregate):
+        class Tagged(Aggregate):
             payload: Dict(unique=True)
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -763,15 +759,15 @@ class TestJsonKeyColumns:
         ids=["json", "pickled-blob"],
     )
     def test_a_value_object_list_is_rejected_on_both_paths(self, pickled, expected):
-        class Item(BaseValueObject):
+        class Item(ValueObject):
             sku: String(max_length=20)
 
-        class Cart(BaseAggregate):
+        class Cart(Aggregate, indexes=[Index("items", name="ix_items")]):
             items = ValueObjectList(VOField(Item), pickled=pickled)
 
         domain = host_domain([])
         domain.register(Item)
-        domain.register(Cart, indexes=[Index("items", name="ix_items")])
+        domain.register(Cart)
         domain.init(traverse=False)
         provider = mysql_provider(domain)
 
@@ -822,10 +818,10 @@ class TestMappedColumnKeyWidths:
         If the guard measured the field, it would reject a schema MySQL accepts.
         """
 
-        class Doc(BaseAggregate):
+        class Doc(Aggregate):
             slug: String(max_length=900)
 
-        class DocCustomModel(BaseDatabaseModel):
+        class DocCustomModel(DatabaseModel):
             slug = Column(sa_types.String(100))
 
         table = self.table_with_custom_model(
@@ -842,10 +838,10 @@ class TestMappedColumnKeyWidths:
         ``create_all()``.
         """
 
-        class Note(BaseAggregate):
+        class Note(Aggregate):
             slug: String(max_length=50)
 
-        class NoteCustomModel(BaseDatabaseModel):
+        class NoteCustomModel(DatabaseModel):
             slug = Column(sa_types.String(900))
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -878,10 +874,10 @@ class TestMappedColumnKeyWidths:
         lists it by name.
         """
 
-        class Essay(BaseAggregate):
+        class Essay(Aggregate):
             body: String(max_length=100)
 
-        class EssayCustomModel(BaseDatabaseModel):
+        class EssayCustomModel(DatabaseModel):
             body = Column(column_type)
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -898,15 +894,15 @@ class TestMappedColumnKeyWidths:
         The offline renderer has no columns and resolves the name.
         """
 
-        class Bio(BaseValueObject):
+        class Bio(ValueObject):
             text: String(max_length=900)
 
-        class Writer(BaseAggregate):
-            bio: ValueObject(Bio)
+        class Writer(Aggregate, indexes=[Index("bio_text", name="ix_bio")]):
+            bio: ValueObjectField(Bio)
 
         domain = host_domain([])
         domain.register(Bio)
-        domain.register(Writer, indexes=[Index("bio_text", name="ix_bio")])
+        domain.register(Writer)
         domain.init(traverse=False)
         provider = mysql_provider(domain)
 
@@ -928,10 +924,10 @@ class TestAssociationColumns:
 
     @staticmethod
     def build(identity_type, indexes=None):
-        class Comment(BaseEntity):
+        class Comment(Entity):
             body: String(max_length=100)
 
-        class Post(BaseAggregate):
+        class Post(Aggregate):
             title: String(max_length=50)
             comments = HasMany(Comment)
 
@@ -975,10 +971,10 @@ class TestAssociationColumns:
         disagree by the width of the identity column.
         """
 
-        class Note(BaseEntity):
+        class Note(Entity):
             text: String(max_length=750)
 
-        class Journal(BaseAggregate):
+        class Journal(Aggregate):
             title: String(max_length=50)
             notes = HasMany(Note)
 
@@ -1040,16 +1036,16 @@ class TestCustomTableArgs:
         string lookups match case-sensitively through that collation.
         """
 
-        class Doc(BaseAggregate):
+        class Doc(Aggregate):
             slug: String(max_length=50)
 
-        class DocCustomModel(BaseDatabaseModel):
+        class DocCustomModel(DatabaseModel, part_of=Doc):
             slug = Column(sa_types.String(50))
             __table_args__ = {"mysql_charset": "latin1", "schema": "reporting"}
 
         domain = host_domain([])
         domain.register(Doc)
-        domain.register(DocCustomModel, part_of=Doc)
+        domain.register(DocCustomModel)
         domain.init(traverse=False)
         provider = mysql_provider(domain)
 
@@ -1070,15 +1066,15 @@ class TestRenderWithACustomModel:
 
     @staticmethod
     def render(field_len, col_len):
-        class Doc(BaseAggregate):
+        class Doc(Aggregate, indexes=[Index("slug", name="ix_slug")]):
             slug: String(max_length=field_len)
 
-        class DocCustomModel(BaseDatabaseModel):
+        class DocCustomModel(DatabaseModel, part_of=Doc):
             slug = Column(sa_types.String(col_len))
 
         domain = host_domain([])
-        domain.register(Doc, indexes=[Index("slug", name="ix_slug")])
-        domain.register(DocCustomModel, part_of=Doc)
+        domain.register(Doc)
+        domain.register(DocCustomModel)
         domain.init(traverse=False)
         with domain.domain_context():
             return render_index_ddl(Doc, "mysql")
@@ -1172,7 +1168,7 @@ class TestTableArgs:
         assert "ROW_FORMAT=DYNAMIC" in ddl
 
 
-class IndexedJob(BaseAggregate):
+class IndexedJob(Aggregate):
     owner: String(max_length=50)
     status: String(max_length=20)
 
@@ -1203,7 +1199,7 @@ class TestIndexDdl:
         assert "mysql" in str(exc.value)
 
 
-class WideSlug(BaseAggregate):
+class WideSlug(Aggregate):
     slug: String(max_length=769)
 
 
@@ -1236,7 +1232,7 @@ class TestRenderPathKeyWidths:
         domain.close()
 
 
-class PartialJob(BaseAggregate):
+class PartialJob(Aggregate):
     owner: String(max_length=50)
     status: String(max_length=20)
 
@@ -1298,7 +1294,7 @@ class TestRepositoryBinding:
         assert MysqlDatabase.database_type == "mysql"
 
 
-class Subscriber(BaseAggregate):
+class Subscriber(Aggregate):
     email: String(max_length=100)
 
 
@@ -1312,15 +1308,15 @@ class TestRenderedTableName:
         domain = host_domain([])
         domain.register(Subscriber, indexes=[Index("email")])
 
-        class SubscriberModel(BaseDatabaseModel):
-            pass
-
-        domain.register(
-            SubscriberModel,
+        class SubscriberModel(
+            DatabaseModel,
             part_of=Subscriber,
             schema_name="crm_subscribers",
             database_type="mysql",
-        )
+        ):
+            pass
+
+        domain.register(SubscriberModel)
         domain.init(traverse=False)
 
         with domain.domain_context():
@@ -1334,15 +1330,15 @@ def test_render_with_no_domain_context_uses_the_entity_name():
     domain = host_domain([])
     domain.register(Subscriber, indexes=[Index("email")])
 
-    class SubscriberModel(BaseDatabaseModel):
-        pass
-
-    domain.register(
-        SubscriberModel,
+    class SubscriberModel(
+        DatabaseModel,
         part_of=Subscriber,
         schema_name="crm_subscribers",
         database_type="mysql",
-    )
+    ):
+        pass
+
+    domain.register(SubscriberModel)
     domain.init(traverse=False)
 
     assert _domain_context_stack.top is None

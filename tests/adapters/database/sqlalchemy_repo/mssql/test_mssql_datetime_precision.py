@@ -11,14 +11,14 @@ import pytest
 from sqlalchemy import inspect, text
 from sqlalchemy.dialects import mssql as mssql_dialect
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import DateTime
 from tests.shared import initialize_domain, provider_adapter
 
 from .elements import MssqlTimestampedEntity
 
 
-class MssqlLegacyTimestampedEntity(BaseAggregate):
+class MssqlLegacyTimestampedEntity(Aggregate):
     occurred_at: DateTime()
 
 

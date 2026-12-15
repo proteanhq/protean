@@ -3,14 +3,14 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import String
 from protean.port.dao import HoldBack
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
 
-class Label(BaseAggregate):
+class Label(Aggregate):
     name = String(max_length=50)
 
 

@@ -6,10 +6,9 @@ from contextlib import contextmanager
 import pytest
 from sqlalchemy.exc import IntegrityError
 
+from protean import Aggregate, DatabaseModel, Event
 from protean.adapters.database.sqlalchemy import _OCC_TRACE_CREATED
-from protean.core.aggregate import BaseAggregate, atomic_change
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.event import BaseEvent
+from protean.core.aggregate import atomic_change
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError
@@ -20,33 +19,33 @@ from protean.utils import occ_trace
 from tests.shared import provider_adapter
 
 
-class KeyedRow(BaseAggregate):
+class KeyedRow(Aggregate, indexes=[Index("key_a", "key_b", unique=True)]):
     key_a: String(max_length=50)
     key_b: String(max_length=50)
     note: String(max_length=50)
 
 
-class RawKeyedRow(BaseAggregate):
+class RawKeyedRow(Aggregate):
     token: String(max_length=50)
 
 
-class UniqueFieldKeyRow(BaseAggregate):
+class UniqueFieldKeyRow(Aggregate, indexes=[Index("email", unique=True)]):
     email: String(max_length=50, unique=True)
 
 
-class CountedRow(BaseAggregate):
+class CountedRow(Aggregate):
     row_no = Auto(increment=True, identifier=True)
     code: String(max_length=50)
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     carrier = String()
 
     def dispatch(self) -> None:
         self.raise_(ShipmentDispatched(shipment_id=str(self.id), carrier=self.carrier))
 
 
-class ShipmentDispatched(BaseEvent):
+class ShipmentDispatched(Event, part_of=Shipment, published=True):
     shipment_id = Identifier(required=True)
     carrier = String()
 
@@ -61,23 +60,36 @@ def _raw_unique_token_indexes():
     ]
 
 
-class KeyedRowModel(BaseDatabaseModel):
+class KeyedRowModel(DatabaseModel, part_of=KeyedRow, schema_name="batch_keyed_row"):
     pass
 
 
-class RawKeyedRowModel(BaseDatabaseModel):
+class RawKeyedRowModel(
+    DatabaseModel,
+    part_of=RawKeyedRow,
+    schema_name="batch_raw_keyed_row",
+    indexes=_raw_unique_token_indexes(),
+):
     pass
 
 
-class UniqueFieldKeyRowModel(BaseDatabaseModel):
+class UniqueFieldKeyRowModel(
+    DatabaseModel,
+    part_of=UniqueFieldKeyRow,
+    schema_name="batch_unique_field_row",
+):
     pass
 
 
-class CountedRowModel(BaseDatabaseModel):
+class CountedRowModel(
+    DatabaseModel,
+    part_of=CountedRow,
+    schema_name="batch_counted_row",
+):
     pass
 
 
-class ShipmentModel(BaseDatabaseModel):
+class ShipmentModel(DatabaseModel, part_of=Shipment, schema_name="batch_shipment"):
     pass
 
 
@@ -89,28 +101,17 @@ def register_elements(test_domain):
     test_domain.config["brokers"]["ext1"] = {"provider": "inline"}
     test_domain.config["brokers"]["ext2"] = {"provider": "inline"}
 
-    test_domain.register(KeyedRow, indexes=[Index("key_a", "key_b", unique=True)])
-    test_domain.register(KeyedRowModel, part_of=KeyedRow, schema_name="batch_keyed_row")
+    test_domain.register(KeyedRow)
+    test_domain.register(KeyedRowModel)
     test_domain.register(RawKeyedRow)
-    test_domain.register(
-        RawKeyedRowModel,
-        part_of=RawKeyedRow,
-        schema_name="batch_raw_keyed_row",
-        indexes=_raw_unique_token_indexes(),
-    )
-    test_domain.register(UniqueFieldKeyRow, indexes=[Index("email", unique=True)])
-    test_domain.register(
-        UniqueFieldKeyRowModel,
-        part_of=UniqueFieldKeyRow,
-        schema_name="batch_unique_field_row",
-    )
+    test_domain.register(RawKeyedRowModel)
+    test_domain.register(UniqueFieldKeyRow)
+    test_domain.register(UniqueFieldKeyRowModel)
     test_domain.register(CountedRow)
-    test_domain.register(
-        CountedRowModel, part_of=CountedRow, schema_name="batch_counted_row"
-    )
+    test_domain.register(CountedRowModel)
     test_domain.register(Shipment)
-    test_domain.register(ShipmentModel, part_of=Shipment, schema_name="batch_shipment")
-    test_domain.register(ShipmentDispatched, part_of=Shipment, published=True)
+    test_domain.register(ShipmentModel)
+    test_domain.register(ShipmentDispatched)
     test_domain.init(traverse=False)
 
 

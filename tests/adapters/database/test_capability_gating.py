@@ -3,7 +3,7 @@ from unittest.mock import PropertyMock, patch
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import NotSupportedError
 from protean.fields import Integer, String
 from protean.infra.database import Database
@@ -11,7 +11,7 @@ from protean.port.database import DatabaseCapabilities, DatabasePort
 from tests.shared import provider_adapter
 
 
-class Widget(BaseAggregate):
+class Widget(Aggregate):
     name: String(max_length=100, required=True)
     weight: Integer(default=0)
 

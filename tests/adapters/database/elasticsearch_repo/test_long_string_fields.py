@@ -6,11 +6,10 @@ from elasticsearch.dsl import Keyword, Text
 from elasticsearch.exceptions import NotFoundError
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.value_object import BaseValueObject
-from protean.fields import Auto, Identifier, List, String, ValueObject
+from protean import Aggregate, DatabaseModel, ValueObject
+from protean.fields import Auto, Identifier, List, String
 from protean.fields import Text as TextField
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
@@ -21,7 +20,7 @@ SHORT = "short"
 LONG_E = "é" * 20000
 
 
-class Article(BaseAggregate):
+class Article(Aggregate):
     body = TextField()
     summary = String(max_length=None)
     title = String()
@@ -36,41 +35,41 @@ class Article(BaseAggregate):
     aside: Annotated[str | None, "metadata"] | None = None
 
 
-class Post(BaseAggregate):
+class Post(Aggregate):
     headline = String(max_length=50)
     body = TextField()
     story = TextField()
 
 
-class PostModel(BaseDatabaseModel):
+class PostModel(DatabaseModel, part_of=Post, schema_name="long_string_posts"):
     headline = Text(fields={"keyword": Keyword()})
 
 
-class Tagged(BaseAggregate):
+class Tagged(Aggregate):
     tags = List(content_type=String())
 
 
-class TaggedModel(BaseDatabaseModel):
+class TaggedModel(DatabaseModel, part_of=Tagged, schema_name="long_string_tagged"):
     tags = Text(fields={"keyword": Keyword()})
 
 
-class Memo(BaseAggregate):
+class Memo(Aggregate):
     body = TextField()
 
 
-class MemoModel(BaseDatabaseModel):
+class MemoModel(DatabaseModel, part_of=Memo, schema_name="long_string_memos"):
     body = Keyword()
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street = TextField()
 
 
-class Shop(BaseAggregate):
-    address = ValueObject(Address)
+class Shop(Aggregate):
+    address = ValueObjectField(Address)
 
 
-class Ticket(BaseAggregate):
+class Ticket(Aggregate):
     serial = Auto()
 
 
@@ -272,9 +271,7 @@ class TestCustomModelKeywordSubfield:
     @pytest.fixture
     def post_repo(self, test_domain):
         test_domain.register(Post)
-        test_domain.register_database_model(
-            PostModel, part_of=Post, schema_name="long_string_posts"
-        )
+        test_domain.register(PostModel)
         test_domain.init(traverse=False)
         provider = provider_adapter(test_domain, "default")
         provider.create_schema()
@@ -452,9 +449,7 @@ class TestCustomKeywordSubfieldEmptyString:
     @pytest.fixture
     def tagged_repo(self, test_domain):
         test_domain.register(Tagged)
-        test_domain.register_database_model(
-            TaggedModel, part_of=Tagged, schema_name="long_string_tagged"
-        )
+        test_domain.register(TaggedModel)
         test_domain.init(traverse=False)
         provider = provider_adapter(test_domain, "default")
         provider.create_schema()
@@ -516,9 +511,7 @@ class TestCustomModelRedefinesALongString:
     @pytest.fixture
     def memo_repo(self, test_domain):
         test_domain.register(Memo)
-        test_domain.register_database_model(
-            MemoModel, part_of=Memo, schema_name="long_string_memos"
-        )
+        test_domain.register(MemoModel)
         test_domain.init(traverse=False)
         provider = provider_adapter(test_domain, "default")
         provider.create_schema()

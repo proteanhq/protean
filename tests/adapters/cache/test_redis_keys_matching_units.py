@@ -12,15 +12,15 @@ import fnmatch
 
 import pytest
 
+from protean import Projection
 from protean.adapters.cache.redis import RedisCache
-from protean.core.projection import BaseProjection
 from protean.domain import Domain
 from protean.fields import Identifier, String
 
 pytestmark = pytest.mark.no_test_domain
 
 
-class CacheEntry(BaseProjection):
+class CacheEntry(Projection):
     key: Identifier(identifier=True)
     value: String(required=True)
 

@@ -5,12 +5,12 @@ from datetime import datetime
 
 import pytest
 
+from protean import ValueObject
 from protean.adapters.database.sqlalchemy import _custom_json_dumps
-from protean.core.value_object import BaseValueObject
 from protean.fields import String
 
 
-class Dimension(BaseValueObject):
+class Dimension(ValueObject):
     unit = String()
 
 

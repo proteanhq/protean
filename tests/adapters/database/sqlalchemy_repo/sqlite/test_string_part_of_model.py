@@ -1,8 +1,7 @@
 import pytest
 from sqlalchemy import inspect
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
+from protean import Aggregate, DatabaseModel
 from protean.domain import Domain
 from protean.fields import String
 from tests.shared import provider_adapter
@@ -20,13 +19,15 @@ def test_an_aggregate_round_trips_through_a_string_part_of_model():
         },
     )
 
-    @domain.database_model(part_of="Order", schema_name="custom_orders")
-    class OrderModel(BaseDatabaseModel):
+    class OrderModel(DatabaseModel, part_of="Order", schema_name="custom_orders"):
         pass
 
-    @domain.aggregate
-    class Order(BaseAggregate):
+    domain.register(OrderModel)
+
+    class Order(Aggregate):
         name: String(max_length=50)
+
+    domain.register(Order)
 
     domain.init(traverse=False)
 

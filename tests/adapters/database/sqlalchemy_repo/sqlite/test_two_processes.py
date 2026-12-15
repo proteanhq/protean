@@ -12,8 +12,7 @@ from typing import Any
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Domain
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.fields import Integer
@@ -23,7 +22,7 @@ UNITS_PER_PROCESS = 200
 WRITERS = ("left", "right")
 
 
-class Tally(BaseAggregate):
+class Tally(Aggregate):
     count = Integer(default=0)
 
 

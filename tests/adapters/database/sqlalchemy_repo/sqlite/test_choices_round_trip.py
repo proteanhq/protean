@@ -6,12 +6,12 @@ With a ``VARCHAR`` column, SQLite stores the value as text, and the reloaded
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Integer, String
 from tests.shared import provider_adapter
 
 
-class Ticket(BaseAggregate):
+class Ticket(Aggregate):
     status: String(max_length=20, choices=["open", "closed"], required=True)
     level: Integer(choices=[1, 2, 3], required=True)
 

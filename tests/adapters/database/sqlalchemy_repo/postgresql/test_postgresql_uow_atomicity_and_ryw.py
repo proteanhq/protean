@@ -17,9 +17,7 @@ directory.
 import pytest
 from sqlalchemy import text
 
-from protean import Domain, UnitOfWork
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Domain, Entity, UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.fields import HasMany, Integer, Reference, String
 from tests.shared import POSTGRES_PORT, provider_adapter
@@ -27,17 +25,17 @@ from tests.shared import POSTGRES_PORT, provider_adapter
 pytestmark = [pytest.mark.postgresql, pytest.mark.no_test_domain]
 
 
-class Posting(BaseEntity):
+class Posting(Entity):
     memo: String(max_length=100, required=False)
     register = Reference("Register")
 
 
-class Register(BaseAggregate):
+class Register(Aggregate):
     title: String(max_length=100, required=False)
     postings = HasMany(Posting)
 
 
-class Wallet(BaseAggregate):
+class Wallet(Aggregate):
     name: String(max_length=50, required=True, unique=True)
     balance: Integer(default=0)
 

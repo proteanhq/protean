@@ -8,16 +8,15 @@ with ``choices``. Those fields resolve through a ``Literal``.
 import pytest
 from sqlalchemy.dialects import postgresql, sqlite
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.adapters.database.sqlalchemy import PostgresqlDatabase, SqliteDatabase
-from protean.core.aggregate import BaseAggregate
 from protean.fields import Dict, String
 from tests.shared import POSTGRES_URI
 
 pytestmark = pytest.mark.no_test_domain
 
 
-class Profile(BaseAggregate):
+class Profile(Aggregate):
     name: String(max_length=50, required=True)
     nickname: String(max_length=50)
     tags: list[str]

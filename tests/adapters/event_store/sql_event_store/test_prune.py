@@ -8,12 +8,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import event
 
-from protean import Domain
+from protean import Aggregate, Domain, Event
 from protean.adapters.event_store.sql import prune as prune_module
 from protean.adapters.event_store.sql.prune import prune_events, trim_streams
 from protean.adapters.event_store.sql.store import SqlEventStore, _Append
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ObjectNotFoundError
 from protean.fields import Identifier, String
@@ -408,17 +407,17 @@ class TestTrimStreams:
 # The aggregate the load tests prune.
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     user_id = Identifier(required=True)
     name = String()
 
 
-class Renamed(BaseEvent):
+class Renamed(Event):
     user_id = Identifier(required=True)
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     name = String()
 
     @apply
@@ -432,7 +431,7 @@ class User(BaseAggregate):
 
 
 def register_user(domain: Domain) -> None:
-    domain.register(User, event_sourced=True)
+    domain.register(User)
     domain.register(Registered, part_of=User)
     domain.register(Renamed, part_of=User)
 

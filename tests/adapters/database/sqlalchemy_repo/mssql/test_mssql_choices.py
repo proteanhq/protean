@@ -7,9 +7,8 @@ connection, so these tests compile the table and stop there. They need
 
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.adapters.database.sqlalchemy import MssqlDatabase
-from protean.core.aggregate import BaseAggregate
 from protean.exceptions import IncorrectUsageError
 from protean.fields import String
 from tests.shared import MSSQL_URI
@@ -34,7 +33,7 @@ def build_table(aggregate_cls):
 
 
 def test_a_unique_string_with_choices_keeps_its_length():
-    class UniqueStatus(BaseAggregate):
+    class UniqueStatus(Aggregate):
         status: String(max_length=20, choices=["draft", "published"], unique=True)
 
     column = build_table(UniqueStatus).c["status"]
@@ -44,7 +43,7 @@ def test_a_unique_string_with_choices_keeps_its_length():
 
 
 def test_a_unique_string_with_choices_and_no_max_length_is_rejected():
-    class UnboundedStatus(BaseAggregate):
+    class UnboundedStatus(Aggregate):
         status: String(max_length=None, choices=["draft", "published"], unique=True)
 
     with pytest.raises(IncorrectUsageError) as exc:

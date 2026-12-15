@@ -19,7 +19,7 @@ from sqlalchemy.dialects import mysql as mysql_dialect
 from sqlalchemy.dialects import postgresql as postgresql_dialect
 from sqlalchemy.schema import CreateTable
 
-from protean import Domain
+from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
 from protean.adapters.database.sqlalchemy import (
     MSSQLJSON,
     MssqlDatabase,
@@ -29,22 +29,10 @@ from protean.adapters.database.sqlalchemy import (
     UTCDateTime,
     render_index_ddl,
 )
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.entity import BaseEntity
 from protean.core.index import Index
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import (
-    Date,
-    DateTime,
-    Dict,
-    HasMany,
-    List,
-    String,
-    Text,
-    ValueObject,
-)
+from protean.fields import Date, DateTime, Dict, HasMany, List, String, Text
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.consume_idempotency import ProcessedMessage
 from protean.utils.outbox import Outbox
 from tests.shared import MSSQL_URI, MYSQL_URI, POSTGRES_URI
@@ -52,7 +40,7 @@ from tests.shared import MSSQL_URI, MYSQL_URI, POSTGRES_URI
 pytestmark = pytest.mark.no_test_domain
 
 
-class Booking(BaseAggregate):
+class Booking(Aggregate):
     reference: String(max_length=50)
     booked_at: DateTime(required=True)
     cancelled_at: DateTime()
@@ -60,13 +48,13 @@ class Booking(BaseAggregate):
     extra: Dict()
 
 
-class Window(BaseValueObject):
+class Window(ValueObject):
     opens_at: DateTime()
     opens_on: Date()
 
 
-class Slot(BaseAggregate):
-    window: ValueObject(Window)
+class Slot(Aggregate):
+    window: ValueObjectField(Window)
 
 
 def host_domain(aggregate_cls):
@@ -266,7 +254,7 @@ def rendered(aggregate_cls, indexes, dialect="mssql", models=()):
         domain.close()
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     name: String(max_length=100)
     city: String(max_length=None)
     bio: Text()
@@ -275,7 +263,7 @@ class User(BaseAggregate):
     zip_code: String(max_length=255)
     summary: Text(max_length=200)
     alias: String(max_length=None, referenced_as="alias_col")
-    windows: List(content_type=ValueObject(Window))
+    windows: List(content_type=ValueObjectField(Window))
 
 
 class TestIndexKeyColumnsOnSqlServer:
@@ -364,9 +352,9 @@ class TestIndexKeyColumnsOnSqlServer:
         ]
 
 
-class Place(BaseAggregate):
+class Place(Aggregate):
     city: String(max_length=None)
-    window: ValueObject(Window)
+    window: ValueObjectField(Window)
 
 
 class TestValueObjectNameInAKeyOnSqlServer:
@@ -383,11 +371,11 @@ class TestValueObjectNameInAKeyOnSqlServer:
         assert "covers city, which maps" in str(exc.value)
 
 
-class Doc(BaseAggregate):
+class Doc(Aggregate):
     slug: String(max_length=None)
 
 
-class DocModel(BaseDatabaseModel):
+class DocModel(DatabaseModel):
     slug = Column(sa_types.String(100))
 
 
@@ -413,7 +401,7 @@ class TestRenderWithACustomModelOnSqlServer:
             rendered(Doc, [Index("slug", name="ix_slug")], models=[(DocModel, "mysql")])
 
 
-class Note(BaseAggregate):
+class Note(Aggregate):
     summary: String(max_length=None)
     body: String(max_length=None)
     digest: String(max_length=None)
@@ -426,7 +414,7 @@ class Note(BaseAggregate):
     nlegacy: String(max_length=None)
 
 
-class NoteModel(BaseDatabaseModel):
+class NoteModel(DatabaseModel):
     summary = Column(sa_types.Text(200))
     body = Column(sa_types.Text())
     digest = Column(sa_types.LargeBinary(64))
@@ -492,12 +480,12 @@ class TestCustomModelKeyColumnsOnSqlServer:
         assert "ix_tags" in mssql_index_names(Note, [index], model_cls=NoteModel)
 
 
-class Rack(BaseAggregate):
+class Rack(Aggregate):
     name: String(max_length=50)
     slots = HasMany("Bin")
 
 
-class Bin(BaseEntity):
+class Bin(Entity):
     label: String(max_length=50)
 
 

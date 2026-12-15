@@ -15,9 +15,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.projection import BaseProjection
+from protean import Aggregate, DatabaseModel, Projection
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, Integer, String
 from protean.infra import dao as dao_module
@@ -26,34 +24,38 @@ from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
-class ClaimJob(BaseAggregate):
+class ClaimJob(Aggregate):
     status: String(max_length=20, default="ready")
     priority: Integer(default=0)
     seq: Integer()
     locked_by: String(max_length=50)
 
 
-class KeyedJob(BaseAggregate):
+class KeyedJob(Aggregate):
     status: String(max_length=20, default="ready")
     key: String(max_length=20)
     priority: Integer(default=0)
     seq: Integer(required=True)
 
 
-class ClaimJobView(BaseProjection):
+class ClaimJobView(Projection):
     job_id: Identifier(identifier=True)
     status: String(max_length=20, default="ready")
 
 
-class ClaimJobModel(BaseDatabaseModel):
+class ClaimJobModel(DatabaseModel, part_of=ClaimJob, schema_name="generic_claim_job"):
     pass
 
 
-class KeyedJobModel(BaseDatabaseModel):
+class KeyedJobModel(DatabaseModel, part_of=KeyedJob, schema_name="generic_keyed_job"):
     pass
 
 
-class ClaimJobViewModel(BaseDatabaseModel):
+class ClaimJobViewModel(
+    DatabaseModel,
+    part_of=ClaimJobView,
+    schema_name="generic_claim_job_view",
+):
     pass
 
 
@@ -63,17 +65,11 @@ def register_elements(test_domain):
     # ``claim_job`` table that older checkouts of the PostgreSQL claim test
     # created and never dropped. Reusing it fails on psycopg 3.
     test_domain.register(ClaimJob)
-    test_domain.register(
-        ClaimJobModel, part_of=ClaimJob, schema_name="generic_claim_job"
-    )
+    test_domain.register(ClaimJobModel)
     test_domain.register(KeyedJob)
-    test_domain.register(
-        KeyedJobModel, part_of=KeyedJob, schema_name="generic_keyed_job"
-    )
+    test_domain.register(KeyedJobModel)
     test_domain.register(ClaimJobView)
-    test_domain.register(
-        ClaimJobViewModel, part_of=ClaimJobView, schema_name="generic_claim_job_view"
-    )
+    test_domain.register(ClaimJobViewModel)
     test_domain.init(traverse=False)
 
 

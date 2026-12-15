@@ -2,22 +2,20 @@
 
 import pytest
 
-from protean import invariant
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity, invariant
 from protean.exceptions import ValidationError
 from protean.fields import Auto, HasMany, HasOne, Integer, String
 from protean.port.database import DatabaseCapabilities
 
 
-class Blog(BaseAggregate):
+class Blog(Aggregate):
     blog_id = Auto(identifier=True, identity_type="uuid")
     limit = Integer(default=10)
     notes = HasMany("Note")
     banner = HasOne("Banner")
 
 
-class Note(BaseEntity):
+class Note(Entity, part_of=Blog):
     text = String(max_length=50, required=True)
 
     @invariant.post
@@ -26,7 +24,7 @@ class Note(BaseEntity):
             raise ValidationError({"text": ["too long for this blog"]})
 
 
-class Banner(BaseEntity):
+class Banner(Entity, part_of=Blog):
     text = String(max_length=50, required=True)
 
     @invariant.post
@@ -38,8 +36,8 @@ class Banner(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Blog)
-    test_domain.register(Note, part_of=Blog)
-    test_domain.register(Banner, part_of=Blog)
+    test_domain.register(Note)
+    test_domain.register(Banner)
     test_domain.init(traverse=False)
 
 

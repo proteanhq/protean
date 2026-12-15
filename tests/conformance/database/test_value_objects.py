@@ -1,34 +1,34 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
-from protean.fields import String, ValueObject
+from protean import Aggregate, ValueObject
+from protean.fields import String
+from protean.fields import ValueObject as ValueObjectField
 from protean.port.database import DatabaseCapabilities
 
 
-class Email(BaseValueObject):
+class Email(ValueObject):
     address: String(max_length=254, required=True)
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(max_length=100)
     city: String(max_length=50)
     zip_code: String(max_length=10)
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     name: String(max_length=100, required=True)
-    email = ValueObject(Email, required=True)
-    billing_address = ValueObject(Address)
+    email = ValueObjectField(Email, required=True)
+    billing_address = ValueObjectField(Address)
 
 
-class Phone(BaseValueObject):
+class Phone(ValueObject):
     number: String(max_length=20, required=True)
 
 
-class Subscriber(BaseAggregate):
+class Subscriber(Aggregate):
     name: String(max_length=100, required=True)
-    phone = ValueObject(Phone)
+    phone = ValueObjectField(Phone)
 
 
 @pytest.fixture(autouse=True)

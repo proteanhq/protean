@@ -1,12 +1,12 @@
 import pytest
 from sqlalchemy import Numeric
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Decimal, String
 from tests.shared import provider_adapter
 
 
-class Invoice(BaseAggregate):
+class Invoice(Aggregate):
     name = String(max_length=50)
     total = Decimal(precision=19, scale=4)
     discount = Decimal()

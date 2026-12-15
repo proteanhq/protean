@@ -1,8 +1,7 @@
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.adapters.database.memory import MemoryDatabase, MemorySession
-from protean.core.aggregate import BaseAggregate
 from protean.exceptions import ConfigurationError
 from protean.fields import String
 from protean.infra.database import Database, Databases
@@ -11,7 +10,7 @@ from protean.port.database import DatabaseCapabilities, DatabaseHealth
 from tests.shared import provider_adapter
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     name: String(required=True)
     email: String(required=True)
 
@@ -180,7 +179,7 @@ class TestConfigurationErrorMessages:
             assert "default" in error_msg
 
     def test_repository_for_unknown_provider_raises_with_configured_list(self):
-        from protean.core.aggregate import BaseAggregate
+        from protean import Aggregate
         from protean.domain import Domain
         from protean.fields import String
 
@@ -192,10 +191,10 @@ class TestConfigurationErrorMessages:
             }
         }
 
-        class MismatchedAgg(BaseAggregate):
+        class MismatchedAgg(Aggregate, database="analytics"):
             name: String(max_length=50)
 
-        domain.register(MismatchedAgg, database="analytics")
+        domain.register(MismatchedAgg)
         domain.init(traverse=False)
 
         with domain.domain_context():

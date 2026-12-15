@@ -1,12 +1,11 @@
 import pytest
 
+from protean import Aggregate, Entity
 from protean.adapters.database.sqlalchemy import (
     _IDENTITY_STRING_LENGTH,
     _MYSQL_BYTES_PER_CHAR,
     _mysql_field_key_width,
 )
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
 from protean.domain import Domain
 from protean.fields import Auto, DateTime, HasMany, Integer, Reference, String
 from protean.utils.reflection import attributes, fields
@@ -20,36 +19,43 @@ STRING_KEY_WIDTH = _IDENTITY_STRING_LENGTH * _MYSQL_BYTES_PER_CHAR
 def domain(request):
     domain = Domain(name="KeyWidths", config={"identity_type": request.param})
 
-    @domain.aggregate
-    class Book(BaseAggregate):
+    class Book(Aggregate):
         isbn: String(identifier=True)
         pages: HasMany("Page")
 
-    @domain.entity(part_of=Book)
-    class Page(BaseEntity):
+    domain.register(Book)
+
+    class Page(Entity, part_of=Book):
         number: Integer()
 
-    @domain.aggregate
-    class Invoice(BaseAggregate):
+    domain.register(Page)
+
+    class Invoice(Aggregate):
         number: Integer(identifier=True)
         lines: HasMany("Line")
 
-    @domain.entity(part_of=Invoice)
-    class Line(BaseEntity):
+    domain.register(Invoice)
+
+    class Line(Entity, part_of=Invoice):
         amount: Integer()
 
-    @domain.aggregate
-    class Ticket(BaseAggregate):
+    domain.register(Line)
+
+    class Ticket(Aggregate):
         ticket_id: Auto(identifier=True, increment=True)
         notes: HasMany("Note")
 
-    @domain.entity(part_of=Ticket)
-    class Note(BaseEntity):
+    domain.register(Ticket)
+
+    class Note(Entity, part_of=Ticket):
         body: String()
 
-    @domain.aggregate
-    class Reading(BaseAggregate):
+    domain.register(Note)
+
+    class Reading(Aggregate):
         taken_at: DateTime(identifier=True)
+
+    domain.register(Reading)
 
     domain.init(traverse=False)
     with domain.domain_context():
@@ -103,7 +109,7 @@ def test_a_datetime_identifier_takes_a_datetime_6_key(domain):
     assert _key_width(fields(_element(domain, "Reading"))["taken_at"]) == 8
 
 
-class Loan(BaseEntity):
+class Loan(Entity):
     borrower = Reference("Borrower")
 
 

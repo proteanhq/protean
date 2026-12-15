@@ -2,32 +2,31 @@ from datetime import UTC, datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.fields import DateTime, HasMany, HasOne, Reference, String, Text
 from protean.port.database import DatabaseCapabilities
 
 
-class Comment(BaseEntity):
+class Comment(Entity):
     content: Text()
     added_on: DateTime()
 
     post = Reference("Post")
 
 
-class Post(BaseAggregate):
+class Post(Aggregate):
     title: String(max_length=255, required=True)
     body: Text()
     comments = HasMany(Comment)
 
 
-class Cover(BaseEntity):
+class Cover(Entity):
     image: String(max_length=255, required=True)
 
     album = Reference("Album")
 
 
-class Album(BaseAggregate):
+class Album(Aggregate):
     name: String(max_length=255, required=True)
     cover = HasOne(Cover)
 

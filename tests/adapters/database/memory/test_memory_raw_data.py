@@ -1,11 +1,11 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields import String
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     name: String(max_length=50)
 
 

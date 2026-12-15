@@ -2,8 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from protean import UnitOfWork
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, UnitOfWork
 from protean.exceptions import ObjectNotFoundError
 from protean.fields import DateTime, Integer, String
 from protean.infra import dao as dao_module
@@ -11,7 +10,7 @@ from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
@@ -250,7 +249,7 @@ class TestBulkUpdateOperations:
         assert dao.query.filter(last_name="Fraud").all().total == 2
 
 
-class DeleteTopTicket(BaseAggregate):
+class DeleteTopTicket(Aggregate):
     # Distinct name avoids colliding on the ``ticket`` table with the different
     # ``Ticket`` aggregate in test_auto_increment_reflection.py.
     status: String(max_length=20, default="open")

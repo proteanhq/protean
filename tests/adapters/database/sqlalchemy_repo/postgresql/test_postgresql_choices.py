@@ -6,13 +6,13 @@ A ``VARCHAR`` column loads the value back as a string, which fails the field's
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.domain import Domain
 from protean.fields import Integer, String
 from tests.shared import POSTGRES_URI, provider_adapter
 
 
-class Grade(BaseAggregate):
+class Grade(Aggregate):
     status: String(max_length=20, choices=["open", "closed"], required=True)
     level: Integer(choices=[1, 2, 3], required=True)
 

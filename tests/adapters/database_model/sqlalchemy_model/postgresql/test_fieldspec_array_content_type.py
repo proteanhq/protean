@@ -2,29 +2,29 @@ import pytest
 from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import postgresql as psql
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Dict, Float, Integer, List, String
 from protean.utils.globals import current_domain
 
 
 # ``Dict()`` resolves to ``dict | list``. The adapter unwraps that union to pick
 # the ARRAY item type.
-class DictListAggregate(BaseAggregate):
+class DictListAggregate(Aggregate):
     label = String(max_length=50)
     payloads = List(content_type=Dict())
 
 
-class StringListAggregate(BaseAggregate):
+class StringListAggregate(Aggregate):
     label = String(max_length=50)
     tags = List(content_type=String())
 
 
-class IntListAggregate(BaseAggregate):
+class IntListAggregate(Aggregate):
     label = String(max_length=50)
     scores = List(content_type=Integer())
 
 
-class FloatListAggregate(BaseAggregate):
+class FloatListAggregate(Aggregate):
     label = String(max_length=50)
     weights = List(content_type=Float())
 

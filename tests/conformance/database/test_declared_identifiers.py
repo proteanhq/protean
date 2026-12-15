@@ -1,16 +1,16 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Integer, String
 from protean.port.database import DatabaseCapabilities
 
 
-class Book(BaseAggregate):
+class Book(Aggregate):
     isbn: String(identifier=True)
     title: String(max_length=50)
 
 
-class Invoice(BaseAggregate):
+class Invoice(Aggregate):
     number: Integer(identifier=True)
     customer: String(max_length=50)
 

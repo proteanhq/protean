@@ -1,12 +1,12 @@
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import List, String
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     emails: List(content_type=String())
 
 
-class Record(BaseAggregate):
+class Record(Aggregate):
     items: List(content_type=dict)
 
 

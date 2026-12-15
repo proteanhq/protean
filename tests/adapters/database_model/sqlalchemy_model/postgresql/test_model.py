@@ -1,5 +1,6 @@
 import pytest
 
+from protean import DatabaseModel
 from protean.adapters.database.sqlalchemy import SqlalchemyModel
 from tests.shared import provider_adapter
 
@@ -112,9 +113,10 @@ class TestCustomModel:
 
         test_domain.register(Receiver)
 
-        @test_domain.database_model(part_of=Receiver)
-        class ReceiverInlineModel:
+        class ReceiverInlineModel(DatabaseModel, part_of=Receiver):
             name = Column(Text)
+
+        test_domain.register(ReceiverInlineModel)
 
         test_domain.repository_for(
             Receiver

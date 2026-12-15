@@ -7,11 +7,10 @@ from typing import Any, Protocol
 
 import pytest
 
+from protean import Aggregate, DatabaseModel
 from protean.adapters.database.elasticsearch import ElasticsearchModel
 from protean.adapters.database.memory import MemoryModel
 from protean.adapters.database.sqlalchemy import SqlalchemyModel
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.fields import String
 from protean.infra.dao_write import _stored_value
 from protean.port.database import DatabaseModelPort
@@ -41,7 +40,7 @@ class TestMemoryModel:
 
         The port's abstract stubs return `None`.
         """
-        assert MemoryModel.__bases__ == (BaseDatabaseModel, DatabaseModelPort)
+        assert MemoryModel.__bases__ == (DatabaseModel, DatabaseModelPort)
 
     def test_implements_every_port_member(self):
         assert MemoryModel.__abstractmethods__ == frozenset()
@@ -53,11 +52,11 @@ def test_a_model_with_a_library_metaclass_cannot_subclass_the_port(model_cls):
         type("ConflictingModel", (model_cls, DatabaseModelPort), {})
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     name: String(max_length=50)
 
 
-class PersonModel(BaseDatabaseModel):
+class PersonModel(DatabaseModel):
     @classmethod
     def from_entity(cls, entity: Any) -> Any:
         return cls._entity_to_dict(entity)
@@ -100,7 +99,7 @@ class TestDecoratedMemoryModel:
         class CustomMeta(ABCMeta):
             pass
 
-        class MetaPersonModel(BaseDatabaseModel, metaclass=CustomMeta):
+        class MetaPersonModel(DatabaseModel, metaclass=CustomMeta):
             @classmethod
             def from_entity(cls, entity: Any) -> Any:
                 return cls._entity_to_dict(entity)
@@ -120,7 +119,7 @@ class TestDecoratedMemoryModel:
         class CustomMeta(type(Protocol)):
             pass
 
-        class MetaPersonModel(BaseDatabaseModel, metaclass=CustomMeta):
+        class MetaPersonModel(DatabaseModel, metaclass=CustomMeta):
             @classmethod
             def from_entity(cls, entity: Any) -> Any:
                 return cls._entity_to_dict(entity)

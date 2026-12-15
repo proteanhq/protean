@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Date, DateTime, List
 
 PLUS_TWO = timezone(timedelta(hours=2))
@@ -17,15 +17,15 @@ LATER = datetime(2026, 10, 20, 11, 0, tzinfo=MINUS_TWO)
 SAME_INSTANT = datetime(2026, 10, 20, 14, 0, tzinfo=PLUS_TWO)
 
 
-class Slot(BaseAggregate):
+class Slot(Aggregate):
     at = DateTime()
 
 
-class Window(BaseAggregate):
+class Window(Aggregate):
     times = List(content_type=DateTime)
 
 
-class Day(BaseAggregate):
+class Day(Aggregate):
     on = Date()
 
 

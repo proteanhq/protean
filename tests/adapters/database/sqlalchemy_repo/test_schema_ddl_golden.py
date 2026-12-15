@@ -27,7 +27,7 @@ from sqlalchemy import Column, create_mock_engine
 from sqlalchemy import Integer as SAInteger
 from sqlalchemy import String as SAString
 
-from protean import Domain, Index, Q
+from protean import Aggregate, DatabaseModel, Domain, Entity, Index, Q, ValueObject
 from protean.adapters.database.sqlalchemy import (
     MssqlDatabase,
     MysqlDatabase,
@@ -35,10 +35,6 @@ from protean.adapters.database.sqlalchemy import (
     SqliteDatabase,
     render_index_ddl,
 )
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import (
     Auto,
@@ -54,10 +50,10 @@ from protean.fields import (
     List,
     String,
     Text,
-    ValueObject,
     ValueObjectList,
 )
 from protean.fields import Decimal as ProteanDecimal
+from protean.fields import ValueObject as ValueObjectField
 from tests.conformance.database import (
     test_complex_fields,
     test_datetime_offsets,
@@ -97,17 +93,17 @@ def next_int():
     return next(_counter)
 
 
-class Measure(BaseValueObject):
+class Measure(ValueObject):
     amount: Float()
     unit: String(max_length=10)
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(max_length=100)
     city: String(max_length=50)
 
 
-class Catalogue(BaseAggregate):
+class Catalogue(Aggregate):
     """One column of every kind the model builder maps."""
 
     title: String(max_length=100, required=True)
@@ -127,11 +123,13 @@ class Catalogue(BaseAggregate):
     counts: List(content_type=Integer())
     plain_counts: List(content_type=int)
     blobs: List(content_type=Dict())
-    measures: List(content_type=ValueObject(Measure))
+    measures: List(content_type=ValueObjectField(Measure))
     ratings: List(content_type=Float())
-    address = ValueObject(Address)
-    legacy_measures = ValueObjectList(content_type=ValueObject(Measure))
-    pickled_measures = ValueObjectList(content_type=ValueObject(Measure), pickled=True)
+    address = ValueObjectField(Address)
+    legacy_measures = ValueObjectList(content_type=ValueObjectField(Measure))
+    pickled_measures = ValueObjectList(
+        content_type=ValueObjectField(Measure), pickled=True
+    )
     legacy_names = ValueObjectList(content_type=str)
     sequence: Auto(increment=True)
     external_id: Identifier()
@@ -142,7 +140,7 @@ class Catalogue(BaseAggregate):
     measure_obj: Measure | None = None
 
 
-class Shelf(BaseAggregate):
+class Shelf(Aggregate):
     """An aggregate whose entities carry reference columns."""
 
     name: String(max_length=50)
@@ -150,39 +148,39 @@ class Shelf(BaseAggregate):
     label = HasOne("Label")
 
 
-class Book(BaseEntity):
+class Book(Entity):
     title: String(max_length=100)
     published_at: DateTime(required=True)
 
 
-class Label(BaseEntity):
+class Label(Entity):
     text: String(max_length=30)
 
 
-class KeyedByString(BaseAggregate):
+class KeyedByString(Aggregate):
     code: String(identifier=True, max_length=20)
     name: String(max_length=50)
 
 
-class UnboundedUnique(BaseAggregate):
+class UnboundedUnique(Aggregate):
     handle: Text(unique=True)
 
 
-class WideUnique(BaseAggregate):
+class WideUnique(Aggregate):
     handle: String(max_length=1000, unique=True)
 
 
-class UniqueAttributes(BaseAggregate):
+class UniqueAttributes(Aggregate):
     attributes: Dict(unique=True)
 
 
-class PickledKey(BaseAggregate):
+class PickledKey(Aggregate):
     measures = ValueObjectList(
-        content_type=ValueObject(Measure), pickled=True, unique=True
+        content_type=ValueObjectField(Measure), pickled=True, unique=True
     )
 
 
-class IndexedJob(BaseAggregate):
+class IndexedJob(Aggregate):
     status: String(max_length=32, default="pending")
     priority: Integer(default=0)
     message_id: String(max_length=64)
@@ -215,11 +213,11 @@ INDEXED_JOB_RAW_INDEXES = [
 ]
 
 
-class IndexedJobModel(BaseDatabaseModel):
+class IndexedJobModel(DatabaseModel):
     pass
 
 
-class SizedKeys(BaseAggregate):
+class SizedKeys(Aggregate):
     """Fixed-width and bounded columns, which fit InnoDB's key cap."""
 
     flag: Boolean()
@@ -230,7 +228,7 @@ class SizedKeys(BaseAggregate):
     amount: ProteanDecimal(precision=12, scale=3)
     loose_amount: ProteanDecimal()
     code: String(max_length=100)
-    address = ValueObject(Address)
+    address = ValueObjectField(Address)
 
 
 SIZED_KEYS_INDEXES = [
@@ -240,86 +238,86 @@ SIZED_KEYS_INDEXES = [
 ]
 
 
-class JsonKey(BaseAggregate):
+class JsonKey(Aggregate):
     tags: List()
 
 
-class TextKey(BaseAggregate):
+class TextKey(Aggregate):
     body: Text()
 
 
-class WideKey(BaseAggregate):
+class WideKey(Aggregate):
     first: String(max_length=700)
     second: String(max_length=100)
 
 
-class VOListKey(BaseAggregate):
-    measures = ValueObjectList(content_type=ValueObject(Measure))
+class VOListKey(Aggregate):
+    measures = ValueObjectList(content_type=ValueObjectField(Measure))
 
 
-class PickledVOListKey(BaseAggregate):
-    measures = ValueObjectList(content_type=ValueObject(Measure), pickled=True)
+class PickledVOListKey(Aggregate):
+    measures = ValueObjectList(content_type=ValueObjectField(Measure), pickled=True)
 
 
-class Ticket(BaseAggregate):
+class Ticket(Aggregate):
     subject: String(max_length=100)
     body: String(max_length=500)
 
 
-class TicketModel(BaseDatabaseModel):
+class TicketModel(DatabaseModel):
     subject = Column(SAString(80))
     __table_args__ = {"comment": "tickets"}
 
 
-class Counter(BaseAggregate):
+class Counter(Aggregate):
     """Takes its identity from the domain's ``identity_type``."""
 
     total: Integer()
 
 
-class CounterItem(BaseEntity):
+class CounterItem(Entity):
     amount: Integer()
 
 
-class CounterWithItems(BaseAggregate):
+class CounterWithItems(Aggregate):
     items = HasMany(CounterItem)
 
 
-class Incremented(BaseAggregate):
+class Incremented(Aggregate):
     seq: Auto(identifier=True, increment=True)
 
 
-class IntegerKeyed(BaseAggregate):
+class IntegerKeyed(Aggregate):
     code: Integer(identifier=True)
 
 
-class ModelledCounter(BaseAggregate):
+class ModelledCounter(Aggregate):
     total: Integer()
 
 
-class ModelledCounterModel(BaseDatabaseModel):
+class ModelledCounterModel(DatabaseModel):
     id = Column(SAInteger, primary_key=True)
 
 
-class StringIdInIntegerDomain(BaseAggregate):
+class StringIdInIntegerDomain(Aggregate):
     ref: Auto(identifier=True, identity_type="string")
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount = Float(required=True)
     currency = String(max_length=3)
 
 
-class Price(BaseValueObject):
-    money = ValueObject(Money, required=True)
+class Price(ValueObject):
+    money = ValueObjectField(Money, required=True)
     label = String(max_length=20)
 
 
-class Invoice(BaseAggregate):
-    discount = ValueObject(Money)
-    total = ValueObject(Money, required=True)
-    price = ValueObject(Price)
-    list_price = ValueObject(Price, required=True)
+class Invoice(Aggregate):
+    discount = ValueObjectField(Money)
+    total = ValueObjectField(Money, required=True)
+    price = ValueObjectField(Price)
+    list_price = ValueObjectField(Price, required=True)
 
 
 UUID_DOMAIN = {"identity_type": "uuid"}

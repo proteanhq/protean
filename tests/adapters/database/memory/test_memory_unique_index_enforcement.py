@@ -6,20 +6,19 @@ Relational adapters get the check from DDL. The memory DAO raises
 
 import pytest
 
-from protean import Index
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, DatabaseModel, Index, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Integer, String, ValueObject
+from protean.fields import Integer, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.query import Q
 
 
 def test_duplicate_insert_on_single_column_unique_index_is_rejected(test_domain):
-    @test_domain.aggregate(indexes=[Index("email", unique=True)])
-    class Account(BaseAggregate):
+    class Account(Aggregate, indexes=[Index("email", unique=True)]):
         email = String(max_length=100)
         name = String(max_length=50)
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Account)._dao
@@ -34,9 +33,10 @@ def test_duplicate_insert_on_single_column_unique_index_is_rejected(test_domain)
 
 
 def test_distinct_values_on_unique_index_are_accepted(test_domain):
-    @test_domain.aggregate(indexes=[Index("email", unique=True)])
-    class Account(BaseAggregate):
+    class Account(Aggregate, indexes=[Index("email", unique=True)]):
         email = String(max_length=100)
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Account)._dao
@@ -48,10 +48,14 @@ def test_distinct_values_on_unique_index_are_accepted(test_domain):
 
 
 def test_duplicate_insert_on_composite_unique_index_is_rejected(test_domain):
-    @test_domain.aggregate(indexes=[Index("message_id", "target_broker", unique=True)])
-    class Message(BaseAggregate):
+    class Message(
+        Aggregate,
+        indexes=[Index("message_id", "target_broker", unique=True)],
+    ):
         message_id = String(max_length=50)
         target_broker = String(max_length=50)
+
+    test_domain.register(Message)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Message)._dao
@@ -66,10 +70,14 @@ def test_duplicate_insert_on_composite_unique_index_is_rejected(test_domain):
 
 
 def test_composite_unique_index_allows_partial_overlap(test_domain):
-    @test_domain.aggregate(indexes=[Index("message_id", "target_broker", unique=True)])
-    class Message(BaseAggregate):
+    class Message(
+        Aggregate,
+        indexes=[Index("message_id", "target_broker", unique=True)],
+    ):
         message_id = String(max_length=50)
         target_broker = String(max_length=50)
+
+    test_domain.register(Message)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Message)._dao
@@ -84,9 +92,10 @@ def test_composite_unique_index_allows_partial_overlap(test_domain):
 def test_nulls_are_distinct_on_unique_index(test_domain):
     """A unique index over a NULL value never collides (SQL NULL semantics)."""
 
-    @test_domain.aggregate(indexes=[Index("token", unique=True)])
-    class Session(BaseAggregate):
+    class Session(Aggregate, indexes=[Index("token", unique=True)]):
         token = String(max_length=50)
+
+    test_domain.register(Session)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Session)._dao
@@ -98,9 +107,10 @@ def test_nulls_are_distinct_on_unique_index(test_domain):
 
 
 def test_non_unique_index_is_not_enforced(test_domain):
-    @test_domain.aggregate(indexes=[Index("status")])
-    class Job(BaseAggregate):
+    class Job(Aggregate, indexes=[Index("status")]):
         status = String(max_length=20)
+
+    test_domain.register(Job)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Job)._dao
@@ -118,12 +128,14 @@ def test_partial_unique_index_is_not_enforced(test_domain):
     the predicate excludes them from the constraint.
     """
 
-    @test_domain.aggregate(
-        indexes=[Index("email", unique=True, where=Q(("status", "active")))]
-    )
-    class Account(BaseAggregate):
+    class Account(
+        Aggregate,
+        indexes=[Index("email", unique=True, where=Q(("status", "active")))],
+    ):
         email = String(max_length=100)
         status = String(max_length=10)
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Account)._dao
@@ -135,9 +147,10 @@ def test_partial_unique_index_is_not_enforced(test_domain):
 
 
 def test_update_to_colliding_value_is_rejected(test_domain):
-    @test_domain.aggregate(indexes=[Index("email", unique=True)])
-    class Account(BaseAggregate):
+    class Account(Aggregate, indexes=[Index("email", unique=True)]):
         email = String(max_length=100)
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Account)._dao
@@ -150,10 +163,11 @@ def test_update_to_colliding_value_is_rejected(test_domain):
 
 
 def test_resaving_unchanged_row_does_not_collide_with_itself(test_domain):
-    @test_domain.aggregate(indexes=[Index("email", unique=True)])
-    class Account(BaseAggregate):
+    class Account(Aggregate, indexes=[Index("email", unique=True)]):
         email = String(max_length=100)
         counter = Integer(default=0)
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Account)._dao
@@ -168,9 +182,10 @@ def test_resaving_unchanged_row_does_not_collide_with_itself(test_domain):
 
 
 def test_unique_index_resolves_referenced_as_attribute(test_domain):
-    @test_domain.aggregate(indexes=[Index("email", unique=True)])
-    class Account(BaseAggregate):
+    class Account(Aggregate, indexes=[Index("email", unique=True)]):
         email = String(max_length=100, referenced_as="email_address")
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Account)._dao
@@ -191,16 +206,19 @@ def test_composite_unique_index_over_value_object_attributes(test_domain):
     `_storage_key` attribute-name fallback.
     """
 
-    @test_domain.value_object
-    class Balance(BaseValueObject):
+    class Balance(ValueObject):
         currency = String(max_length=3)
         amount = Integer()
 
-    @test_domain.aggregate(
-        indexes=[Index("balance_currency", "balance_amount", unique=True)]
-    )
-    class Account(BaseAggregate):
-        balance = ValueObject(Balance)
+    test_domain.register(Balance)
+
+    class Account(
+        Aggregate,
+        indexes=[Index("balance_currency", "balance_amount", unique=True)],
+    ):
+        balance = ValueObjectField(Balance)
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Account)._dao
@@ -213,16 +231,19 @@ def test_composite_unique_index_over_value_object_attributes(test_domain):
 
 
 def test_raw_index_is_skipped(test_domain):
-    @test_domain.aggregate(indexes=[Index("email", unique=True)])
-    class Account(BaseAggregate):
+    class Account(Aggregate, indexes=[Index("email", unique=True)]):
         email = String(max_length=100)
 
-    @test_domain.database_model(
+    test_domain.register(Account)
+
+    class AccountModel(
+        DatabaseModel,
         part_of=Account,
         indexes=[Index.from_sql("postgresql", "CREATE INDEX ix_x ON account (email)")],
-    )
-    class AccountModel(BaseDatabaseModel):
+    ):
         pass
+
+    test_domain.register(AccountModel)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Account)._dao
@@ -241,9 +262,10 @@ def test_update_all_bypasses_unique_index_enforcement(test_domain):
     unique indexes; the low-level bulk escape hatch deliberately does not.
     """
 
-    @test_domain.aggregate(indexes=[Index("email", unique=True)])
-    class Account(BaseAggregate):
+    class Account(Aggregate, indexes=[Index("email", unique=True)]):
         email = String(max_length=100)
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Account)._dao
