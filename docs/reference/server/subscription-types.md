@@ -136,8 +136,8 @@ for usage examples.
 Failed messages are automatically retried with configurable delays:
 
 ```python
---8<-- "reference/server/subscription-types/001.py:model"
---8<-- "reference/server/subscription-types/001.py:retries"
+--8<-- "reference/server/subscription-types/001/domain.py:model"
+--8<-- "reference/server/subscription-types/001/domain.py:retries"
 ```
 
 ### StreamSubscription Configuration Options
@@ -261,7 +261,7 @@ Filter messages by their origin stream. Use this filter when your handler
 processes events raised in response to specific commands:
 
 ```python
---8<-- "reference/server/subscription-types/001.py:origin_filter"
+--8<-- "reference/server/subscription-types/001/domain.py:origin_filter"
 ```
 
 ### EventStoreSubscription Configuration Options
@@ -331,25 +331,25 @@ is set to `production`, `prod`, or `prd`.
 ### StreamSubscription Configuration
 
 ```python
---8<-- "reference/server/subscription-types/001.py:stream_config"
+--8<-- "reference/server/subscription-types/001/domain.py:stream_config"
 ```
 
 Or using a profile:
 
 ```python
---8<-- "reference/server/subscription-types/001.py:stream_profile"
+--8<-- "reference/server/subscription-types/001/domain.py:stream_profile"
 ```
 
 ### EventStoreSubscription Configuration
 
 ```python
---8<-- "reference/server/subscription-types/001.py:event_store_config"
+--8<-- "reference/server/subscription-types/001/domain.py:event_store_config"
 ```
 
 Or using a profile:
 
 ```python
---8<-- "reference/server/subscription-types/001.py:projection_profile"
+--8<-- "reference/server/subscription-types/001/domain.py:projection_profile"
 ```
 
 ## Monitoring lag

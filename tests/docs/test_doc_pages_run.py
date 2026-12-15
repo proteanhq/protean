@@ -1,11 +1,13 @@
 """All pages run once, in one child interpreter.
 
 Each page is its own test case, so a failure names the page. The runner in
-``tests/support/snippets.py`` runs the blocks of one page top to bottom in one
-namespace. After the last block, it initializes the page's domains. Before a
-block runs, the runner replaces a ``--8<-- "<spec>"`` line with the code it
-includes from ``docs_src`` or ``examples``. A later inline block can then use
-the elements of an include.
+``tests/support/snippets.py`` runs the blocks of one page top to bottom. Each
+block that builds a ``Domain`` starts a new namespace, and the runner
+initializes and closes the domains of the earlier blocks before it runs. After
+the last block, it initializes the page's remaining domains. Before a block
+runs, the runner replaces a ``--8<-- "<spec>"`` line with the code it includes
+from ``docs_src`` or ``examples``. A later inline block can then use the
+elements of an include.
 
 A block whose first line is ``# fragment`` does not run. The marker suits these
 blocks:
@@ -16,7 +18,11 @@ blocks:
 - code that starts a server or otherwise blocks
 
 A page whose blocks fail goes on ``ALLOWLIST``. Marking a block ``# fragment``
-to hide an error is not allowed.
+to hide an error is not allowed, with one exception. A block that holds only
+``--8<--`` include lines may carry the marker when a test in ``tests/docs``
+runs each included ``docs_src`` file whole. Such a block declares a class
+after its domain's ``init()``, or uses a name that a block of an earlier
+domain or a fragment binds.
 
 The allowlist is strict. A listed page may fail. A listed page fails when all
 its blocks pass. The test also fails on an entry for a page that is gone or has

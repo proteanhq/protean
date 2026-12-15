@@ -61,7 +61,7 @@ wrote, your business logic:
 
 ```python
 # fragment
---8<-- "guides/testing/domain-model-tests/001.py:state_transition"
+--8<-- "guides/testing/domain-model-tests/001/domain.py:state_transition"
 ```
 
 ### Event Raising
@@ -70,7 +70,7 @@ Verify that your aggregate methods raise the expected domain events:
 
 ```python
 # fragment
---8<-- "guides/testing/domain-model-tests/001.py:event_raising"
+--8<-- "guides/testing/domain-model-tests/001/domain.py:event_raising"
 ```
 
 ## Testing Entities
@@ -81,7 +81,7 @@ state:
 
 ```python
 # fragment
---8<-- "guides/testing/domain-model-tests/001.py:entity"
+--8<-- "guides/testing/domain-model-tests/001/domain.py:entity"
 ```
 
 ## Testing Value Objects
@@ -92,7 +92,7 @@ define on your value objects:
 
 ```python
 # fragment
---8<-- "guides/testing/domain-model-tests/001.py:value_object"
+--8<-- "guides/testing/domain-model-tests/001/domain.py:value_object"
 ```
 
 ## Testing Invariants
@@ -106,7 +106,7 @@ is correct** and catches the violations you intend.
 
 ```python
 # fragment
---8<-- "guides/testing/domain-model-tests/001.py:invalid_state"
+--8<-- "guides/testing/domain-model-tests/001/domain.py:invalid_state"
 ```
 
 ### Testing That Valid State Is Accepted
@@ -116,7 +116,7 @@ pass your invariant:
 
 ```python
 # fragment
---8<-- "guides/testing/domain-model-tests/001.py:valid_state"
+--8<-- "guides/testing/domain-model-tests/001/domain.py:valid_state"
 ```
 
 ### Pre-Invariants
@@ -127,7 +127,7 @@ operations:
 
 ```python
 # fragment
---8<-- "guides/testing/domain-model-tests/001.py:pre_invariant"
+--8<-- "guides/testing/domain-model-tests/001/domain.py:pre_invariant"
 ```
 
 ## Testing Domain Services
@@ -137,7 +137,7 @@ by passing in the aggregates and checking the outcome.
 
 ```python
 # fragment
---8<-- "guides/testing/domain-model-tests/001.py:domain_service"
+--8<-- "guides/testing/domain-model-tests/001/domain.py:domain_service"
 ```
 
 The service confirms the order and leaves the inventory as it was. The
@@ -151,7 +151,7 @@ input:
 
 ```python
 # fragment
---8<-- "guides/testing/domain-model-tests/001.py:domain_service_invariant"
+--8<-- "guides/testing/domain-model-tests/001/domain.py:domain_service_invariant"
 ```
 
 ## Organizing Domain Model Tests

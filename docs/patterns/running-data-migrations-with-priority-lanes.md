@@ -113,7 +113,7 @@ The script works on this `Customer` aggregate. Priority lanes are switched on
 in the domain's configuration:
 
 ```python
---8<-- "patterns/running-data-migrations-with-priority-lanes/001.py:model"
+--8<-- "patterns/running-data-migrations-with-priority-lanes/001/domain.py:model"
 ```
 
 Here is a migration script that backfills a `loyalty_tier` field on existing
@@ -123,7 +123,7 @@ one page at a time, because a query returns at most 100 records
 unless you set a limit.
 
 ```python
---8<-- "patterns/running-data-migrations-with-priority-lanes/001.py:script"
+--8<-- "patterns/running-data-migrations-with-priority-lanes/001/domain.py:script"
 ```
 
 ### Running the Script

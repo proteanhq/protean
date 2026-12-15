@@ -53,7 +53,7 @@ are used for consuming messages from systems outside your domain. A subscriber
 receives each message's payload in its `__call__` method:
 
 ```python
---8<-- "concepts/async-processing/subscriptions/001.py:subscriber"
+--8<-- "concepts/async-processing/subscriptions/001/domain.py:subscriber"
 ```
 
 ## Stream Categories {#stream-categories}
@@ -65,7 +65,7 @@ Subscriptions connect handlers to **[stream categories](./stream-categories.md)*
 When you define a handler, it subscribes to a specific stream category:
 
 ```python
---8<-- "concepts/async-processing/subscriptions/002.py:handler"
+--8<-- "concepts/async-processing/subscriptions/002/domain.py:handler"
 ```
 
 The engine creates a subscription that:
@@ -80,7 +80,7 @@ The engine creates a subscription that:
 Handlers automatically subscribe to their associated aggregate's stream category:
 
 ```python
---8<-- "concepts/async-processing/subscriptions/003.py:default_category"
+--8<-- "concepts/async-processing/subscriptions/003/domain.py:default_category"
 ```
 
 ### Custom Stream Category Subscription
@@ -90,7 +90,7 @@ stream such as `all_orders` usually reads every event on it with
 `@handle("$any")`, for a report or an audit log:
 
 ```python
---8<-- "concepts/async-processing/subscriptions/002.py:custom_category"
+--8<-- "concepts/async-processing/subscriptions/002/domain.py:custom_category"
 ```
 
 ### Cross-Aggregate Coordination
@@ -102,13 +102,13 @@ that raises `OrderShipped`, and an `Inventory` that changes through a
 `ReduceStock` command:
 
 ```python
---8<-- "concepts/async-processing/subscriptions/004.py:model"
+--8<-- "concepts/async-processing/subscriptions/004/domain.py:model"
 ```
 
 The event handler on `Order` issues the command:
 
 ```python
---8<-- "concepts/async-processing/subscriptions/004.py:hand_off"
+--8<-- "concepts/async-processing/subscriptions/004/domain.py:hand_off"
 ```
 
 `protean check` reports `EVENT_HANDLER_FOREIGN_EVENT` for an event handler that

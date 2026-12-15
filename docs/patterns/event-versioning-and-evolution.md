@@ -7,7 +7,7 @@ track a `discount_code` field. The developer adds the field to the `Order`
 aggregate and to the `OrderPlaced` event:
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/001.py:problem"
+--8<-- "patterns/event-versioning-and-evolution/001/domain.py:problem"
 ```
 
 The change works for new orders. But in an event-sourced system, the event
@@ -80,8 +80,8 @@ The most common evolution. Add a new field with a default value that preserves
 the behavior of events written before the field existed:
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/002.py:before"
---8<-- "patterns/event-versioning-and-evolution/003.py:after"
+--8<-- "patterns/event-versioning-and-evolution/002/domain.py:before"
+--8<-- "patterns/event-versioning-and-evolution/003/domain.py:after"
 ```
 
 Old events deserialize successfully: `discount_code` is `None`, `channel` is
@@ -108,7 +108,7 @@ moves no number and needs no bump.
 When a new business operation is introduced, create a new event type:
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/003.py:new_type"
+--8<-- "patterns/event-versioning-and-evolution/003/domain.py:new_type"
 ```
 
 Existing consumers keep working when you add a new event type. Consumers that
@@ -138,8 +138,8 @@ new one takes its place, so stored payloads no longer match. Declare the old
 name with `renamed_from` to make the rename backward-compatible instead:
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/004.py:before"
---8<-- "patterns/event-versioning-and-evolution/005.py:after"
+--8<-- "patterns/event-versioning-and-evolution/004/domain.py:before"
+--8<-- "patterns/event-versioning-and-evolution/005/domain.py:after"
 ```
 
 A stored payload written with the old `name` key now deserializes into
@@ -178,13 +178,14 @@ The cleanest approach for significant schema changes. Create a new event type
 and keep the old one for historical events:
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/006.py:event_types"
+--8<-- "patterns/event-versioning-and-evolution/006/domain.py:event_types"
 ```
 
 The aggregate now raises `OrderPlacedV2`. Consumers must handle both types:
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/006.py:handler"
+# fragment
+--8<-- "patterns/event-versioning-and-evolution/006/domain.py:handler"
 ```
 
 **When to use:** Significant structural changes, changed semantics, new required
@@ -199,8 +200,9 @@ Once the aggregate raises the new event, mark the old one deprecated and point
 `superseded_by` at its replacement:
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/007.py:domain"
---8<-- "patterns/event-versioning-and-evolution/007.py:deprecated"
+# fragment
+--8<-- "patterns/event-versioning-and-evolution/007/domain.py:domain"
+--8<-- "patterns/event-versioning-and-evolution/007/domain.py:deprecated"
 ```
 
 The old class stays registered so historical events keep deserializing, but
@@ -231,8 +233,8 @@ chains upcasters automatically so that a v1 event passes through v1→v2 and
 v2→v3 before reaching handlers.
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/008.py:import"
---8<-- "patterns/event-versioning-and-evolution/008.py:upcasters"
+--8<-- "patterns/event-versioning-and-evolution/008/domain.py:import"
+--8<-- "patterns/event-versioning-and-evolution/008/domain.py:upcasters"
 ```
 
 Upcasting happens transparently during deserialization, between reading the raw
@@ -256,7 +258,7 @@ walkthrough with real-world examples.
 Design consumers to be tolerant of fields an event may not carry:
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/009.py:handler"
+--8<-- "patterns/event-versioning-and-evolution/009/domain.py:handler"
 ```
 
 The consumer reads whatever fields are present and provides sensible defaults
@@ -293,7 +295,7 @@ the new schema.
 This simplifies some evolution scenarios but creates others:
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/010.py:fact_events"
+--8<-- "patterns/event-versioning-and-evolution/010/domain.py:fact_events"
 ```
 
 **Benefits:**
@@ -351,7 +353,7 @@ operator migration (see [Migration Strategies](#migration-strategies)) is the on
 exception to this rule; a single stored event is never edited in place.
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/011.py:correcting_event"
+--8<-- "patterns/event-versioning-and-evolution/011/domain.py:correcting_event"
 ```
 
 ### Stream Position After Schema Changes
@@ -385,7 +387,7 @@ it will encounter every historical event version.
 they reach the handler:
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/012.py:aggregate"
+--8<-- "patterns/event-versioning-and-evolution/012/domain.py:aggregate"
 ```
 
 **Without upcasting:** The `@apply` handlers must handle all versions
@@ -393,7 +395,7 @@ manually, either with separate handlers for each version or tolerant-reader
 patterns:
 
 ```python
---8<-- "patterns/event-versioning-and-evolution/013.py:aggregate"
+--8<-- "patterns/event-versioning-and-evolution/013/domain.py:aggregate"
 ```
 
 ---

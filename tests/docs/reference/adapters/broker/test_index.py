@@ -10,7 +10,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_capability_checks_read_and_acknowledge_the_message():
-    example = load_example("adapters/broker/index/001.py")
+    example = load_example("adapters/broker/index/001/domain.py")
 
     assert len(example.messages) == 1
     _, message = example.messages[0]
@@ -25,13 +25,13 @@ def test_capability_checks_read_and_acknowledge_the_message():
 
 
 def test_subscriber_receives_published_message():
-    example = load_example("adapters/broker/index/002.py")
+    example = load_example("adapters/broker/index/002/domain.py")
 
     assert example.welcomed == ["user@example.com"]
 
 
 def test_subscriber_ignores_other_event_types():
-    example = load_example("adapters/broker/index/002.py")
+    example = load_example("adapters/broker/index/002/domain.py")
 
     with example.domain.domain_context():
         example.domain.brokers.publish(
@@ -43,7 +43,7 @@ def test_subscriber_ignores_other_event_types():
 
 
 def test_publish_to_named_broker_lands_on_that_broker():
-    example = load_example("adapters/broker/index/002.py")
+    example = load_example("adapters/broker/index/002/domain.py")
 
     with example.domain.domain_context():
         notifications = example.domain.brokers["notifications"]
@@ -58,13 +58,13 @@ def test_publish_to_named_broker_lands_on_that_broker():
 
 
 def test_empty_message_is_rejected():
-    example = load_example("adapters/broker/index/002.py")
+    example = load_example("adapters/broker/index/002/domain.py")
 
     assert example.error == {"message": ["Message cannot be empty"]}
 
 
 def test_health_shape():
-    example = load_example("adapters/broker/index/002.py")
+    example = load_example("adapters/broker/index/002/domain.py")
 
     assert example.health["status"] == "healthy"
     assert example.health["connected"] is True

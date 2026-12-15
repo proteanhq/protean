@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from typing import Any
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.adapters.database.memory import MemoryDatabase
 from protean.fields import String
 from protean.infra.registry import databases
@@ -91,12 +91,11 @@ domain = Domain(name="CustomDatabase")
 domain.config["databases"]["default"] = {"provider": "delegating_memory"}
 
 
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     name: String(max_length=50, required=True)
 
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     repo = domain.repository_for(Customer)

@@ -320,7 +320,7 @@ idempotent. "Set the email to X" produces the same result whether executed once
 or ten times.
 
 ```python
---8<-- "patterns/command-idempotency/002.py:update_email"
+--8<-- "patterns/command-idempotency/002/domain.py:update_email"
 ```
 
 This is the simplest and most common pattern. If you can design your commands
@@ -338,7 +338,7 @@ as set-based operations, you get idempotency for free.
 Commands that create new aggregates can use existence checks:
 
 ```python
---8<-- "patterns/command-idempotency/003.py:place_order"
+--8<-- "patterns/command-idempotency/003/domain.py:place_order"
 ```
 
 This pattern relies on the command carrying the aggregate's identity (the
@@ -356,7 +356,7 @@ when keys aren't available, the handler can track processed commands on
 the aggregate:
 
 ```python
---8<-- "patterns/command-idempotency/004.py:add_item"
+--8<-- "patterns/command-idempotency/004/domain.py:add_item"
 ```
 
 The `processed_commands` field on the aggregate serves as a bounded set of
@@ -374,7 +374,7 @@ of the command committed in between, the versions differ and the commit raises
 `ExpectedVersionError`.
 
 ```python
---8<-- "patterns/command-idempotency/005.py:bank_account"
+--8<-- "patterns/command-idempotency/005/domain.py:bank_account"
 ```
 
 The version check alone does not stop a duplicate. When two copies run at the
@@ -411,7 +411,7 @@ the handler again. Make the event handler idempotent itself, as described in
 [Idempotent Event Handlers](idempotent-event-handlers.md).
 
 ```python
---8<-- "patterns/command-idempotency/006.py:transfer"
+--8<-- "patterns/command-idempotency/006/domain.py:transfer"
 ```
 
 ### External Side Effects
@@ -630,7 +630,7 @@ Redis URL comes from the `REDIS_URL` environment variable, and the store stays
 off when the variable is unset:
 
 ```python
---8<-- "patterns/command-idempotency/001.py:config"
+--8<-- "patterns/command-idempotency/001/domain.py:config"
 ```
 
 ---

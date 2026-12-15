@@ -178,8 +178,8 @@ serializes processing naturally. Within one handler's subscription, events are
 processed sequentially.
 
 ```python
---8<-- "patterns/designing-for-concurrent-event-processing/001.py:model"
---8<-- "patterns/designing-for-concurrent-event-processing/001.py:single_handler"
+--8<-- "patterns/designing-for-concurrent-event-processing/001/domain.py:model"
+--8<-- "patterns/designing-for-concurrent-event-processing/001/domain.py:single_handler"
 ```
 
 This works because a single handler subscription processes events from
@@ -203,8 +203,8 @@ When the integration involves multiple aggregates or complex state
 tracking, a Process Manager provides explicit coordination:
 
 ```python
---8<-- "patterns/designing-for-concurrent-event-processing/002.py:commands"
---8<-- "patterns/designing-for-concurrent-event-processing/002.py:process_manager"
+--8<-- "patterns/designing-for-concurrent-event-processing/002/domain.py:commands"
+--8<-- "patterns/designing-for-concurrent-event-processing/002/domain.py:process_manager"
 ```
 
 The Process Manager accepts the two events in either order. If the association
@@ -228,8 +228,8 @@ duplicates, and the handler skips work that an earlier delivery already
 did:
 
 ```python
---8<-- "patterns/designing-for-concurrent-event-processing/003.py:aggregate"
---8<-- "patterns/designing-for-concurrent-event-processing/003.py:handler"
+--8<-- "patterns/designing-for-concurrent-event-processing/003/domain.py:aggregate"
+--8<-- "patterns/designing-for-concurrent-event-processing/003/domain.py:handler"
 ```
 
 The unique constraint on `hubspot_id` prevents duplicates at the

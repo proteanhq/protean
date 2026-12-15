@@ -92,7 +92,7 @@ sub-protocols are in `protean.port.broker`.
 You can check broker capabilities at runtime:
 
 ```python
---8<-- "adapters/broker/index/001.py:full"
+--8<-- "adapters/broker/index/001/domain.py:full"
 ```
 
 ## Basic Usage
@@ -109,13 +109,13 @@ message to its subscribers as soon as it is published. The examples on this
 page use that setting:
 
 ```python
---8<-- "adapters/broker/index/002.py:subscriber"
+--8<-- "adapters/broker/index/002/domain.py:subscriber"
 ```
 
 ### Publishing Messages
 
 ```python
---8<-- "adapters/broker/index/002.py:publish"
+--8<-- "adapters/broker/index/002/domain.py:publish"
 ```
 
 After the first publish, the subscriber above has recorded
@@ -147,7 +147,7 @@ The engine automatically:
 the broker:
 
 ```python
---8<-- "adapters/broker/index/002.py:errors"
+--8<-- "adapters/broker/index/002/domain.py:errors"
 ```
 
 Here `error` is `{"message": ["Message cannot be empty"]}`.
@@ -170,7 +170,7 @@ Monitor broker health and connectivity. `health()` returns a dict with
 `last_ping_ms`, `uptime_seconds` and a broker-specific `details` dict:
 
 ```python
---8<-- "adapters/broker/index/002.py:health"
+--8<-- "adapters/broker/index/002/domain.py:health"
 ```
 
 ## Configuring a broker

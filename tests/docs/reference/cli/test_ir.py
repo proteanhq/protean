@@ -8,12 +8,12 @@ from tests.docs.support import load_example, module_name_for
 
 pytestmark = pytest.mark.no_test_domain
 
-EXAMPLE = "reference/cli/ir/001.py"
+EXAMPLE = "reference/cli/ir/001/domain.py"
 
 
 @pytest.fixture
 def example():
-    return load_example("reference/cli/ir/001.py")
+    return load_example("reference/cli/ir/001/domain.py")
 
 
 def test_to_ir_returns_the_documented_sections(example):

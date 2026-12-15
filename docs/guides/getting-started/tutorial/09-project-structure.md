@@ -89,8 +89,7 @@ Projections and projectors go in `bookshelf/projections.py`:
 
 ## Domain Auto-Discovery
 
-Notice that we no longer pass `traverse=False` to `domain.init()`. With
-a proper package structure, Protean auto-discovers all domain elements
+With a package structure, Protean discovers all domain elements
 by scanning the package.
 
 `bookshelf/__init__.py` only creates the domain. The code that starts the
@@ -102,9 +101,8 @@ next chapter, that is the API module:
 --8<-- "guides/getting-started/tutorial/bookshelf/api.py:init_domain"
 ```
 
-`domain.init()` finds all `@domain.aggregate`, `@domain.command`,
-`@domain.event`, etc. decorators across every module in the `bookshelf/`
-package.
+`domain.init()` finds every `Aggregate`, `Command`, `Event` and other element
+class declared in any module of the `bookshelf/` package.
 
 ## The Configuration File
 

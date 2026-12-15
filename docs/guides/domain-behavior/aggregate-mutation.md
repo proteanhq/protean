@@ -30,8 +30,8 @@ An Application Service (or another element from the Application Layer, like
 the repository. It then invokes a method on the aggregate that mutates state.
 Below is the aggregate method that mutates state:
 
-```python hl_lines="20-25 27-30"
---8<-- "guides/domain-behavior/002.py:full"
+```python hl_lines="18-23 25-28"
+--8<-- "guides/domain-behavior/002/domain.py:full"
 ```
 
 Also visible is the invariant (business rule) that the balance should never
@@ -41,8 +41,8 @@ be below the overdraft limit.
 
 You change state within an aggregate by updating its attributes.
 
-```python hl_lines="15"
---8<-- "guides/domain-behavior/002.py:account"
+```python hl_lines="14"
+--8<-- "guides/domain-behavior/002/domain.py:account"
 ```
 
 If the state change satisfies all invariants defined on the model, the
@@ -99,7 +99,7 @@ fields together (where intermediate states would be invalid), use
 aggregate from the [Invariants](invariants.md) guide:
 
 ```python
---8<-- "guides/domain-behavior/001.py:atomic_change"
+--8<-- "guides/domain-behavior/001/domain.py:atomic_change"
 ```
 
 Within `atomic_change`, pre-invariants fire on entry, individual assignment
@@ -133,7 +133,7 @@ and the framework automatically invokes the corresponding `@apply`
 handler to perform the state change:
 
 ```python
---8<-- "guides/domain-behavior/aggregate-mutation/001.py:es_order"
+--8<-- "guides/domain-behavior/aggregate-mutation/001/domain.py:es_order"
 ```
 
 With `@apply` handlers, the aggregate runs the **same code path** for a live

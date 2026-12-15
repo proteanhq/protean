@@ -10,9 +10,8 @@ pytestmark = pytest.mark.no_test_domain
 
 def test_the_idempotency_store_is_off_without_redis_url(monkeypatch):
     monkeypatch.delenv("REDIS_URL", raising=False)
-    example = load_example("patterns/command-idempotency/001.py")
+    example = load_example("patterns/command-idempotency/001/domain.py")
     domain = example.domain
-    domain.init(traverse=False)
     with domain.domain_context():
         assert domain.config["idempotency"]["redis_url"] is None
         assert domain.idempotency_store.is_active is False
@@ -22,9 +21,8 @@ def test_the_idempotency_store_is_off_without_redis_url(monkeypatch):
 def carts_with_redis(monkeypatch):
     # A database number of its own, so flushing it touches no other test's keys.
     monkeypatch.setenv("REDIS_URL", f"{REDIS_URI}/9")
-    example = load_example("patterns/command-idempotency/001.py")
+    example = load_example("patterns/command-idempotency/001/domain.py")
     domain = example.domain
-    domain.init(traverse=False)
     with domain.domain_context():
         store = domain.idempotency_store
         # Without an active store every call would run the handler, and the
@@ -82,9 +80,8 @@ def test_raise_on_duplicate_carries_the_original_result(carts_with_redis):
 
 
 def test_updating_the_email_twice_leaves_the_same_state():
-    example = load_example("patterns/command-idempotency/002.py")
+    example = load_example("patterns/command-idempotency/002/domain.py")
     domain = example.domain
-    domain.init(traverse=False)
     with domain.domain_context():
         repo = domain.repository_for(example.User)
         repo.add(example.User(user_id="u-1", email="old@example.com"))
@@ -102,9 +99,8 @@ def test_updating_the_email_twice_leaves_the_same_state():
 
 @pytest.fixture
 def orders():
-    example = load_example("patterns/command-idempotency/003.py")
+    example = load_example("patterns/command-idempotency/003/domain.py")
     domain = example.domain
-    domain.init(traverse=False)
     with domain.domain_context():
         yield example
 
@@ -136,9 +132,8 @@ def test_a_different_order_id_creates_a_second_order(orders):
 
 @pytest.fixture
 def carts():
-    example = load_example("patterns/command-idempotency/004.py")
+    example = load_example("patterns/command-idempotency/004/domain.py")
     domain = example.domain
-    domain.init(traverse=False)
     with domain.domain_context():
         domain.repository_for(example.Cart).add(example.Cart(cart_id="c-1"))
         yield example
@@ -182,9 +177,8 @@ def test_without_a_key_every_call_adds_the_item(carts):
 
 @pytest.fixture
 def bank():
-    example = load_example("patterns/command-idempotency/005.py")
+    example = load_example("patterns/command-idempotency/005/domain.py")
     domain = example.domain
-    domain.init(traverse=False)
     with domain.domain_context():
         domain.repository_for(example.BankAccount).add(example.BankAccount.open("a-1"))
         yield example
@@ -218,10 +212,10 @@ def test_a_copy_that_arrives_after_the_first_commit_applies_again(bank):
 
 @pytest.fixture
 def transfers():
-    example = load_example("patterns/command-idempotency/006.py")
+    example = load_example("patterns/command-idempotency/006/domain.py")
     domain = example.domain
     domain.config["event_processing"] = "async"
-    domain.init(traverse=False)
+    domain.init()
     with domain.domain_context():
         repo = domain.repository_for(example.Account)
         repo.add(example.Account(account_id="src", balance=100.0))

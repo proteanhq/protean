@@ -8,8 +8,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_customer_declares_a_unique_and_a_plain_index():
-    example = load_example("guides/domain-definition/indexes/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/indexes/001/domain.py")
 
     indexes = example.Customer.meta_.indexes
     assert len(indexes) == 2
@@ -21,8 +20,7 @@ def test_customer_declares_a_unique_and_a_plain_index():
 
 
 def test_customer_unique_email_index_rejects_a_duplicate_on_memory():
-    example = load_example("guides/domain-definition/indexes/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/indexes/001/domain.py")
 
     with example.domain.domain_context():
         repo = example.domain.repository_for(example.Customer)
@@ -36,8 +34,7 @@ def test_customer_unique_email_index_rejects_a_duplicate_on_memory():
 
 
 def test_job_composite_index_sorts_priority_descending():
-    example = load_example("guides/domain-definition/indexes/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/indexes/002/domain.py")
 
     (index,) = example.Job.meta_.indexes
     assert index.fields == ("status", "priority")
@@ -45,8 +42,7 @@ def test_job_composite_index_sorts_priority_descending():
 
 
 def test_task_partial_index_covers_pending_and_failed_rows():
-    example = load_example("guides/domain-definition/indexes/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/indexes/003/domain.py")
 
     (index,) = example.Task.meta_.indexes
     assert index.fields == ("status",)
@@ -56,8 +52,7 @@ def test_task_partial_index_covers_pending_and_failed_rows():
 
 
 def test_job_covering_index_includes_priority():
-    example = load_example("guides/domain-definition/indexes/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/indexes/004/domain.py")
 
     (index,) = example.Job.meta_.indexes
     assert index.fields == ("status",)
@@ -66,8 +61,7 @@ def test_job_covering_index_includes_priority():
 
 
 def test_line_item_entity_declares_a_unique_sku_index():
-    example = load_example("guides/domain-definition/indexes/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/indexes/005/domain.py")
 
     (index,) = example.LineItem.meta_.indexes
     assert index.fields == ("sku",)
@@ -76,16 +70,14 @@ def test_line_item_entity_declares_a_unique_sku_index():
 
 
 def test_order_summary_projection_declares_two_indexes():
-    example = load_example("guides/domain-definition/indexes/006.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/indexes/006/domain.py")
 
     indexes = example.OrderSummary.meta_.indexes
     assert [index.fields for index in indexes] == [("status",), ("customer_id",)]
 
 
 def test_task_reuses_the_shared_active_tasks_index():
-    example = load_example("guides/domain-definition/indexes/007.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/indexes/007/domain.py")
 
     indexes = example.Task.meta_.indexes
     assert len(indexes) == 2
@@ -98,8 +90,7 @@ def test_task_reuses_the_shared_active_tasks_index():
 
 
 def test_document_declares_a_postgresql_only_raw_index():
-    example = load_example("guides/domain-definition/indexes/008.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/indexes/008/domain.py")
 
     (index,) = example.DocumentModel.meta_.indexes
     assert isinstance(index, RawIndex)

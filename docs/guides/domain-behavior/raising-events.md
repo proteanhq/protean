@@ -16,8 +16,8 @@ When an aggregate mutates, it should also raise one or more events that record
 the state change in time. These events carry the state change within and beyond
 the bounded context.
 
-```python hl_lines="30"
---8<-- "guides/domain-behavior/002.py:full"
+```python hl_lines="28"
+--8<-- "guides/domain-behavior/002/domain.py:full"
 ```
 
 The generated events are collected in the mutated aggregate:
@@ -55,8 +55,8 @@ will see in the future.
 An entity that generates an event can access the enclosing aggregate's identity
 through its `_owner` property:
 
-```python hl_lines="16 39"
---8<-- "guides/domain-behavior/010.py:full"
+```python hl_lines="15 36"
+--8<-- "guides/domain-behavior/010/domain.py:full"
 ```
 
 1. `self._owner` here is the owning `Patron` object.
@@ -134,7 +134,7 @@ handler to mutate the aggregate's state in-place. This makes `@apply` the
 processing live commands or being reconstructed from stored events.
 
 ```python
---8<-- "guides/domain-behavior/raising-events/001.py:es_order"
+--8<-- "guides/domain-behavior/raising-events/001/domain.py:es_order"
 ```
 
 Key points for ES aggregates:
@@ -173,8 +173,8 @@ The event name has the format `<AggregateName>FactEvent`. The stream name is
 `<stream_category>-fact-<aggregate_id>`, where `stream_category` is the
 aggregate's [stream category](../../concepts/async-processing/stream-categories.md).
 
-```python hl_lines="9 48 49"
---8<-- "guides/domain-definition/events/003.py:full"
+```python hl_lines="9 46-47"
+--8<-- "guides/domain-definition/events/003/domain.py:full"
 ```
 
 The fact event for the `User` aggregate in the above example is `UserFactEvent`.

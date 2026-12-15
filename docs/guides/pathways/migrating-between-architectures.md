@@ -21,15 +21,15 @@ projections.
 directly.
 
 ```python
---8<-- "guides/pathways/migrating-between-architectures/001.py:model"
---8<-- "guides/pathways/migrating-between-architectures/001.py:service"
+--8<-- "guides/pathways/migrating-between-architectures/001/domain.py:model"
+--8<-- "guides/pathways/migrating-between-architectures/001/domain.py:service"
 ```
 
 **After (CQRS):** Define an explicit command and move the logic to a command
 handler.
 
 ```python
---8<-- "guides/pathways/migrating-between-architectures/002.py:command-handler"
+--8<-- "guides/pathways/migrating-between-architectures/002/domain.py:command-handler"
 ```
 
 ### Step 2: Route through domain.process()
@@ -37,13 +37,13 @@ handler.
 **Before:** Calling the application service directly from your endpoint.
 
 ```python
---8<-- "guides/pathways/migrating-between-architectures/001.py:endpoint"
+--8<-- "guides/pathways/migrating-between-architectures/001/domain.py:endpoint"
 ```
 
 **After:** Build a command and hand it to the domain.
 
 ```python
---8<-- "guides/pathways/migrating-between-architectures/002.py:endpoint"
+--8<-- "guides/pathways/migrating-between-architectures/002/domain.py:endpoint"
 ```
 
 !!! note
@@ -90,8 +90,8 @@ class InventoryHandler:
 Replace direct aggregate queries with purpose-built projections.
 
 ```python
---8<-- "guides/pathways/migrating-between-architectures/002.py:event"
---8<-- "guides/pathways/migrating-between-architectures/002.py:projection"
+--8<-- "guides/pathways/migrating-between-architectures/002/domain.py:event"
+--8<-- "guides/pathways/migrating-between-architectures/002/domain.py:projection"
 ```
 
 ### Migration checklist
@@ -116,11 +116,11 @@ replaying events.
 ### Step 1: Mark the aggregate as event-sourced
 
 ```python
---8<-- "guides/pathways/migrating-between-architectures/003.py:setup"
+--8<-- "guides/pathways/migrating-between-architectures/003/domain.py:setup"
 
---8<-- "guides/pathways/migrating-between-architectures/003.py:before"
+--8<-- "guides/pathways/migrating-between-architectures/003/domain.py:before"
 
---8<-- "guides/pathways/migrating-between-architectures/004.py:after"
+--8<-- "guides/pathways/migrating-between-architectures/004/domain.py:after"
 ```
 
 ### Step 2: Add @apply methods
@@ -129,8 +129,8 @@ Event-sourced aggregates must define `@apply` methods that reconstruct state
 from events. These are the **only** place where state changes happen.
 
 ```python
---8<-- "guides/pathways/migrating-between-architectures/005.py:event"
---8<-- "guides/pathways/migrating-between-architectures/005.py:aggregate"
+--8<-- "guides/pathways/migrating-between-architectures/005/domain.py:event"
+--8<-- "guides/pathways/migrating-between-architectures/005/domain.py:aggregate"
 ```
 
 The pattern is: **command method raises an event, `@apply` method mutates
@@ -149,8 +149,8 @@ repository automatically loads from the event store and saves by appending
 events.
 
 ```python
---8<-- "guides/pathways/migrating-between-architectures/005.py:command"
---8<-- "guides/pathways/migrating-between-architectures/005.py:handler"
+--8<-- "guides/pathways/migrating-between-architectures/005/domain.py:command"
+--8<-- "guides/pathways/migrating-between-architectures/005/domain.py:handler"
 ```
 
 ### Step 4: Configure the event store
@@ -170,7 +170,7 @@ Event Sourcing within the same domain. Each aggregate chooses its own
 persistence strategy.
 
 ```python
---8<-- "guides/pathways/migrating-between-architectures/006.py:mixing"
+--8<-- "guides/pathways/migrating-between-architectures/006/domain.py:mixing"
 ```
 
 See the

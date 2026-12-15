@@ -18,7 +18,7 @@ def database_url(monkeypatch):
 
 
 def test_custom_model_replaces_the_generated_columns():
-    example = load_example("adapters/database/postgresql/001.py")
+    example = load_example("adapters/database/postgresql/001/domain.py")
 
     with example.domain.domain_context():
         model = example.domain.repository_for(example.Provider)._database_model
@@ -30,7 +30,7 @@ def test_custom_model_replaces_the_generated_columns():
 
 
 def test_raw_query_reads_the_users_table():
-    example = load_example("adapters/database/postgresql/002.py")
+    example = load_example("adapters/database/postgresql/002/domain.py")
 
     with example.domain.domain_context():
         provider = provider_adapter(example.domain, "default")

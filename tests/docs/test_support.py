@@ -24,15 +24,15 @@ SUPPORT_CHECKS = Path(__file__).parent / "support_checks"
 
 def test_module_name_is_built_from_the_path():
     assert (
-        module_name_for("guides/getting-started/es-tutorial/ch08.py")
-        == "docs_src_guides_getting_started_es_tutorial_ch08"
+        module_name_for("guides/getting-started/es-tutorial/ch08/domain.py")
+        == "docs_src_guides_getting_started_es_tutorial_ch08_domain"
     )
 
 
 def test_loads_an_example_and_registers_it():
-    module = load_example("guides/getting-started/hello.py")
+    module = load_example("guides/getting-started/hello/domain.py")
 
-    assert module.__name__ == "docs_src_guides_getting_started_hello"
+    assert module.__name__ == "docs_src_guides_getting_started_hello_domain"
     assert sys.modules[module.__name__] is module
     assert isinstance(module.domain, Domain)
     with module.domain.domain_context():
@@ -55,6 +55,90 @@ def test_a_failing_example_is_not_left_in_sys_modules(tmp_path):
         load_example("broken.py", root=tmp_path)
 
     assert module_name_for("broken.py") not in sys.modules
+
+
+RUNNER_CHECKS = Path(__file__).parent / "runner_checks"
+
+
+def _place(tmp_path, name, path):
+    """Copy ``runner_checks/<name>`` to ``path`` under ``tmp_path``."""
+    target = tmp_path / path
+    target.parent.mkdir(parents=True)
+    shutil.copy(RUNNER_CHECKS / name, target)
+
+
+def test_an_example_initializes_its_own_domain(tmp_path):
+    _place(tmp_path, "good.py", "good/domain.py")
+
+    module = load_example("good/domain.py", root=tmp_path)
+
+    assert module.domain._validated
+    assert module.Thing in [
+        record.cls for record in module.domain.registry.aggregates.values()
+    ]
+
+
+def test_the_loader_leaves_an_uninitialized_domain_as_it_is(tmp_path):
+    # The domain has an unresolved reference, so an init() after the example
+    # would raise.
+    _place(tmp_path, "leaves_domain_uninitialized.py", "uninit/domain.py")
+
+    module = load_example("uninit/domain.py", root=tmp_path)
+
+    assert not module.domain._validated
+
+
+def test_an_example_runs_once_and_is_in_sys_modules_while_it_runs(
+    tmp_path, monkeypatch
+):
+    # init() imports every file in the example's folder. It would run the
+    # example a second time if the loader had not put it in sys.modules
+    # before running it. The second init() traverses the folder again.
+    count = tmp_path / "count.txt"
+    monkeypatch.setenv("RUN_COUNT_FILE", str(count))
+    _place(tmp_path, "counts_runs.py", "counted/domain.py")
+
+    module = load_example("counted/domain.py", root=tmp_path)
+    module.domain.init()
+
+    assert count.read_text(encoding="utf-8") == "ran, in sys.modules: True\n"
+
+
+def test_an_example_whose_domain_fails_init_is_not_left_in_sys_modules(tmp_path):
+    target = tmp_path / "broken" / "domain.py"
+    target.parent.mkdir()
+    shutil.copy(SUPPORT_CHECKS / "broken_domain.py", target)
+
+    with pytest.raises(Exception, match="Missing"):
+        load_example("broken/domain.py", root=tmp_path)
+
+    assert module_name_for("broken/domain.py") not in sys.modules
+
+
+def test_a_second_test_can_load_the_example_a_first_test_loaded():
+    # The child runs the two tests in file order. The second passes only if
+    # the autouse fixture closed the first test's domain, because a live
+    # domain keeps its folder and the second init() would fail to claim it.
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            str(SUPPORT_CHECKS / "reload_pair.py"),
+            "-p",
+            "no:randomly",
+            "-p",
+            "no:cacheprovider",
+            "-q",
+        ],
+        check=False,
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+    assert outcome_counts(result) == {"passed": 2}, result.stdout
 
 
 def _example(tmp_path, name):

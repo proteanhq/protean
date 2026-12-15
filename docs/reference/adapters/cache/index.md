@@ -120,7 +120,7 @@ has an expiry. A key without one comes from a direct adapter write with
 So code reads the same on either adapter:
 
 ```python
---8<-- "adapters/cache/index/001.py:full"
+--8<-- "adapters/cache/index/001/domain.py:full"
 ```
 
 On the memory cache, `present` is `"60s left"` and `missing` is `"missing"`.

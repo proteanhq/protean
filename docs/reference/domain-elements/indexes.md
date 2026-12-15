@@ -10,7 +10,7 @@ read-optimized query models, are an especially natural place to declare
 indexes.)
 
 ```python
---8<-- "reference/domain-elements/indexes/001.py:aggregate"
+--8<-- "reference/domain-elements/indexes/001/domain.py:aggregate"
 ```
 
 For the design rationale, see the decision record on decorator parameters
@@ -77,7 +77,7 @@ element. A database model takes only `Index.from_sql` entries, and a portable
 `Index` there raises `IncorrectUsageError`.
 
 ```python
---8<-- "reference/domain-elements/indexes/002.py:from_sql"
+--8<-- "reference/domain-elements/indexes/002/domain.py:from_sql"
 ```
 
 | Parameter | Type | Description |

@@ -1,6 +1,6 @@
 import pytest
 
-from protean import Engine
+from protean import Aggregate, Engine, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, String
 from protean.utils.eventing import Message
@@ -11,8 +11,9 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def producer():
-    example = load_example("patterns/publishing-events-to-external-brokers/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/publishing-events-to-external-brokers/002/domain.py"
+    )
     with example.domain.domain_context():
         yield example
 
@@ -26,8 +27,9 @@ def _outbox_rows(example, change):
 
 
 def test_the_published_event_is_marked_published():
-    example = load_example("patterns/publishing-events-to-external-brokers/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/publishing-events-to-external-brokers/001/domain.py"
+    )
 
     assert example.OrderShipped.meta_.published is True
 
@@ -62,8 +64,9 @@ def test_the_fulfillment_subscriber_creates_a_shipment_from_the_external_message
     assert stream == "myapp::order"
     assert "priority" not in envelope["metadata"]["domain"]
 
-    consumer = load_example("patterns/publishing-events-to-external-brokers/003.py")
-    consumer.fulfillment.init(traverse=False)
+    consumer = load_example(
+        "patterns/publishing-events-to-external-brokers/003/domain.py"
+    )
     with consumer.fulfillment.domain_context():
         consumer.fulfillment.brokers["default"].publish(stream, envelope)
         shipments = (
@@ -81,8 +84,9 @@ def test_the_fulfillment_subscriber_creates_a_shipment_from_the_external_message
     "event_type", ["MyApp.OrderNoteAdded.v1", "MyApp.OrderShippedLate.v1"]
 )
 def test_the_subscriber_ignores_other_event_types(event_type):
-    consumer = load_example("patterns/publishing-events-to-external-brokers/003.py")
-    consumer.fulfillment.init(traverse=False)
+    consumer = load_example(
+        "patterns/publishing-events-to-external-brokers/003/domain.py"
+    )
     with consumer.fulfillment.domain_context():
         consumer.fulfillment.brokers["default"].publish(
             "myapp::order",
@@ -112,17 +116,19 @@ def _outbox_domain(path, folder):
     for broker in domain.config["brokers"].values():
         broker["provider"] = "inline"
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         status: String(default="PLACED")
 
         def ship(self):
             self.status = "SHIPPED"
             self.raise_(OrderShipped(order_id=self.id))
 
-    @domain.event(part_of=Order, published=True)
-    class OrderShipped:
+    domain.register(Order)
+
+    class OrderShipped(Event, part_of=Order, published=True):
         order_id: Identifier(required=True)
+
+    domain.register(OrderShipped)
 
     domain.init(traverse=False)
     return domain, Order

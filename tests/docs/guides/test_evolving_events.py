@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.upcaster import BaseUpcaster
+from protean import Upcaster
 from protean.exceptions import ConfigurationError, DeserializationError
 from protean.utils.eventing import Message
 from tests.docs.support import load_example
@@ -31,8 +31,7 @@ def _stored_message(type_string: str, version: int, data: dict) -> dict:
 
 
 def test_v1_baseline_initializes():
-    v1 = load_example("guides/evolving-events/001.py")
-    v1.domain.init(traverse=False)
+    v1 = load_example("guides/evolving-events/001/domain.py")
     ir = v1.domain.to_ir()
     events = next(iter(ir["clusters"].values()))["events"]
     placed = next(e for e in events.values() if e["name"] == "OrderPlaced")
@@ -41,8 +40,7 @@ def test_v1_baseline_initializes():
 
 
 def test_v3_domain_has_evolution_surface():
-    v3 = load_example("guides/evolving-events/002.py")
-    v3.domain.init(traverse=False)
+    v3 = load_example("guides/evolving-events/002/domain.py")
     ir = v3.domain.to_ir()
 
     # The ``protean events catalog`` and ``protean ir diff`` commands read this entry.
@@ -64,7 +62,7 @@ def test_v3_domain_has_evolution_surface():
 
 
 def test_upcaster_chain_transforms_a_v1_payload():
-    v3 = load_example("guides/evolving-events/002.py")
+    v3 = load_example("guides/evolving-events/002/domain.py")
     v1_to_v2 = v3.OrderPlacedV1toV2()
     v2_to_v3 = v3.OrderPlacedV2toV3()
 
@@ -79,8 +77,7 @@ def test_upcaster_chain_transforms_a_v1_payload():
 
 
 def test_a_stored_v1_event_reads_as_the_v3_event():
-    v3 = load_example("guides/evolving-events/002.py")
-    v3.domain.init(traverse=False)
+    v3 = load_example("guides/evolving-events/002/domain.py")
     with v3.domain.domain_context():
         raw = _stored_message(
             "Ordering.OrderPlaced.v1",
@@ -98,8 +95,7 @@ def test_a_stored_v1_event_reads_as_the_v3_event():
 
 
 def test_a_stored_payload_with_the_old_field_name_reads_into_the_new_field():
-    v3 = load_example("guides/evolving-events/002.py")
-    v3.domain.init(traverse=False)
+    v3 = load_example("guides/evolving-events/002/domain.py")
     with v3.domain.domain_context():
         # Stored at the current version, so no upcaster runs: only
         # `renamed_from` maps `customer_name` to `customer`.
@@ -114,8 +110,7 @@ def test_a_stored_payload_with_the_old_field_name_reads_into_the_new_field():
 
 
 def test_raising_the_deprecated_event_warns_with_its_replacement():
-    v3 = load_example("guides/evolving-events/002.py")
-    v3.domain.init(traverse=False)
+    v3 = load_example("guides/evolving-events/002/domain.py")
     with v3.domain.domain_context():
         order = v3.Order(order_id="o-1")
         with pytest.warns(DeprecationWarning, match="OrderPlaced"):
@@ -123,21 +118,26 @@ def test_raising_the_deprecated_event_warns_with_its_replacement():
 
 
 def test_a_broken_upcaster_chain_is_rejected_at_init():
-    v3 = load_example("guides/evolving-events/002.py")
+    v3 = load_example("guides/evolving-events/002/domain.py")
 
     # A second upcaster from version 1 duplicates an edge of the chain.
-    @v3.domain.upcaster(event_type=v3.OrderPlaced, from_version=1, to_version=2)
-    class AnotherV1toV2(BaseUpcaster):
+    class AnotherV1toV2(
+        Upcaster,
+        event_type=v3.OrderPlaced,
+        from_version=1,
+        to_version=2,
+    ):
         def upcast(self, data: dict) -> dict:
             return data
 
+    v3.domain.register(AnotherV1toV2)
+
     with pytest.raises(ConfigurationError, match="Duplicate upcaster"):
-        v3.domain.init(traverse=False)
+        v3.domain.init()
 
 
 def test_a_lenient_event_drops_a_field_it_no_longer_has():
-    example = load_example("guides/evolving-events/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/evolving-events/003/domain.py")
     with example.domain.domain_context():
         raw = _stored_message(
             "Ordering.OrderPlaced.v1",
@@ -153,9 +153,9 @@ def test_a_lenient_event_drops_a_field_it_no_longer_has():
 
 
 def test_a_strict_event_rejects_a_field_it_no_longer_has():
-    example = load_example("guides/evolving-events/003.py")
+    example = load_example("guides/evolving-events/003/domain.py")
     example.OrderPlaced.meta_.lenient = False
-    example.domain.init(traverse=False)
+    example.domain.init()
     with example.domain.domain_context():
         raw = _stored_message(
             "Ordering.OrderPlaced.v1",

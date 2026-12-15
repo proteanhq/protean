@@ -30,7 +30,7 @@ A broker opts in by advertising the capability and subclassing
 `PartitioningPort` from `protean.port.broker`:
 
 ```python
---8<-- "adapters/broker/partitioning/001.py:declare"
+--8<-- "adapters/broker/partitioning/001/domain.py:declare"
 ```
 
 On the inline broker, `sequential_by` is a **no-op**: the publisher does not
@@ -105,7 +105,7 @@ partition and let the next cycle re-acquire.
 ### `LeaseLostError`
 
 ```python
---8<-- "adapters/broker/partitioning/001.py:lease_lost"
+--8<-- "adapters/broker/partitioning/001/domain.py:lease_lost"
 ```
 
 Raised when a fenced operation is refused because the caller no longer owns the

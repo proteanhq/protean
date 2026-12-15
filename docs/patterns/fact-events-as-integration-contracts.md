@@ -6,7 +6,7 @@ A Customer domain publishes granular domain events whenever a customer's
 profile changes:
 
 ```python
---8<-- "patterns/fact-events-as-integration-contracts/001.py:granular_events"
+--8<-- "patterns/fact-events-as-integration-contracts/001/domain.py:granular_events"
 ```
 
 The Fulfillment domain needs customer data to ship orders. It subscribes to
@@ -141,7 +141,7 @@ In the Customer domain, add `fact_events=True` to the aggregate that external
 contexts consume:
 
 ```python
---8<-- "patterns/fact-events-as-integration-contracts/002.py:customer"
+--8<-- "patterns/fact-events-as-integration-contracts/002/domain.py:customer"
 ```
 
 With `fact_events=True`, Protean auto-generates a `CustomerFactEvent` class
@@ -159,7 +159,7 @@ Within the Customer domain, event handlers and projectors subscribe to
 granular delta events. They react to **specific changes** with targeted logic:
 
 ```python
---8<-- "patterns/fact-events-as-integration-contracts/002.py:delta_events"
+--8<-- "patterns/fact-events-as-integration-contracts/002/domain.py:delta_events"
 ```
 
 These handlers need to know **what** changed, not the full state. Delta events
@@ -172,7 +172,7 @@ It receives a complete snapshot on every change, regardless of what specific
 field was modified:
 
 ```python
---8<-- "patterns/fact-events-as-integration-contracts/003.py:subscriber"
+--8<-- "patterns/fact-events-as-integration-contracts/003/domain.py:subscriber"
 ```
 
 The subscriber handles **one event type** (the fact event) and always
@@ -191,7 +191,11 @@ The fact event stream can serve any number of consuming domains. Each extracts
 only the fields it needs:
 
 ```python
---8<-- "patterns/fact-events-as-integration-contracts/004.py:consumers"
+--8<-- "patterns/fact-events-as-integration-contracts/004/fulfillment/domain.py:consumer"
+```
+
+```python
+--8<-- "patterns/fact-events-as-integration-contracts/004/analytics/domain.py:consumer"
 ```
 
 Each domain consumes the same fact event stream independently. The Customer

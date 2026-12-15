@@ -28,11 +28,11 @@ Register enrichers with `domain.register_event_enricher()` or the
 put on Protean's `g`:
 
 ```python
---8<-- "guides/domain-behavior/message-enrichment/001.py:functional"
+--8<-- "guides/domain-behavior/message-enrichment/001/domain.py:functional"
 ```
 
 ```python
---8<-- "guides/domain-behavior/message-enrichment/001.py:decorator"
+--8<-- "guides/domain-behavior/message-enrichment/001/domain.py:decorator"
 ```
 
 ### How It Works
@@ -67,7 +67,7 @@ You can register any number of enrichers. They execute in registration order
 later one wins:
 
 ```python
---8<-- "guides/domain-behavior/message-enrichment/002.py:fifo"
+--8<-- "guides/domain-behavior/message-enrichment/002/domain.py:fifo"
 ```
 
 ## Command Enrichers
@@ -77,7 +77,7 @@ A **command enricher** works the same way but for commands processed via
 receive only the command (no aggregate):
 
 ```python
---8<-- "guides/domain-behavior/message-enrichment/001.py:command"
+--8<-- "guides/domain-behavior/message-enrichment/001/domain.py:command"
 ```
 
 ### Enricher Signature
@@ -98,13 +98,13 @@ saved (on both create and update). Unlike event and command enrichers, it
 **mutates the aggregate in place** and does not return a dict:
 
 ```python
---8<-- "guides/domain-behavior/message-enrichment/003.py:stamp_audit"
+--8<-- "guides/domain-behavior/message-enrichment/003/domain.py:stamp_audit"
 ```
 
 Put the acting user on the context so the enricher can read it:
 
 ```python
---8<-- "guides/domain-behavior/message-enrichment/003.py:save_as"
+--8<-- "guides/domain-behavior/message-enrichment/003/domain.py:save_as"
 ```
 
 Aggregate enrichers run in registration order and fire only for aggregates (not
@@ -137,14 +137,14 @@ not a hook for business logic or for raising events. For the complete recipe
 After raising an event, extensions are available on the metadata:
 
 ```python
---8<-- "guides/domain-behavior/message-enrichment/001.py:extensions"
+--8<-- "guides/domain-behavior/message-enrichment/001/domain.py:extensions"
 ```
 
 Extensions are included in the serialized form and survive round-trips
 through the event store:
 
 ```python
---8<-- "guides/domain-behavior/message-enrichment/001.py:round_trip"
+--8<-- "guides/domain-behavior/message-enrichment/001/domain.py:round_trip"
 ```
 
 ## Edge Cases

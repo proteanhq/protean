@@ -18,7 +18,7 @@ def _constraints(field_info):
 
 
 def test_field_specs_resolve_to_pydantic_fields():
-    example = load_example("concepts/internals/field-system/001.py")
+    example = load_example("concepts/internals/field-system/001/domain.py")
     fields = example.Product.model_fields
 
     assert not any(isinstance(fields[name].annotation, FieldSpec) for name in _FIELDS)
@@ -31,8 +31,8 @@ def test_field_specs_resolve_to_pydantic_fields():
 
 
 def test_what_pydantic_sees_matches_what_you_write():
-    written = load_example("concepts/internals/field-system/001.py").Product
-    resolved = load_example("concepts/internals/field-system/002.py").Product
+    written = load_example("concepts/internals/field-system/001/domain.py").Product
+    resolved = load_example("concepts/internals/field-system/002/domain.py").Product
 
     for name in _FIELDS:
         mine, theirs = written.model_fields[name], resolved.model_fields[name]
@@ -43,8 +43,7 @@ def test_what_pydantic_sees_matches_what_you_write():
 
 
 def test_constraints_are_enforced():
-    example = load_example("concepts/internals/field-system/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/internals/field-system/001/domain.py")
     with example.domain.domain_context():
         product = example.Product(name="Widget")
         assert (product.price, product.status) == (0.0, "active")
@@ -73,7 +72,7 @@ def test_constraints_are_enforced():
 
 
 def test_constraints_map_to_json_schema_keywords():
-    example = load_example("concepts/internals/field-system/001.py")
+    example = load_example("concepts/internals/field-system/001/domain.py")
     properties = example.Product.model_json_schema()["properties"]
 
     assert properties["name"]["maxLength"] == 50
@@ -85,7 +84,7 @@ def test_constraints_map_to_json_schema_keywords():
 
 
 def test_the_four_definition_styles_all_become_fields():
-    example = load_example("concepts/internals/field-system/003.py")
+    example = load_example("concepts/internals/field-system/003/domain.py")
     fields = example.Product.model_fields
 
     assert {"name", "price", "sku", "metadata"} <= set(fields)
@@ -97,7 +96,7 @@ def test_the_four_definition_styles_all_become_fields():
     # ``metadata`` is a raw Pydantic ``Field(default_factory=dict)``.
     assert fields["metadata"].default_factory is dict
 
-    example.domain.init(traverse=False)
+    example.domain.init()
     with example.domain.domain_context():
         first, second = example.Product(), example.Product()
         assert first.metadata == {}

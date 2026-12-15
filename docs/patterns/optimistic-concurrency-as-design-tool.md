@@ -114,7 +114,7 @@ the version conflict, reload the aggregate with the latest version, reapply
 the operation, and commit.
 
 ```python
---8<-- "patterns/optimistic-concurrency-as-design-tool/001.py:aggregate"
+--8<-- "patterns/optimistic-concurrency-as-design-tool/001/domain.py:aggregate"
 ```
 
 The application service implements a retry loop. If a version conflict occurs,
@@ -127,7 +127,7 @@ other unit of work. Inside one, each attempt joins the outer unit of work, and
 the conflict surfaces at the outer commit with no retry.
 
 ```python
---8<-- "patterns/optimistic-concurrency-as-design-tool/001.py:service"
+--8<-- "patterns/optimistic-concurrency-as-design-tool/001/domain.py:service"
 ```
 
 !!! note "Why not retry everything?"
@@ -145,7 +145,7 @@ The aggregate's own precondition gives that answer. It raises
 `SeatAlreadyTaken` when the seat is no longer available.
 
 ```python
---8<-- "patterns/optimistic-concurrency-as-design-tool/002.py:aggregate"
+--8<-- "patterns/optimistic-concurrency-as-design-tool/002/domain.py:aggregate"
 ```
 
 The command handler does not catch `ExpectedVersionError`. Depending on the
@@ -159,13 +159,13 @@ to reserve the same seat simultaneously, one succeeds and the other learns that
 the seat is taken.
 
 ```python
---8<-- "patterns/optimistic-concurrency-as-design-tool/002.py:handler"
+--8<-- "patterns/optimistic-concurrency-as-design-tool/002/domain.py:handler"
 ```
 
 The API layer can now give the customer a meaningful response:
 
 ```python
---8<-- "patterns/optimistic-concurrency-as-design-tool/002.py:api"
+--8<-- "patterns/optimistic-concurrency-as-design-tool/002/domain.py:api"
 ```
 
 !!! warning "The precondition must be complete"
@@ -183,7 +183,7 @@ aggregate, check whether the specific change is still applicable, and
 either apply it or reject it with a clear explanation.
 
 ```python
---8<-- "patterns/optimistic-concurrency-as-design-tool/003.py:aggregate"
+--8<-- "patterns/optimistic-concurrency-as-design-tool/003/domain.py:aggregate"
 ```
 
 The application service reloads and checks whether the add-item operation
@@ -192,7 +192,7 @@ items simultaneously should both succeed. Two members adding the same item
 need the quantities merged correctly.
 
 ```python
---8<-- "patterns/optimistic-concurrency-as-design-tool/003.py:service"
+--8<-- "patterns/optimistic-concurrency-as-design-tool/003/domain.py:service"
 ```
 
 The difference from a simple retry loop (category 1) is the

@@ -13,10 +13,10 @@ For background on how command handlers fit the CQRS architecture, see
 
 ## Defining a Command Handler
 
-Command Handlers are defined with the `Domain.command_handler` decorator:
+A Command Handler is a class that subclasses `CommandHandler`:
 
-```python hl_lines="20-23 47-53"
---8<-- "guides/change-state/007.py:full"
+```python hl_lines="20-22 44-49"
+--8<-- "guides/change-state/007/domain.py:full"
 ```
 
 ### Decorator options
@@ -35,7 +35,7 @@ Each method that processes a command is decorated with `@handle`, imported from
 `protean`:
 
 ```python
---8<-- "guides/change-state/command-handlers/001.py:import"
+--8<-- "guides/change-state/command-handlers/001/domain.py:import"
 ```
 
 `@handle(CommandClass)` registers the method as the handler for that command
@@ -112,13 +112,13 @@ When commands are processed synchronously, the command handler's return value is
 To process a command synchronously and receive its return value:
 
 ```python
---8<-- "guides/change-state/command-handlers/001.py:process_sync"
+--8<-- "guides/change-state/command-handlers/001/domain.py:process_sync"
 ```
 
 Example of a command handler that returns a value:
 
 ```python
---8<-- "guides/change-state/command-handlers/001.py:handler"
+--8<-- "guides/change-state/command-handlers/001/domain.py:handler"
 ```
 
 ### Asynchronous Processing
@@ -126,7 +126,7 @@ Example of a command handler that returns a value:
 When commands are processed asynchronously (the default behavior), the command handler's return value is not passed back to the caller. Instead, the domain's `process` method returns the position of the command in the event store. Inside a unit of work, a `sql` event store that shares the `default` database holds the command until the commit, and `process` returns `None`:
 
 ```python
---8<-- "guides/change-state/command-handlers/001.py:process_async"
+--8<-- "guides/change-state/command-handlers/001/domain.py:process_async"
 ```
 
 In asynchronous processing, commands are handled in the background by the Protean Engine, and any return values from the command handler are ignored.
@@ -153,7 +153,7 @@ When a command is submitted with an idempotency key (via
 handler through the command's metadata:
 
 ```python
---8<-- "guides/change-state/command-handlers/002.py:handler"
+--8<-- "guides/change-state/command-handlers/002/domain.py:handler"
 ```
 
 This is useful for:
@@ -205,7 +205,7 @@ Error handling differs between synchronous and asynchronous command processing:
 You can define a `handle_error` class method in your command handler to handle exceptions:
 
 ```python
---8<-- "guides/change-state/command-handlers/003.py:handler"
+--8<-- "guides/change-state/command-handlers/003/domain.py:handler"
 ```
 
 ### How It Works
@@ -249,7 +249,7 @@ infrastructure error, such as a dropped connection or a timeout. Enable it
 per handler with `retries`:
 
 ```python
---8<-- "guides/change-state/command-handlers/004.py:handler"
+--8<-- "guides/change-state/command-handlers/004/domain.py:handler"
 ```
 
 Each attempt opens its own Unit of Work, so a failed attempt is rolled back
@@ -264,7 +264,7 @@ exceptions that count as transient, which by default are `ConnectionError`,
 `retry_exceptions`:
 
 ```python
---8<-- "guides/change-state/command-handlers/005.py:handler"
+--8<-- "guides/change-state/command-handlers/005/domain.py:handler"
 ```
 
 Transient retry is separate from the version-conflict (OCC) retry for
@@ -282,7 +282,7 @@ synchronously and verify the resulting state:
 
 ```python
 # fragment
---8<-- "guides/change-state/007.py:tests"
+--8<-- "guides/change-state/007/domain.py:tests"
 ```
 
 Key points:

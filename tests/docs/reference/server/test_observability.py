@@ -17,7 +17,7 @@ RETENTION_TOML = DOCS_SRC / "reference/server/observability/observatory.toml"
 
 @pytest.mark.fastapi
 def test_create_observatory_app_serves_both_domains():
-    example = load_example("reference/server/observability/001.py")
+    example = load_example("reference/server/observability/001/domain.py")
 
     assert isinstance(example.app, FastAPI)
     assert example.app.title == "Protean Observatory"
@@ -31,7 +31,7 @@ def test_create_observatory_app_serves_both_domains():
 
 @pytest.mark.fastapi
 def test_observatory_allows_only_the_configured_cors_origin():
-    example = load_example("reference/server/observability/002.py")
+    example = load_example("reference/server/observability/002/domain.py")
     client = TestClient(example.observatory.app)
 
     allowed = client.get(

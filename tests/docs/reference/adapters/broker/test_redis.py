@@ -16,7 +16,7 @@ def example(monkeypatch):
     monkeypatch.setenv("REDIS_URL", REDIS_URL)
     client = redis.Redis.from_url(REDIS_URL)
     client.flushdb()
-    yield load_example("adapters/broker/redis/001.py")
+    yield load_example("adapters/broker/redis/001/domain.py")
     client.flushdb()
 
 

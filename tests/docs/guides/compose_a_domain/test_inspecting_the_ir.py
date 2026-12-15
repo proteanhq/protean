@@ -13,7 +13,7 @@ pytestmark = pytest.mark.no_test_domain
 def example(tmp_path, monkeypatch):
     # The example writes domain-ir.json to the working directory.
     monkeypatch.chdir(tmp_path)
-    return load_example("guides/compose-a-domain/inspecting-the-ir/001.py")
+    return load_example("guides/compose-a-domain/inspecting-the-ir/001/domain.py")
 
 
 def _name(example, cls):
@@ -43,9 +43,8 @@ def test_ir_has_the_top_level_sections_the_page_shows(example):
     assert example.ir["domain"]["name"] == "Ecommerce"
 
 
-def test_ir_prints_as_json(example, capsys):
-    load_example("guides/compose-a-domain/inspecting-the-ir/001.py")
-
+def test_ir_prints_as_json(capsys, example):
+    # ``capsys`` comes first, so it captures what the example printed at load.
     printed = json.loads(capsys.readouterr().out)
     assert printed["ir_version"] == "0.4.0"
     assert _name(example, example.Order) in printed["clusters"]

@@ -8,7 +8,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_add_persists_the_person_with_the_shown_values():
-    module = load_example("guides/change-state/001.py")
+    module = load_example("guides/change-state/001/domain.py")
 
     with module.domain.domain_context():
         person = module.domain.repository_for(module.Person).get("1")
@@ -23,7 +23,7 @@ def test_add_persists_the_person_with_the_shown_values():
 
 @pytest.fixture
 def versions():
-    return load_example("guides/change-state/persist-aggregates/001.py")
+    return load_example("guides/change-state/persist-aggregates/001/domain.py")
 
 
 def test_version_1_add_without_a_unit_of_work_persists(versions):
@@ -43,7 +43,7 @@ def test_version_2_add_inside_a_unit_of_work_persists(versions):
 
 
 def test_add_persists_the_post_and_both_comments():
-    module = load_example("guides/change-state/002.py")
+    module = load_example("guides/change-state/002/domain.py")
 
     with module.domain.domain_context():
         post = module.domain.repository_for(module.Post).get("1")
@@ -59,8 +59,7 @@ def test_add_persists_the_post_and_both_comments():
 
 @pytest.fixture
 def events():
-    module = load_example("guides/change-state/003.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/003/domain.py")
     return module
 
 

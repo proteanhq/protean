@@ -31,7 +31,7 @@ enabled = true
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch19.py:import_script"
+--8<-- "guides/getting-started/tutorial/ch19/domain.py:import_script"
 ```
 
 The `processing_priority(Priority.BULK)` context manager tags all
@@ -42,7 +42,7 @@ You can also set priority per command:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch19.py:per_command"
+--8<-- "guides/getting-started/tutorial/ch19/domain.py:per_command"
 ```
 
 ## Running the Import
@@ -107,7 +107,7 @@ starting with process managers.
 ??? example "ch19.py, 88 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch19.py:full"
+    --8<-- "guides/getting-started/tutorial/ch19/domain.py:full"
     ```
 
 ## Next

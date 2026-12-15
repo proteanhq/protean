@@ -14,14 +14,25 @@ block. Indented code blocks without a fence are not read.
 
 The blocks of one file run top to bottom in one namespace. Most blocks build on
 an earlier block or name an element a later block defines (``part_of="Order"``).
-The namespace starts with a prelude: ``domain = Domain(...)``, the public names
-from ``protean``, the field types from ``protean.fields``, and ``__file__`` set
-to the Markdown file's path. After the last block, the runner calls
-``init(traverse=False)`` on each ``Domain`` built while the file ran. It skips a
-``Domain`` that registered no element. A forward reference must therefore
-resolve by the end of the file. A reference that is still unresolved there fails
-the file at the ``init`` step. A file that binds its own ``domain`` replaces the prelude's, and
-its domain is initialized the same way.
+The namespace is a module whose file name lies in an empty temporary folder.
+It starts with a prelude: the field types from ``protean.fields``, the public
+names from ``protean``, which win where both hold a name such as
+``ValueObject``, the ``ValueObject`` field as ``ValueObjectField``, and
+``domain``, a ``Domain`` rooted at that folder.
+
+A block that builds a ``Domain`` (:func:`builds_domain`) starts a new module
+in a new empty folder, with the same names and no ``domain``. That block and
+the blocks after it run in the new module, until the next block that builds a
+``Domain``. A ``Domain`` built in a block takes the block's folder as its root,
+so a class declared with no ``domain=`` joins the ``Domain`` of its module at
+``init()``. Before a block that builds a ``Domain`` runs, the runner calls
+``init()`` on each ``Domain`` built for the earlier module that is still open,
+and closes every ``Domain`` built for that module. The
+prelude ``domain`` is the first of them. After the last block, it does the
+same for the last module. A forward reference must therefore resolve by the
+end of its module. A reference that is still unresolved there fails the file
+at the ``init`` step. A block that uses a name an earlier module bound fails,
+and so does a class statement after its domain's ``init()``.
 
 A block can register an upcaster under a name that an earlier block used for a
 different edge (event, from-version, to-version). That block fails, because the
@@ -67,12 +78,15 @@ not know, and fails.
 from __future__ import annotations
 
 import ast
+import io
+import itertools
 import json
 import re
 import shutil
 import subprocess
 import sys
 import textwrap
+import tokenize
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -403,9 +417,54 @@ def _job_entry(
         "path": str(path),
         "error": error,
         "blocks": [
-            {"line": b.line, "source": b.source, "fragment": b.fragment} for b in blocks
+            {
+                "line": b.line,
+                "source": b.source,
+                "fragment": b.fragment,
+                "builds_domain": builds_domain(b.source),
+            }
+            for b in blocks
         ],
     }
+
+
+def builds_domain(source: str) -> bool:
+    """Return whether ``source`` calls ``Domain(`` outside a comment or string.
+
+    A source that does not tokenize returns ``False``.
+    """
+    try:
+        tokens = [
+            token
+            for token in tokenize.generate_tokens(io.StringIO(source).readline)
+            if token.type not in (tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT)
+        ]
+    except (tokenize.TokenError, SyntaxError):
+        return False
+    return any(
+        token.type == tokenize.NAME
+        and token.string == "Domain"
+        and following.exact_type == tokenize.LPAR
+        for token, following in itertools.pairwise(tokens)
+    )
+
+
+def read_domains(tmp_path: Path) -> dict[str, list[dict]]:
+    """Return each file's Domains from the reports of a :func:`run_snippets` run.
+
+    ``tmp_path`` is the folder passed to :func:`run_snippets`. Each Domain is
+    ``{"name", "root", "elements", "closed_before"}``. ``elements`` holds the
+    qualified names in its registry after the file ran. ``closed_before`` is
+    the line of the block that the runner closed it before, or ``None`` when
+    it closed at the end of the file.
+    """
+    domains: dict[str, list[dict]] = {}
+    for report in sorted((tmp_path / "snippet-run").glob("report-*.jsonl")):
+        for line in report.read_text(encoding="utf-8").splitlines():
+            record = json.loads(line)
+            if "domains" in record:
+                domains[record["domains"]["file"]] = record["domains"]["domains"]
+    return domains
 
 
 def _read_report(path: Path) -> tuple[list[dict], dict | None, bool, list[str]]:
@@ -432,6 +491,8 @@ def _read_report(path: Path) -> tuple[list[dict], dict | None, bool, list[str]]:
             lingering = True
         elif "late" in record:
             late = record["late"]
+        elif "domains" in record:
+            pass
         else:
             step = record
     return results, step, lingering, late

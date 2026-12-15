@@ -16,7 +16,7 @@ Every aggregate gets a default repository. You access it with
 `domain.repository_for()`:
 
 ```python
---8<-- "guides/change-state/repositories/002.py:default"
+--8<-- "guides/change-state/repositories/002/domain.py:default"
 ```
 
 ```shell
@@ -43,8 +43,8 @@ For basic operations, the default repository is all you need.
 When you need domain-named query methods (such as finding all overdue orders or
 looking up customers by region) you define a custom repository:
 
-```python hl_lines="16"
---8<-- "guides/change-state/004.py:full"
+```python hl_lines="14"
+--8<-- "guides/change-state/004/domain.py:full"
 ```
 
 1. The repository is connected to `Person` aggregate through the `part_of`
@@ -71,8 +71,8 @@ Out[4]: <Person: Person object (id: 9ba6a890-e783-455e-9a6b-a0a16c0514df)>
 A repository can contain as many query methods as needed. Name them after
 the domain concepts they represent:
 
-```python hl_lines="15-27"
---8<-- "guides/change-state/009.py:full"
+```python hl_lines="14-25"
+--8<-- "guides/change-state/009/domain.py:full"
 ```
 
 1. The repository is connected to the `Person` aggregate through `part_of`.
@@ -108,7 +108,7 @@ Every repository exposes these methods for building queries:
   expression. Returns `True` or `False`.
 
 ```python
---8<-- "guides/change-state/repositories/003.py:custom_queries"
+--8<-- "guides/change-state/repositories/003/domain.py:custom_queries"
 ```
 
 Internally, these delegate to the repository's Data Access Object (DAO), the
@@ -126,13 +126,13 @@ layer that talks to the database.
 `get()` and `find_by()` raise exceptions when the expected result is not found:
 
 ```python
---8<-- "guides/change-state/repositories/003.py:errors"
+--8<-- "guides/change-state/repositories/003/domain.py:errors"
 ```
 
 `exists()` never raises. It returns `True` or `False`:
 
 ```python
---8<-- "guides/change-state/repositories/003.py:exists"
+--8<-- "guides/change-state/repositories/003/domain.py:exists"
 ```
 
 Use `get_or_none()` when a miss is a normal outcome, such as resolving an
@@ -140,7 +140,7 @@ optional reference by id (for example, an order's `referred_by` customer id
 that may not exist):
 
 ```python
---8<-- "guides/change-state/repositories/003.py:get_or_none"
+--8<-- "guides/change-state/repositories/003/domain.py:get_or_none"
 ```
 
 For a comprehensive guide on querying, see
@@ -159,7 +159,7 @@ database, so `domain.repository_for(Person)` returns
 `PersonReportingRepository`:
 
 ```python
---8<-- "guides/change-state/repositories/001.py:reporting"
+--8<-- "guides/change-state/repositories/001/domain.py:reporting"
 ```
 
 When no `database_type` is specified, the default value is `"ALL"`. With `"ALL"`,
@@ -180,7 +180,7 @@ repository instance. It accepts an aggregate class (not a string) and returns
 the repository associated with that aggregate:
 
 ```python
---8<-- "guides/change-state/repositories/004.py:repository_for"
+--8<-- "guides/change-state/repositories/004/domain.py:repository_for"
 ```
 
 How it works:
@@ -217,8 +217,8 @@ Every other error still raises. For example, passing both `at_version` and
 `as_of` raises `IncorrectUsageError`.
 
 ```python
---8<-- "guides/change-state/repositories/005.py:imports"
---8<-- "guides/change-state/repositories/005.py:event_sourced_get_or_none"
+--8<-- "guides/change-state/repositories/005/domain.py:imports"
+--8<-- "guides/change-state/repositories/005/domain.py:event_sourced_get_or_none"
 ```
 
 ## Why there is no `delete` or `remove`
@@ -235,7 +235,7 @@ For infrastructure-level record removal (projection rebuilds, test teardown,
 GDPR right-to-erasure compliance), you can access the underlying DAO directly:
 
 ```python
---8<-- "guides/change-state/repositories/004.py:dao_delete"
+--8<-- "guides/change-state/repositories/004/domain.py:dao_delete"
 ```
 
 This is an intentional escape hatch. Protean does not recommend it as a domain

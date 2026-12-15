@@ -12,7 +12,7 @@ Define an aggregate, save it, load it, in under 20 lines of Python.
 Create a file called `hello.py`:
 
 ```python
---8<-- "guides/getting-started/hello.py:full"
+--8<-- "guides/getting-started/hello/domain.py:full"
 ```
 
 Run it:
@@ -32,8 +32,8 @@ every aggregate instance automatically.
 Three things:
 
 1. **You defined an aggregate**: `Task` is a domain concept, a cluster of data
-   and rules treated as a single unit. The `@domain.aggregate` decorator
-   registers it with the domain.
+   and rules treated as a single unit. `Task` inherits from `Aggregate`, and
+   `domain.init()` registers it with the domain.
 
 2. **You saved it**: `repository_for(Task)` gives you a repository, a
    persistence abstraction. The default in-memory adapter stores everything in

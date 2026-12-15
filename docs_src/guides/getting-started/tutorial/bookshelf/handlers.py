@@ -3,13 +3,12 @@ from bookshelf import domain
 from bookshelf.commands import AddBook, ConfirmOrder, PlaceOrder, ShipOrder
 from bookshelf.events import BookAdded, OrderConfirmed, OrderShipped
 from bookshelf.models import Book, Inventory, Money, Order, OrderItem
-from protean import handle
+from protean import CommandHandler, EventHandler, handle
 from protean.fields import Identifier
 from protean.utils.globals import current_domain
 
 
-@domain.command_handler(part_of=Book)
-class BookCommandHandler:
+class BookCommandHandler(CommandHandler, part_of=Book):
     @handle(AddBook)
     def add_book(self, command: AddBook) -> Identifier:
         book = Book(
@@ -24,8 +23,10 @@ class BookCommandHandler:
         return book.id
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+domain.register(BookCommandHandler)
+
+
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> Identifier:
         order = Order(
@@ -56,8 +57,10 @@ class OrderCommandHandler:
         repo.add(order)
 
 
-@domain.event_handler(part_of=Book)
-class BookEventHandler:
+domain.register(OrderCommandHandler)
+
+
+class BookEventHandler(EventHandler, part_of=Book):
     @handle(BookAdded)
     def on_book_added(self, event: BookAdded):
         inventory = Inventory(
@@ -68,8 +71,10 @@ class BookEventHandler:
         current_domain.repository_for(Inventory).add(inventory)
 
 
-@domain.event_handler(part_of=Order)
-class OrderEventHandler:
+domain.register(BookEventHandler)
+
+
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderConfirmed)
     def on_order_confirmed(self, event: OrderConfirmed):
         print(
@@ -81,6 +86,9 @@ class OrderEventHandler:
         print(
             f"  [Notification] Order {event.order_id} shipped to {event.customer_name}"
         )
+
+
+domain.register(OrderEventHandler)
 
 
 # --8<-- [end:handlers]

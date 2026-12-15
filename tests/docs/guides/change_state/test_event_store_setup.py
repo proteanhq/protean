@@ -33,8 +33,7 @@ class FixedClock:
 
 @pytest.fixture
 def example():
-    module = load_example("guides/change-state/event-store-setup/001.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/event-store-setup/001/domain.py")
     with module.domain.domain_context():
         yield module
     module.domain.event_store._adapter.clear()

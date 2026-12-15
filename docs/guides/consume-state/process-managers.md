@@ -84,8 +84,8 @@ Process managers are defined with the `Domain.process_manager` decorator. Each
 handler method uses the `@handle` decorator with additional parameters for
 lifecycle management and event correlation.
 
-```python hl_lines="12-13 18 23 28"
---8<-- "guides/consume-state/process-managers/001.py:full"
+```python hl_lines="52 57 62 66"
+--8<-- "guides/consume-state/process-managers/001/domain.py:full"
 ```
 
 1. `start=True` marks this handler as an entry point. It creates a new PM
@@ -104,7 +104,7 @@ lifecycle management and event correlation.
 Process managers advance a workflow by issuing commands to other aggregates:
 
 ```python
---8<-- "guides/consume-state/process-managers/003.py:full"
+--8<-- "guides/consume-state/process-managers/003/domain.py:full"
 ```
 
 1. The handler issues `RequestPayment` to the `Payment` aggregate. This
@@ -280,14 +280,14 @@ the same event store, use `register_external_event()` to give the PM typed
 access to external events:
 
 ```python
---8<-- "guides/consume-state/process-managers/004.py:external_events"
+--8<-- "guides/consume-state/process-managers/004/domain.py:external_events"
 ```
 
 Then reference these events in the PM's handlers and include the external
 streams in `stream_categories`:
 
 ```python
---8<-- "guides/consume-state/process-managers/004.py:process_manager"
+--8<-- "guides/consume-state/process-managers/004/domain.py:process_manager"
 ```
 
 `on_inventory_reserved` completes the process only when the order is waiting

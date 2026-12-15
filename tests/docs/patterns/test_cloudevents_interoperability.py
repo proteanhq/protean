@@ -18,8 +18,7 @@ STRIPE_EVENT = {
 
 @pytest.fixture
 def orders():
-    example = load_example("patterns/cloudevents-interoperability/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/cloudevents-interoperability/001/domain.py")
     with example.domain.domain_context():
         yield example
 
@@ -64,8 +63,7 @@ def test_the_cloudevent_round_trips_into_the_domain_event(orders):
 
 
 def _payments(payload):
-    example = load_example("patterns/cloudevents-interoperability/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/cloudevents-interoperability/002/domain.py")
     with example.domain.domain_context():
         example.domain.brokers["default"].publish("payment-webhooks", payload)
         return example.domain.repository_for(example.Payment)._dao.query.all().items
@@ -84,8 +82,7 @@ def test_the_webhook_subscriber_ignores_other_cloudevent_types():
 
 
 def test_correlation_causation_and_checksum_survive_the_shared_topic_round_trip():
-    example = load_example("patterns/cloudevents-interoperability/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/cloudevents-interoperability/003/domain.py")
     with example.domain.domain_context():
         command = example.PlaceOrder(total=12.5)
         example.domain.process(command, correlation_id="corr-1")
@@ -107,8 +104,7 @@ def test_correlation_causation_and_checksum_survive_the_shared_topic_round_trip(
 
 
 def test_consume_returns_none_when_the_shared_topic_is_empty():
-    example = load_example("patterns/cloudevents-interoperability/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/cloudevents-interoperability/003/domain.py")
     with example.domain.domain_context():
         broker = example.domain.brokers["default"]
 

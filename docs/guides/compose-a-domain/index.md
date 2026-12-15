@@ -11,7 +11,7 @@ adapters. Every Protean project starts by creating a `Domain` instance.
 The simplest way to create a domain:
 
 ```python
---8<-- "guides/compose-a-domain/index/001.py:create"
+--8<-- "guides/compose-a-domain/index/001/domain.py:create"
 ```
 
 Protean auto-detects the root path from the caller's file location and

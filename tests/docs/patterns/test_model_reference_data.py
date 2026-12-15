@@ -8,21 +8,21 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def choices():
-    module = load_example("patterns/model-reference-data/001.py")
+    module = load_example("patterns/model-reference-data/001/domain.py")
     with module.domain.domain_context():
         yield module
 
 
 @pytest.fixture
 def enumeration():
-    module = load_example("patterns/model-reference-data/002.py")
+    module = load_example("patterns/model-reference-data/002/domain.py")
     with module.domain.domain_context():
         yield module
 
 
 @pytest.fixture
 def currencies():
-    module = load_example("patterns/model-reference-data/003.py")
+    module = load_example("patterns/model-reference-data/003/domain.py")
     with module.domain.domain_context():
         module.seed_currencies()
         yield module
@@ -30,7 +30,7 @@ def currencies():
 
 @pytest.fixture
 def catalog():
-    module = load_example("patterns/model-reference-data/004.py")
+    module = load_example("patterns/model-reference-data/004/domain.py")
     with module.domain.domain_context():
         yield module
 

@@ -1,6 +1,6 @@
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 from tests.docs.support import DOCS_SRC, load_example
 from tests.shared import ELASTICSEARCH_PORT, ELASTICSEARCH_URI, provider_adapter
@@ -13,7 +13,7 @@ pytestmark = [pytest.mark.no_test_domain, pytest.mark.elasticsearch]
 @pytest.fixture
 def example(monkeypatch):
     monkeypatch.setenv("ELASTICSEARCH_HOST", ELASTICSEARCH_URI["hosts"][0])
-    return load_example("adapters/database/elasticsearch/001.py")
+    return load_example("adapters/database/elasticsearch/001/domain.py")
 
 
 def test_schema_name_sets_the_index_name(example):
@@ -51,9 +51,10 @@ def _domain_from(config_text, tmp_path, monkeypatch):
     monkeypatch.setenv("PROTEAN_ENV", "staging")
     domain = Domain(root_path=str(tmp_path), name="Search")
 
-    @domain.aggregate(database="search")
-    class Person:
+    class Person(Aggregate, database="search"):
         name: String()
+
+    domain.register(Person)
 
     domain.init(traverse=False)
     with domain.domain_context():

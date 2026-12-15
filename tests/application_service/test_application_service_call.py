@@ -1,13 +1,29 @@
+import sys
+from collections.abc import Iterator
+from types import ModuleType
+
 import pytest
 
-from tests.docs.support import load_example
+from tests.docs.support import close_added_examples, load_example
 
 pytestmark = pytest.mark.no_test_domain
 
 
-def test_application_service_method_invocation():
-    example = load_example("guides/change-state/008.py")
+@pytest.fixture
+def example() -> Iterator[ModuleType]:
+    """Load the guide's example, which initializes its domain, and close it after the test.
 
+    The docs tests load the same example, and a domain left open here would
+    still claim the example's folder when they do.
+    """
+    before = set(sys.modules)
+    try:
+        yield load_example("guides/change-state/008/domain.py")
+    finally:
+        close_added_examples(before)
+
+
+def test_application_service_method_invocation(example):
     with example.auth.domain_context():
         service = example.UserApplicationServices()
 

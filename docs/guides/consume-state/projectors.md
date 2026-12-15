@@ -38,17 +38,17 @@ be retried depending on the subscription configuration.
 
 ## Defining a Projector
 
-Projectors are defined using the `Domain.projector` decorator and must be
+A projector is a class that subclasses `Projector`. It must be
 associated with a specific projection via `projector_for`:
 
 ??? example "The elements this example uses"
 
     ```python
-    --8<-- "guides/consume-state/002.py:elements"
+    --8<-- "guides/consume-state/002/domain.py:elements"
     ```
 
-```python hl_lines="1-2"
---8<-- "guides/consume-state/002.py:inventory_projector"
+```python hl_lines="1-5"
+--8<-- "guides/consume-state/002/domain.py:inventory_projector"
 ```
 
 You must also specify which events to listen to, with either `aggregates` or
@@ -67,8 +67,8 @@ takes precedence.
 Projectors use the `@on` decorator (an alias for `@handle`) to specify which
 events they respond to:
 
-```python hl_lines="5 21"
---8<-- "guides/consume-state/002.py:inventory_projector"
+```python hl_lines="8 24"
+--8<-- "guides/consume-state/002/domain.py:inventory_projector"
 ```
 
 A single projector can handle multiple events, and multiple projectors can
@@ -77,11 +77,11 @@ handle the same event:
 ??? example "The elements this example uses"
 
     ```python
-    --8<-- "guides/consume-state/projectors/001.py:elements"
+    --8<-- "guides/consume-state/projectors/001/domain.py:elements"
     ```
 
 ```python
---8<-- "guides/consume-state/projectors/001.py:projectors"
+--8<-- "guides/consume-state/projectors/001/domain.py:projectors"
 ```
 
 ## Cross-Aggregate Projections
@@ -92,11 +92,11 @@ comprehensive views:
 ??? example "The elements this example uses"
 
     ```python
-    --8<-- "guides/consume-state/projectors/002.py:elements"
+    --8<-- "guides/consume-state/projectors/002/domain.py:elements"
     ```
 
 ```python
---8<-- "guides/consume-state/projectors/002.py:cross_aggregate"
+--8<-- "guides/consume-state/projectors/002/domain.py:cross_aggregate"
 ```
 
 For more granular control, use
@@ -108,7 +108,7 @@ registered aggregate's `meta_.stream_category`, so it stays correct when the
 aggregate sets its own category:
 
 ```python
---8<-- "guides/consume-state/projectors/002.py:stream_categories"
+--8<-- "guides/consume-state/projectors/002/domain.py:stream_categories"
 ```
 
 ## Idempotency
@@ -118,11 +118,11 @@ Projectors should be idempotent to handle duplicate events gracefully:
 ??? example "The elements this example uses"
 
     ```python
-    --8<-- "guides/consume-state/projectors/003.py:elements"
+    --8<-- "guides/consume-state/projectors/003/domain.py:elements"
     ```
 
 ```python
---8<-- "guides/consume-state/projectors/003.py:projector"
+--8<-- "guides/consume-state/projectors/003/domain.py:projector"
 ```
 
 ### At-least-once delivery
@@ -145,11 +145,11 @@ framework-managed deduplication with `idempotent=True`:
 ??? example "The elements this example uses"
 
     ```python
-    --8<-- "guides/consume-state/projectors/004.py:elements"
+    --8<-- "guides/consume-state/projectors/004/domain.py:elements"
     ```
 
 ```python
---8<-- "guides/consume-state/projectors/004.py:projector"
+--8<-- "guides/consume-state/projectors/004/domain.py:projector"
 ```
 
 Each handler method records a `(message_id, handler)` marker in the same
@@ -203,11 +203,11 @@ projector, exactly as on [event handlers](event-handlers.md#transient-failure-re
 ??? example "The elements this example uses"
 
     ```python
-    --8<-- "guides/consume-state/projectors/005.py:elements"
+    --8<-- "guides/consume-state/projectors/005/domain.py:elements"
     ```
 
 ```python
---8<-- "guides/consume-state/projectors/005.py:projector"
+--8<-- "guides/consume-state/projectors/005/domain.py:projector"
 ```
 
 Each attempt runs in a fresh Unit of Work, so a partial read-model write from a
@@ -239,11 +239,11 @@ projectors to handle out-of-order events:
 ??? example "The elements this example uses"
 
     ```python
-    --8<-- "guides/consume-state/projectors/006.py:elements"
+    --8<-- "guides/consume-state/projectors/006/domain.py:elements"
     ```
 
 ```python
---8<-- "guides/consume-state/projectors/006.py:projector"
+--8<-- "guides/consume-state/projectors/006/domain.py:projector"
 ```
 
 When two events about the same entity must never be applied at the same time,
@@ -264,11 +264,11 @@ and log and re-raise any other error:
 ??? example "The elements this example uses"
 
     ```python
-    --8<-- "guides/consume-state/projectors/007.py:elements"
+    --8<-- "guides/consume-state/projectors/007/domain.py:elements"
     ```
 
 ```python
---8<-- "guides/consume-state/projectors/007.py:projector"
+--8<-- "guides/consume-state/projectors/007/domain.py:projector"
 ```
 
 ## Handling Deletions
@@ -280,11 +280,11 @@ number of records it removed:
 ??? example "The elements this example uses"
 
     ```python
-    --8<-- "guides/consume-state/projectors/008.py:elements"
+    --8<-- "guides/consume-state/projectors/008/domain.py:elements"
     ```
 
 ```python
---8<-- "guides/consume-state/projectors/008.py:projector"
+--8<-- "guides/consume-state/projectors/008/domain.py:projector"
 ```
 
 `delete()` removes only the records the query returns, and a query returns at
@@ -296,8 +296,8 @@ records than that, call `.limit(None)` before `delete()`.
 In the example below, two projectors maintain two read models from a
 single aggregate:
 
-```python hl_lines="65-75 77-85 88-117 120-147"
---8<-- "guides/consume-state/002.py:full"
+```python hl_lines="62-70 73-80 83-115 118-148"
+--8<-- "guides/consume-state/002/domain.py:full"
 ```
 
 This example demonstrates:
@@ -318,7 +318,7 @@ Test individual projector methods by creating events and calling the methods
 directly:
 
 ```python
---8<-- "guides/consume-state/projectors/009.py:unit"
+--8<-- "guides/consume-state/projectors/009/domain.py:unit"
 ```
 
 ### Integration Testing
@@ -326,7 +326,7 @@ directly:
 Test the complete flow by raising events from aggregates:
 
 ```python
---8<-- "guides/consume-state/projectors/009.py:integration"
+--8<-- "guides/consume-state/projectors/009/domain.py:integration"
 ```
 
 ---

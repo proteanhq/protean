@@ -25,7 +25,7 @@ bidirectional linkages.
 A `HasOne` relationship represents a one-to-one association between an aggregate and a child entity. The aggregate can have at most one instance of the related entity.
 
 ```python
---8<-- "guides/domain-definition/relationships/001.py:aggregate"
+--8<-- "guides/domain-definition/relationships/001/domain.py:aggregate"
 ```
 
 ### One-to-Many (HasMany)
@@ -33,7 +33,7 @@ A `HasOne` relationship represents a one-to-one association between an aggregate
 A `HasMany` relationship represents a one-to-many association where an aggregate can contain multiple instances of a child entity.
 
 ```python
---8<-- "guides/domain-definition/relationships/002.py:aggregate"
+--8<-- "guides/domain-definition/relationships/002/domain.py:aggregate"
 ```
 
 ### Value Object Embedding
@@ -43,7 +43,7 @@ Value objects are embedded using the `ValueObject` field type, not
 with the parent. They don't have their own identity or separate table.
 
 ```python
---8<-- "guides/domain-definition/relationships/009.py:aggregate"
+--8<-- "guides/domain-definition/relationships/009/domain.py:aggregate"
 ```
 
 See the [Value Objects](./value-objects.md) guide for details on embedding
@@ -69,7 +69,7 @@ Protean automatically adds a `Reference` field to entities based on the aggregat
 You can explicitly define reference fields for more control:
 
 ```python
---8<-- "guides/domain-definition/relationships/003.py:entity"
+--8<-- "guides/domain-definition/relationships/003/domain.py:entity"
 ```
 
 ### Shadow Fields
@@ -86,7 +86,7 @@ Reference fields automatically create shadow fields (foreign key attributes) tha
 The `via` parameter allows you to specify which field in the child entity should be used as the foreign key, instead of the default naming convention:
 
 ```python
---8<-- "guides/domain-definition/relationships/004.py:aggregate"
+--8<-- "guides/domain-definition/relationships/004/domain.py:aggregate"
 ```
 
 Without `via`, the foreign key would be `product_sku`: the aggregate name joined
@@ -100,7 +100,7 @@ the same value.
 The `referenced_as` parameter in Reference fields allows you to specify a custom name for the shadow field:
 
 ```python
---8<-- "guides/domain-definition/relationships/005.py:entity"
+--8<-- "guides/domain-definition/relationships/005/domain.py:entity"
 ```
 
 When you use both `via` and `referenced_as`, they must agree. The `via` value
@@ -124,7 +124,7 @@ The method names are derived from the field name: `add_<field>`,
 `remove_<field>`, `get_one_from_<field>`, `filter_<field>`.
 
 ```python
---8<-- "guides/domain-definition/relationships/002.py:helpers"
+--8<-- "guides/domain-definition/relationships/002/domain.py:helpers"
 ```
 
 !!!note
@@ -135,7 +135,7 @@ The method names are derived from the field name: `add_<field>`,
 Relationships in Protean are bidirectional, allowing navigation in both directions:
 
 ```python
---8<-- "guides/domain-definition/relationships/002.py:navigation"
+--8<-- "guides/domain-definition/relationships/002/domain.py:navigation"
 ```
 
 ## Dictionary Assignment
@@ -144,7 +144,8 @@ You can assign a plain dictionary where an entity or value object is
 expected. Protean will automatically convert it:
 
 ```python
---8<-- "guides/domain-definition/relationships/006.py:dict"
+# fragment
+--8<-- "guides/domain-definition/relationships/006/domain.py:dict"
 ```
 
 This also works during aggregate initialization for nested structures.
@@ -157,7 +158,8 @@ make an association required at the field level; enforce mandatory children
 through aggregate invariants instead:
 
 ```python
---8<-- "guides/domain-definition/relationships/007.py:aggregate"
+# fragment
+--8<-- "guides/domain-definition/relationships/007/domain.py:aggregate"
 ```
 
 ## Cross-Aggregate References
@@ -170,14 +172,16 @@ Instead, reference another aggregate by storing its identity as a simple
 `Identifier` or `String` field:
 
 ```python
---8<-- "guides/domain-definition/relationships/008.py:aggregates"
+# fragment
+--8<-- "guides/domain-definition/relationships/008/domain.py:aggregates"
 ```
 
 When you need to load the referenced aggregate, do so explicitly through
 its repository:
 
 ```python
---8<-- "guides/domain-definition/relationships/008.py:load"
+# fragment
+--8<-- "guides/domain-definition/relationships/008/domain.py:load"
 ```
 
 This keeps each aggregate independently loadable, persistable, and

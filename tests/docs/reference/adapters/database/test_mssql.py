@@ -15,7 +15,7 @@ def mssql_url(monkeypatch):
 
 
 def test_key_column_with_a_length_is_accepted():
-    example = load_example("adapters/database/mssql/002.py")
+    example = load_example("adapters/database/mssql/002/domain.py")
 
     with example.domain.domain_context():
         model = example.domain.repository_for(example.User)._database_model
@@ -28,7 +28,7 @@ def test_key_column_with_a_length_is_accepted():
 
 
 def test_key_column_with_no_length_raises():
-    example = load_example("adapters/database/mssql/002.py")
+    example = load_example("adapters/database/mssql/002/domain.py")
 
     with example.domain.domain_context():
         with pytest.raises(IncorrectUsageError) as exc:
@@ -40,7 +40,7 @@ def test_key_column_with_no_length_raises():
 
 
 def test_custom_model_uses_mssql_column_types():
-    example = load_example("adapters/database/mssql/001.py")
+    example = load_example("adapters/database/mssql/001/domain.py")
 
     with example.domain.domain_context():
         model = example.domain.repository_for(example.User)._database_model

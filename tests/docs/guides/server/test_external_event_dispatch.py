@@ -18,8 +18,7 @@ def _outbox_rows(example) -> list[tuple[str, str, str]]:
 
 
 def test_a_published_event_gets_one_outbox_row_per_broker():
-    example = load_example("guides/server/external-event-dispatch/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/external-event-dispatch/001/domain.py")
 
     with example.domain.domain_context():
         example.ship_order("1Z999AA10123456784")
@@ -34,8 +33,7 @@ def test_a_published_event_gets_one_outbox_row_per_broker():
 
 
 def test_the_engine_publishes_the_stripped_envelope_to_the_external_broker():
-    example = load_example("guides/server/external-event-dispatch/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/external-event-dispatch/001/domain.py")
 
     with example.domain.domain_context():
         order = example.ship_order("1Z999AA10123456784")
@@ -70,11 +68,11 @@ def test_the_engine_publishes_the_stripped_envelope_to_the_external_broker():
 
 
 def test_published_events_without_external_brokers_log_a_warning(caplog):
-    example = load_example("guides/server/external-event-dispatch/001.py")
+    example = load_example("guides/server/external-event-dispatch/001/domain.py")
     example.domain.config["outbox"]["external_brokers"] = []
 
     with caplog.at_level(logging.WARNING):
-        example.domain.init(traverse=False)
+        example.domain.init()
 
     assert (
         "Domain has published events but no external_brokers configured in outbox "
@@ -83,9 +81,9 @@ def test_published_events_without_external_brokers_log_a_warning(caplog):
 
 
 def test_configured_external_brokers_do_not_warn(caplog):
-    example = load_example("guides/server/external-event-dispatch/001.py")
+    example = load_example("guides/server/external-event-dispatch/001/domain.py")
 
     with caplog.at_level(logging.WARNING):
-        example.domain.init(traverse=False)
+        example.domain.init()
 
     assert not [m for m in caplog.messages if "no external_brokers" in m]

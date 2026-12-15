@@ -23,14 +23,14 @@ For background on how subscribers bridge external systems, see
 
 ## Defining a Subscriber
 
-Subscribers are defined with the `Domain.subscriber` decorator:
+A subscriber is a class that subclasses `Subscriber`:
 
-```python hl_lines="23-33"
---8<-- "guides/consume-state/003.py:full"
+```python hl_lines="21-30"
+--8<-- "guides/consume-state/003/domain.py:full"
 ```
 
-1. `@domain.subscriber(stream="payment_gateway")` registers this class as a
-   subscriber listening to the `"payment_gateway"` broker stream. The default
+1. The `Subscriber` base class with `stream="payment_gateway"` declares a
+   subscriber that listens to the `"payment_gateway"` broker stream. The default
    broker is used since no `broker` parameter is specified.
 
 2. The `__call__` method receives a raw `dict` payload. The structure of the
@@ -93,7 +93,8 @@ The name of the broker stream this subscriber listens to. This must be
 specified; omitting it raises an `IncorrectUsageError`.
 
 ```python
---8<-- "guides/consume-state/subscribers/001.py:stream"
+# fragment
+--8<-- "guides/consume-state/subscribers/001/domain.py:stream"
 ```
 
 ### `broker` (optional, default: `"default"`)
@@ -103,8 +104,8 @@ not specified, the subscriber uses the `"default"` broker. The domain below
 configures an `analytics` broker next to the default one:
 
 ```python
---8<-- "guides/consume-state/subscribers/001.py:config"
---8<-- "guides/consume-state/subscribers/001.py:broker"
+--8<-- "guides/consume-state/subscribers/001/domain.py:config"
+--8<-- "guides/consume-state/subscribers/001/domain.py:broker"
 ```
 
 !!!note
@@ -121,7 +122,7 @@ A broker can deliver the same message more than once. With `idempotent=True`,
 Protean skips a message the subscriber has already processed:
 
 ```python
---8<-- "guides/consume-state/subscribers/005.py:subscriber"
+--8<-- "guides/consume-state/subscribers/005/domain.py:subscriber"
 ```
 
 Protean reads the message id from the payload at `metadata.headers.id`, which
@@ -264,7 +265,7 @@ You can define a `handle_error` class method in your subscriber to handle
 exceptions:
 
 ```python
---8<-- "guides/consume-state/subscribers/002.py:handle-error"
+--8<-- "guides/consume-state/subscribers/002/domain.py:handle-error"
 ```
 
 ### How It Works
@@ -316,7 +317,7 @@ before trusting the data. In Python, `bool` is a subclass of `int`, so a check
 for a number must turn away `True` and `False` first:
 
 ```python
---8<-- "guides/consume-state/subscribers/003.py:subscriber"
+--8<-- "guides/consume-state/subscribers/003/domain.py:subscriber"
 ```
 
 ### Accessing Message Context
@@ -327,8 +328,8 @@ access to the message ID and stream name, useful for idempotency checks,
 audit logging, and debugging:
 
 ```python
---8<-- "guides/consume-state/subscribers/004.py:imports"
---8<-- "guides/consume-state/subscribers/004.py:subscriber"
+--8<-- "guides/consume-state/subscribers/004/domain.py:imports"
+--8<-- "guides/consume-state/subscribers/004/domain.py:subscriber"
 ```
 
 The context `Message` wraps the broker metadata:
@@ -374,8 +375,8 @@ systems that publish messages to a broker.
 Below is a comprehensive example showing two subscribers processing webhooks
 from different external systems, a payment gateway and a shipping provider:
 
-```python hl_lines="24-48 51-63"
---8<-- "guides/consume-state/004.py:full"
+```python hl_lines="23-46 49-62"
+--8<-- "guides/consume-state/004/domain.py:full"
 ```
 
 1. `PaymentWebhookSubscriber` listens to the `"payment_gateway"` stream on the

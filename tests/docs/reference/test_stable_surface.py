@@ -1,4 +1,3 @@
-import runpy
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -10,15 +9,12 @@ from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
 
-POSTPONED_ASSIGNMENT_STYLE = (
-    Path(__file__).parent / "stable_surface_checks/postponed_assignment_style.py"
-)
+STABLE_SURFACE_CHECKS = Path(__file__).parent / "stable_surface_checks"
 
 
 @pytest.fixture
 def example():
-    module = load_example("reference/stable-surface/001.py")
-    module.domain.init(traverse=False)
+    module = load_example("reference/stable-surface/001/domain.py")
     with module.domain.domain_context():
         yield module
 
@@ -41,13 +37,10 @@ def test_annotation_style_field_is_required(example):
 def test_assignment_style_works_under_postponed_annotations():
     # stable-surface.md states that every style works under postponed
     # annotations (PEP 563).
-    namespace = runpy.run_path(
-        str(POSTPONED_ASSIGNMENT_STYLE), run_name="postponed_assignment_style"
-    )
-    domain, order_cls = namespace["domain"], namespace["Order"]
-    domain.init(traverse=False)
+    module = load_example("postponed_assignment_style.py", root=STABLE_SURFACE_CHECKS)
+    order_cls = module.Order
 
-    with domain.domain_context():
+    with module.domain.domain_context():
         order = order_cls(placed_at="2026-01-02T03:04:05+00:00")
         assert order.placed_at == datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
         with pytest.raises(ValidationError, match="placed_at.*is required"):

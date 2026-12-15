@@ -146,7 +146,7 @@ All state beyond identity is populated by the creation event's `@apply`
 handler when the factory calls `raise_()`:
 
 ```python
---8<-- "concepts/internals/event-sourcing/001.py:place"
+--8<-- "concepts/internals/event-sourcing/001/domain.py:place"
 ```
 
 ### `from_events(events)`
@@ -260,11 +260,11 @@ count:
 ??? example "The domain this example uses"
 
     ```python
-    --8<-- "concepts/internals/event-sourcing/002.py:domain"
+    --8<-- "concepts/internals/event-sourcing/002/domain.py:domain"
     ```
 
 ```python
---8<-- "concepts/internals/event-sourcing/002.py:api"
+--8<-- "concepts/internals/event-sourcing/002/domain.py:api"
 ```
 
 Manual snapshots are useful after data migrations, bulk event imports, or
@@ -419,11 +419,11 @@ Because of this sort, the rebuild processes a `Registered` event from the
 ??? example "The domain this example uses"
 
     ```python
-    --8<-- "concepts/internals/event-sourcing/003.py:domain"
+    --8<-- "concepts/internals/event-sourcing/003/domain.py:domain"
     ```
 
 ```python
---8<-- "concepts/internals/event-sourcing/003.py:api"
+--8<-- "concepts/internals/event-sourcing/003/domain.py:api"
 ```
 
 The same functionality is available via the CLI:

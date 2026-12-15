@@ -1,25 +1,38 @@
 from myapp import domain
-from protean import handle
+from protean import (
+    Aggregate,
+    Event,
+    EventHandler,
+    Projection,
+    Projector,
+    Repository,
+    ValueObject,
+    handle,
+)
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, Integer, List, String, ValueObject
+from protean.fields import Float, Identifier, Integer, List, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.globals import current_domain
 
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Float(required=True)
     currency: String(max_length=3, default="USD")
 
 
-@domain.value_object
-class OrderItemVO:
+domain.register(Money)
+
+
+class OrderItemVO(ValueObject):
     book_id: Identifier(required=True)
     quantity: Integer(min_value=1, required=True)
 
 
+domain.register(OrderItemVO)
+
+
 # --8<-- [start:user]
-@domain.aggregate
-class User:
+class User(Aggregate):
     name: String(max_length=100, required=True)
     email: String(max_length=254)
     status: String(max_length=20, default="INACTIVE")
@@ -30,30 +43,38 @@ class User:
         self.status = "ACTIVE"
 
 
+domain.register(User)
+
+
 # --8<-- [end:user]
 
 
-@domain.event(part_of=User)
-class UserRegistered:
+class UserRegistered(Event, part_of=User):
     user_id: Identifier(required=True)
     email: String(required=True)
     name: String(required=True)
 
 
-@domain.repository(part_of=User)
-class UserRepository:
+domain.register(UserRegistered)
+
+
+class UserRepository(Repository, part_of=User):
     def find_by_email(self, email):
         return self.query.filter(email=email).all().first
 
 
-@domain.aggregate
-class Notification:
+domain.register(UserRepository)
+
+
+class Notification(Aggregate):
     recipient: String(max_length=254, required=True)
     kind: String(max_length=50, required=True)
 
 
-@domain.event_handler(part_of=User)
-class WelcomeNotifier:
+domain.register(Notification)
+
+
+class WelcomeNotifier(EventHandler, part_of=User):
     @handle(UserRegistered)
     def send_welcome(self, event: UserRegistered):
         current_domain.repository_for(Notification).add(
@@ -61,18 +82,22 @@ class WelcomeNotifier:
         )
 
 
-@domain.event(part_of="Book")
-class BookAdded:
+domain.register(WelcomeNotifier)
+
+
+class BookAdded(Event, part_of="Book"):
     book_id: Identifier(required=True)
     title: String(required=True)
     price: Float(required=True)
 
 
-@domain.aggregate
-class Book:
+domain.register(BookAdded)
+
+
+class Book(Aggregate):
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
-    price = ValueObject(Money)
+    price = ValueObjectField(Money)
 
     @classmethod
     def add(cls, title, author, price):
@@ -81,8 +106,10 @@ class Book:
         return book
 
 
-@domain.aggregate
-class Inventory:
+domain.register(Book)
+
+
+class Inventory(Aggregate):
     book_id: Identifier(required=True)
     title: String(max_length=200)
     quantity: Integer(min_value=0, default=0)
@@ -91,14 +118,18 @@ class Inventory:
         self.quantity -= quantity
 
 
-@domain.repository(part_of=Inventory)
-class InventoryRepository:
+domain.register(Inventory)
+
+
+class InventoryRepository(Repository, part_of=Inventory):
     def find_by_book(self, book_id):
         return self.query.filter(book_id=book_id).all().first
 
 
-@domain.aggregate
-class Customer:
+domain.register(InventoryRepository)
+
+
+class Customer(Aggregate):
     name: String(max_length=100, required=True)
     order_history = List(content_type=Identifier)
 
@@ -106,17 +137,21 @@ class Customer:
         self.order_history = [*self.order_history, order_id]
 
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+domain.register(Customer)
+
+
+class OrderPlaced(Event, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
-    items = List(content_type=ValueObject(OrderItemVO))
+    items = List(content_type=ValueObjectField(OrderItemVO))
 
 
-@domain.aggregate
-class Order:
+domain.register(OrderPlaced)
+
+
+class Order(Aggregate):
     customer_id: Identifier(required=True)
-    items = List(content_type=ValueObject(OrderItemVO))
+    items = List(content_type=ValueObjectField(OrderItemVO))
     total: Float()
     status: String(max_length=20, default="PENDING")
 
@@ -131,8 +166,10 @@ class Order:
         return order
 
 
-@domain.event_handler(part_of=Order)
-class StockKeeper:
+domain.register(Order)
+
+
+class StockKeeper(EventHandler, part_of=Order):
     """Takes the ordered copies out of stock."""
 
     @handle(OrderPlaced)
@@ -144,8 +181,10 @@ class StockKeeper:
             repo.add(inventory)
 
 
-@domain.event_handler(part_of=Order)
-class OrderHistoryRecorder:
+domain.register(StockKeeper)
+
+
+class OrderHistoryRecorder(EventHandler, part_of=Order):
     """Adds each order to the history of the customer who placed it."""
 
     @handle(OrderPlaced)
@@ -156,16 +195,24 @@ class OrderHistoryRecorder:
         repo.add(customer)
 
 
-@domain.projection
-class BookCatalog:
+domain.register(OrderHistoryRecorder)
+
+
+class BookCatalog(Projection):
     book_id: Identifier(identifier=True)
     title: String(max_length=200, required=True)
     price: Float()
     copies_sold: Integer(default=0)
 
 
-@domain.projector(projector_for=BookCatalog, aggregates=[Book, Order])
-class BookCatalogProjector:
+domain.register(BookCatalog)
+
+
+class BookCatalogProjector(
+    Projector,
+    projector_for=BookCatalog,
+    aggregates=[Book, Order],
+):
     @handle(BookAdded)
     def add_to_catalog(self, event: BookAdded):
         current_domain.repository_for(BookCatalog).add(
@@ -180,3 +227,6 @@ class BookCatalogProjector:
             if entry is not None:
                 entry.copies_sold += item.quantity
                 repo.add(entry)
+
+
+domain.register(BookCatalogProjector)

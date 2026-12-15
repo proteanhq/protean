@@ -31,8 +31,8 @@ Invariants are defined using the `@invariant` decorator with either a `.pre`
 or `.post` qualifier. You must always use `@invariant.pre` or
 `@invariant.post`, plain `@invariant` without a qualifier is not valid.
 
-```python hl_lines="25-26 30-31 44-45"
---8<-- "guides/domain-behavior/001.py:full"
+```python hl_lines="24-25 29-30 43-44"
+--8<-- "guides/domain-behavior/001/domain.py:full"
 ```
 
 In the above example, the `Order` aggregate has three invariants (business
@@ -67,7 +67,7 @@ For example, checking that an account has sufficient balance before a
 withdrawal:
 
 ```python
---8<-- "guides/domain-behavior/invariants/001.py:account"
+--8<-- "guides/domain-behavior/invariants/001/domain.py:account"
 ```
 
 When `withdraw()` is called, the flow is:
@@ -218,7 +218,7 @@ Within the `atomic_change` context manager, the cycle works as follows:
    block is undone.
 
 ```python
---8<-- "guides/domain-behavior/001.py:atomic_change"
+--8<-- "guides/domain-behavior/001/domain.py:atomic_change"
 ```
 
 Called on the order from the earlier examples, `add_third_item()` changes the
@@ -309,7 +309,7 @@ carries `VALUE_OBJECT_INVARIANT_FAILED`. The exception's `rationale` and `fix`
 resolve from that code.
 
 ```python
---8<-- "guides/domain-behavior/001.py:codes"
+--8<-- "guides/domain-behavior/001/domain.py:codes"
 ```
 
 When several invariants fail together, `exc.codes` lists each distinct code

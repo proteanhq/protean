@@ -10,13 +10,8 @@ from tests.docs.support import load_example
 pytestmark = pytest.mark.no_test_domain
 
 
-def activated(domain):
-    domain.init(traverse=False)
-    return domain.domain_context()
-
-
 def test_to_ir_returns_a_json_ready_description_of_the_domain():
-    example = load_example("why-protean/001.py")
+    example = load_example("why-protean/001/domain.py")
 
     assert example.ir["domain"]["name"] == example.domain.name
     assert example.ir["$schema"].startswith("https://docs.proteanhq.com/assets/ir/")
@@ -29,8 +24,8 @@ def test_to_ir_returns_a_json_ready_description_of_the_domain():
 class TestAlwaysValid:
     @pytest.fixture
     def example(self):
-        module = load_example("why-protean/002.py")
-        with activated(module.domain):
+        module = load_example("why-protean/002/domain.py")
+        with module.domain.domain_context():
             yield module
 
     def test_a_placed_order_without_items_is_rejected(self, example):
@@ -65,8 +60,8 @@ class TestAlwaysValid:
 class TestProgressiveArchitecture:
     @pytest.fixture
     def example(self):
-        module = load_example("why-protean/003.py")
-        with activated(module.domain):
+        module = load_example("why-protean/003/domain.py")
+        with module.domain.domain_context():
             yield module
 
     def test_the_application_service_creates_and_stores_a_post(self, example):
@@ -85,9 +80,9 @@ class TestProgressiveArchitecture:
 
 
 def test_the_event_sourced_account_applies_deposits():
-    example = load_example("why-protean/004.py")
+    example = load_example("why-protean/004/domain.py")
 
-    with activated(example.domain):
+    with example.domain.domain_context():
         account = example.Account()
         account.raise_(example.Deposited(amount=50.0))
         account.raise_(example.Deposited(amount=25.5))
@@ -97,7 +92,7 @@ def test_the_event_sourced_account_applies_deposits():
 
 
 def test_a_bare_domain_uses_in_memory_adapters():
-    example = load_example("why-protean/005.py")
+    example = load_example("why-protean/005/domain.py")
     config = example.domain.config
 
     assert config["databases"]["default"]["provider"] == "memory"

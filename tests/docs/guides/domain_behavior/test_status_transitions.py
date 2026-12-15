@@ -7,7 +7,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _context(example):
-    example.domain.init(traverse=False)
+    example.domain.init()
     with example.domain.domain_context():
         yield example
 
@@ -15,35 +15,35 @@ def _context(example):
 @pytest.fixture
 def plain():
     yield from _context(
-        load_example("guides/domain-behavior/status-transitions/001.py")
+        load_example("guides/domain-behavior/status-transitions/001/domain.py")
     )
 
 
 @pytest.fixture
 def lifecycle():
     yield from _context(
-        load_example("guides/domain-behavior/status-transitions/002.py")
+        load_example("guides/domain-behavior/status-transitions/002/domain.py")
     )
 
 
 @pytest.fixture
 def idempotent():
     yield from _context(
-        load_example("guides/domain-behavior/status-transitions/003.py")
+        load_example("guides/domain-behavior/status-transitions/003/domain.py")
     )
 
 
 @pytest.fixture
 def es_orders():
     yield from _context(
-        load_example("guides/domain-behavior/status-transitions/004.py")
+        load_example("guides/domain-behavior/status-transitions/004/domain.py")
     )
 
 
 @pytest.fixture
 def two_statuses():
     yield from _context(
-        load_example("guides/domain-behavior/status-transitions/005.py")
+        load_example("guides/domain-behavior/status-transitions/005/domain.py")
     )
 
 

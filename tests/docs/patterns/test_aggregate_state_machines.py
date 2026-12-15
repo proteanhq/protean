@@ -54,13 +54,13 @@ EVENTS = {
 
 @pytest.fixture
 def example():
-    module = load_example("patterns/aggregate-state-machines/001.py")
+    module = load_example("patterns/aggregate-state-machines/001/domain.py")
     with module.domain.domain_context():
         yield module
 
 
 def test_transition_map_matches_the_page():
-    example = load_example("patterns/aggregate-state-machines/002.py")
+    example = load_example("patterns/aggregate-state-machines/002/domain.py")
 
     assert example.Order.TRANSITIONS == TRANSITIONS
 
@@ -190,7 +190,7 @@ def test_page_tests_pass_under_pytest():
             sys.executable,
             "-m",
             "pytest",
-            str(DOCS_SRC / "patterns/aggregate-state-machines/001.py"),
+            str(DOCS_SRC / "patterns/aggregate-state-machines/001/domain.py"),
             "-p",
             "no:cacheprovider",
             "-p",
@@ -212,7 +212,7 @@ def test_page_tests_pass_under_pytest():
 
 @pytest.fixture
 def guarded():
-    module = load_example("patterns/aggregate-state-machines/003.py")
+    module = load_example("patterns/aggregate-state-machines/003/domain.py")
     with module.domain.domain_context():
         yield module
 

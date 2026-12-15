@@ -1,6 +1,6 @@
 import pytest
 
-from protean import Domain, Index, Q
+from protean import Aggregate, Domain, Index, Q
 from protean.exceptions import IncorrectUsageError
 from protean.fields import String
 from protean.utils.outbox import OUTBOX_INDEXES
@@ -11,14 +11,14 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def outbox():
-    example = load_example("patterns/index-aggregates-for-query-paths/001.py")
+    example = load_example("patterns/index-aggregates-for-query-paths/001/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def tickets():
-    example = load_example("patterns/index-aggregates-for-query-paths/002.py")
+    example = load_example("patterns/index-aggregates-for-query-paths/002/domain.py")
     with example.domain.domain_context():
         yield example
 
@@ -94,9 +94,10 @@ class TestIndexValidation:
     def test_an_aggregate_without_indexes_declares_none(self):
         domain = Domain(name="NoIndexes")
 
-        @domain.aggregate
-        class Plain:
+        class Plain(Aggregate):
             name = String()
+
+        domain.register(Plain)
 
         domain.init(traverse=False)
         assert Plain.meta_.indexes == ()
@@ -104,9 +105,10 @@ class TestIndexValidation:
     def test_an_index_on_an_undeclared_field_is_rejected_at_init(self):
         domain = Domain(name="UnknownIndexField")
 
-        @domain.aggregate(indexes=[Index("status", "priority")])
-        class Outbox:
+        class Outbox(Aggregate, indexes=[Index("status", "priority")]):
             status = String()
+
+        domain.register(Outbox)
 
         with pytest.raises(
             IncorrectUsageError, match=r"unknown field\(s\) \['priority'\]"
@@ -116,10 +118,11 @@ class TestIndexValidation:
     def test_a_desc_field_outside_the_index_is_rejected_at_init(self):
         domain = Domain(name="BadDescField")
 
-        @domain.aggregate(indexes=[Index("status", desc=("created_at",))])
-        class Ticket:
+        class Ticket(Aggregate, indexes=[Index("status", desc=("created_at",))]):
             status = String()
             created_at = String()
+
+        domain.register(Ticket)
 
         with pytest.raises(IncorrectUsageError, match="desc field"):
             domain.init(traverse=False)

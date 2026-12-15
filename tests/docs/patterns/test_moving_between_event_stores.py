@@ -15,7 +15,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import create_engine, text
 
-from protean import Domain, apply, handle
+from protean import Aggregate, Command, CommandHandler, Domain, Event, apply, handle
 from protean.exceptions import ExpectedVersionError, ObjectNotFoundError
 from protean.fields import Float, Identifier
 from protean.utils.eventing import MessageType
@@ -50,16 +50,17 @@ def _bank(name: str, uri: str) -> tuple[Domain, SimpleNamespace]:
         name=name, config={"event_store": {"provider": "sql", "database_uri": uri}}
     )
 
-    @domain.event(part_of="Account")
-    class Opened:
+    class Opened(Event, part_of="Account"):
         account_id = Identifier(required=True)
 
-    @domain.event(part_of="Account")
-    class Deposited:
+    domain.register(Opened)
+
+    class Deposited(Event, part_of="Account"):
         amount = Float(required=True)
 
-    @domain.aggregate(event_sourced=True)
-    class Account:
+    domain.register(Deposited)
+
+    class Account(Aggregate, event_sourced=True):
         balance = Float(default=0.0)
 
         @apply
@@ -70,15 +71,19 @@ def _bank(name: str, uri: str) -> tuple[Domain, SimpleNamespace]:
         def deposited(self, event: Deposited) -> None:
             self.balance += event.amount
 
-    @domain.command(part_of="Account")
-    class Close:
+    domain.register(Account)
+
+    class Close(Command, part_of="Account"):
         account_id = Identifier(required=True)
 
-    @domain.command_handler(part_of="Account")
-    class AccountCommands:
+    domain.register(Close)
+
+    class AccountCommands(CommandHandler, part_of="Account"):
         @handle(Close)
         def close(self, command: Close) -> None:
             pass
+
+    domain.register(AccountCommands)
 
     domain.init(traverse=False)
     with domain.domain_context():

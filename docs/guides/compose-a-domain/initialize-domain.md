@@ -5,7 +5,7 @@
 The domain is initialized by calling the `init` method.
 
 ```python
---8<-- "guides/compose-a-domain/initialize-domain/001.py:init"
+--8<-- "guides/compose-a-domain/initialize-domain/001/domain.py:init"
 ```
 
 ## `Domain.init()`
@@ -19,7 +19,7 @@ to discover domain elements. You can control this behavior with the `traverse`
 flag:
 
 ```python
---8<-- "guides/compose-a-domain/initialize-domain/002.py:init-without-traversal"
+--8<-- "guides/compose-a-domain/initialize-domain/002/domain.py:init-without-traversal"
 ```
 
 If you choose to not traverse, Protean will not be able to detect domain
@@ -31,8 +31,8 @@ with the domain explicitly***.
 Protean constructs a graph of all elements registered with a domain and
 exposes them in a registry.
 
-```python hl_lines="27-35"
---8<-- "guides/compose-a-domain/016.py:full"
+```python hl_lines="23-32"
+--8<-- "guides/compose-a-domain/016/domain.py:full"
 ```
 
 ### 3. Initialize dependencies
@@ -46,7 +46,7 @@ testing and prototyping. But for production purposes, you will want to choose
 a database that actually persists data.
 
 ```python hl_lines="5-8 10"
---8<-- "guides/compose-a-domain/017.py:full"
+--8<-- "guides/compose-a-domain/017/domain.py:full"
 ```
 
 In the example above, the domain activates an SQLite database repository and
@@ -66,7 +66,8 @@ Examples of checks include:
 1. Resolving references that were specified as Strings, like:
 
 ```python
---8<-- "guides/compose-a-domain/initialize-domain/003.py:string-reference"
+# fragment
+--8<-- "guides/compose-a-domain/initialize-domain/003/domain.py:string-reference"
 ```
 
 1. Setting up Aggregate clusters and their shared settings. Protean uses the

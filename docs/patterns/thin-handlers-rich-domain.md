@@ -180,14 +180,14 @@ Logic that depends only on the aggregate's own state belongs in aggregate
 methods:
 
 ```python
---8<-- "patterns/thin-handlers-rich-domain/001.py:account"
+--8<-- "patterns/thin-handlers-rich-domain/001/domain.py:account"
 ```
 
 All withdrawal logic (status check, daily limits, balance check, total
 tracking) is in the aggregate. The handler is:
 
 ```python
---8<-- "patterns/thin-handlers-rich-domain/001.py:handler"
+--8<-- "patterns/thin-handlers-rich-domain/001/domain.py:handler"
 ```
 
 ### Domain Services: Cross-Aggregate Coordination
@@ -196,8 +196,8 @@ Logic that reads from multiple aggregates but modifies only one belongs in a
 domain service:
 
 ```python
---8<-- "patterns/thin-handlers-rich-domain/002.py:transfer"
---8<-- "patterns/thin-handlers-rich-domain/002.py:handler"
+--8<-- "patterns/thin-handlers-rich-domain/002/domain.py:transfer"
+--8<-- "patterns/thin-handlers-rich-domain/002/domain.py:handler"
 ```
 
 The handler loads both aggregates and calls the domain service. The domain
@@ -209,7 +209,7 @@ handles the actual state change. Each component has a clear responsibility.
 Logic intrinsic to a domain concept belongs in the value object:
 
 ```python
---8<-- "patterns/thin-handlers-rich-domain/003.py:money"
+--8<-- "patterns/thin-handlers-rich-domain/003/domain.py:money"
 ```
 
 `Money` checks that two amounts share a currency, so the handler that adds two
@@ -324,7 +324,7 @@ infrastructure setup. Fast, readable, and comprehensive.
 Event handlers should be equally thin:
 
 ```python
---8<-- "patterns/thin-handlers-rich-domain/004.py:event_handler"
+--8<-- "patterns/thin-handlers-rich-domain/004/domain.py:event_handler"
 ```
 
 The reservation logic (rejecting an empty list of lines or a line quantity of
@@ -341,7 +341,7 @@ it the handler would listen to the inventory stream and never see the event.
 Application services orchestrate use cases and should also be thin:
 
 ```python
---8<-- "patterns/thin-handlers-rich-domain/005.py:application_service"
+--8<-- "patterns/thin-handlers-rich-domain/005/domain.py:application_service"
 ```
 
 Load or create, call domain methods, save. The application service coordinates
@@ -356,7 +356,8 @@ Some legitimate additions to the three-line pattern:
 ### Loading Additional Data for Domain Services
 
 ```python
---8<-- "patterns/thin-handlers-rich-domain/002.py:handler"
+# fragment
+--8<-- "patterns/thin-handlers-rich-domain/002/domain.py:handler"
 ```
 
 Loading a second aggregate for a domain service is fine. The handler is still

@@ -1,6 +1,6 @@
 import pytest
 
-from protean import Domain, Index
+from protean import Aggregate, Domain, Index
 from protean.fields import String, Text
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
@@ -14,8 +14,7 @@ def _codes_for(ir: dict, code: str) -> list[dict]:
 
 
 def test_suppress_checks_silences_the_unbounded_index_on_note():
-    example = load_example("guides/architecture-fitness-functions/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/architecture-fitness-functions/001/domain.py")
 
     with example.domain.domain_context():
         ir = IRBuilder(example.domain).build()
@@ -26,9 +25,10 @@ def test_suppress_checks_silences_the_unbounded_index_on_note():
 def test_the_same_note_without_suppress_checks_is_flagged():
     domain = Domain(name="UnsuppressedNotes")
 
-    @domain.aggregate(indexes=[Index("body")])
-    class Note:
+    class Note(Aggregate, indexes=[Index("body")]):
         body = Text()
+
+    domain.register(Note)
 
     domain.init(traverse=False)
     with domain.domain_context():
@@ -50,7 +50,7 @@ def _ir_with_rule(rule_path: str, aggregate_name: str) -> tuple[dict, type]:
 
 
 def test_check_naming_passes_a_pascal_case_aggregate():
-    example = load_example("guides/architecture-fitness-functions/002.py")
+    example = load_example("guides/architecture-fitness-functions/002/domain.py")
 
     ir, _ = _ir_with_rule(f"{example.__name__}.check_naming", "OrderLine")
 
@@ -62,7 +62,7 @@ def test_check_naming_passes_a_pascal_case_aggregate():
     "name", ["order_line", "Order_Line", "orderLine", "Order-Line", "Order Line"]
 )
 def test_check_naming_flags_an_aggregate_that_is_not_pascal_case(name):
-    example = load_example("guides/architecture-fitness-functions/002.py")
+    example = load_example("guides/architecture-fitness-functions/002/domain.py")
 
     ir, aggregate = _ir_with_rule(f"{example.__name__}.check_naming", name)
 

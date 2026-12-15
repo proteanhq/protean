@@ -148,8 +148,8 @@ API pods serving HTTP traffic should mount the equivalent router on
 their FastAPI app:
 
 ```python
---8<-- "guides/server/production-deployment/001.py:imports"
---8<-- "guides/server/production-deployment/001.py:health"
+--8<-- "guides/server/production-deployment/001/domain.py:imports"
+--8<-- "guides/server/production-deployment/001/domain.py:health"
 ```
 
 Point the probes at the same ports your API already exposes, no separate health

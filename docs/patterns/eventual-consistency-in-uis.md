@@ -136,7 +136,7 @@ The following examples use an e-commerce domain. First, the shared domain
 elements that all three strategies build on:
 
 ```python
---8<-- "patterns/eventual-consistency-in-uis/001.py:model"
+--8<-- "patterns/eventual-consistency-in-uis/001/domain.py:model"
 ```
 
 ---
@@ -147,14 +147,14 @@ The application service returns the aggregate after the write. The API
 forwards enough data for the frontend to display optimistically.
 
 ```python
---8<-- "patterns/eventual-consistency-in-uis/001.py:service"
+--8<-- "patterns/eventual-consistency-in-uis/001/domain.py:service"
 ```
 
 The API endpoint returns the write-side data:
 
 ```python
---8<-- "patterns/eventual-consistency-in-uis/001.py:request"
---8<-- "patterns/eventual-consistency-in-uis/001.py:optimistic_api"
+--8<-- "patterns/eventual-consistency-in-uis/001/domain.py:request"
+--8<-- "patterns/eventual-consistency-in-uis/001/domain.py:optimistic_api"
 ```
 
 The frontend receives this response and inserts it directly into its local
@@ -192,7 +192,7 @@ write-side state (for the immediate post-write redirect), and the GET endpoint
 reads the projection (for normal reads):
 
 ```python
---8<-- "patterns/eventual-consistency-in-uis/001.py:write_side_api"
+--8<-- "patterns/eventual-consistency-in-uis/001/domain.py:write_side_api"
 ```
 
 The frontend uses the POST response data for the initial detail page render and
@@ -223,7 +223,7 @@ The write endpoints return the saved order's `_version` as `version`. The read
 endpoint compares it with the version the projection stored:
 
 ```python
---8<-- "patterns/eventual-consistency-in-uis/001.py:polling_api"
+--8<-- "patterns/eventual-consistency-in-uis/001/domain.py:polling_api"
 ```
 
 The frontend takes `version` from the POST response, then polls the GET
@@ -258,7 +258,7 @@ that eliminates the gap entirely for non-production environments:
 Or in test fixtures:
 
 ```python
---8<-- "patterns/eventual-consistency-in-uis/001.py:sync_fixture"
+--8<-- "patterns/eventual-consistency-in-uis/001/domain.py:sync_fixture"
 ```
 
 With synchronous processing, projectors run inline during the `UnitOfWork`
@@ -266,7 +266,7 @@ commit. The projection is updated before the `@use_case` method returns,
 so there is no gap:
 
 ```python
---8<-- "patterns/eventual-consistency-in-uis/001.py:sync_test"
+--8<-- "patterns/eventual-consistency-in-uis/001/domain.py:sync_test"
 ```
 
 !!! warning "Synchronous processing is for development and testing only"

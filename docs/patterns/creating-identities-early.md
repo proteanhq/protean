@@ -130,7 +130,9 @@ without asking any database.
 Create an aggregate or entity and it has its identity immediately:
 
 ```python
---8<-- "patterns/creating-identities-early/001.py:aggregate"
+# fragment
+--8<-- "patterns/creating-identities-early/001/domain.py:aggregate"
+--8<-- "patterns/creating-identities-early/001/domain.py:aggregate-usage"
 ```
 
 `Auto` generates a UUID at construction time. No database round-trip, no sequence
@@ -141,7 +143,9 @@ inside `domain.domain_context()`.
 Declare no identity field and Protean adds an `Auto` field called `id`:
 
 ```python
---8<-- "patterns/creating-identities-early/002.py:default-id"
+# fragment
+--8<-- "patterns/creating-identities-early/002/domain.py:default-id"
+--8<-- "patterns/creating-identities-early/002/domain.py:default-id-usage"
 ```
 
 ### You can supply your own
@@ -150,7 +154,8 @@ When you already have an identity from the client, the API layer, or a command,
 pass it straight through:
 
 ```python
---8<-- "patterns/creating-identities-early/001.py:supplied"
+# fragment
+--8<-- "patterns/creating-identities-early/001/domain.py:supplied"
 ```
 
 `Auto` takes an explicit value and uses it as given. Leave it out and you get a
@@ -175,7 +180,7 @@ makes early identity possible at all.
 For one field with its own needs:
 
 ```python
---8<-- "patterns/creating-identities-early/003.py:function"
+--8<-- "patterns/creating-identities-early/003/domain.py:function"
 ```
 
 ### `Identifier` on commands
@@ -187,7 +192,8 @@ when the caller leaves it out, a UUID by default. So pass the caller's identity
 in whenever it has to be preserved:
 
 ```python
---8<-- "patterns/creating-identities-early/001.py:command"
+# fragment
+--8<-- "patterns/creating-identities-early/001/domain.py:command"
 ```
 
 The `Identifier` field type matches the pattern: the identity starts at the
@@ -203,7 +209,8 @@ The API layer is the usual place. When a creation request arrives, take the
 identity from the client or make one, then build the command:
 
 ```python
---8<-- "patterns/creating-identities-early/001.py:api"
+# fragment
+--8<-- "patterns/creating-identities-early/001/domain.py:api"
 ```
 
 You return the `order_id` right away. If the command runs asynchronously the
@@ -263,7 +270,8 @@ caught some other way, with a caller-supplied idempotency key.
 The command carries the identity, so the handler can look first:
 
 ```python
---8<-- "patterns/creating-identities-early/001.py:handler"
+# fragment
+--8<-- "patterns/creating-identities-early/001/domain.py:handler"
 ```
 
 `get_or_none()` returns `None` only when the order is missing, so any other
@@ -324,7 +332,7 @@ Start here by default, but two cases call for something different.
 Do not invent a second identity; mark the real one:
 
 ```python
---8<-- "patterns/creating-identities-early/004.py:natural-key"
+--8<-- "patterns/creating-identities-early/004/domain.py:natural-key"
 ```
 
 The creation command carries the `isbn` from the caller, so you keep the benefits
@@ -337,7 +345,7 @@ run in order. Use `increment` on the `Auto` field, and accept that the database
 now assigns the identity:
 
 ```python
---8<-- "patterns/creating-identities-early/005.py:sequence"
+--8<-- "patterns/creating-identities-early/005/domain.py:sequence"
 ```
 
 Even then, consider giving the aggregate a UUID of its own and treating the

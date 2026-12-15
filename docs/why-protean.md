@@ -26,7 +26,7 @@ relationships, field schemas, event flows, handler wiring, and cluster
 boundaries.
 
 ```python
---8<-- "why-protean/001.py:compile"
+--8<-- "why-protean/001/domain.py:compile"
 ```
 
 The IR is what everything else builds on: architecture documentation, API spec
@@ -54,7 +54,8 @@ value object invariants, and aggregate business rules, on every change, rolled
 back on failure.
 
 ```python
---8<-- "why-protean/002.py:always_valid"
+# fragment
+--8<-- "why-protean/002/domain.py:always_valid"
 ```
 
 ```pycon
@@ -94,7 +95,8 @@ repositories. This is the simplest way to build with Protean: no commands, no
 event handlers, no projections, just a clean domain model with persistence.
 
 ```python
---8<-- "why-protean/003.py:application_service"
+# fragment
+--8<-- "why-protean/003/domain.py:application_service"
 ```
 
 **Add CQRS when you need it.** When one aggregate needs separate read and write
@@ -102,7 +104,8 @@ models, introduce commands, command handlers, and projections for that aggregate
 alone. The others stay as they are.
 
 ```python
---8<-- "why-protean/003.py:cqrs"
+# fragment
+--8<-- "why-protean/003/domain.py:cqrs"
 ```
 
 **Adopt event sourcing where it matters.** For aggregates that need a full audit
@@ -110,7 +113,8 @@ trail, temporal queries, or complex state reconstruction, switch to event
 sourcing without rewriting the rest of your system.
 
 ```python
---8<-- "why-protean/004.py:event_sourced"
+# fragment
+--8<-- "why-protean/004/domain.py:event_sourced"
 ```
 
 You can mix these. One aggregate uses domain-driven design, another uses CQRS, a
@@ -129,7 +133,7 @@ caches. In Protean, infrastructure is **configuration**.
 Start with no setup at all:
 
 ```python
---8<-- "why-protean/005.py:in_memory"
+--8<-- "why-protean/005/domain.py:in_memory"
 ```
 
 When you are ready for production, change `domain.toml`:

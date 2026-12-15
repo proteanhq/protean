@@ -11,7 +11,7 @@ Protean provides a `given()` function that starts a test sentence:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch05.py:given_import"
+--8<-- "guides/getting-started/es-tutorial/ch05/domain.py:given_import"
 ```
 
 The DSL chains three concepts:
@@ -26,14 +26,14 @@ Create a `conftest.py` that initializes the domain:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch05.py:conftest"
+--8<-- "guides/getting-started/es-tutorial/ch05/domain.py:conftest"
 ```
 
 And create reusable event fixtures:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch05.py:fixtures"
+--8<-- "guides/getting-started/es-tutorial/ch05/domain.py:fixtures"
 ```
 
 ## Testing Account Creation
@@ -43,7 +43,7 @@ arguments:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch05.py:test_create"
+--8<-- "guides/getting-started/es-tutorial/ch05/domain.py:test_create"
 ```
 
 Key assertions:
@@ -62,7 +62,7 @@ When an account already exists, seed the event store with prior events:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch05.py:test_deposit"
+--8<-- "guides/getting-started/es-tutorial/ch05/domain.py:test_deposit"
 ```
 
 `given(Account, account_opened)` tells the DSL: "create an Account by
@@ -76,7 +76,7 @@ When a command violates a business rule, use `.rejected`:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch05.py:test_rejection"
+--8<-- "guides/getting-started/es-tutorial/ch05/domain.py:test_rejection"
 ```
 
 - **`result.rejected`**: The command was rejected (a `ValidationError`
@@ -92,7 +92,7 @@ Test an entire lifecycle by chaining `.process()` calls:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch05.py:test_lifecycle"
+--8<-- "guides/getting-started/es-tutorial/ch05/domain.py:test_lifecycle"
 ```
 
 Each `.process()` builds on the state left by the previous one.
@@ -105,7 +105,7 @@ Verify that the "cannot close with balance" invariant works:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch05.py:test_close_rejection"
+--8<-- "guides/getting-started/es-tutorial/ch05/domain.py:test_close_rejection"
 ```
 
 ## Running the Tests
@@ -154,7 +154,7 @@ coordination.
 ??? example "ch05.py, 295 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch05.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch05/domain.py:full"
     ```
 
 ## Next

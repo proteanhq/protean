@@ -126,7 +126,7 @@ Use `String(choices=...)` to restrict the status field to a known set of
 values. Protean rejects any value not in the list at the field level.
 
 ```python
---8<-- "patterns/aggregate-state-machines/001.py:states"
+--8<-- "patterns/aggregate-state-machines/001/domain.py:states"
 ```
 
 Using an enum makes the valid states discoverable, importable, and usable
@@ -138,7 +138,8 @@ Each lifecycle transition is a named method. The method validates the
 current state, performs the transition, and raises a domain event.
 
 ```python
---8<-- "patterns/aggregate-state-machines/001.py:aggregate"
+# fragment
+--8<-- "patterns/aggregate-state-machines/001/domain.py:aggregate"
 ```
 
 !!! note "Guard placement"
@@ -153,7 +154,8 @@ current state, performs the transition, and raises a domain event.
 With the state machine inside the aggregate, handlers become orchestrators:
 
 ```python
---8<-- "patterns/aggregate-state-machines/001.py:handlers"
+# fragment
+--8<-- "patterns/aggregate-state-machines/001/domain.py:handlers"
 ```
 
 Every handler follows the same three-line pattern: load, call, save. The
@@ -165,7 +167,7 @@ Because the aggregate holds the lifecycle rules, you can test them with plain
 calls and no infrastructure:
 
 ```python
---8<-- "patterns/aggregate-state-machines/001.py:tests"
+--8<-- "patterns/aggregate-state-machines/001/domain.py:tests"
 ```
 
 Each test verifies a specific transition rule. The state machine's behavior
@@ -179,7 +181,7 @@ For complex lifecycles, a transition map makes the state machine scannable
 at a glance:
 
 ```python
---8<-- "patterns/aggregate-state-machines/002.py:transition_map"
+--8<-- "patterns/aggregate-state-machines/002/domain.py:transition_map"
 ```
 
 !!! tip "Use the `Status` field for automatic enforcement"
@@ -203,7 +205,7 @@ For aggregates where you want a belt-and-suspenders approach, add
 invariants that run on every mutation to catch anything that slips through:
 
 ```python
---8<-- "patterns/aggregate-state-machines/003.py:invariants"
+--8<-- "patterns/aggregate-state-machines/003/domain.py:invariants"
 ```
 
 The pre-invariant blocks any change to an order in a terminal state. The
@@ -261,7 +263,7 @@ Without `choices`, the field accepts `"shiped"` (typo), `"DRAFT"` (wrong
 case), or `"pending_review"` (invented state). Use an enum:
 
 ```python
---8<-- "patterns/aggregate-state-machines/001.py:status_field"
+--8<-- "patterns/aggregate-state-machines/001/domain.py:status_field"
 ```
 
 ### Generic `update_status` method

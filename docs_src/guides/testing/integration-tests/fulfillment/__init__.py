@@ -1,31 +1,37 @@
 # --8<-- [start:domain]
-from protean import Domain, handle
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Entity,
+    Event,
+    EventHandler,
+    Repository,
+    handle,
+)
 from protean.fields import HasMany, Identifier, Integer, String
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Warehouse")
 
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: Identifier(required=True)
     product_id: String(required=True)
     quantity: Integer(required=True)
 
 
-@domain.event(part_of="Order")
-class OrderCancelled:
+class OrderCancelled(Event, part_of="Order"):
     order_id: Identifier(required=True)
 
 
-@domain.entity(part_of="Order")
-class OrderItem:
+class OrderItem(Entity, part_of="Order"):
     product_id: String(max_length=50, required=True)
     quantity: Integer(min_value=1, required=True)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: String(max_length=50)
     status: String(max_length=20, default="placed")
     items = HasMany(OrderItem)
@@ -44,13 +50,11 @@ class Order:
         return order
 
 
-@domain.event(part_of="Reservation")
-class InventoryReserved:
+class InventoryReserved(Event, part_of="Reservation"):
     order_id: Identifier(required=True)
 
 
-@domain.aggregate
-class Reservation:
+class Reservation(Aggregate):
     order_id: Identifier(identifier=True)
     product_id: String(max_length=50, required=True)
     quantity: Integer(required=True)
@@ -62,21 +66,18 @@ class Reservation:
         return reservation
 
 
-@domain.repository(part_of=Reservation)
-class ReservationRepository:
+class ReservationRepository(Repository, part_of=Reservation):
     def get_by_order(self, order_id):
         return self._dao.query.filter(order_id=order_id).all().first
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     order_id: Identifier(identifier=True)
     product_id: String(required=True)
     qty: Integer(required=True)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
         order = Order.create(
@@ -87,8 +88,7 @@ class OrderCommandHandler:
         current_domain.repository_for(Order).add(order)
 
 
-@domain.event_handler(part_of=Order)
-class InventoryHandler:
+class InventoryHandler(EventHandler, part_of=Order):
     """Reserves stock for every order placed."""
 
     @handle(OrderPlaced)
@@ -99,8 +99,7 @@ class InventoryHandler:
         current_domain.repository_for(Reservation).add(reservation)
 
 
-@domain.event_handler(part_of=Reservation)
-class ShippingHandler:
+class ShippingHandler(EventHandler, part_of=Reservation):
     """Ships an order once its stock is reserved."""
 
     @handle(InventoryReserved)

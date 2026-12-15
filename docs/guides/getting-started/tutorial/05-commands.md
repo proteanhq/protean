@@ -19,7 +19,7 @@ imperative verbs:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch05.py:command"
+--8<-- "guides/getting-started/tutorial/ch05/domain.py:command"
 ```
 
 A command is an immutable data object. It carries the intent ("add this book")
@@ -32,7 +32,7 @@ change:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch05.py:handler"
+--8<-- "guides/getting-started/tutorial/ch05/domain.py:handler"
 ```
 
 Notice the pattern: receive command, create aggregate, persist it, return
@@ -44,7 +44,7 @@ To dispatch a command, use `domain.process()`:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch05.py:usage"
+--8<-- "guides/getting-started/tutorial/ch05/domain.py:usage"
 ```
 
 We set `command_processing = "sync"` so commands are processed
@@ -85,7 +85,7 @@ system can react automatically when things happen.
 ??? example "ch05.py, 104 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch05.py:full"
+    --8<-- "guides/getting-started/tutorial/ch05/domain.py:full"
     ```
 
 ## Next

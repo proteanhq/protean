@@ -26,7 +26,7 @@ First, we need a Shipping aggregate to represent shipments:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch20.py:shipping"
+--8<-- "guides/getting-started/tutorial/ch20/domain.py:shipping"
 ```
 
 The `create_shipment` method validates the address and raises either
@@ -53,7 +53,7 @@ The `OrderFulfillmentPM` coordinates the fulfillment workflow:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch20.py:process_manager"
+--8<-- "guides/getting-started/tutorial/ch20/domain.py:process_manager"
 ```
 
 ### Key Concepts
@@ -143,7 +143,7 @@ or cancelling the order.
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch20.py:tests"
+--8<-- "guides/getting-started/tutorial/ch20/domain.py:tests"
 ```
 
 Process managers are best tested through integration tests that verify
@@ -171,7 +171,7 @@ building a rich storefront.
 ??? example "ch20.py, 352 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch20.py:full"
+    --8<-- "guides/getting-started/tutorial/ch20/domain.py:full"
     ```
 
 ## Next

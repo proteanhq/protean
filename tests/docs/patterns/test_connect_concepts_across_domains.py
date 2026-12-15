@@ -1,14 +1,16 @@
+import sys
+
 import pytest
 
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from tests.docs.support import load_example
+from tests.docs.support import close_added_examples, load_example
 
 pytestmark = pytest.mark.no_test_domain
 
 
 def _context(example):
     domain = example.domain
-    domain.init(traverse=False)
+    domain.init()
     return domain.domain_context()
 
 
@@ -29,7 +31,7 @@ def _accounts(example, customer_id):
 
 
 def test_registering_a_customer_opens_one_billing_account():
-    example = load_example("patterns/connect-concepts-across-domains/001.py")
+    example = load_example("patterns/connect-concepts-across-domains/001/domain.py")
     with _context(example):
         customer = _register(example)
 
@@ -40,7 +42,7 @@ def test_registering_a_customer_opens_one_billing_account():
 
 
 def test_a_repeated_open_command_opens_no_second_account():
-    example = load_example("patterns/connect-concepts-across-domains/001.py")
+    example = load_example("patterns/connect-concepts-across-domains/001/domain.py")
     with _context(example):
         customer = _register(example)
 
@@ -54,7 +56,7 @@ def test_a_repeated_open_command_opens_no_second_account():
 
 
 def test_a_repeated_suspend_command_leaves_the_account_unchanged():
-    example = load_example("patterns/connect-concepts-across-domains/001.py")
+    example = load_example("patterns/connect-concepts-across-domains/001/domain.py")
     with _context(example):
         customer = _register(example)
         customer.raise_(example.CustomerDeactivated(customer_id=customer.customer_id))
@@ -73,7 +75,7 @@ def test_a_repeated_suspend_command_leaves_the_account_unchanged():
 
 
 def test_the_hand_off_stays_with_the_customer():
-    example = load_example("patterns/connect-concepts-across-domains/001.py")
+    example = load_example("patterns/connect-concepts-across-domains/001/domain.py")
     with _context(example):
         assert example.CustomerLifecycleHandler.meta_.part_of is example.Customer
         report = example.domain.check(traverse=False)
@@ -84,8 +86,7 @@ def test_the_hand_off_stays_with_the_customer():
 
 
 def test_the_sales_customer_defaults_to_the_standard_segment():
-    example = load_example("patterns/connect-concepts-across-domains/002.py")
-    example.sales.init(traverse=False)
+    example = load_example("patterns/connect-concepts-across-domains/002/domain.py")
     with example.sales.domain_context():
         customer = example.Customer(name="Ada", email="ada@example.com")
         repo = example.sales.repository_for(example.Customer)
@@ -106,8 +107,7 @@ def test_the_sales_customer_defaults_to_the_standard_segment():
 
 
 def test_the_sales_customer_rejects_an_unknown_segment():
-    example = load_example("patterns/connect-concepts-across-domains/002.py")
-    example.sales.init(traverse=False)
+    example = load_example("patterns/connect-concepts-across-domains/002/domain.py")
     with example.sales.domain_context():
         with pytest.raises(ValidationError) as exc:
             example.Customer(name="Ada", email="ada@example.com", segment="GOLD")
@@ -116,8 +116,7 @@ def test_the_sales_customer_rejects_an_unknown_segment():
 
 
 def test_every_sales_event_carries_the_customer_id():
-    example = load_example("patterns/connect-concepts-across-domains/002.py")
-    example.sales.init(traverse=False)
+    example = load_example("patterns/connect-concepts-across-domains/002/domain.py")
     with example.sales.domain_context():
         event = example.CustomerEmailUpdated(
             customer_id="c-123", new_email="jane@example.com"
@@ -135,9 +134,8 @@ def test_every_sales_event_carries_the_customer_id():
 
 
 def test_fact_events_carry_the_whole_customer():
-    example = load_example("patterns/connect-concepts-across-domains/003.py")
+    example = load_example("patterns/connect-concepts-across-domains/003/domain.py")
     sales = example.sales
-    sales.init(traverse=False)
     with sales.domain_context():
         customer = example.Customer(name="Jane Doe", email="jane@example.com")
         sales.repository_for(example.Customer).add(customer)
@@ -160,19 +158,28 @@ def _sales_payloads():
     The payloads come from the Sales event classes, so a field Sales drops or
     renames breaks the Shipping tests too.
     """
-    sales = load_example("patterns/connect-concepts-across-domains/002.py")
-    sales.sales.init(traverse=False)
-    with sales.sales.domain_context():
-        registered = sales.CustomerRegistered(
-            customer_id="c-123", name="Jane Doe", email="jane@example.com"
-        )
-        moved = sales.CustomerAddressUpdated(
-            customer_id="c-123", street="9 Elm Rd", city="Shelbyville", zip_code="67890"
-        )
-        return (
-            {"type": "Sales.CustomerRegistered.v1", **registered.payload},
-            {"type": "Sales.CustomerAddressUpdated.v1", **moved.payload},
-        )
+    # The module loads this at import, outside the fixture that closes each
+    # test's examples, so it closes the example itself. A live Sales domain
+    # would refuse the class statements of a later load of the same file.
+    before = set(sys.modules)
+    try:
+        sales = load_example("patterns/connect-concepts-across-domains/002/domain.py")
+        with sales.sales.domain_context():
+            registered = sales.CustomerRegistered(
+                customer_id="c-123", name="Jane Doe", email="jane@example.com"
+            )
+            moved = sales.CustomerAddressUpdated(
+                customer_id="c-123",
+                street="9 Elm Rd",
+                city="Shelbyville",
+                zip_code="67890",
+            )
+            return (
+                {"type": "Sales.CustomerRegistered.v1", **registered.payload},
+                {"type": "Sales.CustomerAddressUpdated.v1", **moved.payload},
+            )
+    finally:
+        close_added_examples(before)
 
 
 REGISTERED, ADDRESS_UPDATED = _sales_payloads()
@@ -184,8 +191,7 @@ def _recipients(example):
 
 @pytest.fixture
 def shipping():
-    example = load_example("patterns/connect-concepts-across-domains/004.py")
-    example.shipping.init(traverse=False)
+    example = load_example("patterns/connect-concepts-across-domains/004/domain.py")
     with example.shipping.domain_context():
         yield example
 
@@ -241,10 +247,10 @@ def test_an_address_update_for_an_unknown_customer_fails(shipping):
 
 
 def test_the_projector_builds_the_dashboard_and_adds_invoice_totals():
-    example = load_example("patterns/connect-concepts-across-domains/005.py")
+    example = load_example("patterns/connect-concepts-across-domains/005/domain.py")
     domain = example.domain
     domain.config["event_processing"] = "sync"
-    domain.init(traverse=False)
+    domain.init()
     with domain.domain_context():
         customer = example.Customer(name="Jane Doe", email="jane@example.com")
         customer.raise_(
@@ -278,9 +284,8 @@ def test_the_projector_builds_the_dashboard_and_adds_invoice_totals():
 
 
 def test_the_projector_skips_a_repeated_event():
-    example = load_example("patterns/connect-concepts-across-domains/005.py")
+    example = load_example("patterns/connect-concepts-across-domains/005/domain.py")
     domain = example.domain
-    domain.init(traverse=False)
     with domain.domain_context():
         projector = example.CustomerDashboardProjector()
         registered = example.CustomerRegistered(
@@ -300,8 +305,7 @@ def test_the_projector_skips_a_repeated_event():
 
 
 def test_the_projector_reads_both_streams():
-    example = load_example("patterns/connect-concepts-across-domains/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/connect-concepts-across-domains/005/domain.py")
     assert example.CustomerDashboardProjector.meta_.stream_categories == [
         "customerviews::customer",
         "customerviews::billing_account",
@@ -309,8 +313,7 @@ def test_the_projector_reads_both_streams():
 
 
 def test_the_shipment_needs_every_correlation_id():
-    example = load_example("patterns/connect-concepts-across-domains/006.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/connect-concepts-across-domains/006/domain.py")
     with example.domain.domain_context():
         shipment = example.Shipment(
             order_id="o-1", customer_id="c-1", warehouse_id="w-1"
@@ -327,8 +330,7 @@ def test_the_shipment_needs_every_correlation_id():
 
 
 def test_the_customer_reference_starts_active():
-    example = load_example("patterns/connect-concepts-across-domains/006.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/connect-concepts-across-domains/006/domain.py")
     with example.domain.domain_context():
         repo = example.domain.repository_for(example.CustomerReference)
         repo.add(

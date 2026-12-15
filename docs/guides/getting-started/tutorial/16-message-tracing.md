@@ -31,8 +31,8 @@ easier:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch16.py:uuid_import"
---8<-- "guides/getting-started/tutorial/ch16.py:correlation"
+--8<-- "guides/getting-started/tutorial/ch16/domain.py:uuid_import"
+--8<-- "guides/getting-started/tutorial/ch16/domain.py:correlation"
 ```
 
 All downstream events and handler invocations inherit this correlation
@@ -63,7 +63,7 @@ the first command:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch16.py:programmatic"
+--8<-- "guides/getting-started/tutorial/ch16/domain.py:programmatic"
 ```
 
 For the book added above, this prints:

@@ -10,7 +10,7 @@ pytestmark = pytest.mark.no_test_domain
 
 def _in_context(example, event_processing="async"):
     example.domain.config["event_processing"] = event_processing
-    example.domain.init(traverse=False)
+    example.domain.init()
     with example.domain.domain_context():
         yield example
 
@@ -24,30 +24,38 @@ def refunds():
 
 @pytest.fixture
 def accounts():
-    yield from _in_context(load_example("patterns/thin-handlers-rich-domain/001.py"))
+    yield from _in_context(
+        load_example("patterns/thin-handlers-rich-domain/001/domain.py")
+    )
 
 
 @pytest.fixture
 def transfers():
-    yield from _in_context(load_example("patterns/thin-handlers-rich-domain/002.py"))
+    yield from _in_context(
+        load_example("patterns/thin-handlers-rich-domain/002/domain.py")
+    )
 
 
 @pytest.fixture
 def money():
-    yield from _in_context(load_example("patterns/thin-handlers-rich-domain/003.py"))
+    yield from _in_context(
+        load_example("patterns/thin-handlers-rich-domain/003/domain.py")
+    )
 
 
 @pytest.fixture
 def warehouse():
     yield from _in_context(
-        load_example("patterns/thin-handlers-rich-domain/004.py"),
+        load_example("patterns/thin-handlers-rich-domain/004/domain.py"),
         event_processing="sync",
     )
 
 
 @pytest.fixture
 def ordering():
-    yield from _in_context(load_example("patterns/thin-handlers-rich-domain/005.py"))
+    yield from _in_context(
+        load_example("patterns/thin-handlers-rich-domain/005/domain.py")
+    )
 
 
 def _saved_order(example, **values):

@@ -205,7 +205,7 @@ initialization procedure immediately halts and exits with an error message:
 
 ```python hl_lines="9"
 # fragment
---8<-- "adapters/001.py:full"
+--8<-- "adapters/001/domain.py:full"
 ```
 
 1. `foobar` database does not exist on port 5444

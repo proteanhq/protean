@@ -3,7 +3,7 @@ import logging
 
 import pytest
 
-from protean import Domain
+from protean import Domain, Subscriber
 from protean.exceptions import ConfigurationError
 from protean.server import Engine
 from protean.utils.query import Q
@@ -13,7 +13,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_payment_subscriber_confirms_the_payment_on_publish():
-    example = load_example("guides/consume-state/003.py")
+    example = load_example("guides/consume-state/003/domain.py")
 
     with example.domain.domain_context():
         payment = example.Payment(order_id="order-123", amount=49.99)
@@ -30,8 +30,7 @@ def test_payment_subscriber_confirms_the_payment_on_publish():
 
 
 def test_webhook_subscribers_mark_the_order_paid_then_shipped():
-    example = load_example("guides/consume-state/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/004/domain.py")
 
     with example.domain.domain_context():
         repo = example.domain.repository_for(example.Order)
@@ -56,8 +55,7 @@ def test_webhook_subscribers_mark_the_order_paid_then_shipped():
 
 
 def test_payment_webhook_ignores_a_status_other_than_success():
-    example = load_example("guides/consume-state/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/004/domain.py")
 
     with example.domain.domain_context():
         repo = example.domain.repository_for(example.Order)
@@ -72,7 +70,7 @@ def test_payment_webhook_ignores_a_status_other_than_success():
 
 
 def test_payment_webhook_handle_error_logs_the_order_id(caplog):
-    example = load_example("guides/consume-state/004.py")
+    example = load_example("guides/consume-state/004/domain.py")
 
     with caplog.at_level(logging.ERROR):
         example.PaymentWebhookSubscriber.handle_error(
@@ -83,8 +81,7 @@ def test_payment_webhook_handle_error_logs_the_order_id(caplog):
 
 
 def test_subscribers_listen_on_their_streams_and_brokers():
-    example = load_example("guides/consume-state/subscribers/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/subscribers/001/domain.py")
 
     assert example.ExternalOrderSubscriber.meta_.stream == "external_orders"
     assert example.ExternalOrderSubscriber.meta_.broker == "default"
@@ -96,7 +93,7 @@ def test_subscribers_listen_on_their_streams_and_brokers():
 
 
 def test_a_subscriber_on_an_unconfigured_broker_fails_init():
-    example = load_example("guides/consume-state/subscribers/001.py")
+    example = load_example("guides/consume-state/subscribers/001/domain.py")
     example.domain.close()
     domain = Domain(name="NoAnalytics")
     domain.register(
@@ -108,8 +105,7 @@ def test_a_subscriber_on_an_unconfigured_broker_fails_init():
 
 
 def test_handle_error_logs_the_failure(caplog):
-    example = load_example("guides/consume-state/subscribers/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/subscribers/002/domain.py")
 
     with caplog.at_level(logging.ERROR):
         example.PaymentSubscriber.handle_error(
@@ -120,14 +116,19 @@ def test_handle_error_logs_the_failure(caplog):
 
 
 def test_the_engine_calls_handle_error_when_the_subscriber_raises(caplog):
-    example = load_example("guides/consume-state/subscribers/002.py")
+    example = load_example("guides/consume-state/subscribers/002/domain.py")
 
-    @example.domain.subscriber(stream="payment_gateway")
-    class DecliningPaymentSubscriber(example.PaymentSubscriber):
+    class DecliningPaymentSubscriber(
+        example.PaymentSubscriber,
+        Subscriber,
+        stream="payment_gateway",
+    ):
         def __call__(self, payload: dict) -> None:
             raise ValueError("card declined")
 
-    example.domain.init(traverse=False)
+    example.domain.register(DecliningPaymentSubscriber)
+
+    example.domain.init()
     engine = Engine(domain=example.domain, test_mode=True)
 
     with caplog.at_level(logging.ERROR):
@@ -145,10 +146,13 @@ def test_the_engine_calls_handle_error_when_the_subscriber_raises(caplog):
 
 
 def test_the_engine_survives_a_failing_handle_error(caplog):
-    example = load_example("guides/consume-state/subscribers/002.py")
+    example = load_example("guides/consume-state/subscribers/002/domain.py")
 
-    @example.domain.subscriber(stream="payment_gateway")
-    class BrokenRecoverySubscriber(example.PaymentSubscriber):
+    class BrokenRecoverySubscriber(
+        example.PaymentSubscriber,
+        Subscriber,
+        stream="payment_gateway",
+    ):
         def __call__(self, payload: dict) -> None:
             raise ValueError("card declined")
 
@@ -156,7 +160,9 @@ def test_the_engine_survives_a_failing_handle_error(caplog):
         def handle_error(cls, exc: Exception, message: dict) -> None:
             raise RuntimeError("recovery store is down")
 
-    example.domain.init(traverse=False)
+    example.domain.register(BrokenRecoverySubscriber)
+
+    example.domain.init()
     engine = Engine(domain=example.domain, test_mode=True)
 
     with caplog.at_level(logging.ERROR):
@@ -175,8 +181,7 @@ def test_the_engine_survives_a_failing_handle_error(caplog):
 
 @pytest.mark.parametrize("amount", [12.5, 10])
 def test_valid_payload_issues_record_payment(amount):
-    example = load_example("guides/consume-state/subscribers/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/subscribers/003/domain.py")
 
     with example.domain.domain_context():
         example.PaymentWebhookSubscriber()(
@@ -211,8 +216,7 @@ def test_valid_payload_issues_record_payment(amount):
     ],
 )
 def test_invalid_payload_is_skipped_with_a_warning(payload, warning, caplog):
-    example = load_example("guides/consume-state/subscribers/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/subscribers/003/domain.py")
 
     with example.domain.domain_context(), caplog.at_level(logging.WARNING):
         example.PaymentWebhookSubscriber()(payload)
@@ -225,8 +229,7 @@ def test_invalid_payload_is_skipped_with_a_warning(payload, warning, caplog):
 
 
 def test_message_context_gives_the_broker_message_id_for_idempotency():
-    example = load_example("guides/consume-state/subscribers/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/subscribers/004/domain.py")
     engine = Engine(domain=example.domain, test_mode=True)
     payload = {"order_id": "order-5", "items": ["book", "pen"]}
 
@@ -252,8 +255,7 @@ def test_message_context_gives_the_broker_message_id_for_idempotency():
 
 
 def test_a_long_message_id_is_recorded_and_deduplicated():
-    example = load_example("guides/consume-state/subscribers/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/subscribers/004/domain.py")
     engine = Engine(domain=example.domain, test_mode=True)
     message_id = "fulfillment::international_shipment_request-" + "x" * 200 + "-1"
 
@@ -277,8 +279,7 @@ def test_a_long_message_id_is_recorded_and_deduplicated():
 
 
 def test_an_idempotent_subscriber_applies_a_redelivered_payload_once():
-    example = load_example("guides/consume-state/subscribers/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/subscribers/005/domain.py")
     engine = Engine(domain=example.domain, test_mode=True)
     payload = {
         "order_id": "order-8",
@@ -306,8 +307,7 @@ def test_an_idempotent_subscriber_applies_a_redelivered_payload_once():
 
 
 def test_an_idempotent_subscriber_rejects_a_payload_without_an_id(caplog):
-    example = load_example("guides/consume-state/subscribers/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/subscribers/005/domain.py")
     engine = Engine(domain=example.domain, test_mode=True)
 
     with caplog.at_level(logging.ERROR):
@@ -334,10 +334,10 @@ def test_an_idempotent_subscriber_rejects_a_payload_without_an_id(caplog):
 
 
 def test_an_idempotent_subscriber_on_an_unconfigured_provider_fails_init():
-    example = load_example("guides/consume-state/subscribers/005.py")
+    example = load_example("guides/consume-state/subscribers/005/domain.py")
     example.OrderSubscriber.meta_.database = "reporting"
 
     with pytest.raises(
         ConfigurationError, match="`reporting`, which is not configured"
     ):
-        example.domain.init(traverse=False)
+        example.domain.init()

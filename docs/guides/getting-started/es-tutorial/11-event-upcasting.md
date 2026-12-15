@@ -18,7 +18,7 @@ First, bump the event to v2 and add the new field:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch11.py:deposit_made_v2"
+--8<-- "guides/getting-started/es-tutorial/ch11/domain.py:deposit_made_v2"
 ```
 
 The `__version__ = 2` attribute tells Protean this is the current
@@ -28,7 +28,7 @@ schema. Historical events stored as `"v1"` will need transformation.
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch11.py:upcaster"
+--8<-- "guides/getting-started/es-tutorial/ch11/domain.py:upcaster"
 ```
 
 The upcaster is a simple class:
@@ -59,8 +59,8 @@ Later, regulations add a `currency` field. Bump to v3:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch11_v3.py:deposit_made_v3"
---8<-- "guides/getting-started/es-tutorial/ch11_v3.py:upcaster_v2_to_v3"
+--8<-- "guides/getting-started/es-tutorial/ch11_v3/domain.py:deposit_made_v3"
+--8<-- "guides/getting-started/es-tutorial/ch11_v3/domain.py:upcaster_v2_to_v3"
 ```
 
 Protean automatically chains: **v1 → v2 → v3**. A historical v1 event
@@ -109,7 +109,7 @@ downtime, no data rewriting, no migration scripts.
 ??? example "ch11.py, 288 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch11.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch11/domain.py:full"
     ```
 
 ## Next

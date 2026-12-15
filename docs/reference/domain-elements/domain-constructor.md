@@ -5,7 +5,7 @@ It registers domain elements, loads configuration, and initializes and shuts
 down adapters.
 
 ```python
---8<-- "reference/domain-elements/domain-constructor/001.py:constructor"
+--8<-- "reference/domain-elements/domain-constructor/001/domain.py:constructor"
 ```
 
 ## Parameters
@@ -28,11 +28,15 @@ Works under all execution contexts: standard scripts, Jupyter/IPython
 notebooks, REPL, and frozen/PyInstaller applications.
 
 ```python
---8<-- "reference/domain-elements/domain-constructor/002.py:explicit"
+--8<-- "reference/domain-elements/domain-constructor/002/domain.py:explicit"
+```
 
---8<-- "reference/domain-elements/domain-constructor/003.py:environment"
+```python
+--8<-- "reference/domain-elements/domain-constructor/003/domain.py:environment"
+```
 
---8<-- "reference/domain-elements/domain-constructor/004.py:auto"
+```python
+--8<-- "reference/domain-elements/domain-constructor/004/domain.py:auto"
 ```
 
 ### `name`
@@ -43,9 +47,11 @@ The name of the domain, used in event type construction, logging, and
 stream naming.
 
 ```python
---8<-- "reference/domain-elements/domain-constructor/005.py:explicit"
+--8<-- "reference/domain-elements/domain-constructor/005/domain.py:explicit"
+```
 
---8<-- "reference/domain-elements/domain-constructor/006.py:default"
+```python
+--8<-- "reference/domain-elements/domain-constructor/006/domain.py:default"
 ```
 
 ### `config`
@@ -59,7 +65,8 @@ If not provided, configuration is loaded from `.domain.toml`, `domain.toml`,
 or `pyproject.toml` files in the domain folder or its parent directories.
 
 ```python
---8<-- "reference/domain-elements/domain-constructor/008.py:config"
+# fragment
+--8<-- "reference/domain-elements/domain-constructor/008/domain.py:config"
 ```
 
 See [Configuration](../configuration/index.md) for the full list of
@@ -79,5 +86,5 @@ field sets
 `increment=True` of its own.
 
 ```python
---8<-- "reference/domain-elements/domain-constructor/007.py:identity_function"
+--8<-- "reference/domain-elements/domain-constructor/007/domain.py:identity_function"
 ```

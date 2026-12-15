@@ -21,7 +21,7 @@ Pass a list of `Index` objects to the decorator. Each `Index` names the fields
 it covers:
 
 ```python
---8<-- "guides/domain-definition/indexes/001.py:aggregate"
+--8<-- "guides/domain-definition/indexes/001/domain.py:aggregate"
 ```
 
 `Index("email", unique=True)` enforces uniqueness; `Index("status")` is a
@@ -36,7 +36,7 @@ match how you filter and sort. Use `desc=` for the fields that are read in
 descending order:
 
 ```python
---8<-- "guides/domain-definition/indexes/002.py:aggregate"
+--8<-- "guides/domain-definition/indexes/002/domain.py:aggregate"
 ```
 
 This index supports a query that filters on `status` and returns the highest
@@ -52,7 +52,7 @@ query are a small slice of the table, this keeps the index tiny. Pass a
 [`Q`](../change-state/retrieve-aggregates.md) predicate as `where=`:
 
 ```python
---8<-- "guides/domain-definition/indexes/003.py:aggregate"
+--8<-- "guides/domain-definition/indexes/003/domain.py:aggregate"
 ```
 
 Only `pending` and `failed` rows are indexed, not the (usually far larger)
@@ -68,7 +68,7 @@ index instead, so your declaration stays portable.
 the index alone, without reading the row:
 
 ```python
---8<-- "guides/domain-definition/indexes/004.py:aggregate"
+--8<-- "guides/domain-definition/indexes/004/domain.py:aggregate"
 ```
 
 Covering columns are honored on PostgreSQL and SQL Server; elsewhere they are
@@ -81,7 +81,7 @@ dropped (with a warning).
 Entities accept the same `indexes=` option as aggregates:
 
 ```python
---8<-- "guides/domain-definition/indexes/005.py:entity"
+--8<-- "guides/domain-definition/indexes/005/domain.py:entity"
 ```
 
 ---
@@ -103,7 +103,7 @@ Projections are read-optimized query models, so they are often the most
 important place to declare indexes. They accept the same `indexes=` option:
 
 ```python
---8<-- "guides/domain-definition/indexes/006.py:projection"
+--8<-- "guides/domain-definition/indexes/006/domain.py:projection"
 ```
 
 Database-backed projections get the indexes at table creation. Cache-backed
@@ -115,7 +115,7 @@ projections (for example a Redis-backed projection) silently ignore them.
 for a shared convention or to keep a long decorator readable:
 
 ```python
---8<-- "guides/domain-definition/indexes/007.py:aggregate"
+--8<-- "guides/domain-definition/indexes/007/domain.py:aggregate"
 ```
 
 ---
@@ -129,7 +129,7 @@ aggregate's [database model](../change-state/database-models.md). Protean emits
 it only when the configured dialect matches:
 
 ```python
---8<-- "guides/domain-definition/indexes/008.py:aggregate"
+--8<-- "guides/domain-definition/indexes/008/domain.py:aggregate"
 ```
 
 Keep portable indexes (uniqueness, composite ordering) as `Index(...)` on the

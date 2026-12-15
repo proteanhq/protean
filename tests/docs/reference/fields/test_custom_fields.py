@@ -7,8 +7,9 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_custom_brand_parses_a_hex_string_into_a_color():
-    example = load_example("guides/domain-definition/fields/custom-fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/custom-fields/001/domain.py"
+    )
 
     with example.domain.domain_context():
         palette = example.Palette(name="sky", brand="#3366ff")
@@ -19,8 +20,9 @@ def test_custom_brand_parses_a_hex_string_into_a_color():
 
 
 def test_custom_brand_passes_an_existing_color_through():
-    example = load_example("guides/domain-definition/fields/custom-fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/custom-fields/001/domain.py"
+    )
     color = example.Color("#3366FF")
 
     with example.domain.domain_context():
@@ -30,8 +32,9 @@ def test_custom_brand_passes_an_existing_color_through():
 
 
 def test_custom_brand_rejects_a_value_that_is_not_a_hex_color():
-    example = load_example("guides/domain-definition/fields/custom-fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/custom-fields/001/domain.py"
+    )
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Palette(name="sky", brand="not-a-color")
@@ -40,8 +43,9 @@ def test_custom_brand_rejects_a_value_that_is_not_a_hex_color():
 
 
 def test_custom_brand_round_trips_through_the_repository_and_filters():
-    example = load_example("guides/domain-definition/fields/custom-fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/custom-fields/001/domain.py"
+    )
 
     with example.domain.domain_context():
         repo = example.domain.repository_for(example.Palette)
@@ -57,6 +61,8 @@ def test_custom_brand_round_trips_through_the_repository_and_filters():
 
 
 def test_the_conformance_example_passes():
-    example = load_example("guides/domain-definition/fields/custom-fields/002.py")
+    example = load_example(
+        "guides/domain-definition/fields/custom-fields/002/domain.py"
+    )
 
     example.test_color_field_conformance()

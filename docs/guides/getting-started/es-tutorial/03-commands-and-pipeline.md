@@ -12,7 +12,7 @@ Commands are imperative: they describe what we want to happen.
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch03.py:commands"
+--8<-- "guides/getting-started/es-tutorial/ch03/domain.py:commands"
 ```
 
 Commands and events follow different naming conventions:
@@ -36,7 +36,7 @@ A command handler receives commands and orchestrates the work:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch03.py:command_handler"
+--8<-- "guides/getting-started/es-tutorial/ch03/domain.py:command_handler"
 ```
 
 The command handler follows a consistent pattern:
@@ -60,7 +60,7 @@ The `domain.process()` method ties everything together:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch03.py:usage"
+--8<-- "guides/getting-started/es-tutorial/ch03/domain.py:usage"
 ```
 
 Run it:
@@ -89,7 +89,7 @@ For now we configure synchronous processing:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch03.py:sync_config"
+--8<-- "guides/getting-started/es-tutorial/ch03/domain.py:sync_config"
 ```
 
 In Chapter 8, we will switch to asynchronous processing where commands
@@ -128,7 +128,7 @@ protect the aggregate from invalid state transitions.
 ??? example "ch03.py, 194 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch03.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch03/domain.py:full"
     ```
 
 ## Next

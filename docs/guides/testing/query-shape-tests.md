@@ -16,7 +16,7 @@ assertions the three do not cover (such as INSERT ordering):
 
 ```python
 # fragment
---8<-- "guides/testing/query-shape-tests/001.py:imports"
+--8<-- "guides/testing/query-shape-tests/001/domain.py:imports"
 ```
 
 ## When to use these
@@ -56,7 +56,7 @@ Catches N+1 patterns and accidental extra round trips:
 
 ```python
 # fragment
---8<-- "guides/testing/query-shape-tests/001.py:query_count"
+--8<-- "guides/testing/query-shape-tests/001/domain.py:query_count"
 ```
 
 A "query" is a `SELECT`, `INSERT`, `UPDATE`, `DELETE`, or `WITH` statement.
@@ -75,7 +75,7 @@ assertion catches it:
 
 ```python
 # fragment
---8<-- "guides/testing/query-shape-tests/001.py:subquery_wrap"
+--8<-- "guides/testing/query-shape-tests/001/domain.py:subquery_wrap"
 ```
 
 ## `assert_no_overfetch`
@@ -85,7 +85,7 @@ expected row count; the assertion allows headroom via `ratio` (default `1.5`):
 
 ```python
 # fragment
---8<-- "guides/testing/query-shape-tests/001.py:overfetch"
+--8<-- "guides/testing/query-shape-tests/001/domain.py:overfetch"
 ```
 
 A `LIMIT 10` passes (`10 <= 10 * 1.5`); a `min(limit * 3, 1000)` over-fetch that
@@ -101,7 +101,7 @@ children:
 
 ```python
 # fragment
---8<-- "guides/testing/query-shape-tests/001.py:capture_queries"
+--8<-- "guides/testing/query-shape-tests/001/domain.py:capture_queries"
 ```
 
 `capture_queries` yields a list of `(statement, parameters)` tuples. Like the
@@ -118,7 +118,7 @@ provider, pass the engine explicitly:
 
 ```python
 # fragment
---8<-- "guides/testing/query-shape-tests/001.py:explicit_engine"
+--8<-- "guides/testing/query-shape-tests/001/domain.py:explicit_engine"
 ```
 
 ## Avoiding false positives

@@ -34,4 +34,4 @@ def test_init_halts_when_the_database_cannot_be_reached():
             "postgresql://postgres:\\*\\*\\*@localhost:5444/foobar"
         ),
     ):
-        load_example("adapters/001.py")
+        load_example("adapters/001/domain.py")

@@ -13,8 +13,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_projection_is_routed_to_the_named_search_database():
-    example = load_example("guides/compose-a-domain/choosing-adapters/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/compose-a-domain/choosing-adapters/001/domain.py")
 
     assert example.ProductSearchIndex.meta_.database == "search"
     assert id_field(example.ProductSearchIndex).field_name == "product_id"

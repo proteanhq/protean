@@ -23,14 +23,14 @@ def run_fixture(fixture, *args):
 @contextmanager
 def bookstore():
     """Load the bookstore example and enter its conftest fixtures."""
-    example = load_example("guides/fastapi/testing-endpoints/001.py", own_folders=True)
+    example = load_example("guides/fastapi/testing-endpoints/001/domain.py")
     with run_fixture(example.app_fixture) as app_fixture:
         with run_fixture(example._ctx, app_fixture):
             yield example, example.client.__wrapped__()
 
 
 def test_the_conftest_recipe_makes_processing_sync_and_resets_data_between_tests():
-    example = load_example("guides/fastapi/testing-endpoints/001.py", own_folders=True)
+    example = load_example("guides/fastapi/testing-endpoints/001/domain.py")
     Customer = example.Customer
 
     with run_fixture(example.app_fixture) as app_fixture:
@@ -105,7 +105,7 @@ def test_the_error_helper_checks_the_status_and_the_message():
 
 
 def test_each_path_prefix_runs_in_its_own_domain():
-    example = load_example("guides/fastapi/testing-endpoints/002.py", own_folders=True)
+    example = load_example("guides/fastapi/testing-endpoints/002/app.py")
     with (
         run_fixture(example.identity_fixture) as identity,
         run_fixture(example.ordering_fixture) as ordering,
@@ -123,3 +123,15 @@ def test_each_path_prefix_runs_in_its_own_domain():
         with example.ordering_domain.domain_context():
             stored = example.ordering_domain.repository_for(example.Order)
             assert stored.get(order["id"]).customer_name == "Alice"
+
+
+def _aggregates(domain):
+    return [record.cls for record in domain.registry.aggregates.values()]
+
+
+def test_each_domain_file_gives_its_domain_only_its_own_aggregate():
+    identity = load_example("guides/fastapi/testing-endpoints/002/identity/domain.py")
+    ordering = load_example("guides/fastapi/testing-endpoints/002/ordering/domain.py")
+
+    assert _aggregates(identity.identity_domain) == [identity.Customer]
+    assert _aggregates(ordering.ordering_domain) == [ordering.Order]

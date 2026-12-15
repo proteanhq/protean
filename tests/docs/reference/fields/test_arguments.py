@@ -11,8 +11,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_required_name_rejects_a_missing_value():
-    example = load_example("guides/domain-definition/fields/options/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/001/domain.py")
 
     with example.domain.domain_context():
         person = example.Person(name="John Doe")
@@ -24,8 +23,7 @@ def test_required_name_rejects_a_missing_value():
 
 
 def test_identifier_email_is_the_identity_and_is_required():
-    example = load_example("guides/domain-definition/fields/options/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/002/domain.py")
 
     with example.domain.domain_context():
         person = example.Person(email="john.doe@example.com", name="John Doe")
@@ -38,8 +36,7 @@ def test_identifier_email_is_the_identity_and_is_required():
 
 
 def test_callable_default_fills_in_created_at():
-    example = load_example("guides/domain-definition/fields/options/003.py")
-    example.publishing.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/003/domain.py")
 
     with example.publishing.domain_context():
         post = example.Post(title="Foo")
@@ -50,8 +47,7 @@ def test_callable_default_fills_in_created_at():
 
 
 def test_list_default_gives_each_adult_its_own_list():
-    example = load_example("guides/domain-definition/fields/options/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/004/domain.py")
 
     with example.domain.domain_context():
         first = example.Adult(name="John Doe")
@@ -63,8 +59,7 @@ def test_list_default_gives_each_adult_its_own_list():
 
 
 def test_lambda_default_picks_one_of_the_dice_sides():
-    example = load_example("guides/domain-definition/fields/options/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/005/domain.py")
 
     with example.domain.domain_context():
         dice = example.Dice()
@@ -74,8 +69,7 @@ def test_lambda_default_picks_one_of_the_dice_sides():
 
 
 def test_unique_email_rejects_a_second_person_with_the_same_email():
-    example = load_example("guides/domain-definition/fields/options/006.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/006/domain.py")
 
     with example.domain.domain_context():
         repo = example.domain.repository_for(example.Person)
@@ -90,8 +84,7 @@ def test_unique_email_rejects_a_second_person_with_the_same_email():
 
 
 def test_choices_accept_a_listed_status_and_reject_another():
-    example = load_example("guides/domain-definition/fields/options/007.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/007/domain.py")
 
     with example.domain.domain_context():
         building = example.Building(name="Atlantis", floors=3, status="WIP")
@@ -103,7 +96,7 @@ def test_choices_accept_a_listed_status_and_reject_another():
 
 
 def test_referenced_as_stores_name_under_fullname():
-    example = load_example("guides/domain-definition/fields/options/008.py")
+    example = load_example("guides/domain-definition/fields/options/008/domain.py")
 
     assert list(declared_fields(example.Person)) == ["email", "name", "id"]
     assert list(attributes(example.Person)) == ["email", "fullname", "id", "_version"]
@@ -111,8 +104,7 @@ def test_referenced_as_stores_name_under_fullname():
 
 
 def test_description_is_kept_on_the_permit_field():
-    example = load_example("guides/domain-definition/fields/options/009.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/009/domain.py")
 
     with example.domain.domain_context():
         building = example.Building(permit=["Fire safety"])
@@ -127,8 +119,7 @@ def test_description_is_kept_on_the_permit_field():
 
 
 def test_custom_validator_accepts_mydomain_and_rejects_other_domains():
-    example = load_example("guides/domain-definition/fields/options/010.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/010/domain.py")
 
     with example.domain.domain_context():
         employee = example.Employee(email="john@mydomain.com")
@@ -140,8 +131,7 @@ def test_custom_validator_accepts_mydomain_and_rejects_other_domains():
 
 
 def test_custom_required_message_is_not_used_yet():
-    example = load_example("guides/domain-definition/fields/options/011.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/011/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Building()
@@ -174,8 +164,7 @@ def _stored_order_placed(event_type: str, data: dict) -> dict:
 
 
 def test_renamed_from_loads_old_keys_into_the_renamed_fields():
-    example = load_example("guides/domain-definition/fields/options/012.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/012/domain.py")
     stored = _stored_order_placed(
         example.OrderPlaced.__type__, {"order_id": "o1", "name": "Alice", "sum": 3.0}
     )
@@ -189,8 +178,7 @@ def test_renamed_from_loads_old_keys_into_the_renamed_fields():
 
 
 def test_renamed_from_prefers_the_current_name_when_both_are_present():
-    example = load_example("guides/domain-definition/fields/options/012.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/012/domain.py")
     stored = _stored_order_placed(
         example.OrderPlaced.__type__,
         {"order_id": "o1", "name": "Alice", "customer_name": "Bob", "amount": 2.0},
@@ -205,8 +193,7 @@ def test_renamed_from_prefers_the_current_name_when_both_are_present():
 
 
 def test_renamed_from_is_emitted_into_the_ir():
-    example = load_example("guides/domain-definition/fields/options/012.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/options/012/domain.py")
 
     ir = example.domain.to_ir()
     clusters = list(ir["clusters"].values())

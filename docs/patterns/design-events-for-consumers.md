@@ -130,7 +130,7 @@ Delta events capture **the specific change** that occurred. They carry the data
 relevant to that particular state transition:
 
 ```python
---8<-- "patterns/design-events-for-consumers/001.py:delta_events"
+--8<-- "patterns/design-events-for-consumers/001/domain.py:delta_events"
 ```
 
 Delta events are **specific and intentional**. Each event type carries exactly
@@ -150,7 +150,7 @@ Fact events capture **the aggregate's complete state** after a change. Protean
 can generate these automatically:
 
 ```python
---8<-- "patterns/design-events-for-consumers/002.py:fact_events"
+--8<-- "patterns/design-events-for-consumers/002/domain.py:fact_events"
 ```
 
 With `fact_events=True`, Protean automatically raises a `OrderFactEvent` after
@@ -183,7 +183,7 @@ delta events for meaningful operations, and let fact events provide a catch-all
 for projections:
 
 ```python
---8<-- "patterns/design-events-for-consumers/003.py:combined"
+--8<-- "patterns/design-events-for-consumers/003/domain.py:combined"
 ```
 
 Consumers that care about the specific operation listen for `OrderPlaced`.
@@ -199,7 +199,7 @@ Put the identity of every aggregate that a consumer might need to correlate in
 the event:
 
 ```python
---8<-- "patterns/design-events-for-consumers/004.py:identifiers"
+--8<-- "patterns/design-events-for-consumers/004/domain.py:identifiers"
 ```
 
 Even if a consumer doesn't need all of them, including identifiers is cheap
@@ -210,7 +210,7 @@ and enables future consumers without changing the event.
 Think about what each consumer does with this event:
 
 ```python
---8<-- "patterns/design-events-for-consumers/005.py:consumer_fields"
+--8<-- "patterns/design-events-for-consumers/005/domain.py:consumer_fields"
 ```
 
 ### 3. Include Cross-Aggregate Data at Event Time
@@ -219,7 +219,7 @@ When the event references data from another aggregate, include a snapshot of
 that data in the event. Don't force consumers to look it up:
 
 ```python
---8<-- "patterns/design-events-for-consumers/006.py:place"
+--8<-- "patterns/design-events-for-consumers/006/domain.py:place"
 ```
 
 The command carries the customer data because the caller (API layer) already
@@ -270,7 +270,7 @@ design is to **work backward from the projection**:
 ### Step 1: Define the Projection
 
 ```python
---8<-- "patterns/design-events-for-consumers/007.py:projection"
+--8<-- "patterns/design-events-for-consumers/007/domain.py:projection"
 ```
 
 ### Step 2: Identify What Data Each Event Must Carry
@@ -284,13 +284,13 @@ For the projector to build this projection:
 ### Step 3: Design Events to Satisfy the Projection
 
 ```python
---8<-- "patterns/design-events-for-consumers/007.py:events"
+--8<-- "patterns/design-events-for-consumers/007/domain.py:events"
 ```
 
 ### Step 4: Write the Projector
 
 ```python
---8<-- "patterns/design-events-for-consumers/007.py:projector"
+--8<-- "patterns/design-events-for-consumers/007/domain.py:projector"
 ```
 
 Every projector method works entirely from the event data. No aggregate loading,
@@ -305,8 +305,11 @@ the payload design becomes even more critical. The consuming domain should
 never need to query back to the producing domain.
 
 ```python
---8<-- "patterns/design-events-for-consumers/008.py:published_event"
---8<-- "patterns/design-events-for-consumers/009.py:subscriber"
+--8<-- "patterns/design-events-for-consumers/008/domain.py:published_event"
+```
+
+```python
+--8<-- "patterns/design-events-for-consumers/009/domain.py:subscriber"
 ```
 
 If the event doesn't carry enough data, the Fulfillment domain must call back
@@ -323,7 +326,8 @@ Events used purely for internal framework mechanics (e.g., triggering a
 projection rebuild) can be thin:
 
 ```python
---8<-- "patterns/design-events-for-consumers/010.py:internal_trigger"
+# fragment
+--8<-- "patterns/design-events-for-consumers/010/domain.py:internal_trigger"
 ```
 
 ### Events with Fact Event Fallback
@@ -332,7 +336,8 @@ If you use `fact_events=True` on the aggregate, delta events can be thinner
 because consumers that need full state can listen for the fact event instead:
 
 ```python
---8<-- "patterns/design-events-for-consumers/010.py:thin_delta"
+# fragment
+--8<-- "patterns/design-events-for-consumers/010/domain.py:thin_delta"
 ```
 
 ### Single-Consumer Events

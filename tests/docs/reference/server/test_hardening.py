@@ -75,8 +75,7 @@ def test_drain_timeout_sets_the_engine_drain_window(tmp_path):
 
 
 def test_alert_callback_resolves_and_accepts_the_keyword_arguments(caplog):
-    example = load_example("reference/server/hardening/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/server/hardening/001/domain.py")
     maintenance = Engine(example.domain, test_mode=True)._dlq_maintenance
 
     assert maintenance.alert_callback is example.on_dlq_alert
@@ -90,8 +89,7 @@ def test_alert_callback_resolves_and_accepts_the_keyword_arguments(caplog):
 
 @pytest.mark.fastapi
 def test_health_router_mounts_the_three_probe_paths():
-    example = load_example("reference/server/hardening/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("reference/server/hardening/001/domain.py")
 
     router = create_health_router(example.domain)
     assert {route.path for route in router.routes} == {

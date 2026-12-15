@@ -25,16 +25,18 @@ ADDRESS = {
 
 @pytest.fixture
 def orders():
-    example = load_example("patterns/factory-methods-for-aggregate-creation/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/factory-methods-for-aggregate-creation/001/domain.py"
+    )
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def payments():
-    example = load_example("patterns/factory-methods-for-aggregate-creation/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "patterns/factory-methods-for-aggregate-creation/002/domain.py"
+    )
     with example.domain.domain_context():
         yield example
 
@@ -323,7 +325,10 @@ def test_the_page_tests_pass_under_pytest():
             sys.executable,
             "-m",
             "pytest",
-            str(DOCS_SRC / "patterns/factory-methods-for-aggregate-creation/001.py"),
+            str(
+                DOCS_SRC
+                / "patterns/factory-methods-for-aggregate-creation/001/domain.py"
+            ),
             "-p",
             "no:cacheprovider",
             "-p",

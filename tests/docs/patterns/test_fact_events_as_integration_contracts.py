@@ -12,8 +12,9 @@ def _fields(cls):
 
 @pytest.fixture
 def customers():
-    example = load_example("patterns/fact-events-as-integration-contracts/002.py")
-    example.customers.init(traverse=False)
+    example = load_example(
+        "patterns/fact-events-as-integration-contracts/002/domain.py"
+    )
     with example.customers.domain_context():
         yield example
 
@@ -40,7 +41,9 @@ def _save_customer(example, **values):
 
 
 def test_each_granular_event_carries_only_what_changed():
-    example = load_example("patterns/fact-events-as-integration-contracts/001.py")
+    example = load_example(
+        "patterns/fact-events-as-integration-contracts/001/domain.py"
+    )
 
     assert _fields(example.CustomerPhoneUpdated) == {"customer_id", "new_phone"}
     assert _fields(example.CustomerTierUpgraded) == {"customer_id", "new_tier"}
@@ -102,8 +105,9 @@ def test_an_address_change_triggers_only_the_address_handler(customers):
 
 
 def _shipping_profiles(envelopes):
-    fulfillment = load_example("patterns/fact-events-as-integration-contracts/003.py")
-    fulfillment.fulfillment.init(traverse=False)
+    fulfillment = load_example(
+        "patterns/fact-events-as-integration-contracts/003/domain.py"
+    )
     with fulfillment.fulfillment.domain_context():
         for envelope in envelopes:
             fulfillment.fulfillment.brokers["default"].publish(
@@ -173,8 +177,9 @@ def test_the_analytics_subscriber_keeps_only_what_it_needs(
     customer = _save_customer(customers, tier="SILVER", **values)
     envelope = _fact_envelopes(customers, customer.customer_id)[0]
 
-    example = load_example("patterns/fact-events-as-integration-contracts/004.py")
-    example.analytics.init(traverse=False)
+    example = load_example(
+        "patterns/fact-events-as-integration-contracts/004/analytics/domain.py"
+    )
     with example.analytics.domain_context():
         example.analytics.brokers["default"].publish("customer_fact_events", envelope)
         metrics = example.analytics.repository_for(example.CustomerMetrics).find_by(
@@ -185,3 +190,15 @@ def test_the_analytics_subscriber_keeps_only_what_it_needs(
     assert metrics.email_domain == "example.com"
     assert metrics.has_phone is has_phone
     assert metrics.has_address is has_address
+
+
+def test_the_fulfillment_consumer_subscribes_to_the_fact_event_stream():
+    example = load_example(
+        "patterns/fact-events-as-integration-contracts/004/fulfillment/domain.py"
+    )
+
+    subscribers = example.fulfillment.registry.subscribers
+    assert [record.cls for record in subscribers.values()] == [
+        example.CustomerFactEventSubscriber
+    ]
+    assert example.CustomerFactEventSubscriber.meta_.stream == "customer_fact_events"

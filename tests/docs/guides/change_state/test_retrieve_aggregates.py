@@ -38,22 +38,20 @@ def queries():
     # Loading the example runs every query on the page, including the
     # deprecated bulk `update`.
     with pytest.warns(RemovedInProtean020Warning):
-        module = load_example("guides/change-state/retrieve-aggregates/001.py")
+        module = load_example("guides/change-state/retrieve-aggregates/001/domain.py")
     return module
 
 
 @pytest.fixture
 def indexed():
-    module = load_example("guides/change-state/retrieve-aggregates/005.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/retrieve-aggregates/005/domain.py")
     with module.domain.domain_context():
         yield module
 
 
 @pytest.fixture
 def people():
-    module = load_example("guides/change-state/005.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/005/domain.py")
     with module.domain.domain_context():
         repository = module.domain.repository_for(module.Person)
         for name, age, country in SIX_PEOPLE:
@@ -63,14 +61,14 @@ def people():
 
 class TestGetByIdentity:
     def test_get_returns_the_person_with_the_identity(self):
-        module = load_example("guides/change-state/001.py")
+        module = load_example("guides/change-state/001/domain.py")
         with module.domain.domain_context():
             person = module.domain.repository_for(module.Person).get("1")
             assert person.name == "John Doe"
             assert person.email == "john.doe@localhost"
 
     def test_get_raises_when_no_person_has_the_identity(self):
-        module = load_example("guides/change-state/001.py")
+        module = load_example("guides/change-state/001/domain.py")
         with module.domain.domain_context():
             repository = module.domain.repository_for(module.Person)
             assert repository.get("1").name == "John Doe"
@@ -336,12 +334,12 @@ class TestTheShownSessions:
 
 class TestNullAndFieldLookups:
     def test_isnull_separates_archived_from_never_archived(self):
-        module = load_example("guides/change-state/retrieve-aggregates/002.py")
+        module = load_example("guides/change-state/retrieve-aggregates/002/domain.py")
         assert [a.title for a in module.never_archived] == ["Draft"]
         assert [a.title for a in module.archived] == ["Old news"]
 
     def test_f_compares_two_fields_of_the_same_aggregate(self):
-        module = load_example("guides/change-state/retrieve-aggregates/002.py")
+        module = load_example("guides/change-state/retrieve-aggregates/002/domain.py")
         # (4, 5) is in and (2, 1) is out, so each row is compared with its own
         # `max_retries`, not with the default of 3.
         assert sorted((n.retry_count, n.max_retries) for n in module.retrying) == [
@@ -352,7 +350,7 @@ class TestNullAndFieldLookups:
 
 @pytest.fixture
 def orders():
-    return load_example("guides/change-state/retrieve-aggregates/003.py")
+    return load_example("guides/change-state/retrieve-aggregates/003/domain.py")
 
 
 def ids(results):
@@ -413,8 +411,7 @@ class TestSpecifications:
 
 class TestDefaultLimit:
     def test_queries_return_at_most_50_records_by_default(self):
-        module = load_example("guides/change-state/retrieve-aggregates/004.py")
-        module.domain.init(traverse=False)
+        module = load_example("guides/change-state/retrieve-aggregates/004/domain.py")
         with module.domain.domain_context():
             repository = module.domain.repository_for(module.Person)
             for number in range(1, 61):

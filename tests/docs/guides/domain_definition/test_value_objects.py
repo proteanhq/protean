@@ -10,7 +10,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_email_accepts_a_valid_address_and_compares_by_value():
-    example = load_example("guides/domain-definition/009.py")
+    example = load_example("guides/domain-definition/009/domain.py")
 
     first = example.Email(address="john.doe@gmail.com")
     second = example.Email(address="john.doe@gmail.com")
@@ -20,7 +20,7 @@ def test_email_accepts_a_valid_address_and_compares_by_value():
 
 
 def test_email_rejects_an_address_without_an_at_sign():
-    example = load_example("guides/domain-definition/009.py")
+    example = load_example("guides/domain-definition/009/domain.py")
 
     with pytest.raises(ValidationError) as exc:
         example.Email(address="john.doegmail.com")
@@ -29,8 +29,7 @@ def test_email_rejects_an_address_without_an_at_sign():
 
 
 def test_user_embeds_the_email_and_rejects_an_invalid_one():
-    example = load_example("guides/domain-definition/009.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/009/domain.py")
 
     with example.domain.domain_context():
         user = example.User(
@@ -46,8 +45,7 @@ def test_user_embeds_the_email_and_rejects_an_invalid_one():
 
 
 def test_user_resolves_the_email_value_object_by_name():
-    example = load_example("guides/domain-definition/value-objects/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/value-objects/001/domain.py")
 
     with example.domain.domain_context():
         user = example.User(email=example.Email(address="jane@example.com"))
@@ -59,8 +57,7 @@ def test_user_resolves_the_email_value_object_by_name():
 
 
 def test_account_accepts_a_balance_object_or_its_attributes():
-    example = load_example("guides/domain-definition/010.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/010/domain.py")
 
     with example.domain.domain_context():
         by_object = example.Account(
@@ -78,7 +75,7 @@ def test_account_accepts_a_balance_object_or_its_attributes():
 
 
 def test_balance_rejects_a_negative_amount_through_min_value():
-    example = load_example("guides/domain-definition/010.py")
+    example = load_example("guides/domain-definition/010/domain.py")
 
     with pytest.raises(ValidationError) as exc:
         example.Balance(currency="USD", amount=D("-1.00"))
@@ -87,7 +84,7 @@ def test_balance_rejects_a_negative_amount_through_min_value():
 
 
 def test_balances_with_equal_fields_are_equal():
-    example = load_example("guides/domain-definition/011.py")
+    example = load_example("guides/domain-definition/011/domain.py")
 
     bal1 = example.Balance(currency="USD", amount=D("100.00"))
     bal2 = example.Balance(currency="USD", amount=D("100.00"))
@@ -98,7 +95,7 @@ def test_balances_with_equal_fields_are_equal():
 
 
 def test_balance_is_immutable_and_rejects_a_missing_currency():
-    example = load_example("guides/domain-definition/011.py")
+    example = load_example("guides/domain-definition/011/domain.py")
     balance = example.Balance(currency="USD", amount=D("100.00"))
 
     with pytest.raises(IncorrectUsageError):
@@ -110,7 +107,7 @@ def test_balance_is_immutable_and_rejects_a_missing_currency():
 
 
 def test_balance_invariant_rejects_negative_usd_only():
-    example = load_example("guides/domain-definition/012.py")
+    example = load_example("guides/domain-definition/012/domain.py")
 
     cad = example.Balance(currency="CAD", amount=D("-100.00"))
     with pytest.raises(ValidationError) as exc:
@@ -121,7 +118,7 @@ def test_balance_invariant_rejects_negative_usd_only():
 
 
 def test_store_takes_a_nested_geolocation():
-    example = load_example("guides/domain-definition/value-objects/002.py")
+    example = load_example("guides/domain-definition/value-objects/002/domain.py")
 
     assert example.store.address.city == "Springfield"
     assert example.store.address.location == example.GeoLocation(
@@ -130,7 +127,7 @@ def test_store_takes_a_nested_geolocation():
 
 
 def test_geolocation_rejects_a_missing_latitude():
-    example = load_example("guides/domain-definition/value-objects/002.py")
+    example = load_example("guides/domain-definition/value-objects/002/domain.py")
 
     with pytest.raises(ValidationError) as exc:
         example.GeoLocation(longitude=-89.65)
@@ -139,7 +136,7 @@ def test_geolocation_rejects_a_missing_latitude():
 
 
 def test_store_rejects_flattened_names_two_levels_deep():
-    example = load_example("guides/domain-definition/value-objects/002.py")
+    example = load_example("guides/domain-definition/value-objects/002/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Store(name="Downtown", address_location_latitude=39.78)
@@ -148,7 +145,7 @@ def test_store_rejects_flattened_names_two_levels_deep():
 
 
 def test_account_converts_a_balance_dict_into_a_value_object():
-    example = load_example("guides/domain-definition/value-objects/003.py")
+    example = load_example("guides/domain-definition/value-objects/003/domain.py")
 
     assert isinstance(example.account.balance, example.Balance)
     assert example.account.balance == example.Balance(
@@ -157,7 +154,7 @@ def test_account_converts_a_balance_dict_into_a_value_object():
 
 
 def test_account_rejects_a_balance_dict_with_a_negative_amount():
-    example = load_example("guides/domain-definition/value-objects/003.py")
+    example = load_example("guides/domain-definition/value-objects/003/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Account(balance={"currency": "USD", "amount": D(-1)}, name="X")
@@ -167,7 +164,7 @@ def test_account_rejects_a_balance_dict_with_a_negative_amount():
 
 
 def test_duration_between_derives_total_seconds_from_start_and_end():
-    example = load_example("guides/domain-definition/value-objects/004.py")
+    example = load_example("guides/domain-definition/value-objects/004/domain.py")
     start = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)
 
     derived = example.Duration.between(start=start, end=start.replace(hour=10))
@@ -187,14 +184,14 @@ def test_duration_between_derives_total_seconds_from_start_and_end():
 
 
 def test_replace_returns_a_new_balance_and_keeps_the_original():
-    example = load_example("guides/domain-definition/value-objects/005.py")
+    example = load_example("guides/domain-definition/value-objects/005/domain.py")
 
     assert example.updated == example.Balance(currency="USD", amount=D("200.00"))
     assert example.balance == example.Balance(currency="USD", amount=D("100.00"))
 
 
 def test_replace_revalidates_the_invariant(capsys):
-    example = load_example("guides/domain-definition/value-objects/006.py")
+    example = load_example("guides/domain-definition/value-objects/006/domain.py")
 
     printed = capsys.readouterr().out
     assert "{'balance': ['Balance cannot be negative for USD']}" in printed
@@ -208,7 +205,7 @@ def test_replace_revalidates_the_invariant(capsys):
 
 
 def test_replace_rejects_an_unknown_field(capsys):
-    example = load_example("guides/domain-definition/value-objects/006.py")
+    example = load_example("guides/domain-definition/value-objects/006/domain.py")
 
     assert "Unknown field(s) for Balance: nonexistent" in capsys.readouterr().out
     with pytest.raises(IncorrectUsageError):
@@ -216,7 +213,7 @@ def test_replace_rejects_an_unknown_field(capsys):
 
 
 def test_replace_with_none_clears_the_field():
-    example = load_example("guides/domain-definition/value-objects/007.py")
+    example = load_example("guides/domain-definition/value-objects/007/domain.py")
 
     assert example.updated == example.Profile(name="Alice")
     assert example.profile.nickname == "Ali"
@@ -226,7 +223,7 @@ def test_replace_with_none_clears_the_field():
 
 
 def test_value_objects_work_as_dict_keys_and_set_members():
-    example = load_example("guides/domain-definition/value-objects/008.py")
+    example = load_example("guides/domain-definition/value-objects/008/domain.py")
 
     assert example.prices[example.Balance(currency="USD", amount=D("9.99"))] == (
         "budget"
@@ -235,8 +232,7 @@ def test_value_objects_work_as_dict_keys_and_set_members():
 
 
 def test_order_item_vo_mirrors_the_entity_fields():
-    example = load_example("guides/domain-definition/value-objects/009.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/value-objects/009/domain.py")
 
     vo = example.value_object_from_entity(example.OrderItem)
     item = vo(product_name="Pen", quantity=2, internal_notes="fragile")
@@ -250,8 +246,7 @@ def test_order_item_vo_mirrors_the_entity_fields():
 
 
 def test_generated_vo_does_not_copy_the_entity_max_length():
-    example = load_example("guides/domain-definition/value-objects/009.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/value-objects/009/domain.py")
     vo = example.value_object_from_entity(example.OrderItem)
 
     item = vo(product_name="x" * 101, quantity=2)
@@ -262,7 +257,7 @@ def test_generated_vo_does_not_copy_the_entity_max_length():
 
 
 def test_custom_vo_has_the_given_name_and_drops_internal_notes():
-    example = load_example("guides/domain-definition/value-objects/009.py")
+    example = load_example("guides/domain-definition/value-objects/009/domain.py")
 
     assert example.OrderItemVO.__name__ == "OrderItemPayload"
     item = example.OrderItemVO(product_name="Pen", quantity=2)
@@ -270,8 +265,7 @@ def test_custom_vo_has_the_given_name_and_drops_internal_notes():
 
 
 def test_place_order_handler_rebuilds_entities_from_the_command_items():
-    example = load_example("guides/domain-definition/value-objects/009.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/value-objects/009/domain.py")
 
     with example.domain.domain_context():
         command = example.PlaceOrder(

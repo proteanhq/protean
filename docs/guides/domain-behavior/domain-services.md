@@ -24,7 +24,7 @@ For background on when and why to use domain services, see
 
 ## Defining a Domain Service
 
-A Domain Service is defined with the `Domain.domain_service` decorator, and
+A Domain Service is a class that subclasses `DomainService`. It is
 associated with at least two aggregates with the `part_of` option. The
 `part_of` option is **required** and must be a list of **two or more**
 aggregates, because logic for a single aggregate goes on the aggregate itself.
@@ -37,9 +37,9 @@ If the Domain Service has no invariants, each of its methods can be a class
 method. Each class method receives all the input the business function needs.
 The method checks the stock itself and returns the order.
 
-```python hl_lines="2-3"
+```python hl_lines="2"
 # fragment
---8<-- "guides/domain-behavior/008.py:service"
+--8<-- "guides/domain-behavior/008/domain.py:service"
 ```
 
 Invoking it is straightforward:
@@ -65,9 +65,9 @@ OrderPlacementService.place_order(order, inventories)
 In this flavor, the Domain Service is instantiated with the aggregates and each
 method performs a distinct business function.
 
-```python hl_lines="2-3 10"
+```python hl_lines="2 9"
 # fragment
---8<-- "guides/domain-behavior/007.py:service"
+--8<-- "guides/domain-behavior/007/domain.py:service"
 ```
 
 You then instantiate the Domain Service with the relevant aggregates and invoke
@@ -84,9 +84,9 @@ service.place_order()
 If you have a single business function, you can model it as a callable
 class:
 
-```python hl_lines="2-3 10"
+```python hl_lines="2 9"
 # fragment
---8<-- "guides/domain-behavior/006.py:service"
+--8<-- "guides/domain-behavior/006/domain.py:service"
 ```
 
 ```python
@@ -171,7 +171,7 @@ builds the whole flow, including the event handler and the inventory command.
 
 ```python
 # fragment
---8<-- "guides/domain-behavior/domain-services/001.py:handler"
+--8<-- "guides/domain-behavior/domain-services/001/domain.py:handler"
 ```
 
 ## Invariants
@@ -193,8 +193,8 @@ change never happens.
 
 ## A Full-Blown Example
 
-```python hl_lines="105-150"
---8<-- "guides/domain-behavior/006.py:full"
+```python hl_lines="107-151"
+--8<-- "guides/domain-behavior/006/domain.py:full"
 ```
 
 When an order is placed, `Order` status has to be `CONFIRMED` _and_ the stock

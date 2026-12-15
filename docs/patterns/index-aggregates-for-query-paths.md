@@ -57,7 +57,7 @@ Indexes are declared with the `indexes=` decorator option, using portable
 `Index` objects:
 
 ```python
---8<-- "patterns/index-aggregates-for-query-paths/001.py:outbox"
+--8<-- "patterns/index-aggregates-for-query-paths/001/domain.py:outbox"
 ```
 
 The portable subset (composite, descending, unique, naming) is honored by every
@@ -100,7 +100,7 @@ paths beyond primary-key load:
   it partial.
 
 ```python
---8<-- "patterns/index-aggregates-for-query-paths/002.py:ticket"
+--8<-- "patterns/index-aggregates-for-query-paths/002/domain.py:ticket"
 ```
 
 Then render and review the DDL before it reaches a database:

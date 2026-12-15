@@ -17,28 +17,28 @@ rest take that view as `catalog`. The `ReadOnlyQuerySet` supports:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21.py:filtering"
+--8<-- "guides/getting-started/tutorial/ch21/domain.py:filtering"
 ```
 
 ### Excluding
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21.py:excluding"
+--8<-- "guides/getting-started/tutorial/ch21/domain.py:excluding"
 ```
 
 ### Ordering
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21.py:ordering"
+--8<-- "guides/getting-started/tutorial/ch21/domain.py:ordering"
 ```
 
 ### Pagination
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21.py:pagination"
+--8<-- "guides/getting-started/tutorial/ch21/domain.py:pagination"
 ```
 
 ### Chaining
@@ -47,7 +47,7 @@ All methods can be chained:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21.py:chaining"
+--8<-- "guides/getting-started/tutorial/ch21/domain.py:chaining"
 ```
 
 ### Read-Only Enforcement
@@ -57,7 +57,7 @@ All methods can be chained:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21.py:read_only"
+--8<-- "guides/getting-started/tutorial/ch21/domain.py:read_only"
 ```
 
 This enforces the CQRS principle: read models are read-only. You change data by
@@ -72,14 +72,14 @@ levels*, data from two aggregates (Book and Inventory).
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21.py:projection"
+--8<-- "guides/getting-started/tutorial/ch21/domain.py:projection"
 ```
 
 ### The StorefrontProjector
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21.py:projector"
+--8<-- "guides/getting-started/tutorial/ch21/domain.py:projector"
 ```
 
 The projector subscribes to events from *both* Book and Inventory
@@ -92,7 +92,7 @@ Update the API with rich query support:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21.py:api_endpoints"
+--8<-- "guides/getting-started/tutorial/ch21/domain.py:api_endpoints"
 ```
 
 Now the storefront can browse with filtering, sorting, and pagination:
@@ -124,7 +124,7 @@ architecture.
 ??? example "ch21.py, 223 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch21.py:full"
+    --8<-- "guides/getting-started/tutorial/ch21/domain.py:full"
     ```
 
 ## Next

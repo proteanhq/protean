@@ -7,7 +7,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_the_flask_hooks_push_the_context_per_request_and_pop_it_after():
-    example = load_example("guides/fastapi/index/010.py")
+    example = load_example("guides/fastapi/index/010/domain.py")
     client = example.app.test_client()
 
     response = client.get("/whoami")

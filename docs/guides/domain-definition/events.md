@@ -19,10 +19,10 @@ in the domain clearly, ensuring that the purpose of the event is immediately
 understandable.  Events are named as past-tense verbs to clearly indicate
 that an event has already occurred, such as `OrderPlaced` or `PaymentProcessed`.
 
-You can define an event with the `Domain.event` decorator:
+An event is a class that subclasses `Event`:
 
-```python hl_lines="14-16 19-22 31-33 35-37"
---8<-- "guides/domain-definition/events/001.py:full"
+```python hl_lines="14-15 18-20 28-30 32-34"
+--8<-- "guides/domain-definition/events/001/domain.py:full"
 ```
 
 Events are always connected to an Aggregate class, specified with the
@@ -35,7 +35,7 @@ Use the `abstract` option to define a base event with shared fields that
 concrete events can inherit:
 
 ```python
---8<-- "guides/domain-definition/events/004.py:events"
+--8<-- "guides/domain-definition/events/004/domain.py:events"
 ```
 
 Abstract events cannot be created: instantiating one throws
@@ -56,7 +56,7 @@ Events in Protean can be processed either synchronously or asynchronously:
 You can configure the event processing mode through the domain configuration:
 
 ```python
---8<-- "guides/domain-definition/events/005.py:config"
+--8<-- "guides/domain-definition/events/005/domain.py:config"
 ```
 
 In domain.toml:
@@ -144,7 +144,7 @@ Protean offers similar configuration options for commands through:
 Both events and commands in Protean follow similar processing patterns, enabling you to build consistent, predictable workflows. You can configure both to suit your specific domain needs:
 
 ```python
---8<-- "guides/domain-definition/events/006.py:config"
+--8<-- "guides/domain-definition/events/006/domain.py:config"
 ```
 
 This flexibility allows you to implement various architectural patterns like CQRS, Event Sourcing, and Event-Driven Architecture within your Protean applications.
@@ -378,15 +378,15 @@ Events have a default version of **1**.
 
 You can set the version with the `__version__` class attribute:
 
-```python hl_lines="3"
---8<-- "guides/domain-definition/events/007.py:event"
+```python hl_lines="2"
+--8<-- "guides/domain-definition/events/007/domain.py:event"
 ```
 
 Equivalently, pass `version=` to the decorator, keeping the version alongside the
 other options rather than inside the class body:
 
 ```python hl_lines="1"
---8<-- "guides/domain-definition/events/008.py:event"
+--8<-- "guides/domain-definition/events/008/domain.py:event"
 ```
 
 Use whichever reads better; declaring the version both ways on the same class
@@ -406,8 +406,8 @@ pattern for broader versioning strategies.
 The configured version is reflected in `version` and `type` attributes of the
 generated event's metadata:
 
-```python hl_lines="32 52 67 92 107"
---8<-- "guides/domain-definition/events/002.py:full"
+```python hl_lines="29 49 64 89 104"
+--8<-- "guides/domain-definition/events/002/domain.py:full"
 ```
 
 ## End-to-End Event Flow
@@ -416,7 +416,7 @@ Here is a complete example showing the full lifecycle: defining an event,
 raising it from an aggregate, and handling it in an event handler.
 
 ```python
---8<-- "guides/domain-definition/events/009.py:full"
+--8<-- "guides/domain-definition/events/009/domain.py:full"
 ```
 
 When `order.place()` is called, the `OrderPlaced` event is raised and

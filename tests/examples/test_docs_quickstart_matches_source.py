@@ -23,32 +23,32 @@ _RUN_COMMAND_LINE = "$ python blog.py"
 # ``quickstart`` wraps the whole module and has no entry.
 _SECTION_ANCHORS = {
     "imports": (
-        ["from protean import Domain", "domain = Domain()"],
-        ["@domain.aggregate"],
+        ["    Domain,\n", "domain = Domain()"],
+        ["class Post("],
     ),
     "aggregate": (
-        ["class Post:", "def publish(self):"],
+        ["class Post(", "def publish(self):"],
         ["class PostPublished", "class PublishPost"],
     ),
     "event": (
-        ["class PostPublished:"],
-        ["class Post:", "class PublishPost"],
+        ["class PostPublished("],
+        ["class Post(", "class PublishPost"],
     ),
     "command": (
-        ["class PublishPost:", "class PostCommandHandler:"],
+        ["class PublishPost(", "class PostCommandHandler("],
         ["class PostEventHandler"],
     ),
     "event_handler": (
-        ["class PostEventHandler:"],
-        ["class PublishPost:", "class PublishedPostsFeed"],
+        ["class PostEventHandler("],
+        ["class PublishPost(", "class PublishedPostsFeed"],
     ),
     "projection": (
-        ["class PublishedPostsFeed:", "class PublishedPostsFeedProjector:"],
+        ["class PublishedPostsFeed(", "class PublishedPostsFeedProjector("],
         ['if __name__ == "__main__":'],
     ),
     "usage": (
         ['if __name__ == "__main__":', "domain.process("],
-        ["@domain.aggregate"],
+        ["class Post("],
     ),
 }
 

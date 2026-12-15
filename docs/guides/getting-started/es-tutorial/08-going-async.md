@@ -148,7 +148,7 @@ and returns:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch08.py:queue_deposit"
+--8<-- "guides/getting-started/es-tutorial/ch08/domain.py:queue_deposit"
 ```
 
 The server reads the stored command and dispatches it to the command
@@ -172,7 +172,7 @@ process manager.
 ??? example "ch08.py, 315 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch08.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch08/domain.py:full"
     ```
 
 ## Next

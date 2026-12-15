@@ -26,7 +26,7 @@ def http_events(caplog):
 
 
 def test_every_request_emits_one_wide_event_with_the_request_envelope(http_events):
-    example = load_example("guides/fastapi/http-wide-events/001.py")
+    example = load_example("guides/fastapi/http-wide-events/001/domain.py")
     client = TestClient(example.app)
 
     response = client.get(
@@ -60,7 +60,7 @@ def test_the_correlation_id_survives_the_handler_that_auto_configuration_install
     caplog,
 ):
     caplog.set_level(logging.INFO, logger="protean.access.http")
-    example = load_example("guides/fastapi/http-wide-events/001.py")
+    example = load_example("guides/fastapi/http-wide-events/001/domain.py")
     records = []
 
     class Capture(logging.Handler):
@@ -84,7 +84,7 @@ def test_the_correlation_id_survives_the_handler_that_auto_configuration_install
 
 
 def test_the_level_follows_the_status(http_events):
-    example = load_example("guides/fastapi/http-wide-events/001.py")
+    example = load_example("guides/fastapi/http-wide-events/001/domain.py")
     client = TestClient(example.app, raise_server_exceptions=False)
 
     client.get("/customers/42")
@@ -104,7 +104,7 @@ def test_the_level_follows_the_status(http_events):
 
 
 def test_constructor_arguments_override_the_logging_http_config(http_events):
-    example = load_example("guides/fastapi/http-wide-events/002.py")
+    example = load_example("guides/fastapi/http-wide-events/002/domain.py")
     # The domain config turns wide events off, and the middleware turns them on.
     assert example.my_domain.config["logging"]["http"]["enabled"] is False
     client = TestClient(example.app)
@@ -122,7 +122,7 @@ def test_constructor_arguments_override_the_logging_http_config(http_events):
 def test_without_overrides_the_middleware_follows_the_logging_http_config(
     http_events,
 ):
-    example = load_example("guides/fastapi/http-wide-events/002.py")
+    example = load_example("guides/fastapi/http-wide-events/002/domain.py")
     client = TestClient(example.default_app)
 
     client.get("/api/orders")
@@ -140,8 +140,7 @@ def test_without_overrides_the_middleware_follows_the_logging_http_config(
 def test_bound_business_fields_reach_the_http_and_the_handler_wide_events(
     http_events, caplog
 ):
-    example = load_example("guides/fastapi/http-wide-events/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/fastapi/http-wide-events/003/domain.py")
     caplog.set_level(logging.INFO, logger="protean.access")
 
     # The log renderer adds the bound event context to each record it writes,
@@ -178,8 +177,7 @@ def test_bound_business_fields_reach_the_http_and_the_handler_wide_events(
 
 
 def test_bound_fields_cannot_overwrite_framework_fields(http_events):
-    example = load_example("guides/fastapi/http-wide-events/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/fastapi/http-wide-events/003/domain.py")
 
     response = TestClient(example.app).get(
         "/spoof", headers={"X-Request-ID": "req-real"}

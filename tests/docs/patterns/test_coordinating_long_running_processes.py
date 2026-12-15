@@ -16,8 +16,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def example():
-    module = load_example("patterns/coordinating-long-running-processes/001.py")
-    module.domain.init(traverse=False)
+    module = load_example("patterns/coordinating-long-running-processes/001/domain.py")
     with module.domain.domain_context():
         yield module
 

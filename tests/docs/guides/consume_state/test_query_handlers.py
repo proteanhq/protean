@@ -1,6 +1,6 @@
 import pytest
 
-from protean import Domain, handle
+from protean import Domain, Query, QueryHandler, handle
 from protean.exceptions import (
     IncorrectUsageError,
     ObjectNotFoundError,
@@ -14,31 +14,24 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def orders():
-    example = load_example("guides/consume-state/query-handlers/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/query-handlers/001/domain.py")
     with example.domain.domain_context():
-        repo = example.domain.repository_for(example.OrderSummary)
-        for order_id, customer_id, status in [
-            ("order-1", "cust-123", "shipped"),
-            ("order-2", "cust-123", "pending"),
-            ("order-3", "cust-456", "shipped"),
-        ]:
-            repo.add(
-                example.OrderSummary(
-                    order_id=order_id,
-                    customer_id=customer_id,
-                    customer_name="Ann",
-                    status=status,
-                    total_amount=10.0,
-                )
+        # The example stored order-1 (shipped) and order-2 (pending) for cust-123.
+        example.domain.repository_for(example.OrderSummary).add(
+            example.OrderSummary(
+                order_id="order-3",
+                customer_id="cust-456",
+                customer_name="Ann",
+                status="shipped",
+                total_amount=10.0,
             )
+        )
         yield example
 
 
 @pytest.fixture
 def typed():
-    example = load_example("guides/consume-state/query-handlers/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/query-handlers/002/domain.py")
     with example.domain.domain_context():
         yield example
 
@@ -66,7 +59,7 @@ def test_dispatch_by_id_returns_the_projection_record(orders):
 
 
 def test_the_page_dispatch_returns_only_the_shipped_order():
-    example = load_example("guides/consume-state/query-handlers/001.py")
+    example = load_example("guides/consume-state/query-handlers/001/domain.py")
 
     assert [order.order_id for order in example.result.items] == ["order-1"]
     assert example.result.total == 1
@@ -95,10 +88,10 @@ def test_query_cannot_be_changed_after_construction(orders):
 
 def test_typed_dispatch_returns_the_order_summary(typed):
     typed.domain.repository_for(typed.OrderSummary).add(
-        typed.OrderSummary(order_id="order-1", status="shipped", total_amount=42.0)
+        typed.OrderSummary(order_id="order-2", status="shipped", total_amount=42.0)
     )
 
-    order = typed.domain.dispatch(typed.GetOrderById(order_id="order-1"))
+    order = typed.domain.dispatch(typed.GetOrderById(order_id="order-2"))
 
     assert isinstance(order, typed.OrderSummary)
     assert order.status == "shipped"
@@ -117,13 +110,14 @@ def test_dispatch_for_a_missing_record_raises_object_not_found(typed):
 
 
 def test_dispatch_of_a_query_with_no_handler_raises_incorrect_usage():
-    example = load_example("guides/consume-state/query-handlers/002.py")
+    example = load_example("guides/consume-state/query-handlers/002/domain.py")
 
-    @example.domain.query(part_of=example.OrderSummary)
-    class GetOrdersByStatus:
+    class GetOrdersByStatus(Query, part_of=example.OrderSummary):
         status = String()
 
-    example.domain.init(traverse=False)
+    example.domain.register(GetOrdersByStatus)
+
+    example.domain.init()
 
     with (
         example.domain.domain_context(),
@@ -135,9 +129,10 @@ def test_dispatch_of_a_query_with_no_handler_raises_incorrect_usage():
 def test_dispatch_of_an_unregistered_query_raises_incorrect_usage(typed):
     other = Domain(name="Other")
 
-    @other.query(part_of="Report")
-    class GetReport:
+    class GetReport(Query, part_of="Report"):
         report_id = Identifier()
+
+    other.register(GetReport)
 
     with pytest.raises(IncorrectUsageError, match="is not registered"):
         typed.domain.dispatch(GetReport(report_id="r-1"))
@@ -149,13 +144,14 @@ def test_dispatch_rejects_a_value_that_is_not_a_query(typed):
 
 
 def test_handle_on_a_query_handler_method_fails_at_init():
-    example = load_example("guides/consume-state/query-handlers/002.py")
+    example = load_example("guides/consume-state/query-handlers/002/domain.py")
 
-    @example.domain.query_handler(part_of=example.OrderSummary)
-    class WrongHandler:
+    class WrongHandler(QueryHandler, part_of=example.OrderSummary):
         @handle(example.GetOrderById)
         def get_by_id(self, query):
             return None
 
+    example.domain.register(WrongHandler)
+
     with pytest.raises(IncorrectUsageError, match="@read"):
-        example.domain.init(traverse=False)
+        example.domain.init()

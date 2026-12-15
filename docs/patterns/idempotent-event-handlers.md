@@ -65,7 +65,7 @@ You make a handler idempotent with one of three strategies:
 The examples on this page react to events from an `Order` aggregate:
 
 ```python
---8<-- "patterns/idempotent-event-handlers/001.py:order"
+--8<-- "patterns/idempotent-event-handlers/001/domain.py:order"
 ```
 
 Each handler that reacts to `OrderPlaced`, `OrderPaid` or `OrderShipped` is
@@ -110,7 +110,7 @@ Operations that **set** state rather than **add** to it are naturally
 idempotent:
 
 ```python
---8<-- "patterns/idempotent-event-handlers/001.py:set_based"
+--8<-- "patterns/idempotent-event-handlers/001/domain.py:set_based"
 ```
 
 Setting `status = "shipped"` ten times leaves the status at "shipped". There's
@@ -144,7 +144,7 @@ order ID and recalculates the totals from them, so recording the same order
 twice changes nothing:
 
 ```python
---8<-- "patterns/idempotent-event-handlers/001.py:order_stats"
+--8<-- "patterns/idempotent-event-handlers/001/domain.py:order_stats"
 ```
 
 ---
@@ -160,7 +160,7 @@ The simplest deduplication: check whether the event has already been processed
 before processing it.
 
 ```python
---8<-- "patterns/idempotent-event-handlers/001.py:check_before_act"
+--8<-- "patterns/idempotent-event-handlers/001/domain.py:check_before_act"
 ```
 
 The `Inventory` aggregate tracks which orders have already reserved stock.
@@ -175,7 +175,7 @@ For handlers that process many event types, maintain a set of processed event
 identifiers:
 
 ```python
---8<-- "patterns/idempotent-event-handlers/001.py:processed_events"
+--8<-- "patterns/idempotent-event-handlers/001/domain.py:processed_events"
 ```
 
 The handler assigns a new list instead of calling `append()` on the stored
@@ -195,7 +195,7 @@ the whole store. The stream position (`event_store.position`) restarts at 0 for 
 aggregate, so it cannot serve as one watermark shared by several aggregates:
 
 ```python
---8<-- "patterns/idempotent-event-handlers/001.py:global_position"
+--8<-- "patterns/idempotent-event-handlers/001/domain.py:global_position"
 ```
 
 This is particularly useful for projectors that rebuild from an event stream
@@ -222,8 +222,8 @@ processes `OrderPlaced` to create an `OrderSummary` projection, a duplicate
 delivery would try to create a second record with the same ID:
 
 ```python
---8<-- "patterns/idempotent-event-handlers/001.py:upsert_imports"
---8<-- "patterns/idempotent-event-handlers/001.py:upsert"
+--8<-- "patterns/idempotent-event-handlers/001/domain.py:upsert_imports"
+--8<-- "patterns/idempotent-event-handlers/001/domain.py:upsert"
 ```
 
 `repo.get()` raises `ObjectNotFoundError` when no record has the ID, so the
@@ -238,7 +238,7 @@ source of the event before creating it. `ShipmentRepository.find_by_order_id`
 looks the shipment up by order ID and returns `None` when there is none:
 
 ```python
---8<-- "patterns/idempotent-event-handlers/001.py:existence_guard"
+--8<-- "patterns/idempotent-event-handlers/001/domain.py:existence_guard"
 ```
 
 ---
@@ -251,7 +251,7 @@ Loyalty points are additive, so awarding points twice doubles the reward. This
 requires explicit deduplication.
 
 ```python
---8<-- "patterns/idempotent-event-handlers/002.py:loyalty"
+--8<-- "patterns/idempotent-event-handlers/002/domain.py:loyalty"
 ```
 
 The idempotency logic runs in the aggregate's `award_points` method, not in
@@ -261,8 +261,8 @@ to detect duplicates.
 ### Example 2: Inventory Reservation (Cross-Aggregate Side Effect)
 
 ```python
---8<-- "patterns/idempotent-event-handlers/002.py:inventory_imports"
---8<-- "patterns/idempotent-event-handlers/002.py:inventory"
+--8<-- "patterns/idempotent-event-handlers/002/domain.py:inventory_imports"
+--8<-- "patterns/idempotent-event-handlers/002/domain.py:inventory"
 ```
 
 The `Reservation` entity within the `Inventory` aggregate acts as a
@@ -275,8 +275,8 @@ External side effects (sending emails, calling APIs) require special care
 because they cannot be rolled back:
 
 ```python
---8<-- "patterns/idempotent-event-handlers/002.py:notification_imports"
---8<-- "patterns/idempotent-event-handlers/002.py:notification"
+--8<-- "patterns/idempotent-event-handlers/002/domain.py:notification_imports"
+--8<-- "patterns/idempotent-event-handlers/002/domain.py:notification"
 ```
 
 Instead of sending the email directly (which can't be undone), the handler
@@ -286,7 +286,7 @@ the existing notification and skips.
 A separate process sends pending notifications and marks them as sent:
 
 ```python
---8<-- "patterns/idempotent-event-handlers/002.py:sender"
+--8<-- "patterns/idempotent-event-handlers/002/domain.py:sender"
 ```
 
 Once a notification is marked as sent and saved, a later run of
@@ -308,7 +308,7 @@ Projectors maintain read-optimized projections. They're typically idempotent
 by nature because they **set** the projection's state rather than accumulate it:
 
 ```python
---8<-- "patterns/idempotent-event-handlers/001.py:dashboard"
+--8<-- "patterns/idempotent-event-handlers/001/domain.py:dashboard"
 ```
 
 Each handler sets fields to specific values. Processing the same event twice
@@ -320,7 +320,7 @@ Event handlers that modify domain aggregates need more care because aggregates
 have business rules, invariants, and state machines:
 
 ```python
---8<-- "patterns/idempotent-event-handlers/001.py:account"
+--8<-- "patterns/idempotent-event-handlers/001/domain.py:account"
 ```
 
 The key difference: projectors typically use set-based operations (naturally

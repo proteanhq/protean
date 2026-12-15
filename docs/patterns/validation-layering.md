@@ -5,7 +5,7 @@
 A developer adds email validation to a `User` aggregate:
 
 ```python
---8<-- "patterns/validation-layering/001.py:user"
+--8<-- "patterns/validation-layering/001/domain.py:user"
 ```
 
 Two validations, both on the aggregate's invariants, but they serve different
@@ -73,7 +73,7 @@ objects, commands, and events.
 **When it runs:** At object construction, when a value is assigned to a field.
 
 ```python
---8<-- "patterns/validation-layering/002.py:product"
+--8<-- "patterns/validation-layering/002/domain.py:product"
 ```
 
 **What this catches:**
@@ -107,7 +107,7 @@ internal consistency, and constraints that define what makes a concept valid.
 construction or field assignment).
 
 ```python
---8<-- "patterns/validation-layering/003.py:value_objects"
+--8<-- "patterns/validation-layering/003/domain.py:value_objects"
 ```
 
 **What this catches:**
@@ -139,7 +139,7 @@ cross-field consistency, state machine rules, and domain-specific constraints.
 before specific operations (pre-invariants).
 
 ```python
---8<-- "patterns/validation-layering/003.py:aggregate"
+--8<-- "patterns/validation-layering/003/domain.py:aggregate"
 ```
 
 **What this catches:**
@@ -173,7 +173,7 @@ handlers, and domain services.
 service.
 
 ```python
---8<-- "patterns/validation-layering/003.py:guards"
+--8<-- "patterns/validation-layering/003/domain.py:guards"
 ```
 
 **What this catches:**
@@ -197,7 +197,7 @@ Commands validate their own fields at Layer 1, ensuring that the data
 structure is correct before it reaches the handler:
 
 ```python
---8<-- "patterns/validation-layering/003.py:command"
+--8<-- "patterns/validation-layering/003/domain.py:command"
 ```
 
 If `total` is negative or `customer_id` is missing, the error is caught at
@@ -220,7 +220,7 @@ Consider a complete flow for placing an order with the `PlaceOrder` command
 above:
 
 ```python
---8<-- "patterns/validation-layering/003.py:in_action"
+--8<-- "patterns/validation-layering/003/domain.py:in_action"
 ```
 
 Each layer catches a different kind of error. The layer numbers do not set the
@@ -264,7 +264,7 @@ the maximum discount to 60%, you're modifying the field schema instead of the
 business rule layer. Use an invariant instead:
 
 ```python
---8<-- "patterns/validation-layering/004.py:discount_policy"
+--8<-- "patterns/validation-layering/004/domain.py:discount_policy"
 ```
 
 ### Duplicating Validation Across Layers

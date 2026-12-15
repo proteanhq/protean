@@ -120,9 +120,9 @@ Domain methods `create_snapshot`, `create_snapshots`, and
 ??? example "The domain this example uses"
 
     ```python
-    --8<-- "reference/cli/data/snapshot/001.py:domain"
+    --8<-- "reference/cli/data/snapshot/001/domain.py:domain"
     ```
 
 ```python
---8<-- "reference/cli/data/snapshot/001.py:api"
+--8<-- "reference/cli/data/snapshot/001/domain.py:api"
 ```

@@ -77,7 +77,7 @@ Protean's `@domain.subscriber` listens to a broker stream and receives
 raw `dict` payloads from external domains:
 
 ```python
---8<-- "patterns/consuming-events-from-other-domains/001.py:subscriber"
+--8<-- "patterns/consuming-events-from-other-domains/001/domain.py:subscriber"
 ```
 
 The subscriber:
@@ -115,7 +115,7 @@ Your domain then processes the external input through its normal command
 processing pipeline:
 
 ```python
---8<-- "patterns/consuming-events-from-other-domains/002.py:subscriber"
+--8<-- "patterns/consuming-events-from-other-domains/002/domain.py:subscriber"
 ```
 
 Notice the translation: the external domain uses `reference_id`, your domain
@@ -128,7 +128,7 @@ When the external event should trigger reactive processing across your domain
 (not a specific command), translate it into an internal domain event:
 
 ```python
---8<-- "patterns/consuming-events-from-other-domains/003.py:subscriber"
+--8<-- "patterns/consuming-events-from-other-domains/003/domain.py:subscriber"
 ```
 
 The internal `ProductBecameUnavailable` event triggers your domain's own
@@ -139,7 +139,7 @@ event handlers and projectors, all speaking your domain's language.
 Not every external event is relevant to your domain. The subscriber filters:
 
 ```python
---8<-- "patterns/consuming-events-from-other-domains/004.py:subscriber"
+--8<-- "patterns/consuming-events-from-other-domains/004/domain.py:subscriber"
 ```
 
 ### Enriching External Data
@@ -148,7 +148,7 @@ Sometimes your domain needs more context than the external event provides.
 The subscriber can enrich the data from your own domain's state:
 
 ```python
---8<-- "patterns/consuming-events-from-other-domains/005.py:subscriber"
+--8<-- "patterns/consuming-events-from-other-domains/005/domain.py:subscriber"
 ```
 
 ---
@@ -185,7 +185,7 @@ to update:
 Only the subscriber changes:
 
 ```python
---8<-- "patterns/consuming-events-from-other-domains/006.py:both_versions"
+--8<-- "patterns/consuming-events-from-other-domains/006/domain.py:both_versions"
 ```
 
 Your domain's `CreateShipment` command, `Shipment` aggregate, and all handlers
@@ -199,7 +199,7 @@ External events may be malformed, carry unexpected data, or reference entities
 that don't exist in your domain:
 
 ```python
---8<-- "patterns/consuming-events-from-other-domains/007.py:subscriber"
+--8<-- "patterns/consuming-events-from-other-domains/007/domain.py:subscriber"
 ```
 
 **Key principle:** Never trust external data. Validate it at the subscriber

@@ -1,18 +1,25 @@
 # --8<-- [start:domain]
-from protean import Domain, atomic_change, invariant
+from protean import (
+    Aggregate,
+    Domain,
+    DomainService,
+    Entity,
+    Event,
+    ValueObject,
+    atomic_change,
+    invariant,
+)
 from protean.exceptions import ValidationError
 from protean.fields import Float, HasMany, Identifier, Integer, String, Text
 
 domain = Domain(name="Bookstore")
 
 
-@domain.event(part_of="Book")
-class BookPublished:
+class BookPublished(Event, part_of="Book"):
     book_id: Identifier(required=True)
 
 
-@domain.aggregate
-class Book:
+class Book(Aggregate):
     title: String(max_length=200, required=True)
     author: String(max_length=100, required=True)
     body: Text()
@@ -23,8 +30,7 @@ class Book:
         self.raise_(BookPublished(book_id=self.id))
 
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Float(required=True)
     currency: String(max_length=3, default="USD")
 
@@ -36,16 +42,14 @@ class Money:
         )
 
 
-@domain.entity(part_of="Order")
-class OrderItem:
+class OrderItem(Entity, part_of="Order"):
     product_id: String(max_length=50, required=True)
     quantity: Integer(min_value=1, required=True)
     price: Float(default=0.0)
     subtotal: Float(default=0.0)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_name: String(max_length=100, required=True)
     total_amount: Float(default=0.0)
     status: String(max_length=20, default="PENDING")
@@ -80,15 +84,13 @@ class Order:
             self.total_amount = sum(i.subtotal for i in self.items)
 
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: String(max_length=50, required=True)
     title: String(max_length=200, required=True)
     quantity: Integer(default=0)
 
 
-@domain.domain_service(part_of=[Order, Inventory])
-class OrderFulfillmentService:
+class OrderFulfillmentService(DomainService, part_of=[Order, Inventory]):
     def __init__(self, order, inventories):
         super().__init__(order, *inventories)
         self.order = order

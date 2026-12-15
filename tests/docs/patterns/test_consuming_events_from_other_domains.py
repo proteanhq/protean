@@ -23,7 +23,7 @@ def run():
     contexts = []
 
     def _run(example, stream, *payloads, setup=None):
-        example.domain.init(traverse=False)
+        example.domain.init()
         context = example.domain.domain_context()
         context.push()
         contexts.append(context)
@@ -52,7 +52,7 @@ def _commands(example):
 
 def test_the_subscriber_translates_order_placed_into_create_shipment(run):
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/001.py"),
+        load_example("patterns/consuming-events-from-other-domains/001/domain.py"),
         "orders",
         ORDER_PLACED,
     )
@@ -68,7 +68,7 @@ def test_the_subscriber_translates_order_placed_into_create_shipment(run):
 
 def test_the_subscriber_ignores_other_event_types(run):
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/001.py"),
+        load_example("patterns/consuming-events-from-other-domains/001/domain.py"),
         "orders",
         {**ORDER_PLACED, "type": "OrderCancelled"},
     )
@@ -83,7 +83,7 @@ def test_the_payment_subscriber_maps_external_names_to_internal_ones(run):
         )
 
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/002.py"),
+        load_example("patterns/consuming-events-from-other-domains/002/domain.py"),
         "payments",
         {
             "type": "PaymentConfirmed",
@@ -111,7 +111,7 @@ def test_the_payment_subscriber_ignores_other_event_types(run):
         )
 
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/002.py"),
+        load_example("patterns/consuming-events-from-other-domains/002/domain.py"),
         "payments",
         {
             "type": "PaymentFailed",
@@ -135,7 +135,7 @@ def test_stock_depleted_raises_product_became_unavailable(run):
         )
 
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/003.py"),
+        load_example("patterns/consuming-events-from-other-domains/003/domain.py"),
         "inventory-external",
         {"type": "StockDepleted", "sku": "sku-1"},
         setup=add_product,
@@ -155,7 +155,7 @@ def test_other_inventory_events_raise_nothing(run):
         )
 
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/003.py"),
+        load_example("patterns/consuming-events-from-other-domains/003/domain.py"),
         "inventory-external",
         {"type": "StockReplenished", "sku": "sku-1"},
         setup=add_product,
@@ -173,7 +173,7 @@ def test_the_filter_keeps_only_physical_items(run):
         ],
     }
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/004.py"),
+        load_example("patterns/consuming-events-from-other-domains/004/domain.py"),
         "orders",
         payload,
     )
@@ -193,7 +193,7 @@ def test_the_filter_keeps_only_physical_items(run):
 )
 def test_the_filter_creates_no_shipment(run, payload):
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/004.py"),
+        load_example("patterns/consuming-events-from-other-domains/004/domain.py"),
         "orders",
         payload,
     )
@@ -212,7 +212,7 @@ def test_the_subscriber_enriches_the_shipment_from_the_customer_profile(run):
         )
 
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/005.py"),
+        load_example("patterns/consuming-events-from-other-domains/005/domain.py"),
         "orders",
         ORDER_PLACED,
         setup=add_profile,
@@ -231,7 +231,7 @@ def test_the_enriching_subscriber_ignores_other_event_types(run):
         )
 
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/005.py"),
+        load_example("patterns/consuming-events-from-other-domains/005/domain.py"),
         "orders",
         {**ORDER_PLACED, "type": "OrderCancelled"},
         setup=add_profile,
@@ -248,7 +248,7 @@ def test_the_subscriber_reads_items_under_either_name(run, field):
         field: [{"product_id": "prod-1"}],
     }
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/006.py"),
+        load_example("patterns/consuming-events-from-other-domains/006/domain.py"),
         "orders",
         payload,
     )
@@ -260,7 +260,7 @@ def test_the_subscriber_reads_items_under_either_name(run, field):
 
 def test_the_versioned_subscriber_ignores_other_event_types(run):
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/006.py"),
+        load_example("patterns/consuming-events-from-other-domains/006/domain.py"),
         "orders",
         {**ORDER_PLACED, "type": "OrderCancelled"},
     )
@@ -270,7 +270,7 @@ def test_the_versioned_subscriber_ignores_other_event_types(run):
 
 def test_a_valid_payload_creates_a_shipment(run):
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/007.py"),
+        load_example("patterns/consuming-events-from-other-domains/007/domain.py"),
         "orders",
         ORDER_PLACED,
     )
@@ -280,7 +280,7 @@ def test_a_valid_payload_creates_a_shipment(run):
 
 def test_the_validating_subscriber_ignores_other_event_types(run):
     example = run(
-        load_example("patterns/consuming-events-from-other-domains/007.py"),
+        load_example("patterns/consuming-events-from-other-domains/007/domain.py"),
         "orders",
         {**ORDER_PLACED, "type": "OrderCancelled"},
     )
@@ -322,12 +322,12 @@ def test_the_validating_subscriber_ignores_other_event_types(run):
 def test_a_bad_payload_is_logged_and_skipped(run, caplog, payload, level, message):
     with caplog.at_level(logging.WARNING):
         example = run(
-            load_example("patterns/consuming-events-from-other-domains/007.py"),
+            load_example("patterns/consuming-events-from-other-domains/007/domain.py"),
             "orders",
             payload,
         )
 
-    records = [r for r in caplog.records if r.name.endswith("_007")]
+    records = [r for r in caplog.records if r.name.endswith("_007_domain")]
     assert len(records) == 1
     assert records[0].levelno == level
     assert records[0].getMessage().startswith(message)

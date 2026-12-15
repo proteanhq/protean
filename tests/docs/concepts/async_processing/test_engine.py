@@ -19,8 +19,7 @@ def _place_order(example, order_id: str, **context) -> None:
 
 
 def test_the_engine_registers_a_subscription_for_each_event_handler():
-    example = load_example("concepts/async-processing/engine/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/engine/001/domain.py")
 
     with example.domain.domain_context():
         engine = example.create_engine(example.domain)
@@ -34,8 +33,7 @@ def test_the_engine_registers_a_subscription_for_each_event_handler():
 
 
 def test_the_test_engine_runs_the_handler_and_exits():
-    example = load_example("concepts/async-processing/engine/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/engine/001/domain.py")
     _place_order(example, "order-1")
 
     assert example.placed_orders == []
@@ -49,8 +47,7 @@ def test_the_test_engine_runs_the_handler_and_exits():
 
 
 def test_the_engine_infers_the_stream_category_from_the_aggregate():
-    example = load_example("concepts/async-processing/engine/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/engine/001/domain.py")
 
     with example.domain.domain_context():
         engine = example.create_engine(example.domain)
@@ -66,8 +63,7 @@ def test_the_engine_infers_the_stream_category_from_the_aggregate():
 
 
 def test_command_handlers_of_one_aggregate_share_one_dispatching_subscription():
-    example = load_example("concepts/async-processing/engine/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/engine/002/domain.py")
 
     with example.domain.domain_context():
         engine = Engine(example.domain)
@@ -80,9 +76,8 @@ def test_command_handlers_of_one_aggregate_share_one_dispatching_subscription():
 
 
 def test_the_dispatcher_routes_each_command_to_its_own_handler():
-    example = load_example("concepts/async-processing/engine/002.py")
+    example = load_example("concepts/async-processing/engine/002/domain.py")
     domain = example.domain
-    domain.init(traverse=False)
 
     with domain.domain_context():
         domain.process(example.RegisterUser(user_id="u1", email="ada@example.com"))
@@ -96,9 +91,8 @@ def test_the_dispatcher_routes_each_command_to_its_own_handler():
 
 
 def test_the_subscriber_receives_payloads_from_its_broker_stream():
-    example = load_example("concepts/async-processing/engine/003.py")
+    example = load_example("concepts/async-processing/engine/003/domain.py")
     domain = example.domain
-    domain.init(traverse=False)
 
     with domain.domain_context():
         broker = domain.brokers["default"]
@@ -110,8 +104,7 @@ def test_the_subscriber_receives_payloads_from_its_broker_stream():
 
 
 def test_handlers_see_the_context_of_the_request_that_raised_the_event():
-    example = load_example("concepts/async-processing/engine/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/engine/001/domain.py")
     _place_order(example, "order-1", tenant_id="acme")
     _place_order(example, "order-2", tenant_id="globex")
 

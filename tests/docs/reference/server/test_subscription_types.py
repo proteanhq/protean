@@ -2,6 +2,7 @@ import logging
 
 import pytest
 
+from protean import EventHandler
 from protean.exceptions import ConfigurationError
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
@@ -17,8 +18,7 @@ STREAM = "shop::order"
 
 @pytest.fixture
 def example():
-    module = load_example("reference/server/subscription-types/001.py")
-    module.domain.init(traverse=False)
+    module = load_example("reference/server/subscription-types/001/domain.py")
     with module.domain.domain_context():
         yield module
 
@@ -175,8 +175,13 @@ def test_event_store_subscription_warns_in_production(
 
 
 def test_an_unknown_profile_is_rejected(example, engine):
-    @example.domain.event_handler(part_of=example.Order, subscription_profile="nope")
-    class UnknownProfileHandler: ...
+    class UnknownProfileHandler(
+        EventHandler,
+        part_of=example.Order,
+        subscription_profile="nope",
+    ): ...
+
+    example.domain.register(UnknownProfileHandler)
 
     with pytest.raises(ConfigurationError, match="Unknown subscription profile 'nope'"):
         engine.subscription_factory.create_subscription(
@@ -185,12 +190,14 @@ def test_an_unknown_profile_is_rejected(example, engine):
 
 
 def test_a_blocking_timeout_that_is_not_positive_is_rejected(example, engine):
-    @example.domain.event_handler(
+    class NoPauseHandler(
+        EventHandler,
         part_of=example.Order,
         subscription_type="stream",
         subscription_config={"blocking_timeout_ms": 0},
-    )
-    class NoPauseHandler: ...
+    ): ...
+
+    example.domain.register(NoPauseHandler)
 
     with pytest.raises(
         ConfigurationError, match="blocking_timeout_ms must be positive"

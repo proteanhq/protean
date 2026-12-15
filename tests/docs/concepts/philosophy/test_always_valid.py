@@ -9,12 +9,12 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _context(example):
-    example.domain.init(traverse=False)
+    example.domain.init()
     return example.domain.domain_context()
 
 
 def test_field_constraints_reject_each_bad_value(capsys):
-    example = load_example("concepts/philosophy/always-valid/001.py")
+    example = load_example("concepts/philosophy/always-valid/001/domain.py")
     with _context(example):
         example.show_field_checks()
     assert capsys.readouterr().out.splitlines() == [
@@ -29,7 +29,7 @@ def test_field_constraints_reject_each_bad_value(capsys):
 
 
 def test_field_constraints_accept_valid_values():
-    example = load_example("concepts/philosophy/always-valid/001.py")
+    example = load_example("concepts/philosophy/always-valid/001/domain.py")
     with _context(example):
         order = example.Order(customer_id="cust-1")
         item = example.OrderItem(product_name="Widget", quantity=1, unit_price=0.01)
@@ -38,7 +38,7 @@ def test_field_constraints_accept_valid_values():
 
 
 def test_rejected_assignment_leaves_the_old_value():
-    example = load_example("concepts/philosophy/always-valid/001.py")
+    example = load_example("concepts/philosophy/always-valid/001/domain.py")
     with _context(example):
         item = example.OrderItem(product_name="Widget", quantity=1, unit_price=10.0)
         with pytest.raises(ValidationError) as exc:
@@ -48,7 +48,7 @@ def test_rejected_assignment_leaves_the_old_value():
 
 
 def test_money_invariants_reject_bad_values(capsys):
-    example = load_example("concepts/philosophy/always-valid/002.py")
+    example = load_example("concepts/philosophy/always-valid/002/domain.py")
     with _context(example):
         example.show_money_checks()
     assert capsys.readouterr().out.splitlines() == [
@@ -59,7 +59,7 @@ def test_money_invariants_reject_bad_values(capsys):
 
 
 def test_money_rejects_a_three_letter_currency_it_does_not_know():
-    example = load_example("concepts/philosophy/always-valid/002.py")
+    example = load_example("concepts/philosophy/always-valid/002/domain.py")
     with _context(example):
         with pytest.raises(ValidationError) as exc:
             example.Money(amount=10, currency="ABC")
@@ -67,7 +67,7 @@ def test_money_rejects_a_three_letter_currency_it_does_not_know():
 
 
 def test_order_accepts_a_valid_money_total():
-    example = load_example("concepts/philosophy/always-valid/002.py")
+    example = load_example("concepts/philosophy/always-valid/002/domain.py")
     with _context(example):
         order = example.Order(customer_id="cust-1")
         order.total = example.Money(amount=50, currency="USD")
@@ -75,7 +75,7 @@ def test_order_accepts_a_valid_money_total():
 
 
 def test_aggregate_invariants_run_on_construction_and_assignment(capsys):
-    example = load_example("concepts/philosophy/always-valid/003.py")
+    example = load_example("concepts/philosophy/always-valid/003/domain.py")
     with _context(example):
         order = example.show_invariant_checks()
         assert order.status == "confirmed"
@@ -87,7 +87,7 @@ def test_aggregate_invariants_run_on_construction_and_assignment(capsys):
 
 
 def test_rejected_status_change_leaves_the_order_a_draft():
-    example = load_example("concepts/philosophy/always-valid/003.py")
+    example = load_example("concepts/philosophy/always-valid/003/domain.py")
     with _context(example):
         order = example.Order(customer_id="cust-1")
         with pytest.raises(ValidationError):
@@ -96,7 +96,7 @@ def test_rejected_status_change_leaves_the_order_a_draft():
 
 
 def test_total_must_match_the_items():
-    example = load_example("concepts/philosophy/always-valid/003.py")
+    example = load_example("concepts/philosophy/always-valid/003/domain.py")
     with _context(example):
         with pytest.raises(ValidationError) as exc:
             example.Order(
@@ -114,7 +114,7 @@ def test_total_must_match_the_items():
 
 
 def test_atomic_change_accepts_changes_that_are_valid_together():
-    example = load_example("concepts/philosophy/always-valid/003.py")
+    example = load_example("concepts/philosophy/always-valid/003/domain.py")
     with _context(example):
         order = example.change_total_and_items()
         assert order.total.amount == 120.0
@@ -125,7 +125,7 @@ def test_atomic_change_accepts_changes_that_are_valid_together():
 
 
 def test_each_change_in_the_atomic_block_fails_alone():
-    example = load_example("concepts/philosophy/always-valid/003.py")
+    example = load_example("concepts/philosophy/always-valid/003/domain.py")
     with _context(example):
 
         def widget_order():
@@ -173,7 +173,7 @@ def _cancel(example, order, cancelled_by, role):
 
 
 def test_customer_can_cancel_their_own_recent_order():
-    example = load_example("concepts/philosophy/always-valid/004.py")
+    example = load_example("concepts/philosophy/always-valid/004/domain.py")
     with _context(example):
         order = _cancel(example, _placed_order(example, 1), "cust-1", "customer")
         assert order.status == "cancelled"
@@ -181,14 +181,14 @@ def test_customer_can_cancel_their_own_recent_order():
 
 
 def test_admin_can_cancel_another_customers_order():
-    example = load_example("concepts/philosophy/always-valid/004.py")
+    example = load_example("concepts/philosophy/always-valid/004/domain.py")
     with _context(example):
         order = _cancel(example, _placed_order(example, 1), "admin-7", "admin")
         assert order.status == "cancelled"
 
 
 def test_another_customer_cannot_cancel():
-    example = load_example("concepts/philosophy/always-valid/004.py")
+    example = load_example("concepts/philosophy/always-valid/004/domain.py")
     with _context(example):
         order = _placed_order(example, 1)
         with pytest.raises(ValidationError) as exc:
@@ -201,7 +201,7 @@ def test_another_customer_cannot_cancel():
 
 
 def test_order_older_than_24_hours_cannot_be_cancelled():
-    example = load_example("concepts/philosophy/always-valid/004.py")
+    example = load_example("concepts/philosophy/always-valid/004/domain.py")
     with _context(example):
         order = _placed_order(example, 25)
         with pytest.raises(ValidationError) as exc:

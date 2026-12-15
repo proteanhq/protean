@@ -22,8 +22,8 @@ with a **Domain**, the central registry for all your business logic:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch01.py:domain_import"
---8<-- "guides/getting-started/tutorial/ch01.py:domain_instance"
+--8<-- "guides/getting-started/tutorial/ch01/domain.py:domain_import"
+--8<-- "guides/getting-started/tutorial/ch01/domain.py:domain_instance"
 ```
 
 Protean ships with in-memory adapters for databases, brokers, and event
@@ -40,12 +40,13 @@ Let's define a `Book`:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch01.py:imports_and_aggregate"
+--8<-- "guides/getting-started/tutorial/ch01/domain.py:imports_and_aggregate"
 ```
 
 Notice that:
 
-- The `@domain.aggregate` decorator registers `Book` with the domain.
+- `Book` inherits from `Aggregate`, and `domain.init()` registers it with the
+  domain.
 - **Fields** define the aggregate's data. `String` and `Float` are two of
   the many field types Protean provides.
 - `required=True` means the field must be present when creating a `Book`.
@@ -60,15 +61,14 @@ bottom of `bookshelf.py`:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch01.py:create_book"
+--8<-- "guides/getting-started/tutorial/ch01/domain.py:create_book"
 ```
 
 Two important steps happen here:
 
 1. **`domain.init()`** initializes the domain, resolving references, validating the model,
-   and setting up adapters. The `traverse=False` flag tells Protean we have registered all
-   elements ourselves (in a larger project with multiple files, you would omit
-   this flag and let Protean auto-discover elements).
+   and setting up adapters. It also finds the element classes in the domain's folder
+   and registers them.
 
 2. **`domain.domain_context()`** activates the domain for the current
    block. Inside this context, Protean knows which domain is active and
@@ -92,7 +92,7 @@ persisted yet. To save and retrieve books, use a **repository**:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch01.py:usage"
+--8<-- "guides/getting-started/tutorial/ch01/domain.py:usage"
 ```
 
 - **`domain.repository_for(Book)`** returns a repository bound to the
@@ -151,7 +151,7 @@ we will add richer fields and create value objects for price and address.
 ??? example "ch01.py, 57 lines"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch01.py:full"
+    --8<-- "guides/getting-started/tutorial/ch01/domain.py:full"
     ```
 
 ## Next

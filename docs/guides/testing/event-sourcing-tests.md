@@ -9,7 +9,7 @@ repository, unit of work, and event store) in three words:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:three_words"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:three_words"
 ```
 
 *"Given an Order after order_created and order_confirmed, process
@@ -70,7 +70,7 @@ pipeline, no hand-crafted event fixtures needed:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:chaining"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:chaining"
 ```
 
 Each `.process()` runs the command through the real pipeline. The event store
@@ -84,7 +84,7 @@ After chaining:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:events_vs_all_events"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:events_vs_all_events"
 ```
 
 ### When to Use Which Pattern
@@ -108,14 +108,14 @@ Attribute access is proxied to the underlying aggregate:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:aggregate_state"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:aggregate_state"
 ```
 
 ### Accepted or Rejected
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:accepted_or_rejected"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:accepted_or_rejected"
 ```
 
 ### Rejection Messages
@@ -125,7 +125,7 @@ from the exception:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:rejection_messages"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:rejection_messages"
 ```
 
 This works with `ValidationError` (flattens the `messages` dict) and other
@@ -140,7 +140,7 @@ indexing:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:event_log"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:event_log"
 ```
 
 ### Raw Aggregate
@@ -149,7 +149,7 @@ If you need the aggregate instance directly:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:raw_aggregate"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:raw_aggregate"
 ```
 
 ## Complete Examples
@@ -162,7 +162,7 @@ that the DSL can locate the aggregate in the event store:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:create_command"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:create_command"
 ```
 
 ### Testing a Command with History
@@ -172,7 +172,7 @@ that state:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:command_with_history"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:command_with_history"
 ```
 
 ### Testing Command Rejection
@@ -182,7 +182,7 @@ aggregate reflects the pre-command state:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:rejection"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:rejection"
 ```
 
 ### Testing with Multiple History Events
@@ -191,7 +191,7 @@ Use `.after()` or pass multiple events to `given()`:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:multiple_history"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:multiple_history"
 ```
 
 ### Testing Event Attributes
@@ -200,7 +200,7 @@ Access event fields through the `EventLog`:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:event_attributes"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:event_attributes"
 ```
 
 ### Testing a Full Lifecycle
@@ -209,7 +209,7 @@ Use multi-command chaining to test a complete user journey:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:lifecycle"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:lifecycle"
 ```
 
 ### Testing Rejection Mid-Chain
@@ -219,7 +219,7 @@ prior successful commands:
 
 ```python
 # fragment
---8<-- "guides/testing/event-sourcing-tests/001.py:rejection_mid_chain"
+--8<-- "guides/testing/event-sourcing-tests/001/domain.py:rejection_mid_chain"
 ```
 
 ## Test Setup

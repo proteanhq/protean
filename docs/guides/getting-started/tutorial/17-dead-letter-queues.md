@@ -57,7 +57,7 @@ Now we can see the issue: the handler assumes `isbn` is always present.
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch15.py:handler"
+--8<-- "guides/getting-started/tutorial/ch15/domain.py:handler"
 ```
 
 2. **Deploy the fix** and restart the server.

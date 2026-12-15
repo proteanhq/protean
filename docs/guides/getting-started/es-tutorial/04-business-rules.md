@@ -25,7 +25,7 @@ Add two invariants to the `Account` aggregate:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch04.py:invariants"
+--8<-- "guides/getting-started/es-tutorial/ch04/domain.py:invariants"
 ```
 
 Here is how they work:
@@ -53,19 +53,19 @@ We also add an `AccountClosed` event and a `close()` method:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch04.py:account_closed_event"
+--8<-- "guides/getting-started/es-tutorial/ch04/domain.py:account_closed_event"
 ```
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch04.py:close_method"
+--8<-- "guides/getting-started/es-tutorial/ch04/domain.py:close_method"
 ```
 
 And the corresponding `@apply` handler:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch04.py:apply_account_closed"
+--8<-- "guides/getting-started/es-tutorial/ch04/domain.py:apply_account_closed"
 ```
 
 ## Invariants in Action
@@ -74,7 +74,7 @@ Let's exercise both invariants:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch04.py:usage"
+--8<-- "guides/getting-started/es-tutorial/ch04/domain.py:usage"
 ```
 
 Run it:
@@ -135,7 +135,7 @@ testing DSL.
 ??? example "ch04.py, 246 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch04.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch04/domain.py:full"
     ```
 
 ## Next

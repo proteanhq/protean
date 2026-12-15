@@ -48,7 +48,7 @@ or to optimize specific aggregates:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch12.py:on_demand"
+--8<-- "guides/getting-started/es-tutorial/ch12/domain.py:on_demand"
 ```
 
 ## CLI Commands
@@ -126,7 +126,7 @@ point.
 ??? example "ch12.py, 257 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch12.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch12/domain.py:full"
     ```
 
 ## Next

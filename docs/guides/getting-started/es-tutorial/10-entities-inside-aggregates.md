@@ -11,7 +11,7 @@ An entity is an object with identity that is part of an aggregate:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch10.py:entity"
+--8<-- "guides/getting-started/es-tutorial/ch10/domain.py:entity"
 ```
 
 The entity is declared with `part_of=Account`. It cannot exist independently.
@@ -24,7 +24,7 @@ event for each one:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch10.py:signatory_events"
+--8<-- "guides/getting-started/es-tutorial/ch10/domain.py:signatory_events"
 ```
 
 ## Connecting Entities to the Aggregate
@@ -34,9 +34,9 @@ Its `@apply` handlers add entities to that collection and remove them:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch10.py:signatories_field"
---8<-- "guides/getting-started/es-tutorial/ch10.py:add_signatory"
---8<-- "guides/getting-started/es-tutorial/ch10.py:on_signatory_added"
+--8<-- "guides/getting-started/es-tutorial/ch10/domain.py:signatories_field"
+--8<-- "guides/getting-started/es-tutorial/ch10/domain.py:add_signatory"
+--8<-- "guides/getting-started/es-tutorial/ch10/domain.py:on_signatory_added"
 ```
 
 Key points:
@@ -78,7 +78,7 @@ integrations.
 ??? example "ch10.py, 332 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch10.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch10/domain.py:full"
     ```
 
 ## Next

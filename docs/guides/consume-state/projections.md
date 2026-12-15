@@ -13,10 +13,10 @@ Projections are populated in response to domain events by
 
 ## Defining a Projection
 
-Projections are defined with the `Domain.projection` decorator.
+A projection is a class that subclasses `Projection`.
 
-```python hl_lines="15-16"
---8<-- "guides/consume-state/projections/001.py:projection"
+```python hl_lines="8"
+--8<-- "guides/consume-state/projections/001/domain.py:projection"
 ```
 
 ### Configuration Options
@@ -34,7 +34,7 @@ covers `indexes`.
     or use `.limit(n)` in queries:
 
     ```python
-    --8<-- "guides/consume-state/projections/001.py:limit"
+    --8<-- "guides/consume-state/projections/001/domain.py:limit"
     ```
 
 ### Storage Options
@@ -72,13 +72,13 @@ ValueObject fields preserve domain semantics while being stored as flattened
 shadow fields for efficient querying:
 
 ```python
---8<-- "guides/consume-state/projections/001.py:value-object-field"
+--8<-- "guides/consume-state/projections/001/domain.py:value-object-field"
 ```
 
 You can query on individual shadow fields:
 
 ```python
---8<-- "guides/consume-state/projections/001.py:shadow-field-query"
+--8<-- "guides/consume-state/projections/001/domain.py:shadow-field-query"
 ```
 
 A `ValueObject` field declared with `required=True` must be given when the
@@ -91,7 +91,7 @@ fields. Leaving it out raises `ValidationError` with
 Use `domain.view_for()` to get a read-only interface for any projection:
 
 ```python
---8<-- "guides/consume-state/projections/001.py:query"
+--8<-- "guides/consume-state/projections/001/domain.py:query"
 ```
 
 ### ReadView API
@@ -121,7 +121,7 @@ CQRS read/write separation.
 The `ResultSet` returned by `.all()` includes pagination properties:
 
 ```python
---8<-- "guides/consume-state/projections/001.py:pagination"
+--8<-- "guides/consume-state/projections/001/domain.py:pagination"
 ```
 
 `ReadView` does not expose `add()`, `_dao`, or any mutation methods. It is safe
@@ -131,7 +131,7 @@ For write operations (used inside projectors), continue using
 `domain.repository_for()`:
 
 ```python
---8<-- "guides/consume-state/projections/001.py:write"
+--8<-- "guides/consume-state/projections/001/domain.py:write"
 ```
 
 !!! note
@@ -170,7 +170,7 @@ aggregations, Elasticsearch DSL, or Redis `SCAN` commands, use
 `domain.connection_for()`:
 
 ```python
---8<-- "guides/consume-state/projections/001.py:connection"
+--8<-- "guides/consume-state/projections/001/domain.py:connection"
 ```
 
 The method automatically routes to the correct provider or cache based on

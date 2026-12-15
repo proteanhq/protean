@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from protean.core.repository import BaseRepository
+from protean import Repository
 from protean.exceptions import ObjectNotFoundError, TooManyObjectsError
 from protean.utils.query import Q
 from tests.docs.support import load_example
@@ -13,23 +13,20 @@ pytestmark = pytest.mark.no_test_domain
 @pytest.fixture
 def custom():
     """Load the page's first custom repository, the one with ``find_by_email``."""
-    module = load_example("guides/change-state/004.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/004/domain.py")
     return module
 
 
 @pytest.fixture
 def named_methods():
-    module = load_example("guides/change-state/009.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/009/domain.py")
     return module
 
 
 @pytest.fixture
 def reporting():
     """Load the repository tied to memory databases, for a ``reporting`` provider."""
-    module = load_example("guides/change-state/repositories/001.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/repositories/001/domain.py")
     return module
 
 
@@ -138,8 +135,7 @@ def test_active_users_summary_returns_only_active_people(reporting):
 
 @pytest.fixture
 def default_repository():
-    module = load_example("guides/change-state/repositories/002.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/repositories/002/domain.py")
     with module.domain.domain_context():
         yield module
 
@@ -149,7 +145,7 @@ def test_an_aggregate_without_a_custom_repository_gets_the_default(
 ):
     repo = default_repository.domain.repository_for(default_repository.Person)
 
-    assert isinstance(repo, BaseRepository)
+    assert isinstance(repo, Repository)
     assert type(repo).__name__ == "PersonRepository"
     assert type(repo).__module__ == "protean.infra.database"
 
@@ -169,8 +165,7 @@ def test_the_default_repository_gets_what_add_stored(default_repository):
 
 @pytest.fixture
 def querying():
-    module = load_example("guides/change-state/repositories/003.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/repositories/003/domain.py")
     with module.domain.domain_context():
         repo = module.domain.repository_for(module.Person)
         repo.add(
@@ -203,11 +198,12 @@ def test_custom_find_by_email_returns_the_matching_person(querying):
     assert repository(querying).find_by_email("bob@example.com").name == "Bob"
 
 
-def test_has_adults_is_true_only_when_an_adult_is_stored(querying):
+def test_has_adults_is_true_when_an_adult_is_stored(querying):
     assert repository(querying).has_adults() is True
 
-    minors = load_example("guides/change-state/repositories/003.py")
-    minors.domain.init(traverse=False)
+
+def test_has_adults_is_false_until_an_adult_is_stored():
+    minors = load_example("guides/change-state/repositories/003/domain.py")
     with minors.domain.domain_context():
         assert repository(minors).has_adults() is False
 
@@ -265,7 +261,7 @@ def test_get_or_none_returns_none_for_an_unknown_id(querying):
 @pytest.fixture
 def entry_point():
     """Load the example, which adds, gets, then deletes through the DAO on import."""
-    module = load_example("guides/change-state/repositories/004.py")
+    module = load_example("guides/change-state/repositories/004/domain.py")
     with module.domain.domain_context():
         yield module
 
@@ -275,7 +271,7 @@ def test_repository_for_adds_and_gets_the_person(entry_point):
     assert entry_point.person.name == "John Doe"
     # get() returns the stored record. It builds no new object.
     assert entry_point.person.state_.is_persisted
-    assert isinstance(entry_point.repo, BaseRepository)
+    assert isinstance(entry_point.repo, Repository)
 
 
 def test_dao_delete_removes_the_stored_record(entry_point):
@@ -287,8 +283,7 @@ def test_dao_delete_removes_the_stored_record(entry_point):
 
 @pytest.fixture
 def event_sourced():
-    module = load_example("guides/change-state/repositories/005.py")
-    module.domain.init(traverse=False)
+    module = load_example("guides/change-state/repositories/005/domain.py")
     with module.domain.domain_context():
         repo = module.domain.repository_for(module.Account)
         repo.add(module.Account.open("acc-1", 100.0))

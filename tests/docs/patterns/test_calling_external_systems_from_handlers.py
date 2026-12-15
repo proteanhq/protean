@@ -13,7 +13,7 @@ pytestmark = pytest.mark.no_test_domain
 
 def _context(example):
     domain = example.domain
-    domain.init(traverse=False)
+    domain.init()
     return domain.domain_context()
 
 
@@ -38,7 +38,9 @@ def _check_codes(example):
 
 
 def test_storing_a_snapshot_applies_contact_plan_and_flags():
-    example = load_example("patterns/calling-external-systems-from-handlers/001.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/001/domain.py"
+    )
     with _context(example):
         repo = _subscriber_repo(example)
 
@@ -54,7 +56,9 @@ def test_storing_a_snapshot_applies_contact_plan_and_flags():
 
 
 def test_a_repeated_snapshot_leaves_the_subscriber_unchanged():
-    example = load_example("patterns/calling-external-systems-from-handlers/001.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/001/domain.py"
+    )
     with _context(example):
         repo = _subscriber_repo(example)
         snapshot = _store_snapshot(
@@ -74,7 +78,9 @@ def test_a_repeated_snapshot_leaves_the_subscriber_unchanged():
 
 
 def test_a_new_snapshot_is_applied_after_an_earlier_one():
-    example = load_example("patterns/calling-external-systems-from-handlers/001.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/001/domain.py"
+    )
     with _context(example):
         repo = _subscriber_repo(example)
         first = _store_snapshot(
@@ -94,7 +100,9 @@ def test_a_new_snapshot_is_applied_after_an_earlier_one():
 
 
 def test_the_hand_off_stays_with_the_snapshot():
-    example = load_example("patterns/calling-external-systems-from-handlers/001.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/001/domain.py"
+    )
     with _context(example):
         handler = example.ProfileSnapshotHandler
         assert handler.meta_.part_of is example.ProfileSnapshot
@@ -136,7 +144,9 @@ def _place_order(example, order_id="o1"):
 
 
 def test_sibling_methods_start_fulfilment_and_notify_the_partner(monkeypatch):
-    example = load_example("patterns/calling-external-systems-from-handlers/002.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/002/domain.py"
+    )
     with _context(example):
         partner = _Partner(example)
         monkeypatch.setattr(example, "post_to_partner", partner)
@@ -148,7 +158,9 @@ def test_sibling_methods_start_fulfilment_and_notify_the_partner(monkeypatch):
 
 
 def test_a_failing_partner_call_leaves_the_sibling_write_in_place(monkeypatch):
-    example = load_example("patterns/calling-external-systems-from-handlers/002.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/002/domain.py"
+    )
     with _context(example):
         partner = _Partner(example, fail=True)
         monkeypatch.setattr(example, "post_to_partner", partner)
@@ -163,7 +175,9 @@ def test_a_failing_partner_call_leaves_the_sibling_write_in_place(monkeypatch):
 
 
 def test_the_partner_call_sees_a_committed_confirmed_order(monkeypatch):
-    example = load_example("patterns/calling-external-systems-from-handlers/003.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/003/domain.py"
+    )
     with _context(example):
         partner = _Partner(example)
         monkeypatch.setattr(example, "post_to_partner", partner)
@@ -183,7 +197,9 @@ def test_the_partner_call_sees_a_committed_confirmed_order(monkeypatch):
 
 
 def test_an_unconfirmed_order_makes_no_partner_call(monkeypatch):
-    example = load_example("patterns/calling-external-systems-from-handlers/003.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/003/domain.py"
+    )
     with _context(example):
         partner = _Partner(example)
         monkeypatch.setattr(example, "post_to_partner", partner)
@@ -196,7 +212,9 @@ def test_an_unconfirmed_order_makes_no_partner_call(monkeypatch):
 
 
 def test_a_failing_partner_call_does_not_undo_the_confirmation(monkeypatch):
-    example = load_example("patterns/calling-external-systems-from-handlers/003.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/003/domain.py"
+    )
     with _context(example):
         partner = _Partner(example, fail=True)
         monkeypatch.setattr(example, "post_to_partner", partner)
@@ -222,7 +240,9 @@ def _respond_with(calls, body):
 
 
 def test_a_sync_request_fetches_once_and_applies_the_snapshot(monkeypatch):
-    example = load_example("patterns/calling-external-systems-from-handlers/001.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/001/domain.py"
+    )
     with _context(example):
         calls = []
         body = {
@@ -246,13 +266,17 @@ def test_a_sync_request_fetches_once_and_applies_the_snapshot(monkeypatch):
 
 
 def test_the_fetch_before_the_persist_is_not_flagged():
-    example = load_example("patterns/calling-external-systems-from-handlers/001.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/001/domain.py"
+    )
     with _context(example):
         assert "HANDLER_PERSISTS_AND_CALLS_OUT" not in _check_codes(example)
 
 
 def test_the_validator_result_is_stored_on_the_customer(monkeypatch):
-    example = load_example("patterns/calling-external-systems-from-handlers/004.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/004/domain.py"
+    )
     with _context(example):
         calls = []
         body = {"normalized": "1 Main St, Springfield, IL 62701"}
@@ -274,7 +298,9 @@ def test_the_validator_result_is_stored_on_the_customer(monkeypatch):
 
 
 def test_calling_before_the_repository_is_not_flagged():
-    example = load_example("patterns/calling-external-systems-from-handlers/004.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/004/domain.py"
+    )
     with _context(example):
         assert "HANDLER_PERSISTS_AND_CALLS_OUT" not in _check_codes(example)
 
@@ -306,7 +332,9 @@ def _dispatch(example, notification_id="n1"):
 
 @pytest.mark.parametrize("ok, status", [(True, "SENT"), (False, "FAILED")])
 def test_the_dispatcher_sends_once_and_records_the_result(monkeypatch, ok, status):
-    example = load_example("patterns/calling-external-systems-from-handlers/005.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/005/domain.py"
+    )
     with _context(example):
         channel = _Channel(ok=ok)
         monkeypatch.setattr(example, "channel", channel)
@@ -320,7 +348,9 @@ def test_the_dispatcher_sends_once_and_records_the_result(monkeypatch, ok, statu
 def test_a_failing_record_step_reports_a_transaction_error_after_one_send(
     monkeypatch,
 ):
-    example = load_example("patterns/calling-external-systems-from-handlers/005.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/005/domain.py"
+    )
     with _context(example):
         channel = _Channel()
         monkeypatch.setattr(example, "channel", channel)
@@ -345,7 +375,9 @@ def test_a_failing_record_step_reports_a_transaction_error_after_one_send(
 
 
 def test_a_conflict_on_the_record_step_retries_it_and_sends_once(monkeypatch):
-    example = load_example("patterns/calling-external-systems-from-handlers/005.py")
+    example = load_example(
+        "patterns/calling-external-systems-from-handlers/005/domain.py"
+    )
     with _context(example):
         channel = _Channel()
         monkeypatch.setattr(example, "channel", channel)

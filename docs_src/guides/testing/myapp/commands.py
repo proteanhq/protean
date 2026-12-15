@@ -8,21 +8,23 @@ from myapp.models import (
     User,
     UserRegistered,
 )
-from protean import handle
+from protean import Command, CommandHandler, handle
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, List, String, ValueObject
+from protean.fields import Float, Identifier, List, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.globals import current_domain
 
 
-@domain.command(part_of=User)
-class Register:
+class Register(Command, part_of=User):
     user_id: Identifier(identifier=True)
     email: String(max_length=254, required=True)
     name: String(max_length=100, required=True)
 
 
-@domain.command_handler(part_of=User)
-class UserCommandHandler:
+domain.register(Register)
+
+
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(Register)
     def register(self, command: Register):
         repo = current_domain.repository_for(User)
@@ -34,21 +36,27 @@ class UserCommandHandler:
         repo.add(user)
 
 
-@domain.command(part_of=Book)
-class AddBook:
+domain.register(UserCommandHandler)
+
+
+class AddBook(Command, part_of=Book):
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
     price_amount: Float(required=True)
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+domain.register(AddBook)
+
+
+class PlaceOrder(Command, part_of=Order):
     customer_id: Identifier(required=True)
-    items = List(content_type=ValueObject(OrderItemVO))
+    items = List(content_type=ValueObjectField(OrderItemVO))
 
 
-@domain.command_handler(part_of=Book)
-class BookCommandHandler:
+domain.register(PlaceOrder)
+
+
+class BookCommandHandler(CommandHandler, part_of=Book):
     @handle(AddBook)
     def add_book(self, command: AddBook):
         book = Book.add(
@@ -60,8 +68,10 @@ class BookCommandHandler:
         return book.id
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+domain.register(BookCommandHandler)
+
+
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
         inventory_repo = current_domain.repository_for(Inventory)
@@ -82,3 +92,6 @@ class OrderCommandHandler:
             customer_id=command.customer_id, items=command.items, total=total
         )
         current_domain.repository_for(Order).add(order)
+
+
+domain.register(OrderCommandHandler)

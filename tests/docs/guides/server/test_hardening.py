@@ -16,8 +16,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.mark.fastapi
 def test_health_router_serves_the_liveness_and_readiness_paths():
-    example = load_example("guides/server/hardening/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/hardening/001/domain.py")
 
     client = TestClient(example.app)
 
@@ -37,8 +36,7 @@ def test_health_router_serves_the_liveness_and_readiness_paths():
 
 
 def test_dlq_maintenance_uses_the_configured_retention_threshold_and_callback():
-    example = load_example("guides/server/hardening/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/hardening/002/domain.py")
 
     engine = Engine(example.domain, test_mode=True)
     maintenance = engine._dlq_maintenance
@@ -50,16 +48,16 @@ def test_dlq_maintenance_uses_the_configured_retention_threshold_and_callback():
 
 
 def test_dlq_maintenance_stays_off_without_the_enabled_switch():
-    example = load_example("guides/server/hardening/002.py")
+    example = load_example("guides/server/hardening/002/domain.py")
     example.domain.config["server"]["dlq"]["enabled"] = False
-    example.domain.init(traverse=False)
+    example.domain.init()
 
     assert Engine(example.domain, test_mode=True)._dlq_maintenance is None
 
 
 def test_dlq_alert_logs_a_warning_when_no_webhook_is_set(monkeypatch, caplog):
     monkeypatch.delenv("SLACK_DLQ_WEBHOOK", raising=False)
-    example = load_example("guides/server/hardening/002.py")
+    example = load_example("guides/server/hardening/002/domain.py")
 
     with caplog.at_level(logging.WARNING, logger=example.__name__):
         example.on_dlq_alert(dlq_stream="orders:dlq", depth=150, threshold=100)
@@ -69,7 +67,7 @@ def test_dlq_alert_logs_a_warning_when_no_webhook_is_set(monkeypatch, caplog):
 
 def test_dlq_alert_logs_the_failure_when_the_webhook_post_fails(monkeypatch, caplog):
     monkeypatch.setenv("SLACK_DLQ_WEBHOOK", "http://127.0.0.1:9/hook")
-    example = load_example("guides/server/hardening/002.py")
+    example = load_example("guides/server/hardening/002/domain.py")
 
     def refuse(url, **kwargs):
         raise httpx.ConnectError("connection refused")
@@ -83,8 +81,7 @@ def test_dlq_alert_logs_the_failure_when_the_webhook_post_fails(monkeypatch, cap
 
 
 def test_production_profile_resolves_to_a_stream_subscription_with_dlq():
-    example = load_example("guides/server/hardening/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/hardening/003/domain.py")
 
     config = ConfigResolver(example.domain).resolve(example.OrderEventHandler)
 
@@ -94,8 +91,7 @@ def test_production_profile_resolves_to_a_stream_subscription_with_dlq():
 
 
 def test_a_field_override_keeps_the_rest_of_the_profile():
-    example = load_example("guides/server/hardening/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/hardening/003/domain.py")
 
     config = ConfigResolver(example.domain).resolve(example.BulkOrderHandler)
 
@@ -114,8 +110,7 @@ def test_a_field_override_keeps_the_rest_of_the_profile():
     ),
 )
 def test_per_handler_dlq_overrides_reach_the_subscription_config():
-    example = load_example("guides/server/hardening/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/hardening/003/domain.py")
 
     config = ConfigResolver(example.domain).resolve(example.AuditHandler)
 
@@ -124,8 +119,7 @@ def test_per_handler_dlq_overrides_reach_the_subscription_config():
 
 
 def test_closing_the_domain_runs_after_the_work(caplog):
-    example = load_example("guides/server/hardening/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/hardening/004/domain.py")
 
     def work():
         logging.getLogger("tooling").info("work ran")
@@ -139,8 +133,7 @@ def test_closing_the_domain_runs_after_the_work(caplog):
 
 
 def test_closing_the_domain_runs_when_the_work_fails(caplog):
-    example = load_example("guides/server/hardening/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/hardening/004/domain.py")
 
     def failing_work():
         raise RuntimeError("tool failed")
@@ -173,7 +166,7 @@ def test_dlq_alert_logs_the_failure_when_the_webhook_rejects_the_post(
         monkeypatch.setenv(
             "SLACK_DLQ_WEBHOOK", f"http://127.0.0.1:{server.server_port}/hook"
         )
-        example = load_example("guides/server/hardening/002.py")
+        example = load_example("guides/server/hardening/002/domain.py")
 
         with caplog.at_level(logging.ERROR, logger=example.__name__):
             example.on_dlq_alert(dlq_stream="orders:dlq", depth=150, threshold=100)

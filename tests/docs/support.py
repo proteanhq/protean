@@ -19,10 +19,20 @@ from structlog.testing import capture_logs
 from structlog.typing import EventDict
 
 from protean import Domain
+from protean.utils import class_form
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_SRC = REPO_ROOT / "docs_src"
 DOCS = REPO_ROOT / "docs"
+
+# The released migration guides document the decorators of their release, so
+# their examples keep them. The examples of one release share a folder, so each
+# is initialised with ``init(traverse=False)``, which imports no sibling file.
+RELEASED_MIGRATION_FOLDERS = (
+    "reference/migration/v0-15/",
+    "reference/migration/v0-17/",
+    "reference/migration/v0-18/",
+)
 
 # Seconds one child pytest run of an example may take before it is stopped.
 EXAMPLE_TESTS_TIMEOUT = 120
@@ -31,53 +41,116 @@ EXAMPLE_TESTS_TIMEOUT = 120
 def module_name_for(path: str) -> str:
     """Return the ``sys.modules`` name for an example path relative to ``docs_src``.
 
-    ``guides/getting-started/hello.py`` becomes
-    ``docs_src_guides_getting_started_hello``. A hyphenated folder or a numbered
-    file name also gives a valid, unique module name.
+    ``guides/getting-started/hello/domain.py`` becomes
+    ``docs_src_guides_getting_started_hello_domain``. A hyphenated folder or a
+    numbered file name also gives a valid, unique module name.
     """
     stem = path.removesuffix(".py")
     return "docs_src_" + re.sub(r"[^0-9A-Za-z_]", "_", stem)
 
 
-def load_example(
-    path: str, root: Path = DOCS_SRC, *, own_folders: bool = False
-) -> types.ModuleType:
+def load_example(path: str, root: Path = DOCS_SRC) -> types.ModuleType:
     """Load the example at ``path`` (relative to ``root``) and return its module.
 
-    With ``own_folders``, each ``Domain`` the module binds gets an empty root
-    folder of its own. Pass it for an example file that stands for several
-    packages: rooted in the example's folder, its domains would claim one folder
-    together, and ``init()`` would import every other example in that folder.
+    The module enters ``sys.modules`` under :func:`module_name_for` before it
+    runs, so the folder traversal of a domain's ``init()`` finds the file there
+    and does not run it again. Code that looks a class up by its module
+    (pickling, ``fully_qualified_name``) finds it too. Its ``__name__`` is
+    never ``"__main__"``, so the example's ``if __name__ == "__main__"`` demo
+    block does not run.
 
-    The module is executed fresh on every call and registered in
-    ``sys.modules`` under :func:`module_name_for`, so code that looks a class
-    up by its module (pickling, ``fully_qualified_name``) finds it. Its
-    ``__name__`` is never ``"__main__"``, so the example's
-    ``if __name__ == "__main__"`` demo block does not run.
+    The example's own ``init()`` runs as it loads, and the loader calls no
+    ``init()`` after it. A domain the example leaves uninitialised, such as one
+    a FastAPI lifespan initialises, stays that way. The autouse fixture in
+    ``tests/docs/conftest.py`` closes the example's domains and removes its
+    modules after the test.
 
     ``test_docs_src_is_tested.py`` reads the string literal passed as ``path``
     to find out which examples a test loads, so pass a literal.
+
+    Raises:
+        FileNotFoundError: No file lies at ``path``.
     """
     filepath = root / path
     if not filepath.is_file():
         raise FileNotFoundError(f"no docs_src example at {path}")
 
+    before = set(sys.modules)
     name = module_name_for(path)
     spec = importlib.util.spec_from_file_location(name, filepath)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    _loaded_names.add(name)
     sys.modules[name] = module
     try:
         spec.loader.exec_module(module)
     except BaseException:
-        # Do not leave a half-run module behind for the next import to find.
-        sys.modules.pop(name, None)
+        # Do not leave a half-run module or a live domain behind for the next
+        # load to find.
+        close_added_examples(before)
         raise
-    if own_folders:
-        for value in vars(module).values():
-            if isinstance(value, Domain):
-                value.root_path = tempfile.mkdtemp(prefix="docs-src-domain-")
     return module
+
+
+# The names ``load_example`` gave its modules. A module loaded from a folder
+# outside ``DOCS_SRC``, such as a test's ``tmp_path``, is an example too.
+_loaded_names: set[str] = set()
+
+
+def added_example_modules(before: set[str]) -> dict[str, types.ModuleType]:
+    """Return the example modules that entered ``sys.modules`` after ``before``, by name.
+
+    An example module is one that :func:`load_example` loaded, or one whose
+    file lies under ``DOCS_SRC``, such as a domain file that an example's
+    ``app.py`` loads by path or a ``docs_src`` package a test imports.
+    """
+    modules = {}
+    for name, module in list(sys.modules.items()):
+        if name in before:
+            continue
+        file = getattr(module, "__file__", None)
+        if name in _loaded_names or (
+            isinstance(file, str) and Path(file).resolve().is_relative_to(DOCS_SRC)
+        ):
+            modules[name] = module
+    return modules
+
+
+def bound_domains(modules: Sequence[types.ModuleType]) -> list[Domain]:
+    """Return each ``Domain`` bound at module level in ``modules``, once each."""
+    domains: dict[int, Domain] = {}
+    for module in modules:
+        for value in list(vars(module).values()):
+            # ``type()`` and not ``isinstance()``: a proxy such as
+            # ``current_domain`` reports the class of the domain it stands for.
+            if Domain in type(value).__mro__:
+                domains[id(value)] = value
+    return list(domains.values())
+
+
+def close_added_examples(before: set[str]) -> None:
+    """Close the domains of the example modules added after ``before``, and remove them.
+
+    The example modules are those :func:`added_example_modules` returns. A
+    later load of the same example then builds a new module and a new domain,
+    which can claim the folder the closed domain released.
+    """
+    close_examples(added_example_modules(before))
+
+
+def close_examples(modules: dict[str, types.ModuleType]) -> None:
+    """Close the domains ``modules`` bind, and remove the modules from ``sys.modules``."""
+    for domain in bound_domains(list(modules.values())):
+        domain.close()
+    for name in modules:
+        sys.modules.pop(name, None)
+    # The framework keeps each class with no domain as a candidate for the next
+    # domain that claims its folder, until the class is collected. A class of a
+    # removed module can outlive it, held by a cache such as FastAPI's, and the
+    # next load of the example would register it beside its new copy.
+    for cls in class_form.folder_candidates():
+        if cls.__module__ in modules:
+            del class_form._folder_candidates[cls]
 
 
 @contextmanager

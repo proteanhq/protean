@@ -9,7 +9,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_fastapi_middleware_pushes_a_domain_context_per_request():
-    example = load_example("guides/compose-a-domain/when-to-compose/001.py")
+    example = load_example("guides/compose-a-domain/when-to-compose/001/domain.py")
 
     @example.app.get("/domain")
     def domain_name():
@@ -23,7 +23,7 @@ def test_fastapi_middleware_pushes_a_domain_context_per_request():
 
 
 def test_fastapi_maps_a_validation_error_to_400():
-    example = load_example("guides/compose-a-domain/when-to-compose/001.py")
+    example = load_example("guides/compose-a-domain/when-to-compose/001/domain.py")
 
     @example.app.post("/tasks")
     def create_task():
@@ -40,7 +40,7 @@ class FlaskConfig:
 
 
 def test_flask_pushes_a_context_per_request_and_pops_it_after():
-    example = load_example("guides/compose-a-domain/019.py")
+    example = load_example("guides/compose-a-domain/019/domain.py")
     app = example.create_app(FlaskConfig)
 
     @app.route("/user")
@@ -61,7 +61,7 @@ def test_flask_pushes_a_context_per_request_and_pops_it_after():
 
 
 def test_flask_pops_the_context_when_the_view_fails():
-    example = load_example("guides/compose-a-domain/019.py")
+    example = load_example("guides/compose-a-domain/019/domain.py")
     app = example.create_app(FlaskConfig)
     app.config["PROPAGATE_EXCEPTIONS"] = False
 
@@ -76,7 +76,7 @@ def test_flask_pops_the_context_when_the_view_fails():
 
 
 def test_console_main_saves_a_task():
-    example = load_example("guides/compose-a-domain/when-to-compose/002.py")
+    example = load_example("guides/compose-a-domain/when-to-compose/002/domain.py")
 
     example.main()
 

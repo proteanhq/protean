@@ -37,8 +37,7 @@ def _update(example, customer_id):
 
 
 def test_the_context_manager_sends_migration_events_to_the_backfill_lane():
-    example = load_example("concepts/async-processing/priority-lanes/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/priority-lanes/001/domain.py")
     migration_data = [
         {"id": "cust-1", "tier": "GOLD"},
         {"id": "cust-2", "tier": "SILVER"},
@@ -58,8 +57,7 @@ def test_the_context_manager_sends_migration_events_to_the_backfill_lane():
 
 
 def test_production_traffic_stays_on_the_primary_lane():
-    example = load_example("concepts/async-processing/priority-lanes/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/priority-lanes/001/domain.py")
 
     priorities, published = _run(
         example, lambda ex: ex.domain.process(_update(ex, "cust-9"))
@@ -71,8 +69,7 @@ def test_production_traffic_stays_on_the_primary_lane():
 
 
 def test_the_innermost_context_wins():
-    example = load_example("concepts/async-processing/priority-lanes/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/priority-lanes/001/domain.py")
 
     priorities, published = _run(
         example,
@@ -94,8 +91,7 @@ def test_the_innermost_context_wins():
 
 
 def test_the_explicit_parameter_sends_one_command_to_the_backfill_lane():
-    example = load_example("concepts/async-processing/priority-lanes/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/priority-lanes/001/domain.py")
 
     priorities, published = _run(example, lambda ex: ex.reindex_catalog())
 
@@ -105,8 +101,7 @@ def test_the_explicit_parameter_sends_one_command_to_the_backfill_lane():
 
 
 def test_the_explicit_parameter_beats_the_context_manager():
-    example = load_example("concepts/async-processing/priority-lanes/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("concepts/async-processing/priority-lanes/001/domain.py")
 
     priorities, published = _run(
         example, lambda ex: ex.process_urgently(_update(ex, "cust-1"))

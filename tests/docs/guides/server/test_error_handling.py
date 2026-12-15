@@ -9,7 +9,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _place_order_and_run(example, sku: str, quantity: int):
-    example.domain.init(traverse=False)
+    example.domain.init()
     with example.domain.domain_context():
         order = example.place_order(sku, quantity)
         # The memory event store reads through the active domain context.
@@ -18,7 +18,7 @@ def _place_order_and_run(example, sku: str, quantity: int):
 
 
 def test_handle_error_alerts_ops_with_the_failing_message(caplog):
-    example = load_example("guides/server/error-handling/001.py")
+    example = load_example("guides/server/error-handling/001/domain.py")
     example.warehouse.online = False
 
     with caplog.at_level(logging.ERROR, logger=example.logger.name):
@@ -37,7 +37,7 @@ def test_handle_error_alerts_ops_with_the_failing_message(caplog):
 
 
 def test_handle_error_logs_other_failures_without_alerting(caplog):
-    example = load_example("guides/server/error-handling/001.py")
+    example = load_example("guides/server/error-handling/001/domain.py")
 
     with caplog.at_level(logging.ERROR, logger=example.logger.name):
         _place_order_and_run(example, "SKU-1", 0)
@@ -49,7 +49,7 @@ def test_handle_error_logs_other_failures_without_alerting(caplog):
 
 
 def test_a_successful_handler_never_reaches_handle_error(caplog):
-    example = load_example("guides/server/error-handling/001.py")
+    example = load_example("guides/server/error-handling/001/domain.py")
 
     with caplog.at_level(logging.ERROR, logger=example.logger.name):
         _place_order_and_run(example, "SKU-1", 2)
@@ -60,7 +60,7 @@ def test_a_successful_handler_never_reaches_handle_error(caplog):
 
 
 def test_each_failure_in_an_exception_group_is_alerted_and_logged(caplog):
-    example = load_example("guides/server/error-handling/001.py")
+    example = load_example("guides/server/error-handling/001/domain.py")
     group = ExceptionGroup(
         "two methods failed",
         [

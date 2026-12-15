@@ -12,16 +12,14 @@ TOTAL_MISMATCH = {"_entity": ["Total should be sum of item prices"]}
 
 @pytest.fixture
 def orders():
-    example = load_example("guides/domain-behavior/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/001/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def accounts():
-    example = load_example("guides/domain-behavior/invariants/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/invariants/001/domain.py")
     with example.domain.domain_context():
         yield example
 

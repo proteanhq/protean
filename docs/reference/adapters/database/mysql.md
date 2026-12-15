@@ -186,7 +186,7 @@ primary key or a unique constraint needs a full index. Protean raises
 `IncorrectUsageError` naming the field at schema-generation time:
 
 ```python
---8<-- "adapters/database/mysql/001.py:key_columns"
+--8<-- "adapters/database/mysql/001/domain.py:key_columns"
 ```
 
 A `String` field with `max_length=None` becomes a `TEXT` column, because MySQL
@@ -201,7 +201,7 @@ and InnoDB measures the whole key, so a composite index is the sum of its string
 columns:
 
 ```python
---8<-- "adapters/database/mysql/001.py:composite_index"
+--8<-- "adapters/database/mysql/001/domain.py:composite_index"
 ```
 
 Each field fits on its own; together they overrun the key.
@@ -332,7 +332,7 @@ same as for [PostgreSQL](./postgresql.md#sqlalchemy-model).
 
 ```python
 # fragment
---8<-- "adapters/database/mysql/002.py:full"
+--8<-- "adapters/database/mysql/002/domain.py:full"
 ```
 
 !!!note

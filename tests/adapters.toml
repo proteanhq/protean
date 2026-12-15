@@ -203,7 +203,7 @@ paths = [
     "tests/upgrade/test_upgrade_checks.py",
     "docs_src/adapters/database/sqlite/",
     "tests/docs/reference/adapters/database/test_sqlite.py",
-    "docs_src/adapters/database/index/002.py",
+    "docs_src/adapters/database/index/002/domain.py",
     "tests/docs/reference/adapters/database/test_index.py",
     "docs_src/guides/compose-a-domain/schema-migrations/",
     "tests/docs/guides/compose_a_domain/test_schema_migrations.py",

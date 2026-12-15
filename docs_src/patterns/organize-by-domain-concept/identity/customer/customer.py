@@ -1,17 +1,19 @@
 # --8<-- [start:customer]
 from identity import domain
 
+from protean import Aggregate, Entity
 from protean.fields import HasMany, Identifier, String
 
 
-@domain.entity(part_of="Customer")
-class Address:
+class Address(Entity, part_of="Customer"):
     street = String(required=True)
     city = String(required=True)
 
 
-@domain.aggregate
-class Customer:
+domain.register(Address)
+
+
+class Customer(Aggregate):
     name = String(required=True)
     addresses = HasMany(Address)
     default_address_id = Identifier()
@@ -28,6 +30,9 @@ class Customer:
     def set_default_address(self, address_id):
         self.get_one_from_addresses(id=address_id)
         self.default_address_id = address_id
+
+
+domain.register(Customer)
 
 
 # --8<-- [end:customer]

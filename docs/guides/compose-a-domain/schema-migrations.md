@@ -199,7 +199,7 @@ provider has a public `metadata` property. It returns the SQLAlchemy
 table definitions from it:
 
 ```python
---8<-- "guides/compose-a-domain/schema-migrations/001.py:full"
+--8<-- "guides/compose-a-domain/schema-migrations/001/domain.py:full"
 ```
 
 Reading the property does not connect to the database, but `domain.init()`

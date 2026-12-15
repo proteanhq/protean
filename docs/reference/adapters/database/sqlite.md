@@ -104,7 +104,7 @@ constraints. The pattern is identical to
 
 ```python
 # fragment
---8<-- "adapters/database/sqlite/001.py:full"
+--8<-- "adapters/database/sqlite/001/domain.py:full"
 ```
 
 !!!note

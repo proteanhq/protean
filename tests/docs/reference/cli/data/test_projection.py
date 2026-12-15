@@ -18,7 +18,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def example(capsys):
-    module = load_example("reference/cli/data/projection/001.py")
+    module = load_example("reference/cli/data/projection/001/domain.py")
     printed = capsys.readouterr().out.splitlines()
     with module.domain.domain_context():
         yield module, printed

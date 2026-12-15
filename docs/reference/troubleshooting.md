@@ -9,7 +9,7 @@ The examples on this page use a small order domain:
 ??? example "The order domain these examples use"
 
     ```python
-    --8<-- "reference/troubleshooting/001.py:model"
+    --8<-- "reference/troubleshooting/001/domain.py:model"
     ```
 
 ---
@@ -22,7 +22,7 @@ isn't created or updated.
 **Check 1: Is there a handler registered?**
 
 ```python
---8<-- "reference/troubleshooting/001.py:check_handler"
+--8<-- "reference/troubleshooting/001/domain.py:check_handler"
 ```
 
 If `domain.command_handler_for()` returns `None`, the domain has no handler
@@ -37,7 +37,8 @@ registered for the command. Verify:
 Command handlers must explicitly save via the repository:
 
 ```python
---8<-- "reference/troubleshooting/001.py:command_handler"
+# fragment
+--8<-- "reference/troubleshooting/001/domain.py:command_handler"
 ```
 
 **Check 3: Is event processing set to sync for tests?**
@@ -46,7 +47,7 @@ In tests, events are processed asynchronously by default. If your test
 expects immediate side effects, configure sync processing:
 
 ```python
---8<-- "reference/troubleshooting/001.py:sync_config"
+--8<-- "reference/troubleshooting/001/domain.py:sync_config"
 ```
 
 `DomainFixture` does not change these settings. Set them before you call
@@ -65,7 +66,8 @@ is never called.
 Events must be raised with `self.raise_()` inside an aggregate method:
 
 ```python
---8<-- "reference/troubleshooting/001.py:order"
+# fragment
+--8<-- "reference/troubleshooting/001/domain.py:order"
 ```
 
 Creating an event object does nothing. It must be raised.
@@ -73,7 +75,8 @@ Creating an event object does nothing. It must be raised.
 **Check 2: Is the handler wired to the right aggregate?**
 
 ```python
---8<-- "reference/troubleshooting/001.py:event_handler"
+# fragment
+--8<-- "reference/troubleshooting/001/domain.py:event_handler"
 ```
 
 If the event belongs to `Order` but the handler says `part_of=Customer`,
@@ -86,7 +89,7 @@ server. In tests, set `event_processing = "sync"` or use the Engine in
 test mode:
 
 ```python
---8<-- "reference/troubleshooting/001.py:engine"
+--8<-- "reference/troubleshooting/001/domain.py:engine"
 ```
 
 ---
@@ -106,19 +109,19 @@ thread. This is usually set up by middleware (FastAPI) or fixtures (tests).
 **Fix for FastAPI:**
 
 ```python
---8<-- "reference/troubleshooting/003.py:middleware"
+--8<-- "reference/troubleshooting/003/domain.py:middleware"
 ```
 
 **Fix for tests:**
 
 ```python
---8<-- "reference/troubleshooting/002.py:fixture"
+--8<-- "reference/troubleshooting/002/domain.py:fixture"
 ```
 
 **Fix for scripts or CLI tools:**
 
 ```python
---8<-- "reference/troubleshooting/001.py:script"
+--8<-- "reference/troubleshooting/001/domain.py:script"
 ```
 
 ---
@@ -131,8 +134,9 @@ even though events have been raised.
 **Check 1: Is the projector registered?**
 
 ```python
---8<-- "reference/troubleshooting/001.py:projection"
---8<-- "reference/troubleshooting/001.py:projector"
+# fragment
+--8<-- "reference/troubleshooting/001/domain.py:projection"
+--8<-- "reference/troubleshooting/001/domain.py:projector"
 ```
 
 Verify the projector is decorated with `@domain.projector`, uses
@@ -144,7 +148,7 @@ whose events it handles in `aggregates`.
 In tests, ensure sync processing is active or run the engine:
 
 ```python
---8<-- "reference/troubleshooting/001.py:engine"
+--8<-- "reference/troubleshooting/001/domain.py:engine"
 ```
 
 **Check 3: Is the projection database set up?**
@@ -152,7 +156,7 @@ In tests, ensure sync processing is active or run the engine:
 Projections backed by a database need schema setup:
 
 ```python
---8<-- "reference/troubleshooting/001.py:setup_database"
+--8<-- "reference/troubleshooting/001/domain.py:setup_database"
 ```
 
 ---
@@ -168,7 +172,8 @@ The subscriber's `stream` must match the broker stream/topic being published
 to:
 
 ```python
---8<-- "reference/troubleshooting/001.py:subscriber"
+# fragment
+--8<-- "reference/troubleshooting/001/domain.py:subscriber"
 ```
 
 **Check 2: Is the broker configured?**
@@ -200,7 +205,7 @@ For tests, use test mode to process messages synchronously.
 **Debugging approach:**
 
 ```python
---8<-- "reference/troubleshooting/001.py:validation"
+--8<-- "reference/troubleshooting/001/domain.py:validation"
 ```
 
 The `messages` dict maps field names to lists of error strings. When a field
@@ -253,13 +258,13 @@ protean events trace <correlation_id> --domain .
 **Programmatically:**
 
 ```python
---8<-- "reference/troubleshooting/001.py:causation_tree"
+--8<-- "reference/troubleshooting/001/domain.py:causation_tree"
 ```
 
 **Supply correlation IDs from API boundaries:**
 
 ```python
---8<-- "reference/troubleshooting/003.py:endpoint"
+--8<-- "reference/troubleshooting/003/domain.py:endpoint"
 ```
 
 `DomainContextMiddleware` already uses the `X-Correlation-ID` header, or

@@ -127,14 +127,14 @@ within a block. This is the recommended approach for migration scripts and
 batch jobs:
 
 ```python
---8<-- "concepts/async-processing/priority-lanes/001.py:customer"
---8<-- "concepts/async-processing/priority-lanes/001.py:context_manager"
+--8<-- "concepts/async-processing/priority-lanes/001/domain.py:customer"
+--8<-- "concepts/async-processing/priority-lanes/001/domain.py:context_manager"
 ```
 
 Contexts can be nested. The innermost context wins:
 
 ```python
---8<-- "concepts/async-processing/priority-lanes/001.py:nested"
+--8<-- "concepts/async-processing/priority-lanes/001/domain.py:nested"
 ```
 
 Priority is always restored when the context exits, even if an exception is
@@ -145,14 +145,14 @@ raised.
 Pass `priority` directly to `domain.process()` for one-off overrides:
 
 ```python
---8<-- "concepts/async-processing/priority-lanes/001.py:product"
---8<-- "concepts/async-processing/priority-lanes/001.py:explicit"
+--8<-- "concepts/async-processing/priority-lanes/001/domain.py:product"
+--8<-- "concepts/async-processing/priority-lanes/001/domain.py:explicit"
 ```
 
 The explicit parameter takes precedence over any active context manager:
 
 ```python
---8<-- "concepts/async-processing/priority-lanes/001.py:override"
+--8<-- "concepts/async-processing/priority-lanes/001/domain.py:override"
 ```
 
 ### Priority Resolution Order

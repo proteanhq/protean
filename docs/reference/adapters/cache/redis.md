@@ -85,8 +85,8 @@ example needs a running Redis server:
 
 ```python
 # fragment
---8<-- "adapters/cache/redis/001.py:setup"
---8<-- "adapters/cache/redis/001.py:usage"
+--8<-- "adapters/cache/redis/001/domain.py:setup"
+--8<-- "adapters/cache/redis/001/domain.py:usage"
 ```
 
 `domain.cache_for(OrderSummary)` returns the `Cache` service that holds the

@@ -120,7 +120,7 @@ originate.
 For "Customer", this is typically the Sales or Identity context:
 
 ```python
---8<-- "patterns/connect-concepts-across-domains/002.py:sales-customer"
+--8<-- "patterns/connect-concepts-across-domains/002/domain.py:sales-customer"
 ```
 
 This aggregate owns the `customer_id`. When a customer is registered, this
@@ -136,7 +136,7 @@ The authoritative context raises events for every significant lifecycle change.
 These events carry the **shared identity** and the data that other contexts need:
 
 ```python
---8<-- "patterns/connect-concepts-across-domains/002.py:sales-events"
+--8<-- "patterns/connect-concepts-across-domains/002/domain.py:sales-events"
 ```
 
 ### Delta Events vs. Fact Events
@@ -163,7 +163,7 @@ def on_address_updated(self, event): ...
 get a full snapshot with every event, simplifying their logic:
 
 ```python
---8<-- "patterns/connect-concepts-across-domains/003.py:fact-events"
+--8<-- "patterns/connect-concepts-across-domains/003/domain.py:fact-events"
 ```
 
 With `fact_events=True`, Protean automatically generates a fact event containing
@@ -212,8 +212,8 @@ for each change the other aggregate must make, and that aggregate's command
 handler does the write:
 
 ```python
---8<-- "patterns/connect-concepts-across-domains/001.py:same-domain-events"
---8<-- "patterns/connect-concepts-across-domains/001.py:same-domain"
+--8<-- "patterns/connect-concepts-across-domains/001/domain.py:same-domain-events"
+--8<-- "patterns/connect-concepts-across-domains/001/domain.py:same-domain"
 ```
 
 The event handler is `part_of` the `Customer` aggregate and reads the
@@ -240,7 +240,7 @@ message broker, use subscribers. Subscribers receive raw payloads from external
 systems and translate them into the local domain's language:
 
 ```python
---8<-- "patterns/connect-concepts-across-domains/004.py:shipping"
+--8<-- "patterns/connect-concepts-across-domains/004/domain.py:shipping"
 ```
 
 The subscriber is the **anti-corruption layer**. It prevents the Sales
@@ -259,7 +259,8 @@ use projectors. Projectors can subscribe to multiple stream categories
 simultaneously:
 
 ```python
---8<-- "patterns/connect-concepts-across-domains/005.py:dashboard"
+# fragment
+--8<-- "patterns/connect-concepts-across-domains/005/domain.py:dashboard"
 ```
 
 Projections are ideal for query scenarios that span multiple aggregates. They
@@ -315,7 +316,7 @@ Complex workflows may involve concepts from several source contexts. A local mod
 can carry multiple correlation IDs:
 
 ```python
---8<-- "patterns/connect-concepts-across-domains/006.py:shipment"
+--8<-- "patterns/connect-concepts-across-domains/006/domain.py:shipment"
 ```
 
 Each identifier traces back to a different authoritative context. Events from any
@@ -374,7 +375,7 @@ read-only reference for display or validation. Use projections for these
 scenarios:
 
 ```python
---8<-- "patterns/connect-concepts-across-domains/006.py:customer-reference"
+--8<-- "patterns/connect-concepts-across-domains/006/domain.py:customer-reference"
 ```
 
 Projections are simpler than aggregates. They have no business logic, no

@@ -170,7 +170,7 @@ The API endpoint needs to return the newly created user with its ID: a direct,
 synchronous operation.
 
 ```python
---8<-- "patterns/application-service-vs-command-handler/001.py:user_service"
+--8<-- "patterns/application-service-vs-command-handler/001/domain.py:user_service"
 ```
 
 1. The application service returns the user directly. The caller receives the
@@ -180,7 +180,7 @@ The API endpoint uses the service directly:
 
 ```python
 # fragment
---8<-- "patterns/application-service-vs-command-handler/001.py:endpoint"
+--8<-- "patterns/application-service-vs-command-handler/001/domain.py:endpoint"
 ```
 
 No `domain.process()`, no command object, no async/sync flag. The `@use_case`
@@ -193,14 +193,14 @@ Payment confirmations arrive from an external webhook. The webhook must return
 `200 OK` immediately, a fire-and-forget operation.
 
 ```python
---8<-- "patterns/application-service-vs-command-handler/002.py:order_handler"
+--8<-- "patterns/application-service-vs-command-handler/002/domain.py:order_handler"
 ```
 
 The webhook endpoint dispatches the command and returns immediately:
 
 ```python
 # fragment
---8<-- "patterns/application-service-vs-command-handler/002.py:webhook"
+--8<-- "patterns/application-service-vs-command-handler/002/domain.py:webhook"
 ```
 
 `domain.process()` stores the command in the event store and returns. The
@@ -229,7 +229,7 @@ two mechanisms:
 **Per-call override:**
 
 ```python
---8<-- "patterns/application-service-vs-command-handler/002.py:per_call"
+--8<-- "patterns/application-service-vs-command-handler/002/domain.py:per_call"
 ```
 
 **Global configuration:**
@@ -318,14 +318,15 @@ the command handler is the wrong tool. Use an application service for a
 synchronous use case:
 
 ```python
---8<-- "patterns/application-service-vs-command-handler/003.py:product_service"
+# fragment
+--8<-- "patterns/application-service-vs-command-handler/003/domain.py:product_service"
 ```
 
 The endpoint then calls the service and returns the product it gets back:
 
 ```python
 # fragment
---8<-- "patterns/application-service-vs-command-handler/003.py:endpoint"
+--8<-- "patterns/application-service-vs-command-handler/003/domain.py:endpoint"
 ```
 
 ### Using Application Services for Event Reactions
@@ -360,15 +361,17 @@ different purpose. Put the logic in the handler instead.
 **Fix:** Put the coordination logic directly in the event handler:
 
 ```python
---8<-- "patterns/application-service-vs-command-handler/004.py:inventory"
---8<-- "patterns/application-service-vs-command-handler/004.py:event_handler"
+# fragment
+--8<-- "patterns/application-service-vs-command-handler/004/domain.py:inventory"
+--8<-- "patterns/application-service-vs-command-handler/004/domain.py:event_handler"
 ```
 
 Or, if the reaction should produce a command for another aggregate, use
 `domain.process()` from within the event handler:
 
 ```python
---8<-- "patterns/application-service-vs-command-handler/005.py:event_handler"
+# fragment
+--8<-- "patterns/application-service-vs-command-handler/005/domain.py:event_handler"
 ```
 
 ### Mixing Invocation Styles Within a Bounded Context

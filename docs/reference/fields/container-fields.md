@@ -13,8 +13,8 @@ Value Object within an entity or within another value object.
 - **`value_object_cls`**: The class of the value object to be embedded, or
   its name as a string. The domain resolves a name at `domain.init()`.
 
-```python hl_lines="7-15 20"
---8<-- "guides/domain-definition/fields/container-fields/003.py:full"
+```python hl_lines="8-15 19"
+--8<-- "guides/domain-definition/fields/container-fields/003/domain.py:full"
 ```
 
 You can provide an instance of the Value Object as input to the value object
@@ -49,7 +49,7 @@ entity's fields, this descriptor derives it at class-body evaluation time.
   raises `IncorrectUsageError`, so pass the target class itself.
 
 ```python
---8<-- "guides/domain-definition/fields/container-fields/005.py:place_order"
+--8<-- "guides/domain-definition/fields/container-fields/005/domain.py:place_order"
 ```
 
 The `ValueObjectFromEntity(OrderItem)` field is equivalent to calling
@@ -73,8 +73,8 @@ such as `String`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`,
 supported. When you leave out `content_type`, the list accepts items of any
 type.
 
-```python hl_lines="10"
---8<-- "guides/domain-definition/fields/container-fields/001.py:full"
+```python hl_lines="9"
+--8<-- "guides/domain-definition/fields/container-fields/001/domain.py:full"
 ```
 
 You provide the value as a `list`. Protean validates that each value in the
@@ -104,8 +104,8 @@ persists the content of the `List` as a list of dicts, so for persistence the
 field behaves like `List(Dict())`. Unlike `List(Dict())`, it also validates each
 item against the value object.
 
-```python hl_lines="7-12 19"
---8<-- "guides/domain-definition/fields/container-fields/004.py:full"
+```python hl_lines="8-12 18"
+--8<-- "guides/domain-definition/fields/container-fields/004/domain.py:full"
 ```
 
 ```shell
@@ -149,7 +149,7 @@ To change the list, assign a new list to the field, then save the aggregate
 through its repository. The change is stored only when you save.
 
 ```python
---8<-- "guides/domain-definition/fields/container-fields/004.py:add_address"
+--8<-- "guides/domain-definition/fields/container-fields/004/domain.py:add_address"
 ```
 
 ```shell
@@ -171,8 +171,8 @@ in-place change is not stored. Assign a new list instead.
 
 A field that represents a dictionary.
 
-```python hl_lines="10"
---8<-- "guides/domain-definition/fields/container-fields/002.py:full"
+```python hl_lines="9"
+--8<-- "guides/domain-definition/fields/container-fields/002/domain.py:full"
 ```
 
 A regular dictionary can be supplied as value to payload:
@@ -232,7 +232,7 @@ dict (a single JSON column), as it does for a
 [list of value objects](#list-of-value-objects):
 
 ```python
---8<-- "guides/domain-definition/fields/container-fields/006.py:dict_of_value_objects"
+--8<-- "guides/domain-definition/fields/container-fields/006/domain.py:dict_of_value_objects"
 ```
 
 The values must be value objects. For JSON of primitives with no fixed

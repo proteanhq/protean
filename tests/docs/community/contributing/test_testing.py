@@ -26,7 +26,7 @@ from tests.docs.support import (
 
 @pytest.fixture
 def fixture_example():
-    return load_example("community/contributing/testing/001.py")
+    return load_example("community/contributing/testing/001/domain.py")
 
 
 def test_example_test_passes_with_the_test_domain_fixture(fixture_example, test_domain):
@@ -50,8 +50,7 @@ def test_example_test_fails_with_a_test_domain_without_test_config(fixture_examp
 
 @pytest.fixture
 def place_order_example():
-    module = load_example("community/contributing/testing/002.py")
-    module.domain.init(traverse=False)
+    module = load_example("community/contributing/testing/002/domain.py")
     with module.domain.domain_context():
         yield module
 
@@ -81,37 +80,37 @@ def _assert_passed(result, count):
 
 @pytest.mark.no_test_domain
 def test_public_api_example_passes():
-    _assert_passed(run_example_tests("community/contributing/testing/003.py"), 2)
+    _assert_passed(run_example_tests("community/contributing/testing/003/domain.py"), 2)
 
 
 @pytest.mark.no_test_domain
 def test_one_behaviour_per_test_example_passes():
-    _assert_passed(run_example_tests("community/contributing/testing/004.py"), 3)
+    _assert_passed(run_example_tests("community/contributing/testing/004/domain.py"), 3)
 
 
 @pytest.mark.no_test_domain
 def test_exact_value_example_passes():
-    _assert_passed(run_example_tests("community/contributing/testing/005.py"), 1)
+    _assert_passed(run_example_tests("community/contributing/testing/005/domain.py"), 1)
 
 
 @pytest.mark.no_test_domain
 def test_parametrize_example_passes():
-    _assert_passed(run_example_tests("community/contributing/testing/006.py"), 4)
+    _assert_passed(run_example_tests("community/contributing/testing/006/domain.py"), 4)
 
 
 @pytest.mark.no_test_domain
 def test_mock_example_passes():
-    _assert_passed(run_example_tests("community/contributing/testing/007.py"), 1)
+    _assert_passed(run_example_tests("community/contributing/testing/007/domain.py"), 1)
 
 
 @pytest.mark.no_test_domain
 def test_recorded_time_example_passes():
-    _assert_passed(run_example_tests("community/contributing/testing/008.py"), 3)
+    _assert_passed(run_example_tests("community/contributing/testing/008/domain.py"), 3)
 
 
 @pytest.mark.no_test_domain
 def test_property_example_passes():
-    _assert_passed(run_example_tests("community/contributing/testing/009.py"), 1)
+    _assert_passed(run_example_tests("community/contributing/testing/009/domain.py"), 1)
 
 
 PAGE = DOCS / "community/contributing/testing.md"

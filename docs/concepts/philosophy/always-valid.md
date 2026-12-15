@@ -51,13 +51,13 @@ directly on the field. Protean enforces them on construction and on every
 assignment.
 
 ```python
---8<-- "concepts/philosophy/always-valid/001.py:fields"
+--8<-- "concepts/philosophy/always-valid/001/domain.py:fields"
 ```
 
 These constraints catch the most basic errors immediately:
 
 ```python
---8<-- "concepts/philosophy/always-valid/001.py:field_checks"
+--8<-- "concepts/philosophy/always-valid/001/domain.py:field_checks"
 ```
 
 Field constraints are **declarative**, visible right in the field definition,
@@ -79,13 +79,13 @@ currency and rules about sign. When a concept has internal rules, wrap it in a
 **value object** with invariants.
 
 ```python
---8<-- "concepts/philosophy/always-valid/002.py:money"
+--8<-- "concepts/philosophy/always-valid/002/domain.py:money"
 ```
 
 Now use the `Money` value object in the Order:
 
 ```python hl_lines="8"
---8<-- "concepts/philosophy/always-valid/002.py:order"
+--8<-- "concepts/philosophy/always-valid/002/domain.py:order"
 ```
 
 The `Money` value object validates itself at construction. If someone tries to
@@ -93,7 +93,7 @@ create `Money(amount=-5, currency="XYZ")`, the invariants fire immediately, befo
 aggregate.
 
 ```python
---8<-- "concepts/philosophy/always-valid/002.py:money_checks"
+--8<-- "concepts/philosophy/always-valid/002/domain.py:money_checks"
 ```
 
 Value object invariants are **context-free**. An `Email` is either valid or
@@ -116,14 +116,15 @@ These rules define what makes an Order _valid_ as a business concept: beyond
 having fields of the right types, the Order must be internally consistent.
 
 ```python
---8<-- "concepts/philosophy/always-valid/003.py:setup"
---8<-- "concepts/philosophy/always-valid/003.py:aggregate"
+# fragment
+--8<-- "concepts/philosophy/always-valid/003/domain.py:setup"
+--8<-- "concepts/philosophy/always-valid/003/domain.py:aggregate"
 ```
 
 These invariants run automatically:
 
 ```python
---8<-- "concepts/philosophy/always-valid/003.py:invariant_checks"
+--8<-- "concepts/philosophy/always-valid/003/domain.py:invariant_checks"
 ```
 
 ### Batching changes with `atomic_change`
@@ -132,7 +133,7 @@ Sometimes multiple changes are individually invalid but collectively valid.
 Protean provides `atomic_change` for this:
 
 ```python
---8<-- "concepts/philosophy/always-valid/003.py:atomic_change"
+--8<-- "concepts/philosophy/always-valid/003/domain.py:atomic_change"
 ```
 
 Inside the block, invariant checks are suspended. A pre-check runs on entry
@@ -154,7 +155,7 @@ what state other aggregates are in. You write these rules in command handlers,
 application services, or domain services, outside the aggregate.
 
 ```python
---8<-- "concepts/philosophy/always-valid/004.py:handler"
+--8<-- "concepts/philosophy/always-valid/004/domain.py:handler"
 ```
 
 **What belongs here:** Authorization ("only admins can..."), time-based rules,

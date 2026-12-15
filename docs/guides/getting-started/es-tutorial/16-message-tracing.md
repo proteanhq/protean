@@ -34,7 +34,7 @@ Set it explicitly when processing a command:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch16.py:correlated_deposit"
+--8<-- "guides/getting-started/es-tutorial/ch16/domain.py:correlated_deposit"
 ```
 
 If you do not set a correlation ID, Protean generates one automatically.
@@ -84,7 +84,7 @@ Use the causation chain API for programmatic access:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch16.py:programmatic_tracing"
+--8<-- "guides/getting-started/es-tutorial/ch16/domain.py:programmatic_tracing"
 ```
 
 The `CausationNode` tree structure contains:
@@ -130,7 +130,7 @@ handler bug that fills the dead-letter queue.
 ??? example "ch16.py, 266 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch16.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch16/domain.py:full"
     ```
 
 ## Next

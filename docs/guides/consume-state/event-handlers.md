@@ -36,12 +36,12 @@ projections.
 
 ## Defining an Event Handler
 
-Event Handlers are defined with the `Domain.event_handler` decorator. Below is
+An Event Handler is a class that subclasses `EventHandler`. Below is
 a simplified example of an Event Handler that syncs stock levels in
 `Inventory` in response to changes in the `Order` aggregate.
 
-```python hl_lines="34-35 59-65 75-76 78"
---8<-- "guides/consume-state/001.py:full"
+```python hl_lines="40-41 63-69 78-79 81"
+--8<-- "guides/consume-state/001/domain.py:full"
 ```
 
 1. `Order` aggregate fires `OrderShipped` event on book being shipped.
@@ -135,7 +135,7 @@ The `@handle` decorator binds a handler method to a specific event type.
 Import it from `protean`:
 
 ```python
---8<-- "guides/consume-state/event-handlers/001.py:import-handle"
+--8<-- "guides/consume-state/event-handlers/001/domain.py:import-handle"
 ```
 
 Each `@handle`-decorated method receives exactly one event class as its
@@ -146,7 +146,7 @@ A single event handler class can contain multiple `@handle` methods, each
 processing a different event type:
 
 ```python
---8<-- "guides/consume-state/event-handlers/001.py:multiple-handlers"
+--8<-- "guides/consume-state/event-handlers/001/domain.py:multiple-handlers"
 ```
 
 Each `@handle` method runs within its own Unit of Work. If the handler
@@ -192,7 +192,7 @@ wildcard string `"$any"` to `@handle` instead of a specific event class. This is
 useful for cross-cutting concerns such as an audit trail:
 
 ```python
---8<-- "guides/consume-state/event-handlers/002.py:audit"
+--8<-- "guides/consume-state/event-handlers/002/domain.py:audit"
 ```
 
 A `$any` handler stays scoped to its aggregate's stream: it receives all events
@@ -265,7 +265,7 @@ be raised from different contexts and you only want to react to a specific
 trigger.
 
 ```python
---8<-- "guides/consume-state/event-handlers/002.py:source-stream"
+--8<-- "guides/consume-state/event-handlers/002/domain.py:source-stream"
 ```
 
 ### Subscription Options
@@ -279,7 +279,7 @@ the profiles and the keys `subscription_config` accepts.
 #### Example with Subscription Configuration
 
 ```python
---8<-- "guides/consume-state/event-handlers/002.py:subscription-config"
+--8<-- "guides/consume-state/event-handlers/002/domain.py:subscription-config"
 ```
 
 ### Retry and Dead Letter Queue (DLQ)
@@ -298,7 +298,7 @@ automatic retries and dead-letter queuing for failed messages:
   Set `enable_dlq` to `False` to drop those messages instead.
 
 ```python
---8<-- "guides/consume-state/event-handlers/002.py:dlq"
+--8<-- "guides/consume-state/event-handlers/002/domain.py:dlq"
 ```
 
 !!! note "Event store subscriptions"
@@ -322,7 +322,7 @@ a timeout). These fast retries happen inside the handler, before the message is
 ever re-delivered or routed to the DLQ:
 
 ```python
---8<-- "guides/consume-state/event-handlers/002.py:transient-retries"
+--8<-- "guides/consume-state/event-handlers/002/domain.py:transient-retries"
 ```
 
 Each attempt runs in a fresh Unit of Work. Only genuinely transient exceptions
@@ -344,7 +344,7 @@ Protean provides error handling for event handlers through the optional `handle_
 You can add a `handle_error` class method to your event handler to implement custom error handling:
 
 ```python
---8<-- "guides/consume-state/event-handlers/003.py:handle-error"
+--8<-- "guides/consume-state/event-handlers/003/domain.py:handle-error"
 ```
 
 ### How It Works

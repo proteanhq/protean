@@ -15,8 +15,9 @@ ITEMS = [{"sku": "BOOK-1", "qty": 2}]
 
 
 def _shipping_domain():
-    example = load_example("guides/observability/correlation-and-causation/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/observability/correlation-and-causation/001/domain.py"
+    )
     return example
 
 
@@ -207,7 +208,9 @@ def test_check_order_chain_passes_for_the_full_chain():
 def test_middleware_uses_the_correlation_id_header_for_the_command():
     from fastapi.testclient import TestClient
 
-    example = load_example("guides/observability/correlation-and-causation/002.py")
+    example = load_example(
+        "guides/observability/correlation-and-causation/002/domain.py"
+    )
 
     with TestClient(example.app) as client:
         response = client.post(
@@ -229,7 +232,9 @@ def test_middleware_uses_the_correlation_id_header_for_the_command():
 def test_middleware_falls_back_to_a_generated_correlation_id():
     from fastapi.testclient import TestClient
 
-    example = load_example("guides/observability/correlation-and-causation/002.py")
+    example = load_example(
+        "guides/observability/correlation-and-causation/002/domain.py"
+    )
 
     with TestClient(example.app) as client:
         response = client.post(
@@ -252,8 +257,9 @@ def _published_commands(domain):
 
 
 def test_payment_subscriber_command_carries_the_source_correlation_id():
-    example = load_example("guides/observability/correlation-and-causation/003.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/observability/correlation-and-causation/003/domain.py"
+    )
 
     with example.domain.domain_context():
         example.domain.brokers["default"].publish(
@@ -272,8 +278,9 @@ def test_payment_subscriber_command_carries_the_source_correlation_id():
 
 
 def test_payment_subscriber_starts_a_fresh_chain_without_a_source_id():
-    example = load_example("guides/observability/correlation-and-causation/003.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/observability/correlation-and-causation/003/domain.py"
+    )
 
     with example.domain.domain_context():
         example.domain.brokers["default"].publish("payments", {"order_id": "order-1"})
@@ -288,8 +295,9 @@ def test_payment_subscriber_starts_a_fresh_chain_without_a_source_id():
 
 
 def test_fulfillment_subscriber_commands_share_the_source_correlation_id():
-    example = load_example("guides/observability/correlation-and-causation/003.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/observability/correlation-and-causation/003/domain.py"
+    )
 
     with example.domain.domain_context():
         example.domain.brokers["default"].publish(
@@ -315,15 +323,16 @@ def test_filter_goes_on_every_root_handler():
     handlers = [logging.StreamHandler(), logging.StreamHandler()]
     root.handlers = handlers
 
-    load_example("guides/server/logging/005.py")
+    load_example("guides/server/logging/005/domain.py")
 
     for handler in handlers:
         assert any(isinstance(f, ProteanCorrelationFilter) for f in handler.filters)
 
 
 def test_filter_tags_a_record_from_a_child_logger():
-    example = load_example("guides/observability/correlation-and-causation/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/observability/correlation-and-causation/001/domain.py"
+    )
 
     root = logging.getLogger()
     records = []
@@ -333,7 +342,7 @@ def test_filter_tags_a_record_from_a_child_logger():
             records.append(record)
 
     root.handlers = [Collect()]
-    load_example("guides/server/logging/005.py")
+    load_example("guides/server/logging/005/domain.py")
 
     with example.domain.domain_context():
         g.correlation_id = "job-9"
@@ -345,8 +354,9 @@ def test_filter_tags_a_record_from_a_child_logger():
 
 
 def test_structlog_processor_adds_both_ids():
-    example = load_example("guides/observability/correlation-and-causation/004.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/observability/correlation-and-causation/004/domain.py"
+    )
 
     processors = structlog.get_config()["processors"]
     assert len(processors) == 2
@@ -361,7 +371,7 @@ def test_structlog_processor_adds_both_ids():
 
 
 def test_structlog_processor_leaves_both_ids_empty_without_a_context():
-    load_example("guides/observability/correlation-and-causation/004.py")
+    load_example("guides/observability/correlation-and-causation/004/domain.py")
 
     processor = structlog.get_config()["processors"][0]
     event_dict = processor(None, "info", {"event": "startup"})

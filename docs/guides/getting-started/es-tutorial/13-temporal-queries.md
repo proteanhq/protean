@@ -13,7 +13,7 @@ Use `at_version` to reconstruct the aggregate after a specific event:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch13.py:at_version"
+--8<-- "guides/getting-started/es-tutorial/ch13/domain.py:at_version"
 ```
 
 Versions are 0-indexed. `at_version=0` gives you the state after the
@@ -26,7 +26,7 @@ Use `as_of` to reconstruct the aggregate at a specific point in time:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch13.py:as_of"
+--8<-- "guides/getting-started/es-tutorial/ch13/domain.py:as_of"
 ```
 
 Protean filters events by their timestamp, including only events
@@ -42,7 +42,7 @@ Historical state must not be modified. Protean enforces this:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch13.py:read_only"
+--8<-- "guides/getting-started/es-tutorial/ch13/domain.py:read_only"
 ```
 
 When an aggregate is loaded with `at_version` or `as_of`, it is marked as
@@ -107,7 +107,7 @@ query.
 ??? example "ch13.py, 286 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch13.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch13/domain.py:full"
     ```
 
 ## Next

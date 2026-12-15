@@ -1,13 +1,22 @@
 # --8<-- [start:domain]
-from protean import Domain, handle
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    Projection,
+    Projector,
+    handle,
+)
 from protean.fields import Auto, Float, Identifier, Integer, String
 from protean.utils.globals import current_domain
 
 domain = Domain(name="ecommerce")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id = Auto(identifier=True)
     customer_id = Identifier(required=True)
     product_id = Identifier(required=True)
@@ -28,8 +37,7 @@ class Order:
         )
 
 
-@domain.event(part_of=Order)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier(required=True)
     customer_id = Identifier(required=True)
     product_id = Identifier(required=True)
@@ -37,8 +45,7 @@ class OrderPlaced:
     total = Float(required=True)
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(required=True)
     customer_id = Identifier(required=True)
     product_id = Identifier(required=True)
@@ -46,8 +53,7 @@ class PlaceOrder:
     total = Float(required=True)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
         repo = current_domain.repository_for(Order)
@@ -62,8 +68,7 @@ class OrderCommandHandler:
         repo.add(order)
 
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id = Identifier(identifier=True)
     available_quantity = Integer(default=0)
     reserved_quantity = Integer(default=0)
@@ -78,15 +83,17 @@ class Inventory:
         )
 
 
-@domain.event(part_of=Inventory)
-class InventoryReserved:
+class InventoryReserved(Event, part_of=Inventory):
     product_id = Identifier(required=True)
     order_id = Identifier(required=True)
     quantity = Integer(required=True)
 
 
-@domain.event_handler(part_of=Inventory, stream_category="ecommerce::order")
-class InventoryEventHandler:
+class InventoryEventHandler(
+    EventHandler,
+    part_of=Inventory,
+    stream_category="ecommerce::order",
+):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         repo = current_domain.repository_for(Inventory)
@@ -95,16 +102,18 @@ class InventoryEventHandler:
         repo.add(inventory)
 
 
-@domain.projection
-class OrderDashboard:
+class OrderDashboard(Projection):
     order_id = Identifier(identifier=True)
     customer_id = Identifier()
     status = String()
     total = Float()
 
 
-@domain.projector(projector_for=OrderDashboard, aggregates=[Order])
-class OrderDashboardProjector:
+class OrderDashboardProjector(
+    Projector,
+    projector_for=OrderDashboard,
+    aggregates=[Order],
+):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         repo = current_domain.repository_for(OrderDashboard)
@@ -119,3 +128,5 @@ class OrderDashboardProjector:
 
 
 # --8<-- [end:domain]
+
+domain.init()

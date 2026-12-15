@@ -12,7 +12,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _context(example):
-    example.domain.init(traverse=False)
+    example.domain.init()
     return example.domain.domain_context()
 
 
@@ -45,7 +45,7 @@ def _read(type_string: str, version: int, data: dict):
 
 
 def test_an_event_without_the_new_field_still_constructs_in_the_problem_example():
-    example = load_example("patterns/event-versioning-and-evolution/001.py")
+    example = load_example("patterns/event-versioning-and-evolution/001/domain.py")
     with _context(example):
         event = example.OrderPlaced(
             order_id="o1", customer_id="c1", items=[], total=1.0
@@ -55,8 +55,8 @@ def test_an_event_without_the_new_field_still_constructs_in_the_problem_example(
 
 
 def test_the_added_fields_take_their_defaults_on_an_old_payload():
-    before = load_example("patterns/event-versioning-and-evolution/002.py")
-    after = load_example("patterns/event-versioning-and-evolution/003.py")
+    before = load_example("patterns/event-versioning-and-evolution/002/domain.py")
+    after = load_example("patterns/event-versioning-and-evolution/003/domain.py")
     with _context(after):
         event = after.OrderPlaced(
             order_id="o1", customer_id="c1", items=["a"], total=10.0
@@ -71,7 +71,7 @@ def test_the_added_fields_take_their_defaults_on_an_old_payload():
 
 
 def test_the_new_gift_wrapping_event_needs_a_wrapping_style():
-    example = load_example("patterns/event-versioning-and-evolution/003.py")
+    example = load_example("patterns/event-versioning-and-evolution/003/domain.py")
 
     assert _fields(example.OrderGiftWrapped) == {
         "order_id",
@@ -82,7 +82,7 @@ def test_the_new_gift_wrapping_event_needs_a_wrapping_style():
 
 
 def test_renamed_from_reads_an_old_name_payload_into_customer_name():
-    example = load_example("patterns/event-versioning-and-evolution/005.py")
+    example = load_example("patterns/event-versioning-and-evolution/005/domain.py")
     with _context(example):
         event = _read(
             example.OrderPlaced.__type__, 1, {"order_id": "o1", "name": "Alice"}
@@ -93,14 +93,14 @@ def test_renamed_from_reads_an_old_name_payload_into_customer_name():
 
 
 def test_the_original_event_still_carries_name():
-    example = load_example("patterns/event-versioning-and-evolution/004.py")
+    example = load_example("patterns/event-versioning-and-evolution/004/domain.py")
 
     assert _fields(example.OrderPlaced) == {"order_id", "name"}
 
 
 @pytest.fixture
 def new_type():
-    example = load_example("patterns/event-versioning-and-evolution/006.py")
+    example = load_example("patterns/event-versioning-and-evolution/006/domain.py")
     with _context(example):
         yield example
 
@@ -156,7 +156,7 @@ def test_a_v2_event_creates_a_fulfillment_in_its_own_currency(new_type):
 
 
 def test_raising_the_deprecated_event_warns_once_and_names_the_successor():
-    example = load_example("patterns/event-versioning-and-evolution/007.py")
+    example = load_example("patterns/event-versioning-and-evolution/007/domain.py")
     with _context(example):
         order = example.Order(customer_id="c1")
         with warnings.catch_warnings(record=True) as caught:
@@ -174,8 +174,7 @@ def test_raising_the_deprecated_event_warns_once_and_names_the_successor():
 
 
 def test_protean_check_reports_the_deprecated_event_with_its_successor():
-    example = load_example("patterns/event-versioning-and-evolution/007.py")
-    example.domain.init(traverse=False)
+    example = load_example("patterns/event-versioning-and-evolution/007/domain.py")
 
     messages = [
         d["message"]
@@ -188,7 +187,7 @@ def test_protean_check_reports_the_deprecated_event_with_its_successor():
 
 
 def test_a_stored_v1_event_reads_as_the_v3_event():
-    example = load_example("patterns/event-versioning-and-evolution/008.py")
+    example = load_example("patterns/event-versioning-and-evolution/008/domain.py")
     with _context(example):
         event = _read(
             "UpcastOrders.OrderPlaced.v1",
@@ -205,7 +204,7 @@ def test_a_stored_v1_event_reads_as_the_v3_event():
 
 
 def test_a_stored_v2_event_runs_only_the_last_upcaster():
-    example = load_example("patterns/event-versioning-and-evolution/008.py")
+    example = load_example("patterns/event-versioning-and-evolution/008/domain.py")
     with _context(example):
         event = _read(
             "UpcastOrders.OrderPlaced.v2",
@@ -229,7 +228,7 @@ def test_a_stored_v2_event_runs_only_the_last_upcaster():
 def test_the_tolerant_reader_fills_defaults_for_what_the_event_lacks(
     discount, has_discount
 ):
-    example = load_example("patterns/event-versioning-and-evolution/009.py")
+    example = load_example("patterns/event-versioning-and-evolution/009/domain.py")
     with _context(example):
         event = example.OrderPlaced(
             order_id="o1", customer_id="c1", items=[], total=12.0, **discount
@@ -247,7 +246,7 @@ def test_the_tolerant_reader_fills_defaults_for_what_the_event_lacks(
 
 
 def test_fact_events_pick_up_the_new_currency_field():
-    example = load_example("patterns/event-versioning-and-evolution/010.py")
+    example = load_example("patterns/event-versioning-and-evolution/010/domain.py")
     with _context(example):
         example.domain.repository_for(example.Order).add(
             example.Order(order_id="o1", customer_id="c1")
@@ -259,7 +258,7 @@ def test_fact_events_pick_up_the_new_currency_field():
 
 
 def test_the_correcting_event_records_both_totals_and_a_reason():
-    example = load_example("patterns/event-versioning-and-evolution/011.py")
+    example = load_example("patterns/event-versioning-and-evolution/011/domain.py")
     with _context(example):
         event = example.OrderTotalCorrected(
             order_id="o1", old_total=10.0, new_total=12.0, correction_reason="tax"
@@ -273,7 +272,7 @@ def test_the_correcting_event_records_both_totals_and_a_reason():
 
 
 def test_replay_with_upcasting_rebuilds_from_a_v1_event():
-    example = load_example("patterns/event-versioning-and-evolution/012.py")
+    example = load_example("patterns/event-versioning-and-evolution/012/domain.py")
     with _context(example):
         event = _read(
             "ReplayWithUpcasting.OrderPlaced.v1",
@@ -290,7 +289,7 @@ def test_replay_with_upcasting_rebuilds_from_a_v1_event():
 
 
 def test_replay_without_upcasting_handles_both_versions():
-    example = load_example("patterns/event-versioning-and-evolution/013.py")
+    example = load_example("patterns/event-versioning-and-evolution/013/domain.py")
     with _context(example):
         v1 = example.OrderPlaced(
             order_id="o1", customer_id="c1", items=["a"], total=8.0

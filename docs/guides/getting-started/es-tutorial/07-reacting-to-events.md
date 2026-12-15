@@ -21,7 +21,7 @@ Both consume events, but their responsibilities are different.
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch07.py:compliance_handler"
+--8<-- "guides/getting-started/es-tutorial/ch07/domain.py:compliance_handler"
 ```
 
 This handler watches all `DepositMade` events. When one exceeds $10,000,
@@ -32,7 +32,7 @@ it prints an alert. In a real system, this would create a
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch07.py:notification_handler"
+--8<-- "guides/getting-started/es-tutorial/ch07/domain.py:notification_handler"
 ```
 
 A single event handler can handle multiple event types. The
@@ -55,7 +55,7 @@ the event.
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch07.py:usage"
+--8<-- "guides/getting-started/es-tutorial/ch07/domain.py:usage"
 ```
 
 ```shell
@@ -108,7 +108,7 @@ switch to asynchronous processing with Redis and the Protean server.
 ??? example "ch07.py, 270 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch07.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch07/domain.py:full"
     ```
 
 ## Next

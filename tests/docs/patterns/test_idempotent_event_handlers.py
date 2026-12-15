@@ -13,20 +13,20 @@ SHIPPED_AT = datetime(2026, 1, 6, 14, 0, tzinfo=UTC)
 
 @pytest.fixture
 def strategies():
-    example = load_example("patterns/idempotent-event-handlers/001.py")
+    example = load_example("patterns/idempotent-event-handlers/001/domain.py")
     # Handlers run only when the test hands them a stored message, as the
     # server would on each delivery.
     example.domain.config["event_processing"] = "async"
-    example.domain.init(traverse=False)
+    example.domain.init()
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def worked():
-    example = load_example("patterns/idempotent-event-handlers/002.py")
+    example = load_example("patterns/idempotent-event-handlers/002/domain.py")
     example.domain.config["event_processing"] = "async"
-    example.domain.init(traverse=False)
+    example.domain.init()
     with example.domain.domain_context():
         yield example
 

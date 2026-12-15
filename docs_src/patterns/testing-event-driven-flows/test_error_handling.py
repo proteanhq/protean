@@ -3,7 +3,7 @@ from typing import ClassVar
 
 import pytest
 
-from protean import Domain, handle
+from protean import Aggregate, Domain, Event, EventHandler, handle
 from protean.fields import Identifier
 from protean.integrations.pytest import DomainFixture
 from protean.server.engine import Engine
@@ -11,21 +11,18 @@ from protean.server.engine import Engine
 failures = Domain(name="failures", config={"event_processing": "async"})
 
 
-@failures.aggregate
-class Shipment:
+class Shipment(Aggregate):
     order_id = Identifier(required=True)
 
     def dispatch(self):
         self.raise_(ShipmentDispatched(order_id=self.order_id))
 
 
-@failures.event(part_of=Shipment)
-class ShipmentDispatched:
+class ShipmentDispatched(Event, part_of=Shipment):
     order_id = Identifier(required=True)
 
 
-@failures.event_handler(part_of=Shipment)
-class FailingShipmentHandler:
+class FailingShipmentHandler(EventHandler, part_of=Shipment):
     """A handler that deliberately fails, for testing error classification."""
 
     errors_captured: ClassVar[list[dict]] = []

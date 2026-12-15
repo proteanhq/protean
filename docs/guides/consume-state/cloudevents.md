@@ -21,7 +21,7 @@ Here an `Order` raises an `OrderPlaced` event, and Protean serializes the event
 as a CloudEvent:
 
 ```python
---8<-- "guides/consume-state/cloudevents/001.py:produce"
+--8<-- "guides/consume-state/cloudevents/001/domain.py:produce"
 ```
 
 The resulting dict is a valid CloudEvents v1.0 JSON object:
@@ -113,7 +113,7 @@ so external consumers see a meaningful, stable identifier.
 Parse an incoming CloudEvents JSON object into a Protean `Message`:
 
 ```python
---8<-- "guides/consume-state/cloudevents/001.py:consume"
+--8<-- "guides/consume-state/cloudevents/001/domain.py:consume"
 ```
 
 ### External events
@@ -122,7 +122,8 @@ When consuming events from a non-Protean system, the `type` string won't match
 any registered Protean event. Access the data directly:
 
 ```python
---8<-- "guides/consume-state/cloudevents/002.py:subscriber"
+# fragment
+--8<-- "guides/consume-state/cloudevents/002/domain.py:subscriber"
 ```
 
 ### Protean-to-Protean round-trip
@@ -131,7 +132,7 @@ When two Protean services communicate via CloudEvents, the type string
 is in Protean format and can be resolved back to the original domain object:
 
 ```python
---8<-- "guides/consume-state/cloudevents/001.py:to-domain-object"
+--8<-- "guides/consume-state/cloudevents/001/domain.py:to-domain-object"
 ```
 
 ### What gets preserved
@@ -159,7 +160,7 @@ locations:
 A CloudEvent produced by Protean can be consumed back with full fidelity:
 
 ```python
---8<-- "guides/consume-state/cloudevents/001.py:round-trip"
+--8<-- "guides/consume-state/cloudevents/001/domain.py:round-trip"
 ```
 
 The `source` attribute is re-derived during the next `to_cloudevent()` call

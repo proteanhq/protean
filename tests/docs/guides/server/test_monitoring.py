@@ -8,8 +8,7 @@ pytestmark = [pytest.mark.no_test_domain, pytest.mark.fastapi]
 
 @pytest.fixture
 def client():
-    example = load_example("guides/server/monitoring/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/server/monitoring/001/domain.py")
     return TestClient(example.observatory.app)
 
 

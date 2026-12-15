@@ -4,7 +4,7 @@ from orderdesk import domain
 
 @pytest.fixture(scope="session", autouse=True)
 def _domain():
-    domain.init(traverse=False)
+    domain.init()
     with domain.domain_context():
         domain.setup_database()
         yield

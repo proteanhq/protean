@@ -25,6 +25,7 @@ loads it explicitly and applies it before ``domain.init()``.
 
 import importlib.util
 import os
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -46,6 +47,9 @@ def _load_domain():
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Could not build a loadable module spec from {_BLOG_PATH}")
     module = importlib.util.module_from_spec(spec)
+    # ``domain.init()`` finds the file in ``sys.modules`` and does not import it
+    # a second time, so the classes it assigns are the ones this module holds.
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
@@ -63,7 +67,7 @@ async def lifespan(app: FastAPI):
     # domain would run on the in-memory default it was built with, and nothing
     # would persist to SQLite.
     domain.config = Config2.load_from_path(APP_DIR)
-    domain.init(traverse=False)
+    domain.init()
     try:
         with domain.domain_context():
             domain.setup_database()

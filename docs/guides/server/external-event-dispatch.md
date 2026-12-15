@@ -23,8 +23,8 @@ Add `published=True` to any event that is part of your bounded context's
 public API:
 
 ```python
---8<-- "guides/server/external-event-dispatch/001.py:aggregate"
---8<-- "guides/server/external-event-dispatch/001.py:event"
+--8<-- "guides/server/external-event-dispatch/001/domain.py:aggregate"
+--8<-- "guides/server/external-event-dispatch/001/domain.py:event"
 ```
 
 Events without `published=True` are dispatched only to the internal broker.

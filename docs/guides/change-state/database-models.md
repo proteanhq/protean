@@ -31,8 +31,8 @@ model is sufficient.
 Subclass `BaseDatabaseModel` and register it with `part_of`:
 
 ```python
---8<-- "guides/change-state/database-models/001.py:import"
---8<-- "guides/change-state/database-models/001.py:custom_model"
+--8<-- "guides/change-state/database-models/001/domain.py:import"
+--8<-- "guides/change-state/database-models/001/domain.py:custom_model"
 ```
 
 ### Overriding field types
@@ -40,7 +40,7 @@ Subclass `BaseDatabaseModel` and register it with `part_of`:
 Map aggregate fields to adapter-specific types:
 
 ```python
---8<-- "guides/change-state/database-models/002.py:field_types"
+--8<-- "guides/change-state/database-models/002/domain.py:field_types"
 ```
 
 ### Partial field mapping
@@ -49,7 +49,7 @@ A model can map fewer fields than the aggregate. Protean auto-generates the
 mapping for each field the model leaves out:
 
 ```python
---8<-- "guides/change-state/database-models/003.py:partial"
+--8<-- "guides/change-state/database-models/003/domain.py:partial"
 ```
 
 ---
@@ -61,7 +61,7 @@ reference lists each option the decorator accepts.
 [Multi-database deployment](#multi-database-deployment) covers `database_type`.
 
 ```python
---8<-- "guides/change-state/database-models/001.py:options"
+--8<-- "guides/change-state/database-models/001/domain.py:options"
 ```
 
 ---
@@ -72,7 +72,7 @@ Register multiple models for the same aggregate, each targeting a
 different database type:
 
 ```python
---8<-- "guides/change-state/database-models/004.py:multi_database"
+--8<-- "guides/change-state/database-models/004/domain.py:multi_database"
 ```
 
 An aggregate is stored in one provider, set with its `database` option. Its

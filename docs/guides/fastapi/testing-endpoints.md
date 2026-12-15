@@ -68,8 +68,8 @@ Take a small bookstore app. A customer places an order for books, and an event
 handler takes the ordered books out of stock:
 
 ```python
---8<-- "guides/fastapi/testing-endpoints/001.py:domain-imports"
---8<-- "guides/fastapi/testing-endpoints/001.py:domain"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:domain-imports"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:domain"
 ```
 
 In the layout above, this code is in `myapp/`, and each example below goes in
@@ -82,15 +82,15 @@ Endpoint tests need two things: a domain that processes commands synchronously,
 and a FastAPI `TestClient` wired to that domain.
 
 ```python title="tests/conftest.py"
---8<-- "guides/fastapi/testing-endpoints/001.py:pytest-import"
---8<-- "guides/fastapi/testing-endpoints/001.py:fixture-import"
---8<-- "guides/fastapi/testing-endpoints/001.py:conftest"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:pytest-import"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:fixture-import"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:conftest"
 ```
 
 ```python title="tests/api/conftest.py"
---8<-- "guides/fastapi/testing-endpoints/001.py:pytest-import"
---8<-- "guides/fastapi/testing-endpoints/001.py:client-import"
---8<-- "guides/fastapi/testing-endpoints/001.py:client"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:pytest-import"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:client-import"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:client"
 ```
 
 These two `conftest.py` files are the whole setup. The root `conftest.py` uses
@@ -110,14 +110,14 @@ In the most common Protean endpoint pattern, the endpoint accepts a request,
 builds a command, and hands it to `domain.process()`:
 
 ```python title="myapp/api.py"
---8<-- "guides/fastapi/testing-endpoints/001.py:api-imports"
---8<-- "guides/fastapi/testing-endpoints/001.py:api"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:api-imports"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:api"
 ```
 
 ### The happy path
 
 ```python title="tests/api/test_create_order.py"
---8<-- "guides/fastapi/testing-endpoints/001.py:happy-path"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:happy-path"
 ```
 
 Each test follows three steps:
@@ -138,7 +138,7 @@ Sometimes you want to verify what happened *inside* the domain after the
 endpoint returns. Query the repository directly:
 
 ```python
---8<-- "guides/fastapi/testing-endpoints/001.py:side-effects"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:side-effects"
 ```
 
 ### Testing error responses
@@ -147,7 +147,7 @@ With `register_exception_handlers` in place, domain exceptions become
 proper HTTP errors automatically:
 
 ```python
---8<-- "guides/fastapi/testing-endpoints/001.py:errors"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:errors"
 ```
 
 The endpoint code doesn't need try/except. It raises domain exceptions
@@ -160,11 +160,11 @@ Query endpoints read from repositories or projections. They don't process
 commands:
 
 ```python title="myapp/api.py"
---8<-- "guides/fastapi/testing-endpoints/001.py:query-endpoint"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:query-endpoint"
 ```
 
 ```python title="tests/api/test_get_customer.py"
---8<-- "guides/fastapi/testing-endpoints/001.py:query-tests"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:query-tests"
 ```
 
 ## Testing event-driven side effects through endpoints
@@ -173,7 +173,7 @@ When a command triggers events that cause cross-aggregate side effects,
 sync processing ensures everything completes before the response returns:
 
 ```python
---8<-- "guides/fastapi/testing-endpoints/001.py:event-side-effects"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:event-side-effects"
 ```
 
 With `event_processing = "sync"`, event handlers and projectors fire
@@ -187,14 +187,14 @@ confidence without needing to poll or wait.
 When multiple tests need the same preconditions:
 
 ```python title="tests/api/conftest.py"
---8<-- "guides/fastapi/testing-endpoints/001.py:pytest-import"
---8<-- "guides/fastapi/testing-endpoints/001.py:client-import"
---8<-- "guides/fastapi/testing-endpoints/001.py:client"
---8<-- "guides/fastapi/testing-endpoints/001.py:alice"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:pytest-import"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:client-import"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:client"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:alice"
 ```
 
 ```python title="tests/api/test_create_order.py"
---8<-- "guides/fastapi/testing-endpoints/001.py:seed-fixture-test"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:seed-fixture-test"
 ```
 
 ### Authenticated request fixture
@@ -202,7 +202,7 @@ When multiple tests need the same preconditions:
 For endpoints behind authentication:
 
 ```python
---8<-- "guides/fastapi/testing-endpoints/001.py:auth-client"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:auth-client"
 ```
 
 ### Response assertion helpers
@@ -210,7 +210,7 @@ For endpoints behind authentication:
 For repeated response shape checks:
 
 ```python
---8<-- "guides/fastapi/testing-endpoints/001.py:assert-helper"
+--8<-- "guides/fastapi/testing-endpoints/001/domain.py:assert-helper"
 ```
 
 ## Multi-domain applications
@@ -219,14 +219,23 @@ When your application has multiple bounded contexts, the middleware maps
 URL prefixes to domains. Tests create separate clients or use the same
 client with different URL paths:
 
+```python title="identity/__init__.py"
+--8<-- "guides/fastapi/testing-endpoints/002/identity/domain.py:domain"
+```
+
+```python title="ordering/__init__.py"
+--8<-- "guides/fastapi/testing-endpoints/002/ordering/domain.py:domain"
+```
+
 ```python title="myapp/api.py"
---8<-- "guides/fastapi/testing-endpoints/002.py:api-imports"
---8<-- "guides/fastapi/testing-endpoints/002.py:api"
+# fragment
+--8<-- "guides/fastapi/testing-endpoints/002/app.py:api-imports"
+--8<-- "guides/fastapi/testing-endpoints/002/app.py:api"
 ```
 
 ```python title="tests/api/conftest.py"
---8<-- "guides/fastapi/testing-endpoints/002.py:conftest-imports"
---8<-- "guides/fastapi/testing-endpoints/002.py:conftest"
+--8<-- "guides/fastapi/testing-endpoints/002/app.py:conftest-imports"
+--8<-- "guides/fastapi/testing-endpoints/002/app.py:conftest"
 ```
 
 Each request path activates the correct domain context automatically. The test

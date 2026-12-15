@@ -28,7 +28,7 @@ reason is free text or a code. Answering any question means reading the text.
 Structured logs invert that:
 
 ```python
---8<-- "concepts/observability/logging/001.py:structured"
+--8<-- "concepts/observability/logging/001/domain.py:structured"
 ```
 
 `event=payment_refunded AND reason=customer_request` is a viable query.

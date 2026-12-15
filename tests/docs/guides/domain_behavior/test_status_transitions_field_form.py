@@ -8,8 +8,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def field_form():
-    example = load_example("guides/domain-behavior/status-transitions/006.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/status-transitions/006/domain.py")
     with example.domain.domain_context():
         yield example
 

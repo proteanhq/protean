@@ -169,8 +169,8 @@ each handler does its own assembly, a bug like this is easy to miss.
 ### After: factory classmethods on the aggregate
 
 ```python
---8<-- "patterns/factory-methods-for-aggregate-creation/001.py:elements"
---8<-- "patterns/factory-methods-for-aggregate-creation/001.py:aggregate"
+--8<-- "patterns/factory-methods-for-aggregate-creation/001/domain.py:elements"
+--8<-- "patterns/factory-methods-for-aggregate-creation/001/domain.py:aggregate"
 ```
 
 Each handler is now 4-5 lines: load inputs, call a factory classmethod, persist.
@@ -288,7 +288,7 @@ A standalone factory is just a class in the domain layer. It needs no framework
 registration; it is plain Python:
 
 ```python
---8<-- "patterns/factory-methods-for-aggregate-creation/001.py:standalone_factory"
+--8<-- "patterns/factory-methods-for-aggregate-creation/001/domain.py:standalone_factory"
 ```
 
 The handler stays thin:
@@ -310,7 +310,7 @@ Subscribers receive raw dicts from outside systems. A standalone factory turns
 that payload into a domain aggregate:
 
 ```python
---8<-- "patterns/factory-methods-for-aggregate-creation/002.py:factory"
+--8<-- "patterns/factory-methods-for-aggregate-creation/002/domain.py:factory"
 ```
 
 The aggregate never sees the outside format. When Stripe changes its webhook
@@ -341,7 +341,7 @@ stops being enough.
 You can test a factory classmethod on its own, with no infrastructure:
 
 ```python
---8<-- "patterns/factory-methods-for-aggregate-creation/001.py:tests"
+--8<-- "patterns/factory-methods-for-aggregate-creation/001/domain.py:tests"
 ```
 
 No repository, no command, no handler, no unit of work: call the classmethod and

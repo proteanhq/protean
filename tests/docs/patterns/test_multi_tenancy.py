@@ -23,7 +23,7 @@ def other(tenant):
 
 @pytest.fixture
 def example():
-    module = load_example("patterns/multi-tenancy/001.py")
+    module = load_example("patterns/multi-tenancy/001/domain.py")
     with module.domain.domain_context():
         yield module
 
@@ -180,7 +180,7 @@ def test_page_tests_pass_under_pytest():
             sys.executable,
             "-m",
             "pytest",
-            str(DOCS_SRC / "patterns/multi-tenancy/001.py"),
+            str(DOCS_SRC / "patterns/multi-tenancy/001/domain.py"),
             "-p",
             "no:cacheprovider",
             "-p",

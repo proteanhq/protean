@@ -30,8 +30,8 @@ address). Any value assignment must satisfy the domain rules listed above.
 
 Below is a sample implementation of the `Email` concept as a Value Object:
 
-```python hl_lines="8-30 33-41"
---8<-- "guides/domain-definition/009.py:full"
+```python hl_lines="10-32 35-42"
+--8<-- "guides/domain-definition/009/domain.py:full"
 ```
 
 The complex validation logic of an email address is contained in a
@@ -63,8 +63,8 @@ lists each option the `@domain.value_object` decorator accepts.
 Value Objects can be embedded into Aggregates and Entities with the
 `ValueObject` field:
 
-```python hl_lines="46"
---8<-- "guides/domain-definition/009.py:full"
+```python hl_lines="45-46"
+--8<-- "guides/domain-definition/009/domain.py:full"
 ```
 
 !!!note
@@ -73,7 +73,7 @@ Value Objects can be embedded into Aggregates and Entities with the
     This can help avoid the problem of circular references.
 
     ```python
-    --8<-- "guides/domain-definition/value-objects/001.py:aggregate"
+    --8<-- "guides/domain-definition/value-objects/001/domain.py:aggregate"
     ```
 
 You can supply an email address when you create a user object. The `Email`
@@ -111,8 +111,8 @@ ValidationError: {'address': ['Invalid email address']}
 
 Value Objects are typically initialized along with the enclosing entity.
 
-```python hl_lines="20"
---8<-- "guides/domain-definition/010.py:full"
+```python hl_lines="19-20"
+--8<-- "guides/domain-definition/010/domain.py:full"
 ```
 
 `Balance` holds money, so `amount` is a `Decimal` field. The examples import
@@ -177,7 +177,7 @@ Value objects can be composed of other value objects, forming richer domain
 concepts:
 
 ```python
---8<-- "guides/domain-definition/value-objects/002.py:value_objects"
+--8<-- "guides/domain-definition/value-objects/002/domain.py:value_objects"
 ```
 
 A value object can also name a nested value object by a string, such as
@@ -219,7 +219,7 @@ is not flattened further: it is stored whole in one column.
 Build a nested value object and pass it in:
 
 ```python
---8<-- "guides/domain-definition/value-objects/002.py:nested"
+--8<-- "guides/domain-definition/value-objects/002/domain.py:nested"
 ```
 
 The aggregate also accepts the flattened names from the table, one level
@@ -227,7 +227,7 @@ deep. A nested value object is still passed as an object. Deeper names such
 as `address_location_latitude` are rejected with a `ValidationError`:
 
 ```python
---8<-- "guides/domain-definition/value-objects/002.py:flattened"
+--8<-- "guides/domain-definition/value-objects/002/domain.py:flattened"
 ```
 
 ## Dict-Based Initialization
@@ -236,7 +236,7 @@ Value objects can be initialized from dictionaries, which is especially
 useful when receiving data from APIs or external sources:
 
 ```python
---8<-- "guides/domain-definition/value-objects/003.py:dict"
+--8<-- "guides/domain-definition/value-objects/003/domain.py:dict"
 ```
 
 Dict-based initialization also works for nested value objects: Protean
@@ -249,8 +249,8 @@ When a validation spans across multiple fields, you can specify it in an
 `invariant` method. These methods are executed every time the value object is
 initialized.
 
-```python hl_lines="13-16"
---8<-- "guides/domain-definition/012.py:full"
+```python hl_lines="12-15"
+--8<-- "guides/domain-definition/012/domain.py:full"
 ```
 
 ```shell hl_lines="3"
@@ -286,7 +286,7 @@ computes the value only when the caller passes `None`, and returns
 `cls(...)`:
 
 ```python
---8<-- "guides/domain-definition/value-objects/004.py:value_object"
+--8<-- "guides/domain-definition/value-objects/004/domain.py:value_object"
 ```
 
 `Duration.between` sets `total_seconds` to `3600.0` for a start and end one
@@ -299,7 +299,7 @@ other argument.
 Two value objects are considered to be equal if their values are equal.
 
 ```python
---8<-- "guides/domain-definition/011.py:full"
+--8<-- "guides/domain-definition/011/domain.py:full"
 ```
 
 ```shell
@@ -373,7 +373,7 @@ Instead, use `replace()` to create a new instance with selected fields
 changed, similar to `dataclasses.replace()`:
 
 ```python
---8<-- "guides/domain-definition/value-objects/005.py:replace"
+--8<-- "guides/domain-definition/value-objects/005/domain.py:replace"
 ```
 
 `replace()` copies all current field values, overlays the provided keyword
@@ -383,22 +383,23 @@ re-validated on the new instance, so invalid replacements are rejected. Here
 USD amounts:
 
 ```python
---8<-- "guides/domain-definition/012.py:full"
+# fragment
+--8<-- "guides/domain-definition/012/domain.py:full"
 
---8<-- "guides/domain-definition/value-objects/006.py:replace"
+--8<-- "guides/domain-definition/value-objects/006/domain.py:replace"
 ```
 
 Passing `field=None` explicitly sets the field to `None`. It does not keep the
 old value. Only omitted fields retain their original values:
 
 ```python
---8<-- "guides/domain-definition/value-objects/007.py:replace"
+--8<-- "guides/domain-definition/value-objects/007/domain.py:replace"
 ```
 
 Unknown field names raise `IncorrectUsageError`:
 
 ```python
---8<-- "guides/domain-definition/value-objects/006.py:unknown"
+--8<-- "guides/domain-definition/value-objects/006/domain.py:unknown"
 ```
 
 `replace()` also works with nested value objects. Pass a new value object
@@ -411,7 +412,8 @@ they are hashable by default. This means you can use them as dictionary
 keys or in sets:
 
 ```python
---8<-- "guides/domain-definition/value-objects/008.py:hash"
+# fragment
+--8<-- "guides/domain-definition/value-objects/008/domain.py:hash"
 ```
 
 `hash()` hashes the value of a field whose type hashes by value, such as an
@@ -433,7 +435,7 @@ Manually duplicating the fields is tedious and error-prone. Protean provides
 `value_object_from_entity()` to auto-generate the VO class:
 
 ```python
---8<-- "guides/domain-definition/value-objects/009.py:derive"
+--8<-- "guides/domain-definition/value-objects/009/domain.py:derive"
 ```
 
 The generated `OrderItemVO` has the same fields as `OrderItem`, with these
@@ -455,7 +457,7 @@ adjustments:
 You can customize the generated class name and exclude specific fields:
 
 ```python
---8<-- "guides/domain-definition/value-objects/009.py:custom"
+--8<-- "guides/domain-definition/value-objects/009/domain.py:custom"
 ```
 
 ### Inline field descriptor
@@ -464,7 +466,7 @@ For inline use in commands and events, use the `ValueObjectFromEntity` field
 descriptor instead of calling `value_object_from_entity()` separately:
 
 ```python
---8<-- "guides/domain-definition/value-objects/009.py:command"
+--8<-- "guides/domain-definition/value-objects/009/domain.py:command"
 ```
 
 This derives the VO class from the entity at class-body evaluation time, no
@@ -476,7 +478,7 @@ To convert a value object back into an entity instance (e.g., in a command
 handler), use the `from_value_object()` classmethod on the entity:
 
 ```python
---8<-- "guides/domain-definition/value-objects/009.py:handler"
+--8<-- "guides/domain-definition/value-objects/009/domain.py:handler"
 ```
 
 `from_value_object()` calls `vo.to_dict()`, strips `None` values for

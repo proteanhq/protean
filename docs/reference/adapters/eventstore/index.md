@@ -133,7 +133,7 @@ Events are written to streams by the framework as part of aggregate
 persistence. You do not typically call the event store directly:
 
 ```python
---8<-- "adapters/eventstore/index/001.py:write"
+--8<-- "adapters/eventstore/index/001/domain.py:write"
 ```
 
 When the aggregate is persisted, Protean writes the raised events to the event
@@ -147,7 +147,7 @@ its identifier. For the account above, the stream is
 `banking::account-<id>`.
 
 ```python
---8<-- "adapters/eventstore/index/001.py:read"
+--8<-- "adapters/eventstore/index/001/domain.py:read"
 ```
 
 Positions count from 0, so `position=1` skips the first event.
@@ -157,7 +157,7 @@ Positions count from 0, so `position=1` skips the first event.
 Load an event-sourced aggregate at a specific version or point in time:
 
 ```python
---8<-- "adapters/eventstore/index/001.py:temporal"
+--8<-- "adapters/eventstore/index/001/domain.py:temporal"
 ```
 
 See [Temporal Queries](../../../guides/change-state/temporal-queries.md) for
@@ -168,7 +168,7 @@ the full guide.
 Snapshots cache aggregate state to avoid replaying long event streams:
 
 ```python
---8<-- "adapters/eventstore/index/001.py:snapshots"
+--8<-- "adapters/eventstore/index/001/domain.py:snapshots"
 ```
 
 `create_snapshot` returns `True` when it wrote a snapshot.
@@ -181,7 +181,7 @@ Trace the causal chain of events to understand how one message led to another.
 takes a correlation id:
 
 ```python
---8<-- "adapters/eventstore/index/001.py:causation"
+--8<-- "adapters/eventstore/index/001/domain.py:causation"
 ```
 
 Here `chain` holds the `Deposit` command and then the `Deposited` event, and

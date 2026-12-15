@@ -21,7 +21,16 @@ matching the request URL path to a `Domain` instance.
 ### Basic setup
 
 ```python
---8<-- "guides/fastapi/index/001.py:basic"
+--8<-- "guides/fastapi/index/001/domain.py:basic"
+```
+
+```python
+--8<-- "guides/fastapi/index/001/domain.py:basic-catalogue"
+```
+
+```python
+# fragment
+--8<-- "guides/fastapi/index/001/domain.py:basic-app"
 ```
 
 With this configuration:
@@ -36,7 +45,16 @@ With this configuration:
 When multiple prefixes overlap, the longest match wins:
 
 ```python
---8<-- "guides/fastapi/index/002.py:longest-prefix"
+--8<-- "guides/fastapi/index/002/domain.py:longest-prefix"
+```
+
+```python
+--8<-- "guides/fastapi/index/002/domain.py:longest-prefix-v2"
+```
+
+```python
+# fragment
+--8<-- "guides/fastapi/index/002/domain.py:longest-prefix-app"
 ```
 
 A request to `/api/v2/items` matches `/api/v2` (the longer prefix) and uses
@@ -50,8 +68,9 @@ database-driven resolution), provide a `resolver` callable instead of a
 static map:
 
 ```python
---8<-- "guides/fastapi/index/003.py:resolver"
---8<-- "guides/fastapi/index/003.py:register"
+# fragment
+--8<-- "guides/fastapi/index/003/domain.py:resolver"
+--8<-- "guides/fastapi/index/003/domain.py:register"
 ```
 
 When a resolver is provided, `route_domain_map` is ignored. Returning `None`
@@ -62,7 +81,8 @@ from the resolver means the request proceeds without a domain context.
 For applications with only one domain, you can map the root prefix:
 
 ```python
---8<-- "guides/fastapi/index/004.py:single-domain"
+# fragment
+--8<-- "guides/fastapi/index/004/domain.py:single-domain"
 ```
 
 ### Correlation ID header
@@ -76,7 +96,8 @@ explicit `domain.process()` parameter, or an auto-generated UUID.
 This means no manual header extraction is needed in your endpoints:
 
 ```python
---8<-- "guides/fastapi/index/006.py:endpoint"
+# fragment
+--8<-- "guides/fastapi/index/006/domain.py:endpoint"
 ```
 
 For the full story on how correlation IDs propagate through commands, events,
@@ -103,7 +124,7 @@ directly without manual try/except blocks.
 ### Setup
 
 ```python
---8<-- "guides/fastapi/index/005.py:setup"
+--8<-- "guides/fastapi/index/005/domain.py:setup"
 ```
 
 ### Exception mapping
@@ -124,8 +145,8 @@ header holds.
 ### Example
 
 ```python
---8<-- "guides/fastapi/index/005.py:example-imports"
---8<-- "guides/fastapi/index/005.py:example"
+--8<-- "guides/fastapi/index/005/domain.py:example-imports"
+--8<-- "guides/fastapi/index/005/domain.py:example"
 ```
 
 ---
@@ -135,10 +156,10 @@ header holds.
 A typical FastAPI application using both utilities:
 
 ```python
---8<-- "guides/fastapi/index/006.py:imports"
---8<-- "guides/fastapi/index/006.py:domain"
---8<-- "guides/fastapi/index/006.py:app"
---8<-- "guides/fastapi/index/006.py:endpoint"
+--8<-- "guides/fastapi/index/006/domain.py:imports"
+--8<-- "guides/fastapi/index/006/domain.py:domain"
+--8<-- "guides/fastapi/index/006/domain.py:app"
+--8<-- "guides/fastapi/index/006/domain.py:endpoint"
 ```
 
 The endpoints on this page are plain `def` functions. `domain.process()` is a
@@ -158,8 +179,8 @@ domain's classes.
 ### Using the lifespan context manager
 
 ```python
---8<-- "guides/fastapi/index/007.py:lifespan-imports"
---8<-- "guides/fastapi/index/007.py:lifespan"
+--8<-- "guides/fastapi/index/007/domain.py:lifespan-imports"
+--8<-- "guides/fastapi/index/007/domain.py:lifespan"
 ```
 
 ### What belongs in startup vs. middleware
@@ -179,7 +200,16 @@ domain in the lifespan. On shutdown, the lifespan closes only the domains
 whose `init()` finished, in reverse order:
 
 ```python
---8<-- "guides/fastapi/index/008.py:multi-domain"
+--8<-- "guides/fastapi/index/008/identity/domain.py:domain"
+```
+
+```python
+--8<-- "guides/fastapi/index/008/catalogue/domain.py:domain"
+```
+
+```python
+# fragment
+--8<-- "guides/fastapi/index/008/app.py:multi-domain"
 ```
 
 ### Simple single-domain apps
@@ -188,7 +218,8 @@ For simple applications where startup overhead isn't a concern, calling
 `domain.init()` at module level remains a valid approach:
 
 ```python
---8<-- "guides/fastapi/index/009.py:module-level"
+# fragment
+--8<-- "guides/fastapi/index/009/domain.py:module-level"
 ```
 
 This works well for small applications. Use the lifespan approach when you
@@ -204,8 +235,8 @@ framework. For Flask, Django, or other WSGI/ASGI frameworks, manually push the
 domain context in your request middleware:
 
 ```python
---8<-- "guides/fastapi/index/010.py:flask-imports"
---8<-- "guides/fastapi/index/010.py:flask"
+--8<-- "guides/fastapi/index/010/domain.py:flask-imports"
+--8<-- "guides/fastapi/index/010/domain.py:flask"
 ```
 
 See [Activate Domain](../compose-a-domain/activate-domain.md) for details

@@ -181,13 +181,13 @@ You can also start the engine programmatically. Here `domain` is your
 `Domain` object:
 
 ```python
---8<-- "guides/server/index/001.py:engine"
+--8<-- "guides/server/index/001/domain.py:engine"
 ```
 
 ### With Custom Options
 
 ```python
---8<-- "guides/server/index/001.py:options"
+--8<-- "guides/server/index/001/domain.py:options"
 ```
 
 ## Signal Handling

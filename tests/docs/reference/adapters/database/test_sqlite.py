@@ -11,7 +11,7 @@ pytestmark = [pytest.mark.no_test_domain, pytest.mark.sqlite]
 def test_custom_model_uses_its_own_columns(monkeypatch, tmp_path):
     # The example writes test.db to the working directory.
     monkeypatch.chdir(tmp_path)
-    example = load_example("adapters/database/sqlite/001.py")
+    example = load_example("adapters/database/sqlite/001/domain.py")
 
     with example.domain.domain_context():
         model = example.domain.repository_for(example.User)._database_model

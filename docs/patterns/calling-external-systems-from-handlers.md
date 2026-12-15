@@ -47,21 +47,21 @@ The examples below use this `Order` aggregate and a `post_to_partner` function
 that sends one payload to the partner's webhook:
 
 ```python
---8<-- "patterns/calling-external-systems-from-handlers/002.py:model"
+--8<-- "patterns/calling-external-systems-from-handlers/002/domain.py:model"
 ```
 
 When the two reactions are independent, they can sit in one handler class as
 sibling methods and run in any order:
 
 ```python
---8<-- "patterns/calling-external-systems-from-handlers/002.py:siblings"
+--8<-- "patterns/calling-external-systems-from-handlers/002/domain.py:siblings"
 ```
 
 When the call has to follow the write, or needs a value the write produces, the
 persisting method raises an event and the calling method handles that event:
 
 ```python
---8<-- "patterns/calling-external-systems-from-handlers/003.py:chain"
+--8<-- "patterns/calling-external-systems-from-handlers/003/domain.py:chain"
 ```
 
 `OrderConfirmed` goes to the [outbox](../concepts/async-processing/outbox.md)
@@ -114,7 +114,7 @@ and all three come from the provider. A `ProfileSnapshot` holds one fetched
 copy of the provider's data. The two aggregates look like this:
 
 ```python
---8<-- "patterns/calling-external-systems-from-handlers/001.py:aggregates"
+--8<-- "patterns/calling-external-systems-from-handlers/001/domain.py:aggregates"
 ```
 
 **Fetch once, persist the snapshot, raise one event.** One handler fetches the
@@ -122,7 +122,7 @@ snapshot from the provider, then persists it. The fetch comes before any
 repository access, so it runs before the transaction opens.
 
 ```python
---8<-- "patterns/calling-external-systems-from-handlers/001.py:fetch"
+--8<-- "patterns/calling-external-systems-from-handlers/001/domain.py:fetch"
 ```
 
 Because the fetch comes before the persist, the call holds no lock.
@@ -147,7 +147,7 @@ handler issues one `ApplyProfileSnapshot` command, which is part of
 `Subscriber`, and Subscriber's command handler applies every facet:
 
 ```python
---8<-- "patterns/calling-external-systems-from-handlers/001.py:sync"
+--8<-- "patterns/calling-external-systems-from-handlers/001/domain.py:sync"
 ```
 
 The facets run in one method, in the order the code gives: contact, then plan,
@@ -182,14 +182,14 @@ result, so the call has to come first. The aggregate and the command that
 records the result look like this:
 
 ```python
---8<-- "patterns/calling-external-systems-from-handlers/005.py:model"
+--8<-- "patterns/calling-external-systems-from-handlers/005/domain.py:model"
 ```
 
 The sending method makes the call and reaches no repository. It hands the write
 to the `RecordDispatchResult` command with `asynchronous=True`:
 
 ```python
---8<-- "patterns/calling-external-systems-from-handlers/005.py:dispatch"
+--8<-- "patterns/calling-external-systems-from-handlers/005/domain.py:dispatch"
 ```
 
 The domain uses sync command processing. The `@handle` decorator opens a Unit
@@ -228,8 +228,8 @@ methods. An address validation service returns a normalized address, and the
 aggregate stores what the service returned:
 
 ```python
---8<-- "patterns/calling-external-systems-from-handlers/004.py:customer"
---8<-- "patterns/calling-external-systems-from-handlers/004.py:normalize"
+--8<-- "patterns/calling-external-systems-from-handlers/004/domain.py:customer"
+--8<-- "patterns/calling-external-systems-from-handlers/004/domain.py:normalize"
 ```
 
 Call first, then persist. Because the Unit of Work is lazy, the transaction opens

@@ -13,6 +13,7 @@ from collections.abc import Iterator
 
 import pytest
 
+from protean import Projection
 from tests.docs.support import (
     DOCS,
     DOCS_SRC,
@@ -28,7 +29,6 @@ if str(_EXAMPLE) not in sys.path:
 import delegating_cache
 
 from protean.adapters.cache.memory import MemoryCache
-from protean.core.projection import BaseProjection
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.infra.cache import DEFAULT_TTL
@@ -199,7 +199,7 @@ def test_domain_toml_builds_the_example_adapter(domain):
     assert isinstance(adapter._delegate, MemoryCache)
 
 
-class Summary(BaseProjection):
+class Summary(Projection, cache="default"):
     summary_id: Identifier(identifier=True)
     title: String()
 
@@ -208,7 +208,7 @@ def test_ttl_from_domain_toml_reaches_get_ttl(tmp_path):
     path = _EXAMPLE / "domain.toml"
     ttl = tomllib.loads(path.read_text(encoding="utf-8"))["caches"]["default"]["TTL"]
     domain = domain_from_config("guides/write-an-adapter/cache/domain.toml", tmp_path)
-    domain.register(Summary, cache="default")
+    domain.register(Summary)
     domain.init(traverse=False)
 
     # The page's TTL differs from the default, so a value near it cannot come

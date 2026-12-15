@@ -38,7 +38,7 @@ own code contains only its business behavior.
 ### An abstract audit base
 
 ```python
---8<-- "patterns/track-audit-fields/001.py:base"
+--8<-- "patterns/track-audit-fields/001/domain.py:base"
 ```
 
 `auto_now_add` and `auto_now` are Django-parity flags on `DateTime` (and
@@ -52,7 +52,7 @@ saved. It **mutates the aggregate in place** (unlike event/command enrichers,
 which return metadata), and it runs on both create and update:
 
 ```python
---8<-- "patterns/track-audit-fields/001.py:enricher"
+--8<-- "patterns/track-audit-fields/001/domain.py:enricher"
 ```
 
 Setting `created_by` only when the aggregate is new keeps it stable across
@@ -69,7 +69,7 @@ request enters your application (an HTTP middleware, a CLI entry point,
 a worker):
 
 ```python
---8<-- "patterns/track-audit-fields/001.py:supply"
+--8<-- "patterns/track-audit-fields/001/domain.py:supply"
 ```
 
 ## Applying the Pattern
@@ -77,7 +77,7 @@ a worker):
 Create and update, end to end:
 
 ```python
---8<-- "patterns/track-audit-fields/001.py:round_trip"
+--8<-- "patterns/track-audit-fields/001/domain.py:round_trip"
 ```
 
 ## Where it applies

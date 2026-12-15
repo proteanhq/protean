@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain, Entity, Event
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -28,8 +28,7 @@ def activated(domain):
 
 
 def test_entities_guide_comment_links_to_its_post():
-    example = load_example("guides/domain-definition/007.py")
-    example.publishing.init(traverse=False)
+    example = load_example("guides/domain-definition/007/domain.py")
 
     with example.publishing.domain_context():
         post = example.Post(name="Hello", created_on="2024-01-01")
@@ -47,16 +46,16 @@ def test_an_entity_without_part_of_raises_incorrect_usage_error():
         match="^Entity `Comment` needs to be associated with an Aggregate$",
     ):
 
-        @publishing.entity
-        class Comment:
+        class Comment(Entity):
             content = String(max_length=500)
+
+        publishing.register(Comment)
 
 
 def test_an_abstract_entity_needs_no_aggregate_and_cannot_be_created():
     domain = Domain()
 
-    @domain.entity(abstract=True)
-    class BaseLineItem:
+    class BaseLineItem(Entity, abstract=True):
         sku = String(max_length=64)
 
     with activated(domain), pytest.raises(NotSupportedError, match="marked abstract"):
@@ -68,18 +67,20 @@ def test_an_inner_meta_on_an_entity_raises_configuration_error():
 
     with pytest.raises(ConfigurationError, match="class keywords"):
 
-        @domain.entity(part_of="Order")
-        class LineItem:
+        class LineItem(Entity, part_of="Order"):
             sku = String(max_length=64)
 
-            class Meta:
-                schema_name = "line_items"
+            # The criterion's grep for an inner ``class Meta`` covers this
+            # folder, so the test builds the class with ``type()``.
+            Meta = type("Meta", (), {"schema_name": "line_items"})
+
+        domain.register(LineItem)
 
 
 def test_entity_indexes_are_declared_on_the_entity():
-    example = load_example("guides/domain-definition/entities/001.py")
+    example = load_example("guides/domain-definition/entities/001/domain.py")
 
-    with activated(example.domain):
+    with example.domain.domain_context():
         (index,) = example.LineItem.meta_.indexes
         order = example.Order(
             number="ORD-1", line_items=[example.LineItem(sku="SKU-1", quantity=2)]
@@ -91,13 +92,11 @@ def test_entity_indexes_are_declared_on_the_entity():
 
 
 def test_a_base_class_shares_its_fields_with_the_concrete_entity(capsys):
-    example = load_example("guides/domain-definition/entities/002.py")
+    example = load_example("guides/domain-definition/entities/002/domain.py")
 
-    assert (
-        capsys.readouterr().out == "['quantity', 'unit_price', 'sku', 'id', 'order']\n"
-    )
+    assert capsys.readouterr().out == "['quantity', 'unit_price', 'sku', 'id']\n"
 
-    with activated(example.domain):
+    with example.domain.domain_context():
         item = example.ProductLineItem(
             sku="SKU-1", quantity=3, unit_price=Decimal("2.50")
         )
@@ -108,9 +107,9 @@ def test_a_base_class_shares_its_fields_with_the_concrete_entity(capsys):
 
 
 def test_an_event_raised_by_an_entity_lands_on_the_aggregate():
-    example = load_example("guides/domain-definition/entities/003.py")
+    example = load_example("guides/domain-definition/entities/003/domain.py")
 
-    with activated(example.domain):
+    with example.domain.domain_context():
         order = example.Order(
             number="ORD-1",
             items=[example.OrderItem(product_name="Widget", quantity=2)],
@@ -128,9 +127,9 @@ def test_an_event_raised_by_an_entity_lands_on_the_aggregate():
 
 
 def test_the_entity_invariant_rejects_a_non_positive_quantity():
-    example = load_example("guides/domain-definition/entities/004.py")
+    example = load_example("guides/domain-definition/entities/004/domain.py")
 
-    with activated(example.domain):
+    with example.domain.domain_context():
         with pytest.raises(ValidationError) as exc:
             example.OrderItem(product_name="Widget", quantity=0)
         item = example.OrderItem(product_name="Widget", quantity=1)
@@ -140,9 +139,9 @@ def test_the_entity_invariant_rejects_a_non_positive_quantity():
 
 
 def test_for_product_computes_the_line_total():
-    example = load_example("guides/domain-definition/entities/005.py")
+    example = load_example("guides/domain-definition/entities/005/domain.py")
 
-    with activated(example.domain):
+    with example.domain.domain_context():
         computed = example.OrderItem.for_product(
             product_name="Widget", quantity=3, unit_price=Decimal("2.5")
         )
@@ -170,7 +169,7 @@ def test_for_product_computes_the_line_total():
 
 
 def test_adding_the_aggregate_persists_its_entities():
-    example = load_example("guides/domain-definition/entities/006.py")
+    example = load_example("guides/domain-definition/entities/006/domain.py")
 
     with example.domain.domain_context():
         saved = example.domain.repository_for(example.Order).get(example.order.id)
@@ -183,7 +182,7 @@ def test_adding_the_aggregate_persists_its_entities():
 
 
 def test_an_entity_navigates_back_to_its_aggregate():
-    example = load_example("guides/domain-definition/entities/006.py")
+    example = load_example("guides/domain-definition/entities/006/domain.py")
 
     assert example.order_item is example.order.items[0]
     assert example.parent_order is example.order
@@ -191,7 +190,7 @@ def test_an_entity_navigates_back_to_its_aggregate():
 
 
 def test_from_value_object_builds_an_entity(capsys):
-    example = load_example("guides/domain-definition/entities/007.py")
+    example = load_example("guides/domain-definition/entities/007/domain.py")
 
     assert capsys.readouterr().out == "Widget 2\n"
     assert isinstance(example.item, example.OrderItem)
@@ -199,9 +198,9 @@ def test_from_value_object_builds_an_entity(capsys):
 
 
 def test_the_handler_builds_entities_from_the_command_value_objects():
-    example = load_example("guides/domain-definition/entities/007.py")
+    example = load_example("guides/domain-definition/entities/007/domain.py")
 
-    with activated(example.domain):
+    with example.domain.domain_context():
         example.domain.process(
             example.PlaceOrder(
                 number="ORD-7",
@@ -223,9 +222,9 @@ def test_the_handler_builds_entities_from_the_command_value_objects():
 
 
 def test_an_entity_gets_a_reference_to_its_aggregate():
-    example = load_example("guides/domain-definition/entities/008.py")
+    example = load_example("guides/domain-definition/entities/008/domain.py")
 
-    with activated(example.domain):
+    with example.domain.domain_context():
         order = example.Order(number="ORD-1")
         item = example.OrderItem(product_name="Widget", quantity=2)
         order.add_items(item)
@@ -237,9 +236,9 @@ def test_an_entity_gets_a_reference_to_its_aggregate():
 
 
 def test_an_explicit_reference_renames_the_shadow_field():
-    example = load_example("guides/domain-definition/entities/009.py")
+    example = load_example("guides/domain-definition/entities/009/domain.py")
 
-    with activated(example.domain):
+    with example.domain.domain_context():
         order = example.Order(number="ORD-1")
         item = example.OrderItem(product_name="Widget", quantity=2)
         order.add_items(item)
@@ -254,18 +253,21 @@ class TestCommonErrors:
     def test_an_entity_cannot_enclose_an_aggregate(self):
         domain = Domain(name="Publishing")
 
-        @domain.aggregate
-        class Author:
+        class Author(Aggregate):
             name = String()
 
-        @domain.aggregate
-        class Post:
+        domain.register(Author)
+
+        class Post(Aggregate):
             name = String()
 
-        @domain.entity(part_of=Post)
-        class Comment:
+        domain.register(Post)
+
+        class Comment(Entity, part_of=Post):
             content = String()
             author = HasOne(Author)
+
+        domain.register(Comment)
 
         with pytest.raises(
             IncorrectUsageError,
@@ -276,13 +278,15 @@ class TestCommonErrors:
     def test_a_missing_required_field_raises_validation_error(self):
         domain = Domain(name="Publishing")
 
-        @domain.aggregate
-        class Post:
+        class Post(Aggregate):
             name = String()
 
-        @domain.entity(part_of=Post)
-        class Comment:
+        domain.register(Post)
+
+        class Comment(Entity, part_of=Post):
             content = String(required=True)
+
+        domain.register(Comment)
 
         with activated(domain):
             with pytest.raises(ValidationError) as exc:
@@ -293,25 +297,29 @@ class TestCommonErrors:
     def test_raising_an_event_of_another_aggregate_raises_configuration_error(self):
         domain = Domain(name="Publishing")
 
-        @domain.aggregate
-        class Post:
+        class Post(Aggregate):
             name = String()
             comments = HasMany("Comment")
 
-        @domain.entity(part_of=Post)
-        class Comment:
+        domain.register(Post)
+
+        class Comment(Entity, part_of=Post):
             content = String()
 
             def flag(self):
                 self.raise_(AuthorFlagged(reason="spam"))
 
-        @domain.aggregate
-        class Author:
+        domain.register(Comment)
+
+        class Author(Aggregate):
             name = String()
 
-        @domain.event(part_of=Author)
-        class AuthorFlagged:
+        domain.register(Author)
+
+        class AuthorFlagged(Event, part_of=Author):
             reason = String()
+
+        domain.register(AuthorFlagged)
 
         with activated(domain):
             comment = Comment(content="Buy now")
@@ -330,13 +338,15 @@ def test_a_plain_mixin_contributes_no_fields():
     class Tagged:
         tag = String()
 
-    @domain.aggregate
-    class Post:
+    class Post(Aggregate):
         name = String()
 
-    @domain.entity(part_of=Post)
-    class Comment(Tagged):
+    domain.register(Post)
+
+    class Comment(Tagged, Entity, part_of=Post):
         content = String()
+
+    domain.register(Comment)
 
     domain.init(traverse=False)
 

@@ -9,7 +9,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_domain_is_current_only_inside_the_context_manager():
-    example = load_example("guides/compose-a-domain/018.py")
+    example = load_example("guides/compose-a-domain/018/domain.py")
 
     assert example.user_repo.meta_.part_of is example.User
     assert not has_domain_context()
@@ -23,7 +23,7 @@ def test_domain_is_current_only_inside_the_context_manager():
 
 
 def test_manual_push_and_pop_activate_then_reset_the_domain():
-    example = load_example("guides/compose-a-domain/activate-domain/001.py")
+    example = load_example("guides/compose-a-domain/activate-domain/001/domain.py")
 
     assert example.user_repo.meta_.part_of is example.User
     assert example.context.domain is example.domain
@@ -38,7 +38,7 @@ def test_manual_push_and_pop_activate_then_reset_the_domain():
 
 
 def test_get_log_returns_one_file_per_context_and_teardown_closes_it():
-    example = load_example("guides/compose-a-domain/activate-domain/002.py")
+    example = load_example("guides/compose-a-domain/activate-domain/002/domain.py")
 
     with example.domain.domain_context():
         log = example.get_log()
@@ -54,7 +54,7 @@ def test_get_log_returns_one_file_per_context_and_teardown_closes_it():
 
 
 def test_teardown_is_safe_when_no_log_was_opened():
-    example = load_example("guides/compose-a-domain/activate-domain/002.py")
+    example = load_example("guides/compose-a-domain/activate-domain/002/domain.py")
 
     with example.domain.domain_context():
         assert "log" not in g
@@ -67,7 +67,7 @@ def test_teardown_is_safe_when_no_log_was_opened():
 def test_has_domain_context_reports_activity_without_warning():
     with warnings.catch_warnings():
         warnings.filterwarnings("error", message="Working outside of domain context")
-        example = load_example("guides/compose-a-domain/activate-domain/003.py")
+        example = load_example("guides/compose-a-domain/activate-domain/003/domain.py")
 
     assert example.active_before is False
     assert example.active_inside is True

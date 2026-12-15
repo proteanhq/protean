@@ -9,7 +9,9 @@ import importlib.util
 import itertools
 import os
 import sys
+from collections.abc import Iterator
 from decimal import Decimal
+from types import ModuleType
 
 import pytest
 from pydantic import AfterValidator, PlainSerializer, PlainValidator
@@ -23,32 +25,41 @@ from protean.integrations.pytest.custom_field_conformance import (
     run_custom_field_conformance,
 )
 from protean.utils.reflection import fields
+from tests.docs.support import close_added_examples, load_example
 
-# The docs_src path has hyphens, so the worked example loads by file path.
+# The docs_src path has hyphens, so the worked example loads by file path. The
+# reference page's test module loads its own copy of the guide's module, outside
+# ``sys.modules``, so no domain that claims the guide's folder takes its classes.
 _docs_src = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../docs_src"))
-_spec = importlib.util.spec_from_file_location(
-    "custom_fields_001",
-    os.path.join(
-        _docs_src, "guides", "domain-definition", "fields", "custom-fields", "001.py"
-    ),
-)
-assert _spec is not None and _spec.loader is not None
-_mod = importlib.util.module_from_spec(_spec)
-sys.modules[_spec.name] = _mod
-_spec.loader.exec_module(_mod)
-
-Color = _mod.Color
-parse_color = _mod.parse_color
-Palette = _mod.Palette
-example_domain = _mod.domain
-
 _conformance_spec = importlib.util.spec_from_file_location(
     "docs_src_reference_testing_conformance_002",
-    os.path.join(_docs_src, "reference", "testing", "conformance", "002.py"),
+    os.path.join(_docs_src, "reference", "testing", "conformance", "002", "domain.py"),
 )
 assert _conformance_spec is not None and _conformance_spec.loader is not None
 _conformance_example = importlib.util.module_from_spec(_conformance_spec)
 _conformance_spec.loader.exec_module(_conformance_example)
+# The guide's module initializes its domain, which then claims the guide's
+# folder. Closing it releases the folder for the domains the tests load.
+_conformance_example._example.domain.close()
+
+Color = _conformance_example.Color
+parse_color = _conformance_example.parse_color
+
+
+@pytest.fixture
+def worked_example() -> Iterator[ModuleType]:
+    """Load the guide's example, which initializes its domain, and close it after the test.
+
+    A class of the example that outlived the test would join the next domain
+    that claims the example's folder, such as the one the docs tests load.
+    """
+    before = set(sys.modules)
+    try:
+        yield load_example(
+            "guides/domain-definition/fields/custom-fields/001/domain.py"
+        )
+    finally:
+        close_added_examples(before)
 
 
 # The factory tests use their own Point type, so they do not depend on the docs
@@ -682,10 +693,12 @@ class TestWorkedExampleConformance:
             invalid_input="nope",
         )
 
-    def test_docs_example_palette_round_trips(self):
+    def test_docs_example_palette_round_trips(self, worked_example):
         # Exercise the actual aggregate declared in the docs example, so the page
         # snippet is proven to run end to end, not just a re-declared copy.
-        example_domain.init(traverse=False)
+        example_domain = worked_example.domain
+        Color = worked_example.Color
+        Palette = worked_example.Palette
         with example_domain.domain_context():
             palette = Palette(name="sky", brand="#3366ff")
             assert palette.brand == Color("#3366FF")

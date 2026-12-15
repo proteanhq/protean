@@ -10,24 +10,21 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def banking():
-    example = load_example("guides/domain-behavior/002.py")
-    example.banking.init(traverse=False)
+    example = load_example("guides/domain-behavior/002/domain.py")
     with example.banking.domain_context():
         yield example
 
 
 @pytest.fixture
 def orders():
-    example = load_example("guides/domain-behavior/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/001/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def es_orders():
-    example = load_example("guides/domain-behavior/aggregate-mutation/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-behavior/aggregate-mutation/001/domain.py")
     with example.domain.domain_context():
         yield example
 

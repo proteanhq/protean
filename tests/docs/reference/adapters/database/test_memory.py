@@ -13,7 +13,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_raw_query_applies_every_criterion():
-    example = load_example("adapters/database/memory/001.py")
+    example = load_example("adapters/database/memory/001/domain.py")
 
     # Tim is too young and Lin is inactive.
     assert [row["name"] for row in example.results] == ["Ada"]

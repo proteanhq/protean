@@ -43,7 +43,7 @@ events are processed only when the primary is empty.
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch19.py:priority_enum"
+--8<-- "guides/getting-started/es-tutorial/ch19/domain.py:priority_enum"
 ```
 
 Events with priority **below the threshold** (default: 0) are routed to
@@ -55,7 +55,7 @@ Wrap bulk operations in the `processing_priority()` context manager:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch19.py:migrate_legacy_accounts"
+--8<-- "guides/getting-started/es-tutorial/ch19/domain.py:migrate_legacy_accounts"
 ```
 
 All commands within the `processing_priority(Priority.BULK)` context
@@ -68,7 +68,7 @@ Contexts nest. The innermost wins:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch19.py:nested_priorities"
+--8<-- "guides/getting-started/es-tutorial/ch19/domain.py:nested_priorities"
 ```
 
 ## Per-Command Priority
@@ -77,7 +77,7 @@ You can also set priority on individual commands:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch19.py:per_command_priority"
+--8<-- "guides/getting-started/es-tutorial/ch19/domain.py:per_command_priority"
 ```
 
 ## Monitoring the Migration
@@ -128,7 +128,7 @@ In Part V, we learn to operate the complete system.
 ??? example "ch19.py, 278 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch19.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch19/domain.py:full"
     ```
 
 ## Next

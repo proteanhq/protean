@@ -12,7 +12,7 @@ ITEMS = [{"sku": "BOOK-1", "qty": 2}]
 
 @pytest.fixture
 def example():
-    module = load_example("patterns/message-tracing/001.py")
+    module = load_example("patterns/message-tracing/001/domain.py")
     with module.domain.domain_context():
         yield module
 

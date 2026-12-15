@@ -20,19 +20,19 @@ The IR is useful for:
 Call `domain.to_ir()` on an initialized domain to get a Python dict:
 
 ```python
---8<-- "guides/compose-a-domain/inspecting-the-ir/001.py:to-ir"
+--8<-- "guides/compose-a-domain/inspecting-the-ir/001/domain.py:to-ir"
 ```
 
 The returned dict contains the full IR. You can serialize it to JSON:
 
 ```python
---8<-- "guides/compose-a-domain/inspecting-the-ir/001.py:print"
+--8<-- "guides/compose-a-domain/inspecting-the-ir/001/domain.py:print"
 ```
 
 Or write it to a file for version control:
 
 ```python
---8<-- "guides/compose-a-domain/inspecting-the-ir/001.py:write"
+--8<-- "guides/compose-a-domain/inspecting-the-ir/001/domain.py:write"
 ```
 
 ---
@@ -170,7 +170,7 @@ new URL the next time you regenerate it.
 To validate an IR document programmatically:
 
 ```python
---8<-- "guides/compose-a-domain/inspecting-the-ir/001.py:validate"
+--8<-- "guides/compose-a-domain/inspecting-the-ir/001/domain.py:validate"
 ```
 
 ---

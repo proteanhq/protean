@@ -3,7 +3,7 @@ import shutil
 
 import pytest
 
-from protean import Domain, handle
+from protean import Aggregate, Domain, Event, EventHandler, handle
 from protean.fields import Float
 from protean.server import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
@@ -14,7 +14,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_supervisor_holds_the_worker_count_and_log_level():
-    supervisor = load_example("reference/server/supervisor/001.py").supervisor
+    supervisor = load_example("reference/server/supervisor/001/domain.py").supervisor
 
     assert supervisor.domain_path == "my_package.domain"
     assert supervisor.num_workers == 4
@@ -26,7 +26,7 @@ def test_supervisor_holds_the_worker_count_and_log_level():
 
 
 def test_configure_logging_sets_up_the_supervisor_root_logger():
-    supervisor = load_example("reference/server/supervisor/002.py").supervisor
+    supervisor = load_example("reference/server/supervisor/002/domain.py").supervisor
 
     root = logging.getLogger()
     assert root.level == logging.DEBUG
@@ -61,18 +61,21 @@ def test_the_prerequisite_config_selects_stream_subscriptions(tmp_path):
     assert domain.config["server"]["default_subscription_type"] == "stream"
 
     # An event handler in that domain gets a stream subscription.
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         total = Float()
 
-    @domain.event(part_of=Order)
-    class OrderPlaced:
+    domain.register(Order)
+
+    class OrderPlaced(Event, part_of=Order):
         total = Float()
 
-    @domain.event_handler(part_of=Order)
-    class OrderHandler:
+    domain.register(OrderPlaced)
+
+    class OrderHandler(EventHandler, part_of=Order):
         @handle(OrderPlaced)
         def on_placed(self, event: OrderPlaced) -> None: ...
+
+    domain.register(OrderHandler)
 
     domain.init(traverse=False)
     with domain.domain_context():

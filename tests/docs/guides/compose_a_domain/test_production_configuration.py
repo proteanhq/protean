@@ -8,8 +8,9 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_aggregate_is_stored_through_the_named_database():
-    example = load_example("guides/compose-a-domain/production-configuration/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/compose-a-domain/production-configuration/001/domain.py"
+    )
 
     assert example.ProductSearch.meta_.database == "analytics"
 

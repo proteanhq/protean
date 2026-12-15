@@ -1,46 +1,50 @@
 # --8<-- [start:domain]
-from protean import Domain, apply, handle
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    ValueObject,
+    apply,
+    handle,
+)
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, String, ValueObject
+from protean.fields import Float, Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Ordering")
 
 
-@domain.value_object
-class Pricing:
+class Pricing(ValueObject):
     grand_total: Float(required=True)
 
 
-@domain.event(part_of="Order")
-class OrderCreated:
+class OrderCreated(Event, part_of="Order"):
     order_id: Identifier(required=True)
     customer: String(required=True)
     amount: Float(required=True)
 
 
-@domain.event(part_of="Order")
-class OrderConfirmed:
+class OrderConfirmed(Event, part_of="Order"):
     order_id: Identifier(required=True)
 
 
-@domain.event(part_of="Order")
-class PaymentPending:
+class PaymentPending(Event, part_of="Order"):
     order_id: Identifier(required=True)
     payment_id: String(required=True)
 
 
-@domain.event(part_of="Order")
-class PaymentFailed:
+class PaymentFailed(Event, part_of="Order"):
     order_id: Identifier(required=True)
     payment_id: String(required=True)
 
 
-@domain.aggregate(event_sourced=True)
-class Order:
+class Order(Aggregate, event_sourced=True):
     order_id: Identifier(identifier=True)
     customer: String(max_length=100)
-    pricing = ValueObject(Pricing)
+    pricing = ValueObjectField(Pricing)
     status: String(max_length=20)
 
     @classmethod
@@ -79,26 +83,22 @@ class Order:
         self.status = "CONFIRMED"
 
 
-@domain.command(part_of=Order)
-class CreateOrder:
+class CreateOrder(Command, part_of=Order):
     order_id: Identifier(identifier=True)
     customer: String(required=True)
     amount: Float(required=True)
 
 
-@domain.command(part_of=Order)
-class ConfirmOrder:
+class ConfirmOrder(Command, part_of=Order):
     order_id: Identifier(identifier=True)
 
 
-@domain.command(part_of=Order)
-class InitiatePayment:
+class InitiatePayment(Command, part_of=Order):
     order_id: Identifier(identifier=True)
     payment_id: String(required=True)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(CreateOrder)
     def create_order(self, command: CreateOrder):
         order = Order.create(command.order_id, command.customer, command.amount)

@@ -7,7 +7,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def example():
-    module = load_example("patterns/track-audit-fields/001.py")
+    module = load_example("patterns/track-audit-fields/001/domain.py")
     with module.domain.domain_context():
         yield module
 

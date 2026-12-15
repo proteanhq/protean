@@ -6,9 +6,9 @@ An e-commerce platform uses a projector to maintain an `OrderDashboard`
 projection:
 
 ```python
---8<-- "patterns/classify-async-processing-errors/001.py:imports"
---8<-- "patterns/classify-async-processing-errors/001.py:model"
---8<-- "patterns/classify-async-processing-errors/001.py:problem"
+--8<-- "patterns/classify-async-processing-errors/001/domain.py:imports"
+--8<-- "patterns/classify-async-processing-errors/001/domain.py:model"
+--8<-- "patterns/classify-async-processing-errors/001/domain.py:problem"
 ```
 
 On Tuesday, the Elasticsearch cluster is temporarily unreachable. The
@@ -117,7 +117,7 @@ routing, or immediate alerting.
 Build helpers that recognize common failure signatures:
 
 ```python
---8<-- "patterns/classify-async-processing-errors/001.py:classifiers"
+--8<-- "patterns/classify-async-processing-errors/001/domain.py:classifiers"
 ```
 
 !!! warning "Classify the members of an `ExceptionGroup`"
@@ -168,7 +168,7 @@ once, so deduplicate alerts by message id.
 For transient errors, the best action in `handle_error` is minimal logging:
 
 ```python
---8<-- "patterns/classify-async-processing-errors/001.py:transient"
+--8<-- "patterns/classify-async-processing-errors/001/domain.py:transient"
 ```
 
 The handler is `part_of=Inventory`, but `OrderPlaced` belongs to `Order`. By
@@ -189,7 +189,7 @@ retries. In `handle_error`, you can alert proactively when you recognize
 a data problem:
 
 ```python
---8<-- "patterns/classify-async-processing-errors/001.py:data_errors"
+--8<-- "patterns/classify-async-processing-errors/001/domain.py:data_errors"
 ```
 
 !!! warning
@@ -202,7 +202,7 @@ Logic errors are bugs: a projector dividing by zero, a handler assuming a field
 that no longer exists. They fail identically on every retry.
 
 ```python
---8<-- "patterns/classify-async-processing-errors/001.py:logic_errors"
+--8<-- "patterns/classify-async-processing-errors/001/domain.py:logic_errors"
 ```
 
 Note the escalation: transient errors log at `WARNING`, data errors at
@@ -215,19 +215,19 @@ To avoid repeating the classification logic in every handler, extract it
 into a mixin:
 
 ```python
---8<-- "patterns/classify-async-processing-errors/001.py:mixin"
+--8<-- "patterns/classify-async-processing-errors/001/domain.py:mixin"
 ```
 
 Use it in handlers:
 
 ```python
---8<-- "patterns/classify-async-processing-errors/002.py:handler"
+--8<-- "patterns/classify-async-processing-errors/002/domain.py:handler"
 ```
 
 For projectors, add a subclass that elevates all non-transient errors:
 
 ```python
---8<-- "patterns/classify-async-processing-errors/002.py:projector"
+--8<-- "patterns/classify-async-processing-errors/002/domain.py:projector"
 ```
 
 ### Subscribers follow the same pattern
@@ -236,8 +236,8 @@ Subscribers that consume messages from external brokers also have
 `handle_error`. The same classification applies:
 
 ```python
---8<-- "patterns/classify-async-processing-errors/002.py:subscriber_import"
---8<-- "patterns/classify-async-processing-errors/002.py:subscriber"
+--8<-- "patterns/classify-async-processing-errors/002/domain.py:subscriber_import"
+--8<-- "patterns/classify-async-processing-errors/002/domain.py:subscriber"
 ```
 
 A subscriber's `handle_error` receives the raw broker payload, a `dict`, as

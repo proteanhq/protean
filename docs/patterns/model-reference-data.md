@@ -109,7 +109,7 @@ When a value is just a constrained string, `choices` makes invalid values
 unrepresentable at the field level, with no extra type:
 
 ```python
---8<-- "patterns/model-reference-data/001.py:choices"
+--8<-- "patterns/model-reference-data/001/domain.py:choices"
 ```
 
 ### Enumeration value objects for richer closed sets
@@ -159,14 +159,14 @@ order.status_id = 4471   # what does 4471 mean? a join will tell you.
 **After: an enumeration value object**
 
 ```python
---8<-- "patterns/model-reference-data/002.py:value_object"
+--8<-- "patterns/model-reference-data/002/domain.py:value_object"
 ```
 
 Now the status is a typed concept, the registry is the single source of truth,
 and an aggregate holds it as a field:
 
 ```python
---8<-- "patterns/model-reference-data/002.py:aggregate"
+--8<-- "patterns/model-reference-data/002/domain.py:aggregate"
 ```
 
 Protean now checks an order status when the value object is constructed, as
@@ -180,7 +180,7 @@ deactivates an obsolete one, or fixes a symbol. That lifecycle makes it an
 aggregate. The natural `code` is its identity:
 
 ```python
---8<-- "patterns/model-reference-data/003.py:aggregate"
+--8<-- "patterns/model-reference-data/003/domain.py:aggregate"
 ```
 
 Each kind of reference data is its own aggregate, with its own table
@@ -189,7 +189,7 @@ the DDD-correct outcome: distinct concepts, distinctly stored. Seeding the set a
 loading one are ordinary repository calls:
 
 ```python
---8<-- "patterns/model-reference-data/003.py:load_one"
+--8<-- "patterns/model-reference-data/003/domain.py:load_one"
 ```
 
 ### A list of a kind: the `code → value` map
@@ -199,13 +199,13 @@ currencies" or "give me the `code → Currency` map for a dropdown." Express it
 once on a custom repository, not as a `filter(...)` copied into every consumer:
 
 ```python
---8<-- "patterns/model-reference-data/003.py:repository"
+--8<-- "patterns/model-reference-data/003/domain.py:repository"
 ```
 
 Consumers get a typed list or a typed map, never raw rows:
 
 ```python
---8<-- "patterns/model-reference-data/003.py:consumer"
+--8<-- "patterns/model-reference-data/003/domain.py:consumer"
 ```
 
 ### App-wide read access: a cache-backed catalog projection
@@ -218,9 +218,9 @@ changes. The projector reacts to events, so the aggregate raises
 `Currency.add(...)`, not the constructor, or the catalog stays empty:
 
 ```python
---8<-- "patterns/model-reference-data/004.py:imports"
---8<-- "patterns/model-reference-data/004.py:write_side"
---8<-- "patterns/model-reference-data/004.py:projector"
+--8<-- "patterns/model-reference-data/004/domain.py:imports"
+--8<-- "patterns/model-reference-data/004/domain.py:write_side"
+--8<-- "patterns/model-reference-data/004/domain.py:projector"
 ```
 
 A cache-backed projection has no repository, so the projector writes through

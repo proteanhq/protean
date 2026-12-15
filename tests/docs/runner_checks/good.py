@@ -1,9 +1,11 @@
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 
 domain = Domain(name="Good")
 
 
-@domain.aggregate
-class Thing:
+class Thing(Aggregate):
     name: String()
+
+
+domain.init()

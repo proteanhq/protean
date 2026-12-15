@@ -8,8 +8,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_annotation_and_assignment_fields_both_validate():
-    example = load_example("guides/domain-definition/fields/index-page/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/domain-definition/fields/index-page/001/domain.py")
 
     with example.domain.domain_context():
         product = example.Product(name="Lamp", price=10.0)

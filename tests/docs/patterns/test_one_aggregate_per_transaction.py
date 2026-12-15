@@ -11,13 +11,13 @@ pytestmark = pytest.mark.no_test_domain
 def _start(example, event_processing="sync"):
     domain = example.domain
     domain.config["event_processing"] = event_processing
-    domain.init(traverse=False)
+    domain.init()
     return domain
 
 
 @pytest.fixture
 def orders():
-    example = load_example("patterns/one-aggregate-per-transaction/001.py")
+    example = load_example("patterns/one-aggregate-per-transaction/001/domain.py")
     domain = _start(example)
     with domain.domain_context():
         domain.repository_for(example.Inventory).add(
@@ -94,7 +94,7 @@ def test_an_order_with_two_lines_for_one_product_reserves_both(orders):
 
 
 def test_order_place_raises_order_placed_with_the_items():
-    example = load_example("patterns/one-aggregate-per-transaction/001.py")
+    example = load_example("patterns/one-aggregate-per-transaction/001/domain.py")
     domain = _start(example)
     with domain.domain_context():
         order = example.Order(
@@ -113,7 +113,7 @@ def test_order_place_raises_order_placed_with_the_items():
 
 
 def test_the_order_transaction_alone_leaves_inventory_unchanged():
-    example = load_example("patterns/one-aggregate-per-transaction/001.py")
+    example = load_example("patterns/one-aggregate-per-transaction/001/domain.py")
     # With async event processing, only the order's transaction runs.
     domain = _start(example, event_processing="async")
     with domain.domain_context():
@@ -145,7 +145,7 @@ def test_a_repeated_reserve_stock_for_the_same_order_is_skipped(orders):
 
 @pytest.fixture
 def transfers():
-    example = load_example("patterns/one-aggregate-per-transaction/002.py")
+    example = load_example("patterns/one-aggregate-per-transaction/002/domain.py")
     domain = _start(example)
     with domain.domain_context():
         repo = domain.repository_for(example.Account)
@@ -171,7 +171,7 @@ def test_transfer_debits_the_source_and_the_event_credits_the_target(transfers):
 
 
 def test_a_redelivered_money_debited_credits_the_target_once():
-    example = load_example("patterns/one-aggregate-per-transaction/002.py")
+    example = load_example("patterns/one-aggregate-per-transaction/002/domain.py")
     domain = _start(example, event_processing="async")
     with domain.domain_context():
         repo = domain.repository_for(example.Account)
@@ -204,7 +204,7 @@ def test_transfer_with_insufficient_funds_changes_neither_account(transfers):
 
 
 def test_debit_raises_money_debited_with_the_transfer_details():
-    example = load_example("patterns/one-aggregate-per-transaction/002.py")
+    example = load_example("patterns/one-aggregate-per-transaction/002/domain.py")
     domain = _start(example)
     with domain.domain_context():
         account = example.Account(account_id="a", balance=50.0)
@@ -220,7 +220,7 @@ def test_debit_raises_money_debited_with_the_transfer_details():
 
 
 def test_the_debit_transaction_alone_leaves_the_target_unchanged():
-    example = load_example("patterns/one-aggregate-per-transaction/002.py")
+    example = load_example("patterns/one-aggregate-per-transaction/002/domain.py")
     domain = _start(example, event_processing="async")
     with domain.domain_context():
         repo = domain.repository_for(example.Account)
@@ -250,7 +250,7 @@ def test_the_debit_transaction_alone_leaves_the_target_unchanged():
 
 
 def test_one_order_feeds_three_downstream_aggregates():
-    example = load_example("patterns/one-aggregate-per-transaction/003.py")
+    example = load_example("patterns/one-aggregate-per-transaction/003/domain.py")
     domain = _start(example)
     with domain.domain_context():
         domain.repository_for(example.Inventory).add(
@@ -281,7 +281,7 @@ def test_one_order_feeds_three_downstream_aggregates():
 
 
 def test_replaying_the_pipeline_commands_changes_nothing():
-    example = load_example("patterns/one-aggregate-per-transaction/003.py")
+    example = load_example("patterns/one-aggregate-per-transaction/003/domain.py")
     domain = _start(example)
     with domain.domain_context():
         domain.repository_for(example.Inventory).add(
@@ -313,7 +313,7 @@ def test_replaying_the_pipeline_commands_changes_nothing():
 
 
 def test_without_event_processing_the_pipeline_changes_only_the_order():
-    example = load_example("patterns/one-aggregate-per-transaction/003.py")
+    example = load_example("patterns/one-aggregate-per-transaction/003/domain.py")
     domain = _start(example, event_processing="async")
     with domain.domain_context():
         domain.repository_for(example.Inventory).add(
@@ -339,7 +339,7 @@ def test_without_event_processing_the_pipeline_changes_only_the_order():
 
 @pytest.fixture
 def eligibility():
-    example = load_example("patterns/one-aggregate-per-transaction/004.py")
+    example = load_example("patterns/one-aggregate-per-transaction/004/domain.py")
     domain = _start(example)
     with domain.domain_context():
         domain.repository_for(example.CreditPolicy).add(
@@ -421,7 +421,7 @@ def _bulk_orders(example, now):
 
 
 def test_close_expired_closes_only_pending_orders_past_their_deadline():
-    example = load_example("patterns/one-aggregate-per-transaction/005.py")
+    example = load_example("patterns/one-aggregate-per-transaction/005/domain.py")
     domain = _start(example)
     with domain.domain_context():
         repo = _bulk_orders(example, datetime.now(UTC))
@@ -438,7 +438,7 @@ def test_close_expired_closes_only_pending_orders_past_their_deadline():
 
 
 def test_close_expired_skips_an_order_that_changed_after_the_scan(monkeypatch):
-    example = load_example("patterns/one-aggregate-per-transaction/005.py")
+    example = load_example("patterns/one-aggregate-per-transaction/005/domain.py")
     domain = _start(example)
     with domain.domain_context():
         repo = _bulk_orders(example, datetime.now(UTC))
@@ -462,7 +462,7 @@ def test_close_expired_skips_an_order_that_changed_after_the_scan(monkeypatch):
 
 
 def test_a_failure_on_one_order_keeps_the_orders_closed_before_it(monkeypatch):
-    example = load_example("patterns/one-aggregate-per-transaction/005.py")
+    example = load_example("patterns/one-aggregate-per-transaction/005/domain.py")
     domain = _start(example)
     with domain.domain_context():
         repo = _bulk_orders(example, datetime.now(UTC))

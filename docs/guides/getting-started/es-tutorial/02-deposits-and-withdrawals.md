@@ -11,7 +11,7 @@ A deposit and a withdrawal are two distinct facts:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch02.py:deposit_withdrawal_events"
+--8<-- "guides/getting-started/es-tutorial/ch02/domain.py:deposit_withdrawal_events"
 ```
 
 Each event captures the data needed to describe what happened. The `reference`
@@ -25,7 +25,7 @@ corresponding `@apply` handlers:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch02.py:aggregate"
+--8<-- "guides/getting-started/es-tutorial/ch02/domain.py:aggregate"
 ```
 
 Notice the separation of concerns:
@@ -47,7 +47,7 @@ Let's exercise the full lifecycle:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch02.py:main_usage"
+--8<-- "guides/getting-started/es-tutorial/ch02/domain.py:main_usage"
 ```
 
 Run it:
@@ -77,7 +77,7 @@ Try withdrawing more than the balance:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch02.py:overdraft_validation"
+--8<-- "guides/getting-started/es-tutorial/ch02/domain.py:overdraft_validation"
 ```
 
 Output:
@@ -113,7 +113,7 @@ with our domain through typed contracts.
 ??? example "ch02.py, 140 lines"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch02.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch02/domain.py:full"
     ```
 
 ## Next

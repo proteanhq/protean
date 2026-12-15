@@ -10,8 +10,9 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_annotation_style_fields_validate_and_default():
-    example = load_example("guides/domain-definition/fields/defining-fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/defining-fields/001/domain.py"
+    )
 
     with example.domain.domain_context():
         order = example.Order(customer_name="John")
@@ -30,8 +31,9 @@ def test_annotation_style_fields_validate_and_default():
 
 
 def test_assignment_style_fields_validate_and_link_the_manager():
-    example = load_example("guides/domain-definition/fields/defining-fields/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/defining-fields/002/domain.py"
+    )
 
     with example.domain.domain_context():
         warehouse = example.Warehouse(
@@ -46,8 +48,9 @@ def test_assignment_style_fields_validate_and_link_the_manager():
 
 
 def test_raw_pydantic_fields_take_their_defaults():
-    example = load_example("guides/domain-definition/fields/defining-fields/003.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/defining-fields/003/domain.py"
+    )
 
     with example.domain.domain_context():
         first = example.Metric(name="latency")
@@ -62,8 +65,9 @@ def test_raw_pydantic_fields_take_their_defaults():
 
 
 def test_mixed_styles_validate_the_same_way():
-    example = load_example("guides/domain-definition/fields/defining-fields/004.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/defining-fields/004/domain.py"
+    )
 
     with example.domain.domain_context():
         product = example.Product(name="Lamp", sku="LMP-1", price=10.0)
@@ -87,8 +91,9 @@ def test_mixed_styles_validate_the_same_way():
 
 
 def test_every_style_works_with_deferred_annotations():
-    example = load_example("guides/domain-definition/fields/defining-fields/005.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/defining-fields/005/domain.py"
+    )
 
     with example.domain.domain_context():
         product = example.Product(name="Lamp", price=10.0)
@@ -108,8 +113,9 @@ def test_every_style_works_with_deferred_annotations():
 
 
 def test_plain_type_fields_validate_and_default():
-    example = load_example("guides/domain-definition/fields/defining-fields/006.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/defining-fields/006/domain.py"
+    )
 
     with example.domain.domain_context():
         first = example.Customer(name="Ann", born_on=date(1990, 5, 1))

@@ -197,11 +197,11 @@ the `protean shell`:
 ??? example "The domain this example uses"
 
     ```python
-    --8<-- "reference/cli/data/projection/001.py:domain"
+    --8<-- "reference/cli/data/projection/001/domain.py:domain"
     ```
 
 ```python
---8<-- "reference/cli/data/projection/001.py:api"
+--8<-- "reference/cli/data/projection/001/domain.py:api"
 ```
 
 ### `domain.rebuild_projection(projection_cls, batch_size=500)`

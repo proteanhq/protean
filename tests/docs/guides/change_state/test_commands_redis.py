@@ -15,9 +15,9 @@ pytestmark = [pytest.mark.no_test_domain, pytest.mark.redis]
 
 @pytest.fixture
 def example():
-    module = load_example("guides/change-state/commands/001.py")
+    module = load_example("guides/change-state/commands/001/domain.py")
     module.domain.config["idempotency"]["redis_url"] = f"{REDIS_URI}/9"
-    module.domain.init(traverse=False)
+    module.domain.init()
     with module.domain.domain_context():
         module.domain.idempotency_store.flush()
         yield module

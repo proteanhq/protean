@@ -12,8 +12,9 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_string_name_accepts_a_valid_length_and_rejects_out_of_bounds():
-    example = load_example("guides/domain-definition/fields/simple-fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/001/domain.py"
+    )
 
     with example.domain.domain_context():
         person = example.Person(name="John Doe")
@@ -31,8 +32,9 @@ def test_string_name_accepts_a_valid_length_and_rejects_out_of_bounds():
 
 
 def test_string_name_is_sanitized_because_the_example_opts_in():
-    example = load_example("guides/domain-definition/fields/simple-fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/001/domain.py"
+    )
 
     with example.domain.domain_context():
         person = example.Person(name="Tom & Jerry")
@@ -41,8 +43,9 @@ def test_string_name_is_sanitized_because_the_example_opts_in():
 
 
 def test_person_gets_an_auto_id_by_default():
-    example = load_example("guides/domain-definition/fields/simple-fields/001.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/001/domain.py"
+    )
 
     with example.domain.domain_context():
         person = example.Person(name="John Doe")
@@ -53,8 +56,9 @@ def test_person_gets_an_auto_id_by_default():
 
 
 def test_text_content_is_required():
-    example = load_example("guides/domain-definition/fields/simple-fields/002.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/002/domain.py"
+    )
 
     with example.domain.domain_context():
         book = example.Book(title="Dune", content="A long story. " * 100)
@@ -66,8 +70,9 @@ def test_text_content_is_required():
 
 
 def test_integer_age_accepts_a_number_and_rejects_text():
-    example = load_example("guides/domain-definition/fields/simple-fields/003.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/003/domain.py"
+    )
 
     with example.domain.domain_context():
         person = example.Person(name="John", age=42)
@@ -79,8 +84,9 @@ def test_integer_age_accepts_a_number_and_rejects_text():
 
 
 def test_float_balance_defaults_to_zero_and_rejects_text():
-    example = load_example("guides/domain-definition/fields/simple-fields/004.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/004/domain.py"
+    )
 
     with example.domain.domain_context():
         account = example.Account(name="Savings")
@@ -92,8 +98,9 @@ def test_float_balance_defaults_to_zero_and_rejects_text():
 
 
 def test_decimal_price_keeps_exact_digits_and_rejects_bad_values():
-    example = load_example("guides/domain-definition/fields/simple-fields/009.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/009/domain.py"
+    )
 
     with example.domain.domain_context():
         product = example.Product(price="19.99")
@@ -109,8 +116,9 @@ def test_decimal_price_keeps_exact_digits_and_rejects_bad_values():
 
 
 def test_date_defaults_to_today_parses_strings_and_rejects_bad_dates():
-    example = load_example("guides/domain-definition/fields/simple-fields/005.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/005/domain.py"
+    )
 
     with example.domain.domain_context():
         today_post = example.Post(title="It")
@@ -125,8 +133,9 @@ def test_date_defaults_to_today_parses_strings_and_rejects_bad_dates():
 
 
 def test_datetime_defaults_to_an_aware_now_and_rejects_text():
-    example = load_example("guides/domain-definition/fields/simple-fields/006.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/006/domain.py"
+    )
 
     with example.domain.domain_context():
         post = example.Post(title="It")
@@ -139,8 +148,9 @@ def test_datetime_defaults_to_an_aware_now_and_rejects_text():
 
 
 def test_auto_now_fields_are_stamped_on_save():
-    example = load_example("guides/domain-definition/fields/simple-fields/010.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/010/domain.py"
+    )
 
     with example.domain.domain_context():
         article = example.Article(title="Draft")
@@ -164,8 +174,9 @@ def test_auto_now_fields_are_stamped_on_save():
 
 
 def test_boolean_subscribed_defaults_to_false_and_rejects_text():
-    example = load_example("guides/domain-definition/fields/simple-fields/007.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/007/domain.py"
+    )
 
     with example.domain.domain_context():
         user = example.User(name="John Doe")
@@ -177,8 +188,9 @@ def test_boolean_subscribed_defaults_to_false_and_rejects_text():
 
 
 def test_identifier_user_id_is_the_identity():
-    example = load_example("guides/domain-definition/fields/simple-fields/008.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/008/domain.py"
+    )
 
     with example.domain.domain_context():
         user = example.User(user_id=1, name="John Doe")
@@ -189,8 +201,9 @@ def test_identifier_user_id_is_the_identity():
 
 
 def test_identifier_stores_a_string_under_integer_identity_type():
-    example = load_example("guides/domain-definition/fields/simple-fields/008.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/008/domain.py"
+    )
 
     with example.domain.domain_context():
         user = example.User(user_id=1, name="John Doe")
@@ -209,8 +222,9 @@ def test_identifier_takes_no_identity_type_argument():
 
 
 def test_status_defaults_to_draft_and_rejects_an_unknown_value():
-    example = load_example("guides/domain-definition/fields/simple-fields/011.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/011/domain.py"
+    )
 
     with example.domain.domain_context():
         order = example.Order()
@@ -225,8 +239,9 @@ def test_status_defaults_to_draft_and_rejects_an_unknown_value():
 
 
 def test_status_transitions_allow_listed_moves_and_reject_others():
-    example = load_example("guides/domain-definition/fields/simple-fields/012.py")
-    example.domain.init(traverse=False)
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/012/domain.py"
+    )
 
     with example.domain.domain_context():
         order = example.Order()
@@ -249,7 +264,9 @@ def test_status_transitions_allow_listed_moves_and_reject_others():
 
 
 def test_can_transition_to_reports_without_raising():
-    example = load_example("guides/domain-definition/fields/simple-fields/012.py")
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/012/domain.py"
+    )
 
     assert example.order.status == "PLACED"
     assert (

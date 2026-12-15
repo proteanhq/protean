@@ -32,7 +32,7 @@ Invariants raise `ValidationError` when business rules are violated.
 The error dict uses `"_entity"` as the key for aggregate-level errors:
 
 ```python
---8<-- "guides/domain-behavior/error-handling/001.py:invariant"
+--8<-- "guides/domain-behavior/error-handling/001/domain.py:invariant"
 ```
 
 ### From domain methods
@@ -41,7 +41,7 @@ Use `InvalidStateError` or `InvalidOperationError` for explicit
 business logic checks:
 
 ```python
---8<-- "guides/domain-behavior/error-handling/002.py:cancel"
+--8<-- "guides/domain-behavior/error-handling/002/domain.py:cancel"
 ```
 
 ---
@@ -65,7 +65,7 @@ Aggregate method
 Let exceptions propagate. Don't wrap them:
 
 ```python
---8<-- "guides/domain-behavior/error-handling/003.py:handler"
+--8<-- "guides/domain-behavior/error-handling/003/domain.py:handler"
 ```
 
 ### In application services
@@ -73,7 +73,7 @@ Let exceptions propagate. Don't wrap them:
 Same principle, let domain exceptions propagate to the caller:
 
 ```python
---8<-- "guides/domain-behavior/error-handling/003.py:service"
+--8<-- "guides/domain-behavior/error-handling/003/domain.py:service"
 ```
 
 ---
@@ -92,7 +92,7 @@ Use `repo.find()` or `repo.exists()` when absence is expected, and
 `repo.get()` when absence is an error:
 
 ```python
---8<-- "guides/domain-behavior/error-handling/003.py:repository"
+--8<-- "guides/domain-behavior/error-handling/003/domain.py:repository"
 ```
 
 ---
@@ -126,7 +126,7 @@ Use `register_exception_handlers` to automatically map domain exceptions
 to HTTP status codes in FastAPI:
 
 ```python
---8<-- "guides/domain-behavior/error-handling/003.py:fastapi"
+--8<-- "guides/domain-behavior/error-handling/003/domain.py:fastapi"
 ```
 
 | Exception | HTTP Status | Response body |
@@ -144,7 +144,7 @@ When a domain context is active, the response body also carries a
 Your endpoints don't need try/except blocks:
 
 ```python
---8<-- "guides/domain-behavior/error-handling/003.py:endpoint"
+--8<-- "guides/domain-behavior/error-handling/003/domain.py:endpoint"
 ```
 
 See [FastAPI Integration](../fastapi/index.md) for full setup.
@@ -156,7 +156,7 @@ See [FastAPI Integration](../fastapi/index.md) for full setup.
 Use `pytest.raises`:
 
 ```python
---8<-- "guides/domain-behavior/error-handling/003.py:test"
+--8<-- "guides/domain-behavior/error-handling/003/domain.py:test"
 ```
 
 ---

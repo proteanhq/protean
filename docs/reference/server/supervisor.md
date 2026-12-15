@@ -160,7 +160,7 @@ The Supervisor continuously monitors worker processes:
 You can use the Supervisor directly in Python code:
 
 ```python
---8<-- "reference/server/supervisor/001.py:construct"
+--8<-- "reference/server/supervisor/001/domain.py:construct"
 ```
 
 `run()` spawns the workers and blocks until they all exit:
@@ -187,7 +187,7 @@ INFO, so worker DEBUG records are dropped. Set up logging before you call
 `run()`:
 
 ```python
---8<-- "reference/server/supervisor/002.py:debug_logging"
+--8<-- "reference/server/supervisor/002/domain.py:debug_logging"
 ```
 
 Then call `supervisor.run()`.

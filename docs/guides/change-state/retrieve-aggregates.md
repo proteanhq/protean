@@ -5,8 +5,8 @@
 An aggregate can be retrieved with the repository's `get` method, if you know
 its identity:
 
-```python hl_lines="16 20"
---8<-- "guides/change-state/001.py:full"
+```python hl_lines="15 19"
+--8<-- "guides/change-state/001/domain.py:full"
 ```
 
 1.  Identity is explicitly set to **1**.
@@ -46,15 +46,15 @@ These are available both on the repository instance returned by
 For the purposes of this guide, assume that the following `Person` aggregates
 exist in the database:
 
-```python hl_lines="7-11"
---8<-- "guides/change-state/005.py:full"
+```python hl_lines="7-10"
+--8<-- "guides/change-state/005/domain.py:full"
 ```
 
 The code below activates the domain and adds six people. The examples on this
 page query this data:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:seed"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:seed"
 ```
 
 All queries below can be placed in
@@ -83,7 +83,7 @@ Use `find` to retrieve all aggregates matching a `Q` criteria expression.
 It accepts composable `Q` objects and returns a `ResultSet`:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:import_q"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:import_q"
 ```
 
 ```shell
@@ -125,7 +125,7 @@ Out[2]: False
 `exists` also accepts composed criteria:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:exists_method"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:exists_method"
 ```
 
 ---
@@ -142,7 +142,7 @@ filtered, ordered, and paginated. You access a QuerySet through the
 repository's `.query` property:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:queryset"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:queryset"
 ```
 
 QuerySets are **lazy**. They don't access the database until you actually need
@@ -194,7 +194,8 @@ In a real application, you would wrap QuerySet operations in repository
 methods with domain-meaningful names:
 
 ```python hl_lines="5 9-12"
---8<-- "guides/change-state/retrieve-aggregates/001.py:repository"
+# fragment
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:repository"
 ```
 
 ## Filtering criteria
@@ -238,9 +239,10 @@ Out[3]: 2
 Use the `isnull` lookup for fields that may be unset:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/002.py:article"
+# fragment
+--8<-- "guides/change-state/retrieve-aggregates/002/domain.py:article"
 
---8<-- "guides/change-state/retrieve-aggregates/002.py:isnull"
+--8<-- "guides/change-state/retrieve-aggregates/002/domain.py:isnull"
 ```
 
 ### Comparing two fields with `F`
@@ -250,10 +252,11 @@ field against **another field of the same aggregate**, wrap the other field's
 name in `F`:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/002.py:import_f"
---8<-- "guides/change-state/retrieve-aggregates/002.py:notification"
+# fragment
+--8<-- "guides/change-state/retrieve-aggregates/002/domain.py:import_f"
+--8<-- "guides/change-state/retrieve-aggregates/002/domain.py:notification"
 
---8<-- "guides/change-state/retrieve-aggregates/002.py:field_reference"
+--8<-- "guides/change-state/retrieve-aggregates/002/domain.py:field_reference"
 ```
 
 `F` works with any comparison lookup (`exact`, `gt`, `gte`, `lt`, `lte`). The
@@ -282,7 +285,7 @@ For queries that require OR conditions or negation, use Q objects from
 `protean.utils.query`:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:import_q"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:import_q"
 ```
 
 ### AND
@@ -290,7 +293,7 @@ For queries that require OR conditions or negation, use Q objects from
 Combine Q objects with `&` to require all conditions:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:q_and"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:q_and"
 ```
 
 This is equivalent to passing multiple keyword arguments to `filter()`, since
@@ -301,7 +304,7 @@ keyword arguments are ANDed together by default.
 Combine Q objects with `|` to match any condition:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:q_or"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:q_or"
 ```
 
 ### NOT
@@ -309,7 +312,7 @@ Combine Q objects with `|` to match any condition:
 Negate a Q object with `~` to exclude matching records:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:q_not"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:q_not"
 ```
 
 `~` negates the whole expression it wraps. `~(Q(country="US") | Q(country="CA"))`
@@ -329,7 +332,7 @@ field.
 Q objects can be combined and nested to express complex criteria:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:q_nested"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:q_nested"
 ```
 
 ### Mixing Q objects with keyword arguments
@@ -338,7 +341,7 @@ Q objects can be mixed with keyword arguments in `filter()`. The Q objects
 and keyword arguments are ANDed together:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:q_mixed"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:q_mixed"
 ```
 
 ## Composable query functions
@@ -349,28 +352,32 @@ Python function that returns a `Q` object. This gives you named, reusable,
 composable query criteria without any framework overhead:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/003.py:import_q"
---8<-- "guides/change-state/retrieve-aggregates/003.py:import_datetime"
---8<-- "guides/change-state/retrieve-aggregates/003.py:functions"
+# fragment
+--8<-- "guides/change-state/retrieve-aggregates/003/domain.py:import_q"
+--8<-- "guides/change-state/retrieve-aggregates/003/domain.py:import_datetime"
+--8<-- "guides/change-state/retrieve-aggregates/003/domain.py:functions"
 ```
 
 These functions compose naturally with `&`, `|`, and `~`:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/003.py:compose"
+# fragment
+--8<-- "guides/change-state/retrieve-aggregates/003/domain.py:compose"
 ```
 
 The same functions work with the QuerySet API when you need ordering or
 pagination:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/003.py:queryset"
+# fragment
+--8<-- "guides/change-state/retrieve-aggregates/003/domain.py:queryset"
 ```
 
 And inside custom repository methods:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/003.py:repository"
+# fragment
+--8<-- "guides/change-state/retrieve-aggregates/003/domain.py:repository"
 ```
 
 Plain Q-returning functions give you most of the formal
@@ -387,23 +394,25 @@ check inside an event handler whether a single order is overdue. You can
 structure your query criteria as specification classes:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/003.py:import_abc"
---8<-- "guides/change-state/retrieve-aggregates/003.py:import_q"
---8<-- "guides/change-state/retrieve-aggregates/003.py:specification"
+--8<-- "guides/change-state/retrieve-aggregates/003/domain.py:import_abc"
+--8<-- "guides/change-state/retrieve-aggregates/003/domain.py:import_q"
+--8<-- "guides/change-state/retrieve-aggregates/003/domain.py:specification"
 ```
 
 With this base class in place, define concrete specifications for your
 domain:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/003.py:concrete_specifications"
+# fragment
+--8<-- "guides/change-state/retrieve-aggregates/003/domain.py:concrete_specifications"
 ```
 
 Use `to_query()` with `find()` for database queries, and
 `is_satisfied_by()` for in-memory checks:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/003.py:use_specifications"
+# fragment
+--8<-- "guides/change-state/retrieve-aggregates/003/domain.py:use_specifications"
 ```
 
 !!! tip
@@ -432,7 +441,7 @@ Out[2]:
 You can sort by multiple fields by passing a list:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:order_by_fields"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:order_by_fields"
 ```
 
 An empty field (`None`) sorts after every value in ascending order, and before
@@ -463,8 +472,9 @@ You can control this behavior in several ways.
 
 **Setting a default limit during element registration:**
 
-```python hl_lines="1"
---8<-- "guides/change-state/retrieve-aggregates/004.py:limit"
+```python hl_lines="2"
+# fragment
+--8<-- "guides/change-state/retrieve-aggregates/004/domain.py:limit"
 ```
 
 Setting the limit to `None` removes the limit entirely.
@@ -472,7 +482,7 @@ Setting the limit to `None` removes the limit entirely.
 **Applying a limit at query time:**
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:limit"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:limit"
 ```
 
 !!!note
@@ -485,7 +495,7 @@ Setting the limit to `None` removes the limit entirely.
 Combine `limit` with `offset` for pagination:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:get_page"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:get_page"
 ```
 
 ### Pagination navigation
@@ -493,7 +503,7 @@ Combine `limit` with `offset` for pagination:
 The result provides pagination properties for navigating through pages:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:pagination"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:pagination"
 ```
 
 ## Evaluating a QuerySet
@@ -565,7 +575,7 @@ matching rows. On some adapters (SQLAlchemy) the total requires a second
 `ResultSet.total`, pass `with_total=False` to skip that round-trip:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:with_total"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:with_total"
 ```
 
 With `with_total=False`, the memory and SQLAlchemy adapters set `total` to the
@@ -579,7 +589,7 @@ the query to the named fields (the identifier is always included) and returns
 read-only `Record` objects instead of fully materialized entities:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:only"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:only"
 ```
 
 ```shell
@@ -638,7 +648,7 @@ Updates each matching object individually: it loads every entity and triggers
 callbacks and validations:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:update"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:update"
 ```
 
 Returns the number of objects matched.
@@ -648,7 +658,7 @@ Returns the number of objects matched.
 Deletes each matching object individually: it loads every entity first:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:delete"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:delete"
 ```
 
 Returns the number of objects deleted.
@@ -714,7 +724,7 @@ For database-specific queries that cannot be expressed through the QuerySet
 API, use `raw()`:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/001.py:raw"
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:raw"
 ```
 
 The query format is database-specific: a JSON string for the memory adapter,
@@ -740,7 +750,8 @@ falls back to a full scan. Declare the indexes a query path needs on the
 aggregate itself:
 
 ```python
---8<-- "guides/change-state/retrieve-aggregates/005.py:index"
+# fragment
+--8<-- "guides/change-state/retrieve-aggregates/005/domain.py:index"
 ```
 
 This backs `filter(country="US").order_by("-age")` with a single index. See

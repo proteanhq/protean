@@ -68,7 +68,7 @@ An upcaster is a class that extends `BaseUpcaster` and implements a single
 method: `upcast(self, data: dict) -> dict`.
 
 ```python
---8<-- "guides/consume-state/event-upcasting/001.py:full"
+--8<-- "guides/consume-state/event-upcasting/001/domain.py:full"
 ```
 
 ### Decorator Options
@@ -99,17 +99,17 @@ track currency, and it's required for correct calculations.
 
 **Before (v1):**
 ```python
---8<-- "guides/consume-state/event-upcasting/002.py:before"
+--8<-- "guides/consume-state/event-upcasting/002/domain.py:before"
 ```
 
 **After (v2):**
 ```python
---8<-- "guides/consume-state/event-upcasting/001.py:after"
+--8<-- "guides/consume-state/event-upcasting/001/domain.py:after"
 ```
 
 **Upcaster:**
 ```python
---8<-- "guides/consume-state/event-upcasting/001.py:upcaster"
+--8<-- "guides/consume-state/event-upcasting/001/domain.py:upcaster"
 ```
 
 ### Scenario 2: Renaming a Field
@@ -118,9 +118,9 @@ The field `customer_name` was split into `first_name` and `last_name`.
 
 **Current event and upcaster:**
 ```python
---8<-- "guides/consume-state/event-upcasting/003.py:current"
+--8<-- "guides/consume-state/event-upcasting/003/domain.py:current"
 
---8<-- "guides/consume-state/event-upcasting/003.py:split-name"
+--8<-- "guides/consume-state/event-upcasting/003/domain.py:split-name"
 ```
 
 `split(" ", 1)` splits on the first space only, so "Mary Ann Evans" becomes
@@ -136,7 +136,7 @@ new `Address` value object).
 
 **Upcaster:**
 ```python
---8<-- "guides/consume-state/event-upcasting/003.py:nest-address"
+--8<-- "guides/consume-state/event-upcasting/003/domain.py:nest-address"
 ```
 
 ### Scenario 4: Multi-Step Chain
@@ -145,7 +145,7 @@ When events evolve through multiple versions, each step gets its own upcaster.
 The framework chains them automatically.
 
 ```python
---8<-- "guides/consume-state/event-upcasting/004.py:chain"
+--8<-- "guides/consume-state/event-upcasting/004/domain.py:chain"
 ```
 
 A stored v1 event automatically passes through both upcasters: v1→v2→v3.
@@ -166,7 +166,7 @@ events. In v2, the event schema no longer includes it. The upcaster strips
 it out so the current constructor doesn't receive unknown fields:
 
 ```python
---8<-- "guides/consume-state/event-upcasting/005.py:upcaster"
+--8<-- "guides/consume-state/event-upcasting/005/domain.py:upcaster"
 ```
 
 ### Scenario 6: Computing a Derived Field
@@ -175,7 +175,7 @@ The v2 schema adds a `line_item_count` field that can be computed from existing
 data:
 
 ```python
---8<-- "guides/consume-state/event-upcasting/006.py:upcaster"
+--8<-- "guides/consume-state/event-upcasting/006/domain.py:upcaster"
 ```
 
 ---
@@ -193,7 +193,7 @@ for what happens to a snapshot taken under an old schema.
 schema:
 
 ```python
---8<-- "guides/consume-state/event-upcasting/004.py:aggregate"
+--8<-- "guides/consume-state/event-upcasting/004/domain.py:aggregate"
 ```
 
 When the event store contains events from different eras:
@@ -217,7 +217,7 @@ or projector reads events from a subscription, old events are upcast before
 reaching the `@handle` method:
 
 ```python
---8<-- "guides/consume-state/event-upcasting/004.py:handler"
+--8<-- "guides/consume-state/event-upcasting/004/domain.py:handler"
 ```
 
 This means you can rebuild projections from scratch (replaying all events) and

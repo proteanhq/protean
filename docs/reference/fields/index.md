@@ -22,7 +22,7 @@ Protean supports four styles for declaring fields: annotation style
 single class can mix all four.
 
 ```python
---8<-- "guides/domain-definition/fields/index-page/001.py:product"
+--8<-- "guides/domain-definition/fields/index-page/001/domain.py:product"
 ```
 
 Read more in [Defining fields](./defining-fields.md).

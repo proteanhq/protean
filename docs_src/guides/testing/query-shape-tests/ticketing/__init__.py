@@ -1,24 +1,21 @@
 # --8<-- [start:domain]
-from protean import Domain
+from protean import Aggregate, Domain, Entity, Repository
 from protean.fields import Float, HasMany, Integer, String
 
 domain = Domain(name="Shop")
 
 
-@domain.entity(part_of="Order")
-class OrderItem:
+class OrderItem(Entity, part_of="Order"):
     product_id: String(max_length=50, required=True)
     quantity: Integer(min_value=1, required=True)
 
 
-@domain.aggregate
-class Ticket:
+class Ticket(Aggregate):
     title: String(max_length=100, required=True)
     status: String(max_length=20, default="PENDING")
 
 
-@domain.repository(part_of=Ticket)
-class TicketRepository:
+class TicketRepository(Repository, part_of=Ticket):
     def find_pending(self, limit):
         query = self._dao.query.filter(status="PENDING").limit(limit)
         return query.all(with_total=False).items
@@ -27,8 +24,7 @@ class TicketRepository:
         return self._dao.query.filter(status="PENDING").count()
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_name: String(max_length=100, required=True)
     status: String(max_length=20, default="PENDING")
     total_amount: Float(default=0.0)

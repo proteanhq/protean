@@ -73,7 +73,7 @@ identifier lookups need indexes to stay fast. The catalog is browsed by
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch08.py:indexes"
+--8<-- "guides/getting-started/tutorial/ch08/domain.py:indexes"
 ```
 
 `protean database setup` creates these indexes alongside the table. The same

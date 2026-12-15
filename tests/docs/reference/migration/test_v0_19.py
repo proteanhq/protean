@@ -3,14 +3,14 @@ import inspect
 import json
 import pathlib
 import re
+import types
 from datetime import UTC, date, datetime
 
 import pytest
 
+from protean import Aggregate, Command, DatabaseModel, Event, Projection
 from protean.adapters.database.sqlalchemy import render_index_ddl
-from protean.core.aggregate import BaseAggregate
 from protean.core.entity import invariant
-from protean.core.event import BaseEvent
 from protean.domain import Domain
 from protean.exceptions import (
     ConfigurationError,
@@ -193,8 +193,7 @@ def _outbox_row(minute, label, partition_key, category, status=OutboxStatus.PEND
 
 class TestFillStreamCategory:
     def test_fills_unpublished_partitioned_rows_from_their_metadata(self):
-        example = load_example("reference/migration/v0-19/001.py")
-        example.domain.init(traverse=False)
+        example = load_example("reference/migration/v0-19/001/domain.py")
 
         with example.domain.domain_context():
             repo = example.domain._get_outbox_repo("default")
@@ -227,7 +226,9 @@ class TestFillStreamCategory:
         }
 
     def test_the_page_shows_the_fill_snippet(self):
-        assert '--8<-- "reference/migration/v0-19/001.py:fill"' in _section(BACKFILL)
+        assert '--8<-- "reference/migration/v0-19/001/domain.py:fill"' in _section(
+            BACKFILL
+        )
 
 
 HEALTH_MEMBERS = (
@@ -269,20 +270,22 @@ class TestInvariantsRejected:
     def test_the_page_prints_the_message_the_command_raises(self):
         domain = Domain(name="MigrationDocs")
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate):
             name: String()
+
+        domain.register(Order)
 
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @domain.command(part_of=Order)
-            class PlaceOrder:
+            class PlaceOrder(Command, part_of=Order):
                 order_id: Identifier(identifier=True)
                 quantity: Integer()
 
                 @invariant.post
                 def quantity_is_positive(self):
                     pass
+
+            domain.register(PlaceOrder)
 
         domain.close()
 
@@ -302,16 +305,18 @@ class TestCacheProjectionRejectsDatabaseModel:
     def test_the_page_prints_the_message_registration_raises(self):
         domain = Domain(name="MigrationDocs")
 
-        @domain.projection(cache="default")
-        class OrderCard:
+        class OrderCard(Projection, cache="default"):
             order_id = Identifier(identifier=True)
             status = String()
 
+        domain.register(OrderCard)
+
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @domain.database_model(part_of=OrderCard)
-            class OrderCardModel:
+            class OrderCardModel(DatabaseModel, part_of=OrderCard):
                 status = Text()
+
+            domain.register(OrderCardModel)
 
         domain.close()
 
@@ -333,9 +338,10 @@ class TestEventSourcedAggregateRejectsUniqueField:
 
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @domain.aggregate(event_sourced=True)
-            class Customer:
+            class Customer(Aggregate, event_sourced=True):
                 email = String(unique=True)
+
+            domain.register(Customer)
 
         domain.close()
 
@@ -365,11 +371,12 @@ class TestNumericBoundsMustBeFinite:
         assert printed.group(1) == f"ValidationError: {exc.value.messages}"
 
 
-def _cancelled(module: str, field: str, name: str = "Cancelled") -> type:
-    return type(
+def _cancelled(module: str, field: str, part_of: type, name: str = "Cancelled") -> type:
+    return types.new_class(
         name,
-        (BaseEvent,),
-        {"__module__": module, field: Identifier(required=True)},
+        (Event,),
+        {"part_of": part_of},
+        lambda ns: ns.update({"__module__": module, field: Identifier(required=True)}),
     )
 
 
@@ -388,16 +395,18 @@ class TestEventsAndCommandsWithOneClassName:
     def test_the_page_prints_the_message_init_raises(self):
         domain = Domain(name="Shop", root_path=".")
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate):
             name: String()
 
-        @domain.aggregate
-        class Shipment:
+        domain.register(Order)
+
+        class Shipment(Aggregate):
             name: String()
 
-        domain.register(_cancelled("orders.events", "order_id"), part_of=Order)
-        domain.register(_cancelled("shipments.events", "shipment_id"), part_of=Shipment)
+        domain.register(Shipment)
+
+        domain.register(_cancelled("orders.events", "order_id", Order))
+        domain.register(_cancelled("shipments.events", "shipment_id", Shipment))
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -423,14 +432,15 @@ class TestEventsAndCommandsWithOneClassName:
         ],
     )
     def test_a_stored_message_of_a_renamed_class(self, rename_both, expected):
-        orders_cancelled = _cancelled("orders.events", "order_id")
         before = Domain(name="Shop", root_path=".")
 
-        @before.aggregate
-        class Order:
+        class Order(Aggregate):
             name: String()
 
-        before.register(orders_cancelled, part_of=Order)
+        before.register(Order)
+
+        orders_cancelled = _cancelled("orders.events", "order_id", Order)
+        before.register(orders_cancelled)
         before.init(traverse=False)
         with before.domain_context():
             order = Order(name="Desk")
@@ -439,19 +449,15 @@ class TestEventsAndCommandsWithOneClassName:
         before.close()
 
         after = Domain(name="Shop", root_path=".")
-        after.register(Order)
-        after.register(
-            _cancelled("orders.events", "order_id", "OrderCancelled"), part_of=Order
-        )
+        after.register(_cancelled("orders.events", "order_id", Order, "OrderCancelled"))
         if not rename_both:
 
-            @after.aggregate
-            class Shipment:
+            class Shipment(Aggregate):
                 name: String()
 
-            after.register(
-                _cancelled("shipments.events", "shipment_id"), part_of=Shipment
-            )
+            after.register(Shipment)
+
+            after.register(_cancelled("shipments.events", "shipment_id", Shipment))
         after.init(traverse=False)
 
         with after.domain_context(), pytest.raises(DeserializationError) as exc:
@@ -478,9 +484,10 @@ class TestUnusedIdentityFunction:
 
         domain = Domain(name="Shop", identity_function=lambda: 1000)
 
-        @domain.aggregate
-        class Thing:
+        class Thing(Aggregate):
             name = String()
+
+        domain.register(Thing)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -531,9 +538,8 @@ class TestDefaultsRemoved:
         assert invoice.total is None
 
     def test_the_factory_derives_the_total_and_keeps_a_given_one(self):
-        assert '--8<-- "reference/migration/v0-19/002.py:after"' in self._body()
-        example = load_example("reference/migration/v0-19/002.py")
-        example.domain.init(traverse=False)
+        assert '--8<-- "reference/migration/v0-19/002/domain.py:after"' in self._body()
+        example = load_example("reference/migration/v0-19/002/domain.py")
 
         with example.domain.domain_context():
             derived = example.Invoice.issue(subtotal=100.0)
@@ -559,8 +565,7 @@ def _keyword_only_section() -> str:
 class TestConstructionTakesKeywordArgumentsOnly:
     @pytest.fixture
     def example(self):
-        module = load_example("reference/migration/v0-19/003.py")
-        module.domain.init(traverse=False)
+        module = load_example("reference/migration/v0-19/003/domain.py")
         with module.domain.domain_context():
             yield module
 
@@ -583,7 +588,7 @@ class TestConstructionTakesKeywordArgumentsOnly:
             dao.create({"customer_id": "c-1"})
 
     def test_the_page_shows_the_merge_snippet(self):
-        assert '--8<-- "reference/migration/v0-19/003.py:merge"' in (
+        assert '--8<-- "reference/migration/v0-19/003/domain.py:merge"' in (
             _keyword_only_section()
         )
 
@@ -610,22 +615,22 @@ class TestApisDeprecatedForRemovalIn019AreRemoved:
     def test_the_quoted_is_event_sourced_error_matches(self):
         domain = Domain(name="Banking")
 
-        with pytest.raises(ConfigurationError) as exc:
+        class Account:
+            balance = Float()
 
-            @domain.aggregate(is_event_sourced=True)
-            class Account:
-                balance = Float()
+        with pytest.raises(ConfigurationError) as exc:
+            domain.aggregate(is_event_sourced=True)(Account)
 
         assert f"# ConfigurationError: {exc.value}" in _removed_019_section()
 
     def test_the_quoted_published_error_matches(self):
         domain = Domain(name="Shop")
 
-        with pytest.raises(ConfigurationError) as exc:
+        class PlaceOrder:
+            order_id = Identifier()
 
-            @domain.command(part_of="Order", published=True)
-            class PlaceOrder:
-                order_id = Identifier()
+        with pytest.raises(ConfigurationError) as exc:
+            domain.command(part_of="Order", published=True)(PlaceOrder)
 
         assert f"`ConfigurationError: {exc.value}`" in " ".join(
             _removed_019_section().split()
@@ -669,7 +674,7 @@ class TestApisDeprecatedForRemovalIn019AreRemoved:
 
 # Declares the "After" column of the field-defaults table, so importing this
 # module runs the class-creation check on each row.
-class _OrderAfterMigration(BaseAggregate):
+class _OrderAfterMigration(Aggregate):
     tags: list[str] = field(default_factory=list)
     labels: dict[str, str] = field(default_factory=dict)
     placed_on: date = field(default_factory=date.today)
@@ -697,7 +702,7 @@ class TestFieldDefaultsCheckedAtClassCreation:
 
         for block in blocks:
             code, printed = block.source.rsplit("\n# ", 1)
-            namespace = {"BaseAggregate": BaseAggregate, "date": date}
+            namespace = {"Aggregate": Aggregate, "date": date}
             with pytest.raises(IncorrectUsageError) as exc:
                 exec(code, namespace)
 

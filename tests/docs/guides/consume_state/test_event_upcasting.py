@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.upcaster import BaseUpcaster
+from protean import Upcaster
 from protean.exceptions import (
     ConfigurationError,
     DeserializationError,
@@ -39,48 +39,42 @@ def _read(type_string: str, version: int, data: dict):
 
 @pytest.fixture
 def currency():
-    example = load_example("guides/consume-state/event-upcasting/001.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/event-upcasting/001/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def before():
-    example = load_example("guides/consume-state/event-upcasting/002.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/event-upcasting/002/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def customers():
-    example = load_example("guides/consume-state/event-upcasting/003.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/event-upcasting/003/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def chain():
-    example = load_example("guides/consume-state/event-upcasting/004.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/event-upcasting/004/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def removed_field():
-    example = load_example("guides/consume-state/event-upcasting/005.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/event-upcasting/005/domain.py")
     with example.domain.domain_context():
         yield example
 
 
 @pytest.fixture
 def derived_field():
-    example = load_example("guides/consume-state/event-upcasting/006.py")
-    example.domain.init(traverse=False)
+    example = load_example("guides/consume-state/event-upcasting/006/domain.py")
     with example.domain.domain_context():
         yield example
 
@@ -284,61 +278,77 @@ class TestRemovingAndDerivingFields:
 
 class TestValidationAtStartup:
     def test_a_duplicate_upcaster_is_rejected(self):
-        example = load_example("guides/consume-state/event-upcasting/001.py")
+        example = load_example("guides/consume-state/event-upcasting/001/domain.py")
 
-        @example.domain.upcaster(
-            event_type=example.OrderPlaced, from_version=1, to_version=2
-        )
-        class UpcasterB(BaseUpcaster):
+        class UpcasterB(
+            Upcaster,
+            event_type=example.OrderPlaced,
+            from_version=1,
+            to_version=2,
+        ):
             def upcast(self, data: dict) -> dict:
                 return data
+
+        example.domain.register(UpcasterB)
 
         with pytest.raises(
             ConfigurationError,
             match="Duplicate upcaster for `Ordering.OrderPlaced` from version `1`",
         ):
-            example.domain.init(traverse=False)
+            example.domain.init()
 
     def test_a_version_cycle_is_rejected(self):
-        example = load_example("guides/consume-state/event-upcasting/001.py")
+        example = load_example("guides/consume-state/event-upcasting/001/domain.py")
 
-        @example.domain.upcaster(
-            event_type=example.OrderPlaced, from_version=2, to_version=1
-        )
-        class Backward(BaseUpcaster):
+        class Backward(
+            Upcaster,
+            event_type=example.OrderPlaced,
+            from_version=2,
+            to_version=1,
+        ):
             def upcast(self, data: dict) -> dict:
                 return data
+
+        example.domain.register(Backward)
 
         with pytest.raises(ConfigurationError, match="does not converge"):
-            example.domain.init(traverse=False)
+            example.domain.init()
 
     def test_two_terminal_versions_are_rejected(self):
-        example = load_example("guides/consume-state/event-upcasting/001.py")
+        example = load_example("guides/consume-state/event-upcasting/001/domain.py")
 
-        @example.domain.upcaster(
-            event_type=example.OrderPlaced, from_version=3, to_version=4
-        )
-        class BranchB(BaseUpcaster):
+        class BranchB(
+            Upcaster,
+            event_type=example.OrderPlaced,
+            from_version=3,
+            to_version=4,
+        ):
             def upcast(self, data: dict) -> dict:
                 return data
+
+        example.domain.register(BranchB)
 
         with pytest.raises(
             ConfigurationError, match="does not converge to a single current version"
         ):
-            example.domain.init(traverse=False)
+            example.domain.init()
 
     def test_a_chain_ending_at_an_unknown_version_is_rejected(self):
-        example = load_example("guides/consume-state/event-upcasting/002.py")
+        example = load_example("guides/consume-state/event-upcasting/002/domain.py")
 
-        @example.domain.upcaster(
-            event_type=example.OrderPlaced, from_version=1, to_version=99
-        )
-        class WrongTarget(BaseUpcaster):
+        class WrongTarget(
+            Upcaster,
+            event_type=example.OrderPlaced,
+            from_version=1,
+            to_version=99,
+        ):
             def upcast(self, data: dict) -> dict:
                 return data
+
+        example.domain.register(WrongTarget)
 
         with pytest.raises(
             ConfigurationError,
             match="no event is registered with type string `Ordering.OrderPlaced.v99`",
         ):
-            example.domain.init(traverse=False)
+            example.domain.init()

@@ -20,7 +20,7 @@ If you don't declare an identifier field, Protean adds one for you. It's
 an `Auto` field named `id`, generated as a UUID rendered as a string:
 
 ```python
---8<-- "guides/domain-definition/identity/001.py:aggregate"
+--8<-- "guides/domain-definition/identity/001/domain.py:aggregate"
 ```
 
 ```shell
@@ -42,7 +42,7 @@ When you want the identifier to have a domain-meaningful name, declare
 it explicitly with `Auto(identifier=True)`:
 
 ```python
---8<-- "guides/domain-definition/identity/002.py:aggregate"
+--8<-- "guides/domain-definition/identity/002/domain.py:aggregate"
 ```
 
 ```shell
@@ -93,7 +93,7 @@ You can also override the type for a single aggregate without changing
 the domain default:
 
 ```python
---8<-- "guides/domain-definition/identity/003.py:aggregate"
+--8<-- "guides/domain-definition/identity/003/domain.py:aggregate"
 ```
 
 See [`identity_strategy`](../../reference/configuration/index.md#identity_strategy)
@@ -114,7 +114,7 @@ Set the strategy in config and pass `identity_function=` when constructing
 the domain. Every aggregate in the domain will use this function:
 
 ```python
---8<-- "guides/domain-definition/identity/004.py:domain"
+--8<-- "guides/domain-definition/identity/004/domain.py:domain"
 ```
 
 ```shell
@@ -134,7 +134,7 @@ To override the default for one aggregate (for example, to create a prefixed
 key), set the strategy and function directly on the field:
 
 ```python
---8<-- "guides/domain-definition/identity/005.py:aggregate"
+--8<-- "guides/domain-definition/identity/005/domain.py:aggregate"
 ```
 
 ```shell
@@ -155,7 +155,7 @@ identity (email addresses, SKUs, tax IDs, tenant-assigned tokens), declare the
 field by its own type and mark it `identifier=True`:
 
 ```python
---8<-- "guides/domain-definition/identity/006.py:aggregate"
+--8<-- "guides/domain-definition/identity/006/domain.py:aggregate"
 ```
 
 Nothing generates a value for that field. If you construct a `User` without an
@@ -189,7 +189,7 @@ itself. Set `increment=True` on the `Auto` field. The value is left unset at
 construction time and assigned on persistence:
 
 ```python
---8<-- "guides/domain-definition/identity/007.py:aggregate"
+--8<-- "guides/domain-definition/identity/007/domain.py:aggregate"
 ```
 
 This only works when:

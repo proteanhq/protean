@@ -19,10 +19,10 @@ see [Commands concept](../../concepts/building-blocks/commands.md).
 
 ## Defining Commands
 
-A command is defined with the `Domain.command` decorator:
+A command is a class that subclasses `Command`:
 
-```python hl_lines="13-16"
---8<-- "guides/change-state/006.py:full"
+```python hl_lines="13-15"
+--8<-- "guides/change-state/006/domain.py:full"
 ```
 
 A command is always associated with an aggregate class with the `part_of`
@@ -85,7 +85,7 @@ processing it once.
 The examples from here on use this `Order` aggregate and its commands:
 
 ```python
---8<-- "guides/change-state/commands/001.py:elements"
+--8<-- "guides/change-state/commands/001/domain.py:elements"
 ```
 
 ### Idempotency Keys
@@ -94,7 +94,7 @@ When submitting a command, you can provide an **idempotency key**, a unique
 token that identifies the specific request:
 
 ```python
---8<-- "guides/change-state/commands/001.py:place"
+--8<-- "guides/change-state/commands/001/domain.py:place"
 ```
 
 If the same idempotency key is submitted again, `domain.process()` returns the
@@ -109,7 +109,7 @@ The idempotency key is stored in the command's metadata headers, not in the
 command payload. As a result, the command's payload holds only domain data:
 
 ```python
---8<-- "guides/change-state/commands/001.py:handler"
+--8<-- "guides/change-state/commands/001/domain.py:handler"
 ```
 
 !!!note
@@ -125,7 +125,7 @@ receives the same result as the first submission. When explicit feedback is
 needed, use `raise_on_duplicate=True`:
 
 ```python
---8<-- "guides/change-state/commands/001.py:place_once"
+--8<-- "guides/change-state/commands/001/domain.py:place_once"
 ```
 
 ### Requirements
@@ -161,7 +161,7 @@ You can control the processing mode in two ways:
 When submitting a command, you can explicitly specify whether it should be processed synchronously or asynchronously:
 
 ```python
---8<-- "guides/change-state/commands/002.py:modes"
+--8<-- "guides/change-state/commands/002/domain.py:modes"
 ```
 
 ### 2. Domain Configuration
@@ -177,7 +177,8 @@ command_processing = "sync"  # or "async"
 In code:
 
 ```python
---8<-- "guides/change-state/commands/003.py:sync_config"
+# fragment
+--8<-- "guides/change-state/commands/003/domain.py:sync_config"
 ```
 
 By default, Protean sets `command_processing` to `async` in the domain configuration.
@@ -239,14 +240,14 @@ Pass either an absolute `deadline` or a relative `timeout` to
 `domain.process()` (they are mutually exclusive):
 
 ```python
---8<-- "guides/change-state/commands/003.py:set_deadline"
+--8<-- "guides/change-state/commands/003/domain.py:set_deadline"
 ```
 
 The deadline is stored on the command's metadata headers (not the payload),
 and is readable in a handler:
 
 ```python
---8<-- "guides/change-state/commands/003.py:read_deadline"
+--8<-- "guides/change-state/commands/003/domain.py:read_deadline"
 ```
 
 ### What happens when a command expires
@@ -260,7 +261,7 @@ The behavior differs by processing mode, a deliberate asymmetry:
 | Who observes the loss | The caller, immediately | Operators, via logs/traces/metrics |
 
 ```python
---8<-- "guides/change-state/commands/003.py:expired"
+--8<-- "guides/change-state/commands/003/domain.py:expired"
 ```
 
 An expired command **changes no state**, no aggregate is loaded, no invariant
@@ -278,7 +279,7 @@ deadline of the message currently being processed. The whole causal chain is
 bound by the original deadline unless a downstream call overrides it:
 
 ```python
---8<-- "guides/change-state/commands/003.py:propagation"
+--8<-- "guides/change-state/commands/003/domain.py:propagation"
 ```
 
 ### Default deadlines
@@ -294,7 +295,7 @@ deadline from these sources in order, and the highest one wins:
 5. No deadline (the default, commands never expire)
 
 ```python
---8<-- "guides/change-state/commands/005.py:handler_timeout"
+--8<-- "guides/change-state/commands/005/domain.py:handler_timeout"
 ```
 
 ```toml
@@ -383,7 +384,8 @@ Protean offers a similar configuration option for events: the
 Protean processes events and commands with the same patterns, so you can build consistent, predictable workflows. You can configure both to suit your specific domain needs:
 
 ```python
---8<-- "guides/change-state/commands/004.py:config"
+# fragment
+--8<-- "guides/change-state/commands/004/domain.py:config"
 ```
 
 With both settings, you can implement architectural patterns like CQRS, Event Sourcing, and Workflow-driven architectures within your Protean applications.
