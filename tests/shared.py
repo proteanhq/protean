@@ -162,17 +162,30 @@ def change_working_directory_to(path):
 def close_support_domains() -> None:
     """Close each live domain loaded from ``support/domains``.
 
-    That covers each domain that holds a folder there, and each domain a module
-    there defines. ``protean shell`` initialises its domain without traversal,
-    so that domain claims no folder.
+    That covers each domain that holds a folder there, each domain that holds a
+    class there, and each domain a module there defines. ``protean shell``
+    initialises its domain without traversal, so that domain claims no folder.
     """
     from protean.domain import Domain
     from protean.utils import folders
+    from protean.utils.class_form import HELD_BY, folder_candidates
 
     support = (Path(__file__).parent / "support" / "domains").resolve()
     for root, domain in folders.claimed_folders():
         if root.is_relative_to(support):
             domain.close()
+    # The root conftest drops the folder claims a test left open without
+    # closing the domain, so such a domain still holds its folder's classes.
+    for cls in folder_candidates():
+        holder = cls.__dict__.get(HELD_BY)
+        file = folders.class_file(cls)
+        if (
+            holder is not None
+            and not holder._closed
+            and file is not None
+            and Path(file).resolve().is_relative_to(support)
+        ):
+            holder.close()
 
     for module in list(sys.modules.values()):
         file = getattr(module, "__file__", None)
