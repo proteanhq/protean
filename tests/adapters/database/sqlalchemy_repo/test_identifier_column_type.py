@@ -43,7 +43,7 @@ class Tally(Aggregate):
     counter: Reference("Counter")
 
 
-def test_an_identifier_with_choices_of_mixed_types_gets_a_string_column():
+def test_an_identifier_with_choices_of_mixed_types_raises():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class Badge(Aggregate):

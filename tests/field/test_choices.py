@@ -196,6 +196,20 @@ class TestChoicesForm:
         assert ticket.level == Priority.LOW
         assert ticket.size == "S"
 
+    def test_a_default_outside_the_choices_raises(self):
+        with pytest.raises(IncorrectUsageError, match="`size`"):
+
+            class Shirt(Aggregate):
+                size: str = field(choices=["S", "M"], default="X")
+
+    def test_a_choice_of_another_type_is_named_before_a_bad_default(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Shirt(Aggregate):
+                size: str = field(choices=["S", 1], default="X")
+
+        assert "the choice 1, of type `int`" in str(exc.value)
+
     def test_a_tuple_names_the_list_form(self):
         with pytest.raises(IncorrectUsageError) as exc:
 

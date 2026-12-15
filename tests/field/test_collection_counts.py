@@ -94,6 +94,20 @@ class TestCountsBoundTheValue:
 
         assert Shelf(items=[]).items == []
 
+    def test_a_default_factory_over_the_count_fails_on_the_instance(self, test_domain):
+        class Shelf(Aggregate):
+            items: list[str] = field(
+                default_factory=lambda: ["a", "b", "c"], max_length=2
+            )
+
+        test_domain.register(Shelf)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Shelf()
+
+        assert list(exc.value.messages) == ["items"]
+
 
 class TestCountsInTheIR:
     @pytest.fixture
