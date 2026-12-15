@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 
+> Amended December 2026, see the amendment to decision 12.
+
 **Date:** November 2026
 
 ## Context
@@ -234,7 +236,9 @@ source checkout. One pytest plugin selects the adapter for every port. A test
 declares the flag it needs with one marker, and the plugin checks that marker
 against the adapter's declared capabilities. Until the database suite moves
 into `tests/conformance/database/`, `--port database` runs the generic database
-suite in `tests/adapters/database/generic/`.
+suite in `tests/adapters/database/generic/`. *Amended (December 2026, #2086):
+the database suite moved into `tests/conformance/database/`, and
+`--port database` runs it from there.*
 
 One plugin and one marker give every port the same way to select an adapter
 and skip a test.

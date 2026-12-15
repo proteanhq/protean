@@ -413,17 +413,6 @@ class TestProviderDeclaredCapabilities:
 
         assert set(_DECLARED_CAPABILITIES[class_name]) == single_bit_flags
 
-    # The marker puts the test in every database leg, so it reads the live
-    # provider of each service, not only memory.
-    @pytest.mark.basic_storage
-    def test_configured_provider_declares_its_row(self, test_domain):
-        """The provider the test run configures returns its class's row."""
-        provider = provider_adapter(test_domain, "default")
-        class_name = provider.__class__.__name__
-        assert class_name in _DECLARED_CAPABILITIES
-
-        assert provider.capabilities == _expected_capabilities(class_name)
-
 
 class TestProviderCapabilityChecks:
     """Check a configured provider's capabilities with ``in`` and ``&``."""
@@ -543,3 +532,37 @@ class TestSchemaMigrationsCapability:
             ConfigurationError, match="does not subclass SchemaMigrationDatabasePort"
         ):
             Database(domain, "default", adapter)
+
+
+class TestDeclaredCapabilitiesConformanceTest:
+    """The suite's declared-row test checks built-in providers only."""
+
+    def test_a_provider_outside_protean_is_skipped(self):
+        from protean.adapters.database.memory import MemoryDatabase
+        from protean.domain import Domain
+        from tests.conformance.database.test_declared_capabilities import (
+            test_configured_provider_declares_its_row,
+        )
+
+        class ThirdPartyDatabase(MemoryDatabase):
+            pass
+
+        adapter = ThirdPartyDatabase(
+            "default", Domain(name="Third party"), {"provider": "memory"}
+        )
+
+        with pytest.raises(pytest.skip.Exception, match="ThirdPartyDatabase"):
+            test_configured_provider_declares_its_row(adapter)
+
+    def test_a_built_in_provider_is_checked_against_its_row(self):
+        from protean.adapters.database.memory import MemoryDatabase
+        from protean.domain import Domain
+        from tests.conformance.database.test_declared_capabilities import (
+            test_configured_provider_declares_its_row,
+        )
+
+        adapter = MemoryDatabase(
+            "default", Domain(name="Built in"), {"provider": "memory"}
+        )
+
+        test_configured_provider_declares_its_row(adapter)

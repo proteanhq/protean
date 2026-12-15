@@ -20,8 +20,6 @@ from __future__ import annotations
 
 import copy
 import json
-import os
-import tempfile
 from collections.abc import Callable, Iterator
 from enum import Flag
 from pathlib import Path
@@ -38,16 +36,9 @@ from protean.infra.registry import (
     event_stores,
 )
 from protean.port.event_store import EventStoreCapabilities
+from tests.conformance.adapter_configs import BUILTIN_ADAPTER_CONFIGS, provider_of
 from tests.conformance.flag_coverage import named_flags
-from tests.shared import (
-    ELASTICSEARCH_URI,
-    MESSAGE_DB_URI,
-    MSSQL_URI,
-    MYSQL_URI,
-    POSTGRES_URI,
-    REDIS_URI,
-    provider_adapter,
-)
+from tests.shared import provider_adapter
 
 CONFORMANCE_DIR = Path(__file__).parent
 
@@ -65,64 +56,6 @@ REGISTRIES: dict[str, AdapterRegistry[Any]] = {
     "broker": brokers,
     "cache": caches,
     "event_store": event_stores,
-}
-
-# A working configuration for each built-in adapter in this repository's
-# Docker services, keyed by port and registered name.
-BUILTIN_ADAPTER_CONFIGS: dict[tuple[str, str], dict[str, Any]] = {
-    ("database", "memory"): {"provider": "memory"},
-    ("database", "postgresql"): {
-        "provider": "postgresql",
-        "database_uri": POSTGRES_URI,
-        "pool_size": 1,
-        "max_overflow": 2,
-    },
-    ("database", "elasticsearch"): {
-        "provider": "elasticsearch",
-        "database": "elasticsearch",
-        "database_uri": ELASTICSEARCH_URI,
-    },
-    ("database", "sqlite"): {
-        "provider": "sqlite",
-        "database_uri": "sqlite:///test.db",
-    },
-    ("database", "mssql"): {
-        "provider": "mssql",
-        "database_uri": MSSQL_URI,
-        "pool_size": 1,
-        "max_overflow": 2,
-    },
-    ("database", "mysql"): {
-        "provider": "mysql",
-        "database_uri": MYSQL_URI,
-        "pool_size": 1,
-        "max_overflow": 2,
-    },
-    ("broker", "inline"): {"provider": "inline"},
-    # Redis database numbers differ from the other Redis-backed suites, so this
-    # run does not read keys another suite left behind.
-    ("broker", "redis"): {"provider": "redis", "URI": f"{REDIS_URI}/8", "TTL": 300},
-    ("broker", "redis_pubsub"): {
-        "provider": "redis_pubsub",
-        "URI": f"{REDIS_URI}/11",
-        "TTL": 300,
-    },
-    ("cache", "memory"): {"provider": "memory", "TTL": 300},
-    ("cache", "redis"): {"provider": "redis", "URI": f"{REDIS_URI}/15", "TTL": 300},
-    ("event_store", "memory"): {"provider": "memory"},
-    ("event_store", "message_db"): {
-        "provider": "message_db",
-        "database_uri": MESSAGE_DB_URI,
-    },
-    # A file per process, so two runs on one machine do not share a store.
-    # The PostgreSQL run passes its database_uri in --adapter-config.
-    ("event_store", "sql"): {
-        "provider": "sql",
-        "database_uri": "sqlite:///"
-        + str(
-            Path(tempfile.gettempdir()) / f"protean-conformance-sql-{os.getpid()}.db"
-        ),
-    },
 }
 
 
@@ -176,7 +109,8 @@ def _create_event_store_schema(store: Any) -> None:
 
 # What each port's adapter needs before a test. An event store that manages
 # its own schema gets its tables, as a deployment's setup step would create
-# them. Database providers create their tables in their own suites.
+# them. tests/conformance/database/conftest.py creates the tables of the
+# elements each database test registers.
 PREPARE: dict[str, Callable[[Any], None]] = {
     "event_store": _create_event_store_schema,
 }
@@ -287,12 +221,18 @@ def resolve_adapter_config(
 ) -> dict[str, Any]:
     """Return the configuration for ``adapter`` on ``port``.
 
+    ``adapter`` is a registered adapter name or a target name in
+    ``BUILTIN_ADAPTER_CONFIGS``.
+
     Raises:
-        ConfigurationError: When ``adapter`` is not registered for the port.
+        ConfigurationError: When ``adapter`` is neither a target nor
+            registered for the port.
     """
-    REGISTRIES[port].get(adapter)
-    base = BUILTIN_ADAPTER_CONFIGS.get((port, adapter), {"provider": adapter})
-    return copy.deepcopy({**base, **overrides})
+    provider = provider_of(port, adapter)
+    REGISTRIES[port].get(provider)
+    base = BUILTIN_ADAPTER_CONFIGS.get((port, adapter), {})
+    # The provider comes last, so an override cannot swap the adapter under test.
+    return copy.deepcopy({**base, **overrides, "provider": provider})
 
 
 def missing_capability(

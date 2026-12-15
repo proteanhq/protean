@@ -15,13 +15,15 @@ from typer.testing import CliRunner
 from protean._deprecation import ProteanDeprecationWarning, RemovedInProtean021Warning
 from protean.cli import app
 from protean.cli.test import (
-    CAPABILITY_MARKER_MAP,
+    CONFORMANCE_DIR,
     COVERAGE_BASE_CMD,
+    DATABASE_ADAPTERS,
+    DATABASE_MARKER_EXPRESSION,
     EVENT_STORE_ADAPTERS,
     FULL_MATRIX_IN_MEMORY,
     FULL_MATRIX_SERVICES,
-    GENERIC_TEST_DIR,
     PYTEST_BASE_CMD,
+    REPO_ROOT,
     TEST_CONFIGS,
     CapabilityResult,
     PortSuite,
@@ -29,14 +31,12 @@ from protean.cli.test import (
     TestRunner,
     TestSuite,
     _adapter_config,
-    _get_applicable_markers,
+    _builtin_adapter_configs,
     _parse_summary_counts,
     _port_row_command,
     _print_conformance_report,
-    _provider_has_capability_for_marker,
-    _requested_capabilities,
+    _replace_deprecated_marker_names,
     _run_capability_command,
-    _run_pytest_for_marker,
     build_full_conformance_suites,
     load_adapter_manifest,
     validate_category,
@@ -46,6 +46,7 @@ from protean.cli.test import (
     test_adapter as cli_test_adapter,
 )
 from protean.port.broker import BrokerCapabilities
+from protean.port.database import DatabaseCapabilities
 from protean.port.event_store import EventStoreCapabilities
 from tests.conftest import SERVICE_KEYWORDS, _select_service_tests
 
@@ -76,21 +77,12 @@ class TestTestRunner:
         runner = TestRunner()
         assert runner.exit_status == 0
 
-        assert runner.database_capabilities == {
-            "MEMORY": "IN_MEMORY",
-            "POSTGRESQL": "RELATIONAL_FULL",
-            "POSTGRESQL_PSYCOPG2": "RELATIONAL_FULL",
-            "SQLITE": "RELATIONAL",
-            "MSSQL": "RELATIONAL_FULL",
-            "MYSQL": "RELATIONAL_JSON",
-            "MARIADB": "RELATIONAL_JSON",
-            "ELASTICSEARCH": "DOCUMENT_STORE",
-        }
-        # Every database names a capability set that exists, so a typo in either
-        # table cannot leave a leg with an empty marker expression.
-        assert set(runner.database_capabilities.values()) <= set(
-            runner.database_capability_markers
-        )
+    def test_every_database_has_a_configured_conformance_target(self):
+        configs = _builtin_adapter_configs()
+
+        assert set(DATABASE_ADAPTERS) == set(TEST_CONFIGS["databases"])
+        for target in DATABASE_ADAPTERS.values():
+            assert ("database", target) in configs
 
     def test_track_exit_code(self, mock_runner):
         mock_runner.track_exit_code(1)
@@ -178,25 +170,31 @@ class TestTestRunner:
     def test_generate_test_suites(self, mock_runner):
         suites = mock_runner.generate_test_suites()
 
-        # The two full matrix suites, one per database, one per non-memory
-        # event store, and one per conformance pair in the
-        # manifest. Every term is derived, so adding an adapter to TEST_CONFIGS
-        # or a pair to the manifest that the generator does not pick up fails
-        # here.
+        # The two full matrix suites, the marked database tests on PostgreSQL,
+        # one per non-memory event store, and one conformance run per
+        # non-memory database and per pair in the manifest. Every term is
+        # derived, so adding an adapter to TEST_CONFIGS or a pair to the
+        # manifest that the generator does not pick up fails here.
         event_stores = [s for s in TEST_CONFIGS["eventstores"] if s != "MEMORY"]
         pairs = {
-            p
+            p.name
             for e in load_adapter_manifest().adapters
             if e.lane != "off"
             for p in e.conformance
         }
         assert pairs
-        expected = 2 + len(TEST_CONFIGS["databases"]) + len(event_stores) + len(pairs)
+        database_runs = {
+            f"Conformance: database/{DATABASE_ADAPTERS[db]}"
+            for db in TEST_CONFIGS["databases"]
+            if db != "MEMORY"
+        }
+        expected = 2 + 1 + len(event_stores) + len(pairs | database_runs)
         assert len(suites) == expected
         suite_names = [suite.name for suite in suites]
 
         assert suite_names[:2] == [FULL_MATRIX_IN_MEMORY, FULL_MATRIX_SERVICES]
-        assert all(f"Database: {db}" in suite_names for db in TEST_CONFIGS["databases"])
+        assert "Database: POSTGRESQL" in suite_names
+        assert database_runs <= set(suite_names)
         # The broker suite runs on Redis and Redis PubSub as conformance pairs.
         # The core run covers the inline broker.
         assert "Conformance: broker/redis" in suite_names
@@ -227,7 +225,8 @@ class TestTestRunner:
     @pytest.mark.parametrize(
         "category,expected_runs",
         [
-            ("DATABASE", len(TEST_CONFIGS["databases"])),
+            # A conformance run per database, and the marked tests on PostgreSQL.
+            ("DATABASE", len(TEST_CONFIGS["databases"]) + 1),
             # A conformance run per broker but inline.
             ("BROKER", len(TEST_CONFIGS["brokers"]) - 1),
             # A marker run per store, and a conformance run per store but memory.
@@ -544,9 +543,15 @@ class TestSharedDatabaseSuites:
         suites = {s.name: s for s in TestRunner().generate_test_suites()}
 
         assert suites["Database: POSTGRESQL"].shared_database == "postgresql"
-        assert suites["Database: POSTGRESQL_PSYCOPG2"].shared_database == "postgresql"
-        assert suites["Database: MYSQL"].shared_database is None
-        assert suites["Database: MARIADB"].shared_database is None
+        assert (
+            suites["Conformance: database/postgresql"].shared_database == "postgresql"
+        )
+        assert (
+            suites["Conformance: database/postgresql_psycopg2"].shared_database
+            == "postgresql"
+        )
+        assert suites["Conformance: database/mysql"].shared_database is None
+        assert suites["Conformance: database/mariadb"].shared_database is None
         assert suites[FULL_MATRIX_IN_MEMORY].shared_database is None
         assert suites[FULL_MATRIX_SERVICES].shared_database is None
 
@@ -949,74 +954,19 @@ class TestConfiguration:
         assert "ELASTICSEARCH" in TEST_CONFIGS["databases"]
 
 
-class TestDatabaseMarkerExpression:
-    def test_memory_marker_expression(self):
-        runner = TestRunner()
-        expr = runner.get_database_marker_expression("MEMORY")
-        assert expr == "basic_storage or raw_queries or transactional"
-
-    def test_postgresql_marker_expression(self):
-        runner = TestRunner()
-        expr = runner.get_database_marker_expression("POSTGRESQL")
-        assert expr == (
-            "atomic_transactions or basic_storage or native_array "
-            "or native_json or raw_queries or schema_management or transactional"
-        )
-
-    def test_sqlite_marker_expression(self):
-        runner = TestRunner()
-        expr = runner.get_database_marker_expression("SQLITE")
-        assert expr == (
-            "atomic_transactions or basic_storage or raw_queries "
-            "or schema_management or transactional"
-        )
-
-    def test_mssql_marker_expression(self):
-        runner = TestRunner()
-        expr = runner.get_database_marker_expression("MSSQL")
-        # MSSQL and PostgreSQL share the RELATIONAL_FULL capability set.
-        assert expr == runner.get_database_marker_expression("POSTGRESQL")
-
-    def test_elasticsearch_marker_expression(self):
-        runner = TestRunner()
-        expr = runner.get_database_marker_expression("ELASTICSEARCH")
-        assert expr == "basic_storage or schema_management"
-
-    def test_unknown_database_returns_empty(self):
-        runner = TestRunner()
-        assert runner.get_database_marker_expression("UNKNOWN_DB") == ""
-
-    def test_markers_are_sorted_alphabetically(self):
-        runner = TestRunner()
-        for db in runner.database_capabilities:
-            expr = runner.get_database_marker_expression(db)
-            markers = expr.split(" or ")
-            assert markers == sorted(markers)
-
-    def test_all_configured_databases_have_expressions(self):
-        runner = TestRunner()
-        for db in TEST_CONFIGS["databases"]:
-            expr = runner.get_database_marker_expression(db)
-            assert expr, f"Database {db} produced an empty marker expression"
-
-    def test_relational_full_superset_of_relational(self):
-        runner = TestRunner()
-        relational = runner.database_capability_markers["RELATIONAL"]
-        relational_full = runner.database_capability_markers["RELATIONAL_FULL"]
-        assert relational.issubset(relational_full)
-
-    def test_all_databases_include_basic_storage(self):
-        runner = TestRunner()
-        for capability_set, markers in runner.database_capability_markers.items():
-            assert "basic_storage" in markers, (
-                f"Capability set {capability_set} missing basic_storage"
-            )
+def _database_conformance_adapters(commands: list[list[str]]) -> list[str]:
+    """Return the ``--adapter`` of each run of the database conformance suite."""
+    return [
+        _option(cmd, "--adapter")
+        for cmd in commands
+        if "tests/conformance/database" in cmd
+    ]
 
 
 class TestDatabaseCategoryTests:
-    def test_database_category_uses_capability_markers(self, capsys):
-        runner = TestRunner()
-        commands_run = []
+    @staticmethod
+    def _commands(runner: TestRunner) -> list[list[str]]:
+        commands_run: list[list[str]] = []
 
         def capture_command(cmd):
             commands_run.append(cmd)
@@ -1024,40 +974,49 @@ class TestDatabaseCategoryTests:
 
         runner.run_command = capture_command
         runner.run_category_tests("DATABASE")
+        return commands_run
 
-        assert len(commands_run) == len(TEST_CONFIGS["databases"])
-        for cmd in commands_run:
-            assert "-m" in cmd
-            marker_idx = cmd.index("-m") + 1
-            marker_expr = cmd[marker_idx]
-            assert "database" not in marker_expr.split(" or ")
-            assert "basic_storage" in marker_expr
+    def test_runs_the_database_suite_on_every_database_memory_included(self):
+        commands = self._commands(TestRunner())
 
-    def test_database_category_prints_capability_info(self, capsys):
-        runner = TestRunner()
-        runner.run_command = lambda cmd: 0
-        runner.run_category_tests("DATABASE")
+        adapters = _database_conformance_adapters(commands)
+        assert adapters == [DATABASE_ADAPTERS[db] for db in TEST_CONFIGS["databases"]]
+        assert "memory" in adapters
+        for cmd in commands[: len(adapters)]:
+            assert _option(cmd, "--port") == "database"
 
-        captured = capsys.readouterr()
-        assert "MEMORY (IN_MEMORY)" in captured.out
-        assert "POSTGRESQL (RELATIONAL_FULL)" in captured.out
-        assert "SQLITE (RELATIONAL)" in captured.out
-        assert "MSSQL (RELATIONAL_FULL)" in captured.out
-        assert "ELASTICSEARCH (DOCUMENT_STORE)" in captured.out
+    def test_runs_the_suite_on_each_named_target(self):
+        commands = self._commands(TestRunner())
 
-    def test_database_category_passes_db_flag(self):
-        runner = TestRunner()
-        commands_run = []
+        assert sorted(_database_conformance_adapters(commands)) == [
+            "elasticsearch",
+            "mariadb",
+            "memory",
+            "mssql",
+            "mysql",
+            "postgresql",
+            "postgresql_psycopg2",
+            "sqlite",
+        ]
 
-        def capture_command(cmd):
-            commands_run.append(cmd)
-            return 0
+    def test_runs_the_marked_database_tests_once_on_postgresql(self):
+        commands = self._commands(TestRunner())
 
-        runner.run_command = capture_command
-        runner.run_category_tests("DATABASE")
+        assert commands[-1] == [
+            *PYTEST_BASE_CMD,
+            "-m",
+            DATABASE_MARKER_EXPRESSION,
+            "--db=POSTGRESQL",
+        ]
+        assert len(commands) == len(TEST_CONFIGS["databases"]) + 1
 
-        for i, db in enumerate(TEST_CONFIGS["databases"]):
-            assert f"--db={db}" in commands_run[i]
+    def test_prints_each_run(self, capsys):
+        self._commands(TestRunner())
+
+        out = capsys.readouterr().out
+        assert "Running tests for DATABASE: Conformance: database/memory…" in out
+        assert "Running tests for DATABASE: Conformance: database/mariadb…" in out
+        assert "Running tests for DATABASE: POSTGRESQL…" in out
 
     def test_database_category_tracks_failures(self):
         runner = TestRunner()
@@ -1075,257 +1034,45 @@ class TestDatabaseCategoryTests:
 
 
 class TestDatabaseTestSuiteGeneration:
-    @staticmethod
-    def _find_pytest_marker(command: list[str]) -> str:
-        """Return the pytest ``-m`` marker expression from a coverage-wrapped command.
+    def test_full_runs_the_database_suite_on_every_database_but_memory(self):
+        suites = TestRunner().generate_test_suites()
 
-        In ``coverage run --parallel-mode -m pytest ... -m "marker expr"``, the
-        first ``-m`` is coverage's module flag and the last is pytest's.
-        """
-        indices = [i for i, arg in enumerate(command) if arg == "-m"]
-        assert len(indices) >= 2, (
-            f"Expected at least 2 -m flags, got {indices} in {command}"
+        names = [s.name for s in suites if s.name.startswith("Conformance: database/")]
+        # The in-memory part of the full matrix runs the suite on memory.
+        assert sorted(names) == sorted(
+            f"Conformance: database/{DATABASE_ADAPTERS[db]}"
+            for db in TEST_CONFIGS["databases"]
+            if db != "MEMORY"
         )
-        return command[indices[-1] + 1]
 
-    def test_database_suites_use_capability_markers(self):
-        runner = TestRunner()
-        suites = runner.generate_test_suites()
+    def test_full_runs_the_marked_database_tests_once_on_postgresql(self):
+        suites = TestRunner().generate_test_suites()
 
-        db_suites = [s for s in suites if s.name.startswith("Database:")]
-        assert len(db_suites) == len(TEST_CONFIGS["databases"])
+        database_suites = [s for s in suites if s.name.startswith("Database:")]
+        assert [s.name for s in database_suites] == ["Database: POSTGRESQL"]
+        assert database_suites[0].command == [
+            *COVERAGE_BASE_CMD,
+            *PYTEST_BASE_CMD,
+            "-m",
+            DATABASE_MARKER_EXPRESSION,
+            "--db=POSTGRESQL",
+        ]
 
-        for suite in db_suites:
-            marker_expr = self._find_pytest_marker(suite.command)
-            assert marker_expr != "database"
-            assert "basic_storage" in marker_expr
+    def test_database_conformance_suites_are_wrapped_in_coverage(self):
+        suites = TestRunner().generate_test_suites()
 
-    def test_database_suites_include_db_flag(self):
-        runner = TestRunner()
-        suites = runner.generate_test_suites()
-
-        for db in TEST_CONFIGS["databases"]:
-            db_suite = next(s for s in suites if s.name == f"Database: {db}")
-            assert f"--db={db}" in db_suite.command
-
-    def test_elasticsearch_suite_has_limited_markers(self):
-        runner = TestRunner()
-        suites = runner.generate_test_suites()
-
-        es_suite = next(s for s in suites if s.name == "Database: ELASTICSEARCH")
-        marker_expr = self._find_pytest_marker(es_suite.command)
-
-        assert "basic_storage" in marker_expr
-        assert "schema_management" in marker_expr
-        assert "transactional" not in marker_expr
-        assert "raw_queries" not in marker_expr
-
-    def test_memory_suite_excludes_atomic_transactions(self):
-        runner = TestRunner()
-        suites = runner.generate_test_suites()
-
-        mem_suite = next(s for s in suites if s.name == "Database: MEMORY")
-        marker_expr = self._find_pytest_marker(mem_suite.command)
-
-        assert "transactional" in marker_expr
-        assert "atomic_transactions" not in marker_expr
-
-    def test_database_suites_wrapped_in_coverage(self):
-        runner = TestRunner()
-        suites = runner.generate_test_suites()
-
-        db_suites = [s for s in suites if s.name.startswith("Database:")]
-        for suite in db_suites:
-            assert suite.command[:4] == [
-                "coverage",
-                "run",
-                "--parallel-mode",
-                "-m",
+        database_suites = [
+            s for s in suites if s.name.startswith("Conformance: database/")
+        ]
+        assert database_suites
+        for suite in database_suites:
+            assert suite.command[:4] == COVERAGE_BASE_CMD
+            assert suite.command[-5:-1] == [
+                "tests/conformance/database",
+                "--port",
+                "database",
+                "--adapter",
             ]
-
-
-class TestDatabaseEmptyMarkerBranches:
-    def test_generate_test_suites_skips_database_with_no_marker(self):
-        runner = TestRunner()
-        original_dbs = TEST_CONFIGS["databases"]
-        try:
-            TEST_CONFIGS["databases"] = [*list(original_dbs), "UNKNOWN_DB"]
-
-            suites = runner.generate_test_suites()
-            suite_names = [s.name for s in suites]
-
-            assert "Database: UNKNOWN_DB" not in suite_names
-            for db in original_dbs:
-                assert f"Database: {db}" in suite_names
-        finally:
-            TEST_CONFIGS["databases"] = original_dbs
-
-    def test_run_category_tests_skips_database_with_no_marker(self, capsys):
-        runner = TestRunner()
-        commands_run = []
-
-        def capture_command(cmd):
-            commands_run.append(cmd)
-            return 0
-
-        runner.run_command = capture_command
-        original_dbs = TEST_CONFIGS["databases"]
-        try:
-            TEST_CONFIGS["databases"] = ["UNKNOWN_DB_X", *list(original_dbs)]
-            runner.run_category_tests("DATABASE")
-        finally:
-            TEST_CONFIGS["databases"] = original_dbs
-
-        for cmd in commands_run:
-            assert "--db=UNKNOWN_DB_X" not in cmd
-        assert len(commands_run) == len(original_dbs)
-
-
-class TestCapabilityMarkerMap:
-    def test_all_expected_markers_present(self):
-        expected = {
-            "basic_storage",
-            "transactional",
-            "atomic_transactions",
-            "raw_queries",
-            "schema_management",
-            "native_json",
-            "native_array",
-        }
-        assert set(CAPABILITY_MARKER_MAP.keys()) == expected
-
-    def test_transactional_has_both_flags(self):
-        assert "TRANSACTIONS" in CAPABILITY_MARKER_MAP["transactional"]
-        assert "SIMULATED_TRANSACTIONS" in CAPABILITY_MARKER_MAP["transactional"]
-
-    def test_basic_storage_has_four_flags(self):
-        flags = CAPABILITY_MARKER_MAP["basic_storage"]
-        assert set(flags) == {"CRUD", "FILTER", "BULK_OPERATIONS", "ORDERING"}
-
-
-class TestProviderHasCapabilityForMarker:
-    def test_memory_has_basic_storage(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.IN_MEMORY
-        assert _provider_has_capability_for_marker(caps, "basic_storage") is True
-
-    def test_memory_has_transactional(self):
-        """Memory's SIMULATED_TRANSACTIONS satisfies the transactional marker."""
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.IN_MEMORY
-        assert _provider_has_capability_for_marker(caps, "transactional") is True
-
-    def test_memory_lacks_atomic_transactions(self):
-        """Memory does not have real TRANSACTIONS."""
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.IN_MEMORY
-        assert _provider_has_capability_for_marker(caps, "atomic_transactions") is False
-
-    def test_memory_has_raw_queries(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.IN_MEMORY
-        assert _provider_has_capability_for_marker(caps, "raw_queries") is True
-
-    def test_memory_lacks_schema_management(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.IN_MEMORY
-        assert _provider_has_capability_for_marker(caps, "schema_management") is False
-
-    def test_relational_has_all_core_markers(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.RELATIONAL
-        assert _provider_has_capability_for_marker(caps, "basic_storage") is True
-        assert _provider_has_capability_for_marker(caps, "transactional") is True
-        assert _provider_has_capability_for_marker(caps, "atomic_transactions") is True
-        assert _provider_has_capability_for_marker(caps, "raw_queries") is True
-        assert _provider_has_capability_for_marker(caps, "schema_management") is True
-
-    def test_relational_lacks_native_json(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.RELATIONAL
-        assert _provider_has_capability_for_marker(caps, "native_json") is False
-
-    def test_relational_full_has_native_types(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = (
-            DatabaseCapabilities.RELATIONAL
-            | DatabaseCapabilities.NATIVE_JSON
-            | DatabaseCapabilities.NATIVE_ARRAY
-        )
-        assert _provider_has_capability_for_marker(caps, "native_json") is True
-        assert _provider_has_capability_for_marker(caps, "native_array") is True
-
-    def test_document_store_has_basic_and_schema(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.DOCUMENT_STORE
-        assert _provider_has_capability_for_marker(caps, "basic_storage") is True
-        assert _provider_has_capability_for_marker(caps, "schema_management") is True
-
-    def test_document_store_lacks_transactions(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.DOCUMENT_STORE
-        assert _provider_has_capability_for_marker(caps, "transactional") is False
-        assert _provider_has_capability_for_marker(caps, "atomic_transactions") is False
-
-    def test_unknown_marker_returns_false(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.IN_MEMORY
-        assert _provider_has_capability_for_marker(caps, "nonexistent_marker") is False
-
-
-class TestGetApplicableMarkers:
-    def test_memory_markers(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.IN_MEMORY
-        run, skip = _get_applicable_markers(caps)
-        assert "basic_storage" in run
-        assert "transactional" in run
-        assert "raw_queries" in run
-        assert "atomic_transactions" in skip
-        assert "schema_management" in skip
-        assert "native_json" in skip
-        assert "native_array" in skip
-
-    def test_requested_capabilities_filter(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.IN_MEMORY
-        run, skip = _get_applicable_markers(caps, ["basic_storage", "native_json"])
-        assert run == ["basic_storage"]
-        assert skip == ["native_json"]
-
-    def test_relational_all_core_markers(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.RELATIONAL
-        run, skip = _get_applicable_markers(caps)
-        assert "basic_storage" in run
-        assert "transactional" in run
-        assert "atomic_transactions" in run
-        assert "raw_queries" in run
-        assert "schema_management" in run
-        assert "native_json" in skip
-        assert "native_array" in skip
-
-    def test_empty_requested_yields_no_markers(self):
-        from protean.port.database import DatabaseCapabilities
-
-        caps = DatabaseCapabilities.IN_MEMORY
-        run, skip = _get_applicable_markers(caps, [])
-        assert run == []
-        assert skip == []
 
 
 class TestCapabilityResult:
@@ -1347,116 +1094,61 @@ class TestCapabilityResult:
         assert result.total == 42
 
 
-class TestRunPytestForMarker:
-    def test_successful_run(self, tmp_path):
-        mock_output = "42 passed in 1.23s\n"
+class TestRunCapabilityCommand:
+    @staticmethod
+    def _run(stdout: str, returncode: int) -> CapabilityResult:
         with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout=mock_output, stderr="")
-            result = _run_pytest_for_marker(
-                marker="basic_storage",
-                db_name="MEMORY",
-                generic_test_dir=tmp_path,
+            mock_run.return_value = Mock(
+                returncode=returncode, stdout=stdout, stderr=""
             )
+            return _run_capability_command("CRUD", ["pytest"])
+
+    def test_successful_run(self):
+        result = self._run("42 passed in 1.23s\n", 0)
 
         assert result.status == "PASS"
         assert result.passed == 42
         assert result.total == 42
 
-    def test_failed_run(self, tmp_path):
-        mock_output = "3 failed, 39 passed in 2.50s\n"
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(returncode=1, stdout=mock_output, stderr="")
-            result = _run_pytest_for_marker(
-                marker="basic_storage",
-                db_name="MEMORY",
-                generic_test_dir=tmp_path,
-            )
+    def test_failed_run(self):
+        result = self._run("3 failed, 39 passed in 2.50s\n", 1)
 
         assert result.status == "FAIL"
         assert result.passed == 39
         assert result.failed == 3
         assert result.total == 42
 
-    def test_no_tests_collected(self, tmp_path):
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(
-                returncode=5, stdout="no tests ran\n", stderr=""
-            )
-            result = _run_pytest_for_marker(
-                marker="native_json",
-                db_name="MEMORY",
-                generic_test_dir=tmp_path,
-            )
+    def test_no_tests_collected(self):
+        result = self._run("no tests ran\n", 5)
 
         assert result.status == "SKIP"
         assert result.reason == "no tests collected"
 
-    def test_verbose_mode_flag(self, tmp_path):
+    def test_a_failure_with_no_summary_names_the_last_line_pytest_wrote(self):
         with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
-            _run_pytest_for_marker(
-                marker="basic_storage",
-                db_name="MEMORY",
-                generic_test_dir=tmp_path,
-                verbose=True,
+            mock_run.return_value = Mock(
+                returncode=4,
+                stdout="",
+                stderr="ERROR: usage: pytest\nERROR: unrecognized arguments: --port\n",
             )
+            result = _run_capability_command("CRUD", ["pytest"])
 
-            cmd = mock_run.call_args[0][0]
-            assert "-v" in cmd
-            assert "--tb=no" not in cmd
+        assert result.status == "FAIL"
+        assert result.reason == "ERROR: unrecognized arguments: --port"
 
-    def test_quiet_mode_flags(self, tmp_path):
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
-            _run_pytest_for_marker(
-                marker="basic_storage",
-                db_name="MEMORY",
-                generic_test_dir=tmp_path,
-                verbose=False,
-            )
+    def test_a_failure_with_no_output_has_no_reason(self):
+        result = self._run("", 4)
 
-            cmd = mock_run.call_args[0][0]
-            assert "--tb=no" in cmd
-            assert "-q" in cmd
-            assert "-v" not in cmd
+        assert result.status == "FAIL"
+        assert result.reason == ""
 
-    def test_db_flag_in_command(self, tmp_path):
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
-            _run_pytest_for_marker(
-                marker="basic_storage",
-                db_name="POSTGRESQL",
-                generic_test_dir=tmp_path,
-            )
+    def test_a_failure_with_a_summary_has_no_reason(self):
+        result = self._run("3 failed, 39 passed in 2.50s\n", 1)
 
-            cmd = mock_run.call_args[0][0]
-            assert "--db=POSTGRESQL" in cmd
+        assert result.reason == ""
 
-    def test_marker_in_command(self, tmp_path):
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
-            _run_pytest_for_marker(
-                marker="schema_management",
-                db_name="MEMORY",
-                generic_test_dir=tmp_path,
-            )
-
-            cmd = mock_run.call_args[0][0]
-            # The first -m is Python's module flag and the last is the pytest marker.
-            m_indices = [i for i, arg in enumerate(cmd) if arg == "-m"]
-            assert len(m_indices) >= 2
-            last_m_idx = m_indices[-1]
-            assert cmd[last_m_idx + 1] == "schema_management"
-
-    def test_errors_in_output(self, tmp_path):
-        mock_output = "2 errors, 1 failed, 5 passed in 1.00s\n"
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(returncode=1, stdout=mock_output, stderr="")
-            result = _run_pytest_for_marker(
-                marker="basic_storage",
-                db_name="MEMORY",
-                generic_test_dir=tmp_path,
-            )
+    def test_errors_in_output(self):
+        result = self._run("2 errors, 1 failed, 5 passed in 1.00s\n", 1)
 
         assert result.status == "FAIL"
         assert result.passed == 5
@@ -1464,16 +1156,8 @@ class TestRunPytestForMarker:
         assert result.errors == 2
         assert result.total == 8
 
-    def test_mixed_passed_and_skipped_run_is_pass(self, tmp_path):
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(
-                returncode=0, stdout="2 passed, 3 skipped in 0.10s\n", stderr=""
-            )
-            result = _run_pytest_for_marker(
-                marker="basic_storage",
-                db_name="MEMORY",
-                generic_test_dir=tmp_path,
-            )
+    def test_mixed_passed_and_skipped_run_is_pass(self):
+        result = self._run("2 passed, 3 skipped in 0.10s\n", 0)
 
         assert result.status == "PASS"
         assert result.passed == 2
@@ -1508,45 +1192,21 @@ class TestRunPytestForMarker:
         assert result.reason == "all 3 tests skipped"
 
     @pytest.mark.parametrize("returncode", [1, 3])
-    def test_skipped_only_summary_with_failing_exit_code_is_fail(
-        self, tmp_path, returncode
-    ):
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(
-                returncode=returncode, stdout="2 skipped in 0.01s\n", stderr=""
-            )
-            result = _run_pytest_for_marker(
-                marker="basic_storage",
-                db_name="MEMORY",
-                generic_test_dir=tmp_path,
-            )
+    def test_skipped_only_summary_with_failing_exit_code_is_fail(self, returncode):
+        result = self._run("2 skipped in 0.01s\n", returncode)
 
         assert result.status == "FAIL"
         assert result.skipped == 2
         assert result.reason == ""
 
-    def test_xfailed_only_run_is_not_skip(self, tmp_path):
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(
-                returncode=0, stdout="1 xfailed in 0.01s\n", stderr=""
-            )
-            result = _run_pytest_for_marker(
-                marker="basic_storage",
-                db_name="MEMORY",
-                generic_test_dir=tmp_path,
-            )
+    def test_xfailed_only_run_is_not_skip(self):
+        result = self._run("1 xfailed in 0.01s\n", 0)
 
         assert result.status == "PASS"
         assert result.reason == ""
 
-    def test_exit_0_without_summary_line_is_pass(self, tmp_path):
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout="", stderr="")
-            result = _run_pytest_for_marker(
-                marker="basic_storage",
-                db_name="MEMORY",
-                generic_test_dir=tmp_path,
-            )
+    def test_exit_0_without_summary_line_is_pass(self):
+        result = self._run("", 0)
 
         assert result.status == "PASS"
         assert result.reason == ""
@@ -1554,14 +1214,8 @@ class TestRunPytestForMarker:
     @pytest.mark.parametrize(
         "stdout", ["1 skipped, 1 xpassed in 0.01s\n", "2 skipped, 1 xfailed in 0.01s\n"]
     )
-    def test_skips_mixed_with_xfail_or_xpass_are_pass(self, tmp_path, stdout):
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout=stdout, stderr="")
-            result = _run_pytest_for_marker(
-                marker="basic_storage",
-                db_name="MEMORY",
-                generic_test_dir=tmp_path,
-            )
+    def test_skips_mixed_with_xfail_or_xpass_are_pass(self, stdout):
+        result = self._run(stdout, 0)
 
         assert result.status == "PASS"
         assert result.reason == ""
@@ -1645,6 +1299,16 @@ class TestPrintConformanceReport:
         captured = capsys.readouterr()
         assert "2 errors" in captured.out
 
+    def test_a_failure_with_a_reason_prints_it(self, capsys):
+        results = [
+            CapabilityResult(
+                "CRUD", "FAIL", reason="ERROR: unrecognized arguments: --port"
+            ),
+        ]
+        _print_conformance_report("test", "TestProvider", results, [])
+
+        assert "ERROR: unrecognized arguments: --port" in capsys.readouterr().out
+
     def test_report_output_with_skipped_capabilities(self, capsys):
         results = []
         skipped = ["atomic_transactions", "schema_management", "native_json"]
@@ -1689,11 +1353,10 @@ class TestTestAdapterCommand:
 
     def test_success_with_single_capability(self, capsys):
         # A successful run returns without raising typer.Exit.
-        cli_test_adapter(provider="memory", capabilities="CRUD")
+        cli_test_adapter(provider="memory", capabilities="RAW_QUERIES")
 
-        captured = capsys.readouterr()
-        assert "Conformance Report" in captured.out
-        assert "basic_storage" in captured.out
+        rows = _report_rows(capsys.readouterr().out)
+        assert [(name, status) for name, status, _ in rows] == [("RAW_QUERIES", "PASS")]
 
     def test_unknown_provider_exits(self, capsys):
         with pytest.raises(typer.Exit) as exc_info:
@@ -1702,6 +1365,7 @@ class TestTestAdapterCommand:
 
         captured = capsys.readouterr()
         assert "Error" in captured.out
+        assert "nonexistent_provider_xyz" in captured.out
 
     def test_provider_setup_failure_exits(self, capsys):
         with (
@@ -1715,7 +1379,10 @@ class TestTestAdapterCommand:
         assert exc_info.value.exit_code == 1
 
         captured = capsys.readouterr()
-        assert "Error initializing provider 'memory': cannot connect" in captured.out
+        assert (
+            "Error initializing database adapter 'memory': cannot connect"
+            in captured.out
+        )
 
     def test_invalid_capability_exits(self, capsys):
         with pytest.raises(typer.Exit) as exc_info:
@@ -1723,7 +1390,7 @@ class TestTestAdapterCommand:
         assert exc_info.value.exit_code == 1
 
         captured = capsys.readouterr()
-        assert "Capability 'nonexistent_cap' is unknown" in captured.out
+        assert "Unknown capability 'nonexistent_cap'" in captured.out
 
     def test_nonexistent_test_dir_exits(self, capsys):
         with (
@@ -1746,20 +1413,34 @@ class TestTestAdapterCommand:
         assert "No applicable capabilities" in captured.out
 
     def test_verbose_flag(self, capsys):
-        cli_test_adapter(
-            provider="memory",
-            capabilities="CRUD",
-            verbose=True,
+        cli_test_adapter(provider="memory", capabilities="RAW_QUERIES", verbose=True)
+
+        captured = capsys.readouterr()
+        assert "Testing capability: RAW_QUERIES" in captured.out
+
+    def test_a_target_runs_the_adapter_it_configures(self):
+        with patch("subprocess.run") as mock_run:
+            mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
+            # The capability probe connects to nothing on memory, so the
+            # target's configuration goes only to the pytest call.
+            with patch(
+                "protean.cli.test._load_port_capabilities",
+                return_value=(DatabaseCapabilities.IN_MEMORY, "MemoryDatabase"),
+            ):
+                cli_test_adapter(provider="postgresql_psycopg2", capabilities="CRUD")
+
+        (cmd,) = _pytest_calls(mock_run)
+        assert _option(cmd, "--adapter") == "postgresql_psycopg2"
+        config = json.loads(_option(cmd, "--adapter-config"))
+        assert config["provider"] == "postgresql"
+        assert (
+            config["database_uri"]
+            == (
+                _builtin_adapter_configs()[("database", "postgresql_psycopg2")][
+                    "database_uri"
+                ]
+            )
         )
-
-        captured = capsys.readouterr()
-        assert "Testing capability: basic_storage" in captured.out
-
-    def test_skipped_capabilities_in_report(self, capsys):
-        cli_test_adapter(provider="memory", capabilities="CRUD")
-
-        captured = capsys.readouterr()
-        assert "Conformance Report" in captured.out
 
 
 def _report_rows(output: str) -> list[tuple[str, str, str]]:
@@ -1901,12 +1582,32 @@ class TestPortConformance:
         out = capsys.readouterr().out
         assert "Error initializing cache adapter 'redis': Redis URL must specify" in out
 
-    def test_default_port_prints_the_database_marker_rows(self, capsys):
-        cli_test_adapter(provider="memory")
+    def test_default_port_runs_a_row_per_declared_database_flag(self, capsys):
+        declared = [
+            name
+            for name, flag in DatabaseCapabilities.__members__.items()
+            if flag.value.bit_count() == 1
+            and flag
+            in DatabaseCapabilities.IN_MEMORY
+            | DatabaseCapabilities.BOUNDED_DELETE
+            | DatabaseCapabilities.INSERT_IF_ABSENT
+        ]
+        assert declared
+        with patch("subprocess.run") as mock_run:
+            mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
+            cli_test_adapter(provider="memory")
 
+        calls = _pytest_calls(mock_run)
+        assert [_option(cmd, "--capability") for cmd in calls] == ["none", *declared]
+        assert calls[0][3].endswith(str(Path("tests", "conformance", "database")))
         rows = _report_rows(capsys.readouterr().out)
-        assert sorted(name for name, _, _ in rows) == sorted(CAPABILITY_MARKER_MAP)
-        assert "unmarked" not in [name for name, _, _ in rows]
+        assert [name for name, _, _ in rows[: len(declared) + 1]] == [
+            "unmarked",
+            *declared,
+        ]
+        assert all(
+            detail == "(not declared)" for _, _, detail in rows[len(declared) + 1 :]
+        )
 
     def test_unknown_port_exits_with_the_valid_ports(self, capsys):
         with pytest.raises(typer.Exit) as exc_info:
@@ -2060,14 +1761,14 @@ class TestPortConformance:
     def test_missing_database_suite_needs_a_source_checkout(
         self, capsys, monkeypatch, tmp_path
     ):
-        monkeypatch.setattr("protean.cli.test.GENERIC_TEST_DIR", tmp_path / "generic")
+        monkeypatch.setattr("protean.cli.test.CONFORMANCE_DIR", tmp_path)
 
         with pytest.raises(typer.Exit) as exc_info:
             cli_test_adapter(provider="memory")
         assert exc_info.value.exit_code == 1
 
         out = capsys.readouterr().out
-        assert f"Generic test directory not found: {tmp_path / 'generic'}" in out
+        assert f"Conformance suite not found: {tmp_path / 'database'}" in out
         assert "need a Protean source checkout" in out
 
     def test_missing_test_dir_gives_no_checkout_hint(self, capsys, tmp_path):
@@ -2079,7 +1780,7 @@ class TestPortConformance:
         assert exc_info.value.exit_code == 1
 
         out = capsys.readouterr().out
-        assert f"Generic test directory not found: {tmp_path / 'x'}" in out
+        assert f"Conformance suite not found: {tmp_path / 'x'}" in out
         assert "source checkout" not in out
 
     def test_test_dir_is_rejected_for_other_ports(self, capsys):
@@ -2221,79 +1922,137 @@ class TestPortAdapterConfig:
 
 @pytest.mark.no_test_domain
 class TestDatabaseCapabilityNames:
-    def test_a_marker_name_warns_and_still_runs(self, capsys):
+    def test_a_marker_name_warns_and_runs_its_flags(self, capsys):
         with pytest.warns(RemovedInProtean021Warning, match=r"v0\.21\.0") as record:
             cli_test_adapter(
-                port="database", provider="memory", capabilities="basic_storage"
+                port="database", provider="memory", capabilities="raw_queries"
             )
 
         (deprecation,) = [w for w in record if w.category is RemovedInProtean021Warning]
-        assert "`basic_storage`" in str(deprecation.message)
+        assert "`raw_queries`" in str(deprecation.message)
         rows = _report_rows(capsys.readouterr().out)
-        assert [(name, status) for name, status, _ in rows] == [
-            ("basic_storage", "PASS")
-        ]
+        assert [(name, status) for name, status, _ in rows] == [("RAW_QUERIES", "PASS")]
 
     def test_a_flag_name_runs_without_a_warning(self, capsys):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            cli_test_adapter(port="database", provider="memory", capabilities="CRUD")
+            cli_test_adapter(
+                port="database", provider="memory", capabilities="RAW_QUERIES"
+            )
 
         assert not [
             w for w in caught if issubclass(w.category, ProteanDeprecationWarning)
         ]
         rows = _report_rows(capsys.readouterr().out)
-        assert [(name, status) for name, status, _ in rows] == [
-            ("basic_storage", "PASS")
-        ]
-
-    def test_a_flag_selects_every_marker_whose_flags_include_it(self):
-        assert _requested_capabilities("TRANSACTIONS") == [
-            "transactional",
-            "atomic_transactions",
-        ]
+        assert [(name, status) for name, status, _ in rows] == [("RAW_QUERIES", "PASS")]
 
     @pytest.mark.parametrize(
-        "name, markers",
+        "names, flags",
         [
-            ("BASIC_STORAGE", ["basic_storage"]),
-            ("DOCUMENT_STORE", ["basic_storage", "schema_management"]),
+            ("basic_storage", "CRUD,FILTER,BULK_OPERATIONS,ORDERING"),
+            ("transactional", "TRANSACTIONS,SIMULATED_TRANSACTIONS"),
+            ("atomic_transactions", "TRANSACTIONS"),
+            ("native_json, CRUD", "NATIVE_JSON,CRUD"),
+            ("basic_storage,CRUD", "CRUD,FILTER,BULK_OPERATIONS,ORDERING"),
         ],
     )
-    def test_a_named_set_selects_every_marker_of_its_flags(self, name, markers):
-        assert _requested_capabilities(name) == markers
+    def test_a_marker_name_is_replaced_by_its_flags(self, names, flags):
+        with pytest.warns(RemovedInProtean021Warning):
+            assert _replace_deprecated_marker_names("database", names) == flags
 
-    def test_unknown_name_lists_the_flag_names(self, capsys):
+    @pytest.mark.parametrize("names", [",", "basic_storage,,", " "])
+    def test_an_empty_name_exits_1(self, names, capsys):
         with pytest.raises(typer.Exit) as exc_info:
-            _requested_capabilities("OPTIMISTIC")
+            _replace_deprecated_marker_names("database", names)
+
         assert exc_info.value.exit_code == 1
+        assert "--capabilities holds an empty name" in capsys.readouterr().out
 
-        assert (
-            "Capability 'OPTIMISTIC' is unknown. Valid capabilities: CRUD, FILTER, "
-            "BULK_OPERATIONS, ORDERING, TRANSACTIONS, SIMULATED_TRANSACTIONS, "
-            "RAW_QUERIES, SCHEMA_MANAGEMENT, NATIVE_JSON, NATIVE_ARRAY, or a "
-            "named set of them"
-        ) in capsys.readouterr().out
+    def test_flag_names_pass_through_without_a_warning(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert (
+                _replace_deprecated_marker_names("database", "CRUD,TRANSACTIONS")
+                == "CRUD,TRANSACTIONS"
+            )
 
-    def test_a_flag_no_marker_lists_exits(self, capsys):
-        with pytest.raises(typer.Exit) as exc_info:
-            _requested_capabilities("OPTIMISTIC_LOCKING")
+    def test_other_ports_keep_the_names_as_given(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert (
+                _replace_deprecated_marker_names("cache", "basic_storage")
+                == "basic_storage"
+            )
+
+    def test_a_run_that_collects_no_test_exits_1(self, capsys):
+        with patch("subprocess.run") as mock_run:
+            mock_run.return_value = Mock(
+                returncode=5, stdout="no tests ran\n", stderr=""
+            )
+            with pytest.raises(typer.Exit) as exc_info:
+                cli_test_adapter(provider="memory", capabilities="RAW_QUERIES")
+
         assert exc_info.value.exit_code == 1
-
-        assert (
-            "Capability 'OPTIMISTIC_LOCKING' selects no database conformance test."
-        ) in capsys.readouterr().out
+        assert "No row collected a test from" in capsys.readouterr().out
 
     def test_test_dir_warns_and_still_runs(self, capsys):
         with pytest.warns(RemovedInProtean021Warning, match="--test-dir"):
             cli_test_adapter(
                 provider="memory",
                 capabilities="RAW_QUERIES",
-                test_dir=str(GENERIC_TEST_DIR),
+                test_dir=str(CONFORMANCE_DIR / "database"),
             )
 
         rows = _report_rows(capsys.readouterr().out)
-        assert [(name, status) for name, status, _ in rows] == [("raw_queries", "PASS")]
+        assert [(name, status) for name, status, _ in rows] == [("RAW_QUERIES", "PASS")]
+
+    def test_test_dir_outside_the_checkout_runs_with_the_old_options(
+        self, capsys, tmp_path
+    ):
+        checks = Path(__file__).parent / "project_checks"
+        shutil.copy(checks / "legacy_test_dir_conftest.py", tmp_path / "conftest.py")
+        shutil.copy(checks / "test_legacy_test_dir.py", tmp_path)
+
+        with pytest.warns(RemovedInProtean021Warning, match="--test-dir"):
+            cli_test_adapter(provider="memory", test_dir=str(tmp_path))
+
+        rows = _report_rows(capsys.readouterr().out)
+        assert [(name, status) for name, status, _ in rows[:3]] == [
+            ("basic_storage", "PASS"),
+            ("transactional", "SKIP"),
+            ("raw_queries", "SKIP"),
+        ]
+
+
+@pytest.mark.no_test_domain
+class TestBuiltinAdapterConfigs:
+    def test_a_target_names_the_adapter_it_configures(self):
+        configs = _builtin_adapter_configs()
+
+        assert configs[("database", "mariadb")]["provider"] == "mysql"
+        assert configs[("database", "postgresql_psycopg2")]["provider"] == (
+            "postgresql"
+        )
+
+    def test_without_the_table_the_configuration_is_empty(self, monkeypatch, tmp_path):
+        monkeypatch.setattr("protean.cli.test.CONFORMANCE_DIR", tmp_path)
+
+        assert _builtin_adapter_configs() == {}
+        assert _adapter_config("database", "mariadb", "", {}) == {"provider": "mariadb"}
+
+    def test_the_table_loads_without_the_checkout_on_the_path(self, monkeypatch):
+        monkeypatch.setattr(sys, "path", [p for p in sys.path if p != str(REPO_ROOT)])
+
+        assert ("database", "mariadb") in _builtin_adapter_configs()
+        assert sys.path[0] == str(REPO_ROOT)
+
+    def test_the_given_configuration_wins_over_the_table(self):
+        config = _adapter_config(
+            "database", "postgresql", "", {"database_uri": "postgresql://h/db"}
+        )
+
+        assert config["database_uri"] == "postgresql://h/db"
+        assert config["pool_size"] == 1
 
 
 @pytest.mark.no_test_domain
@@ -2596,6 +2355,12 @@ class TestConformanceRuns:
             if any(arg.startswith("tests/conformance") for arg in command):
                 assert "--adapter" in command, command
                 adapter = command[command.index("--adapter") + 1]
+                # ``-c DATABASE`` runs no core part, so it runs the database
+                # suite on memory itself.
+                if args == ["-c", "DATABASE"] and "tests/conformance/database" in (
+                    command
+                ):
+                    continue
                 assert adapter not in ("memory", "inline"), command
 
     def test_the_core_command_names_no_path(self):
@@ -2677,7 +2442,7 @@ class TestNoCoverage:
         assert "Coverage is off, so there is no report." in capsys.readouterr().out
 
     @pytest.mark.parametrize("sequential", [False, True])
-    @pytest.mark.parametrize("failing_arg", ["--service-tests=none", "--db=SQLITE"])
+    @pytest.mark.parametrize("failing_arg", ["--service-tests=none", "--db=POSTGRESQL"])
     def test_a_failing_suite_fails_the_run(self, capsys, sequential, failing_arg):
         runner = TestRunner(measure_coverage=False)
         ran_failing_suite = False

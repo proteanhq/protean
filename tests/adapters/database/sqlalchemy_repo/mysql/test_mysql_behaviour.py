@@ -4,9 +4,10 @@ Every test here runs against both servers. One provider serves both servers.
 SQLAlchemy reports a different dialect name for each. This adapter therefore
 breaks most often in a code branch that works on MySQL and skips MariaDB.
 
-The conformance tests in ``tests/adapters/database/generic/`` check the portable
-behaviour. They run against both servers through ``--db MYSQL`` and
-``--db MARIADB``. Each test there skips when the adapter lacks its capability. The tests
+The conformance tests in ``tests/conformance/database/`` check the portable
+behaviour. They run against both servers through ``--adapter mysql`` and
+``--adapter mariadb``. Each test there skips when the adapter does not declare
+the capability it needs. The tests
 here cover the behaviour specific to these servers: collation, fractional
 seconds, the stored column types and the isolation level.
 """

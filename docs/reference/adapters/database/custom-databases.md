@@ -590,8 +590,7 @@ memory adapter returns its provider's reentrant lock.
 
 !!!warning
     Only declare capabilities you actually implement. The conformance test
-    suite checks most declared capabilities. It does not check
-    `OPTIMISTIC_LOCKING`, `CONNECTION_POOLING` or `SCHEMA_MIGRATIONS`. For
+    suite runs a test for each capability the adapter declares. For
     `NATIVE_CLAIM`, `BOUNDED_DELETE` and `FILTERED_CLAIM_CANDIDATES`, it checks
     that the `DAO` service runs the DAO's own operation.
 
@@ -633,46 +632,45 @@ Each method raises `ConfigurationError` when the migration tool reports an
 error.
 
 Callers use `domain.databases[name].schema_migrator(directory)`. The service
-raises `NotSupportedError` when the provider does not declare the flag. An
-adapter that leaves the flag out needs neither member. The conformance suite does not check
-`SCHEMA_MIGRATIONS`, so test the migrator in the adapter's own tests.
+raises `NotSupportedError` when the provider does not declare the flag. Without
+the flag, an adapter needs neither `metadata` nor `schema_migrator`. For `SCHEMA_MIGRATIONS`, the
+conformance suite checks `metadata` and `init`. Test the other migrator methods in the
+adapter's own tests.
 
 ## Testing Your Adapter
 
 ### Conformance Testing
 
-Use Protean's built-in conformance test suite to validate your adapter:
+Use Protean's built-in conformance test suite to validate your adapter. From
+the root of a Protean source checkout:
 
 ```bash
-protean test test-adapter --provider=dynamodb --uri="http://localhost:8000"
+protean test test-adapter --port database --provider dynamodb \
+    --uri "http://localhost:8000"
 ```
 
-This runs the generic test suite against your provider, automatically selecting
-tests based on your declared capabilities. See
-[Adapter Conformance Testing](../../testing/conformance.md) for the full
+The command runs the suite in `tests/conformance/database/` against your
+provider. A test that needs a flag your provider does not declare is skipped.
+See [Adapter Conformance Testing](../../testing/conformance.md) for the full
 reference.
 
-### Using the Pytest Plugin Directly
+### Running pytest directly
+
+For more control, run pytest on the suite from the root of the checkout:
+
+```bash
+pytest tests/conformance --port database --adapter dynamodb \
+    --adapter-config '{"database_uri": "http://localhost:8000"}'
+```
+
+Without `--port database --adapter <name>`, pytest runs the suite against the
+in-memory database.
 
 !!! warning "Deprecated since 0.19.0, removed in 0.21.0"
     `protean.integrations.pytest.adapter_conformance` and
     `protean.testing.get_generic_test_dir()` raise `RemovedInProtean021Warning`.
-    See [Adapter Conformance Testing](../../testing/conformance.md#port-suites-under-testsconformance).
-
-For more control, use the conformance pytest plugin in your own test suite:
-
-```python
-# fragment
-# tests/conftest.py
-pytest_plugins = ["protean.integrations.pytest.adapter_conformance"]
-```
-
-Then run with your provider:
-
-```bash
-pytest --db-provider=dynamodb --db-uri="http://localhost:8000" \
-    "$(python -c 'from protean.testing import get_generic_test_dir; print(get_generic_test_dir())')"
-```
+    The suite in `tests/conformance/database/` ignores the plugin's `--db-*`
+    options. See [Adapter Conformance Testing](../../testing/conformance.md#port-suites-under-testsconformance).
 
 ## Guidance for adapter authors
 

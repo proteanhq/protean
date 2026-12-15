@@ -92,7 +92,8 @@ BUILTIN_DB_CONFIGS: dict[str, dict[str, Any]] = {
     },
 }
 
-# Mirrors ``tests/adapters/database/generic/conftest.py``.
+# The group markers the database suite used before it moved to
+# ``tests/conformance/database/``.
 MARKER_TO_CAPABILITY: dict[str, DatabaseCapabilities] = {
     "basic_storage": DatabaseCapabilities.BASIC_STORAGE,
     "transactional": (

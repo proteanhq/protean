@@ -15,7 +15,7 @@ The conformance tests check that a provider:
 - Works with Protean's Unit of Work, QuerySet, and repository patterns
 - Passes the same tests that Protean's built-in adapters pass
 
-The generic test suite is in `tests/adapters/database/generic/` and covers
+The database suite is in `tests/conformance/database/` and covers
 CRUD, filtering, ordering, transactions, raw queries, schema management,
 optimistic locking, value objects, associations, and more.
 
@@ -31,9 +31,7 @@ that depends on a capability names the `BrokerCapabilities` or
 `CacheCapabilities` flags it needs, and a test with no flag runs on every
 adapter. The `event_store` folder holds the event-store suite, described in
 [The event-store suite](#the-event-store-suite). The `database` folder holds
-one placeholder test until the database suite moves in. The
-database suite is still in `tests/adapters/database/generic/`, and
-`protean test test-adapter` runs it. For the other three ports,
+the database suite, described in [The database suite](#the-database-suite).
 `protean test test-adapter --port <port>` runs the port's folder; see
 [CLI: `protean test test-adapter`](#cli-protean-test-test-adapter).
 
@@ -52,7 +50,9 @@ another adapter when an entry in `tests/adapters.toml` lists it in its
 `conformance` key, as a `"<port>:<adapter>"` pair or as a
 `{ port, adapter, config }` table. The `redis-cache` entry lists
 `cache:redis`, the `message-db` entry lists `event_store:message_db`, and the
-`sqlite` entry lists `event_store:sql`. The `postgresql` entry lists a table
+`sqlite` entry lists `event_store:sql` and `database:sqlite`. The
+`postgresql` entry lists `database:postgresql`, `database:postgresql_psycopg2`
+and a table
 that runs `event_store:sql` with a PostgreSQL `database_uri` as
 `--adapter-config`. `-c EVENTSTORE` runs the event-store suite on Message
 DB from its own store list. See
@@ -66,7 +66,7 @@ not include them. Run them from a source checkout.
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--port` | none | One of `database`, `broker`, `cache` or `event_store`. Every test in `tests/conformance/` outside that port's folder is deselected, including the tests that sit directly in `tests/conformance/`. |
-| `--adapter` | `memory`, or `inline` for `broker` | The adapter's registered name, such as `postgresql` or `redis`. A name the port's registry does not know raises `ConfigurationError`, which lists the registered names. |
+| `--adapter` | `memory`, or `inline` for `broker` | The adapter's registered name, such as `postgresql` or `redis`. On `--port database` it also takes a target, such as `postgresql_psycopg2` or `mariadb`: a name in `tests/conformance/adapter_configs.py` that configures another registered adapter. A name that is neither raises `ConfigurationError`, which lists the registered names. |
 | `--adapter-config` | none | A JSON object merged over the adapter's built-in configuration, for example `'{"database_uri": "postgresql://localhost/test"}'`. Anything other than a JSON object stops the run with a usage error. |
 | `--capability` | none | A flag name, such as `NATIVE_JSON`. pytest keeps only the tests whose `requires` or `requires_any` marker names that flag. A marker that names a composite flag, such as `BASIC_STORAGE` or <code>CRUD &#124; NATIVE_JSON</code>, names each flag in it. `none` keeps only the tests with neither marker. |
 
@@ -164,10 +164,9 @@ The quickest way to test an adapter is the `test-adapter` CLI command:
 protean test test-adapter --provider=memory
 ```
 
-`--port` picks the port whose suite runs. It defaults to `database`, which runs
-the generic database suite in `tests/adapters/database/generic/`. `broker`,
-`cache` and `event_store` run the port's folder under `tests/conformance/`
-with the plugin described in
+`--port` picks the port whose suite runs: `database` (the default), `broker`,
+`cache` or `event_store`. The command runs the port's folder under
+`tests/conformance/` with the plugin described in
 [Port suites under `tests/conformance/`](#port-suites-under-testsconformance).
 
 The suites are not in the wheel, so run the command from a Protean source
@@ -183,18 +182,17 @@ test database that holds nothing else.
 
 | Option | Required | Description |
 |--------|:--------:|-------------|
-| `--provider` | Yes | The adapter's registered name for the port, such as `memory`, `postgresql` or `redis`. A name the port's registry does not know exits 1 with the registered names. |
+| `--provider` | Yes | The adapter's registered name for the port, such as `memory`, `postgresql` or `redis`. On `--port database` it also takes a target, such as `postgresql_psycopg2` or `mariadb`. A name the port's registry does not know exits 1 with the registered names. |
 | `--port` | No | `database` (the default), `broker`, `cache` or `event_store`. Any other value exits 1 and lists the four ports. |
 | `--uri` | No | The adapter's connection URI: `database_uri` for `database` and `event_store`, `URI` for `broker` and `cache`. It replaces the same key in `--config`. An adapter with no default URI, such as the Redis broker and cache, needs it, and without it the command exits 1 and names the missing key. |
 | `--config` | No | A JSON object merged into the adapter configuration, for example `'{"TTL": 60}'`. Anything other than a JSON object exits 1. |
-| `--capabilities` | No | Comma-separated capability flag names of the port, such as `EXPECTED_VERSION` (default: every flag, and the flags the adapter does not declare are reported as SKIP). See below for `--port database`. |
+| `--capabilities` | No | Comma-separated capability flag names of the port, such as `EXPECTED_VERSION` (default: every flag, and the flags the adapter does not declare are reported as SKIP). |
 | `--verbose` / `-v` | No | Show detailed test output |
-| `--test-dir` | No | Deprecated. Path to a custom database test directory (default: built-in generic tests). `--port database` only. |
+| `--test-dir` | No | Deprecated. Path to the database conformance suite (default: `tests/conformance/database`). `--port database` only. |
 
 ### Rows of the report
 
-For `broker`, `cache` and `event_store`, the command runs pytest once per row
-of the report. The first row, `unmarked`, runs the tests that need no flag.
+The command runs pytest once per row of the report. The first row, `unmarked`, runs the tests that need no flag.
 Then each flag the adapter declares gets a row, in the order the port's
 capability type defines them. A declared flag runs the tests whose `requires`
 or `requires_any` marker names it. Each flag the adapter does not declare gets
@@ -205,19 +203,14 @@ With `--capabilities`, the report has only the rows of the named flags and no
 `unmarked` row. A named set of the port's capability type, such as `BASIC`
 for `event_store`, stands for each flag in it.
 
-For `--port database`, the rows are the marker names in
-[Capability Markers](#capability-markers). A `DatabaseCapabilities` flag name
-in `--capabilities` selects every row whose flags include it, so `TRANSACTIONS`
-selects `transactional` and `atomic_transactions`. A named set, such as
-`BASIC_STORAGE`, selects every row whose flags include one of its flags. A
-flag that no row lists, such as `OPTIMISTIC_LOCKING`, exits 1. The marker names, such as
-`basic_storage`, still work and raise `RemovedInProtean021Warning`; they are
-removed in 0.21.0.
+On `--port database`, `--capabilities` still takes the old marker names, such
+as `basic_storage`, until 0.21.0. Each one raises `RemovedInProtean021Warning`
+and runs the rows of the flags it stood for. An unknown name exits 1 with the
+valid names, and an empty name, as in `basic_storage,,`, exits 1.
 
-On `--port database`, `--uri` and `--config` set only the configuration the
-command uses to read the provider's capabilities. The suite runs with
-`--db=<NAME>` against the database the repository's test configuration names
-for that provider.
+On `--port database`, the configuration starts from the provider's row in
+`tests/conformance/adapter_configs.py`. `--config` and `--uri` replace keys in
+that row.
 
 On every port, a row with no test, such as a declared flag no test names yet,
 is reported as `SKIP (no tests collected)`. A row where pytest skipped every
@@ -225,7 +218,9 @@ test it ran is reported as `SKIP (all N tests skipped)`, where N is the number
 of skipped tests. A row that also has a passed, failed, xfailed or xpassed test
 is reported as PASS or FAIL from the pytest exit code.
 
-The command exits 1 when any row fails.
+The command exits 1 when any row fails, or when no row collects a test. A
+failed row with no pytest summary, such as a pytest usage error, shows the last
+line pytest wrote.
 
 ### Examples
 
@@ -260,30 +255,43 @@ protean test test-adapter --provider=postgresql \
 ### Sample Output
 
 ```
-Running conformance tests for provider 'memory' (MemoryDatabase)...
-Capabilities to test: basic_storage, transactional, raw_queries
-Capabilities to skip: atomic_transactions, schema_management, native_json, native_array
+Running database conformance tests for adapter 'memory' (MemoryDatabase)...
+Capabilities to test: unmarked, CRUD, FILTER, BULK_OPERATIONS, ORDERING, SIMULATED_TRANSACTIONS, OPTIMISTIC_LOCKING, RAW_QUERIES, BOUNDED_DELETE, INSERT_IF_ABSENT
+Capabilities to skip: TRANSACTIONS, SCHEMA_MANAGEMENT, CONNECTION_POOLING, SCHEMA_MIGRATIONS, NATIVE_JSON, NATIVE_ARRAY, NATIVE_CLAIM, FILTERED_CLAIM_CANDIDATES
+
 
 Conformance Report: memory
 ==========================
 
 Capability               Status     Tests
 --------------------------------------------------------
-basic_storage            PASS       42/42
-transactional            PASS       12/12
-raw_queries              PASS       8/8
-atomic_transactions      SKIP       (not declared)
-schema_management        SKIP       (not declared)
-native_json              SKIP       (not declared)
-native_array             SKIP       (not declared)
+unmarked                 PASS       15/15
+CRUD                     PASS       282/282
+FILTER                   PASS       152/152
+BULK_OPERATIONS          PASS       21/21
+ORDERING                 PASS       27/27
+SIMULATED_TRANSACTIONS   PASS       65/65
+OPTIMISTIC_LOCKING       PASS       34/34
+RAW_QUERIES              PASS       2/2
+BOUNDED_DELETE           PASS       1/1
+INSERT_IF_ABSENT         PASS       2/2
+TRANSACTIONS             SKIP       (not declared)
+SCHEMA_MANAGEMENT        SKIP       (not declared)
+CONNECTION_POOLING       SKIP       (not declared)
+SCHEMA_MIGRATIONS        SKIP       (not declared)
+NATIVE_JSON              SKIP       (not declared)
+NATIVE_ARRAY             SKIP       (not declared)
+NATIVE_CLAIM             SKIP       (not declared)
+FILTERED_CLAIM_CANDIDATES SKIP       (not declared)
 --------------------------------------------------------
-Total: 62 passed, 0 failed, 0 errors, 4 capabilities skipped
+Total: 601 passed, 0 failed, 0 errors, 8 capabilities skipped
 ```
 
-For the memory cache, the rows are `unmarked` and then the `CacheCapabilities`
-flags. Every cache test names a flag, so the `unmarked` row collects no test.
 A test that names two flags runs in both rows, so the row counts add up to more
-than the number of tests. The counts change as tests join the suite:
+than the number of tests. The counts change as tests join the suite.
+
+For the memory cache, the rows are `unmarked` and then the `CacheCapabilities`
+flags. Every cache test names a flag, so the `unmarked` row collects no test:
 
 ```
 Conformance Report: memory
@@ -301,36 +309,14 @@ DURABLE                  SKIP       (not declared)
 Total: 90 passed, 0 failed, 0 errors, 2 capabilities skipped
 ```
 
-## Capability Markers
-
-Tests in the generic suite are marked with pytest markers that map to
-`DatabaseCapabilities` flags. Only tests matching a provider's declared
-capabilities are executed; the rest are automatically skipped.
-
-| Pytest Marker | DatabaseCapabilities Flags |
-|---------------|---------------------------|
-| `basic_storage` | CRUD, FILTER, BULK_OPERATIONS, ORDERING |
-| `transactional` | TRANSACTIONS or SIMULATED_TRANSACTIONS |
-| `atomic_transactions` | TRANSACTIONS only (real ACID) |
-| `raw_queries` | RAW_QUERIES |
-| `schema_management` | SCHEMA_MANAGEMENT |
-| `native_json` | NATIVE_JSON |
-| `native_array` | NATIVE_ARRAY |
-
-!!!note
-    The `transactional` marker uses OR logic. It matches providers with either
-    real transactions or simulated transactions. The `atomic_transactions`
-    marker requires real database-level ACID transactions.
-
 ## Pytest Plugin
 
 !!! warning "Deprecated since 0.19.0, removed in 0.21.0"
     `protean.integrations.pytest.adapter_conformance` raises
     `RemovedInProtean021Warning` when it is imported. It keeps working until
     0.21.0. Run `protean test test-adapter --provider <name>` from a source
-    checkout instead. The database suite moves into `tests/conformance/database/`
-    in a later release; see
-    [Port suites under `tests/conformance/`](#port-suites-under-testsconformance).
+    checkout instead. The database suite is in `tests/conformance/database/`.
+    See [The database suite](#the-database-suite).
 
 For more control, use the conformance testing pytest plugin directly in your
 test suite.
@@ -408,56 +394,66 @@ def db_config():
     }
 ```
 
-## Generic Test Suite
+## The database suite
 
-The generic test suite covers these areas:
+The tests in `tests/conformance/database/` run against any database adapter.
+A test that needs `DatabaseCapabilities` flags names them with the `requires`
+or `requires_any` marker. The main modules:
 
-| Test File | Marker | What It Tests |
-|-----------|--------|---------------|
-| `test_crud.py` | `basic_storage` | Create, read, update, delete single records |
-| `test_filtering.py` | `basic_storage`, `transactional` | Filtering, lookups (incl. `isnull`, `lt`/`lte`), and `F()` column comparison |
-| `test_queryset.py` | `basic_storage` | QuerySet chaining, pagination, `count()`, `only()` projection |
-| `test_ordering.py` | `basic_storage` | Server-side result ordering |
-| `test_bulk_operations.py` | `basic_storage` | `update_all()`, `delete_all()`, `delete_top()` |
-| `test_claim.py` | `transactional`, `atomic_transactions` | `claim()` find-and-claim correctness and no-double-claim |
-| `test_persistence.py` | `basic_storage` | End-to-end aggregate persistence |
-| `test_value_objects.py` | `basic_storage` | Value object embedding and retrieval |
-| `test_associations.py` | `basic_storage` | HasOne, HasMany, Reference associations |
-| `test_complex_fields.py` | `basic_storage` | List, Dict, and nested field types |
-| `test_optimistic_locking.py` | `basic_storage` | Version-based concurrency control |
-| `test_provider.py` | `basic_storage` | Provider health checks and data reset |
-| `test_provider_lifecycle.py` | `basic_storage` | Provider init, close, ping |
-| `test_transactions.py` | `transactional` | Unit of Work commit/rollback |
-| `test_atomic_transactions.py` | `atomic_transactions` | ACID transaction guarantees |
-| `test_raw_queries.py` | `raw_queries` | Raw query execution |
-| `test_schema_management.py` | `schema_management` | Create/drop database artifacts |
-| `test_native_json.py` | `native_json` | Native JSON column support |
-| `test_native_array.py` | `native_array` | Native array column support |
+| Module | Flags its tests require | What it tests |
+|--------|-------------------------|---------------|
+| `test_crud.py` | `CRUD`, `FILTER` | Create, read, update, delete single records |
+| `test_filtering.py` | `CRUD`, `FILTER`, `ORDERING`; `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` for `F()` | Filtering, lookups (incl. `isnull`, `lt`/`lte`), and `F()` column comparison |
+| `test_queryset.py` | `CRUD`, `FILTER`, `ORDERING` | QuerySet chaining, pagination, `count()`, `only()` projection |
+| `test_ordering.py` | `CRUD`, `FILTER`, `ORDERING`; `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` for null ordering | Server-side result ordering |
+| `test_bulk_operations.py` | `CRUD`, `FILTER`, `BULK_OPERATIONS`, `ORDERING`, `BOUNDED_DELETE`; `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` for `update_all()` in a Unit of Work | `update_all()`, `delete_all()`, `delete_top()` |
+| `test_claim.py` | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`; `TRANSACTIONS` for no-double-claim; `FILTERED_CLAIM_CANDIDATES` for paged hold-back reads; `NATIVE_CLAIM` for the dispatch to the DAO; `TRANSACTIONS` and `NATIVE_CLAIM` for hold-back under contention | `claim()` find-and-claim correctness and no-double-claim |
+| `test_persistence.py` | `CRUD`, `FILTER` | End-to-end aggregate persistence |
+| `test_value_objects.py` | `CRUD` | Value object embedding and retrieval |
+| `test_associations.py` | `CRUD` | HasOne, HasMany, Reference associations |
+| `test_complex_fields.py` | `CRUD` | List, Dict, and nested field types |
+| `test_optimistic_locking.py` | `CRUD`, `OPTIMISTIC_LOCKING` | Version-based concurrency control |
+| `test_provider.py` | `CRUD`, `FILTER` | Provider health checks and data reset |
+| `test_provider_lifecycle.py` | `CRUD`, `FILTER` | Provider init, close, ping |
+| `test_transactions.py` | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`; `SIMULATED_TRANSACTIONS` for a read outside the Unit of Work | Unit of Work commit/rollback |
+| `test_atomic_transactions.py` | `TRANSACTIONS` | ACID transaction guarantees |
+| `test_read_your_writes.py` | `TRANSACTIONS` | Reads inside a Unit of Work see its pending writes; a rollback leaves no partial write |
+| `test_raw_queries.py` | `RAW_QUERIES` | Raw query execution |
+| `test_schema_management.py` | `SCHEMA_MANAGEMENT` | Create/drop database artifacts |
+| `test_native_json.py` | `NATIVE_JSON` | Native JSON column support |
+| `test_native_array.py` | `NATIVE_ARRAY` | Native array column support |
+| `test_declared_capabilities.py` | none | A built-in adapter declares the flags its row in `tests/adapters/database/test_capabilities.py` lists |
+
+`test_declared_capabilities.py` skips a provider that does not ship with
+Protean.
+
+```bash
+# Run the database suite against the psycopg2 driver
+pytest tests/conformance --port database --adapter postgresql_psycopg2
+```
 
 ### Query API primitive coverage
 
-The query and persistence-path primitives are gated by capability tier: an
-adapter that declares a capability must pass every conformance test tagged with
-it. See
+Each query and persistence-path primitive's tests require capability flags.
+An adapter that declares those flags must pass the tests. See
 [ADR-0023](../../adr/0023-query-api-conformance-contract-and-capability-tiers.md)
 for the rationale.
 
-| Primitive | Capability tier | Adapters that must pass |
+| Primitive | Required flags | Adapters that must pass |
 |---|---|---|
-| `count()` | `basic_storage` | all (including Elasticsearch) |
-| `only()` projection | `basic_storage` | all |
-| `isnull` lookup | `basic_storage` | all |
-| `lt` / `lte` lookups | `basic_storage` | all |
-| `delete_top` bounded delete | `basic_storage` | all |
-| `F()` column comparison | `transactional` | in-memory + SQL |
-| `claim` correctness | `transactional` | in-memory + SQL |
-| `claim` no-double-claim (concurrent) | `atomic_transactions` | SQL only |
+| `count()` | `CRUD`, `FILTER` | all (including Elasticsearch) |
+| `only()` projection | `CRUD`, `FILTER`, `ORDERING` | all |
+| `isnull` lookup | `CRUD`, `FILTER` | all |
+| `lt` / `lte` lookups | `CRUD`, `FILTER` | all |
+| `delete_top` bounded delete | `CRUD`, `FILTER`, `BULK_OPERATIONS`, `ORDERING` | all |
+| `F()` column comparison | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` | in-memory + SQL |
+| `claim` correctness | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` | in-memory + SQL |
+| `claim` no-double-claim (concurrent) | `TRANSACTIONS` | SQL only |
 
-`F()` and `claim` are gated above `basic_storage` because Elasticsearch does not
+`F()` and `claim` need a transaction flag because Elasticsearch does not
 support them: it raises `NotImplementedError` for `F`-bearing predicates, and its
-document-versioning makes it unsuitable as a concurrent claim store. A provider
-that declares only `basic_storage` (like Elasticsearch) is therefore never asked
-to pass them.
+document-versioning makes it unsuitable as a concurrent claim store. Elasticsearch
+declares no transaction flag, so it skips them.
 
 ## For External Adapter Authors
 
@@ -474,43 +470,37 @@ git clone https://github.com/proteanhq/protean.git
 pip install -e ./protean
 ```
 
-### 2. Create `conftest.py`
+### 2. Register your adapter
 
-!!! warning "Deprecated since 0.19.0, removed in 0.21.0"
-    Steps 2 and 3 load `protean.integrations.pytest.adapter_conformance` and
-    call `protean.testing.get_generic_test_dir()`. Both raise
-    `RemovedInProtean021Warning` and are removed in 0.21.0.
+Install your adapter's package in the same environment. Its `register()`
+function adds the provider to `protean.infra.registry.databases`, as
+[Custom Databases](../adapters/database/custom-databases.md) shows.
 
-```python
-# fragment
-import pytest
+### 3. Run the conformance suite
 
-pytest_plugins = ["protean.integrations.pytest.adapter_conformance"]
-
-@pytest.fixture(scope="session")
-def db_config():
-    return {
-        "provider": "your-provider-name",
-        "database_uri": "your://connection-string",
-    }
-```
-
-### 3. Run the Conformance Suite
+From the root of the source checkout:
 
 ```bash
-pytest "$(python -c 'from protean.testing import get_generic_test_dir; print(get_generic_test_dir())')"
+protean test test-adapter --port database --provider your-provider-name \
+    --uri "your://connection-string"
 ```
 
-Or use the CLI shortcut:
+Or run pytest on the suite directly:
 
 ```bash
-protean test test-adapter --provider=your-provider-name --uri="your://connection-string"
+pytest tests/conformance --port database --adapter your-provider-name \
+    --adapter-config '{"database_uri": "your://connection-string"}'
 ```
 
-### 4. Read the Report
+Without `--port database --adapter <name>`, pytest runs the suite against the
+in-memory database.
+
+### 4. Read the report
 
 Review which capabilities pass and which fail. Fix failures in your adapter
 implementation and re-run until all declared capabilities pass.
+`test_declared_capabilities.py` checks only the providers that ship with
+Protean, and it skips your adapter.
 
 ## Custom Field Conformance
 

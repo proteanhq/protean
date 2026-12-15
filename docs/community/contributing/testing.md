@@ -24,10 +24,10 @@ Categories:
 
 - `CORE`: Runs core tests without external dependencies (default)
 - `EVENTSTORE`: Runs the `eventstore` tests on each configured event store, and the event-store conformance suite on Message DB
-- `DATABASE`: Runs tests for all configured database adapters. Tests are
-  capability-gated. Each provider only runs tests matching its declared
-  capabilities (e.g., `basic_storage`, `transactional`, `raw_queries`,
-  `native_json`). See [Adapter Conformance
+- `DATABASE`: Runs the database conformance suite on every configured
+  database, and the tests marked `basic_storage` or `transactional` on
+  PostgreSQL. A conformance test runs only on a database that declares the
+  capability flags it requires. See [Adapter Conformance
   Testing](../../reference/testing/conformance.md) for details.
 - `BROKER`: Runs the broker conformance suite on Redis Streams and Redis PubSub
 - `FULL`: Runs the complete test suite for all adapters
@@ -42,11 +42,9 @@ protean test -c DATABASE
 
 > **Note**: Make sure that the underlying database services are running within Docker before executing tests in the `DATABASE`, `EVENTSTORE`, or `FULL` categories. Use the `make up` command to start the necessary services.
 
-`protean test -c DATABASE` runs the database tests against multiple adapters (MEMORY, POSTGRESQL, SQLITE).
-
 ### Which runs include the conformance suites
 
-The port conformance suites live in `tests/conformance/<port>/` (see [Adapter Conformance Testing](../../reference/testing/conformance.md)). The core run collects `tests/`, so it runs each suite once on the port's default adapter: `inline` for `broker`, `memory` for the other three. That covers `CORE`, `PR` with or without `--no-adapters`, and the in-memory pass of `FULL` and `COVERAGE`. No category adds a second run on a default adapter.
+The port conformance suites live in `tests/conformance/<port>/` (see [Adapter Conformance Testing](../../reference/testing/conformance.md)). The core run collects `tests/`, so it runs each suite once on the port's default adapter: `inline` for `broker`, `memory` for the other three. That covers `CORE`, `PR` with or without `--no-adapters`, and the in-memory pass of `FULL` and `COVERAGE`. `DATABASE` runs no core tests, so it runs the database suite on memory as well as on the other databases.
 
 An entry in `tests/adapters.toml` names the other adapters with its `conformance` key. Each item is a `"<port>:<adapter>"` pair, or a `{ port, adapter, config }` table whose `config` the run passes as `--adapter-config`. For each item, `protean test` runs pytest over `tests/conformance/<port>/` with `--port <port> --adapter <adapter>`, under coverage unless `FULL` runs with `--no-coverage`:
 
@@ -318,47 +316,42 @@ Pytest markers are used to categorize tests and control their execution. Protean
   a quarantine. Rather than fix a timing test with a longer sleep, see
   [Read the recorded time instead of racing a sleep](#read-the-recorded-time-instead-of-racing-a-sleep).
 
-**Capability markers** (used by the generic adapter test suite):
+**Database markers** (for tests outside `tests/conformance/`):
 
 - `basic_storage`: CRUD, filtering, bulk operations, ordering
 - `transactional`: Transaction support (real or simulated)
-- `atomic_transactions`: Real database transactions only
-- `raw_queries`: Native query support
-- `schema_management`: DDL operations (create/drop tables)
-- `native_json`: Native JSON column type
-- `native_array`: Native array column type
 
-These markers can be used with pytest's `-m` option to selectively run tests for a specific database, e.g., `pytest -m database --db=POSTGRESQL --ignore=tests/support/`.
+`--db` picks the database for these tests, e.g., `pytest -m "basic_storage or transactional" --db=POSTGRESQL --ignore=tests/support/`. A test in `tests/conformance/database/` names the `DatabaseCapabilities` flags it needs with a `requires` or `requires_any` marker instead.
 
 Refer to `tests/conftest.py` for other database options.
 
 #### Running the PostgreSQL leg on each driver
 
-The `postgresql` provider supports psycopg 3 and psycopg2. `--db POSTGRESQL`
-uses a plain `postgresql://` URL, which picks psycopg 3. `--db
-POSTGRESQL_PSYCOPG2` uses a `postgresql+psycopg2://` URL, so the same
-conformance battery runs on psycopg2:
+The `postgresql` provider supports psycopg 3 and psycopg2. The `postgresql`
+target uses a plain `postgresql://` URL, which picks psycopg 3. The
+`postgresql_psycopg2` target uses a `postgresql+psycopg2://` URL, so the same
+conformance suite runs on psycopg2:
 
 ```shell
-uv run pytest --postgresql --db POSTGRESQL tests/adapters/database/generic
-uv run pytest --postgresql --db POSTGRESQL_PSYCOPG2 tests/adapters/database/generic
+uv run protean test test-adapter --port database --provider postgresql
+uv run protean test test-adapter --port database --provider postgresql_psycopg2
 ```
 
 #### Running the MySQL leg
 
 The `mysql` provider serves MySQL and MariaDB. SQLAlchemy reports a different
 dialect name for each, so both are in the matrix. `make up` starts both
-containers. To run the conformance battery against them:
+containers. The `mariadb` target configures the `mysql` provider for the
+MariaDB container. To run the conformance suite against them:
 
 ```shell
-uv run pytest --mysql --db MYSQL tests/adapters/database/generic
-uv run pytest --mysql --db MARIADB tests/adapters/database/generic
+uv run protean test test-adapter --port database --provider mysql
+uv run protean test test-adapter --port database --provider mariadb
 ```
 
-`--mysql` also enables the server-specific tests in
-`tests/adapters/database/sqlalchemy_repo/mysql/`, which run against both
-MySQL and MariaDB. `native_array` is the only capability the provider does not
-claim, so those tests are deselected.
+The server-specific tests in `tests/adapters/database/sqlalchemy_repo/mysql/`
+run against both MySQL and MariaDB. Pass `--mysql` to pytest to run them. `NATIVE_ARRAY` is one of the capabilities the provider does
+not declare, so the conformance tests that require it skip.
 
 ### `protean test test-adapter`
 
@@ -375,10 +368,10 @@ protean test test-adapter --port event_store --provider message_db --uri "postgr
 sets its connection URI, and `--config` merges a JSON object into its
 configuration. For `broker`, `cache` and `event_store`, the command runs the
 port's conformance suite once for the tests that need no flag (the `unmarked`
-row) and then once per capability flag. For `database`, it runs once per
-capability marker, such as `basic_storage`, and `--uri` and `--config` set only
-the configuration that reads the provider's capabilities. A flag or marker the adapter
-does not declare is reported as SKIP.
+row) and then once per capability flag. On `database`, `--provider` also takes
+a target in `tests/conformance/adapter_configs.py`, such as
+`postgresql_psycopg2` or `mariadb`. A flag the adapter does not declare is
+reported as SKIP.
 
 The suites are not in the wheel, so the command runs from a source checkout.
 See [Adapter Conformance Testing](../../reference/testing/conformance.md) for

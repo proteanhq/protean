@@ -411,9 +411,8 @@ DEPRECATIONS: dict[str, Deprecation] = {
             removal="0.21.0",
             detection="runtime",
             alternative=(
-                "Pass a `DatabaseCapabilities` flag that a marker row lists, "
-                "such as `CRUD` or `TRANSACTIONS`, or a named set such as "
-                "`BASIC_STORAGE`, instead."
+                "Pass a `DatabaseCapabilities` flag, such as `CRUD` or "
+                "`TRANSACTIONS`, or a named set such as `BASIC_STORAGE`, instead."
             ),
             reason=(
                 "A command-line value has no static declaration site for a rule "

@@ -12,6 +12,7 @@ import pytest
 
 from protean.port.broker import BrokerCapabilities
 from protean.port.cache import CacheCapabilities
+from protean.port.database import DatabaseCapabilities
 from protean.port.event_store import EventStoreCapabilities
 from tests.conformance.flag_coverage import collect_items, untested_flags
 
@@ -37,6 +38,7 @@ SUITES: list[tuple[type[Flag], Callable[[Path], Path]]] = [
     (SyntheticCapabilities, write_synthetic_suite),
     (BrokerCapabilities, lambda _: Path(__file__).parent / "broker"),
     (CacheCapabilities, lambda _: Path(__file__).parent / "cache"),
+    (DatabaseCapabilities, lambda _: Path(__file__).parent / "database"),
     (EventStoreCapabilities, lambda _: Path(__file__).parent / "event_store"),
 ]
 

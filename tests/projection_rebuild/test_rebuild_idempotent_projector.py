@@ -276,7 +276,7 @@ class TestRebuildIdempotentProjector:
 
 
 @pytest.mark.database
-@pytest.mark.atomic_transactions
+@pytest.mark.transactional
 class TestRebuildIdempotentProjectorRelational:
     def test_rebuild_restores_the_read_model(self, test_domain):
         _assert_rebuild_restores_values(test_domain)

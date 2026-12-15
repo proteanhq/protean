@@ -219,6 +219,17 @@ class TestMetadataAfterDrop:
             domain.setup_database()
             assert set(inspect(provider._engine).get_table_names()) == before
 
+    def test_drop_clears_the_cached_metadata(self):
+        domain = _domain()
+        with domain.domain_context():
+            provider = provider_adapter(domain, "default")
+            domain.setup_database()
+            assert _table_names(provider._metadata) == ELEMENT_TABLES
+
+            domain.drop_database()
+
+            assert _table_names(provider._metadata) == set()
+
     def test_setup_after_drop_recreates_tables_without_a_read(self):
         domain = _domain(outbox=True)
         with domain.domain_context():

@@ -1150,7 +1150,7 @@ def assert_snapshot(
 
 
 def get_generic_test_dir() -> Path:
-    """Return the path to the generic database adapter conformance tests.
+    """Return the path to the database conformance suite.
 
     Any database provider can run these tests to check that it implements the
     required capabilities. Pass the path to ``pytest`` or to
@@ -1161,10 +1161,10 @@ def get_generic_test_dir() -> Path:
     <name>`` from a source checkout instead.
 
     Returns:
-        The ``tests/adapters/database/generic/`` directory.
+        The ``tests/conformance/database/`` directory.
 
     Raises:
-        FileNotFoundError: If the generic test directory is not available, for
+        FileNotFoundError: If the suite's directory is not available, for
             example when Protean is installed from a wheel and not from a source
             checkout.
 
@@ -1173,19 +1173,20 @@ def get_generic_test_dir() -> Path:
         from protean.testing import get_generic_test_dir
 
         # In an external adapter's conftest.py or test runner
-        generic_dir = get_generic_test_dir()
-        # Pass to pytest: pytest.main([str(generic_dir), "--db=MY_ADAPTER"])
+        suite_dir = get_generic_test_dir()
+        # Pass to pytest:
+        # pytest.main([str(suite_dir), "--port", "database", "--adapter", "my_adapter"])
     """
     warn_from_registry("get_generic_test_dir", "protean.testing.get_generic_test_dir()")
     # This file is src/protean/testing.py, so the repo root is three levels up.
     candidate = Path(__file__).resolve().parent.parent.parent / (
-        "tests/adapters/database/generic"
+        "tests/conformance/database"
     )
     if candidate.is_dir():
         return candidate
 
     raise FileNotFoundError(
-        "Generic database conformance tests not found. "
+        "The database conformance suite was not found. "
         "This is expected when Protean is installed from a wheel. "
         "To run conformance tests, install Protean from source: "
         "pip install -e 'protean[dev]' or use a source checkout."

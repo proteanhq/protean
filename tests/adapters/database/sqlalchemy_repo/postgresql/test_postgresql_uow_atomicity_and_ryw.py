@@ -1,16 +1,12 @@
-"""Unit of Work atomicity and read-your-writes guarantees on PostgreSQL.
+"""Unit of Work checks on PostgreSQL that the conformance suite cannot run.
 
-The maintainer decided in ADR-0027 that the Unit of Work runs as one real
-database transaction.
-Read-your-writes means a read inside a Unit of Work sees that Unit of Work's
-pending writes. The earlier AUTOCOMMIT deferred-write model committed a flush in
-the middle of a Unit of Work durably. Read-your-writes then failed, and a
-rolled-back Unit of Work could leave a half-written aggregate (#1256).
-
-Most tests here are regression tests that fail on the AUTOCOMMIT model. The
-lock-in tests pass on both models and have to keep passing. They cover ``get``
-after a change, which the identity map serves. They also cover the rollback and
-commit of a single childless aggregate, which were atomic on both models.
+Read-your-writes and commit and rollback atomicity are in
+``tests/conformance/database/test_read_your_writes.py``. The tests here need a
+second connection while a Unit of Work is open: a read that must not see its
+pending rows, or a raw ``UPDATE`` that raises the stored version. MSSQL's
+lock-based read-committed level blocks that read, and SQLite locks the whole
+database against that write. The data-reset test checks that
+``provider.clear()`` rolls back a Unit of Work it finds open.
 
 The aggregates have the names ``Register``, ``Posting`` and ``Wallet``. Their
 tables then stay apart from the shared ``ledger`` and ``account`` tables. The
@@ -24,7 +20,7 @@ from sqlalchemy import text
 from protean import Domain, UnitOfWork
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
-from protean.exceptions import ExpectedVersionError, ValidationError
+from protean.exceptions import ExpectedVersionError
 from protean.fields import HasMany, Integer, Reference, String
 from tests.shared import POSTGRES_PORT, provider_adapter
 
@@ -99,105 +95,7 @@ def _rows(domain, table: str, where: str = "", params: dict | None = None) -> in
         ).scalar()
 
 
-class TestReadYourWritesInUoW:
-    def test_filter_sees_pending_insert(self, uow_domain):
-        repo = uow_domain.repository_for(Wallet)
-        with UnitOfWork():
-            repo.add(Wallet(name="alice", balance=10))
-            found = repo._dao.query.filter(name="alice").all()
-            assert len(found.items) == 1
-
-    def test_count_sees_pending_insert(self, uow_domain):
-        repo = uow_domain.repository_for(Wallet)
-        with UnitOfWork():
-            repo.add(Wallet(name="bob", balance=1))
-            assert repo._dao.query.filter(name="bob").all().total == 1
-
-    def test_exists_sees_pending_insert(self, uow_domain):
-        repo = uow_domain.repository_for(Wallet)
-        with UnitOfWork():
-            repo.add(Wallet(name="eve", balance=1))
-            assert repo._dao.exists({}, name="eve") is True
-            assert repo._dao.exists({}, name="absent") is False
-
-    def test_filter_sees_pending_update(self, uow_domain):
-        """A filter on the updated column forces a query the identity map cannot answer.
-
-        The AUTOCOMMIT model ran with autoflush off. There the database still held
-        the old value, and the filter returned 0 rows. The identity map answers
-        ``test_get_sees_pending_update``, so this test is the one that checks
-        read-your-writes for an update.
-        """
-        repo = uow_domain.repository_for(Wallet)
-        acct = Wallet(name="frank", balance=0)
-        repo.add(acct)
-        with UnitOfWork():
-            loaded = repo.get(acct.id)
-            loaded.balance = 500
-            repo.add(loaded)
-            assert repo._dao.query.filter(balance=500).all().total == 1
-
-    def test_get_sees_pending_update(self, uow_domain):
-        """SQLAlchemy's identity map returns the changed object without reading committed state.
-
-        The test passed on the AUTOCOMMIT model too and has to keep passing.
-        """
-        repo = uow_domain.repository_for(Wallet)
-        acct = Wallet(name="carol", balance=0)
-        repo.add(acct)
-        with UnitOfWork():
-            loaded = repo.get(acct.id)
-            loaded.balance = 500
-            repo.add(loaded)
-            assert repo.get(acct.id).balance == 500
-
-
-class TestInUoWUniqueness:
-    def test_second_duplicate_in_same_uow_is_rejected(self, uow_domain):
-        repo = uow_domain.repository_for(Wallet)
-        with UnitOfWork():
-            repo.add(Wallet(name="dup", balance=1))
-            with pytest.raises(ValidationError):
-                repo.add(Wallet(name="dup", balance=2))
-
-
 class TestUoWAtomicity:
-    def test_single_childless_aggregate_rollback(self, uow_domain):
-        """This case was atomic on the AUTOCOMMIT model too, and has to stay atomic."""
-        repo = uow_domain.repository_for(Wallet)
-        uow = UnitOfWork()
-        uow.start()
-        repo.add(Wallet(name="ephemeral", balance=0))
-        uow.rollback()
-        assert _rows(uow_domain, "wallet") == 0
-
-    def test_single_childless_aggregate_commit(self, uow_domain):
-        repo = uow_domain.repository_for(Wallet)
-        with UnitOfWork():
-            repo.add(Wallet(name="kept", balance=7))
-        assert _rows(uow_domain, "wallet", "WHERE name = :n", {"n": "kept"}) == 1
-
-    def test_child_bearing_rollback_leaves_no_orphan(self, uow_domain):
-        repo = uow_domain.repository_for(Register)
-        uow = UnitOfWork()
-        uow.start()
-        register = Register(title="temp")
-        register.add_postings(Posting(memo="p1"))
-        repo.add(register)
-        uow.rollback()
-        assert _rows(uow_domain, "register") == 0
-        assert _rows(uow_domain, "posting") == 0
-
-    def test_child_bearing_commit_persists_parent_and_children(self, uow_domain):
-        repo = uow_domain.repository_for(Register)
-        with UnitOfWork():
-            register = Register(title="kept")
-            register.add_postings(Posting(memo="a"))
-            register.add_postings(Posting(memo="b"))
-            repo.add(register)
-        assert _rows(uow_domain, "register") == 1
-        assert _rows(uow_domain, "posting") == 2
-
     def test_pending_write_is_isolated_until_commit(self, uow_domain):
         """A separate connection sees a pending write only after the UoW commits.
 
@@ -216,7 +114,12 @@ class TestUoWAtomicity:
         assert _rows(uow_domain, "register") == 1
 
     def test_cross_table_commit_is_atomic(self, uow_domain):
-        """This test and the next cover the transactional outbox shape: a domain write and an outbox message in two tables."""
+        """A failed flush on one table rolls back the write to the other table.
+
+        This is the transactional outbox shape: a domain write and an outbox
+        message in two tables. The conformance suite checks that a commit
+        persists both.
+        """
         provider = provider_adapter(uow_domain, "default")
         wallets = uow_domain.repository_for(Wallet)
         anchor = Wallet(name="anchor", balance=0)
@@ -245,13 +148,6 @@ class TestUoWAtomicity:
             )
             == 0
         )
-
-    def test_cross_table_commit_persists_both(self, uow_domain):
-        with UnitOfWork():
-            uow_domain.repository_for(Register).add(Register(title="L"))
-            uow_domain.repository_for(Wallet).add(Wallet(name="both", balance=1))
-        assert _rows(uow_domain, "register") == 1
-        assert _rows(uow_domain, "wallet", "WHERE name = :n", {"n": "both"}) == 1
 
 
 class TestInUoWOptimisticConcurrency:
