@@ -23,6 +23,7 @@ from protean.cli.test import (
     FULL_MATRIX_IN_MEMORY,
     FULL_MATRIX_SERVICES,
     PYTEST_BASE_CMD,
+    REPO_ROOT,
     TEST_CONFIGS,
     CapabilityResult,
     PortSuite,
@@ -1135,6 +1136,12 @@ class TestRunCapabilityCommand:
         assert result.status == "FAIL"
         assert result.reason == "ERROR: unrecognized arguments: --port"
 
+    def test_a_failure_with_no_output_has_no_reason(self):
+        result = self._run("", 4)
+
+        assert result.status == "FAIL"
+        assert result.reason == ""
+
     def test_a_failure_with_a_summary_has_no_reason(self):
         result = self._run("3 failed, 39 passed in 2.50s\n", 1)
 
@@ -1291,6 +1298,16 @@ class TestPrintConformanceReport:
 
         captured = capsys.readouterr()
         assert "2 errors" in captured.out
+
+    def test_a_failure_with_a_reason_prints_it(self, capsys):
+        results = [
+            CapabilityResult(
+                "CRUD", "FAIL", reason="ERROR: unrecognized arguments: --port"
+            ),
+        ]
+        _print_conformance_report("test", "TestProvider", results, [])
+
+        assert "ERROR: unrecognized arguments: --port" in capsys.readouterr().out
 
     def test_report_output_with_skipped_capabilities(self, capsys):
         results = []
@@ -1992,20 +2009,9 @@ class TestDatabaseCapabilityNames:
     def test_test_dir_outside_the_checkout_runs_with_the_old_options(
         self, capsys, tmp_path
     ):
-        (tmp_path / "conftest.py").write_text(
-            "def pytest_addoption(parser):\n"
-            "    parser.addoption('--db', default=None)\n"
-            "\n"
-            "def pytest_configure(config):\n"
-            "    config.addinivalue_line('markers', 'basic_storage: storage')\n"
-        )
-        (tmp_path / "test_storage.py").write_text(
-            "import pytest\n"
-            "\n"
-            "@pytest.mark.basic_storage\n"
-            "def test_db_names_the_provider(request):\n"
-            "    assert request.config.getoption('db') == 'MEMORY'\n"
-        )
+        checks = Path(__file__).parent / "project_checks"
+        shutil.copy(checks / "legacy_test_dir_conftest.py", tmp_path / "conftest.py")
+        shutil.copy(checks / "test_legacy_test_dir.py", tmp_path)
 
         with pytest.warns(RemovedInProtean021Warning, match="--test-dir"):
             cli_test_adapter(provider="memory", test_dir=str(tmp_path))
@@ -2033,6 +2039,12 @@ class TestBuiltinAdapterConfigs:
 
         assert _builtin_adapter_configs() == {}
         assert _adapter_config("database", "mariadb", "", {}) == {"provider": "mariadb"}
+
+    def test_the_table_loads_without_the_checkout_on_the_path(self, monkeypatch):
+        monkeypatch.setattr(sys, "path", [p for p in sys.path if p != str(REPO_ROOT)])
+
+        assert ("database", "mariadb") in _builtin_adapter_configs()
+        assert sys.path[0] == str(REPO_ROOT)
 
     def test_the_given_configuration_wins_over_the_table(self):
         config = _adapter_config(
