@@ -599,19 +599,27 @@ class Databases(collections.abc.MutableMapping[str, Database]):
         provider = self._databases[provider_name]
         database = provider._database_type
 
-        aggregate_name = _fully_qualified_name(part_of)
+        repositories = self._repositories.get(_fully_qualified_name(part_of), {})
+        if "ALL" not in repositories:
+            repositories = self._build_repositories(part_of)
 
-        if aggregate_name not in self._repositories:
-            for repository in self.domain.registry.repositories.values():
-                if repository.cls.meta_.part_of.__name__ == part_of.__name__:
-                    self._register_repository(part_of, repository.cls)
-
-            if "ALL" not in self._repositories[aggregate_name]:
-                self._register_repository(part_of, self._construct_repository(part_of))
-
-        if database in self._repositories[aggregate_name]:
-            repository_cls = self._repositories[aggregate_name][database]
-        else:
-            repository_cls = self._repositories[aggregate_name]["ALL"]
-
+        repository_cls = repositories.get(database) or repositories["ALL"]
         return repository_cls(self.domain, provider)
+
+    def _build_repositories(
+        self, part_of: type["OptionsMixin"]
+    ) -> dict[str, type[BaseRepository]]:
+        """Cache and return the repositories of ``part_of``, by database type."""
+        aggregate_name = _fully_qualified_name(part_of)
+        repositories = dict(self._repositories.get(aggregate_name, {}))
+        for repository in self.domain.registry.repositories.values():
+            if repository.cls.meta_.part_of.__name__ == part_of.__name__:
+                repositories[repository.cls.meta_.database_type] = repository.cls
+
+        if "ALL" not in repositories:
+            repositories["ALL"] = self._construct_repository(part_of)
+
+        # Another thread can look up the same aggregate, so the entry goes in
+        # only when it is complete.
+        self._repositories[aggregate_name] = repositories
+        return repositories
