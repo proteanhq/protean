@@ -26,6 +26,8 @@ from tests.shared import (
 # copies. Collecting the originals would run their class statements.
 collect_ignore = ["support/folder_trees", "support/upgrade_trees"]
 
+pytest_plugins = ["tests.xdist_coverage"]
+
 
 def pytest_configure(config):
     # Tests import elements from the `docs_src` examples.

@@ -79,6 +79,8 @@ When one run of `protean test` holds both runs, the run of an enabled marker lea
 
 Tests that use a service run in one process, because within one adapter's suite they share a database, Redis keys, Elasticsearch indexes, and the Message-DB `$all` stream. `EVENTSTORE`, `DATABASE` and `BROKER` never use pytest-xdist and ignore `--workers`. With `--sequential`, `FULL` and `COVERAGE` run every suite one at a time and in one process.
 
+Under coverage, each pytest-xdist worker saves its coverage data when its session ends. Coverage would otherwise write a worker's data only when the process exits. pytest-xdist kills a worker that is still running 10 seconds after the controller asks it to exit. When the run is under coverage and a worker saves no data, a run that would pass fails, and the run prints `pytest-xdist workers saved no coverage data` with the worker ids.
+
 A test that passes alone but fails in a parallel run depends on state that another test left behind. The root `conftest.py` already resets the domain, the adapters, the global logging configuration, and the structlog context after every test. Fix that shared state in the test or its fixtures. To run the suite in one process, for example to rule out ordering, run:
 
 ```shell
