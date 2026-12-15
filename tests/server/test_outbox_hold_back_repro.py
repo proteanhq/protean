@@ -13,9 +13,7 @@ from datetime import timedelta
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.fields import Identifier, Integer
@@ -30,12 +28,12 @@ VERSIONS = 10
 FAILING_VERSION = 1
 
 
-class Restocked(BaseEvent):
+class Restocked(Event, part_of="Product"):
     product_id = Identifier(required=True)
     version = Integer(required=True)
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     stock = Integer(default=0)
 
     def restock(self) -> None:
@@ -43,7 +41,7 @@ class Product(BaseAggregate):
         self.stock += 1
 
 
-class StockProjector(BaseEventHandler):
+class StockProjector(EventHandler, part_of=Product, sequential_by="product_id"):
     @handle(Restocked)
     def on_restocked(self, event: Restocked) -> None:
         pass
@@ -95,19 +93,22 @@ def domain():
     domain.config["server"]["default_subscription_type"] = "stream"
     domain._initialize()
     domain.register(Product)
-    domain.register(Restocked, part_of=Product)
-    domain.register(StockProjector, part_of=Product, sequential_by="product_id")
+    domain.register(Restocked)
+    domain.register(StockProjector)
     domain.init(traverse=False)
 
-    with domain.domain_context():
-        provider = provider_adapter(domain, "default")
-        provider.create_schema()
-        domain.brokers["default"].clear()
-        try:
-            yield domain
-        finally:
+    try:
+        with domain.domain_context():
+            provider = provider_adapter(domain, "default")
+            provider.create_schema()
             domain.brokers["default"].clear()
-            provider.drop_schema()
+            try:
+                yield domain
+            finally:
+                domain.brokers["default"].clear()
+                provider.drop_schema()
+    finally:
+        domain.close()
 
 
 async def _processor(domain: Domain, worker_id: str) -> OutboxProcessor:

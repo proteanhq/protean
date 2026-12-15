@@ -15,12 +15,8 @@ from uuid import uuid4
 import pytest
 from typer.testing import CliRunner
 
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.cli import app
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.server.subscription.event_store_subscription import FailedPositionStatus
@@ -38,31 +34,31 @@ STATUS_LOGGER = "protean.server.subscription_status"
 runner = CliRunner()
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     client_id = String()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier(identifier=True)
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
 
 
-class OrderNotifier(BaseEventHandler):
+class OrderNotifier(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         pass
 
 
-class OrderAuditor(BaseEventHandler):
+class OrderAuditor(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         pass
 
 
-class PlaceOrderHandler(BaseCommandHandler):
+class PlaceOrderHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> None:
         pass
@@ -97,8 +93,8 @@ class TestEventStoreDlqDepth:
     @pytest.fixture(autouse=True)
     def register(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderNotifier, part_of=Order)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderNotifier)
         test_domain.init(traverse=False)
         self.store = test_domain.event_store._adapter
         self.category = Order.meta_.stream_category
@@ -183,8 +179,8 @@ class TestEventStoreDlqDepth:
 
 def test_command_dispatcher_row_counts_its_exhausted_positions(test_domain):
     test_domain.register(Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(PlaceOrderHandler, part_of=Order)
+    test_domain.register(PlaceOrder)
+    test_domain.register(PlaceOrderHandler)
     test_domain.init(traverse=False)
     store = test_domain.event_store._adapter
     command_stream = f"{Order.meta_.stream_category}:command"
@@ -200,11 +196,11 @@ def test_command_dispatcher_row_counts_its_exhausted_positions(test_domain):
 
 def test_depth_matches_what_eventstore_dlq_list_reports(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(OrderNotifier, part_of=Order)
-    test_domain.register(OrderAuditor, part_of=Order)
-    test_domain.register(PlaceOrderHandler, part_of=Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(PlaceOrder)
+    test_domain.register(OrderNotifier)
+    test_domain.register(OrderAuditor)
+    test_domain.register(PlaceOrderHandler)
     test_domain.init(traverse=False)
     store = test_domain.event_store._adapter
     category = Order.meta_.stream_category

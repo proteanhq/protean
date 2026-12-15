@@ -3,10 +3,8 @@ from unittest.mock import patch
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Event, Projection, Projector
+from protean.core.projector import on
 from protean.fields import Float, Identifier, String
 from protean.server.projection_status import (
     ProjectionStatus,
@@ -24,24 +22,24 @@ from protean.server.subscription_status import (
 from protean.utils import fqn
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=User):
     user_id: Identifier()
     email: String()
     name: String()
 
 
-class Balances(BaseProjection):
+class Balances(Projection):
     user_id: Identifier(identifier=True)
     name: String()
     balance: Float()
 
 
-class BalancesProjector(BaseProjector):
+class BalancesProjector(Projector, projector_for=Balances, aggregates=[User]):
     @on(Registered)
     def on_registered(self, event: Registered):
         pass
@@ -50,9 +48,9 @@ class BalancesProjector(BaseProjector):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.register(Balances)
-    test_domain.register(BalancesProjector, projector_for=Balances, aggregates=[User])
+    test_domain.register(BalancesProjector)
     test_domain.init(traverse=False)
 
 
@@ -230,12 +228,12 @@ class TestExtractPositionTime:
         assert _extract_position_time(message) == expected
 
 
-class Audit(BaseProjection):
+class Audit(Projection):
     user_id: Identifier(identifier=True)
     email: String()
 
 
-class AuditProjector(BaseProjector):
+class AuditProjector(Projector, projector_for=Audit, aggregates=[User]):
     @on(Registered)
     def on_registered(self, event: Registered):
         pass
@@ -244,7 +242,7 @@ class AuditProjector(BaseProjector):
 class TestFeederStatuses:
     def test_skips_projector_for_other_projection(self, test_domain):
         test_domain.register(Audit)
-        test_domain.register(AuditProjector, projector_for=Audit, aggregates=[User])
+        test_domain.register(AuditProjector)
 
         with test_domain.domain_context():
             feeders = _feeder_statuses(
@@ -266,7 +264,7 @@ class TestFeederStatuses:
         assert feeders[0].handler_name == "BalancesProjector"
 
 
-class CachedBalances(BaseProjection):
+class CachedBalances(Projection, cache="default"):
     user_id: Identifier(identifier=True)
     balance: Float()
 
@@ -274,7 +272,7 @@ class CachedBalances(BaseProjection):
 class TestRowCount:
     def test_cache_backed_projection_is_uncountable(self, test_domain):
         # A cache-backed projection has no repository, so counting rows fails.
-        test_domain.register(CachedBalances, cache="default")
+        test_domain.register(CachedBalances)
 
         assert _row_count(test_domain, CachedBalances) is None
 

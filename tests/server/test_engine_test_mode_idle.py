@@ -11,11 +11,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Domain, Event, EventHandler, Subscriber
 from protean.fields import Identifier
 from protean.server import subscription as subscription_package
 from protean.server.engine import Engine
@@ -37,23 +33,23 @@ OLD_FIXED_CYCLES = 11
 shipped: list[str] = []
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, stream_category="orders"):
     order_id: Identifier(identifier=True)
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(identifier=True)
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate, stream_category="shipments"):
     order_id: Identifier(identifier=True)
 
 
-class ShipmentCreated(BaseEvent):
+class ShipmentCreated(Event, part_of=Shipment):
     order_id: Identifier(identifier=True)
 
 
-class OrderEventHandler(BaseEventHandler):
+class OrderEventHandler(EventHandler, stream_category="orders"):
     @handle(OrderPlaced)
     def create_shipment(self, event: OrderPlaced) -> None:
         shipment = Shipment(order_id=event.order_id)
@@ -61,24 +57,34 @@ class OrderEventHandler(BaseEventHandler):
         current_domain.repository_for(Shipment).add(shipment)
 
 
-class ShipmentEventHandler(BaseEventHandler):
+class ShipmentEventHandler(EventHandler, stream_category="shipments"):
     @handle(ShipmentCreated)
     def record(self, event: ShipmentCreated) -> None:
         shipped.append(event.order_id)
 
 
-class Parcel(BaseAggregate):
+class Parcel(Aggregate, stream_category="parcels"):
     parcel_id: Identifier(identifier=True)
 
 
-class ParcelLost(BaseEvent):
+class ParcelLost(Event, part_of=Parcel):
     parcel_id: Identifier(identifier=True)
 
 
-class FailingParcelHandler(BaseEventHandler):
+class FailingParcelHandler(EventHandler, stream_category="parcels"):
     @handle(ParcelLost)
     def fail(self, event: ParcelLost) -> None:
         raise RuntimeError("handler failed")
+
+
+redeliveries: list[dict] = []
+
+
+class FailsOnce(Subscriber, stream="parcels-external"):
+    def __call__(self, payload: dict) -> None:
+        redeliveries.append(payload)
+        if len(redeliveries) == 1:
+            raise RuntimeError("fails once")
 
 
 @pytest.fixture(autouse=True)
@@ -87,12 +93,12 @@ def register_elements(test_domain):
         return
     shipped.clear()
     test_domain.config["event_processing"] = Processing.ASYNC.value
-    test_domain.register(Order, stream_category="orders")
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(Shipment, stream_category="shipments")
-    test_domain.register(ShipmentCreated, part_of=Shipment)
-    test_domain.register(OrderEventHandler, stream_category="orders")
-    test_domain.register(ShipmentEventHandler, stream_category="shipments")
+    test_domain.register(Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(Shipment)
+    test_domain.register(ShipmentCreated)
+    test_domain.register(OrderEventHandler)
+    test_domain.register(ShipmentEventHandler)
     test_domain.init(traverse=False)
 
 
@@ -121,9 +127,9 @@ def test_an_engine_with_nothing_to_do_stops_early(test_domain, caplog):
 
 
 def test_a_failed_position_awaiting_retry_keeps_the_engine_busy(test_domain, caplog):
-    test_domain.register(Parcel, stream_category="parcels")
-    test_domain.register(ParcelLost, part_of=Parcel)
-    test_domain.register(FailingParcelHandler, stream_category="parcels")
+    test_domain.register(Parcel)
+    test_domain.register(ParcelLost)
+    test_domain.register(FailingParcelHandler)
     test_domain.init(traverse=False)
 
     parcel = Parcel(parcel_id=str(uuid4()))
@@ -279,9 +285,9 @@ class TestTickTracking:
     async def test_a_successful_recovery_counts_as_work(
         self, test_domain, recovered, expected_work
     ):
-        test_domain.register(Parcel, stream_category="parcels")
-        test_domain.register(ParcelLost, part_of=Parcel)
-        test_domain.register(FailingParcelHandler, stream_category="parcels")
+        test_domain.register(Parcel)
+        test_domain.register(ParcelLost)
+        test_domain.register(FailingParcelHandler)
         test_domain.init(traverse=False)
         engine = Engine(domain=test_domain, test_mode=True)
         sub = next(iter(engine._subscriptions.values()))
@@ -419,16 +425,9 @@ class TestStreamReadOutcome:
 class TestBrokerRedelivery:
     @pytest.fixture
     def calls(self, test_domain) -> list[dict]:
-        received: list[dict] = []
-
-        class FailsOnce(BaseSubscriber):
-            def __call__(self, payload: dict) -> None:
-                received.append(payload)
-                if len(received) == 1:
-                    raise RuntimeError("fails once")
-
-        test_domain.register(FailsOnce, stream="parcels-external")
-        return received
+        redeliveries.clear()
+        test_domain.register(FailsOnce)
+        return redeliveries
 
     def _run(self, test_domain) -> None:
         test_domain.config["message_processing"] = Processing.ASYNC.value
@@ -452,18 +451,15 @@ class TestBrokerRedelivery:
         (tmp_path / "domain.toml").write_text(snippet)
 
         domain = Domain(name="Redelivery", root_path=str(tmp_path))
-        received: list[dict] = []
+        redeliveries.clear()
+        try:
+            domain.register(FailsOnce)
 
-        @domain.subscriber(stream="parcels-external")
-        class FailsOnce:
-            def __call__(self, payload: dict) -> None:
-                received.append(payload)
-                if len(received) == 1:
-                    raise RuntimeError("fails once")
+            domain.init(traverse=False)
+            with domain.domain_context():
+                domain.brokers["default"].publish("parcels-external", {"id": 1})
+                Engine(domain=domain, test_mode=True).run()
 
-        domain.init(traverse=False)
-        with domain.domain_context():
-            domain.brokers["default"].publish("parcels-external", {"id": 1})
-            Engine(domain=domain, test_mode=True).run()
-
-        assert len(received) == 2
+            assert len(redeliveries) == 2
+        finally:
+            domain.close()

@@ -2,13 +2,15 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    Subscriber,
+    apply,
+)
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import EventStoreSubscription
@@ -45,19 +47,19 @@ def reset_counters():
 
 
 # @apply resolves the event type hints, so the events come first.
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
     password_hash: String()
 
 
-class EmailSent(BaseEvent):
+class EmailSent(Event, part_of="User"):
     id: Identifier()
     email: String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email: String()
     name: String()
     password_hash: String()
@@ -86,14 +88,14 @@ class User(BaseAggregate):
         self.raise_(EmailSent(id=self.id, email=self.email))
 
 
-class SuccessfulEventHandler(BaseEventHandler):
+class SuccessfulEventHandler(EventHandler, part_of=User):
     @handle(EmailSent)
     def record_email_sent(self, event: EmailSent) -> None:
         global event_counter
         event_counter += 1
 
 
-class FailingEventHandler(BaseEventHandler):
+class FailingEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def send_notification(self, event: Registered) -> None:
         global error_counter
@@ -106,7 +108,7 @@ class FailingEventHandler(BaseEventHandler):
         error_counter += 1
 
 
-class FailingErrorHandlerEventHandler(BaseEventHandler):
+class FailingErrorHandlerEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def send_notification(self, event: Registered) -> None:
         global error_handler_error_counter
@@ -120,24 +122,24 @@ class FailingErrorHandlerEventHandler(BaseEventHandler):
         raise Exception("Error in error handler")
 
 
-class RegisterUser(BaseCommand):
+class RegisterUser(Command, part_of=User):
     email: String()
     name: String()
     password_hash: String()
 
 
-class SendEmail(BaseCommand):
+class SendEmail(Command, part_of=User):
     email: String()
 
 
-class SuccessfulCommandHandler(BaseCommandHandler):
+class SuccessfulCommandHandler(CommandHandler, part_of=User):
     @handle(SendEmail)
     def send_email(self, command: SendEmail) -> None:
         global command_counter
         command_counter += 1
 
 
-class FailingCommandHandler(BaseCommandHandler):
+class FailingCommandHandler(CommandHandler, part_of=User):
     @handle(RegisterUser)
     def register_user(self, command: RegisterUser) -> None:
         global error_counter
@@ -150,7 +152,7 @@ class FailingCommandHandler(BaseCommandHandler):
         error_counter += 1
 
 
-class FailRegisterUser(BaseCommand):
+class FailRegisterUser(Command, part_of=User):
     """Register a user through the handler whose error handler raises.
 
     Each command type routes to exactly one command handler, so this scenario
@@ -162,7 +164,7 @@ class FailRegisterUser(BaseCommand):
     password_hash: String()
 
 
-class FailingErrorHandlerCommandHandler(BaseCommandHandler):
+class FailingErrorHandlerCommandHandler(CommandHandler, part_of=User):
     @handle(FailRegisterUser)
     def register_user(self, command: FailRegisterUser) -> None:
         global error_handler_error_counter
@@ -176,13 +178,13 @@ class FailingErrorHandlerCommandHandler(BaseCommandHandler):
         raise Exception("Error in error handler")
 
 
-class SuccessfulSubscriber(BaseSubscriber):
+class SuccessfulSubscriber(Subscriber, stream="success_stream"):
     def __call__(self, data: dict):
         global broker_message_counter
         broker_message_counter += 1
 
 
-class FailingSubscriber(BaseSubscriber):
+class FailingSubscriber(Subscriber, stream="failure_stream"):
     def __call__(self, data: dict):
         global error_counter
         error_counter += 1
@@ -194,7 +196,7 @@ class FailingSubscriber(BaseSubscriber):
         error_counter += 1
 
 
-class FailingErrorHandlerSubscriber(BaseSubscriber):
+class FailingErrorHandlerSubscriber(Subscriber, stream="failing_error_handler_stream"):
     def __call__(self, data: dict):
         global error_handler_error_counter
         error_handler_error_counter += 1
@@ -213,25 +215,23 @@ def robust_test_domain(test_domain):
     test_domain.config["message_processing"] = Processing.ASYNC.value
     test_domain.config["command_processing"] = Processing.ASYNC.value
 
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(EmailSent, part_of=User)
-    test_domain.register(SuccessfulEventHandler, part_of=User)
-    test_domain.register(FailingEventHandler, part_of=User)
-    test_domain.register(FailingErrorHandlerEventHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(EmailSent)
+    test_domain.register(SuccessfulEventHandler)
+    test_domain.register(FailingEventHandler)
+    test_domain.register(FailingErrorHandlerEventHandler)
 
-    test_domain.register(RegisterUser, part_of=User)
-    test_domain.register(SendEmail, part_of=User)
-    test_domain.register(FailRegisterUser, part_of=User)
-    test_domain.register(SuccessfulCommandHandler, part_of=User)
-    test_domain.register(FailingCommandHandler, part_of=User)
-    test_domain.register(FailingErrorHandlerCommandHandler, part_of=User)
+    test_domain.register(RegisterUser)
+    test_domain.register(SendEmail)
+    test_domain.register(FailRegisterUser)
+    test_domain.register(SuccessfulCommandHandler)
+    test_domain.register(FailingCommandHandler)
+    test_domain.register(FailingErrorHandlerCommandHandler)
 
-    test_domain.register(SuccessfulSubscriber, stream="success_stream")
-    test_domain.register(FailingSubscriber, stream="failure_stream")
-    test_domain.register(
-        FailingErrorHandlerSubscriber, stream="failing_error_handler_stream"
-    )
+    test_domain.register(SuccessfulSubscriber)
+    test_domain.register(FailingSubscriber)
+    test_domain.register(FailingErrorHandlerSubscriber)
 
     test_domain.init(traverse=False)
     return test_domain

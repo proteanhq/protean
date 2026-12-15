@@ -10,8 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.infra.causation import build_tree_from_group, load_correlation_group
@@ -42,17 +41,7 @@ from tests.shared import FrozenClock
 pytestmark = pytest.mark.no_test_domain
 
 
-class UserRegistered(BaseEvent):
-    user_id = Identifier(required=True)
-    name = String(required=True)
-
-
-class UserRenamed(BaseEvent):
-    user_id = Identifier(required=True)
-    name = String(required=True)
-
-
-class User(BaseAggregate):
+class User(Aggregate):
     user_id = Identifier(identifier=True)
     name = String(required=True)
 
@@ -65,6 +54,26 @@ class User(BaseAggregate):
     def rename(self, name: str) -> None:
         self.name = name
         self.raise_(UserRenamed(user_id=self.user_id, name=name))
+
+
+class UserRegistered(Event, part_of=User):
+    user_id = Identifier(required=True)
+    name = String(required=True)
+
+
+class UserRenamed(Event, part_of=User):
+    user_id = Identifier(required=True)
+    name = String(required=True)
+
+
+# A class belongs to one live domain, so the second domain in
+# test_distinct_stores_both_included gets its own aggregate.
+class Member(Aggregate):
+    name = String(required=True)
+
+
+class MemberJoined(Event, part_of=Member):
+    member_id = Identifier(required=True)
 
 
 def _store_unavailable(domain: Domain, method: str = "get_all_messages"):
@@ -134,8 +143,8 @@ def event_domain(tmp_path):
     domain._initialize()
 
     domain.register(User)
-    domain.register(UserRegistered, part_of=User)
-    domain.register(UserRenamed, part_of=User)
+    domain.register(UserRegistered)
+    domain.register(UserRenamed)
     domain.init(traverse=False)
 
     with domain.domain_context():
@@ -830,8 +839,8 @@ def correlated_domain(tmp_path):
     domain._initialize()
 
     domain.register(User)
-    domain.register(UserRegistered, part_of=User)
-    domain.register(UserRenamed, part_of=User)
+    domain.register(UserRegistered)
+    domain.register(UserRenamed)
     domain.init(traverse=False)
 
     with domain.domain_context():
@@ -1357,24 +1366,17 @@ class TestMultiDomainDeduplication:
         assert read_all.call_count == 1
 
     def test_distinct_stores_both_included(self, tmp_path):
-        # A class belongs to one live domain, so the second domain gets its own.
-        class Member(BaseAggregate):
-            name = String(required=True)
-
-        class MemberJoined(BaseEvent):
-            member_id = Identifier(required=True)
-
         domain_a = Domain(name="DomainA", root_path=str(tmp_path / "a"))
         domain_b = Domain(name="DomainB", root_path=str(tmp_path / "b"))
         try:
             domain_a._initialize()
             domain_a.register(User)
-            domain_a.register(UserRegistered, part_of=User)
+            domain_a.register(UserRegistered)
             domain_a.init(traverse=False)
 
             domain_b._initialize()
             domain_b.register(Member)
-            domain_b.register(MemberJoined, part_of=Member)
+            domain_b.register(MemberJoined)
             domain_b.init(traverse=False)
 
             with domain_a.domain_context():

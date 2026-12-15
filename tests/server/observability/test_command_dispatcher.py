@@ -2,9 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.engine import CommandDispatcher
@@ -12,22 +10,22 @@ from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     user_id: Identifier()
     email: String()
 
 
-class Activate(BaseCommand):
+class Activate(Command, part_of=User):
     user_id: Identifier()
 
 
-class Deactivate(BaseCommand):
+class Deactivate(Command, part_of=User):
     user_id: Identifier()
 
 
@@ -36,7 +34,7 @@ activate_calls = []
 handled_errors = []
 
 
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(Register)
     def register(self, command: Register) -> None:
         register_calls.append(command)
@@ -51,7 +49,7 @@ class UserCommandHandler(BaseCommandHandler):
         handled_errors.append((exc, message))
 
 
-class FailingCommandHandler(BaseCommandHandler):
+class FailingCommandHandler(CommandHandler, part_of=User):
     @handle(Deactivate)
     def deactivate(self, command: Deactivate) -> None:
         raise ValueError("Handler failed")
@@ -59,12 +57,12 @@ class FailingCommandHandler(BaseCommandHandler):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(Activate, part_of=User)
-    test_domain.register(Deactivate, part_of=User)
-    test_domain.register(UserCommandHandler, part_of=User)
-    test_domain.register(FailingCommandHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Register)
+    test_domain.register(Activate)
+    test_domain.register(Deactivate)
+    test_domain.register(UserCommandHandler)
+    test_domain.register(FailingCommandHandler)
     test_domain.init(traverse=False)
 
 

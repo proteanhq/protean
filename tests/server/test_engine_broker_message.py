@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.domain import Processing
 from protean.server import Engine
 from protean.utils.consume_idempotency import extract_payload_message_id
@@ -11,21 +11,21 @@ _call_log: list[dict] = []
 _captured_contexts: list[Message | None] = []
 
 
-class SuccessSubscriber(BaseSubscriber):
+class SuccessSubscriber(Subscriber, stream="test_stream"):
     """A subscriber that records every payload it handles."""
 
     def __call__(self, data: dict) -> None:
         _call_log.append(data)
 
 
-class ContextCapturingSubscriber(BaseSubscriber):
+class ContextCapturingSubscriber(Subscriber, stream="ctx_stream"):
     """A subscriber that records the message in context while it runs."""
 
     def __call__(self, data: dict) -> None:
         _captured_contexts.append(g.get("message_in_context"))
 
 
-class FailingSubscriber(BaseSubscriber):
+class FailingSubscriber(Subscriber, stream="fail_stream"):
     """A subscriber that records the message in context, then fails."""
 
     def __call__(self, data: dict) -> None:
@@ -33,7 +33,7 @@ class FailingSubscriber(BaseSubscriber):
         raise RuntimeError("intentional failure")
 
 
-class FailingErrorHandlerSubscriber(BaseSubscriber):
+class FailingErrorHandlerSubscriber(Subscriber, stream="double_fail"):
     """A subscriber whose error handler fails too."""
 
     def __call__(self, data: dict) -> None:
@@ -57,8 +57,8 @@ def _set_async_processing(test_domain):
     test_domain.config["message_processing"] = Processing.ASYNC.value
 
 
-def _register_and_init(test_domain, subscriber_cls, stream: str = "test_stream"):
-    test_domain.register(subscriber_cls, stream=stream)
+def _register_and_init(test_domain, subscriber_cls):
+    test_domain.register(subscriber_cls)
     test_domain.init(traverse=False)
 
 
@@ -107,7 +107,7 @@ class TestSuccessfulProcessing:
 class TestSubscriberException:
     @pytest.mark.asyncio
     async def test_returns_false_on_exception(self, test_domain):
-        _register_and_init(test_domain, FailingSubscriber, stream="fail_stream")
+        _register_and_init(test_domain, FailingSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
 
         result = await engine.handle_broker_message(FailingSubscriber, {"foo": "bar"})
@@ -115,9 +115,7 @@ class TestSubscriberException:
 
     @pytest.mark.asyncio
     async def test_returns_false_when_error_handler_also_fails(self, test_domain):
-        _register_and_init(
-            test_domain, FailingErrorHandlerSubscriber, stream="double_fail"
-        )
+        _register_and_init(test_domain, FailingErrorHandlerSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
 
         result = await engine.handle_broker_message(
@@ -129,7 +127,7 @@ class TestSubscriberException:
 class TestMessageInContextSet:
     @pytest.mark.asyncio
     async def test_message_in_context_available_during_processing(self, test_domain):
-        _register_and_init(test_domain, ContextCapturingSubscriber, stream="ctx_stream")
+        _register_and_init(test_domain, ContextCapturingSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
 
         with test_domain.domain_context():
@@ -160,7 +158,7 @@ class TestMessageInContextSet:
     async def test_no_context_without_both_message_id_and_stream(
         self, test_domain, metadata
     ):
-        _register_and_init(test_domain, ContextCapturingSubscriber, stream="ctx_stream")
+        _register_and_init(test_domain, ContextCapturingSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
 
         await engine.handle_broker_message(
@@ -174,7 +172,7 @@ class TestMessageInContextSet:
 class TestContextCleanupOnFailure:
     @pytest.mark.asyncio
     async def test_context_cleaned_up_after_failure(self, test_domain):
-        _register_and_init(test_domain, FailingSubscriber, stream="fail_stream")
+        _register_and_init(test_domain, FailingSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
 
         with test_domain.domain_context():
@@ -231,7 +229,7 @@ class TestSourceMessageIdPreferredOverDeliveryId:
     async def test_uses_source_message_id_from_payload(self, test_domain):
         # Messages raised while this message is in context take its ID as their
         # causation_id.
-        _register_and_init(test_domain, ContextCapturingSubscriber, stream="ctx_stream")
+        _register_and_init(test_domain, ContextCapturingSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
 
         source_event_id = "ordering::order-747b772c-9a-1.1"
@@ -265,7 +263,7 @@ class TestSourceMessageIdPreferredOverDeliveryId:
         ],
     )
     async def test_falls_back_to_delivery_id(self, test_domain, payload):
-        _register_and_init(test_domain, ContextCapturingSubscriber, stream="ctx_stream")
+        _register_and_init(test_domain, ContextCapturingSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
 
         redis_delivery_id = "1775350249700-0"

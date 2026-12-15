@@ -2,10 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, apply
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils.eventing import Message
@@ -19,14 +16,14 @@ def count_up():
     counter += 1
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
     password_hash: String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email: String()
     name: String()
     password_hash: String()
@@ -38,17 +35,17 @@ class User(BaseAggregate):
         self.password_hash = event.password_hash
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle("$any")
-    def increment(self, event: BaseEventHandler) -> None:
+    def increment(self, event: Event) -> None:
         count_up()
 
 
 @pytest.mark.asyncio
 async def test_that_an_event_handler_can_be_associated_with_an_all_stream(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(UserEventHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(UserEventHandler)
     test_domain.init(traverse=False)
 
     identifier = str(uuid4())

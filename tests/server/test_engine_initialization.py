@@ -4,8 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from protean import Engine
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Engine
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import String
@@ -19,9 +18,12 @@ def _register_aggregate(domain, provider="default"):
     """
     # Distinct names per provider, because the registry keys elements by name
     record_cls = type(
-        f"{provider.capitalize()}Record", (BaseAggregate,), {"name": String()}
+        f"{provider.capitalize()}Record",
+        (Aggregate,),
+        {"name": String()},
+        database=provider,
     )
-    domain.register(record_cls, database=provider)
+    domain.register(record_cls)
 
 
 def test_engine_initialized_from_a_domain_object_owns_an_idle_loop(test_domain):

@@ -4,9 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.fields import Identifier
 from protean.server.engine import Engine
 from protean.server.subscription import BaseSubscription
@@ -21,15 +19,15 @@ def count_up():
     counter += 1
 
 
-class User(BaseAggregate):
+class User(Aggregate, stream_category="authentication"):
     user_id: Identifier(identifier=True)
 
 
-class UserLoggedIn(BaseEvent):
+class UserLoggedIn(Event, part_of=User):
     user_id: Identifier(identifier=True)
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, stream_category="authentication"):
     @handle(UserLoggedIn)
     def count_users(self, event: UserLoggedIn) -> None:
         count_up()
@@ -41,9 +39,9 @@ def register_elements(test_domain):
     counter = 0
 
     test_domain.config["event_processing"] = Processing.ASYNC.value
-    test_domain.register(User, stream_category="authentication")
-    test_domain.register(UserLoggedIn, part_of=User)
-    test_domain.register(UserEventHandler, stream_category="authentication")
+    test_domain.register(User)
+    test_domain.register(UserLoggedIn)
+    test_domain.register(UserEventHandler)
     test_domain.init(traverse=False)
 
 

@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.domain import Processing
 from protean.server import Engine
 
@@ -12,12 +12,12 @@ def count_up():
     counter += 1
 
 
-class DummySubscriber(BaseSubscriber):
+class DummySubscriber(Subscriber, stream="test_stream"):
     def __call__(self, data: dict):
         count_up()
 
 
-class ExceptionSubscriber(BaseSubscriber):
+class ExceptionSubscriber(Subscriber, stream="test_stream"):
     def __call__(self, data: dict):
         raise Exception("This is a dummy exception")
 
@@ -29,7 +29,7 @@ def set_message_processing_async(test_domain):
 
 @pytest.mark.asyncio
 async def test_handler_invocation(test_domain):
-    test_domain.register(DummySubscriber, stream="test_stream")
+    test_domain.register(DummySubscriber)
     test_domain.init(traverse=False)
 
     stream = "test_stream"
@@ -45,7 +45,7 @@ async def test_handler_invocation(test_domain):
 
 @pytest.mark.asyncio
 async def test_handling_exception_raised_in_handler(test_domain, caplog):
-    test_domain.register(ExceptionSubscriber, stream="test_stream")
+    test_domain.register(ExceptionSubscriber)
     test_domain.init(traverse=False)
 
     stream = "test_stream"

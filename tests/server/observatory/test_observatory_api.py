@@ -17,11 +17,8 @@ import redis
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from protean import Domain, handle
+from protean import Aggregate, Domain, Event, EventHandler, handle
 from protean.adapters.broker.redis import DATA_FIELD
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
 from protean.fields import String
 from protean.server.observatory import (
     Observatory,
@@ -1321,21 +1318,29 @@ class _EntryTakenRedis(_StreamRedis):
         return entries
 
 
-class _DLQOrder(BaseAggregate):
+class _DLQOrder(Aggregate):
     name: String()
 
 
-class _DLQOrderPlaced(BaseEvent):
+class _DLQOrderPlaced(Event, part_of=_DLQOrder):
     name: String()
 
 
-class _OrderDLQHandler(BaseEventHandler):
+class _OrderDLQHandler(
+    EventHandler,
+    part_of=_DLQOrder,
+    stream_category="orders::order",
+):
     @handle(_DLQOrderPlaced)
     def on_placed(self, event: _DLQOrderPlaced) -> None:
         pass
 
 
-class _ProductDLQHandler(BaseEventHandler):
+class _ProductDLQHandler(
+    EventHandler,
+    part_of=_DLQOrder,
+    stream_category="inventory::product",
+):
     @handle(_DLQOrderPlaced)
     def on_placed(self, event: _DLQOrderPlaced) -> None:
         pass
@@ -1351,13 +1356,9 @@ def _dlq_setup(
     backfill DLQ stream.
     """
     domain.register(_DLQOrder)
-    domain.register(_DLQOrderPlaced, part_of=_DLQOrder)
-    domain.register(
-        _OrderDLQHandler, part_of=_DLQOrder, stream_category="orders::order"
-    )
-    domain.register(
-        _ProductDLQHandler, part_of=_DLQOrder, stream_category="inventory::product"
-    )
+    domain.register(_DLQOrderPlaced)
+    domain.register(_OrderDLQHandler)
+    domain.register(_ProductDLQHandler)
     domain.init(traverse=False)
     if backfill:
         domain.config["server"]["priority_lanes"] = {"enabled": True}
@@ -1568,15 +1569,15 @@ class TestDLQInspectEndpoint:
         assert response.json()["error"] == "Failed to inspect DLQ message"
 
 
-class _DLQAggregate(BaseAggregate):
+class _DLQAggregate(Aggregate):
     name: String()
 
 
-class _DLQEvent(BaseEvent):
+class _DLQEvent(Event, part_of=_DLQAggregate):
     name: String()
 
 
-class _DLQEventHandler(BaseEventHandler):
+class _DLQEventHandler(EventHandler, part_of=_DLQAggregate):
     @handle(_DLQEvent)
     def on_event(self, event: _DLQEvent) -> None:
         pass
@@ -1586,8 +1587,8 @@ class _DLQEventHandler(BaseEventHandler):
 class TestDLQInspectEndpointWithRedis:
     def test_a_dlq_key_that_is_not_a_stream_returns_500(self, test_domain):
         test_domain.register(_DLQAggregate)
-        test_domain.register(_DLQEvent, part_of=_DLQAggregate)
-        test_domain.register(_DLQEventHandler, part_of=_DLQAggregate)
+        test_domain.register(_DLQEvent)
+        test_domain.register(_DLQEventHandler)
         test_domain.init(traverse=False)
 
         dlq_streams = collect_dlq_streams(test_domain)

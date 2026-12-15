@@ -15,11 +15,9 @@ from opentelemetry.sdk.trace import TracerProvider as SDKTracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from protean import Aggregate, Command, CommandHandler, Event
 from protean.adapters.broker.redis import RedisBroker
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import CommandExpiredError
 from protean.fields import Identifier, String
@@ -62,17 +60,17 @@ from protean.utils.telemetry import (
 )
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class AccountCreated(BaseEvent):
+class AccountCreated(Event, part_of="AccountWithEvent"):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class AccountWithEvent(BaseAggregate):
+class AccountWithEvent(Aggregate):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 
@@ -87,12 +85,12 @@ class AccountWithEvent(BaseAggregate):
         self.name = event.name
 
 
-class OpenAccount(BaseCommand):
+class OpenAccount(Command, part_of=Account):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class AccountCommandHandler(BaseCommandHandler):
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(OpenAccount)
     def open(self, command: OpenAccount):
         account = Account(account_id=command.account_id, name=command.name)
@@ -100,22 +98,22 @@ class AccountCommandHandler(BaseCommandHandler):
         return {"opened": command.account_id}
 
 
-class FailingCommand(BaseCommand):
+class FailingCommand(Command, part_of=Account):
     account_id = Identifier(identifier=True)
 
 
-class FailingCommandHandler(BaseCommandHandler):
+class FailingCommandHandler(CommandHandler, part_of=Account):
     @handle(FailingCommand)
     def fail(self, command: FailingCommand):
         raise RuntimeError("handler exploded")
 
 
-class CreateAccountWithEvent(BaseCommand):
+class CreateAccountWithEvent(Command, part_of=AccountWithEvent):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class AccountWithEventHandler(BaseCommandHandler):
+class AccountWithEventHandler(CommandHandler, part_of=AccountWithEvent):
     @handle(CreateAccountWithEvent)
     def create(self, command: CreateAccountWithEvent):
         account = AccountWithEvent.create(
@@ -146,14 +144,14 @@ def _init_telemetry_in_memory(domain):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Account)
-    test_domain.register(OpenAccount, part_of=Account)
-    test_domain.register(AccountCommandHandler, part_of=Account)
-    test_domain.register(FailingCommand, part_of=Account)
-    test_domain.register(FailingCommandHandler, part_of=Account)
+    test_domain.register(OpenAccount)
+    test_domain.register(AccountCommandHandler)
+    test_domain.register(FailingCommand)
+    test_domain.register(FailingCommandHandler)
     test_domain.register(AccountWithEvent)
-    test_domain.register(AccountCreated, part_of=AccountWithEvent)
-    test_domain.register(CreateAccountWithEvent, part_of=AccountWithEvent)
-    test_domain.register(AccountWithEventHandler, part_of=AccountWithEvent)
+    test_domain.register(AccountCreated)
+    test_domain.register(CreateAccountWithEvent)
+    test_domain.register(AccountWithEventHandler)
     test_domain.init(traverse=False)
 
 

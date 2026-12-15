@@ -24,10 +24,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, apply
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import EventStoreSubscription
@@ -105,13 +102,13 @@ def test_record_drops_the_event_when_the_capture_ends_before_the_lock(monkeypatc
     assert recovery_trace.is_active() is False
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String()
 
@@ -125,7 +122,7 @@ class User(BaseAggregate):
 _fail_budget = 0
 
 
-class BudgetedHandler(BaseEventHandler):
+class BudgetedHandler(EventHandler, part_of=User):
     """Transient handler: it fails while a shared budget remains, then succeeds."""
 
     @handle(Registered)
@@ -136,13 +133,13 @@ class BudgetedHandler(BaseEventHandler):
             raise RuntimeError("transient failure")
 
 
-class AlwaysFailingHandler(BaseEventHandler):
+class AlwaysFailingHandler(EventHandler, part_of=User):
     @handle(Registered)
     def handle_registered(self, event):
         raise RuntimeError("permanent failure")
 
 
-class SucceedingHandler(BaseEventHandler):
+class SucceedingHandler(EventHandler, part_of=User):
     @handle(Registered)
     def handle_registered(self, event):
         pass
@@ -156,11 +153,11 @@ def _reset_budget():
 
 @pytest.fixture
 def register(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(BudgetedHandler, part_of=User)
-    test_domain.register(AlwaysFailingHandler, part_of=User)
-    test_domain.register(SucceedingHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(BudgetedHandler)
+    test_domain.register(AlwaysFailingHandler)
+    test_domain.register(SucceedingHandler)
     test_domain.init(traverse=False)
     return test_domain
 

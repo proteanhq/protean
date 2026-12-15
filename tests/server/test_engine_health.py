@@ -14,10 +14,7 @@ import pytest
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Event, EventHandler, Subscriber
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.server.engine import Engine
@@ -219,17 +216,19 @@ def _serving(domain):
     *domain* must be initialised.
     """
     domain.config["server"]["health"]["port"] = 0
-    with domain.domain_context():
-        engine = Engine(domain, test_mode=True)
-        hs = engine._health_server
-        loop = asyncio.new_event_loop()
-        loop.run_until_complete(hs.start())
-        try:
-            yield engine, hs, loop, hs._server.sockets[0].getsockname()[1]
-        finally:
-            loop.run_until_complete(hs.stop())
-            loop.close()
-    domain.close()
+    try:
+        with domain.domain_context():
+            engine = Engine(domain, test_mode=True)
+            hs = engine._health_server
+            loop = asyncio.new_event_loop()
+            loop.run_until_complete(hs.start())
+            try:
+                yield engine, hs, loop, hs._server.sockets[0].getsockname()[1]
+            finally:
+                loop.run_until_complete(hs.stop())
+                loop.close()
+    finally:
+        domain.close()
 
 
 @pytest.fixture
@@ -601,28 +600,28 @@ class TestOnHealthServerDone:
         assert not any("failed" in r.message for r in caplog.records)
 
 
-class HealthUser(BaseAggregate):
+class HealthUser(Aggregate):
     email: String()
 
 
-class HealthUserRegistered(BaseEvent):
+class HealthUserRegistered(Event, part_of=HealthUser):
     user_id: Identifier()
     email: String()
 
 
-class HealthUserHandler(BaseEventHandler):
+class HealthUserHandler(EventHandler, part_of=HealthUser):
     @handle(HealthUserRegistered)
     def on_registered(self, event: HealthUserRegistered):
         pass
 
 
-class HealthUserAuditHandler(BaseEventHandler):
+class HealthUserAuditHandler(EventHandler, part_of=HealthUser):
     @handle(HealthUserRegistered)
     def on_registered(self, event: HealthUserRegistered):
         pass
 
 
-class HealthUserSubscriber(BaseSubscriber):
+class HealthUserSubscriber(Subscriber):
     def __call__(self, data: dict) -> None:
         pass
 
@@ -640,9 +639,9 @@ def _handler_domain(*handlers):
     """Return an initialised domain whose event handlers read the HealthUser stream."""
     domain = Domain(name="Test")
     domain.register(HealthUser)
-    domain.register(HealthUserRegistered, part_of=HealthUser)
+    domain.register(HealthUserRegistered)
     for handler in handlers or (HealthUserHandler,):
-        domain.register(handler, part_of=HealthUser)
+        domain.register(handler)
     domain.init(traverse=False)
     return domain
 
@@ -1461,6 +1460,7 @@ class TestLagDrainRate:
                 }
         finally:
             _scrape_cache.clear()
+            domain.close()
 
         assert {"protean.engine.up", "protean.subscription.lag_seconds"} <= names
         assert [name for name in names if "drain" in name] == []

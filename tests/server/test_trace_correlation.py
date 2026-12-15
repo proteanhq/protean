@@ -3,9 +3,7 @@ from dataclasses import asdict
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.domain import Processing
 from protean.fields import Identifier, String
 from protean.server import Engine
@@ -106,24 +104,24 @@ class TestTraceEmitterEmit:
         assert (trace["correlation_id"], trace["causation_id"]) == expected
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email = String()
     name = String()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=User):
     id = Identifier()
     email = String()
     name = String()
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         pass
 
 
-class FailingEventHandler(BaseEventHandler):
+class FailingEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         raise RuntimeError("boom")
@@ -138,8 +136,8 @@ class TestEngineHandleMessageCorrelation:
     @pytest.mark.asyncio
     async def test_handler_started_and_completed_carry_ids(self, test_domain):
         test_domain.register(User)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(domain=test_domain, test_mode=True)
@@ -185,8 +183,8 @@ class TestEngineHandleMessageCorrelation:
     @pytest.mark.asyncio
     async def test_handler_failed_carries_ids(self, test_domain):
         test_domain.register(User)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(FailingEventHandler, part_of=User)
+        test_domain.register(Registered)
+        test_domain.register(FailingEventHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(domain=test_domain, test_mode=True)
@@ -225,8 +223,8 @@ class TestEngineHandleMessageCorrelation:
     @pytest.mark.asyncio
     async def test_missing_correlation_defaults_to_none(self, test_domain):
         test_domain.register(User)
-        test_domain.register(Registered, part_of=User)
-        test_domain.register(UserEventHandler, part_of=User)
+        test_domain.register(Registered)
+        test_domain.register(UserEventHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(domain=test_domain, test_mode=True)

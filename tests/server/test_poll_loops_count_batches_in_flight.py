@@ -33,9 +33,9 @@ from tests.server.test_priority_lanes_combined_read import (
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.config["event_processing"] = Processing.ASYNC.value
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(ToggleEventHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(ToggleEventHandler)
     test_domain.init(traverse=False)
 
 

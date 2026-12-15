@@ -10,10 +10,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, apply
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
@@ -25,12 +22,12 @@ from protean.utils.eventing import EventStoreMeta, Message, Metadata
 from protean.utils.mixins import handle
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id = Identifier()
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     name = String()
 
     @apply
@@ -38,7 +35,7 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class NameCheckingHandler(BaseEventHandler):
+class NameCheckingHandler(EventHandler, part_of=User):
     """Fails for a user named ``bad`` and succeeds for every other name."""
 
     @handle(Registered)
@@ -88,9 +85,9 @@ class _ActiveIdempotencyStore:
 
 @pytest.fixture
 def register(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(NameCheckingHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(NameCheckingHandler)
     test_domain.init(traverse=False)
     return test_domain
 

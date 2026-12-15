@@ -407,21 +407,21 @@ or `requires_any` marker. The main modules:
 | `test_queryset.py` | `CRUD`, `FILTER`, `ORDERING` | QuerySet chaining, pagination, `count()`, `only()` projection |
 | `test_ordering.py` | `CRUD`, `FILTER`, `ORDERING`; `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` for null ordering | Server-side result ordering |
 | `test_bulk_operations.py` | `CRUD`, `FILTER`, `BULK_OPERATIONS`, `ORDERING`, `BOUNDED_DELETE`; `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` for `update_all()` in a Unit of Work | `update_all()`, `delete_all()`, `delete_top()` |
-| `test_claim.py` | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`; `TRANSACTIONS` for no-double-claim; `FILTERED_CLAIM_CANDIDATES` for paged hold-back reads; `NATIVE_CLAIM` for the dispatch to the DAO; `TRANSACTIONS` and `NATIVE_CLAIM` for hold-back under contention | `claim()` find-and-claim correctness and no-double-claim |
-| `test_persistence.py` | `CRUD`, `FILTER` | End-to-end aggregate persistence |
+| `test_claim.py` | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`; `CRUD` for every test class; `FILTER` for the core claim tests; `TRANSACTIONS` for no-double-claim; `FILTERED_CLAIM_CANDIDATES` for paged hold-back reads; `NATIVE_CLAIM` for the dispatch to the DAO; `TRANSACTIONS` and `NATIVE_CLAIM` for hold-back under contention | `claim()` find-and-claim correctness and no-double-claim |
+| `test_persistence.py` | `CRUD`; `FILTER` for persistence through a repository; `OPTIMISTIC_LOCKING` for concurrent updates | End-to-end aggregate persistence |
 | `test_value_objects.py` | `CRUD` | Value object embedding and retrieval |
 | `test_associations.py` | `CRUD` | HasOne, HasMany, Reference associations |
 | `test_complex_fields.py` | `CRUD` | List, Dict, and nested field types |
 | `test_optimistic_locking.py` | `CRUD`, `OPTIMISTIC_LOCKING` | Version-based concurrency control |
 | `test_provider.py` | `CRUD`, `FILTER` | Provider health checks and data reset |
 | `test_provider_lifecycle.py` | `CRUD`, `FILTER` | Provider init, close, ping |
-| `test_transactions.py` | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`; `SIMULATED_TRANSACTIONS` for a read outside the Unit of Work | Unit of Work commit/rollback |
-| `test_atomic_transactions.py` | `TRANSACTIONS` | ACID transaction guarantees |
-| `test_read_your_writes.py` | `TRANSACTIONS` | Reads inside a Unit of Work see its pending writes; a rollback leaves no partial write |
-| `test_raw_queries.py` | `RAW_QUERIES` | Raw query execution |
-| `test_schema_management.py` | `SCHEMA_MANAGEMENT` | Create/drop database artifacts |
-| `test_native_json.py` | `NATIVE_JSON` | Native JSON column support |
-| `test_native_array.py` | `NATIVE_ARRAY` | Native array column support |
+| `test_transactions.py` | `CRUD`; `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`; `SIMULATED_TRANSACTIONS` for a read outside the Unit of Work | Unit of Work commit/rollback |
+| `test_atomic_transactions.py` | `CRUD`, `TRANSACTIONS` | ACID transaction guarantees |
+| `test_read_your_writes.py` | `CRUD`, `TRANSACTIONS`; `FILTER` for reads inside a Unit of Work | Reads inside a Unit of Work see its pending writes; a rollback leaves no partial write |
+| `test_raw_queries.py` | `CRUD`, `RAW_QUERIES` for raw query execution; none for the `NotSupportedError` test, which runs only on an adapter without `RAW_QUERIES` | Raw query execution, and the error an adapter without raw queries raises |
+| `test_schema_management.py` | `SCHEMA_MANAGEMENT`; `CRUD` for every test except the drop tests | Create/drop database artifacts |
+| `test_native_json.py` | `CRUD`, `NATIVE_JSON` | Native JSON column support |
+| `test_native_array.py` | `CRUD`, `NATIVE_ARRAY` | Native array column support |
 | `test_declared_capabilities.py` | none | A built-in adapter declares the flags its row in `tests/adapters/database/test_capabilities.py` lists |
 
 `test_declared_capabilities.py` skips a provider that does not ship with
