@@ -499,21 +499,26 @@ class TestCompositeKeyBoundary:
             },
         )
 
-        class Edge(
-            Aggregate, indexes=[Index("slug", "rank", name="ix_edge")], domain=domain
-        ):
-            slug: String(max_length=max_length)
-            rank: Integer()
-
-        domain.init(traverse=False)
-
-        provider = provider_adapter(domain, "default")
         try:
-            with domain.domain_context():
-                domain.repository_for(Edge)._dao
-                provider._metadata.create_all(provider._engine)
+
+            class Edge(
+                Aggregate,
+                indexes=[Index("slug", "rank", name="ix_edge")],
+                domain=domain,
+            ):
+                slug: String(max_length=max_length)
+                rank: Integer()
+
+            domain.init(traverse=False)
+
+            provider = provider_adapter(domain, "default")
+            try:
+                with domain.domain_context():
+                    domain.repository_for(Edge)._dao
+                    provider._metadata.create_all(provider._engine)
+            finally:
+                provider._metadata.drop_all(provider._engine)
         finally:
-            provider._metadata.drop_all(provider._engine)
             domain.close()
 
     @pytest.mark.parametrize("uri", SERVERS)
