@@ -285,8 +285,7 @@ objects and domain services.
 
 To replace an inherited invariant, define an `@invariant.pre` or
 `@invariant.post` method of the same name in the subclass. The subclass method
-runs in place of the parent method, under its own stage. A `pre` method can
-replace a `post` invariant, and the parent's `post` check then no longer runs.
+runs in place of the parent method, under its own stage.
 
 ```python
 # fragment
@@ -308,13 +307,24 @@ class WholesaleOrder(Order):
 
 `WholesaleOrder(total=5000)` passes, and `Order(total=5000)` fails.
 
+A `pre` method can replace a `post` invariant, and the parent's `post` check
+then stops running. Protean does not run `pre` invariants when it creates an
+aggregate or an entity, so the rule no longer applies at creation. A value
+object runs only `post` invariants, so a `pre` method in a value object
+subclass removes the inherited rule.
+
 A plain method, with no `@invariant` marker, cannot replace an inherited
 invariant. When a subclass defines one with the name of an inherited
-invariant, Protean raises `IncorrectUsageError` as it registers the class:
+invariant, Protean raises `IncorrectUsageError` as it registers the class.
+An entity or value object class that is never registered raises when it is
+first instantiated.
 
 ```
 IncorrectUsageError: `WholesaleOrder.total_within_limit` shadows the invariant `total_within_limit` of `Order` with a plain method. Mark `total_within_limit` with `@invariant.pre` or `@invariant.post` to replace the inherited invariant.
 ```
+
+An invariant must be an instance method. An `@invariant` method wrapped in
+`@classmethod` or `@staticmethod` raises `IncorrectUsageError` in the same way.
 
 ## Error Structure
 

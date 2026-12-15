@@ -70,6 +70,7 @@ def test_subclass_without_override_keeps_the_base_invariant(
     test_domain.register(Line, part_of=Order)
     test_domain.init(traverse=False)
 
+    assert Line._invariants["post"]["n_rule"] is vars(BaseLine)["n_rule"]
     with pytest.raises(ValidationError) as exc:
         Line(n=7)
     assert exc.value.messages == {"n": ["base: n must be at most 5"]}
@@ -83,7 +84,6 @@ def test_plain_method_shadowing_an_invariant_raises(test_domain, register_order)
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.register(Line, part_of=Order)
 
-    message = str(exc.value)
-    assert "Line" in message
-    assert "n_rule" in message
-    assert "`BaseLine`" in message
+    assert str(exc.value).startswith(
+        "`Line.n_rule` shadows the invariant `n_rule` of `BaseLine`"
+    )

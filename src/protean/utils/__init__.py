@@ -396,9 +396,37 @@ def _invariant_stage(attr: Any) -> str | None:
     # ``classmethod`` and ``staticmethod`` hide the marker on the wrapped function.
     if isinstance(attr, (classmethod, staticmethod)):
         attr = attr.__func__
-    if callable(attr):
-        return getattr(attr, "_invariant", None)
-    return None
+    if not callable(attr):
+        return None
+    stage = getattr(attr, "_invariant", None)
+    # A ``MagicMock`` answers every attribute, so only a known stage counts.
+    return stage if stage in _INVARIANT_STAGES else None
+
+
+def _is_framework_class(klass: type) -> bool:
+    """Return whether *klass* is ``object`` or belongs to Protean or pydantic."""
+    return klass is object or klass.__module__.startswith(("protean.", "pydantic."))
+
+
+def _check_invariant(klass: type, name: str, attr: Any, plain: dict[str, type]) -> None:
+    """Raise ``IncorrectUsageError`` when the invariant *name* of *klass* is misdeclared.
+
+    Raises:
+        IncorrectUsageError: The invariant is a ``classmethod`` or
+            ``staticmethod``, or a plain method in *plain* shadows it.
+    """
+    if isinstance(attr, (classmethod, staticmethod)):
+        raise IncorrectUsageError(
+            f"`{klass.__name__}.{name}` is a {type(attr).__name__}. An "
+            "invariant must be an instance method."
+        )
+    if name in plain:
+        raise IncorrectUsageError(
+            f"`{plain[name].__name__}.{name}` shadows the invariant "
+            f"`{name}` of `{klass.__name__}` with a plain method. Mark "
+            f"`{name}` with `@invariant.pre` or `@invariant.post` to "
+            "replace the inherited invariant."
+        )
 
 
 def _record_invariants(
@@ -410,19 +438,15 @@ def _record_invariants(
     """Add each method *klass* defines under a name not in *seen* to *found* or *plain*.
 
     Raises:
-        IncorrectUsageError: *klass* declares an invariant named in *plain*.
+        IncorrectUsageError: *klass* declares an invariant named in *plain*, or
+            declares an invariant as a ``classmethod`` or ``staticmethod``.
     """
     for name, attr in vars(klass).items():
         if name.startswith("__") and name.endswith("__"):
             continue
         stage = _invariant_stage(attr)
-        if stage is not None and name in plain:
-            raise IncorrectUsageError(
-                f"`{plain[name].__name__}.{name}` shadows the invariant "
-                f"`{name}` of `{klass.__name__}` with a plain method. Mark "
-                f"`{name}` with `@invariant.pre` or `@invariant.post` to "
-                "replace the inherited invariant."
-            )
+        if stage is not None:
+            _check_invariant(klass, name, attr, plain)
         if name in seen:
             continue
         if stage is not None:
@@ -438,13 +462,15 @@ def _register_invariants(
 ) -> None:
     """Fill *registry* with the ``@invariant`` methods of *cls*, by stage and name.
 
-    The most derived definition of each name wins, as in Python name lookup, so
-    an ``@invariant`` method replaces an inherited invariant of the same name
-    under its own stage. A non-callable attribute does not hide an inherited
-    invariant.
+    The most derived method of each name decides, whether it is an
+    ``@invariant`` method or a plain one. An ``@invariant`` method replaces an
+    inherited invariant of the same name under its own stage. Attributes that
+    are not methods, and the methods of Protean and pydantic base classes,
+    are skipped.
 
     Raises:
-        IncorrectUsageError: A plain method shadows an inherited invariant.
+        IncorrectUsageError: A plain method shadows an inherited invariant, or
+            an invariant is a ``classmethod`` or ``staticmethod``.
     """
     found: dict[str, dict[str, Callable[..., Any]]] = {
         stage: {} for stage in _INVARIANT_STAGES
@@ -453,7 +479,8 @@ def _register_invariants(
     # Maps the name of each plain method to the class that defines it.
     plain: dict[str, type] = {}
     for klass in cls.__mro__:
-        _record_invariants(klass, found, seen, plain)
+        if not _is_framework_class(klass):
+            _record_invariants(klass, found, seen, plain)
 
     # Each stage gets a new dict, so a ``_run_invariants`` call that iterates
     # the old one in another thread sees no change in size.

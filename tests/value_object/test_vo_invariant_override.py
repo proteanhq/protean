@@ -59,6 +59,7 @@ def test_subclass_without_override_keeps_the_base_invariant(test_domain):
     test_domain.register(Child)
     test_domain.init(traverse=False)
 
+    assert Child._invariants["post"]["n_rule"] is vars(Base)["n_rule"]
     with pytest.raises(ValidationError) as exc:
         Child(n=7)
     assert exc.value.messages == {"n": ["base: n must be at most 5"]}

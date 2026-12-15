@@ -5,7 +5,7 @@ import pytest
 from protean.core.aggregate import BaseAggregate
 from protean.core.domain_service import BaseDomainService
 from protean.core.entity import invariant
-from protean.exceptions import IncorrectUsageError
+from protean.exceptions import IncorrectUsageError, ValidationError
 
 
 class Aggregate1(BaseAggregate):
@@ -29,6 +29,45 @@ class BaseService(BaseDomainService):
 def register_aggregates(test_domain):
     test_domain.register(Aggregate1)
     test_domain.register(Aggregate2)
+
+
+class StrictService(BaseDomainService):
+    @invariant.post
+    def n_rule(self):
+        raise ValidationError({"n": ["base: rejected"]})
+
+    def __call__(self):
+        return "done"
+
+
+def test_post_override_runs_in_place_of_the_base_invariant(test_domain):
+    class Child(StrictService):
+        @invariant.post
+        def n_rule(self):
+            pass
+
+    test_domain.register(StrictService, part_of=[Aggregate1, Aggregate2])
+    test_domain.register(Child, part_of=[Aggregate1, Aggregate2])
+
+    assert Child(Aggregate1(), Aggregate2())() == "done"
+    with pytest.raises(ValidationError) as exc:
+        StrictService(Aggregate1(), Aggregate2())()
+    assert exc.value.messages == {"n": ["base: rejected"]}
+
+
+def test_invariants_are_registered_in_name_order(test_domain):
+    class Child(BaseService):
+        @invariant.post
+        def z_rule(self):
+            pass
+
+        @invariant.post
+        def a_rule(self):
+            pass
+
+    test_domain.register(Child, part_of=[Aggregate1, Aggregate2])
+
+    assert list(Child._invariants["post"]) == ["a_rule", "n_rule", "z_rule"]
 
 
 def test_pre_override_replaces_the_base_post_invariant(test_domain):
