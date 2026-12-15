@@ -1989,6 +1989,34 @@ class TestDatabaseCapabilityNames:
         rows = _report_rows(capsys.readouterr().out)
         assert [(name, status) for name, status, _ in rows] == [("RAW_QUERIES", "PASS")]
 
+    def test_test_dir_outside_the_checkout_runs_with_the_old_options(
+        self, capsys, tmp_path
+    ):
+        (tmp_path / "conftest.py").write_text(
+            "def pytest_addoption(parser):\n"
+            "    parser.addoption('--db', default=None)\n"
+            "\n"
+            "def pytest_configure(config):\n"
+            "    config.addinivalue_line('markers', 'basic_storage: storage')\n"
+        )
+        (tmp_path / "test_storage.py").write_text(
+            "import pytest\n"
+            "\n"
+            "@pytest.mark.basic_storage\n"
+            "def test_db_names_the_provider(request):\n"
+            "    assert request.config.getoption('db') == 'MEMORY'\n"
+        )
+
+        with pytest.warns(RemovedInProtean021Warning, match="--test-dir"):
+            cli_test_adapter(provider="memory", test_dir=str(tmp_path))
+
+        rows = _report_rows(capsys.readouterr().out)
+        assert [(name, status) for name, status, _ in rows[:3]] == [
+            ("basic_storage", "PASS"),
+            ("transactional", "SKIP"),
+            ("raw_queries", "SKIP"),
+        ]
+
 
 @pytest.mark.no_test_domain
 class TestBuiltinAdapterConfigs:

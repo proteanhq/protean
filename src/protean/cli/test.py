@@ -1737,6 +1737,7 @@ def _test_port_adapter(
     _check_registered(port, provider)
     declared, class_name = _load_port_capabilities(suite)
     rows_to_run, rows_to_skip = _plan_port_rows(flag_class, declared, requested)
+    rows_to_run = _suite_rows(suite, rows_to_run)
 
     if not rows_to_run:
         print(f"No applicable capabilities to test for adapter '{provider}'.")
@@ -1938,15 +1939,52 @@ def _port_row_command(suite: PortSuite, row: str, verbose: bool) -> list[str]:
     return cmd
 
 
+def _is_legacy_test_dir(suite: PortSuite) -> bool:
+    """Return whether ``suite`` runs a ``--test-dir`` folder outside ``tests/conformance``.
+
+    Such a folder takes the pytest options of the old database suite, which
+    the ``adapter_conformance`` plugin registers. Remove in 0.21.0, with the
+    deprecation ``test_adapter_test_dir``.
+    """
+    return not suite.suite_dir.resolve().is_relative_to(CONFORMANCE_DIR.resolve())
+
+
+def _suite_rows(suite: PortSuite, flag_rows: list[str]) -> list[str]:
+    """Return ``flag_rows``, or for a legacy ``--test-dir`` the markers that stand for them."""
+    if not _is_legacy_test_dir(suite):
+        return flag_rows
+    return [
+        marker
+        for marker, flags in _DEPRECATED_DATABASE_MARKER_FLAGS.items()
+        if set(flags) & set(flag_rows)
+    ]
+
+
+def _legacy_row_command(suite: PortSuite, marker: str, verbose: bool) -> list[str]:
+    """Build the pytest command that runs one marker of a legacy ``--test-dir``."""
+    cmd = [
+        sys.executable,
+        "-m",
+        "pytest",
+        str(suite.suite_dir),
+        "-m",
+        marker,
+        f"--db={suite.adapter.upper()}",
+        "--cache-clear",
+        "--no-header",
+    ]
+    cmd.extend(["-v"] if verbose else ["--tb=no", "-q"])
+    return cmd
+
+
 def _run_port_rows(
     suite: PortSuite, rows: list[str], verbose: bool
 ) -> list[CapabilityResult]:
     """Run pytest once per row of a port's suite and collect the results."""
+    build = _legacy_row_command if _is_legacy_test_dir(suite) else _port_row_command
     results: list[CapabilityResult] = []
     for row in rows:
         if verbose:
             print(f"Testing capability: {row}...")
-        results.append(
-            _run_capability_command(row, _port_row_command(suite, row, verbose))
-        )
+        results.append(_run_capability_command(row, build(suite, row, verbose)))
     return results

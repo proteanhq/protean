@@ -930,7 +930,11 @@ class TestClaimHoldBackUnderContention:
         dao = test_domain.repository_for(KeyedJob)._dao
 
         # Worker 1 locks "a" in an open transaction on its own connection.
-        engine = dao.provider._adapter._engine
+        # NATIVE_CLAIM promises no engine, so only a SQLAlchemy adapter can
+        # take the lock here.
+        engine = getattr(dao.provider._adapter, "_engine", None)
+        if engine is None:
+            pytest.skip("locking a row needs a SQLAlchemy engine")
         with engine.connect() as conn:
             with conn.begin():
                 table = dao.database_model_cls.__table__

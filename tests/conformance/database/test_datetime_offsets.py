@@ -10,11 +10,10 @@ import pytest
 
 from protean.core.aggregate import BaseAggregate
 from protean.fields import DateTime, String
+from protean.port.database import DatabaseCapabilities
 from protean.utils import ensure_utc_aware
 
 PLUS_TWO = timezone(timedelta(hours=2))
-from protean.port.database import DatabaseCapabilities
-
 MINUS_TWO = timezone(timedelta(hours=-2))
 
 STORED = datetime(2026, 10, 20, 12, 0, tzinfo=UTC)
@@ -48,7 +47,7 @@ def _names(repo, **filters):
     return [item.name for item in repo.query.filter(**filters).all().items]
 
 
-@pytest.mark.requires(DatabaseCapabilities.CRUD)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
 class TestDatetimeOffsetLookups:
     @pytest.mark.parametrize(
         "lookup, value, matches",
@@ -82,6 +81,9 @@ class TestDatetimeOffsetLookups:
         assert _names(slot_repo, at__lte=naive_noon) == ["noon"]
         assert _names(slot_repo, at__lt=naive_noon) == []
 
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD)
+class TestDatetimeOffsetStorage:
     def test_saved_offset_value_loads_as_the_same_instant(self, test_domain):
         repo = test_domain.repository_for(Slot)
         slot = Slot(name="offset", at=SAME_INSTANT)
