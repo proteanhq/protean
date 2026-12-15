@@ -118,6 +118,9 @@ class QuerySet:
             order_by=self._order_by,
             only_fields=self._only_fields,
         )
+        # The constructor turns a falsy limit (``None`` or 0) into the
+        # element's default limit, so the clone takes the limit as it is.
+        clone._limit = self._limit
         return clone
 
     def _add_q(self, q_object: Q) -> None:
