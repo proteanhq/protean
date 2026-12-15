@@ -1,11 +1,14 @@
+import html
+import inspect
 import json
 import pathlib
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
 from protean.adapters.database.sqlalchemy import render_index_ddl
+from protean.core.aggregate import BaseAggregate
 from protean.core.entity import invariant
 from protean.core.event import BaseEvent
 from protean.domain import Domain
@@ -15,7 +18,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import Float, Identifier, Integer, String, Text
+from protean.fields import Float, Identifier, Integer, String, Text, field
 from protean.port.event_store import EventStorePort
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
@@ -662,3 +665,52 @@ class TestApisDeprecatedForRemovalIn019AreRemoved:
             "[APIs deprecated for removal in 0.19.0 are removed]"
             "(#apis-deprecated-for-removal-in-0190-are-removed)"
         ) in text[: text.index(REMOVED_019)]
+
+
+# Declares the "After" column of the field-defaults table, so importing this
+# module runs the class-creation check on each row.
+class _OrderAfterMigration(BaseAggregate):
+    tags: list[str] = field(default_factory=list)
+    labels: dict[str, str] = field(default_factory=dict)
+    placed_on: date = field(default_factory=date.today)
+    quantity: int = 1
+    note: str | None = None
+
+
+class TestFieldDefaultsCheckedAtClassCreation:
+    SECTION = "## Field defaults are checked when the class is created"
+
+    def _body(self) -> str:
+        text = PAGE.read_text()
+        start = text.index(f"\n{self.SECTION}\n")
+        return text[start : text.index("\n### Who is affected", start)]
+
+    def test_contents_list_links_the_section(self):
+        assert (
+            "- [Field defaults are checked when the class is created]"
+            "(#field-defaults-are-checked-when-the-class-is-created): "
+        ) in PAGE.read_text()
+
+    def test_each_block_prints_the_message_class_creation_raises(self):
+        blocks = extract_blocks(self._body())
+        assert len(blocks) == 3
+
+        for block in blocks:
+            code, printed = block.source.rsplit("\n# ", 1)
+            namespace = {"BaseAggregate": BaseAggregate, "date": date}
+            with pytest.raises(IncorrectUsageError) as exc:
+                exec(code, namespace)
+
+            assert printed.strip() == f"IncorrectUsageError: {exc.value}"
+
+    def test_after_column_matches_a_class_that_builds(self):
+        rows = re.findall(
+            r"^\| `[^`]+` \| (?:`|<code>)(.+?)(?:`|</code>) \|$",
+            self._body(),
+            re.MULTILINE,
+        )
+        declared = inspect.getsource(_OrderAfterMigration).splitlines()[1:]
+
+        assert [html.unescape(row) for row in rows] == [
+            line.strip() for line in declared
+        ]

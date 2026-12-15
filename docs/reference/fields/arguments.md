@@ -80,6 +80,12 @@ the caller passes. A default that the field rejects raises `ValidationError`
 when the object is created. A default that the field can convert is stored
 converted, so `Integer(default="3")` stores `3`.
 
+These rules hold for field functions such as `Integer(...)` and `List(...)`.
+A field declared by its annotation and `field()` takes a value as `default`
+and a function as `default_factory`. Protean checks that default when it
+creates the class. [Defining fields](./defining-fields.md) lists the defaults
+it refuses.
+
 ```python hl_lines="16"
 --8<-- "guides/domain-definition/fields/options/003.py:full"
 ```
@@ -97,10 +103,11 @@ Out[2]:
 
 ### Mutable object defaults
 
-Protean copies a `list` or `dict` default for each instance, so
-`default=[]` and `default={}` are safe. The copy is shallow: objects nested
-inside the list or dict are still shared between instances. When the default
-holds mutable objects, wrap it in a callable that builds a new one each time.
+Protean copies a `list` or `dict` default of a field function for each
+instance, so `List(default=[])` and `Dict(default={})` are safe. The copy is
+shallow: objects nested inside the list or dict are still shared between
+instances. When the default holds mutable objects, wrap it in a callable that
+builds a new one each time.
 
 For example, to give a `List` field a default list of topics, use a function:
 

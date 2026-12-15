@@ -74,7 +74,7 @@ A field is required unless it has a default:
 
 | Argument | Meaning |
 |---|---|
-| `default` | The field's value when the caller passes none. Protean stores a callable as the value and never calls it. |
+| `default` | The field's value when the caller passes none. Protean never calls it. |
 | `default_factory` | A function of no arguments. Each instance that gets no value gets the function's return value. |
 
 A field takes at most one of the two arguments. Passing both raises
@@ -100,6 +100,26 @@ Protean also raises `IncorrectUsageError` for `field(default=None)` on an
 annotation that does not accept `None`, such as `str`. Annotate the field as
 `str | None`. Declare a value object field with `ValueObject(...)`, and an
 entity with `HasOne(...)` or `HasMany(...)`.
+
+Protean checks each default when it creates the class, and raises
+`IncorrectUsageError` when the default is:
+
+- a `list`, `dict` or `set`. Declare `field(default_factory=list)`
+  instead.
+- a function or a class. Pass it as `field(default_factory=...)`.
+- a value the field rejects, such as `quantity: int = "one"`.
+
+The same check covers a plain default such as `tags: list[str] = []`, and a
+default given in a Pydantic `Field(...)`. A default whose annotation holds a
+string that does not evaluate, such as a class declared later in the module,
+gets no type check at class creation. Neither does the default of a field that
+a `before`, `wrap` or `plain` field validator receives, because the validator
+can convert it. Pydantic validates both when it builds an instance.
+
+`field(default_factory=...)` raises `IncorrectUsageError` when the function
+has a positional or keyword parameter with no default. A function that takes
+only `*args` or `**kwargs` passes. Protean never calls the factory at class
+creation. It validates the factory's return value when it builds an instance.
 
 ## Raw Pydantic style
 

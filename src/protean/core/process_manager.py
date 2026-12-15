@@ -104,8 +104,6 @@ def _generate_pm_transition_event(pm_cls: type[Any]) -> type[BaseEvent]:
             "handler_name": str,
             "is_complete": bool,
         },
-        "state": ...,
-        "handler_name": ...,
         "is_complete": False,
     }
 
