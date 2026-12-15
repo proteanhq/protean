@@ -33,6 +33,9 @@ class TestLimitNoneSurvivesChainedCalls:
     def test_offset_after_limit_none_fetches_the_rest(self, query):
         assert len(query.limit(None).offset(10).all().items) == 140
 
+    def test_only_after_limit_none_fetches_every_record(self, query):
+        assert len(query.limit(None).only("name").all().items) == 150
+
     def test_delete_after_limit_none_and_filter_removes_every_record(self, query):
         assert query.limit(None).filter(name="x").delete() == 150
         assert query.limit(None).all().total == 0
