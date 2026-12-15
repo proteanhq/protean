@@ -139,7 +139,9 @@ class TestCommitAndRollback:
         assert uow.in_progress is False
 
 
-@pytest.mark.requires(DatabaseCapabilities.SIMULATED_TRANSACTIONS)
+@pytest.mark.requires(
+    DatabaseCapabilities.CRUD, DatabaseCapabilities.SIMULATED_TRANSACTIONS
+)
 class TestReadOutsideTheUnitOfWork:
     # MSSQL row locks block this read on a database with real transactions, so
     # the PostgreSQL and SQLite tests keep their own copy.

@@ -35,7 +35,7 @@ def _total(test_domain, cls, **filters) -> int:
     return test_domain.repository_for(cls)._dao.query.filter(**filters).all().total
 
 
-@pytest.mark.requires(DatabaseCapabilities.TRANSACTIONS)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
 class TestReadYourWritesInUoW:
     def test_filter_sees_pending_insert(self, test_domain):
         repo = test_domain.repository_for(Wallet)
@@ -80,7 +80,7 @@ class TestReadYourWritesInUoW:
             assert repo.get(wallet.id).balance == 500
 
 
-@pytest.mark.requires(DatabaseCapabilities.TRANSACTIONS)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
 class TestInUoWUniqueness:
     def test_second_duplicate_in_same_uow_is_rejected(self, test_domain):
         repo = test_domain.repository_for(Wallet)
@@ -90,7 +90,7 @@ class TestInUoWUniqueness:
                 repo.add(Wallet(name="dup", balance=2))
 
 
-@pytest.mark.requires(DatabaseCapabilities.TRANSACTIONS)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
 class TestUoWAtomicity:
     def test_single_childless_aggregate_rollback(self, test_domain):
         repo = test_domain.repository_for(Wallet)

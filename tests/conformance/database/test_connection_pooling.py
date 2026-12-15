@@ -22,7 +22,9 @@ def _skip_without_counters(pool: PoolStats | None) -> None:
         pytest.skip("the provider's pool keeps no counters")
 
 
-@pytest.mark.requires(DatabaseCapabilities.CONNECTION_POOLING)
+@pytest.mark.requires(
+    DatabaseCapabilities.CRUD, DatabaseCapabilities.CONNECTION_POOLING
+)
 class TestConnectionPool:
     def test_an_open_unit_of_work_holds_a_pooled_connection(self, test_domain):
         database = test_domain.databases["default"]

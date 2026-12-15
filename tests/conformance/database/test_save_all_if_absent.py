@@ -228,7 +228,7 @@ class TestSaveAllIfAbsent:
         assert Adapter()._insert_all_in_savepoint(object(), [object()]) is None
 
 
-@pytest.mark.requires(DatabaseCapabilities.TRANSACTIONS)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
 class TestOneSavepointPerCommit:
     def test_a_commit_saves_its_three_outbox_rows_in_one_savepoint(self, test_domain):
         shipment = Shipment(carrier="DHL")
@@ -281,7 +281,7 @@ class TestOneSavepointPerCommit:
         assert [dao.get(row.row_no).code for row in rows] == ["a", "b"]
 
 
-@pytest.mark.requires(DatabaseCapabilities.TRANSACTIONS)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
 class TestSaveAllIfAbsentAtomicity:
     def test_rollback_undoes_a_batch_written_first_in_the_unit_of_work(
         self, test_domain
@@ -350,7 +350,7 @@ class TestSaveAllIfAbsentAtomicity:
         assert len(failures) == 1
 
 
-@pytest.mark.requires(DatabaseCapabilities.TRANSACTIONS)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
 class TestSaveAllIfAbsentOCCTrace:
     def test_a_rejected_batch_leaves_only_the_written_rows_recorded_as_created(
         self, test_domain

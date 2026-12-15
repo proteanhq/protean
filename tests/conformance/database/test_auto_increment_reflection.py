@@ -157,7 +157,7 @@ class TestAutoIncrementReflection:
             assert flush_calls["count"] == 0
 
 
-@pytest.mark.requires(DatabaseCapabilities.TRANSACTIONS)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
 class TestAliasedAutoIncrementReflection:
     """Run on relational providers only.
 

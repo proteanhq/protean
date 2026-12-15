@@ -18,7 +18,7 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-@pytest.mark.requires(DatabaseCapabilities.NATIVE_ARRAY)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.NATIVE_ARRAY)
 class TestNativeArrayStorage:
     def test_persist_string_list(self, test_domain):
         holder = ArrayHolder(
@@ -55,7 +55,7 @@ class TestNativeArrayStorage:
         assert retrieved.items == []
 
 
-@pytest.mark.requires(DatabaseCapabilities.NATIVE_ARRAY)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.NATIVE_ARRAY)
 class TestNativeArrayTypes:
     def test_list_of_strings(self, test_domain):
         holder = ArrayHolder(

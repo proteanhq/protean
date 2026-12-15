@@ -55,13 +55,13 @@ class TestBasicProvider:
         assert hasattr(provider.__class__, "database_type")
         assert provider.__class__.database_type is not None
 
-    def test_health_reports_a_pool_only_for_sql_databases(self, test_domain):
-        provider = provider_adapter(test_domain, "default")
-        health = provider.health()
+    def test_health_reports_pool_counters_or_no_pool(self, test_domain):
+        # ``pool`` is ``None`` for a provider without a pool or whose pool keeps
+        # no counters, such as in-memory SQLite's ``SingletonThreadPool``.
+        health = provider_adapter(test_domain, "default").health()
 
         assert isinstance(health, DatabaseHealth)
-        if provider.database_type in ("postgresql", "sqlite", "mssql", "mysql"):
-            assert health.pool is not None
+        if health.pool is not None:
             assert set(health.pool) == {
                 "size",
                 "checked_out",
@@ -69,8 +69,6 @@ class TestBasicProvider:
                 "checked_in",
             }
             assert all(isinstance(value, int) for value in health.pool.values())
-        else:
-            assert health.pool is None
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)

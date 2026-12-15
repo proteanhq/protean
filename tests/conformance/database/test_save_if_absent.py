@@ -431,7 +431,7 @@ class TestSaveIfAbsentInUnitOfWork:
         assert repo.get(first.id).key_a == "m3"
 
 
-@pytest.mark.requires(DatabaseCapabilities.TRANSACTIONS)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
 class TestSaveIfAbsentAtomicity:
     def test_rollback_undoes_a_row_written_first_in_the_unit_of_work(self, test_domain):
         row = KeyedRow(key_a="m1", key_b="internal")
@@ -538,7 +538,7 @@ def _race_a_live_writer(test_domain, live_commits):
 @pytest.mark.requires_any(
     DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
 )
-@pytest.mark.requires(DatabaseCapabilities.INSERT_IF_ABSENT)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.INSERT_IF_ABSENT)
 class TestSaveIfAbsentBesideALiveWriter:
     """The first writer's unit of work holds the key, written and not yet committed."""
 

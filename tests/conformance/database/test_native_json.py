@@ -21,7 +21,7 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-@pytest.mark.requires(DatabaseCapabilities.NATIVE_JSON)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.NATIVE_JSON)
 class TestNativeJsonStorage:
     def test_persist_flat_json(self, test_domain):
         doc = JsonDocument(
@@ -58,7 +58,7 @@ class TestNativeJsonStorage:
         assert retrieved.data == {}
 
 
-@pytest.mark.requires(DatabaseCapabilities.NATIVE_JSON)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.NATIVE_JSON)
 class TestNativeJsonNulls:
     def test_persist_default_json_field(self, test_domain):
         doc = JsonDocument(name="default-data")

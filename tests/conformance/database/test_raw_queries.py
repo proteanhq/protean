@@ -25,7 +25,7 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-@pytest.mark.requires(DatabaseCapabilities.RAW_QUERIES)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.RAW_QUERIES)
 class TestRawQueries:
     def test_provider_raw_returns_a_result(self, test_domain, adapter):
         test_domain.repository_for(Person)._dao.create(

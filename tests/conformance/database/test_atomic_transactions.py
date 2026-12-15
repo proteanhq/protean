@@ -21,7 +21,7 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-@pytest.mark.requires(DatabaseCapabilities.TRANSACTIONS)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
 class TestAtomicTransactions:
     """Run only on providers with real database-level atomicity, which the SQL providers have."""
 

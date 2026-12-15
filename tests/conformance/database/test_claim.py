@@ -274,7 +274,7 @@ def _drain_claims(
         ctx.pop()
 
 
-@pytest.mark.requires(DatabaseCapabilities.TRANSACTIONS)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
 class TestClaimNoDoubleClaim:
     """Run on PostgreSQL, SQLite and MSSQL, which each keep a row from a second claim.
 
@@ -913,7 +913,9 @@ def _finish(repo, claimed: list, run: _KeyOrderRun) -> None:
 
 
 @pytest.mark.requires(
-    DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.NATIVE_CLAIM
+    DatabaseCapabilities.CRUD,
+    DatabaseCapabilities.TRANSACTIONS,
+    DatabaseCapabilities.NATIVE_CLAIM,
 )
 class TestClaimHoldBackUnderContention:
     """Run on a NATIVE_CLAIM provider, whose single claim statement keeps order.

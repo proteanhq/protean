@@ -38,7 +38,7 @@ class SchemaCachedLeaderboard(BaseProjection):
     score: Integer()
 
 
-@pytest.mark.requires(DatabaseCapabilities.SCHEMA_MANAGEMENT)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.SCHEMA_MANAGEMENT)
 class TestCreateDatabaseArtifacts:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
@@ -96,7 +96,7 @@ class TestCreateDatabaseArtifacts:
             provider.drop_schema()
 
 
-@pytest.mark.requires(DatabaseCapabilities.SCHEMA_MANAGEMENT)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.SCHEMA_MANAGEMENT)
 class TestCreateArtifactsSkipsElementsStoredElsewhere:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
@@ -153,7 +153,7 @@ class TestDropDatabaseArtifacts:
         assert dao.has_table() is False
 
 
-@pytest.mark.requires(DatabaseCapabilities.SCHEMA_MANAGEMENT)
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.SCHEMA_MANAGEMENT)
 class TestDomainSchemaHelpers:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
