@@ -338,6 +338,7 @@ class TestPortableDefault:
         assert test_domain.repository_for(KeyedRow).get(row.id).note == "changed"
 
 
+@pytest.mark.requires(DatabaseCapabilities.CRUD)
 @pytest.mark.requires_any(
     DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
 )
@@ -431,7 +432,11 @@ class TestSaveIfAbsentInUnitOfWork:
         assert repo.get(first.id).key_a == "m3"
 
 
-@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
+@pytest.mark.requires(
+    DatabaseCapabilities.CRUD,
+    DatabaseCapabilities.FILTER,
+    DatabaseCapabilities.TRANSACTIONS,
+)
 class TestSaveIfAbsentAtomicity:
     def test_rollback_undoes_a_row_written_first_in_the_unit_of_work(self, test_domain):
         row = KeyedRow(key_a="m1", key_b="internal")

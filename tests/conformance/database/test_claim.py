@@ -83,6 +83,7 @@ def _seed(test_domain, count, status="ready"):
         repo.add(ClaimJob(status=status, priority=i))
 
 
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
 @pytest.mark.requires_any(
     DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
 )
@@ -526,6 +527,7 @@ HOLD_BACK_CASES = [
 ]
 
 
+@pytest.mark.requires(DatabaseCapabilities.CRUD)
 @pytest.mark.requires_any(
     DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
 )
@@ -682,6 +684,7 @@ class TestClaimHoldBack:
         assert not any(job_id.startswith("k1") for page in pages for job_id in page)
 
 
+@pytest.mark.requires(DatabaseCapabilities.CRUD)
 @pytest.mark.requires_any(
     DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
 )
@@ -750,6 +753,7 @@ def _saved_twice(test_domain) -> ClaimJob:
     return job
 
 
+@pytest.mark.requires(DatabaseCapabilities.CRUD)
 @pytest.mark.requires_any(
     DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
 )

@@ -21,6 +21,7 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
+@pytest.mark.requires(DatabaseCapabilities.CRUD)
 @pytest.mark.requires_any(
     DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
 )
@@ -51,6 +52,7 @@ class TestBasicTransactions:
         assert "Bob" in names
 
 
+@pytest.mark.requires(DatabaseCapabilities.CRUD)
 @pytest.mark.requires_any(
     DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
 )

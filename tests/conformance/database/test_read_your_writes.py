@@ -35,7 +35,11 @@ def _total(test_domain, cls, **filters) -> int:
     return test_domain.repository_for(cls)._dao.query.filter(**filters).all().total
 
 
-@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
+@pytest.mark.requires(
+    DatabaseCapabilities.CRUD,
+    DatabaseCapabilities.FILTER,
+    DatabaseCapabilities.TRANSACTIONS,
+)
 class TestReadYourWritesInUoW:
     def test_filter_sees_pending_insert(self, test_domain):
         repo = test_domain.repository_for(Wallet)

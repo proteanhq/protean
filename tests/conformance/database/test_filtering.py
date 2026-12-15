@@ -510,6 +510,7 @@ class RetryTask(BaseAggregate):
     max_retries: Integer(default=3)
 
 
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
 @pytest.mark.requires_any(
     DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
 )

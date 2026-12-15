@@ -104,6 +104,7 @@ class TestDAOOrderingFunctionality:
 
 # A transaction flag selects the memory and SQL providers.
 # Elasticsearch places a missing value by its own sort rules.
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.ORDERING)
 @pytest.mark.requires_any(
     DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
 )
