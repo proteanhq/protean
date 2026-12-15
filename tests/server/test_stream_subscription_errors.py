@@ -12,10 +12,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import handle
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, handle
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 from protean.server.engine import Engine
@@ -24,23 +21,23 @@ from protean.utils.eventing import Message
 from tests.server.test_trace_correlation import _attach_recording_redis
 
 
-class StreamTestAggregate(BaseAggregate):
+class StreamTestAggregate(Aggregate):
     test_id: Identifier(required=True)
     message: String()
 
 
-class StreamTestEvent(BaseEvent):
+class StreamTestEvent(Event, part_of=StreamTestAggregate):
     test_id: Identifier(required=True)
     message: String()
 
 
-class SucceedingHandler(BaseEventHandler):
+class SucceedingHandler(EventHandler, part_of=StreamTestAggregate):
     @handle(StreamTestEvent)
     def handle_event(self, event):
         pass
 
 
-class AlwaysFailingHandler(BaseEventHandler):
+class AlwaysFailingHandler(EventHandler, part_of=StreamTestAggregate):
     @handle(StreamTestEvent)
     def handle_event(self, event):
         raise RuntimeError("Always fails")
@@ -49,9 +46,9 @@ class AlwaysFailingHandler(BaseEventHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(StreamTestAggregate)
-    test_domain.register(StreamTestEvent, part_of=StreamTestAggregate)
-    test_domain.register(SucceedingHandler, part_of=StreamTestAggregate)
-    test_domain.register(AlwaysFailingHandler, part_of=StreamTestAggregate)
+    test_domain.register(StreamTestEvent)
+    test_domain.register(SucceedingHandler)
+    test_domain.register(AlwaysFailingHandler)
     test_domain.init(traverse=False)
 
 

@@ -11,11 +11,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Domain, Event, EventHandler, Subscriber
 from protean.fields import Identifier
 from protean.server import subscription as subscription_package
 from protean.server.engine import Engine
@@ -37,23 +33,23 @@ OLD_FIXED_CYCLES = 11
 shipped: list[str] = []
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, stream_category="orders"):
     order_id: Identifier(identifier=True)
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(identifier=True)
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate, stream_category="shipments"):
     order_id: Identifier(identifier=True)
 
 
-class ShipmentCreated(BaseEvent):
+class ShipmentCreated(Event, part_of=Shipment):
     order_id: Identifier(identifier=True)
 
 
-class OrderEventHandler(BaseEventHandler):
+class OrderEventHandler(EventHandler, stream_category="orders"):
     @handle(OrderPlaced)
     def create_shipment(self, event: OrderPlaced) -> None:
         shipment = Shipment(order_id=event.order_id)
@@ -61,21 +57,21 @@ class OrderEventHandler(BaseEventHandler):
         current_domain.repository_for(Shipment).add(shipment)
 
 
-class ShipmentEventHandler(BaseEventHandler):
+class ShipmentEventHandler(EventHandler, stream_category="shipments"):
     @handle(ShipmentCreated)
     def record(self, event: ShipmentCreated) -> None:
         shipped.append(event.order_id)
 
 
-class Parcel(BaseAggregate):
+class Parcel(Aggregate):
     parcel_id: Identifier(identifier=True)
 
 
-class ParcelLost(BaseEvent):
+class ParcelLost(Event):
     parcel_id: Identifier(identifier=True)
 
 
-class FailingParcelHandler(BaseEventHandler):
+class FailingParcelHandler(EventHandler):
     @handle(ParcelLost)
     def fail(self, event: ParcelLost) -> None:
         raise RuntimeError("handler failed")
@@ -87,12 +83,12 @@ def register_elements(test_domain):
         return
     shipped.clear()
     test_domain.config["event_processing"] = Processing.ASYNC.value
-    test_domain.register(Order, stream_category="orders")
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(Shipment, stream_category="shipments")
-    test_domain.register(ShipmentCreated, part_of=Shipment)
-    test_domain.register(OrderEventHandler, stream_category="orders")
-    test_domain.register(ShipmentEventHandler, stream_category="shipments")
+    test_domain.register(Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(Shipment)
+    test_domain.register(ShipmentCreated)
+    test_domain.register(OrderEventHandler)
+    test_domain.register(ShipmentEventHandler)
     test_domain.init(traverse=False)
 
 
@@ -421,13 +417,13 @@ class TestBrokerRedelivery:
     def calls(self, test_domain) -> list[dict]:
         received: list[dict] = []
 
-        class FailsOnce(BaseSubscriber):
+        class FailsOnce(Subscriber, stream="parcels-external"):
             def __call__(self, payload: dict) -> None:
                 received.append(payload)
                 if len(received) == 1:
                     raise RuntimeError("fails once")
 
-        test_domain.register(FailsOnce, stream="parcels-external")
+        test_domain.register(FailsOnce)
         return received
 
     def _run(self, test_domain) -> None:
@@ -454,12 +450,13 @@ class TestBrokerRedelivery:
         domain = Domain(name="Redelivery", root_path=str(tmp_path))
         received: list[dict] = []
 
-        @domain.subscriber(stream="parcels-external")
-        class FailsOnce:
+        class FailsOnce(Subscriber, stream="parcels-external"):
             def __call__(self, payload: dict) -> None:
                 received.append(payload)
                 if len(received) == 1:
                     raise RuntimeError("fails once")
+
+        domain.register(FailsOnce)
 
         domain.init(traverse=False)
         with domain.domain_context():

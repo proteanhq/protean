@@ -18,17 +18,19 @@ from uuid import uuid4
 import pytest
 import redis
 
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+    Subscriber,
+)
 from protean.adapters.broker.redis import get_field_value
 from protean.cli.recover import _perform_resets, _verdict
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
-from protean.core.subscriber import BaseSubscriber
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.port.broker import BrokerCapabilities
@@ -55,42 +57,42 @@ from tests.shared import REDIS_URI, FrozenClock
 STATUS_LOGGER = "protean.server.subscription_status"
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     client_id = String()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier(identifier=True)
     client_id = String()
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command):
     order_id = Identifier(identifier=True)
 
 
-class CancelOrder(BaseCommand):
+class CancelOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, database="ledger"):
     name = String()
 
 
-class AccountOpened(BaseEvent):
+class AccountOpened(Event, part_of=Account):
     account_id = Identifier(identifier=True)
 
 
-class OpenAccount(BaseCommand):
+class OpenAccount(Command, part_of=Account):
     account_id = Identifier(identifier=True)
 
 
-class OrderNotifier(BaseEventHandler):
+class OrderNotifier(EventHandler):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         pass
 
 
-class OrderMirror(BaseEventHandler):
+class OrderMirror(EventHandler, part_of=Order, subscription_type="stream"):
     """Handle placed orders through a broker stream subscription."""
 
     @handle(OrderPlaced)
@@ -98,7 +100,7 @@ class OrderMirror(BaseEventHandler):
         pass
 
 
-class OrderSequencer(BaseEventHandler):
+class OrderSequencer(EventHandler):
     """Process each client's placed orders in sequence."""
 
     @handle(OrderPlaced)
@@ -106,41 +108,41 @@ class OrderSequencer(BaseEventHandler):
         pass
 
 
-class AccountWatcher(BaseEventHandler):
+class AccountWatcher(EventHandler, part_of=Account, subscription_type="stream"):
     @handle(AccountOpened)
     def on_opened(self, event: AccountOpened) -> None:
         pass
 
 
-class PlaceOrderHandler(BaseCommandHandler):
+class PlaceOrderHandler(CommandHandler):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> None:
         pass
 
 
-class CancelOrderHandler(BaseCommandHandler):
+class CancelOrderHandler(CommandHandler, part_of=Order):
     @handle(CancelOrder)
     def cancel(self, command: CancelOrder) -> None:
         pass
 
 
-class OpenAccountHandler(BaseCommandHandler):
+class OpenAccountHandler(CommandHandler, part_of=Account, subscription_type="stream"):
     @handle(OpenAccount)
     def open(self, command: OpenAccount) -> None:
         pass
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
 
 
-class OrderSummaryProjector(BaseProjector):
+class OrderSummaryProjector(Projector):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         pass
 
 
-class Fulfillment(BaseProcessManager):
+class Fulfillment(ProcessManager):
     order_id = Identifier()
 
     @handle(OrderPlaced, start=True, correlate="order_id")
@@ -148,7 +150,7 @@ class Fulfillment(BaseProcessManager):
         pass
 
 
-class PartnerFeed(BaseSubscriber):
+class PartnerFeed(Subscriber):
     def __call__(self, payload: dict) -> None:
         pass
 
@@ -179,7 +181,7 @@ def _statuses(domain: Domain) -> dict[str, SubscriptionStatus]:
 
 def _register_order(domain: Domain) -> str:
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
+    domain.register(OrderPlaced)
     return Order.meta_.stream_category
 
 
@@ -277,7 +279,7 @@ class TestDiscovery:
     def test_stream_handler_without_a_redis_broker_is_unknown(self, test_domain):
         # The inline broker has no Redis client to read the stream with.
         category = _register_order(test_domain)
-        test_domain.register(OrderMirror, part_of=Order, subscription_type="stream")
+        test_domain.register(OrderMirror)
         test_domain.init(traverse=False)
 
         status = _statuses(test_domain)[fqn(OrderMirror)]
@@ -338,9 +340,9 @@ class TestDiscovery:
         # checkpoint of that dispatcher.
         _register_order(test_domain)
         test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(CancelOrder, part_of=Order)
+        test_domain.register(CancelOrder)
         test_domain.register(PlaceOrderHandler, part_of=Order)
-        test_domain.register(CancelOrderHandler, part_of=Order)
+        test_domain.register(CancelOrderHandler)
         test_domain.init(traverse=False)
         command_stream = f"{Order.meta_.stream_category}:command"
 
@@ -761,7 +763,7 @@ class TestOutboxStatus:
         domain.config["databases"]["ledger"] = {"provider": "memory"}
         domain._initialize()
         _register_order(domain)
-        domain.register(Account, database="ledger")
+        domain.register(Account)
         domain.init(traverse=False)
 
         names = [s.name for s in collect_subscription_statuses(domain)]
@@ -847,16 +849,16 @@ def _redis_domain() -> Domain:
     domain._initialize()
     _register_order(domain)
     domain.register(Account)
-    domain.register(AccountOpened, part_of=Account)
-    domain.register(OpenAccount, part_of=Account)
+    domain.register(AccountOpened)
+    domain.register(OpenAccount)
     domain.register(
         OrderSequencer,
         part_of=Order,
         sequential_by="client_id",
         subscription_type="stream",
     )
-    domain.register(AccountWatcher, part_of=Account, subscription_type="stream")
-    domain.register(OpenAccountHandler, part_of=Account, subscription_type="stream")
+    domain.register(AccountWatcher)
+    domain.register(OpenAccountHandler)
     domain.register(PartnerFeed, stream="partner-feed", broker="default")
     domain.init(traverse=False)
     return domain

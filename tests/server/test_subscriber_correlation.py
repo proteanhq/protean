@@ -2,7 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.server import Engine
 from protean.server.engine import _extract_correlation_id
 from protean.utils.eventing import Message
@@ -71,7 +71,7 @@ def _external_message_without_correlation(
     }
 
 
-class PlaceOrderSubscriber(BaseSubscriber):
+class PlaceOrderSubscriber(Subscriber):
     """Places an order from an external broker message."""
 
     def __call__(self, data: dict) -> None:
@@ -90,7 +90,7 @@ class PlaceOrderSubscriber(BaseSubscriber):
         )
 
 
-class MultiCommandSubscriber(BaseSubscriber):
+class MultiCommandSubscriber(Subscriber):
     """Places and confirms an order from one external broker message."""
 
     def __call__(self, data: dict) -> None:
@@ -114,7 +114,7 @@ class MultiCommandSubscriber(BaseSubscriber):
 _captured: list[dict] = []
 
 
-class CorrelationCapturingSubscriber(BaseSubscriber):
+class CorrelationCapturingSubscriber(Subscriber):
     """Records the correlation id and message id of the message in context."""
 
     def __call__(self, data: dict) -> None:

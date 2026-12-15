@@ -8,10 +8,8 @@ from opentelemetry.sdk.metrics import MeterProvider as SDKMeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.resources import Resource
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Event, Projection, Projector
+from protean.core.projector import on
 from protean.fields import Float, Identifier, String
 from protean.server.observatory.metrics import (
     _register_infrastructure_gauges,
@@ -20,34 +18,34 @@ from protean.server.observatory.metrics import (
 from protean.utils import fqn
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     user_id = Identifier()
     email = String()
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email = String()
     name = String()
 
 
-class Balances(BaseProjection):
+class Balances(Projection):
     user_id = Identifier(identifier=True)
     name = String()
     balance = Float()
 
 
-class BalancesProjector(BaseProjector):
+class BalancesProjector(Projector, projector_for=Balances, aggregates=[User]):
     @on(Registered)
     def on_registered(self, event: Registered):
         pass
 
 
-class Tokens(BaseProjection):
+class Tokens(Projection):
     token_id = Identifier(identifier=True)
 
 
-class TokensProjector(BaseProjector):
+class TokensProjector(Projector, projector_for=Tokens, aggregates=[User]):
     @on(Registered)
     def on_registered(self, event: Registered):
         pass
@@ -58,11 +56,11 @@ def register_elements(test_domain):
     test_domain.register(User)
     test_domain.register(Registered, part_of=User)
     test_domain.register(Balances)
-    test_domain.register(BalancesProjector, projector_for=Balances, aggregates=[User])
+    test_domain.register(BalancesProjector)
     # Tokens has no position written, so its staleness is None and the gauge
     # reports no point for it. The gauge reports one point for Balances.
     test_domain.register(Tokens)
-    test_domain.register(TokensProjector, projector_for=Tokens, aggregates=[User])
+    test_domain.register(TokensProjector)
     test_domain.init(traverse=False)
 
 

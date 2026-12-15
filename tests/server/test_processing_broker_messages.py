@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.domain import Processing
 from protean.server import Engine
 
@@ -11,7 +11,7 @@ def append_to_terms(term):
     terms.append(term)
 
 
-class DummySubscriber(BaseSubscriber):
+class DummySubscriber(Subscriber):
     def __call__(self, data: dict):
         append_to_terms(data["foo"])
 

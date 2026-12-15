@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.domain import Processing
 from protean.server import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
@@ -21,18 +21,18 @@ from tests.server.test_trace_correlation import _attach_recording_redis
 call_counts: dict[str, int] = {}
 
 
-class SucceedingSubscriber(BaseSubscriber):
+class SucceedingSubscriber(Subscriber):
     def __call__(self, data: dict):
         call_counts["succeed"] = call_counts.get("succeed", 0) + 1
 
 
-class AlwaysFailingSubscriber(BaseSubscriber):
+class AlwaysFailingSubscriber(Subscriber):
     def __call__(self, data: dict):
         call_counts["fail"] = call_counts.get("fail", 0) + 1
         raise Exception("Always fails")
 
 
-class TransientFailingSubscriber(BaseSubscriber):
+class TransientFailingSubscriber(Subscriber):
     """Fails on the first call, then succeeds."""
 
     def __call__(self, data: dict):
@@ -42,7 +42,7 @@ class TransientFailingSubscriber(BaseSubscriber):
             raise Exception("Transient failure")
 
 
-class SelectiveSubscriber(BaseSubscriber):
+class SelectiveSubscriber(Subscriber):
     """Fails on a payload that carries ``fail``, succeeds otherwise."""
 
     def __call__(self, data: dict):

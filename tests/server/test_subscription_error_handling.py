@@ -1,10 +1,6 @@
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Event, EventHandler, Subscriber, apply
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils import Processing
@@ -20,13 +16,13 @@ def reset_counters():
     error_handler_counter = 0
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     id: Identifier()
     email: String()
     name: String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email: String()
     name: String()
 
@@ -36,7 +32,7 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class ErrorHandlerEventHandler(BaseEventHandler):
+class ErrorHandlerEventHandler(EventHandler, part_of=User):
     """Raises on every event."""
 
     @handle(Registered)
@@ -49,7 +45,7 @@ class ErrorHandlerEventHandler(BaseEventHandler):
         error_handler_counter += 1
 
 
-class ErrorHandlerSubscriber(BaseSubscriber):
+class ErrorHandlerSubscriber(Subscriber, stream="test_stream"):
     """Raises on every message."""
 
     def __call__(self, data):
@@ -65,10 +61,10 @@ class ErrorHandlerSubscriber(BaseSubscriber):
 def test_domain_setup(test_domain):
     test_domain.config["event_processing"] = Processing.ASYNC.value
 
-    test_domain.register(User, event_sourced=True)
+    test_domain.register(User)
     test_domain.register(Registered, part_of=User)
-    test_domain.register(ErrorHandlerEventHandler, part_of=User)
-    test_domain.register(ErrorHandlerSubscriber, stream="test_stream")
+    test_domain.register(ErrorHandlerEventHandler)
+    test_domain.register(ErrorHandlerSubscriber)
 
     test_domain.init(traverse=False)
     return test_domain

@@ -8,12 +8,7 @@ import pytest
 import redis as redis_py
 from fastapi.testclient import TestClient
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Domain, Event, EventHandler, ProcessManager, ValueObject
 from protean.fields import Identifier, String
 from protean.server.observatory import Observatory
 from protean.server.observatory.routes.processes import (
@@ -47,19 +42,19 @@ def client(observatory):
 
 
 def _register_fulfillment(domain, **pm_options):
-    class Order(BaseAggregate):
+    class Order(Aggregate):
         customer_id = Identifier()
 
-    class Shipment(BaseAggregate):
+    class Shipment(Aggregate):
         order_id = Identifier()
 
-    class OrderPlaced(BaseEvent):
+    class OrderPlaced(Event, part_of=Order):
         order_id = Identifier(required=True)
 
-    class OrderShipped(BaseEvent):
+    class OrderShipped(Event, part_of=Shipment):
         order_id = Identifier(required=True)
 
-    class OrderFulfillment(BaseProcessManager):
+    class OrderFulfillment(ProcessManager):
         order_id = Identifier()
         status = String(default="new")
 
@@ -74,8 +69,8 @@ def _register_fulfillment(domain, **pm_options):
 
     domain.register(Order)
     domain.register(Shipment)
-    domain.register(OrderPlaced, part_of=Order)
-    domain.register(OrderShipped, part_of=Shipment)
+    domain.register(OrderPlaced)
+    domain.register(OrderShipped)
     domain.register(
         OrderFulfillment, stream_categories=["order", "shipment"], **pm_options
     )
@@ -192,9 +187,13 @@ def _handler_class_with_keys(*type_keys):
 
 class TestExtractHandledMessages:
     def test_empty_handlers(self, test_domain):
-        @test_domain.event_handler(part_of=test_domain.aggregate(type("Idle", (), {})))
-        class IdleHandler(BaseEventHandler):
+        class IdleHandler(
+            EventHandler,
+            part_of=test_domain.aggregate(type("Idle", (), {})),
+        ):
             pass
+
+        test_domain.register(IdleHandler)
 
         test_domain.init(traverse=False)
         assert _extract_handled_messages(IdleHandler) == []
@@ -207,16 +206,17 @@ class TestExtractHandledMessages:
         assert result == ["OrderPlaced", "OrderShipped"]
 
     def test_skips_dollar_any(self, test_domain):
-        @test_domain.aggregate
-        class Ledger(BaseAggregate):
+        class Ledger(Aggregate):
             name = String()
 
-        @test_domain.event(part_of=Ledger)
-        class LedgerOpened(BaseEvent):
+        test_domain.register(Ledger)
+
+        class LedgerOpened(Event, part_of=Ledger):
             name = String()
 
-        @test_domain.event_handler(part_of=Ledger)
-        class LedgerAudit(BaseEventHandler):
+        test_domain.register(LedgerOpened)
+
+        class LedgerAudit(EventHandler, part_of=Ledger):
             @handle("$any")
             def on_any(self, event):
                 pass
@@ -224,6 +224,8 @@ class TestExtractHandledMessages:
             @handle(LedgerOpened)
             def on_opened(self, event):
                 pass
+
+        test_domain.register(LedgerAudit)
 
         test_domain.init(traverse=False)
         assert "$any" in LedgerAudit._handlers
@@ -490,9 +492,10 @@ class TestCollectPMTraceMetrics:
 def plain_value_object(test_domain):
     """Register a value object, whose ``meta_`` has no stream category."""
 
-    @test_domain.value_object
-    class Money(BaseValueObject):
+    class Money(ValueObject):
         currency = String()
+
+    test_domain.register(Money)
 
     return Money
 
@@ -686,13 +689,13 @@ class TestProcessesInstancesEndpoint:
     def test_skips_a_process_manager_with_another_name(self, fulfillment, test_domain):
         billing = Domain(name="Billing")
 
-        class Invoice(BaseAggregate):
+        class Invoice(Aggregate):
             order_id = Identifier()
 
-        class InvoiceRaised(BaseEvent):
+        class InvoiceRaised(Event, part_of=Invoice):
             order_id = Identifier(required=True)
 
-        class BillingFlow(BaseProcessManager):
+        class BillingFlow(ProcessManager, stream_categories=["invoice"]):
             order_id = Identifier()
 
             @handle(InvoiceRaised, start=True, end=True, correlate="order_id")
@@ -700,8 +703,8 @@ class TestProcessesInstancesEndpoint:
                 self.order_id = event.order_id
 
         billing.register(Invoice)
-        billing.register(InvoiceRaised, part_of=Invoice)
-        billing.register(BillingFlow, stream_categories=["invoice"])
+        billing.register(InvoiceRaised)
+        billing.register(BillingFlow)
         billing.init(traverse=False)
         order_id = _start_order(fulfillment)
         client = TestClient(Observatory(domains=[billing, test_domain]).app)

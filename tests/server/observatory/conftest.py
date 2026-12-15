@@ -40,51 +40,56 @@ def test_domain(request):
 @pytest.fixture
 def multi_agg_domain():
     """Domain with several aggregates, for tests of the edges between aggregates."""
-    from protean import Domain
-    from protean.core.aggregate import BaseAggregate
-    from protean.core.command import BaseCommand
-    from protean.core.command_handler import BaseCommandHandler
-    from protean.core.event import BaseEvent
-    from protean.core.event_handler import BaseEventHandler
+    from protean import Aggregate, Command, CommandHandler, Domain, Event, EventHandler
     from protean.fields import Identifier, String
     from protean.utils.mixins import handle
 
     domain = Domain(name="MultiAgg")
 
-    @domain.aggregate
-    class Order(BaseAggregate):
+    class Order(Aggregate):
         customer_id = Identifier(required=True)
         status = String(default="draft")
 
         def place(self):
             self.raise_(OrderPlaced(order_id=self.id, customer_id=self.customer_id))
 
-    @domain.event(part_of=Order)
-    class OrderPlaced(BaseEvent):
+    domain.register(Order)
+
+    class OrderPlaced(Event, part_of=Order):
         order_id = Identifier(required=True)
         customer_id = Identifier(required=True)
 
-    @domain.command(part_of=Order)
-    class PlaceOrder(BaseCommand):
+    domain.register(OrderPlaced)
+
+    class PlaceOrder(Command, part_of=Order):
         order_id = Identifier(required=True)
         customer_id = Identifier(required=True)
 
-    @domain.command_handler(part_of=Order)
-    class OrderCommandHandler(BaseCommandHandler):
+    domain.register(PlaceOrder)
+
+    class OrderCommandHandler(CommandHandler, part_of=Order):
         @handle(PlaceOrder)
         def handle_place_order(self, command):
             pass
 
-    @domain.aggregate
-    class Inventory(BaseAggregate):
+    domain.register(OrderCommandHandler)
+
+    class Inventory(Aggregate):
         sku = String(required=True)
         quantity = String(default="0")
 
-    @domain.event_handler(part_of=Inventory, stream_category="order")
-    class InventoryOrderHandler(BaseEventHandler):
+    domain.register(Inventory)
+
+    class InventoryOrderHandler(
+        EventHandler,
+        part_of=Inventory,
+        stream_category="order",
+    ):
         @handle(OrderPlaced)
         def on_order_placed(self, event):
             pass
+
+    domain.register(InventoryOrderHandler)
 
     domain.init(traverse=False)
     return domain

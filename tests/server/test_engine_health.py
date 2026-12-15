@@ -14,10 +14,7 @@ import pytest
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Event, EventHandler, Subscriber
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.server.engine import Engine
@@ -601,28 +598,28 @@ class TestOnHealthServerDone:
         assert not any("failed" in r.message for r in caplog.records)
 
 
-class HealthUser(BaseAggregate):
+class HealthUser(Aggregate):
     email: String()
 
 
-class HealthUserRegistered(BaseEvent):
+class HealthUserRegistered(Event, part_of=HealthUser):
     user_id: Identifier()
     email: String()
 
 
-class HealthUserHandler(BaseEventHandler):
+class HealthUserHandler(EventHandler):
     @handle(HealthUserRegistered)
     def on_registered(self, event: HealthUserRegistered):
         pass
 
 
-class HealthUserAuditHandler(BaseEventHandler):
+class HealthUserAuditHandler(EventHandler):
     @handle(HealthUserRegistered)
     def on_registered(self, event: HealthUserRegistered):
         pass
 
 
-class HealthUserSubscriber(BaseSubscriber):
+class HealthUserSubscriber(Subscriber):
     def __call__(self, data: dict) -> None:
         pass
 
@@ -640,7 +637,7 @@ def _handler_domain(*handlers):
     """Return an initialised domain whose event handlers read the HealthUser stream."""
     domain = Domain(name="Test")
     domain.register(HealthUser)
-    domain.register(HealthUserRegistered, part_of=HealthUser)
+    domain.register(HealthUserRegistered)
     for handler in handlers or (HealthUserHandler,):
         domain.register(handler, part_of=HealthUser)
     domain.init(traverse=False)

@@ -9,11 +9,8 @@ from opentelemetry.sdk.trace import TracerProvider as SDKTracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
+from protean.core.aggregate import apply
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.tracing import TRACE_STREAM, TraceEmitter
@@ -22,25 +19,25 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     customer_id = Identifier(identifier=True)
     name = String(required=True)
     email = String(required=True)
 
 
-class CustomerRegistered(BaseEvent):
+class CustomerRegistered(Event, part_of=Customer):
     customer_id = Identifier(identifier=True)
     name = String(required=True)
     email = String(required=True)
 
 
-class RegisterCustomer(BaseCommand):
+class RegisterCustomer(Command, part_of=Customer):
     customer_id = Identifier(identifier=True)
     name = String(required=True)
     email = String(required=True)
 
 
-class CustomerCommandHandler(BaseCommandHandler):
+class CustomerCommandHandler(CommandHandler, part_of=Customer):
     @handle(RegisterCustomer)
     def register(self, command: RegisterCustomer):
         customer = Customer(
@@ -59,28 +56,28 @@ class CustomerCommandHandler(BaseCommandHandler):
         return {"registered": command.customer_id}
 
 
-class FailingRegisterCustomer(BaseCommand):
+class FailingRegisterCustomer(Command, part_of=Customer):
     customer_id = Identifier(identifier=True)
 
 
-class FailingCustomerHandler(BaseCommandHandler):
+class FailingCustomerHandler(CommandHandler, part_of=Customer):
     @handle(FailingRegisterCustomer)
     def register(self, command: FailingRegisterCustomer):
         raise RuntimeError("registration failed")
 
 
-class CustomerEventHandler(BaseEventHandler):
+class CustomerEventHandler(EventHandler, part_of=Customer):
     @handle(CustomerRegistered)
     def on_registered(self, event: CustomerRegistered):
         pass
 
 
-class WalletCreated(BaseEvent):
+class WalletCreated(Event):
     wallet_id = Identifier(identifier=True)
     owner = String(required=True)
 
 
-class Wallet(BaseAggregate):
+class Wallet(Aggregate, event_sourced=True):
     wallet_id = Identifier(identifier=True)
     owner = String(required=True)
 
@@ -95,12 +92,12 @@ class Wallet(BaseAggregate):
         self.owner = event.owner
 
 
-class CreateWallet(BaseCommand):
+class CreateWallet(Command, part_of=Wallet):
     wallet_id = Identifier(identifier=True)
     owner = String(required=True)
 
 
-class WalletCommandHandler(BaseCommandHandler):
+class WalletCommandHandler(CommandHandler, part_of=Wallet):
     @handle(CreateWallet)
     def create(self, command: CreateWallet):
         wallet = Wallet.create(wallet_id=command.wallet_id, owner=command.owner)
@@ -204,16 +201,16 @@ def _record_traces(emitter: TraceEmitter) -> RecordingRedis:
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Customer)
-    test_domain.register(CustomerRegistered, part_of=Customer)
-    test_domain.register(RegisterCustomer, part_of=Customer)
-    test_domain.register(CustomerCommandHandler, part_of=Customer)
-    test_domain.register(FailingRegisterCustomer, part_of=Customer)
-    test_domain.register(FailingCustomerHandler, part_of=Customer)
-    test_domain.register(CustomerEventHandler, part_of=Customer)
-    test_domain.register(Wallet, event_sourced=True)
+    test_domain.register(CustomerRegistered)
+    test_domain.register(RegisterCustomer)
+    test_domain.register(CustomerCommandHandler)
+    test_domain.register(FailingRegisterCustomer)
+    test_domain.register(FailingCustomerHandler)
+    test_domain.register(CustomerEventHandler)
+    test_domain.register(Wallet)
     test_domain.register(WalletCreated, part_of=Wallet)
-    test_domain.register(CreateWallet, part_of=Wallet)
-    test_domain.register(WalletCommandHandler, part_of=Wallet)
+    test_domain.register(CreateWallet)
+    test_domain.register(WalletCommandHandler)
     test_domain.init(traverse=False)
 
 

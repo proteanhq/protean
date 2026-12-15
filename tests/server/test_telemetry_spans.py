@@ -11,13 +11,16 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    Projection,
+    Query,
+    QueryHandler,
+)
+from protean.core.aggregate import apply
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Float, Identifier, String
@@ -26,17 +29,17 @@ from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle, read
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class OpenAccount(BaseCommand):
+class OpenAccount(Command, part_of=Account):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class AccountCommandHandler(BaseCommandHandler):
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(OpenAccount)
     def open(self, command: OpenAccount):
         account = Account(account_id=command.account_id, name=command.name)
@@ -44,31 +47,31 @@ class AccountCommandHandler(BaseCommandHandler):
         return {"opened": command.account_id}
 
 
-class FailingCommand(BaseCommand):
+class FailingCommand(Command, part_of=Account):
     account_id = Identifier(identifier=True)
 
 
 failing_handler_span_recording: list[bool] = []
 
 
-class FailingCommandHandler(BaseCommandHandler):
+class FailingCommandHandler(CommandHandler, part_of=Account):
     @handle(FailingCommand)
     def fail(self, command: FailingCommand):
         failing_handler_span_recording.append(trace.get_current_span().is_recording())
         raise RuntimeError("handler exploded")
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     customer_name = String(max_length=100)
     total_amount = Float()
 
 
-class GetOrdersByCustomer(BaseQuery):
+class GetOrdersByCustomer(Query, part_of=OrderSummary):
     customer_id = Identifier(required=True)
 
 
-class OrderSummaryQueryHandler(BaseQueryHandler):
+class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
     @read(GetOrdersByCustomer)
     def get_by_customer(self, query: GetOrdersByCustomer):
         return [
@@ -85,12 +88,12 @@ class OrderSummaryQueryHandler(BaseQueryHandler):
         ]
 
 
-class WalletOpened(BaseEvent):
+class WalletOpened(Event):
     wallet_id = Identifier(identifier=True)
     owner = String(required=True)
 
 
-class Wallet(BaseAggregate):
+class Wallet(Aggregate, event_sourced=True):
     wallet_id = Identifier(identifier=True)
     owner = String(required=True)
 
@@ -105,12 +108,12 @@ class Wallet(BaseAggregate):
         self.owner = event.owner
 
 
-class OpenWallet(BaseCommand):
+class OpenWallet(Command, part_of=Wallet):
     wallet_id = Identifier(identifier=True)
     owner = String(required=True)
 
 
-class WalletCommandHandler(BaseCommandHandler):
+class WalletCommandHandler(CommandHandler, part_of=Wallet):
     @handle(OpenWallet)
     def open_wallet(self, command: OpenWallet):
         wallet = Wallet.open(wallet_id=command.wallet_id, owner=command.owner)
@@ -118,22 +121,22 @@ class WalletCommandHandler(BaseCommandHandler):
         return {"opened": command.wallet_id}
 
 
-class AccountOpened(BaseEvent):
+class AccountOpened(Event):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class AccountWithEvent(BaseAggregate):
+class AccountWithEvent(Aggregate):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class OpenAccountWithEvent(BaseCommand):
+class OpenAccountWithEvent(Command, part_of=AccountWithEvent):
     account_id = Identifier(identifier=True)
     name = String(required=True)
 
 
-class AccountWithEventHandler(BaseCommandHandler):
+class AccountWithEventHandler(CommandHandler, part_of=AccountWithEvent):
     @handle(OpenAccountWithEvent)
     def open(self, command: OpenAccountWithEvent):
         acct = AccountWithEvent(account_id=command.account_id, name=command.name)
@@ -163,21 +166,21 @@ def _init_telemetry_in_memory(domain):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Account)
-    test_domain.register(OpenAccount, part_of=Account)
-    test_domain.register(AccountCommandHandler, part_of=Account)
-    test_domain.register(FailingCommand, part_of=Account)
-    test_domain.register(FailingCommandHandler, part_of=Account)
+    test_domain.register(OpenAccount)
+    test_domain.register(AccountCommandHandler)
+    test_domain.register(FailingCommand)
+    test_domain.register(FailingCommandHandler)
     test_domain.register(OrderSummary)
-    test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-    test_domain.register(OrderSummaryQueryHandler, part_of=OrderSummary)
-    test_domain.register(Wallet, event_sourced=True)
+    test_domain.register(GetOrdersByCustomer)
+    test_domain.register(OrderSummaryQueryHandler)
+    test_domain.register(Wallet)
     test_domain.register(WalletOpened, part_of=Wallet)
-    test_domain.register(OpenWallet, part_of=Wallet)
-    test_domain.register(WalletCommandHandler, part_of=Wallet)
+    test_domain.register(OpenWallet)
+    test_domain.register(WalletCommandHandler)
     test_domain.register(AccountWithEvent)
     test_domain.register(AccountOpened, part_of=AccountWithEvent)
-    test_domain.register(OpenAccountWithEvent, part_of=AccountWithEvent)
-    test_domain.register(AccountWithEventHandler, part_of=AccountWithEvent)
+    test_domain.register(OpenAccountWithEvent)
+    test_domain.register(AccountWithEventHandler)
     test_domain.init(traverse=False)
 
 

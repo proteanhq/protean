@@ -9,10 +9,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import handle
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, handle
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.server.engine import Engine
@@ -40,17 +37,17 @@ def _close_built_domains():
             domain.close()
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_id = Identifier(identifier=True)
     name = String()
 
 
-class AccountOpened(BaseEvent):
+class AccountOpened(Event, part_of=Account):
     account_id = Identifier(required=True)
     name = String()
 
 
-class AccountEventHandler(BaseEventHandler):
+class AccountEventHandler(EventHandler, part_of=Account):
     @handle(AccountOpened)
     def on_opened(self, event):
         pass
@@ -63,8 +60,8 @@ def _domain(broker: dict, **server: object) -> Domain:
     domain.config["event_processing"] = "sync"
     domain.config["server"].update(server)
     domain.register(Account)
-    domain.register(AccountOpened, part_of=Account)
-    domain.register(AccountEventHandler, part_of=Account)
+    domain.register(AccountOpened)
+    domain.register(AccountEventHandler)
     domain.init(traverse=False)
     return domain
 

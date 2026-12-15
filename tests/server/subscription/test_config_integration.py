@@ -1,10 +1,6 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 from protean.server import Engine
@@ -17,18 +13,18 @@ from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.mixins import handle
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email: String()
     name: String()
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event, part_of=User):
     id: Identifier()
     email: String()
     name: String()
 
 
-class RegisterUser(BaseCommand):
+class RegisterUser(Command, part_of=User):
     email: String()
     name: String()
 
@@ -37,13 +33,13 @@ def dummy(*args):
     pass
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(UserRegistered)
     def handle_user_registered(self, event: UserRegistered) -> None:
         dummy(event)
 
 
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(RegisterUser)
     def handle_register_user(self, command: RegisterUser) -> None:
         dummy(command)
@@ -51,11 +47,11 @@ class UserCommandHandler(BaseCommandHandler):
 
 @pytest.fixture
 def engine(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(RegisterUser, part_of=User)
-    test_domain.register(UserEventHandler, part_of=User)
-    test_domain.register(UserCommandHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(UserRegistered)
+    test_domain.register(RegisterUser)
+    test_domain.register(UserEventHandler)
+    test_domain.register(UserCommandHandler)
     test_domain.init(traverse=False)
 
     return Engine(test_domain, test_mode=True)

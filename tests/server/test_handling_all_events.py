@@ -2,10 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, apply
 from protean.fields import Identifier, String, Text
 from protean.server import Engine
 from protean.utils.eventing import Message
@@ -19,14 +16,14 @@ def count_up():
     counter += 1
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     id: Identifier()
     email: String()
     name: String()
     password_hash: String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email: String()
     name: String()
     password_hash: String()
@@ -38,13 +35,13 @@ class User(BaseAggregate):
         self.password_hash = event.password_hash
 
 
-class Created(BaseEvent):
+class Created(Event):
     id: Identifier(identifier=True)
     topic: String()
     content: Text()
 
 
-class Post(BaseAggregate):
+class Post(Aggregate, event_sourced=True):
     topic: String()
     content: Text()
 
@@ -54,20 +51,20 @@ class Post(BaseAggregate):
         self.content = event.content
 
 
-class SystemMetrics(BaseEventHandler):
+class SystemMetrics(EventHandler, stream_category="$all"):
     @handle("$any")
-    def increment(self, event: BaseEventHandler) -> None:
+    def increment(self, event: EventHandler) -> None:
         count_up()
 
 
 @pytest.mark.asyncio
 @pytest.mark.eventstore
 async def test_that_any_message_can_be_handled_with_any_handler(test_domain):
-    test_domain.register(User, event_sourced=True)
+    test_domain.register(User)
     test_domain.register(Registered, part_of=User)
-    test_domain.register(Post, event_sourced=True)
+    test_domain.register(Post)
     test_domain.register(Created, part_of=Post)
-    test_domain.register(SystemMetrics, stream_category="$all")
+    test_domain.register(SystemMetrics)
     test_domain.init(traverse=False)
 
     identifier = str(uuid4())

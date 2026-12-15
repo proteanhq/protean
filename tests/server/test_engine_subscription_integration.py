@@ -1,11 +1,13 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    ProcessManager,
+)
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import EventStoreSubscription
@@ -15,17 +17,17 @@ from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.mixins import handle
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event):
     id: Identifier()
     email: String()
 
 
-class RegisterUser(BaseCommand):
+class RegisterUser(Command):
     email: String()
     name: String()
 
@@ -34,7 +36,7 @@ def dummy(*args):
     pass
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler):
     """Reacts when a user registers."""
 
     @handle(UserRegistered)
@@ -42,7 +44,7 @@ class UserEventHandler(BaseEventHandler):
         dummy(event)
 
 
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler):
     """Takes requests to register a user."""
 
     @handle(RegisterUser)
@@ -50,7 +52,7 @@ class UserCommandHandler(BaseCommandHandler):
         dummy(command)
 
 
-class ProductionEventHandler(BaseEventHandler):
+class ProductionEventHandler(EventHandler):
     """Handler with PRODUCTION profile."""
 
     @handle(UserRegistered)
@@ -58,7 +60,7 @@ class ProductionEventHandler(BaseEventHandler):
         dummy(event)
 
 
-class ProjectionHandler(BaseEventHandler):
+class ProjectionHandler(EventHandler):
     """Reacts to user registrations on an event-store subscription."""
 
     @handle(UserRegistered)
@@ -66,7 +68,11 @@ class ProjectionHandler(BaseEventHandler):
         dummy(event)
 
 
-class CustomConfigHandler(BaseEventHandler):
+class CustomConfigHandler(
+    EventHandler,
+    part_of=User,
+    subscription_config={"messages_per_tick": 75, "max_retries": 10},
+):
     """Reacts to user registrations with its own subscription settings."""
 
     @handle(UserRegistered)
@@ -225,7 +231,7 @@ class TestEngineInferStreamCategory:
         assert stream_category == "test::custom-stream"
 
     def test_infer_stream_category_raises_when_cannot_infer(self, test_domain):
-        class OrphanHandler(BaseEventHandler):
+        class OrphanHandler(EventHandler):
             @handle(UserRegistered)
             def handle_event(self, event: UserRegistered) -> None:
                 pass
@@ -250,13 +256,13 @@ class TestEngineInferStreamCategory:
             engine._infer_stream_category(NoMetaHandler)
 
     def test_infer_stream_category_from_part_of_aggregate_meta(self, test_domain):
-        class LocalUserEventHandler(BaseEventHandler):
+        class LocalUserEventHandler(EventHandler, part_of=User):
             @handle(UserRegistered)
             def handle_event(self, event: UserRegistered) -> None:
                 pass
 
         _register_user_event_handler(test_domain)
-        test_domain.register(LocalUserEventHandler, part_of=User)
+        test_domain.register(LocalUserEventHandler)
         engine = Engine(test_domain, test_mode=True)
 
         # Registration copies the aggregate's stream category onto the
@@ -274,11 +280,7 @@ class TestEngineConfigPriority:
 
         test_domain.register(User, event_sourced=True)
         test_domain.register(UserRegistered, part_of=User)
-        test_domain.register(
-            CustomConfigHandler,
-            part_of=User,
-            subscription_config={"messages_per_tick": 75, "max_retries": 10},
-        )
+        test_domain.register(CustomConfigHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(test_domain, test_mode=True)
@@ -307,23 +309,26 @@ class TestEngineConfigPriority:
         assert _subscription_for(engine, ProductionEventHandler).messages_per_tick == 10
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer_id: Identifier()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier()
 
 
-class Payment(BaseAggregate):
+class Payment(Aggregate):
     order_id: Identifier()
 
 
-class PaymentConfirmed(BaseEvent):
+class PaymentConfirmed(Event, part_of=Payment):
     order_id: Identifier()
 
 
-class OrderFulfillmentPM(BaseProcessManager):
+class OrderFulfillmentPM(
+    ProcessManager,
+    stream_categories=["test::order", "test::payment"],
+):
     order_id: Identifier()
     status: String(default="new")
 
@@ -339,13 +344,10 @@ class OrderFulfillmentPM(BaseProcessManager):
 class TestEngineProcessManagerSubscriptions:
     def test_creates_one_subscription_per_pm_stream_category(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.register(Payment)
-        test_domain.register(PaymentConfirmed, part_of=Payment)
-        test_domain.register(
-            OrderFulfillmentPM,
-            stream_categories=["test::order", "test::payment"],
-        )
+        test_domain.register(PaymentConfirmed)
+        test_domain.register(OrderFulfillmentPM)
         test_domain.init(traverse=False)
 
         engine = Engine(test_domain, test_mode=True)

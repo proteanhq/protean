@@ -4,13 +4,17 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from protean import Domain, handle
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    Subscriber,
+    handle,
+)
 from protean.adapters.broker.inline import MAX_BACKOFF_DELAY
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
 from protean.fields import String
 from protean.server.engine import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
@@ -28,15 +32,15 @@ def _dead_lettered_ids(broker, stream, group):
     ]
 
 
-class DLQTestAggregate(BaseAggregate):
+class DLQTestAggregate(Aggregate):
     name: String(required=True)
 
 
-class DLQTestEvent(BaseEvent):
+class DLQTestEvent(Event):
     name: String(required=True)
 
 
-class DLQTestCommand(BaseCommand):
+class DLQTestCommand(Command):
     name: String(required=True)
 
 
@@ -44,7 +48,7 @@ fail_counter = 0
 success_counter = 0
 
 
-class FailThenSucceedHandler(BaseEventHandler):
+class FailThenSucceedHandler(EventHandler):
     """A handler that recovers after transient failures."""
 
     @handle(DLQTestEvent)
@@ -55,25 +59,25 @@ class FailThenSucceedHandler(BaseEventHandler):
             raise RuntimeError(f"Transient failure #{fail_counter}")
 
 
-class AlwaysFailHandler(BaseEventHandler):
+class AlwaysFailHandler(EventHandler):
     @handle(DLQTestEvent)
     def handle_event(self, event):
         raise RuntimeError("Permanent failure")
 
 
-class SuccessHandler(BaseEventHandler):
+class SuccessHandler(EventHandler):
     @handle(DLQTestEvent)
     def handle_event(self, event):
         global success_counter
         success_counter += 1
 
 
-class FailingSubscriber(BaseSubscriber):
+class FailingSubscriber(Subscriber):
     def __call__(self, data: dict):
         raise RuntimeError("Subscriber failure")
 
 
-class SucceedingSubscriber(BaseSubscriber):
+class SucceedingSubscriber(Subscriber, stream="success_stream"):
     def __call__(self, data: dict):
         global success_counter
         success_counter += 1
@@ -136,7 +140,7 @@ class TestBrokerSubscriptionDLQIntegration:
 
     @pytest.mark.asyncio
     async def test_successful_processing_no_dlq(self, test_domain):
-        test_domain.register(SucceedingSubscriber, stream="success_stream")
+        test_domain.register(SucceedingSubscriber)
         test_domain.init(traverse=False)
 
         engine = Engine(test_domain, test_mode=True)
@@ -503,17 +507,20 @@ class TestDLQDiscoveryIntegration:
     def test_discovers_event_handlers(self):
         domain = Domain(__file__, "DiscoverEvents")
 
-        @domain.aggregate
-        class Widget:
+        class Widget(Aggregate):
             name: str
 
-        @domain.event(part_of=Widget)
-        class WidgetCreated:
+        domain.register(Widget)
+
+        class WidgetCreated(Event, part_of=Widget):
             name: str
 
-        @domain.event_handler(part_of=Widget)
-        class WidgetHandler:
+        domain.register(WidgetCreated)
+
+        class WidgetHandler(EventHandler, part_of=Widget):
             pass
+
+        domain.register(WidgetHandler)
 
         domain.init(traverse=False)
 
@@ -524,17 +531,20 @@ class TestDLQDiscoveryIntegration:
     def test_discovers_command_handlers(self):
         domain = Domain(__file__, "DiscoverCommands")
 
-        @domain.aggregate
-        class Gadget:
+        class Gadget(Aggregate):
             name: str
 
-        @domain.command(part_of=Gadget)
-        class CreateGadget:
+        domain.register(Gadget)
+
+        class CreateGadget(Command, part_of=Gadget):
             name: str
 
-        @domain.command_handler(part_of=Gadget)
-        class GadgetCommandHandler:
+        domain.register(CreateGadget)
+
+        class GadgetCommandHandler(CommandHandler, part_of=Gadget):
             pass
+
+        domain.register(GadgetCommandHandler)
 
         domain.init(traverse=False)
 
@@ -545,11 +555,11 @@ class TestDLQDiscoveryIntegration:
     def test_discovers_subscribers(self):
         domain = Domain(__file__, "DiscoverSubs")
 
-        class WebhookSub(BaseSubscriber):
+        class WebhookSub(Subscriber, stream="webhooks"):
             def __call__(self, data: dict):
                 pass
 
-        domain.register(WebhookSub, stream="webhooks")
+        domain.register(WebhookSub)
         domain.init(traverse=False)
 
         infos = discover_subscriptions(domain)
@@ -559,23 +569,26 @@ class TestDLQDiscoveryIntegration:
     def test_collect_dlq_streams_all_types(self):
         domain = Domain(__file__, "CollectAll")
 
-        @domain.aggregate
-        class Thing:
+        class Thing(Aggregate):
             name: str
 
-        @domain.event(part_of=Thing)
-        class ThingCreated:
+        domain.register(Thing)
+
+        class ThingCreated(Event, part_of=Thing):
             name: str
 
-        @domain.event_handler(part_of=Thing)
-        class ThingHandler:
+        domain.register(ThingCreated)
+
+        class ThingHandler(EventHandler, part_of=Thing):
             pass
 
-        class ExternalSub(BaseSubscriber):
+        domain.register(ThingHandler)
+
+        class ExternalSub(Subscriber, stream="external_events"):
             def __call__(self, data: dict):
                 pass
 
-        domain.register(ExternalSub, stream="external_events")
+        domain.register(ExternalSub)
         domain.init(traverse=False)
 
         streams = collect_dlq_streams(domain)
@@ -592,17 +605,20 @@ class TestDLQDiscoveryIntegration:
             }
         }
 
-        @domain.aggregate
-        class Item:
+        class Item(Aggregate):
             name: str
 
-        @domain.event(part_of=Item)
-        class ItemAdded:
+        domain.register(Item)
+
+        class ItemAdded(Event, part_of=Item):
             name: str
 
-        @domain.event_handler(part_of=Item)
-        class ItemHandler:
+        domain.register(ItemAdded)
+
+        class ItemHandler(EventHandler, part_of=Item):
             pass
+
+        domain.register(ItemHandler)
 
         domain.init(traverse=False)
 
@@ -799,7 +815,7 @@ class TestEngineErrorResilience:
 
     @pytest.mark.asyncio
     async def test_handle_error_callback_invoked(self, test_domain, caplog):
-        class ErrorTrackingSubscriber(BaseSubscriber):
+        class ErrorTrackingSubscriber(Subscriber, stream="error_track"):
             error_received = None
 
             def __call__(self, data: dict):
@@ -809,7 +825,7 @@ class TestEngineErrorResilience:
             def handle_error(cls, exc, message):
                 cls.error_received = exc
 
-        test_domain.register(ErrorTrackingSubscriber, stream="error_track")
+        test_domain.register(ErrorTrackingSubscriber)
         test_domain.init(traverse=False)
 
         engine = Engine(test_domain, test_mode=True)
@@ -826,7 +842,7 @@ class TestEngineErrorResilience:
 
     @pytest.mark.asyncio
     async def test_handle_error_exception_caught(self, test_domain, caplog):
-        class BrokenErrorHandler(BaseSubscriber):
+        class BrokenErrorHandler(Subscriber, stream="broken_error"):
             def __call__(self, data: dict):
                 raise RuntimeError("primary failure")
 
@@ -834,7 +850,7 @@ class TestEngineErrorResilience:
             def handle_error(cls, exc, message):
                 raise RuntimeError("error handler also broken")
 
-        test_domain.register(BrokenErrorHandler, stream="broken_error")
+        test_domain.register(BrokenErrorHandler)
         test_domain.init(traverse=False)
 
         engine = Engine(test_domain, test_mode=True)

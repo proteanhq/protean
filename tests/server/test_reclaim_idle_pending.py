@@ -23,10 +23,7 @@ from uuid import uuid4
 import pytest
 import redis
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Event, EventHandler, Subscriber
 from protean.domain import Domain
 from protean.fields import Boolean, Identifier, String
 from protean.server import Engine
@@ -69,17 +66,17 @@ def _close_built_domains():
             domain.close()
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     label = String()
 
 
-class ShipmentBooked(BaseEvent):
+class ShipmentBooked(Event, part_of=Shipment):
     shipment_id = Identifier(identifier=True)
     label = String()
     fail = Boolean(default=False)
 
 
-class ShipmentTracker(BaseEventHandler):
+class ShipmentTracker(EventHandler, part_of=Shipment):
     @handle(ShipmentBooked)
     def track(self, event: ShipmentBooked) -> None:
         if event.fail or event.label in failing_labels:
@@ -87,7 +84,7 @@ class ShipmentTracker(BaseEventHandler):
         handled.append(event.label)
 
 
-class LabelPrinter(BaseSubscriber):
+class LabelPrinter(Subscriber, stream="labels"):
     def __call__(self, data: dict) -> None:
         if data["label"] in failing_labels:
             raise RuntimeError("intentional failure")
@@ -112,9 +109,9 @@ def _domain(**server: object) -> Domain:
     domain.config["server"]["reclaim_idle_seconds"] = RECLAIM_IDLE_SECONDS
     domain.config["server"].update(server)
     domain.register(Shipment)
-    domain.register(ShipmentBooked, part_of=Shipment)
-    domain.register(ShipmentTracker, part_of=Shipment)
-    domain.register(LabelPrinter, stream="labels")
+    domain.register(ShipmentBooked)
+    domain.register(ShipmentTracker)
+    domain.register(LabelPrinter)
     domain.init(traverse=False)
     return domain
 

@@ -6,11 +6,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ConfigurationError, ExpectedVersionError, SendError
 from protean.fields import Identifier, String
@@ -35,18 +32,18 @@ class UserStatus(Enum):
     INACTIVE = "INACTIVE"
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event):
     user_id: Identifier(required=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
 
 
-class UserRenamed(BaseEvent):
+class UserRenamed(Event):
     user_id: Identifier(required=True)
     name: String(required=True, max_length=50)
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     user_id: Identifier(identifier=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
@@ -73,17 +70,17 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class RenameUser(BaseCommand):
+class RenameUser(Command, part_of=User):
     user_id: Identifier(required=True)
     name: String(required=True, max_length=50)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
+    test_domain.register(User)
     test_domain.register(UserRegistered, part_of=User)
     test_domain.register(UserRenamed, part_of=User)
-    test_domain.register(RenameUser, part_of=User)
+    test_domain.register(RenameUser)
     test_domain.init(traverse=False)
 
 
@@ -365,7 +362,7 @@ class TestTransientRetryBehavior:
         test_domain.config["server"]["transient_retry"]["enabled"] = domain_enabled
         attempts = 0
 
-        class H(BaseCommandHandler):
+        class H(CommandHandler):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempts
@@ -409,7 +406,7 @@ class TestTransientRetryBehavior:
         test_domain.config["server"]["transient_retry"]["enabled"] = domain_enabled
         attempts = 0
 
-        class H(BaseCommandHandler):
+        class H(CommandHandler):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempts
@@ -441,14 +438,14 @@ class TestPerHandlerBackoff:
     ):
         attempts = 0
 
-        class H(BaseCommandHandler):
+        class H(CommandHandler, part_of=User, retries=3, backoff=backoff):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempts
                 attempts += 1
                 raise TimeoutError("still down")
 
-        test_domain.register(H, part_of=User, retries=3, backoff=backoff)
+        test_domain.register(H)
         test_domain.init(traverse=False)
         test_domain.config["server"]["transient_retry"]["base_delay_seconds"] = base
 
@@ -466,7 +463,7 @@ class TestEventHandlerTransientRetry:
     def test_event_handler_retries_on_transient(self, mock_sleep, test_domain):
         attempts = 0
 
-        class EH(BaseEventHandler):
+        class EH(EventHandler, part_of=User, retries=2):
             @handle(UserRegistered)
             def on_registered(self, event: UserRegistered) -> None:
                 nonlocal attempts
@@ -474,7 +471,7 @@ class TestEventHandlerTransientRetry:
                 if attempts == 1:
                     raise ConnectionError("transient")
 
-        test_domain.register(EH, part_of=User, retries=2)
+        test_domain.register(EH)
         test_domain.init(traverse=False)
 
         event = UserRegistered(
@@ -493,7 +490,7 @@ class TestEventHandlerTransientRetry:
         attempts = 0
         errors: list[Exception] = []
 
-        class EH(BaseEventHandler):
+        class EH(EventHandler, part_of=User, retries=2):
             @handle(UserRegistered)
             def on_registered(self, event: UserRegistered) -> None:
                 nonlocal attempts
@@ -505,7 +502,7 @@ class TestEventHandlerTransientRetry:
             def handle_error(cls, exc: Exception, message: Message) -> None:
                 errors.append(exc)
 
-        test_domain.register(EH, part_of=User, retries=2)
+        test_domain.register(EH)
         test_domain.init(traverse=False)
         user = User.register(user_id=str(uuid4()), name="John", email="j@example.com")
         message = Message.from_domain_object(user._events[-1])
@@ -522,7 +519,7 @@ class TestVersionAndTransientInteraction:
     def test_independent_counters(self, mock_sleep, test_domain):
         attempts = 0
 
-        class H(BaseCommandHandler):
+        class H(CommandHandler, part_of=User, retries=1):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempts
@@ -532,7 +529,7 @@ class TestVersionAndTransientInteraction:
                 if attempts == 2:
                     raise ConnectionError("transient")
 
-        test_domain.register(H, part_of=User, retries=1)
+        test_domain.register(H)
         test_domain.init(traverse=False)
 
         H._handle(_enrich(test_domain))
@@ -551,7 +548,7 @@ class TestFreshUnitOfWorkPerAttempt:
         in_progress_flags = []
         attempts = 0
 
-        class H(BaseCommandHandler):
+        class H(CommandHandler, part_of=User, retries=3):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempts
@@ -563,7 +560,7 @@ class TestFreshUnitOfWorkPerAttempt:
                 if attempts < 3:
                     raise ConnectionError("transient")
 
-        test_domain.register(H, part_of=User, retries=3)
+        test_domain.register(H)
         test_domain.init(traverse=False)
 
         H._handle(_enrich(test_domain))
@@ -581,14 +578,14 @@ class TestTransientRetryMetric:
         # Each transient retry adds one to ``protean.handler.retried``.
         recorded = []
 
-        class H(BaseCommandHandler):
+        class H(CommandHandler, part_of=User, retries=2):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 if not recorded:
                     recorded.append(1)
                     raise ConnectionError("transient")
 
-        test_domain.register(H, part_of=User, retries=2)
+        test_domain.register(H)
         test_domain.init(traverse=False)
 
         H._handle(_enrich(test_domain))
@@ -606,12 +603,12 @@ class TestTransientRetryMetric:
     def test_exhausted_attempt_is_not_counted_as_a_retry(
         self, mock_sleep, test_domain, retried_points
     ):
-        class H(BaseCommandHandler):
+        class H(CommandHandler, part_of=User, retries=2):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 raise ConnectionError("still down")
 
-        test_domain.register(H, part_of=User, retries=2)
+        test_domain.register(H)
         test_domain.init(traverse=False)
 
         with pytest.raises(ConnectionError, match="still down"):
@@ -631,13 +628,13 @@ class TestTransientRetryMetric:
     def test_metric_not_recorded_without_a_retry(
         self, mock_sleep, test_domain, retried_points, error
     ):
-        class H(BaseCommandHandler):
+        class H(CommandHandler, part_of=User, retries=2):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 if error is not None:
                     raise error
 
-        test_domain.register(H, part_of=User, retries=2)
+        test_domain.register(H)
         test_domain.init(traverse=False)
 
         if error is None:
@@ -771,14 +768,14 @@ class TestRetryRespectsDeadline:
     ):
         attempts = 0
 
-        class H(BaseCommandHandler):
+        class H(CommandHandler, part_of=User, retries=3, backoff=backoff):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempts
                 attempts += 1
                 raise ConnectionError("transient")
 
-        test_domain.register(H, part_of=User, retries=3, backoff=backoff)
+        test_domain.register(H)
         test_domain.init(traverse=False)
         if base is not None:
             test_domain.config["server"]["transient_retry"]["base_delay_seconds"] = base
@@ -796,7 +793,7 @@ class TestRetryRespectsDeadline:
         future = datetime.now(UTC) + timedelta(minutes=5)
         attempts = 0
 
-        class H(BaseCommandHandler):
+        class H(CommandHandler, part_of=User, retries=3):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempts
@@ -804,7 +801,7 @@ class TestRetryRespectsDeadline:
                 if attempts == 1:
                     raise ConnectionError("transient")
 
-        test_domain.register(H, part_of=User, retries=3)
+        test_domain.register(H)
         test_domain.init(traverse=False)
 
         g.message_in_context = _message_with_deadline(test_domain, future)
@@ -818,14 +815,14 @@ class TestRetryRespectsDeadline:
         past = datetime.now(UTC) - timedelta(seconds=1)
         attempts = 0
 
-        class H(BaseCommandHandler):
+        class H(CommandHandler, part_of=User):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempts
                 attempts += 1
                 raise ExpectedVersionError("conflict")
 
-        test_domain.register(H, part_of=User)
+        test_domain.register(H)
         test_domain.init(traverse=False)
 
         g.message_in_context = _message_with_deadline(test_domain, past)
@@ -836,15 +833,15 @@ class TestRetryRespectsDeadline:
         mock_sleep.assert_not_called()
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String(max_length=50)
 
 
-class OpenAccount(BaseCommand):
+class OpenAccount(Command):
     account_id: Identifier(required=True)
 
 
-class WriteAccount(BaseCommand):
+class WriteAccount(Command):
     account_id: Identifier(required=True)
 
 
@@ -856,7 +853,7 @@ class TestNestedHandlerTransientRetry:
         outer_runs = 0
         inner_runs = 0
 
-        class AccountHandlers(BaseCommandHandler):
+        class AccountHandlers(CommandHandler, part_of=Account):
             @handle(OpenAccount)
             def open(self, command: OpenAccount) -> None:
                 nonlocal outer_runs
@@ -878,7 +875,7 @@ class TestNestedHandlerTransientRetry:
         test_domain.register(Account)
         test_domain.register(OpenAccount, part_of=Account)
         test_domain.register(WriteAccount, part_of=Account)
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountHandlers)
         test_domain.init(traverse=False)
         test_domain.config["server"]["transient_retry"]["enabled"] = True
         test_domain.config["server"]["transient_retry"]["exceptions"] = [
@@ -900,7 +897,7 @@ class TestNestedHandlerTransientRetry:
     ):
         runs = 0
 
-        class AccountHandlers(BaseCommandHandler):
+        class AccountHandlers(CommandHandler, part_of=Account):
             @handle(WriteAccount)
             def write(self, command: WriteAccount) -> None:
                 nonlocal runs
@@ -909,7 +906,7 @@ class TestNestedHandlerTransientRetry:
 
         test_domain.register(Account)
         test_domain.register(WriteAccount, part_of=Account)
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountHandlers)
         test_domain.init(traverse=False)
         test_domain.config["server"]["transient_retry"]["enabled"] = True
         test_domain.config["server"]["transient_retry"]["exceptions"] = [
@@ -929,7 +926,7 @@ class TestNestedHandlerTransientRetry:
     ):
         runs = {"outer": 0, "inner": 0}
 
-        class OuterHandlers(BaseCommandHandler):
+        class OuterHandlers(CommandHandler, part_of=Account):
             @handle(OpenAccount)
             def open(self, command: OpenAccount) -> None:
                 runs["outer"] += 1
@@ -937,7 +934,12 @@ class TestNestedHandlerTransientRetry:
                     WriteAccount(account_id=command.account_id), asynchronous=False
                 )
 
-        class InnerHandlers(BaseCommandHandler):
+        class InnerHandlers(
+            CommandHandler,
+            part_of=Account,
+            retries=3,
+            retry_exceptions=[ConnectionError],
+        ):
             @handle(WriteAccount)
             def write(self, command: WriteAccount) -> None:
                 runs["inner"] += 1
@@ -946,13 +948,8 @@ class TestNestedHandlerTransientRetry:
         test_domain.register(Account)
         test_domain.register(OpenAccount, part_of=Account)
         test_domain.register(WriteAccount, part_of=Account)
-        test_domain.register(OuterHandlers, part_of=Account)
-        test_domain.register(
-            InnerHandlers,
-            part_of=Account,
-            retries=3,
-            retry_exceptions=[ConnectionError],
-        )
+        test_domain.register(OuterHandlers)
+        test_domain.register(InnerHandlers)
         test_domain.init(traverse=False)
 
         with pytest.raises(ConnectionError):

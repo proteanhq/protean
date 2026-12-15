@@ -7,9 +7,7 @@ from opentelemetry.sdk.metrics import MeterProvider as SDKMeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.resources import Resource
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.port.database import DatabaseHealth
@@ -129,15 +127,15 @@ def _attach_redis(monkeypatch, domain, client) -> None:
     monkeypatch.setattr(broker._adapter, "get_connection", lambda: client)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name = String()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     id = Identifier()
 
 
-class OrderEventHandler(BaseEventHandler):
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         pass
@@ -567,7 +565,7 @@ class TestHandRolledPoolMetrics:
         # so its lag is unknown.
         test_domain.register(Order)
         test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(OrderEventHandler, part_of=Order)
+        test_domain.register(OrderEventHandler)
         test_domain.init(traverse=False)
 
         [(_, status)] = _collect_subscription_statuses([test_domain])

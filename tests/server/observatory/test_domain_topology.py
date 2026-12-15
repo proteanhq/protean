@@ -22,20 +22,20 @@ def client(observatory):
 @pytest.fixture
 def single_agg_domain():
     """Domain with one aggregate, so it has no links between aggregates."""
-    from protean import Domain
-    from protean.core.aggregate import BaseAggregate
-    from protean.core.event import BaseEvent
+    from protean import Aggregate, Domain, Event
     from protean.fields import Identifier, String
 
     domain = Domain(name="SingleAgg")
 
-    @domain.aggregate
-    class Product(BaseAggregate):
+    class Product(Aggregate):
         name = String(required=True)
 
-    @domain.event(part_of=Product)
-    class ProductCreated(BaseEvent):
+    domain.register(Product)
+
+    class ProductCreated(Event, part_of=Product):
         product_id = Identifier(required=True)
+
+    domain.register(ProductCreated)
 
     domain.init(traverse=False)
     return domain

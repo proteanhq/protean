@@ -19,10 +19,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, apply
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.server import Engine
@@ -37,12 +34,12 @@ pytestmark = pytest.mark.no_test_domain
 DOUBLING_TO_ONE_SECOND = [0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.0, 1.0]
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     id = Identifier()
     email = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
 
     @apply
@@ -50,7 +47,7 @@ class User(BaseAggregate):
         self.email = event.email
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def handle_registered(self, event: Registered) -> None:
         pass
@@ -69,9 +66,9 @@ class UserEventHandler(BaseEventHandler):
 def domain(request):
     domain = Domain(name="Test")
     domain.config["event_store"] = request.param
-    domain.register(User, event_sourced=True)
+    domain.register(User)
     domain.register(Registered, part_of=User)
-    domain.register(UserEventHandler, part_of=User)
+    domain.register(UserEventHandler)
     domain.init(traverse=False)
     with domain.domain_context():
         yield domain

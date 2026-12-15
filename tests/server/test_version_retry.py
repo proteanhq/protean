@@ -11,11 +11,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
     ConfigurationError,
@@ -37,22 +34,22 @@ class UserStatus(Enum):
     INACTIVE = "INACTIVE"
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event):
     user_id: Identifier(required=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
 
 
-class UserActivated(BaseEvent):
+class UserActivated(Event):
     user_id: Identifier(required=True)
 
 
-class UserRenamed(BaseEvent):
+class UserRenamed(Event):
     user_id: Identifier(required=True)
     name: String(required=True, max_length=50)
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     user_id: Identifier(identifier=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
@@ -86,12 +83,12 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class RenameUser(BaseCommand):
+class RenameUser(Command, part_of=User):
     user_id: Identifier(required=True)
     name: String(required=True, max_length=50)
 
 
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(RenameUser)
     def rename(self, command: RenameUser) -> None:
         repo = current_domain.repository_for(User)
@@ -100,7 +97,7 @@ class UserCommandHandler(BaseCommandHandler):
         repo.add(user)
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(UserRegistered)
     def on_registered(self, event: UserRegistered) -> None:
         pass
@@ -108,15 +105,15 @@ class UserEventHandler(BaseEventHandler):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
+    test_domain.register(User)
     test_domain.register(UserRegistered, part_of=User)
     test_domain.register(UserActivated, part_of=User)
     test_domain.register(UserRenamed, part_of=User)
-    test_domain.register(RenameUser, part_of=User)
+    test_domain.register(RenameUser)
     # Tests that define their own `RenameUser` handler would collide with
     # `UserCommandHandler`. The one test that needs `UserCommandHandler`
     # registers it.
-    test_domain.register(UserEventHandler, part_of=User)
+    test_domain.register(UserEventHandler)
     test_domain.init(traverse=False)
 
 
@@ -274,7 +271,7 @@ class TestVersionRetryDefaults:
 class TestRetryOnVersionError:
     @patch("protean.utils.mixins.time.sleep")
     def test_succeeds_on_first_attempt(self, mock_sleep, test_domain, caplog):
-        test_domain.register(UserCommandHandler, part_of=User)
+        test_domain.register(UserCommandHandler)
         test_domain.init(traverse=False)
 
         identifier = _create_user(test_domain)
@@ -298,7 +295,7 @@ class TestRetryOnVersionError:
         attempt_count = 0
         seen_uows = []
 
-        class ConflictHandler(BaseCommandHandler):
+        class ConflictHandler(CommandHandler, part_of=User):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> str:
                 nonlocal attempt_count
@@ -314,7 +311,7 @@ class TestRetryOnVersionError:
                 repo.add(user)
                 return "renamed"
 
-        test_domain.register(ConflictHandler, part_of=User)
+        test_domain.register(ConflictHandler)
         test_domain.init(traverse=False)
 
         identifier = _create_user(test_domain)
@@ -351,14 +348,14 @@ class TestRetryOnVersionError:
     ):
         attempt_count = 0
 
-        class BadHandler(BaseCommandHandler):
+        class BadHandler(CommandHandler, part_of=User):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempt_count
                 attempt_count += 1
                 raise errors[attempt_count - 1]
 
-        test_domain.register(BadHandler, part_of=User)
+        test_domain.register(BadHandler)
         test_domain.init(traverse=False)
 
         identifier = _create_user(test_domain)
@@ -384,14 +381,14 @@ class TestRetryDisabled:
     ):
         attempt_count = 0
 
-        class FailHandler(BaseCommandHandler):
+        class FailHandler(CommandHandler, part_of=User):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempt_count
                 attempt_count += 1
                 raise ExpectedVersionError("conflict")
 
-        test_domain.register(FailHandler, part_of=User)
+        test_domain.register(FailHandler)
         test_domain.init(traverse=False)
 
         # Set after ``init``, so that ``init`` cannot reset the value.
@@ -439,14 +436,14 @@ class TestExponentialBackoff:
         # ``max_delay_seconds``.
         attempt_count = 0
 
-        class FailHandler(BaseCommandHandler):
+        class FailHandler(CommandHandler, part_of=User):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempt_count
                 attempt_count += 1
                 raise ExpectedVersionError("persistent version conflict")
 
-        test_domain.register(FailHandler, part_of=User)
+        test_domain.register(FailHandler)
         test_domain.init(traverse=False)
 
         # Set after ``init``, so that ``init`` cannot reset the values.
@@ -471,7 +468,7 @@ class TestEventHandlerRetry:
     def test_event_handler_retries_on_version_error(self, mock_sleep, test_domain):
         attempt_count = 0
 
-        class RetryEventHandler(BaseEventHandler):
+        class RetryEventHandler(EventHandler, part_of=User):
             @handle(UserRegistered)
             def on_registered(self, event: UserRegistered) -> None:
                 nonlocal attempt_count
@@ -479,7 +476,7 @@ class TestEventHandlerRetry:
                 if attempt_count == 1:
                     raise ExpectedVersionError("concurrent modification")
 
-        test_domain.register(RetryEventHandler, part_of=User)
+        test_domain.register(RetryEventHandler)
         test_domain.init(traverse=False)
 
         event = UserRegistered(
@@ -512,7 +509,7 @@ class TestCommitFailureRetry:
     ):
         attempt_count = 0
 
-        class RegisteringHandler(BaseCommandHandler):
+        class RegisteringHandler(CommandHandler, part_of=User):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempt_count
@@ -522,7 +519,7 @@ class TestCommitFailureRetry:
                 )
                 current_domain.repository_for(User).add(user)
 
-        test_domain.register(RegisteringHandler, part_of=User)
+        test_domain.register(RegisteringHandler)
         test_domain.init(traverse=False)
         assert test_domain.has_outbox is outbox
 
@@ -547,7 +544,7 @@ class TestCommitFailureRetry:
         attempt_count = 0
         stale = None
 
-        class StaleHandler(BaseCommandHandler):
+        class StaleHandler(CommandHandler, part_of=User):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 nonlocal attempt_count
@@ -563,7 +560,7 @@ class TestCommitFailureRetry:
                 user.change_name(command.name)
                 repo.add(user)
 
-        test_domain.register(StaleHandler, part_of=User)
+        test_domain.register(StaleHandler)
         test_domain.init(traverse=False)
         assert test_domain.has_outbox is outbox
 
@@ -596,8 +593,8 @@ class TestSyncEventHandlerConflict:
     """
 
     @staticmethod
-    def _registering_handler(runs: list[str]) -> type[BaseCommandHandler]:
-        class RegisteringHandler(BaseCommandHandler):
+    def _registering_handler(runs: list[str]) -> type[CommandHandler]:
+        class RegisteringHandler(CommandHandler):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
                 runs.append(command.user_id)
@@ -621,7 +618,7 @@ class TestSyncEventHandlerConflict:
         handler_runs = 0
         RegisteringHandler = self._registering_handler(runs)
 
-        class ConflictingReaction(BaseEventHandler):
+        class ConflictingReaction(EventHandler, part_of=User):
             @handle(UserRegistered)
             def on_registered(self, event: UserRegistered) -> None:
                 nonlocal handler_runs
@@ -629,7 +626,7 @@ class TestSyncEventHandlerConflict:
                 raise ExpectedVersionError("reaction conflicted")
 
         test_domain.register(RegisteringHandler, part_of=User)
-        test_domain.register(ConflictingReaction, part_of=User)
+        test_domain.register(ConflictingReaction)
         test_domain.init(traverse=False)
         assert test_domain.config["event_processing"] == "sync"
 
@@ -666,13 +663,13 @@ class TestSyncEventHandlerConflict:
         runs: list[str] = []
         RegisteringHandler = self._registering_handler(runs)
 
-        class ConflictingReaction(BaseEventHandler):
+        class ConflictingReaction(EventHandler, part_of=User):
             @handle(UserRegistered)
             def on_registered(self, event: UserRegistered) -> None:
                 raise ExpectedVersionError("reaction conflicted")
 
         test_domain.register(RegisteringHandler, part_of=User)
-        test_domain.register(ConflictingReaction, part_of=User)
+        test_domain.register(ConflictingReaction)
         test_domain.init(traverse=False)
 
         user_id = str(uuid4())
@@ -691,19 +688,19 @@ class TestSyncEventHandlerConflict:
         ran: list[str] = []
         RegisteringHandler = self._registering_handler(runs)
 
-        class ConflictingReaction(BaseEventHandler):
+        class ConflictingReaction(EventHandler, part_of=User):
             @handle(UserRegistered)
             def on_registered(self, event: UserRegistered) -> None:
                 raise ExpectedVersionError("reaction conflicted")
 
-        class RecordingReaction(BaseEventHandler):
+        class RecordingReaction(EventHandler, part_of=User):
             @handle(UserRegistered)
             def on_registered(self, event: UserRegistered) -> None:
                 ran.append(event.user_id)
 
         test_domain.register(RegisteringHandler, part_of=User)
-        test_domain.register(ConflictingReaction, part_of=User)
-        test_domain.register(RecordingReaction, part_of=User)
+        test_domain.register(ConflictingReaction)
+        test_domain.register(RecordingReaction)
         test_domain.init(traverse=False)
 
         user_id = str(uuid4())
@@ -722,19 +719,19 @@ class TestSyncEventHandlerConflict:
         runs: list[str] = []
         RegisteringHandler = self._registering_handler(runs)
 
-        class ConflictingReaction(BaseEventHandler):
+        class ConflictingReaction(EventHandler, part_of=User):
             @handle(UserRegistered)
             def on_registered(self, event: UserRegistered) -> None:
                 raise ExpectedVersionError("reaction conflicted")
 
-        class FailingReaction(BaseEventHandler):
+        class FailingReaction(EventHandler, part_of=User):
             @handle(UserRegistered)
             def on_registered(self, event: UserRegistered) -> None:
                 raise ValueError("reaction failed")
 
         test_domain.register(RegisteringHandler, part_of=User)
-        test_domain.register(ConflictingReaction, part_of=User)
-        test_domain.register(FailingReaction, part_of=User)
+        test_domain.register(ConflictingReaction)
+        test_domain.register(FailingReaction)
         test_domain.init(traverse=False)
 
         user_id = str(uuid4())
@@ -773,13 +770,13 @@ class TestSyncEventHandlerConflict:
         RegisteringHandler = self._registering_handler(runs)
         error = make_error()
 
-        class FailingReaction(BaseEventHandler):
+        class FailingReaction(EventHandler, part_of=User):
             @handle(UserRegistered)
             def on_registered(self, event: UserRegistered) -> None:
                 raise error
 
         test_domain.register(RegisteringHandler, part_of=User)
-        test_domain.register(FailingReaction, part_of=User)
+        test_domain.register(FailingReaction)
         test_domain.init(traverse=False)
 
         user_id = str(uuid4())
@@ -804,13 +801,13 @@ class TestSyncEventHandlerConflict:
 
         error = Unprintable()
 
-        class FailingReaction(BaseEventHandler):
+        class FailingReaction(EventHandler, part_of=User):
             @handle(UserRegistered)
             def on_registered(self, event: UserRegistered) -> None:
                 raise error
 
         test_domain.register(RegisteringHandler, part_of=User)
-        test_domain.register(FailingReaction, part_of=User)
+        test_domain.register(FailingReaction)
         test_domain.init(traverse=False)
 
         user_id = str(uuid4())
@@ -834,7 +831,7 @@ class TestSyncEventHandlerConflict:
         stale = None
         RegisteringHandler = self._registering_handler(runs)
 
-        class RenamingReaction(BaseEventHandler):
+        class RenamingReaction(EventHandler, part_of=User):
             @handle(UserRegistered)
             def on_registered(self, event: UserRegistered) -> None:
                 nonlocal attempts
@@ -852,7 +849,7 @@ class TestSyncEventHandlerConflict:
                 repo.add(other)
 
         test_domain.register(RegisteringHandler, part_of=User)
-        test_domain.register(RenamingReaction, part_of=User)
+        test_domain.register(RenamingReaction)
         test_domain.init(traverse=False)
 
         other_id = _create_user(test_domain)
@@ -874,15 +871,15 @@ class TestSyncEventHandlerConflict:
         assert self._stored_types(test_domain, user_id) == ["Test.UserRegistered.v1"]
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String(max_length=50)
 
 
-class OpenAccount(BaseCommand):
+class OpenAccount(Command):
     account_id: Identifier(required=True)
 
 
-class WriteAccount(BaseCommand):
+class WriteAccount(Command):
     account_id: Identifier(required=True)
 
 
@@ -907,7 +904,7 @@ class TestNestedHandlerRetry:
         outer_runs = 0
         inner_runs = 0
 
-        class AccountHandlers(BaseCommandHandler):
+        class AccountHandlers(CommandHandler, part_of=Account):
             @handle(OpenAccount)
             def open(self, command: OpenAccount) -> None:
                 nonlocal outer_runs
@@ -926,7 +923,7 @@ class TestNestedHandlerRetry:
                     Account(id=command.account_id, name="written")
                 )
 
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountHandlers)
         test_domain.init(traverse=False)
 
         test_domain.process(OpenAccount(account_id="a1"), asynchronous=False)
@@ -944,14 +941,14 @@ class TestNestedHandlerRetry:
     ):
         runs = 0
 
-        class AccountHandlers(BaseCommandHandler):
+        class AccountHandlers(CommandHandler, part_of=Account):
             @handle(WriteAccount)
             def write(self, command: WriteAccount) -> None:
                 nonlocal runs
                 runs += 1
                 raise ExpectedVersionError("stale")
 
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountHandlers)
         test_domain.init(traverse=False)
 
         with pytest.raises(ExpectedVersionError):
@@ -968,7 +965,7 @@ class TestNestedHandlerRetry:
         outer_runs = 0
         inner_runs = 0
 
-        class AccountHandlers(BaseCommandHandler):
+        class AccountHandlers(CommandHandler, part_of=Account):
             @handle(OpenAccount)
             def open(self, command: OpenAccount) -> None:
                 nonlocal outer_runs
@@ -983,7 +980,7 @@ class TestNestedHandlerRetry:
                 inner_runs += 1
                 raise ExpectedVersionError("stale")
 
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountHandlers)
         test_domain.init(traverse=False)
 
         with pytest.raises(ExpectedVersionError):
@@ -1001,7 +998,7 @@ class TestNestedHandlerRetry:
         outer_runs = 0
         inner_runs = 0
 
-        class AccountHandlers(BaseCommandHandler):
+        class AccountHandlers(CommandHandler, part_of=Account):
             @handle(OpenAccount)
             def open(self, command: OpenAccount) -> None:
                 nonlocal outer_runs
@@ -1022,7 +1019,7 @@ class TestNestedHandlerRetry:
                     Account(id=command.account_id, name="written")
                 )
 
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountHandlers)
         test_domain.init(traverse=False)
 
         test_domain.process(OpenAccount(account_id="a1"), asynchronous=False)
@@ -1037,7 +1034,7 @@ class TestNestedHandlerRetry:
     def _register_catching_handlers(self, test_domain, inner_error, **options):
         runs = {"outer": 0, "inner": 0}
 
-        class AccountHandlers(BaseCommandHandler):
+        class AccountHandlers(CommandHandler):
             @handle(OpenAccount)
             def open(self, command: OpenAccount) -> None:
                 runs["outer"] += 1
@@ -1107,7 +1104,7 @@ class TestNestedHandlerRetry:
         outer_runs = 0
         err = RuntimeError("inner failed")
 
-        class AccountHandlers(BaseCommandHandler):
+        class AccountHandlers(CommandHandler, part_of=Account):
             @handle(OpenAccount)
             def open(self, command: OpenAccount) -> None:
                 nonlocal outer_runs
@@ -1125,7 +1122,7 @@ class TestNestedHandlerRetry:
             def write(self, command: WriteAccount) -> None:
                 raise err
 
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountHandlers)
         test_domain.init(traverse=False)
 
         with pytest.raises(RuntimeError) as excinfo:
@@ -1137,7 +1134,7 @@ class TestNestedHandlerRetry:
         mock_sleep.assert_not_called()
 
 
-class CloseAccount(BaseCommand):
+class CloseAccount(Command, part_of=Account):
     account_id: Identifier(required=True)
 
 
@@ -1147,10 +1144,10 @@ class TestThreeLevelNestedRetry:
         test_domain.register(Account)
         test_domain.register(OpenAccount, part_of=Account)
         test_domain.register(WriteAccount, part_of=Account)
-        test_domain.register(CloseAccount, part_of=Account)
+        test_domain.register(CloseAccount)
 
     def _register_chain(self, test_domain, runs, conflicts):
-        class AccountHandlers(BaseCommandHandler):
+        class AccountHandlers(CommandHandler, part_of=Account):
             @handle(CloseAccount)
             def first(self, command: CloseAccount) -> None:
                 runs["first"] += 1
@@ -1174,7 +1171,7 @@ class TestThreeLevelNestedRetry:
                     Account(id=command.account_id, name="written")
                 )
 
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountHandlers)
         test_domain.init(traverse=False)
 
     @patch("protean.utils.mixins.time.sleep")
@@ -1204,19 +1201,19 @@ class TestThreeLevelNestedRetry:
         assert runs == {"first": attempts, "second": attempts, "third": attempts}
 
 
-class Wallet(BaseAggregate):
+class Wallet(Aggregate):
     owner: String(max_length=50)
 
 
-class WalletOpened(BaseEvent):
+class WalletOpened(Event, part_of=Wallet):
     wallet_id: Identifier(required=True)
 
 
-class OpenWallet(BaseCommand):
+class OpenWallet(Command, part_of=Wallet):
     wallet_id: Identifier(required=True)
 
 
-class FundWallet(BaseCommand):
+class FundWallet(Command, part_of=Wallet):
     wallet_id: Identifier(required=True)
 
 
@@ -1232,12 +1229,12 @@ class TestNestedRetryOutboxRows:
         test_domain.config["enable_outbox"] = True
         test_domain.config["server"]["default_subscription_type"] = "stream"
         test_domain.register(Wallet)
-        test_domain.register(WalletOpened, part_of=Wallet)
-        test_domain.register(OpenWallet, part_of=Wallet)
-        test_domain.register(FundWallet, part_of=Wallet)
+        test_domain.register(WalletOpened)
+        test_domain.register(OpenWallet)
+        test_domain.register(FundWallet)
 
     def _register_chain(self, test_domain, runs, fail_inner, fail_outer):
-        class WalletHandlers(BaseCommandHandler):
+        class WalletHandlers(CommandHandler, part_of=Wallet):
             @handle(OpenWallet)
             def open(self, command: OpenWallet) -> None:
                 runs["outer"] += 1
@@ -1256,7 +1253,7 @@ class TestNestedRetryOutboxRows:
                 wallet.raise_(WalletOpened(wallet_id=wallet.id))
                 current_domain.repository_for(Wallet).add(wallet)
 
-        test_domain.register(WalletHandlers, part_of=Wallet)
+        test_domain.register(WalletHandlers)
         test_domain.init(traverse=False)
 
     def _outbox_types(self, test_domain) -> list[str]:

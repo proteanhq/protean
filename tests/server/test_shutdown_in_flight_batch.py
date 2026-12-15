@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.domain import Processing
 from protean.server import Engine
 from protean.server.engine import DEFAULT_RECLAIM_IDLE_SECONDS
@@ -22,7 +22,7 @@ from tests.server.test_trace_correlation import _attach_recording_redis
 handled: list[dict] = []
 
 
-class FailsOnFlagSubscriber(BaseSubscriber):
+class FailsOnFlagSubscriber(Subscriber, stream="orders"):
     """Raises for a message carrying ``fail``, records every other one."""
 
     def __call__(self, data: dict) -> None:
@@ -34,7 +34,7 @@ class FailsOnFlagSubscriber(BaseSubscriber):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.config["message_processing"] = Processing.ASYNC.value
-    test_domain.register(FailsOnFlagSubscriber, stream="orders")
+    test_domain.register(FailsOnFlagSubscriber)
     test_domain.init(traverse=False)
 
 

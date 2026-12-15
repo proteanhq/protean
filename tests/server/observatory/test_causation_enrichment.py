@@ -9,8 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 import redis
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.infra.causation import (
@@ -28,17 +27,17 @@ from protean.server.observatory.routes.timeline import (
 pytestmark = pytest.mark.no_test_domain
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event):
     user_id = Identifier(required=True)
     name = String(required=True)
 
 
-class UserRenamed(BaseEvent):
+class UserRenamed(Event):
     user_id = Identifier(required=True)
     name = String(required=True)
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     user_id = Identifier(identifier=True)
     name = String(required=True)
 

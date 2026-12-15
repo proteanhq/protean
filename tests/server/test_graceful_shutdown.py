@@ -4,10 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Domain, Event, EventHandler
 from protean.fields import Identifier, String
 from protean.infra.database import Database
 from protean.infra.registry import caches as cache_registry
@@ -18,15 +15,15 @@ from protean.server.engine import Engine
 from protean.utils.mixins import handle
 
 
-class ShutdownUser(BaseAggregate):
+class ShutdownUser(Aggregate):
     email: String()
 
 
-class ShutdownUserRegistered(BaseEvent):
+class ShutdownUserRegistered(Event, part_of=ShutdownUser):
     user_id: Identifier()
 
 
-class ShutdownUserHandler(BaseEventHandler):
+class ShutdownUserHandler(EventHandler, part_of=ShutdownUser):
     @handle(ShutdownUserRegistered)
     def on_registered(self, event: ShutdownUserRegistered) -> None:
         pass
@@ -97,8 +94,8 @@ class TestEngineShutdownOrder:
     def test_shutdown_closes_domain_once_after_subscriptions(self):
         domain = Domain(name="Test")
         domain.register(ShutdownUser)
-        domain.register(ShutdownUserRegistered, part_of=ShutdownUser)
-        domain.register(ShutdownUserHandler, part_of=ShutdownUser)
+        domain.register(ShutdownUserRegistered)
+        domain.register(ShutdownUserHandler)
         domain.init(traverse=False)
 
         with domain.domain_context():

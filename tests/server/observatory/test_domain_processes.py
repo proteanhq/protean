@@ -1,5 +1,6 @@
 import pytest
 
+from protean import ProcessManager
 from protean.server.observatory.routes.domain import (
     _build_event_to_agg_index,
     _build_graph,
@@ -12,42 +13,44 @@ from protean.server.observatory.routes.domain import (
 
 @pytest.fixture
 def pm_domain():
-    from protean import Domain
-    from protean.core.aggregate import BaseAggregate
-    from protean.core.event import BaseEvent
+    from protean import Aggregate, Domain, Event
     from protean.fields import Identifier, String
     from protean.utils.mixins import handle
 
     domain = Domain(name="PMDomain")
 
-    @domain.aggregate
-    class Order(BaseAggregate):
+    class Order(Aggregate):
         customer_id = Identifier(required=True)
         status = String(default="draft")
 
         def place(self):
             self.raise_(OrderPlaced(order_id=self.id, customer_id=self.customer_id))
 
-    @domain.event(part_of=Order)
-    class OrderPlaced(BaseEvent):
+    domain.register(Order)
+
+    class OrderPlaced(Event, part_of=Order):
         order_id = Identifier(required=True)
         customer_id = Identifier(required=True)
 
-    @domain.event(part_of=Order)
-    class OrderConfirmed(BaseEvent):
+    domain.register(OrderPlaced)
+
+    class OrderConfirmed(Event, part_of=Order):
         order_id = Identifier(required=True)
 
-    @domain.aggregate
-    class Shipment(BaseAggregate):
+    domain.register(OrderConfirmed)
+
+    class Shipment(Aggregate):
         order_id = Identifier(required=True)
         status = String(default="pending")
 
-    @domain.event(part_of=Shipment)
-    class ShipmentDispatched(BaseEvent):
+    domain.register(Shipment)
+
+    class ShipmentDispatched(Event, part_of=Shipment):
         shipment_id = Identifier(required=True)
 
-    @domain.process_manager(stream_categories=["order", "shipment"])
-    class OrderFulfillment:
+    domain.register(ShipmentDispatched)
+
+    class OrderFulfillment(ProcessManager, stream_categories=["order", "shipment"]):
         order_id = Identifier(required=True)
         status = String(default="started")
 
@@ -62,6 +65,8 @@ def pm_domain():
         @handle(ShipmentDispatched, end=True, correlate="order_id")
         def handle_shipment_dispatched(self, event):
             pass
+
+    domain.register(OrderFulfillment)
 
     domain.init(traverse=False)
     return domain
@@ -434,29 +439,29 @@ class TestPMGraphAPI:
     def test_ir_endpoint_lists_the_completed_state_once(self):
         from fastapi.testclient import TestClient
 
-        from protean import Domain
-        from protean.core.aggregate import BaseAggregate
-        from protean.core.event import BaseEvent
+        from protean import Aggregate, Domain, Event
         from protean.fields import Identifier
         from protean.server.observatory import Observatory
         from protean.utils.mixins import handle
 
         domain = Domain(name="OneShotDomain")
 
-        @domain.aggregate
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             customer_id = Identifier()
 
-        @domain.event(part_of=Order)
-        class OrderPlaced(BaseEvent):
+        domain.register(Order)
+
+        class OrderPlaced(Event, part_of=Order):
             order_id = Identifier(required=True)
 
-        @domain.event(part_of=Order)
-        class OrderCancelled(BaseEvent):
+        domain.register(OrderPlaced)
+
+        class OrderCancelled(Event, part_of=Order):
             order_id = Identifier(required=True)
 
-        @domain.process_manager(stream_categories=["order"])
-        class OrderFlow:
+        domain.register(OrderCancelled)
+
+        class OrderFlow(ProcessManager, stream_categories=["order"]):
             order_id = Identifier(required=True)
 
             @handle(OrderPlaced, start=True, end=True, correlate="order_id")
@@ -466,6 +471,8 @@ class TestPMGraphAPI:
             @handle(OrderCancelled, end=True, correlate="order_id")
             def on_cancelled(self, event):
                 pass
+
+        domain.register(OrderFlow)
 
         domain.init(traverse=False)
         client = TestClient(Observatory(domains=[domain]).app)

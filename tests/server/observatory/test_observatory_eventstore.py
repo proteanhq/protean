@@ -4,9 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Domain, Event
 from protean.fields import Identifier, String
 from protean.server.observatory import Observatory
 from protean.server.observatory.routes.eventstore import (
@@ -42,22 +40,22 @@ def _new_domain(name="TestDomain"):
 
 
 def _register_order(domain, **options):
-    class Order(BaseAggregate):
+    class Order(Aggregate):
         name = String()
 
         def place(self):
             self.raise_(OrderPlaced(order_id=self.id))
 
-    class OrderPlaced(BaseEvent):
+    class OrderPlaced(Event, part_of=Order):
         order_id = Identifier(required=True)
 
     domain.register(Order, **options)
-    domain.register(OrderPlaced, part_of=Order)
+    domain.register(OrderPlaced)
     return Order
 
 
 def _register_plain(domain, cls_name, **options):
-    agg_cls = type(cls_name, (BaseAggregate,), {"name": String()})
+    agg_cls = type(cls_name, (Aggregate,), {"name": String()})
     domain.register(agg_cls, **options)
     return agg_cls
 

@@ -2,11 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.fields import Identifier, String
 from protean.port.broker import BrokerCapabilities
 from protean.server import Engine
@@ -20,18 +16,18 @@ from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.mixins import handle
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event):
     id: Identifier()
     email: String()
     name: String()
 
 
-class RegisterUser(BaseCommand):
+class RegisterUser(Command, part_of=User):
     email: String()
     name: String()
 
@@ -41,19 +37,23 @@ def dummy(*args):
 
 
 # The engine fixture calls register() with each handler's subscription options.
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler):
     @handle(UserRegistered)
     def handle_user_registered(self, event: UserRegistered) -> None:
         dummy(event)
 
 
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(RegisterUser)
     def handle_register_user(self, command: RegisterUser) -> None:
         dummy(command)
 
 
-class ProductionHandler(BaseEventHandler):
+class ProductionHandler(
+    EventHandler,
+    part_of=User,
+    subscription_profile=SubscriptionProfile.PRODUCTION,
+):
     """Registered with the PRODUCTION profile."""
 
     @handle(UserRegistered)
@@ -61,7 +61,7 @@ class ProductionHandler(BaseEventHandler):
         dummy(event)
 
 
-class ProjectionHandler(BaseEventHandler):
+class ProjectionHandler(EventHandler):
     """Registered with the EVENT_STORE subscription type, as a projection uses."""
 
     @handle(UserRegistered)
@@ -69,7 +69,11 @@ class ProjectionHandler(BaseEventHandler):
         dummy(event)
 
 
-class FastHandler(BaseEventHandler):
+class FastHandler(
+    EventHandler,
+    part_of=User,
+    subscription_profile=SubscriptionProfile.FAST,
+):
     """Registered with the FAST profile."""
 
     @handle(UserRegistered)
@@ -77,7 +81,11 @@ class FastHandler(BaseEventHandler):
         dummy(event)
 
 
-class BatchHandler(BaseEventHandler):
+class BatchHandler(
+    EventHandler,
+    part_of=User,
+    subscription_profile=SubscriptionProfile.BATCH,
+):
     """Registered with the BATCH profile."""
 
     @handle(UserRegistered)
@@ -85,7 +93,15 @@ class BatchHandler(BaseEventHandler):
         dummy(event)
 
 
-class CustomConfigHandler(BaseEventHandler):
+class CustomConfigHandler(
+    EventHandler,
+    part_of=User,
+    subscription_config={
+        "messages_per_tick": 75,
+        "max_retries": 10,
+        "enable_dlq": False,
+    },
+):
     """Registered with its own subscription_config."""
 
     @handle(UserRegistered)
@@ -93,7 +109,7 @@ class CustomConfigHandler(BaseEventHandler):
         dummy(event)
 
 
-class ProfileWithOverridesHandler(BaseEventHandler):
+class ProfileWithOverridesHandler(EventHandler):
     """Registered with the PRODUCTION profile and its own messages_per_tick."""
 
     @handle(UserRegistered)
@@ -108,39 +124,19 @@ def engine(test_domain):
 
     test_domain.register(User, event_sourced=True)
     test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(RegisterUser, part_of=User)
+    test_domain.register(RegisterUser)
 
     test_domain.register(UserEventHandler, part_of=User)
-    test_domain.register(UserCommandHandler, part_of=User)
-    test_domain.register(
-        ProductionHandler,
-        part_of=User,
-        subscription_profile=SubscriptionProfile.PRODUCTION,
-    )
+    test_domain.register(UserCommandHandler)
+    test_domain.register(ProductionHandler)
     test_domain.register(
         ProjectionHandler,
         stream_category="$all",
         subscription_type=SubscriptionType.EVENT_STORE,
     )
-    test_domain.register(
-        FastHandler,
-        part_of=User,
-        subscription_profile=SubscriptionProfile.FAST,
-    )
-    test_domain.register(
-        BatchHandler,
-        part_of=User,
-        subscription_profile=SubscriptionProfile.BATCH,
-    )
-    test_domain.register(
-        CustomConfigHandler,
-        part_of=User,
-        subscription_config={
-            "messages_per_tick": 75,
-            "max_retries": 10,
-            "enable_dlq": False,
-        },
-    )
+    test_domain.register(FastHandler)
+    test_domain.register(BatchHandler)
+    test_domain.register(CustomConfigHandler)
     test_domain.register(
         ProfileWithOverridesHandler,
         part_of=User,

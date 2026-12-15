@@ -10,12 +10,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode, get_current_span
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler, apply
 from protean.fields import Identifier, Integer, String
 from protean.server import Engine
 from protean.server.outbox_processor import OutboxProcessor
@@ -29,14 +24,14 @@ from protean.utils.mixins import handle
 from protean.utils.outbox import Outbox
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email = String()
     name = String()
     password_hash = String()
@@ -48,13 +43,13 @@ class User(BaseAggregate):
         self.password_hash = event.password_hash
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         pass
 
 
-class FailingEventHandler(BaseEventHandler):
+class FailingEventHandler(EventHandler):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         raise RuntimeError("Handler exploded")
@@ -63,24 +58,24 @@ class FailingEventHandler(BaseEventHandler):
 span_recording: list[bool] = []
 
 
-class SpanProbeEventHandler(BaseEventHandler):
+class SpanProbeEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         span_recording.append(get_current_span().is_recording())
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     user_id = Identifier()
     email = String()
 
 
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(Register)
     def register(self, command: Register) -> None:
         pass
 
 
-class DummyAggregate(BaseAggregate):
+class DummyAggregate(Aggregate):
     name = String(max_length=50, required=True)
     count = Integer(default=0)
 
@@ -91,7 +86,7 @@ class DummyAggregate(BaseAggregate):
         )
 
 
-class DummyEvent(BaseEvent):
+class DummyEvent(Event, part_of=DummyAggregate):
     aggregate_id = String(required=True)
     name = String(required=True)
     count = Integer(required=True)
@@ -209,8 +204,8 @@ class TestEngineHandleMessageSpan:
         test_domain.register(Registered, part_of=User)
         test_domain.register(UserEventHandler, part_of=User)
         test_domain.register(FailingEventHandler, part_of=User)
-        test_domain.register(Register, part_of=User)
-        test_domain.register(UserCommandHandler, part_of=User)
+        test_domain.register(Register)
+        test_domain.register(UserCommandHandler)
         test_domain.init(traverse=False)
 
     @pytest.fixture()
@@ -288,7 +283,7 @@ class TestEngineHandleMessageWithoutTelemetry:
         test_domain.register(Registered, part_of=User)
         test_domain.register(UserEventHandler, part_of=User)
         test_domain.register(FailingEventHandler, part_of=User)
-        test_domain.register(SpanProbeEventHandler, part_of=User)
+        test_domain.register(SpanProbeEventHandler)
         test_domain.init(traverse=False)
 
     @pytest.mark.asyncio
@@ -320,7 +315,7 @@ def outbox_domain(test_domain):
     test_domain.config["enable_outbox"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.register(DummyAggregate)
-    test_domain.register(DummyEvent, part_of=DummyAggregate)
+    test_domain.register(DummyEvent)
     test_domain.init(traverse=False)
     return test_domain
 

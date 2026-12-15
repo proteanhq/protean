@@ -6,8 +6,7 @@ import logging
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.fields import Identifier, String
@@ -40,11 +39,11 @@ class RecordingBroker:
         self.recorded_partitions.append((category, key))
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     client_id: String(max_length=50)
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier()
     client_id: String(max_length=50)
 
@@ -63,7 +62,7 @@ def _make_domain(name, lanes_enabled=False, threshold=0, backfill_suffix="backfi
     }
     domain = Domain(name=name, config=config)
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
+    domain.register(OrderPlaced)
     domain.init(traverse=False)
     return domain
 

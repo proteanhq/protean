@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.domain import Processing
 from protean.server import Engine
 from protean.utils.consume_idempotency import extract_payload_message_id
@@ -11,21 +11,21 @@ _call_log: list[dict] = []
 _captured_contexts: list[Message | None] = []
 
 
-class SuccessSubscriber(BaseSubscriber):
+class SuccessSubscriber(Subscriber):
     """A subscriber that records every payload it handles."""
 
     def __call__(self, data: dict) -> None:
         _call_log.append(data)
 
 
-class ContextCapturingSubscriber(BaseSubscriber):
+class ContextCapturingSubscriber(Subscriber):
     """A subscriber that records the message in context while it runs."""
 
     def __call__(self, data: dict) -> None:
         _captured_contexts.append(g.get("message_in_context"))
 
 
-class FailingSubscriber(BaseSubscriber):
+class FailingSubscriber(Subscriber):
     """A subscriber that records the message in context, then fails."""
 
     def __call__(self, data: dict) -> None:
@@ -33,7 +33,7 @@ class FailingSubscriber(BaseSubscriber):
         raise RuntimeError("intentional failure")
 
 
-class FailingErrorHandlerSubscriber(BaseSubscriber):
+class FailingErrorHandlerSubscriber(Subscriber):
     """A subscriber whose error handler fails too."""
 
     def __call__(self, data: dict) -> None:

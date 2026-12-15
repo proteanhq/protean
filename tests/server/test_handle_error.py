@@ -2,13 +2,15 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    Subscriber,
+    apply,
+)
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils import Processing
@@ -34,32 +36,32 @@ def reset_counters():
     broker_error_handler_counter = 0
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     id: Identifier()
     email: String()
     name: String()
     password_hash: String()
 
 
-class Register(BaseCommand):
+class Register(Command):
     email: String()
     name: String()
     password_hash: String()
 
 
-class RegisterWithError(BaseCommand):
+class RegisterWithError(Command):
     email: String()
     name: String()
     password_hash: String()
 
 
-class RegisterWithErrorInErrorHandler(BaseCommand):
+class RegisterWithErrorInErrorHandler(Command):
     email: String()
     name: String()
     password_hash: String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email: String()
     name: String()
     password_hash: String()
@@ -71,7 +73,7 @@ class User(BaseAggregate):
         self.password_hash = event.password_hash
 
 
-class NormalEventHandler(BaseEventHandler):
+class NormalEventHandler(EventHandler, part_of=User):
     """Succeeds on every event."""
 
     @handle(Registered)
@@ -80,7 +82,7 @@ class NormalEventHandler(BaseEventHandler):
         handler_counter += 1
 
 
-class ErrorEventHandler(BaseEventHandler):
+class ErrorEventHandler(EventHandler, part_of=User):
     """Raises on every event and counts its error hook calls."""
 
     @handle(Registered)
@@ -95,7 +97,7 @@ class ErrorEventHandler(BaseEventHandler):
         error_handler_counter += 1
 
 
-class ErrorInErrorHandlerEventHandler(BaseEventHandler):
+class ErrorInErrorHandlerEventHandler(EventHandler, part_of=User):
     """Raises on every event and in its error hook."""
 
     @handle(Registered)
@@ -111,7 +113,7 @@ class ErrorInErrorHandlerEventHandler(BaseEventHandler):
         raise Exception("Error in error handler")
 
 
-class NormalCommandHandler(BaseCommandHandler):
+class NormalCommandHandler(CommandHandler, part_of=User):
     """Succeeds on every command."""
 
     @handle(Register)
@@ -120,7 +122,7 @@ class NormalCommandHandler(BaseCommandHandler):
         handler_counter += 1
 
 
-class ErrorCommandHandler(BaseCommandHandler):
+class ErrorCommandHandler(CommandHandler, part_of=User):
     """Raises on every command and counts its error hook calls."""
 
     @handle(RegisterWithError)
@@ -135,7 +137,7 @@ class ErrorCommandHandler(BaseCommandHandler):
         error_handler_counter += 1
 
 
-class ErrorInErrorHandlerCommandHandler(BaseCommandHandler):
+class ErrorInErrorHandlerCommandHandler(CommandHandler, part_of=User):
     """Raises on every command and in its error hook."""
 
     @handle(RegisterWithErrorInErrorHandler)
@@ -151,7 +153,7 @@ class ErrorInErrorHandlerCommandHandler(BaseCommandHandler):
         raise Exception("Error in error handler")
 
 
-class NormalSubscriber(BaseSubscriber):
+class NormalSubscriber(Subscriber, stream="normal_stream"):
     """Succeeds on every message."""
 
     def __call__(self, data):
@@ -159,7 +161,7 @@ class NormalSubscriber(BaseSubscriber):
         broker_handler_counter += 1
 
 
-class ErrorSubscriber(BaseSubscriber):
+class ErrorSubscriber(Subscriber, stream="error_stream"):
     """Raises on every message and counts its error hook calls."""
 
     def __call__(self, data):
@@ -173,7 +175,7 @@ class ErrorSubscriber(BaseSubscriber):
         broker_error_handler_counter += 1
 
 
-class ErrorInErrorHandlerSubscriber(BaseSubscriber):
+class ErrorInErrorHandlerSubscriber(Subscriber, stream="error_in_error_handler_stream"):
     """Raises on every message and in its error hook."""
 
     def __call__(self, data):
@@ -193,24 +195,22 @@ def register(test_domain):
     test_domain.config["event_processing"] = Processing.ASYNC.value
     test_domain.config["command_processing"] = Processing.ASYNC.value
 
-    test_domain.register(User, event_sourced=True)
+    test_domain.register(User)
     test_domain.register(Registered, part_of=User)
     test_domain.register(Register, part_of=User)
     test_domain.register(RegisterWithError, part_of=User)
     test_domain.register(RegisterWithErrorInErrorHandler, part_of=User)
 
-    test_domain.register(NormalEventHandler, part_of=User)
-    test_domain.register(ErrorEventHandler, part_of=User)
-    test_domain.register(ErrorInErrorHandlerEventHandler, part_of=User)
-    test_domain.register(NormalCommandHandler, part_of=User)
-    test_domain.register(ErrorCommandHandler, part_of=User)
-    test_domain.register(ErrorInErrorHandlerCommandHandler, part_of=User)
+    test_domain.register(NormalEventHandler)
+    test_domain.register(ErrorEventHandler)
+    test_domain.register(ErrorInErrorHandlerEventHandler)
+    test_domain.register(NormalCommandHandler)
+    test_domain.register(ErrorCommandHandler)
+    test_domain.register(ErrorInErrorHandlerCommandHandler)
 
-    test_domain.register(NormalSubscriber, stream="normal_stream")
-    test_domain.register(ErrorSubscriber, stream="error_stream")
-    test_domain.register(
-        ErrorInErrorHandlerSubscriber, stream="error_in_error_handler_stream"
-    )
+    test_domain.register(NormalSubscriber)
+    test_domain.register(ErrorSubscriber)
+    test_domain.register(ErrorInErrorHandlerSubscriber)
 
     test_domain.init(traverse=False)
 

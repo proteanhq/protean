@@ -10,8 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.infra.causation import build_tree_from_group, load_correlation_group
@@ -42,17 +41,17 @@ from tests.shared import FrozenClock
 pytestmark = pytest.mark.no_test_domain
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event):
     user_id = Identifier(required=True)
     name = String(required=True)
 
 
-class UserRenamed(BaseEvent):
+class UserRenamed(Event):
     user_id = Identifier(required=True)
     name = String(required=True)
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     user_id = Identifier(identifier=True)
     name = String(required=True)
 
@@ -1358,10 +1357,10 @@ class TestMultiDomainDeduplication:
 
     def test_distinct_stores_both_included(self, tmp_path):
         # A class belongs to one live domain, so the second domain gets its own.
-        class Member(BaseAggregate):
+        class Member(Aggregate):
             name = String(required=True)
 
-        class MemberJoined(BaseEvent):
+        class MemberJoined(Event, part_of=Member):
             member_id = Identifier(required=True)
 
         domain_a = Domain(name="DomainA", root_path=str(tmp_path / "a"))
@@ -1374,7 +1373,7 @@ class TestMultiDomainDeduplication:
 
             domain_b._initialize()
             domain_b.register(Member)
-            domain_b.register(MemberJoined, part_of=Member)
+            domain_b.register(MemberJoined)
             domain_b.init(traverse=False)
 
             with domain_a.domain_context():

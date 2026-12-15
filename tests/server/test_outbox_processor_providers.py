@@ -11,9 +11,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from protean import Engine
-from protean.core.aggregate import BaseAggregate
-from protean.core.projection import BaseProjection
+from protean import Aggregate, Engine, Projection
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.server.subscription_status import (
@@ -32,8 +30,8 @@ def _domain(**config_overrides) -> Domain:
     return domain
 
 
-def _aggregate(domain: Domain, name: str, **options) -> type[BaseAggregate]:
-    cls = type(name, (BaseAggregate,), {"name": String()})
+def _aggregate(domain: Domain, name: str, **options) -> type[Aggregate]:
+    cls = type(name, (Aggregate,), {"name": String()})
     domain.register(cls, **options)
     return cls
 
@@ -161,10 +159,10 @@ class TestOutboxProviderNames:
         domain.config["databases"]["reports"] = {"provider": "memory"}
         _aggregate(domain, "Order")
 
-        class Summary(BaseProjection):
+        class Summary(Projection, database="reports"):
             summary_id = Identifier(identifier=True)
 
-        domain.register(Summary, database="reports")
+        domain.register(Summary)
         domain.init(traverse=False)
 
         assert _outbox_provider_names(domain) == ["default"]

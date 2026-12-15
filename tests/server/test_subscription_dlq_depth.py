@@ -15,12 +15,8 @@ from uuid import uuid4
 import pytest
 from typer.testing import CliRunner
 
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.cli import app
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.server.subscription.event_store_subscription import FailedPositionStatus
@@ -38,31 +34,31 @@ STATUS_LOGGER = "protean.server.subscription_status"
 runner = CliRunner()
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     client_id = String()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     order_id = Identifier(identifier=True)
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command):
     order_id = Identifier(identifier=True)
 
 
-class OrderNotifier(BaseEventHandler):
+class OrderNotifier(EventHandler):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         pass
 
 
-class OrderAuditor(BaseEventHandler):
+class OrderAuditor(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         pass
 
 
-class PlaceOrderHandler(BaseCommandHandler):
+class PlaceOrderHandler(CommandHandler):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> None:
         pass
@@ -203,7 +199,7 @@ def test_depth_matches_what_eventstore_dlq_list_reports(test_domain):
     test_domain.register(OrderPlaced, part_of=Order)
     test_domain.register(PlaceOrder, part_of=Order)
     test_domain.register(OrderNotifier, part_of=Order)
-    test_domain.register(OrderAuditor, part_of=Order)
+    test_domain.register(OrderAuditor)
     test_domain.register(PlaceOrderHandler, part_of=Order)
     test_domain.init(traverse=False)
     store = test_domain.event_store._adapter

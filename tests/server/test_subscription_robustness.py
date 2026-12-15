@@ -3,11 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Event, EventHandler, Subscriber, apply
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
@@ -23,14 +19,14 @@ broker_counter = 0
 
 
 # @apply resolves the event type hints, so the events come first.
-class Registered(BaseEvent):
+class Registered(Event):
     id: Identifier()
     email: String()
     name: String()
     password_hash: String()
 
 
-class SyncRegistered(BaseEvent):
+class SyncRegistered(Event):
     """A registration that the tests send with the synchronous flag."""
 
     id: Identifier()
@@ -38,12 +34,12 @@ class SyncRegistered(BaseEvent):
     name: String()
 
 
-class EmailSent(BaseEvent):
+class EmailSent(Event):
     id: Identifier()
     email: String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email: String()
     name: String()
     password_hash: String()
@@ -79,7 +75,7 @@ class User(BaseAggregate):
             )
 
 
-class CountingEventHandler(BaseEventHandler):
+class CountingEventHandler(EventHandler, part_of=User):
     """Counts each event it handles."""
 
     @handle(Registered)
@@ -93,7 +89,7 @@ class CountingEventHandler(BaseEventHandler):
         event_handler_counter += 1
 
 
-class FailingEventHandler(BaseEventHandler):
+class FailingEventHandler(EventHandler, part_of=User):
     """Raises on Registered and handles EmailSent."""
 
     @handle(Registered)
@@ -113,7 +109,7 @@ class FailingEventHandler(BaseEventHandler):
         error_handler_counter += 1
 
 
-class UnhandledExceptionEventHandler(BaseEventHandler):
+class UnhandledExceptionEventHandler(EventHandler, part_of=User):
     """Raises on Registered.
 
     Its error handler does nothing, so ``handle_message`` still reports the
@@ -131,7 +127,7 @@ class UnhandledExceptionEventHandler(BaseEventHandler):
         pass
 
 
-class CountingSubscriber(BaseSubscriber):
+class CountingSubscriber(Subscriber, stream="success_stream"):
     """Counts each message it receives."""
 
     def __call__(self, data: dict):
@@ -139,7 +135,7 @@ class CountingSubscriber(BaseSubscriber):
         broker_counter += 1
 
 
-class FailingSubscriber(BaseSubscriber):
+class FailingSubscriber(Subscriber, stream="failure_stream"):
     """Raises on every message."""
 
     def __call__(self, data: dict):
@@ -163,17 +159,17 @@ def reset_counters():
 
 @pytest.fixture(autouse=True)
 def register(test_domain):
-    test_domain.register(User, event_sourced=True)
+    test_domain.register(User)
     test_domain.register(Registered, part_of=User)
     test_domain.register(SyncRegistered, part_of=User)
     test_domain.register(EmailSent, part_of=User)
 
-    test_domain.register(CountingEventHandler, part_of=User)
-    test_domain.register(FailingEventHandler, part_of=User)
-    test_domain.register(UnhandledExceptionEventHandler, part_of=User)
+    test_domain.register(CountingEventHandler)
+    test_domain.register(FailingEventHandler)
+    test_domain.register(UnhandledExceptionEventHandler)
 
-    test_domain.register(CountingSubscriber, stream="success_stream")
-    test_domain.register(FailingSubscriber, stream="failure_stream")
+    test_domain.register(CountingSubscriber)
+    test_domain.register(FailingSubscriber)
 
     test_domain.init(traverse=False)
 

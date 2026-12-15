@@ -21,10 +21,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, EventHandler, ProcessManager
 from protean.domain import Domain
 from protean.fields import Identifier, Integer, String
 from protean.port.broker import LeaseLostError
@@ -64,18 +61,18 @@ def _close_built_domains():
             domain.close()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     order_id = Identifier(identifier=True)
     client_id = String()
     seq = Integer()
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     client_id = String()
     seq = Integer()
 
 
-class OrderTracker(BaseEventHandler):
+class OrderTracker(EventHandler):
     @handle(OrderPlaced)
     def track(self, event: OrderPlaced) -> None:
         # A poisoned (client_id, seq) pair fails on every attempt, so its partition
@@ -85,17 +82,17 @@ class OrderTracker(BaseEventHandler):
         processed[event.client_id].append(event.seq)
 
 
-class PaymentReceived(BaseEvent):
+class PaymentReceived(Event):
     payment_id = Identifier(identifier=True)
     order_id = Identifier()
     seq = Integer()
 
 
-class Payment(BaseAggregate):
+class Payment(Aggregate):
     order_id = Identifier()
 
 
-class OrderSaga(BaseProcessManager):
+class OrderSaga(ProcessManager, sequential_by=True):
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order(self, event: OrderPlaced) -> None:
         pm_processed[event.order_id].append(f"order:{event.seq}")
@@ -142,7 +139,7 @@ def _build_domain(
     if with_pm:
         domain.register(Payment)
         domain.register(PaymentReceived, part_of=Payment)
-        domain.register(OrderSaga, sequential_by=True)
+        domain.register(OrderSaga)
     else:
         domain.register(OrderTracker, part_of=Order, sequential_by="client_id")
     domain.init(traverse=False)
@@ -203,7 +200,7 @@ async def _make_sub(
     return sub
 
 
-def _publish(domain: Domain, category: str, event: BaseEvent, key: str) -> None:
+def _publish(domain: Domain, category: str, event: Event, key: str) -> None:
     """Publish an event to its partition stream the way the outbox does."""
     broker = domain.brokers["default"]
     message = Message.from_domain_object(event)
@@ -216,7 +213,7 @@ def _order_event(client_id: str, seq: int) -> OrderPlaced:
 
 
 def _publish_lane(
-    domain: Domain, category: str, event: BaseEvent, key: str, *, backfill: bool = False
+    domain: Domain, category: str, event: Event, key: str, *, backfill: bool = False
 ) -> None:
     broker = domain.brokers["default"]
     broker._record_partition(category, key)
@@ -676,7 +673,7 @@ def _pm_payment(order_id: str, seq: int) -> PaymentReceived:
     return PaymentReceived(payment_id=str(uuid4()), order_id=order_id, seq=seq)
 
 
-def _pm_publish(broker, category: str, event: BaseEvent, corr: str) -> None:
+def _pm_publish(broker, category: str, event: Event, corr: str) -> None:
     broker._record_partition(category, corr)
     broker.publish(f"{category}:{corr}", Message.from_domain_object(event).to_dict())
 

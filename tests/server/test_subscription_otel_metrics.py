@@ -10,13 +10,16 @@ from opentelemetry.sdk.trace import TracerProvider as SDKTracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
-from protean.core.subscriber import BaseSubscriber
+from protean import (
+    Aggregate,
+    Event,
+    EventHandler,
+    Projection,
+    Projector,
+    Subscriber,
+    apply,
+)
+from protean.core.projector import on
 from protean.domain import Processing
 from protean.fields import Identifier, String
 from protean.server import Engine
@@ -38,13 +41,13 @@ from protean.utils.telemetry import (
 )
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     id = Identifier()
     email = String()
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email = String()
     name = String()
 
@@ -54,24 +57,24 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         pass
 
 
-class FailingEventHandler(BaseEventHandler):
+class FailingEventHandler(EventHandler):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
         raise RuntimeError("Handler exploded")
 
 
-class SucceedingSubscriber(BaseSubscriber):
+class SucceedingSubscriber(Subscriber, stream="test_stream"):
     def __call__(self, data: dict):
         pass
 
 
-class FailingSubscriber(BaseSubscriber):
+class FailingSubscriber(Subscriber):
     def __call__(self, data: dict):
         raise Exception("Subscriber failed")
 
@@ -317,7 +320,7 @@ class TestBrokerSubscriptionMessagesProcessed:
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
         test_domain.config["message_processing"] = Processing.ASYNC.value
-        test_domain.register(SucceedingSubscriber, stream="test_stream")
+        test_domain.register(SucceedingSubscriber)
         test_domain.register(FailingSubscriber, stream="fail_stream")
         test_domain.init(traverse=False)
 
@@ -519,12 +522,12 @@ class TestSubscriptionMetricsInDomainMetrics:
             assert len(points) >= 1, f"No data points for {name}"
 
 
-class LagProjection(BaseProjection):
+class LagProjection(Projection):
     user_id = Identifier(identifier=True)
     name = String()
 
 
-class LagProjector(BaseProjector):
+class LagProjector(Projector, projector_for=LagProjection, aggregates=[User]):
     @on(Registered)
     def on_registered(self, event: Registered):
         pass
@@ -557,9 +560,7 @@ class TestSubscriptionLagSecondsGauge:
         test_domain.register(User)
         test_domain.register(Registered, part_of=User)
         test_domain.register(LagProjection)
-        test_domain.register(
-            LagProjector, projector_for=LagProjection, aggregates=[User]
-        )
+        test_domain.register(LagProjector)
         test_domain.init(traverse=False)
 
     @pytest.fixture(autouse=True)
