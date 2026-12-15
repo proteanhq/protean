@@ -166,13 +166,15 @@ class Weighed(Aggregate):
 def registered_domain(identity_type: str, *elements):
     """Yield an initialised SQLite domain that holds ``elements``, and close it at teardown."""
     domain = sqlite_domain(identity_type)
-    for element in elements:
-        domain.register(element)
+    try:
+        for element in elements:
+            domain.register(element)
 
-    domain.init(traverse=False)
-    with domain.domain_context():
-        yield domain
-    domain.close()
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
 
 
 @pytest.mark.sqlite

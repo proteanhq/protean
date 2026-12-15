@@ -68,22 +68,24 @@ def domain(request, tmp_path):
         name="FreeFormListLookups",
         config={"databases": {"default": _database_config(request.param, tmp_path)}},
     )
-    domain.register(Ledger)
-    domain.register(Archive)
-    domain.register(Labels)
-    domain.register(Shelf)
-    if request.param == "memory":
-        domain.register(Variants)
-    domain.init(traverse=False)
+    try:
+        domain.register(Ledger)
+        domain.register(Archive)
+        domain.register(Labels)
+        domain.register(Shelf)
+        if request.param == "memory":
+            domain.register(Variants)
+        domain.init(traverse=False)
 
-    with domain.domain_context():
-        domain.setup_database()
-        try:
-            yield domain
-        finally:
-            domain.drop_database()
-            domain.databases.close()
-    domain.close()
+        with domain.domain_context():
+            domain.setup_database()
+            try:
+                yield domain
+            finally:
+                domain.drop_database()
+                domain.databases.close()
+    finally:
+        domain.close()
 
 
 ALL_PROVIDERS = [

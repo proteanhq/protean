@@ -65,12 +65,13 @@ def domain(tmp_path):
         "provider": "sqlite",
         "database_uri": f"sqlite:///{tmp_path / 'shop.db'}",
     }
-    domain.register(Product)
-    domain.init(traverse=False)
-    with domain.domain_context():
-        yield domain
-
-    domain.close()
+    try:
+        domain.register(Product)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
 
 
 @pytest.fixture

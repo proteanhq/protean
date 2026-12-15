@@ -102,10 +102,12 @@ class TestSqliteClaimHoldBackWithIntegerIdentity:
             },
             identity_function=lambda: next(ids),
         )
-        domain.register(IntKeyedJob)
-        domain.init(traverse=False)
-        yield domain
-        domain.close()
+        try:
+            domain.register(IntKeyedJob)
+            domain.init(traverse=False)
+            yield domain
+        finally:
+            domain.close()
 
     def test_a_lost_claim_on_an_earlier_row_holds_the_rest_of_its_key(
         self, domain, monkeypatch

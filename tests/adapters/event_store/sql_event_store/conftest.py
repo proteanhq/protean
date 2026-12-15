@@ -173,6 +173,7 @@ def make_shared_domain(backend: str, tmp_path: Path) -> Iterator[Callable[..., D
         if backend == "postgresql":
             _create_pg_schema()
         domain = Domain(name=f"Shared{len(domains)}")
+        domains.append(domain)
         domain.config["databases"]["default"] = shared_database(backend, tmp_path)
         domain.config["event_store"] = {"provider": "sql"}
         domain.config["command_processing"] = "sync"
@@ -189,7 +190,6 @@ def make_shared_domain(backend: str, tmp_path: Path) -> Iterator[Callable[..., D
         context = domain.domain_context()
         context.push()
         contexts.append(context)
-        domains.append(domain)
         provider_adapter(domain, "default").create_schema()
         domain.event_store._require_adapter().create_schema()
         return domain

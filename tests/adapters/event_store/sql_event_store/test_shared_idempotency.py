@@ -139,14 +139,16 @@ class TestTheMemoryStore:
     def domain(self) -> Iterator[Domain]:
         domain = Domain(name="MemoryIdempotency")
         domain.config["command_processing"] = "async"
-        register(domain)
-        domain.init(traverse=False)
-        with domain.domain_context():
-            assert domain.idempotency_store.is_active
-            domain.idempotency_store.flush()
-            yield domain
-            domain.idempotency_store.flush()
-        domain.close()
+        try:
+            register(domain)
+            domain.init(traverse=False)
+            with domain.domain_context():
+                assert domain.idempotency_store.is_active
+                domain.idempotency_store.flush()
+                yield domain
+                domain.idempotency_store.flush()
+        finally:
+            domain.close()
 
     def test_the_key_is_recorded_before_process_returns(self, domain):
         key = str(uuid4())
