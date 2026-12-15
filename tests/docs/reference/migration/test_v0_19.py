@@ -10,7 +10,6 @@ import pytest
 
 from protean import Aggregate, Command, DatabaseModel, Event, Projection
 from protean.adapters.database.sqlalchemy import render_index_ddl
-from protean.core.aggregate import BaseAggregate
 from protean.core.entity import invariant
 from protean.domain import Domain
 from protean.exceptions import (
