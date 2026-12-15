@@ -145,6 +145,20 @@ class TestEveryModuleLoadedAgain:
         assert "The latest load has no" not in str(ours[0].message)
         assert ours[0].filename == __file__
 
+    def test_a_file_loaded_again_through_a_link_replaces_its_classes(self, shop):
+        shop.first_load()
+        link = shop.trees.root / "link"
+        link.symlink_to(shop.folder, target_is_directory=True)
+        sys.modules["fa_shop"].__path__ = [str(link)]
+
+        domain = shop.load_again("reload", "domain", "product")
+        with pytest.warns(RuntimeWarning, match=LEFT_OUT) as caught:
+            domain.init()
+
+        assert "link" in sys.modules["fa_shop.product"].__file__
+        assert "The latest load has no" not in str(caught[0].message)
+        assert shop.cls("product", "Product") in _records(domain)
+
     def test_a_file_loaded_again_under_another_name_counts(self, shop):
         shop.first_load()
         old = shop.cls("product", "Product")

@@ -196,12 +196,10 @@ def _warn_left_out(domain: Domain, left_out: list[type], current: list[type]) ->
     modules = ", ".join(
         f"`{name}`" for name in sorted({c.__module__ for c in left_out})
     )
-    replaced = {(folders.class_file(cls), cls.__qualname__) for cls in current}
+    latest = {_declared_as(cls) for cls in current}
     missing = ", ".join(
         sorted(
-            f"`{cls.__name__}`"
-            for cls in left_out
-            if (folders.class_file(cls), cls.__qualname__) not in replaced
+            f"`{cls.__name__}`" for cls in left_out if _declared_as(cls) not in latest
         )
     )
     warnings.warn(
@@ -214,6 +212,11 @@ def _warn_left_out(domain: Domain, left_out: list[type], current: list[type]) ->
         RuntimeWarning,
         stacklevel=external_stacklevel(),
     )
+
+
+def _declared_as(cls: type) -> tuple[str, str]:
+    """Return the resolved file that declares *cls* and the name it has there."""
+    return os.path.realpath(folders.class_file(cls) or ""), cls.__qualname__
 
 
 def _shared_kind(cls: type) -> bool:

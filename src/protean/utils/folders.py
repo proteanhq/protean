@@ -165,29 +165,31 @@ def from_earlier_loads(classes: Iterable[type]) -> set[type]:
 
     A class whose file exists and has no module in ``sys.modules`` is current.
     """
-    by_file: dict[Path, list[ModuleType]] = {}
+    loaded = _modules_by_file()
+    return {cls for cls in classes if _is_from_earlier_load(cls, loaded)}
+
+
+def _modules_by_file() -> dict[Path, list[ModuleType]]:
+    loaded: dict[Path, list[ModuleType]] = {}
     for module in list(sys.modules.values()):
         file = _file_of(module)
         if file is not None:
-            by_file.setdefault(_real(Path(file)), []).append(module)
+            loaded.setdefault(_real(Path(file)), []).append(module)
+    return loaded
 
-    earlier = set()
-    for cls in classes:
-        file = class_file(cls)
-        if file is None:
-            continue
-        # The traversal can keep an earlier load in ``sys.modules`` under
-        # another name, so the module under the class's own name decides first.
-        if module_file(cls.__module__) == file:
-            modules = [sys.modules[cls.__module__]]
-        else:
-            modules = by_file.get(_real(Path(file)), [])
-        if modules:
-            if not any(_holds(module, cls) for module in modules):
-                earlier.add(cls)
-        elif not os.path.exists(file):
-            earlier.add(cls)
-    return earlier
+
+def _is_from_earlier_load(cls: type, loaded: dict[Path, list[ModuleType]]) -> bool:
+    file = class_file(cls)
+    if file is None:
+        return False
+    modules = loaded.get(_real(Path(file)), [])
+    if not modules:
+        return not os.path.exists(file)
+    # The traversal can keep an earlier load in ``sys.modules`` under another
+    # name, so the module under the class's own name decides when it is there.
+    named = sys.modules.get(cls.__module__)
+    modules = [module for module in modules if module is named] or modules
+    return not any(_holds(module, cls) for module in modules)
 
 
 def _holds(module: ModuleType, cls: type) -> bool:
