@@ -279,9 +279,42 @@ Events](raising-events.md#es-raise-apply) for details.
 
 ## Invariant Inheritance
 
-Invariants defined on a parent class are inherited by subclasses through
-standard Python MRO resolution. A subclass inherits all `@invariant.pre` and
-`@invariant.post` methods from its parents, and can add its own.
+A subclass inherits every `@invariant.pre` and `@invariant.post` method of its
+parents, and can add its own. This holds for aggregates, entities, value
+objects and domain services.
+
+To replace an inherited invariant, define an `@invariant.pre` or
+`@invariant.post` method of the same name in the subclass. The subclass method
+runs in place of the parent method, under its own stage. A `pre` method can
+replace a `post` invariant, and the parent's `post` check then no longer runs.
+
+```python
+# fragment
+class Order(BaseAggregate):
+    total: Float()
+
+    @invariant.post
+    def total_within_limit(self):
+        if self.total is not None and self.total > 1000:
+            raise ValidationError({"total": ["Total must be at most 1000"]})
+
+
+class WholesaleOrder(Order):
+    @invariant.post
+    def total_within_limit(self):
+        if self.total is not None and self.total > 50000:
+            raise ValidationError({"total": ["Total must be at most 50000"]})
+```
+
+`WholesaleOrder(total=5000)` passes, and `Order(total=5000)` fails.
+
+A plain method, with no `@invariant` marker, cannot replace an inherited
+invariant. When a subclass defines one with the name of an inherited
+invariant, Protean raises `IncorrectUsageError` as it registers the class:
+
+```
+IncorrectUsageError: `WholesaleOrder.total_within_limit` shadows the invariant `total_within_limit` of `Order` with a plain method. Mark `total_within_limit` with `@invariant.pre` or `@invariant.post` to replace the inherited invariant.
+```
 
 ## Error Structure
 

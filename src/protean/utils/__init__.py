@@ -388,6 +388,78 @@ def _reject_invariants(cls: type, element_type: str) -> None:
                 raise IncorrectUsageError(f"{message} {hint}" if hint else message)
 
 
+_INVARIANT_STAGES = ("pre", "post")
+
+
+def _invariant_stage(attr: Any) -> str | None:
+    """Return the stage of an ``@invariant`` method, or ``None`` for any other attribute."""
+    # ``classmethod`` and ``staticmethod`` hide the marker on the wrapped function.
+    if isinstance(attr, (classmethod, staticmethod)):
+        attr = attr.__func__
+    if callable(attr):
+        return getattr(attr, "_invariant", None)
+    return None
+
+
+def _record_invariants(
+    klass: type,
+    found: dict[str, dict[str, Callable[..., Any]]],
+    seen: set[str],
+    plain: dict[str, type],
+) -> None:
+    """Add each method *klass* defines under a name not in *seen* to *found* or *plain*.
+
+    Raises:
+        IncorrectUsageError: *klass* declares an invariant named in *plain*.
+    """
+    for name, attr in vars(klass).items():
+        if name.startswith("__") and name.endswith("__"):
+            continue
+        stage = _invariant_stage(attr)
+        if stage is not None and name in plain:
+            raise IncorrectUsageError(
+                f"`{plain[name].__name__}.{name}` shadows the invariant "
+                f"`{name}` of `{klass.__name__}` with a plain method. Mark "
+                f"`{name}` with `@invariant.pre` or `@invariant.post` to "
+                "replace the inherited invariant."
+            )
+        if name in seen:
+            continue
+        if stage is not None:
+            seen.add(name)
+            found[stage][name] = attr
+        elif callable(attr) or isinstance(attr, (classmethod, staticmethod)):
+            seen.add(name)
+            plain[name] = klass
+
+
+def _register_invariants(
+    cls: type, registry: dict[str, dict[str, Callable[..., Any]]]
+) -> None:
+    """Fill *registry* with the ``@invariant`` methods of *cls*, by stage and name.
+
+    The most derived definition of each name wins, as in Python name lookup, so
+    an ``@invariant`` method replaces an inherited invariant of the same name
+    under its own stage. A non-callable attribute does not hide an inherited
+    invariant.
+
+    Raises:
+        IncorrectUsageError: A plain method shadows an inherited invariant.
+    """
+    found: dict[str, dict[str, Callable[..., Any]]] = {
+        stage: {} for stage in _INVARIANT_STAGES
+    }
+    seen: set[str] = set()
+    # Maps the name of each plain method to the class that defines it.
+    plain: dict[str, type] = {}
+    for klass in cls.__mro__:
+        _record_invariants(klass, found, seen, plain)
+
+    # Each stage gets a new dict, so a ``_run_invariants`` call that iterates
+    # the old one in another thread sees no change in size.
+    registry.update(found)
+
+
 def _rebuild_function_with_new_class_cell(
     func: Callable[..., Any] | None,
     new_cls: type,

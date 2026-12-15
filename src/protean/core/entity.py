@@ -76,6 +76,7 @@ from protean.utils import (
     _ensure_template_dict,
     _generate_identity,
     _refuse_positional,
+    _register_invariants,
     inflection,
 )
 from protean.utils.class_form import (
@@ -687,10 +688,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         self._initialized = True
 
     def _discover_invariants(self) -> None:
-        for klass in type(self).__mro__:
-            for name, attr in vars(klass).items():
-                if callable(attr) and hasattr(attr, "_invariant"):
-                    self._invariants[attr._invariant][name] = attr
+        _register_invariants(type(self), self._invariants)
 
     def _update_data(self, *data_dict: dict[str, Any], **kwargs: Any) -> None:
         """Assign the values in ``data_dict`` and ``kwargs``, and raise one ``ValidationError`` for all failures."""
@@ -1793,7 +1791,7 @@ def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]
         _ensure_part_of_reference(entity_cls)
         _bind_reference_shadows(entity_cls)
 
-    _register_invariants(entity_cls)
+    _register_invariants(entity_cls, entity_cls._invariants)
 
     return element_cls
 
@@ -1837,18 +1835,6 @@ def _bind_reference_shadows(entity_cls: type[BaseEntity]) -> None:
             shadow_field_name, shadow_field = field_obj.get_shadow_field()
             if shadow_field_name is not None:
                 shadow_field.__set_name__(entity_cls, shadow_field_name)
-
-
-def _register_invariants(entity_cls: type[BaseEntity]) -> None:
-    """Record the methods marked ``@invariant`` across ``entity_cls``'s MRO."""
-    for klass in entity_cls.__mro__:
-        for method_name, method in vars(klass).items():
-            if (
-                not (method_name.startswith("__") and method_name.endswith("__"))
-                and callable(method)
-                and hasattr(method, "_invariant")
-            ):
-                entity_cls._invariants[method._invariant][method_name] = method
 
 
 _INVARIANT_STAGE_CODES: dict[str, DiagnosticCode] = {

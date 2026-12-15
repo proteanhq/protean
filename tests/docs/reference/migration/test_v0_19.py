@@ -714,3 +714,40 @@ class TestFieldDefaultsCheckedAtClassCreation:
         assert [html.unescape(row) for row in rows] == [
             line.strip() for line in declared
         ]
+
+
+class TestInvariantOverrideSection:
+    SECTION = (
+        "## A subclass replaces an inherited invariant only with an `@invariant` method"
+    )
+
+    def _body(self) -> str:
+        text = PAGE.read_text()
+        start = text.index(f"\n{self.SECTION}\n")
+        return text[start : text.index("\n### Who is affected", start)]
+
+    def test_contents_list_links_the_section(self):
+        assert (
+            "- [A subclass replaces an inherited invariant only with an "
+            "`@invariant` method]"
+            "(#a-subclass-replaces-an-inherited-invariant-only-with-an-invariant-method): "
+        ) in PAGE.read_text()
+
+    def test_the_block_prints_the_message_registration_raises(self):
+        blocks = extract_blocks(self._body())
+        assert len(blocks) == 1
+
+        code, printed = blocks[0].source.rsplit("\n# ", 1)
+        namespace = {
+            "BaseAggregate": BaseAggregate,
+            "Float": Float,
+            "ValidationError": ValidationError,
+            "invariant": invariant,
+        }
+        exec(code, namespace)
+
+        domain = Domain(name="Shop", root_path=".")
+        with pytest.raises(IncorrectUsageError) as exc:
+            domain.register(namespace["WholesaleOrder"])
+
+        assert printed.strip() == f"IncorrectUsageError: {exc.value}"
