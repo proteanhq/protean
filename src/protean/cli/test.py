@@ -87,13 +87,13 @@ TEST_CONFIGS = {
 DATABASE_ADAPTERS = {
     "MEMORY": "memory",
     "POSTGRESQL": "postgresql",
-    # One provider, two drivers. psycopg 3 is the default, and this target
-    # keeps the psycopg2 fallback under the same suite.
+    # The PostgreSQL provider on its psycopg2 driver. psycopg 3 is the
+    # default, and this target keeps the psycopg2 fallback under the suite.
     "POSTGRESQL_PSYCOPG2": "postgresql_psycopg2",
     "SQLITE": "sqlite",
     "MSSQL": "mssql",
-    # One provider, two SQLAlchemy dialect names. Every dialect-sensitive
-    # branch in the adapter has to accept "mariadb" as well as "mysql".
+    # The MySQL provider also serves the "mariadb" SQLAlchemy dialect. Every
+    # dialect-sensitive branch in the adapter has to accept both names.
     "MYSQL": "mysql",
     "MARIADB": "mariadb",
     "ELASTICSEARCH": "elasticsearch",

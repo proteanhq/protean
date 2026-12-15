@@ -415,7 +415,7 @@ or `requires_any` marker. The main modules:
 | `test_optimistic_locking.py` | `CRUD`, `OPTIMISTIC_LOCKING` | Version-based concurrency control |
 | `test_provider.py` | `CRUD`, `FILTER` | Provider health checks and data reset |
 | `test_provider_lifecycle.py` | `CRUD`, `FILTER` | Provider init, close, ping |
-| `test_transactions.py` | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` | Unit of Work commit/rollback |
+| `test_transactions.py` | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`; `SIMULATED_TRANSACTIONS` for a read outside the Unit of Work | Unit of Work commit/rollback |
 | `test_atomic_transactions.py` | `TRANSACTIONS` | ACID transaction guarantees |
 | `test_read_your_writes.py` | `TRANSACTIONS` | Reads inside a Unit of Work see its pending writes; a rollback leaves no partial write |
 | `test_raw_queries.py` | `RAW_QUERIES` | Raw query execution |
