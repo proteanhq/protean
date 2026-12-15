@@ -1267,3 +1267,18 @@ class TestSelectAdaptersCli:
         )
         assert list(legs) == ["postgresql", "redis", "sqlite", "message-db"]
         assert legs["message-db"] == "message-db postgres"
+
+    def test_runs_without_pytest_installed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """CI runs this command after ``uv sync``, which installs no test tools."""
+        import tests
+        import tests.conformance
+
+        monkeypatch.setitem(sys.modules, "pytest", None)
+        for module in ("tests.shared", "tests.conformance.adapter_configs"):
+            monkeypatch.delitem(sys.modules, module, raising=False)
+        monkeypatch.delattr(tests, "shared", raising=False)
+        monkeypatch.delattr(tests.conformance, "adapter_configs", raising=False)
+
+        assert "postgresql" in self.select(tmp_path)

@@ -12,8 +12,6 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-import pytest
-
 from protean.domain import Domain
 
 
@@ -107,7 +105,12 @@ def initialize_domain(name="Tests", root_path=None):
     return domain
 
 
+# ``protean test select-adapters`` loads this module through
+# ``tests/conformance/adapter_configs.py`` in an environment without the test
+# dependencies, so the helpers below import ``pytest`` only when they run.
 def assert_str_is_uuid(value: str) -> None:
+    import pytest
+
     try:
         UUID(value)
     except ValueError:
@@ -115,6 +118,8 @@ def assert_str_is_uuid(value: str) -> None:
 
 
 def assert_int_is_uuid(value: int) -> None:
+    import pytest
+
     try:
         UUID(int=value)
     except ValueError:
