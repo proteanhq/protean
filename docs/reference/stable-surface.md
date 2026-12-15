@@ -85,13 +85,14 @@ disappears.
 ## What is Provisional
 
 - **The ports** in the `protean.port.*` modules, for third-party adapter
-  authors: each Port protocol, its sub-protocols, its capability flag and the
-  typed records that cross it. A provider implements `DatabasePort`,
-  `EventStorePort`, `CachePort` or `BrokerPort`. An adapter's DAO class
-  implements `DAOPort` and the `protean.port.dao` sub-protocols that match its
-  provider's capability flags. Its lookup classes subclass `LookupPort`. The
-  export index lists each name. The partitioning and stream retention methods
-  are enumerated in [Broker partitioning](adapters/broker/partitioning.md).
+  authors: each Port protocol, its sub-protocols, its capability flag, the
+  typed records that cross it, and the other names the export index lists for
+  these modules, such as `LeaseLostError`. A provider implements
+  `DatabasePort`, `EventStorePort`, `CachePort` or `BrokerPort`. An adapter's
+  DAO class implements `DAOPort` and the `protean.port.dao` sub-protocols that
+  match its provider's capability flags. Its lookup classes subclass
+  `LookupPort`. The partitioning and stream retention methods are enumerated
+  in [Broker partitioning](adapters/broker/partitioning.md).
 - **The services** in `protean.infra`: `EventStore`, `Broker`, `Cache`,
   `Database` and `DAO`, with the methods application code calls, as in
   `domain.event_store.append(...)` or `domain.brokers["default"].publish(...)`.
