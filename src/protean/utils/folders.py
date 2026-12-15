@@ -12,6 +12,7 @@ import os
 import sys
 import weakref
 from pathlib import Path
+from types import ModuleType
 from typing import TYPE_CHECKING
 
 from protean.exceptions import IncorrectUsageError
@@ -33,6 +34,10 @@ _claims: dict[Path, "Domain"] = {}
 _class_files: "weakref.WeakKeyDictionary[type, str | None]" = (
     weakref.WeakKeyDictionary()
 )
+
+# The module that created each element class, and the spec it had then.
+# ``importlib.reload()`` keeps the module object and gives it a new spec.
+_class_loads: "weakref.WeakKeyDictionary[type, tuple[weakref.ref[ModuleType], object]]" = weakref.WeakKeyDictionary()
 
 
 def is_skipped(path: Path) -> bool:
@@ -135,7 +140,41 @@ def class_file(cls: type) -> str | None:
         return _class_files[cls]
     except KeyError:
         file = _class_files[cls] = module_file(cls.__module__)
+        module = sys.modules.get(cls.__module__)
+        if module is not None:
+            _class_loads[cls] = (weakref.ref(module), _spec_of(module))
         return file
+
+
+def _spec_of(module: ModuleType) -> object:
+    # IPython's ``%run`` builds a module with no ``__spec__``.
+    return getattr(module, "__spec__", None)
+
+
+def is_from_earlier_load(cls: type) -> bool:
+    """Return whether the module file that created *cls* was loaded again since.
+
+    ``sys.modules`` then holds a later load of the file. A class whose file no
+    module in ``sys.modules`` comes from is from no earlier load.
+    """
+    file = class_file(cls)
+    load = _class_loads.get(cls)
+    if file is None or load is None:
+        return False
+    module, spec = load[0](), load[1]
+    named = sys.modules.get(cls.__module__)
+    if named is not None and module_file(cls.__module__) == file:
+        return named is not module or _spec_of(named) is not spec
+    # The later load can have another name, as when a test imports the file by path.
+    loads = [
+        other
+        for other in list(sys.modules.values())
+        if isinstance(other_file := getattr(other, "__file__", None), str)
+        and _real(Path(other_file)) == _real(Path(file))
+    ]
+    return bool(loads) and not any(
+        other is module and _spec_of(other) is spec for other in loads
+    )
 
 
 def domain_of_class(cls: type) -> "Domain | None":

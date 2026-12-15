@@ -13,7 +13,8 @@ import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from types import FunctionType
+from typing import TYPE_CHECKING, Any, get_args
 
 from pydantic import ConfigDict
 from pydantic._internal._model_construction import (
@@ -235,6 +236,14 @@ def _class_domain_of(cls: type, holder: type) -> "Domain | None":
     )
 
 
+# The attributes that hold the message class of a marked method.
+_MESSAGE_MARKS = ("_target_cls", "_event_cls")
+
+# The attributes of a field or a field spec that can hold an element class, or
+# an annotation that names one.
+_FIELD_TARGETS = ("to_cls", "value_object_cls", "content_type", "_python_type")
+
+
 def _linked_classes(keywords: dict[str, Any]) -> list[tuple[str, type]]:
     linked: list[tuple[str, type]] = []
     for keyword in _LINK_KEYWORDS:
@@ -415,6 +424,35 @@ def _refuse_held_links(
         kind = getattr(getattr(holder, "element_type", None), "name", None)
         if kind not in _SHARED_KINDS:
             _refuse_two_domains(cls, source, held_by, folder_domain)
+
+
+def referenced_classes(cls: type) -> Iterator[type]:
+    """Yield each class that *cls* refers to by class object.
+
+    These are its bases, the classes its class keywords name, the messages its
+    marked methods take and the classes its fields hold.
+    """
+    yield from cls.__mro__[1:]
+    for value in cls.__dict__.get(CLASS_KEYWORDS, {}).values():
+        values = value if isinstance(value, (list, tuple)) else [value]
+        yield from (item for item in values if isinstance(item, type))
+    for base in cls.__mro__:
+        for method in vars(base).values():
+            if isinstance(method, FunctionType):
+                # ``handle``, ``read`` and ``apply`` mark a method this way.
+                marks = (vars(method).get(name) for name in _MESSAGE_MARKS)
+                yield from (mark for mark in marks if isinstance(mark, type))
+    for part in _field_parts(cls, inherited=True):
+        for name in _FIELD_TARGETS:
+            yield from _classes_in(getattr(part, name, None))
+
+
+def _classes_in(annotation: Any) -> Iterator[type]:
+    """Yield each class that *annotation* names, also inside ``list[...]`` or a union."""
+    if isinstance(annotation, type):
+        yield annotation
+    for arg in get_args(annotation):
+        yield from _classes_in(arg)
 
 
 def folder_candidates() -> list[type]:

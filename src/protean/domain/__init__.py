@@ -650,6 +650,10 @@ class Domain:
         ``init`` that raises while it imports the folder's modules, registers
         their classes or checks the classes it created.
 
+        When a module file in the folder was loaded again, ``init`` leaves out
+        the classes of the earlier load and emits one ``RuntimeWarning`` that
+        names their modules.
+
         Args:
             traverse: Import every module in the domain file's folder and its
                 subfolders, so their elements register. With ``False``, the
@@ -668,7 +672,9 @@ class Domain:
                 mapped. After ``close()``, ``init`` registers the domain's
                 classes again, and raises when another live domain now holds
                 one of them, or when another live domain mapped one of its
-                events under another type string.
+                events under another type string. It also raises when the
+                domain, or a class in its folder, holds a class from an earlier
+                load of a module file.
             ConfigurationError: When an imported module creates a concrete
                 element class with no domain outside the domain's root folder.
                 A value object with no ``part_of``, a mapped external event, an

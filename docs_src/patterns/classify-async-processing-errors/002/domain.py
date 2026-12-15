@@ -1,4 +1,5 @@
 import importlib.util
+import sys
 from pathlib import Path
 
 from protean import (
@@ -28,6 +29,7 @@ _spec = importlib.util.spec_from_file_location(
     Path(__file__).parents[1] / "001/domain.py",
 )
 _example = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = _example
 _spec.loader.exec_module(_example)
 ErrorClassificationMixin = _example.ErrorClassificationMixin
 

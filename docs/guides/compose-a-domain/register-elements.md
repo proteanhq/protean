@@ -144,6 +144,32 @@ first, the holding domain's `init()` raises it.
 A test suite that builds a domain for each test closes that domain after the
 test. The next test's domain can then register the same module-level classes.
 
+## Reloading a domain's modules
+
+Reloading domain modules in one process is not advised. Restart the process to
+load an edited file. In a notebook, where a restart is costly, close the domain
+and reload every module of the domain, each module after the ones it imports:
+
+```python
+# fragment
+shop.domain.domain.close()
+for module in (shop.domain, shop.product, shop.model):
+    importlib.reload(module)
+shop.domain.domain.init()
+```
+
+`init()` registers only the classes of the latest load, and emits a
+`RuntimeWarning` that names the reloaded modules. When a module that was not
+reloaded still refers to an old class, `init()` raises `IncorrectUsageError`:
+
+```text
+`ProductModel` refers to `Product` from an earlier load of `shop.product`.
+Reload `shop.model` too, or restart the process.
+```
+
+IPython's `%run domain.py`, run twice in one session, is not recognised as a
+reload.
+
 ## Explicit registration
 
 You can also choose to register elements manually.
