@@ -37,7 +37,7 @@ class User(Aggregate, event_sourced=True):
 
 class UserEventHandler(EventHandler, part_of=User):
     @handle("$any")
-    def increment(self, event: EventHandler) -> None:
+    def increment(self, event: Event) -> None:
         count_up()
 
 

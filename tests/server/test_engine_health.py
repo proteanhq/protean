@@ -216,17 +216,19 @@ def _serving(domain):
     *domain* must be initialised.
     """
     domain.config["server"]["health"]["port"] = 0
-    with domain.domain_context():
-        engine = Engine(domain, test_mode=True)
-        hs = engine._health_server
-        loop = asyncio.new_event_loop()
-        loop.run_until_complete(hs.start())
-        try:
-            yield engine, hs, loop, hs._server.sockets[0].getsockname()[1]
-        finally:
-            loop.run_until_complete(hs.stop())
-            loop.close()
-    domain.close()
+    try:
+        with domain.domain_context():
+            engine = Engine(domain, test_mode=True)
+            hs = engine._health_server
+            loop = asyncio.new_event_loop()
+            loop.run_until_complete(hs.start())
+            try:
+                yield engine, hs, loop, hs._server.sockets[0].getsockname()[1]
+            finally:
+                loop.run_until_complete(hs.stop())
+                loop.close()
+    finally:
+        domain.close()
 
 
 @pytest.fixture
@@ -1458,6 +1460,7 @@ class TestLagDrainRate:
                 }
         finally:
             _scrape_cache.clear()
+            domain.close()
 
         assert {"protean.engine.up", "protean.subscription.lag_seconds"} <= names
         assert [name for name in names if "drain" in name] == []

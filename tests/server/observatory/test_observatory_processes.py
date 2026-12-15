@@ -181,7 +181,8 @@ def _make_trace_entry(
     return json.dumps(trace).encode("utf-8")
 
 
-Idle = type("Idle", (Aggregate,), {})
+class Idle(Aggregate):
+    pass
 
 
 class IdleHandler(EventHandler, part_of=Idle):

@@ -123,14 +123,9 @@ class TestEngineProcessorsFollowAggregateProviders:
     def test_an_abstract_aggregate_does_not_count(self):
         domain = _domain()
         domain.config["databases"]["archive"] = {"provider": "memory"}
-        # The domain refuses to register an abstract class, so only Order registers.
-        base = type(
-            "Base",
-            (Aggregate,),
-            {"name": String()},
-            abstract=True,
-            database="archive",
-        )
+        # Only the register() form puts an abstract aggregate in the registry.
+        base = type("Base", (Aggregate,), {"name": String()})
+        domain.register(base, abstract=True, database="archive")
         order = type("Order", (base,), {})
         domain.register(order)
 

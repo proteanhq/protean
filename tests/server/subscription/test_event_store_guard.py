@@ -38,17 +38,7 @@ class OrderSummary(Projection):
     name = String()
 
 
-class OrderEventHandler(
-    EventHandler,
-    part_of=Order,
-    subscription_type=SubscriptionType.EVENT_STORE,
-):
-    @handle(OrderPlaced)
-    def on_placed(self, event):
-        pass
-
-
-class OrderEventHandlerWithDefaultSubscriptionType(EventHandler, part_of=Order):
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_placed(self, event):
         pass
@@ -120,6 +110,18 @@ class OrderSubscriber(Subscriber, stream="orders"):
 
 class TestEventStoreSubscriptionHandlers:
     def test_detects_event_store_handler(self, test_domain):
+        test_domain.register(EventStoreEventHandler)
+
+        test_domain.register(Order)
+        test_domain.register(OrderPlaced)
+        test_domain.init(traverse=False)
+
+        offenders = event_store_subscription_handlers(test_domain)
+        assert offenders == ["EventStoreEventHandler"]
+
+    def test_detects_event_store_via_server_default(self, test_domain):
+        test_domain.config["server"]["default_subscription_type"] = "event_store"
+
         test_domain.register(OrderEventHandler)
 
         test_domain.register(Order)
@@ -128,18 +130,6 @@ class TestEventStoreSubscriptionHandlers:
 
         offenders = event_store_subscription_handlers(test_domain)
         assert offenders == ["OrderEventHandler"]
-
-    def test_detects_event_store_via_server_default(self, test_domain):
-        test_domain.config["server"]["default_subscription_type"] = "event_store"
-
-        test_domain.register(OrderEventHandlerWithDefaultSubscriptionType)
-
-        test_domain.register(Order)
-        test_domain.register(OrderPlaced)
-        test_domain.init(traverse=False)
-
-        offenders = event_store_subscription_handlers(test_domain)
-        assert offenders == ["OrderEventHandlerWithDefaultSubscriptionType"]
 
     def test_detects_event_store_command_handler(self, test_domain):
         test_domain.register(OrderCommandHandler)

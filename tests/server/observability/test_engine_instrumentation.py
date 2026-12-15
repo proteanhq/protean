@@ -31,11 +31,6 @@ class Registered(Event, part_of="User"):
     email: String()
 
 
-class Register(Command, part_of="User"):
-    user_id: Identifier()
-    email: String()
-
-
 class User(Aggregate, event_sourced=True):
     id: Identifier(identifier=True)
     email: String()
@@ -44,6 +39,11 @@ class User(Aggregate, event_sourced=True):
     @apply
     def on_registered(self, event: Registered) -> None:
         self.email = event.email
+
+
+class Register(Command, part_of=User):
+    user_id: Identifier()
+    email: String()
 
 
 handler_calls = []

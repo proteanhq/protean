@@ -74,7 +74,11 @@ class CancelOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
 
 
-class Account(Aggregate, database="ledger"):
+class Account(Aggregate):
+    name = String()
+
+
+class LedgerAccount(Aggregate, database="ledger"):
     name = String()
 
 
@@ -812,7 +816,7 @@ class TestOutboxStatus:
         domain.config["databases"]["ledger"] = {"provider": "memory"}
         domain._initialize()
         _register_order(domain)
-        domain.register(Account)
+        domain.register(LedgerAccount)
         domain.init(traverse=False)
 
         names = [s.name for s in collect_subscription_statuses(domain)]

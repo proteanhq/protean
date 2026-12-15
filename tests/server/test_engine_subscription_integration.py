@@ -81,7 +81,7 @@ class ProjectionHandlerOnAllStream(
     stream_category="$all",
     subscription_type=SubscriptionType.EVENT_STORE,
 ):
-    """Reacts to user registrations on an event-store subscription."""
+    """Reacts to user registrations on `$all` through an event-store subscription."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -93,7 +93,7 @@ class ProjectionHandlerOnCustomStream(
     stream_category="custom-stream",
     subscription_type=SubscriptionType.EVENT_STORE,
 ):
-    """Reacts to user registrations on an event-store subscription."""
+    """Reacts to user registrations on `custom-stream` through an event-store subscription."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:

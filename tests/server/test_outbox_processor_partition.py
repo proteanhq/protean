@@ -88,13 +88,13 @@ class TestPartitionRouting:
     @pytest.mark.asyncio
     async def test_partition_key_routes_to_partition_stream(self):
         domain = _make_domain("RoutePart")
-        processor = OutboxProcessor(
-            Engine(domain, test_mode=True), "default", "default"
-        )
-        broker = RecordingBroker("default", BrokerCapabilities.STREAM_PARTITIONING)
-        processor.broker = broker
-
         try:
+            processor = OutboxProcessor(
+                Engine(domain, test_mode=True), "default", "default"
+            )
+            broker = RecordingBroker("default", BrokerCapabilities.STREAM_PARTITIONING)
+            processor.broker = broker
+
             with domain.domain_context():
                 success, error = await processor._publish_message(
                     _outbox_row("m1", partition_key="client-1")
@@ -108,13 +108,13 @@ class TestPartitionRouting:
     @pytest.mark.asyncio
     async def test_partition_composes_with_backfill_lane(self):
         domain = _make_domain("RouteBackfill", lanes_enabled=True, threshold=0)
-        processor = OutboxProcessor(
-            Engine(domain, test_mode=True), "default", "default"
-        )
-        broker = RecordingBroker("default", BrokerCapabilities.STREAM_PARTITIONING)
-        processor.broker = broker
-
         try:
+            processor = OutboxProcessor(
+                Engine(domain, test_mode=True), "default", "default"
+            )
+            broker = RecordingBroker("default", BrokerCapabilities.STREAM_PARTITIONING)
+            processor.broker = broker
+
             with domain.domain_context():
                 # A priority below the threshold routes to the backfill lane, whose
                 # suffix follows the partition segment.
@@ -145,16 +145,16 @@ class TestPartitionRouting:
         self, partition_key, capability, is_external
     ):
         domain = _make_domain("RouteBase")
-        processor = OutboxProcessor(
-            Engine(domain, test_mode=True),
-            "default",
-            "default",
-            is_external=is_external,
-        )
-        broker = RecordingBroker("default", capability)
-        processor.broker = broker
-
         try:
+            processor = OutboxProcessor(
+                Engine(domain, test_mode=True),
+                "default",
+                "default",
+                is_external=is_external,
+            )
+            broker = RecordingBroker("default", capability)
+            processor.broker = broker
+
             with domain.domain_context():
                 await processor._publish_message(
                     _outbox_row("m3", partition_key=partition_key)
@@ -347,13 +347,13 @@ class TestPartitionIndexWrite:
     @pytest.mark.asyncio
     async def test_every_partitioned_publish_records_no_cache(self):
         domain = _make_domain("IdxNoCache")
-        processor = OutboxProcessor(
-            Engine(domain, test_mode=True), "default", "default"
-        )
-        broker = RecordingBroker("default", BrokerCapabilities.STREAM_PARTITIONING)
-        processor.broker = broker
-
         try:
+            processor = OutboxProcessor(
+                Engine(domain, test_mode=True), "default", "default"
+            )
+            broker = RecordingBroker("default", BrokerCapabilities.STREAM_PARTITIONING)
+            processor.broker = broker
+
             with domain.domain_context():
                 await processor._publish_message(_outbox_row("m1", partition_key="c1"))
                 await processor._publish_message(_outbox_row("m2", partition_key="c1"))
@@ -372,14 +372,14 @@ class TestPartitionIndexWrite:
         # The consumer never finds a message on a partition stream that the
         # index lacks.
         domain = _make_domain("IdxFail")
-        processor = OutboxProcessor(
-            Engine(domain, test_mode=True), "default", "default"
-        )
-        broker = RecordingBroker("default", BrokerCapabilities.STREAM_PARTITIONING)
-        broker.raise_on_record = True
-        processor.broker = broker
-
         try:
+            processor = OutboxProcessor(
+                Engine(domain, test_mode=True), "default", "default"
+            )
+            broker = RecordingBroker("default", BrokerCapabilities.STREAM_PARTITIONING)
+            broker.raise_on_record = True
+            processor.broker = broker
+
             with domain.domain_context():
                 success, error = await processor._publish_message(
                     _outbox_row("m1", partition_key="client-1")

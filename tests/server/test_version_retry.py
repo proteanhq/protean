@@ -110,7 +110,7 @@ def register_elements(test_domain):
     test_domain.register(UserActivated)
     test_domain.register(UserRenamed)
     test_domain.register(RenameUser)
-    # Tests that define their own `RenameUser` handler would collide with
+    # Tests that register their own `RenameUser` handler would collide with
     # `UserCommandHandler`. The one test that needs `UserCommandHandler`
     # registers it.
     test_domain.register(UserEventHandler)

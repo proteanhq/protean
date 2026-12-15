@@ -43,24 +43,6 @@ class Registered(Event, part_of="User"):
     password_hash: String()
 
 
-class Register(Command, part_of="User"):
-    email: String()
-    name: String()
-    password_hash: String()
-
-
-class RegisterWithError(Command, part_of="User"):
-    email: String()
-    name: String()
-    password_hash: String()
-
-
-class RegisterWithErrorInErrorHandler(Command, part_of="User"):
-    email: String()
-    name: String()
-    password_hash: String()
-
-
 class User(Aggregate, event_sourced=True):
     email: String()
     name: String()
@@ -71,6 +53,24 @@ class User(Aggregate, event_sourced=True):
         self.email = event.email
         self.name = event.name
         self.password_hash = event.password_hash
+
+
+class Register(Command, part_of=User):
+    email: String()
+    name: String()
+    password_hash: String()
+
+
+class RegisterWithError(Command, part_of=User):
+    email: String()
+    name: String()
+    password_hash: String()
+
+
+class RegisterWithErrorInErrorHandler(Command, part_of=User):
+    email: String()
+    name: String()
+    password_hash: String()
 
 
 class NormalEventHandler(EventHandler, part_of=User):

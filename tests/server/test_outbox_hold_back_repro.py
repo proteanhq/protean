@@ -97,15 +97,18 @@ def domain():
     domain.register(StockProjector)
     domain.init(traverse=False)
 
-    with domain.domain_context():
-        provider = provider_adapter(domain, "default")
-        provider.create_schema()
-        domain.brokers["default"].clear()
-        try:
-            yield domain
-        finally:
+    try:
+        with domain.domain_context():
+            provider = provider_adapter(domain, "default")
+            provider.create_schema()
             domain.brokers["default"].clear()
-            provider.drop_schema()
+            try:
+                yield domain
+            finally:
+                domain.brokers["default"].clear()
+                provider.drop_schema()
+    finally:
+        domain.close()
 
 
 async def _processor(domain: Domain, worker_id: str) -> OutboxProcessor:

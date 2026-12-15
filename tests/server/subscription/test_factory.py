@@ -53,7 +53,7 @@ class ProductionHandler(
     part_of=User,
     subscription_profile=SubscriptionProfile.PRODUCTION,
 ):
-    """Registered with the PRODUCTION profile."""
+    """Takes the PRODUCTION profile."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -65,7 +65,7 @@ class ProjectionHandler(
     stream_category="$all",
     subscription_type=SubscriptionType.EVENT_STORE,
 ):
-    """Registered with the EVENT_STORE subscription type, as a projection uses."""
+    """Takes the EVENT_STORE subscription type on `$all`, as a projection does."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -77,7 +77,7 @@ class FastHandler(
     part_of=User,
     subscription_profile=SubscriptionProfile.FAST,
 ):
-    """Registered with the FAST profile."""
+    """Takes the FAST profile."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -89,7 +89,7 @@ class BatchHandler(
     part_of=User,
     subscription_profile=SubscriptionProfile.BATCH,
 ):
-    """Registered with the BATCH profile."""
+    """Takes the BATCH profile."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -105,7 +105,7 @@ class CustomConfigHandler(
         "enable_dlq": False,
     },
 ):
-    """Registered with its own subscription_config."""
+    """Takes its own subscription_config."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -118,7 +118,7 @@ class ProfileWithOverridesHandler(
     subscription_profile=SubscriptionProfile.PRODUCTION,
     subscription_config={"messages_per_tick": 50},
 ):
-    """Registered with the PRODUCTION profile and its own messages_per_tick."""
+    """Takes the PRODUCTION profile and its own messages_per_tick."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
