@@ -4,7 +4,7 @@ from typing import Any
 
 from protean import Domain
 from protean.adapters.cache.memory import MemoryCache
-from protean.infra.registry import caches
+from protean.infra import caches
 from protean.port.cache import (
     CacheCapabilities,
     CacheEntry,

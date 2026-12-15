@@ -81,6 +81,12 @@ writing an adapter.
       show_root_heading: true
       heading_level: 3
 
+## LeaseLostError
+
+::: protean.port.broker.LeaseLostError
+    options:
+      show_root_heading: false
+
 ## Broker service
 
 ::: protean.infra.broker.Broker

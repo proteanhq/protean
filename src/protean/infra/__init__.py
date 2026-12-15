@@ -1,4 +1,4 @@
-"""The services, their containers, the adapter registries and the records they return."""
+"""The services, their containers, the adapter registries, the records they return and `verify`."""
 
 from protean.infra.broker import Broker, Brokers
 from protean.infra.cache import Cache, Caches

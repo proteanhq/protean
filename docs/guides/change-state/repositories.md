@@ -115,11 +115,11 @@ Internally, these delegate to the repository's Data Access Object (DAO), the
 layer that talks to the database.
 
 !!!warning "Avoid direct `_dao` access"
-    The underlying DAO is accessible as `self._dao`, but it is an internal
-    API intended for framework use and infrastructure-level escape hatches
-    (hard deletion, test teardown, GDPR compliance). For custom repository
-    queries, always prefer `self.query`, `self.find`, `self.find_by()`, and
-    `self.exists()`.
+    The underlying DAO is accessible as `self._dao`. The leading underscore
+    makes the attribute Internal, so keep it for infrastructure-level escape
+    hatches (hard deletion, test teardown, GDPR compliance). For custom
+    repository queries, always prefer `self.query`, `self.find`,
+    `self.find_by()`, and `self.exists()`.
 
 ### Error handling in queries
 

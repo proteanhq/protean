@@ -5,7 +5,7 @@ from typing import Any
 
 from protean import Domain
 from protean.adapters.broker.inline import InlineBroker
-from protean.infra.registry import brokers
+from protean.infra import brokers
 from protean.port.broker import (
     BrokerCapabilities,
     BrokerHealth,

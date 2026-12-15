@@ -217,7 +217,7 @@ class that does not register all 12 required lookups.
 ### 5. Registration Function
 
 A `register()` function that registers the provider class with
-`protean.infra.registry.databases`, the `AdapterRegistry` for database
+`protean.infra.databases`, the `AdapterRegistry` for database
 providers. Wrap dependency imports in `try/except` so the adapter is
 silently skipped if dependencies are not installed:
 
@@ -227,7 +227,7 @@ def register():
     """Register with Protean if dependencies are available."""
     try:
         import boto3  # Check that our dependency is installed
-        from protean.infra.registry import databases
+        from protean.infra import databases
 
         databases.register("dynamodb", "my_package.provider.DynamoDBDatabase")
     except ImportError:
@@ -300,7 +300,7 @@ def register():
     """Register the DynamoDB provider with Protean."""
     try:
         import boto3
-        from protean.infra.registry import databases
+        from protean.infra import databases
 
         databases.register(
             "dynamodb",

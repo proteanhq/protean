@@ -4,7 +4,7 @@ from typing import Any
 
 from protean import Domain
 from protean.adapters.event_store.memory import MemoryEventStore
-from protean.infra.registry import event_stores
+from protean.infra import event_stores
 from protean.port.event_store import (
     EventStoreCapabilities,
     EventStoreHealth,

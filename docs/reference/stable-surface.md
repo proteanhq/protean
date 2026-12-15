@@ -13,8 +13,8 @@ importable. How precisely depends on the area:
   [export index](#export-index) lists every export of `protean`,
   `protean.fields`, `protean.exceptions`, the six `protean.port.*` modules and
   `protean.infra` with its tier. A test checks that the table matches the
-  shipped `__all__`. For these modules, a name absent from the index is not
-  exported at all.
+  shipped `__all__`. For these modules, a name absent from the index is
+  Internal unless a bullet below names it.
 - **The rest is defined by tier, and enumerated by its own reference page.**
   Documented `domain.toml` keys, documented CLI commands and exit codes, the
   public `protean.testing` DSL, and the public `protean.integrations.*` names
@@ -86,31 +86,28 @@ disappears.
 
 - **The ports** in the `protean.port.*` modules, for third-party adapter
   authors: each Port protocol, its sub-protocols, its capability flag and the
-  typed records that cross it. An adapter implements the Port, plus the
-  sub-protocol for each capability it declares. The export index lists each
-  name.
+  typed records that cross it. A provider implements `DatabasePort`,
+  `EventStorePort`, `CachePort` or `BrokerPort`. An adapter's DAO class
+  implements `DAOPort` and the `protean.port.dao` sub-protocols that match its
+  provider's capability flags. Its lookup classes subclass `LookupPort`. The
+  export index lists each name. The partitioning and stream retention methods
+  are enumerated in [Broker partitioning](adapters/broker/partitioning.md).
 - **The services** in `protean.infra`: `EventStore`, `Broker`, `Cache`,
-  `Database` and `DAO`, with their public methods. Application code calls them,
-  as in `domain.event_store.append(...)` or
-  `domain.brokers["default"].publish(...)`.
+  `Database` and `DAO`, with the methods application code calls, as in
+  `domain.event_store.append(...)` or `domain.brokers["default"].publish(...)`.
 - **The containers, the registry and the records** in `protean.infra`:
   `Brokers`, `Caches` and `Databases`, `AdapterRegistry` with its four
-  instances `databases`, `brokers`, `event_stores` and `caches`, and the
-  records and functions the export index lists for `protean.infra`. An
-  adapter's `register()` function calls one of the registry instances. Import
-  these names from `protean.infra`. The export index does not cover its
-  submodules.
+  instances `databases`, `brokers`, `event_stores` and `caches`, the
+  `verify` function, and the records and the `ViolationKind` enum the export
+  index lists for `protean.infra`. An adapter's `register()` function calls
+  one of the registry instances. Import these names from `protean.infra`. The
+  export index does not cover its submodules.
+- **`REQUIRED_LOOKUPS`** in `protean.port.dao`, the set of lookups every
+  database adapter registers. It is a module constant, so `__all__` and the
+  export index leave it out.
 - **`Field`** as the base class for custom field types.
 - **`FieldBase`**, the common ancestor of the field hierarchy.
 - **`ResolvedField`**, the field-reflection API adapter authors read.
-- **The broker partitioning contract** in `protean.port.broker`: the
-  `PartitioningPort` partition discovery and fenced-lease methods an adapter
-  implements to support `sequential_by`, plus the `LeaseLostError` they
-  raise. Enumerated in [Broker partitioning](adapters/broker/partitioning.md).
-- **The broker stream retention contract** in `protean.port.broker`: the
-  `StreamRetentionPort` with its `trim` method, which a broker that declares
-  `STREAM_RETENTION` implements. Documented in
-  [Broker partitioning](adapters/broker/partitioning.md#stream-retention).
 - **Observatory HTTP and JSON endpoints**: Useful for tooling, but the
   dashboard's payloads are shaped for the dashboard.
 - **`protean.server` internals reached by operations tooling**, such as the
@@ -120,6 +117,9 @@ disappears.
 
 - **Any underscore-prefixed name**, at any depth.
 - **`protean.core.*` internals** that are not re-exported at the top level.
+- **Helper functions and constants in `protean.port.*`** that the module's
+  `__all__` leaves out, such as `parse_dlq_entry` and `DLQ_SUFFIX`. The
+  built-in adapters use them.
 - **Adapter implementation modules** under `protean.adapters.*`. Configure
   adapters through `domain.toml`; do not import them.
 - **`Domain` plumbing accessors**: `registry`, `factory_for`,
@@ -170,8 +170,8 @@ The normative list **for the Python import surface**. Every name exported by
 `protean.port.broker`, `protean.port.cache`, `protean.port.database`,
 `protean.port.dao`, `protean.port.health` and `protean.infra`, with its tier.
 A test asserts that this table matches the shipped `__all__` declarations
-exactly, in both directions. As a result, a new export cannot ship until this table gives
-it a tier, and a row cannot remain once its export is gone.
+exactly, in both directions. As a result, a new export cannot ship until this
+table gives it a tier, and a row cannot remain once its export is gone.
 
 This index does not cover `domain.toml` keys, CLI commands, `protean.testing`,
 or `protean.integrations.*`; see their own reference pages for those.

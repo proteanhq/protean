@@ -6,7 +6,7 @@ from typing import Any
 from protean import Aggregate, Domain
 from protean.adapters.database.memory import MemoryDatabase
 from protean.fields import String
-from protean.infra.registry import databases
+from protean.infra import databases
 from protean.port.database import (
     DatabaseCapabilities,
     DatabaseHealth,

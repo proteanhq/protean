@@ -90,7 +90,7 @@ error on this line:
 ## Register it with an entry point
 
 A `register()` function adds the adapter to the cache registry,
-`protean.infra.registry.caches`, under the name a domain configuration uses
+`protean.infra.caches`, under the name a domain configuration uses
 as `provider`:
 
 ```python

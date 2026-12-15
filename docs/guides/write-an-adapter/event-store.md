@@ -80,7 +80,7 @@ an error on this line:
 ## Register it with an entry point
 
 A `register()` function adds the adapter to the event-store registry,
-`protean.infra.registry.event_stores`, under the name a domain configuration
+`protean.infra.event_stores`, under the name a domain configuration
 uses as `provider`:
 
 ```python
