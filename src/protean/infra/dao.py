@@ -499,7 +499,9 @@ class DAO:
         The DAO tracks the entities in the Unit of Work as :meth:`fetch` does.
 
         Raises:
-            NotSupportedError: The provider does not declare ``RAW_QUERIES``.
+            IncorrectUsageError: ``data`` is neither ``None`` nor a mapping.
+            NotSupportedError: The provider does not declare ``RAW_QUERIES``, or
+                the adapter cannot bind ``data`` and ``data`` is not empty.
         """
         return dao_read.raw(self, query, data)
 

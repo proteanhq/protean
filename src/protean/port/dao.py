@@ -223,11 +223,16 @@ class RawQueryDAOPort(Protocol):
         Args:
             session: The session the service supplies.
             query: The query, passed to the database as it is.
-            data: Data to pass along with the query, such as the values for an
-                update statement.
+            data: A mapping of the values to bind to the query's named
+                placeholders, or ``None``.
 
         Returns:
             A ``ResultSet`` of the storage records the query returned.
+
+        Raises:
+            IncorrectUsageError: ``data`` is neither ``None`` nor a mapping.
+            NotSupportedError: The adapter cannot bind ``data`` and ``data`` is
+                not empty.
         """
 
 

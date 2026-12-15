@@ -127,6 +127,10 @@ and write nothing when another row holds a key.
 
 A provider that declares `RAW_QUERIES` has a DAO that implements
 `RawQueryDAOPort`, whose `raw(session, query, data=None)` runs a native query.
+`data` is `None` or a mapping of values for the query's named placeholders. The
+DAO binds those values. A DAO whose query language has no placeholders raises
+`NotSupportedError` when `data` is not empty, and never drops the values. Either
+DAO raises `IncorrectUsageError` when `data` is neither `None` nor a mapping.
 
 ### 3. DatabaseModel
 
@@ -550,7 +554,7 @@ after `DAOPort`:
 
 | Flag | Port | DAO method |
 |------|------|------------|
-| `RAW_QUERIES` | `RawQueryDAOPort` | `raw(session, query, data=None)` |
+| `RAW_QUERIES` | `RawQueryDAOPort` | `raw(session, query, data=None)`, which binds `data` or raises `NotSupportedError` when `data` is not empty |
 | `INSERT_IF_ABSENT` | `InsertIfAbsentPort` | `insert_if_absent(session, model)` and `update_if_absent(session, model, *, expected_version=None)` |
 | `NATIVE_CLAIM` | `NativeClaimPort` | `claim(session, criteria, claim_fields, limit, order_by=(), hold_back=None)` |
 | `FILTERED_CLAIM_CANDIDATES` | `ClaimCandidatesPort` | `claim_candidates(session, criteria, limit, offset, order_by, hold_back)` |

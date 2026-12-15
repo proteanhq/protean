@@ -94,6 +94,10 @@ evaluated against in-memory records:
 The query string is parsed as JSON and interpreted as filter criteria using the
 same lookup syntax as the QuerySet API.
 
+The JSON query has no placeholders, so `raw(query, data)` raises
+`NotSupportedError` when `data` is not empty. `None` and an empty mapping run
+the query.
+
 ## Datetime lookups
 
 `exact`, `in`, `lt`, `lte`, `gt`, `gte`, `any` and `overlap` compare two
