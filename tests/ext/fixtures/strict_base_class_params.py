@@ -1,9 +1,9 @@
 """Fixture: an element is a subtype of its Protean base class.
 
-The class form makes the class a subclass of its base at runtime, and the
-plugin tells mypy the same. An element is then accepted wherever the
-framework's signatures name the base class, ``isinstance`` narrows to it, and
-the base's properties bind to it.
+Each class statement names its Protean base. The class is a subclass of that
+base at runtime, and mypy reads the same base from the source. An element is
+then accepted wherever the framework's signatures name the base class,
+``isinstance`` narrows to it, and the base's properties bind to it.
 """
 
 from typing import Any, ClassVar

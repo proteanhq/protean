@@ -166,26 +166,33 @@ def close_support_domains() -> None:
     class there, and each domain a module there defines. ``protean shell``
     initialises its domain without traversal, so that domain claims no folder.
     """
-    from protean.domain import Domain
     from protean.utils import folders
-    from protean.utils.class_form import HELD_BY, folder_candidates
 
     support = (Path(__file__).parent / "support" / "domains").resolve()
     for root, domain in folders.claimed_folders():
         if root.is_relative_to(support):
             domain.close()
+    _close_domains_holding_classes_in(support)
+    _close_domains_defined_in(support)
+
+
+def _close_domains_holding_classes_in(support: Path) -> None:
     # The root conftest drops the folder claims a test left open without
     # closing the domain, so such a domain still holds its folder's classes.
+    from protean.utils import folders
+    from protean.utils.class_form import HELD_BY, folder_candidates
+
     for cls in folder_candidates():
         holder = cls.__dict__.get(HELD_BY)
+        if holder is None or holder._closed:
+            continue
         file = folders.class_file(cls)
-        if (
-            holder is not None
-            and not holder._closed
-            and file is not None
-            and Path(file).resolve().is_relative_to(support)
-        ):
+        if file is not None and Path(file).resolve().is_relative_to(support):
             holder.close()
+
+
+def _close_domains_defined_in(support: Path) -> None:
+    from protean.domain import Domain
 
     for module in list(sys.modules.values()):
         file = getattr(module, "__file__", None)
