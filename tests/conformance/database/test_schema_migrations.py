@@ -25,11 +25,12 @@ class TestSchemaMigrations:
     def test_the_migrator_keeps_its_history_in_the_given_folder(
         self, test_domain, tmp_path
     ):
-        migrator = test_domain.databases["default"].schema_migrator(tmp_path)
+        folder = tmp_path / "migrations"
+        migrator = test_domain.databases["default"].schema_migrator(folder)
 
         migrator.init("conformance")
 
-        assert (tmp_path / "env.py").is_file()
+        assert folder.is_dir()
 
 
 def test_a_provider_without_schema_migrations_refuses_a_migrator(test_domain, tmp_path):

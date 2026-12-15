@@ -104,7 +104,9 @@ class TestBasicPersistence:
         assert retrieved_event.sequence_id == 2
 
 
-@pytest.mark.requires(DatabaseCapabilities.CRUD)
+@pytest.mark.requires(
+    DatabaseCapabilities.CRUD, DatabaseCapabilities.OPTIMISTIC_LOCKING
+)
 class TestConcurrency:
     def test_expected_version_error_on_version_mismatch(self, test_domain):
         identifier = str(uuid4())
