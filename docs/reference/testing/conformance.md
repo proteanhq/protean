@@ -418,7 +418,7 @@ or `requires_any` marker. The main modules:
 | `test_transactions.py` | `CRUD`; `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`; `SIMULATED_TRANSACTIONS` for a read outside the Unit of Work | Unit of Work commit/rollback |
 | `test_atomic_transactions.py` | `CRUD`, `TRANSACTIONS` | ACID transaction guarantees |
 | `test_read_your_writes.py` | `CRUD`, `TRANSACTIONS`; `FILTER` for reads inside a Unit of Work | Reads inside a Unit of Work see its pending writes; a rollback leaves no partial write |
-| `test_raw_queries.py` | `CRUD`, `RAW_QUERIES` | Raw query execution |
+| `test_raw_queries.py` | `CRUD`, `RAW_QUERIES` for raw query execution; none for the `NotSupportedError` test, which runs only on an adapter without `RAW_QUERIES` | Raw query execution, and the error an adapter without raw queries raises |
 | `test_schema_management.py` | `SCHEMA_MANAGEMENT`; `CRUD` for every test except the drop tests | Create/drop database artifacts |
 | `test_native_json.py` | `CRUD`, `NATIVE_JSON` | Native JSON column support |
 | `test_native_array.py` | `CRUD`, `NATIVE_ARRAY` | Native array column support |
