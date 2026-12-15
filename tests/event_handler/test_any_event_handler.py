@@ -1,5 +1,8 @@
+import pytest
+
 from protean.core.event import BaseEvent
 from protean.core.event_handler import BaseEventHandler
+from protean.exceptions import IncorrectUsageError
 from protean.utils.mixins import handle
 
 
@@ -27,11 +30,11 @@ def test_any_handler(test_domain):
     assert AllEventHandler._handlers["$any"] == {AllEventHandler.universal_handler}
 
 
-def test_that_there_can_be_only_one_any_handler_method_per_event_handler(test_domain):
+def test_that_a_second_any_handler_method_raises_error(test_domain):
     test_domain.register(MultipleAnyEventHandler, stream_category="$all")
-    test_domain.init(traverse=False)
 
-    assert len(MultipleAnyEventHandler._handlers["$any"]) == 1
-    assert MultipleAnyEventHandler._handlers["$any"] == {
-        MultipleAnyEventHandler.handler2
-    }
+    with pytest.raises(IncorrectUsageError) as exc:
+        test_domain.init(traverse=False)
+
+    assert "`MultipleAnyEventHandler`" in str(exc.value)
+    assert "`handler1` and `handler2`" in str(exc.value)

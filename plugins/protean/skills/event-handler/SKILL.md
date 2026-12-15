@@ -140,7 +140,7 @@ class AccountNotifier:
 
 ## Quick example: Catch-all ($any) handler
 
-`$any` is a fallback. It runs for an event type that has no `@handle(EventClass)` method on the same handler class. A handler class keeps one `$any` method. When it defines several, Protean keeps only the last one it finds. Typical uses are audit logging, metrics and forwarding events to an external system.
+`$any` is a fallback. It runs for an event type that has no `@handle(EventClass)` method on the same handler class. A handler class has at most one `$any` method. A second one makes `domain.init()` raise `IncorrectUsageError`. Typical uses are audit logging, metrics and forwarding events to an external system.
 
 `TaskAuditor` records every event on `Task`'s stream as an `AuditLog` entry. The entry takes the event's id as its identity, so a redelivered event finds its entry and adds nothing:
 
