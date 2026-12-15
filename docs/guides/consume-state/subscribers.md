@@ -23,7 +23,7 @@ For background on how subscribers bridge external systems, see
 
 ## Defining a Subscriber
 
-Subscribers are defined with the `Domain.subscriber` decorator:
+A subscriber is a class that subclasses `Subscriber`:
 
 ```python hl_lines="21-30"
 --8<-- "guides/consume-state/003/domain.py:full"

@@ -13,8 +13,7 @@ For background on how application services orchestrate use cases, see
 
 ## Defining an Application Service
 
-Application Services are defined with the `Domain.application_service`
-decorator:
+An Application Service is a class that subclasses `ApplicationService`:
 
 ```python hl_lines="36 38 45"
 --8<-- "guides/change-state/008/domain.py:full"

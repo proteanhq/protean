@@ -38,7 +38,7 @@ be retried depending on the subscription configuration.
 
 ## Defining a Projector
 
-Projectors are defined using the `Domain.projector` decorator and must be
+A projector is a class that subclasses `Projector`. It must be
 associated with a specific projection via `projector_for`:
 
 ??? example "The elements this example uses"

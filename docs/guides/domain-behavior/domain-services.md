@@ -24,7 +24,7 @@ For background on when and why to use domain services, see
 
 ## Defining a Domain Service
 
-A Domain Service is defined with the `Domain.domain_service` decorator, and
+A Domain Service is a class that subclasses `DomainService`. It is
 associated with at least two aggregates with the `part_of` option. The
 `part_of` option is **required** and must be a list of **two or more**
 aggregates, because logic for a single aggregate goes on the aggregate itself.

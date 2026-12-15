@@ -21,7 +21,7 @@ etc.) changes over time.
 
 ## Definition
 
-An Entity is defined with the `Domain.entity` decorator:
+An Entity is a class that subclasses `Entity`:
 
 ```python hl_lines="13-14"
 --8<-- "guides/domain-definition/007/domain.py:full"

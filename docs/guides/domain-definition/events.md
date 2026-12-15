@@ -19,7 +19,7 @@ in the domain clearly, ensuring that the purpose of the event is immediately
 understandable.  Events are named as past-tense verbs to clearly indicate
 that an event has already occurred, such as `OrderPlaced` or `PaymentProcessed`.
 
-You can define an event with the `Domain.event` decorator:
+An event is a class that subclasses `Event`:
 
 ```python hl_lines="14-15 18-20 28-30 32-34"
 --8<-- "guides/domain-definition/events/001/domain.py:full"

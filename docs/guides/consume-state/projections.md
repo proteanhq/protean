@@ -13,7 +13,7 @@ Projections are populated in response to domain events by
 
 ## Defining a Projection
 
-Projections are defined with the `Domain.projection` decorator.
+A projection is a class that subclasses `Projection`.
 
 ```python hl_lines="8"
 --8<-- "guides/consume-state/projections/001/domain.py:projection"

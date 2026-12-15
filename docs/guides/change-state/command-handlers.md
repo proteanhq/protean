@@ -13,7 +13,7 @@ For background on how command handlers fit the CQRS architecture, see
 
 ## Defining a Command Handler
 
-Command Handlers are defined with the `Domain.command_handler` decorator:
+A Command Handler is a class that subclasses `CommandHandler`:
 
 ```python hl_lines="20-22 44-49"
 --8<-- "guides/change-state/007/domain.py:full"

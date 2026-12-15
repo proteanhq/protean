@@ -36,7 +36,7 @@ projections.
 
 ## Defining an Event Handler
 
-Event Handlers are defined with the `Domain.event_handler` decorator. Below is
+An Event Handler is a class that subclasses `EventHandler`. Below is
 a simplified example of an Event Handler that syncs stock levels in
 `Inventory` in response to changes in the `Order` aggregate.
 

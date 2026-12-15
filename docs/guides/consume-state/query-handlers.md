@@ -12,9 +12,8 @@ For background on how query handlers complete the CQRS read pipeline, see
 
 ## Defining Queries
 
-A query is an immutable DTO representing a read intent. Queries are defined
-with the `@domain.query` decorator and must be associated with a projection
-via `part_of`:
+A query is an immutable DTO representing a read intent. It is a class that
+subclasses `Query`, and it must be associated with a projection via `part_of`:
 
 ```python
 --8<-- "guides/consume-state/query-handlers/001/domain.py:query"
@@ -44,7 +43,7 @@ the decorator accepts.
 
 ## Defining a Query Handler
 
-Query handlers are defined with the `@domain.query_handler` decorator:
+A query handler is a class that subclasses `QueryHandler`:
 
 ```python
 --8<-- "guides/consume-state/query-handlers/001/domain.py:handler"

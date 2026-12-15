@@ -42,8 +42,8 @@ def module_name_for(path: str) -> str:
     """Return the ``sys.modules`` name for an example path relative to ``docs_src``.
 
     ``guides/getting-started/hello/domain.py`` becomes
-    ``docs_src_guides_getting_started_hello``. A hyphenated folder or a numbered
-    file name also gives a valid, unique module name.
+    ``docs_src_guides_getting_started_hello_domain``. A hyphenated folder or a
+    numbered file name also gives a valid, unique module name.
     """
     stem = path.removesuffix(".py")
     return "docs_src_" + re.sub(r"[^0-9A-Za-z_]", "_", stem)

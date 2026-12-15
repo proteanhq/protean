@@ -19,7 +19,7 @@ see [Commands concept](../../concepts/building-blocks/commands.md).
 
 ## Defining Commands
 
-A command is defined with the `Domain.command` decorator:
+A command is a class that subclasses `Command`:
 
 ```python hl_lines="13-15"
 --8<-- "guides/change-state/006/domain.py:full"
