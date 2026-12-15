@@ -1,12 +1,32 @@
 import pytest
 from sqlalchemy import inspect
 
-from protean import Domain
+from protean import Aggregate, DatabaseModel, Domain
 from protean.adapters.database.sqlalchemy import PostgresqlDatabase
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.fields import Integer, String
 from tests.shared import POSTGRES_URI, provider_adapter
+
+
+# A unique name keeps this table apart from the tables of other tests.
+class UniqueSchemaTestEntity(Aggregate):
+    name: String(max_length=100, required=True)
+    count: Integer(default=0)
+
+
+class UniqueCustomSchemaEntity(Aggregate):
+    title: String(max_length=200, required=True)
+
+
+class UniqueCustomSchemaEntityModel(
+    DatabaseModel,
+    part_of=UniqueCustomSchemaEntity,
+    schema_name="unique_custom_table_name",
+):
+    pass
+
+
+class DropTestEntity(Aggregate):
+    name: String(max_length=100, required=True)
 
 
 @pytest.mark.postgresql
@@ -68,16 +88,11 @@ class TestPostgreSQLSchemaHandling:
             "database_uri": POSTGRES_URI,
         }
 
-        # A unique name keeps this table apart from the tables of other tests.
-        class UniqueSchemaTestEntity(BaseAggregate):
-            name: String(max_length=100, required=True)
-            count: Integer(default=0)
+        try:
+            domain.register(UniqueSchemaTestEntity)
+            domain.init(traverse=False)
 
-        domain.register(UniqueSchemaTestEntity)
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            try:
+            with domain.domain_context():
                 dao = domain.repository_for(UniqueSchemaTestEntity)._dao
 
                 assert not dao.has_table()
@@ -88,8 +103,8 @@ class TestPostgreSQLSchemaHandling:
                 assert dao.has_table()
 
                 provider.drop_schema()
-            finally:
-                provider_adapter(domain, "default").close()
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_custom_schema_name_in_entity_meta(self):
@@ -99,22 +114,12 @@ class TestPostgreSQLSchemaHandling:
             "database_uri": POSTGRES_URI,
         }
 
-        class UniqueCustomSchemaEntity(BaseAggregate):
-            title: String(max_length=200, required=True)
+        try:
+            domain.register(UniqueCustomSchemaEntity)
+            domain.register(UniqueCustomSchemaEntityModel)
+            domain.init(traverse=False)
 
-        class UniqueCustomSchemaEntityModel(BaseDatabaseModel):
-            pass
-
-        domain.register(UniqueCustomSchemaEntity)
-        domain.register(
-            UniqueCustomSchemaEntityModel,
-            part_of=UniqueCustomSchemaEntity,
-            schema_name="unique_custom_table_name",
-        )
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            try:
+            with domain.domain_context():
                 provider = provider_adapter(domain, "default")
                 provider.create_schema()
 
@@ -124,8 +129,8 @@ class TestPostgreSQLSchemaHandling:
                 assert "unique_custom_table_name" in tables
 
                 provider.drop_schema()
-            finally:
-                provider_adapter(domain, "default").close()
+        finally:
+            domain.close()
 
     def test_schema_isolation_between_providers(self):
         domain = Domain("Test Schema Isolation")
@@ -184,14 +189,11 @@ class TestPostgreSQLSchemaHandling:
             "database_uri": POSTGRES_URI,
         }
 
-        class DropTestEntity(BaseAggregate):
-            name: String(max_length=100, required=True)
+        try:
+            domain.register(DropTestEntity)
+            domain.init(traverse=False)
 
-        domain.register(DropTestEntity)
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            try:
+            with domain.domain_context():
                 provider = provider_adapter(domain, "default")
 
                 provider.create_schema()
@@ -202,8 +204,8 @@ class TestPostgreSQLSchemaHandling:
                 provider.drop_schema()
 
                 assert not dao.has_table()
-            finally:
-                provider_adapter(domain, "default").close()
+        finally:
+            domain.close()
 
     def test_concurrent_schema_operations(self, test_domain):
         from .elements import Alien, Person

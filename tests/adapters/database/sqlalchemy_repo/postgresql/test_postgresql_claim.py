@@ -8,8 +8,7 @@ import threading
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
+from protean import Aggregate, DatabaseModel
 from protean.fields import DateTime, Integer, String
 from protean.integrations.pytest import assert_query_count
 from protean.port.dao import HoldBack
@@ -17,24 +16,24 @@ from protean.utils.query import Q
 from tests.shared import provider_adapter
 
 
-class ClaimJob(BaseAggregate):
+class ClaimJob(Aggregate):
     status = String(max_length=20, default="ready")
     priority = Integer(default=0)
     locked_by = String(max_length=50)
     locked_until = DateTime()
 
 
-class ClaimJobModel(BaseDatabaseModel):
+# This module leaves its table in place. Under the default name, the generic
+# claim tests would reuse the table and its uuid identity for their string
+# identity.
+class ClaimJobModel(DatabaseModel, part_of=ClaimJob, schema_name="pg_claim_job"):
     pass
 
 
 @pytest.fixture
 def claim_domain(test_domain):
-    # This module leaves its table in place. Under the default name, the generic
-    # claim tests would reuse the table and its uuid identity for their string
-    # identity.
     test_domain.register(ClaimJob)
-    test_domain.register(ClaimJobModel, part_of=ClaimJob, schema_name="pg_claim_job")
+    test_domain.register(ClaimJobModel)
     test_domain.init(traverse=False)
     # Reading the DAO registers ClaimJob's table in the provider metadata, which
     # has to happen before create_all(). create_all() is idempotent. The autouse
@@ -49,22 +48,24 @@ def claim_domain(test_domain):
     yield test_domain
 
 
-class KeyedClaimJob(BaseAggregate):
+class KeyedClaimJob(Aggregate):
     status = String(max_length=20, default="ready")
     key = String(max_length=20)
     seq = Integer(required=True)
 
 
-class KeyedClaimJobModel(BaseDatabaseModel):
+class KeyedClaimJobModel(
+    DatabaseModel,
+    part_of=KeyedClaimJob,
+    schema_name="pg_keyed_claim_job",
+):
     pass
 
 
 @pytest.fixture
 def keyed_claim_domain(test_domain):
     test_domain.register(KeyedClaimJob)
-    test_domain.register(
-        KeyedClaimJobModel, part_of=KeyedClaimJob, schema_name="pg_keyed_claim_job"
-    )
+    test_domain.register(KeyedClaimJobModel)
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(KeyedClaimJob)._dao
     provider = provider_adapter(test_domain, "default")

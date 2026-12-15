@@ -5,16 +5,16 @@ These tests build mappings in memory and need no Elasticsearch server.
 
 from elasticsearch import dsl as elasticsearch_dsl
 
+from protean import Aggregate
 from protean.adapters.database.elasticsearch import (
     _es_field_mapping_for,
     _wildcard_field_class,
 )
-from protean.core.aggregate import BaseAggregate
 from protean.fields import String
 from protean.utils.reflection import attributes
 
 
-class Note(BaseAggregate):
+class Note(Aggregate):
     body = String(max_length=None)
 
 

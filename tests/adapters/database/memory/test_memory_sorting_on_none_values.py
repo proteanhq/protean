@@ -1,10 +1,10 @@
 import datetime
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Date, Integer, String
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     name: String()
     joined_on: Date()
     seq: Integer()

@@ -3,12 +3,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Command, Domain, Event, ProcessManager
 from protean.adapters.event_store.sql.store import SqlEventStore
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
 from protean.exceptions import ExpectedVersionError
 from protean.fields import Boolean, Identifier, String
 from protean.utils.globals import current_domain
@@ -21,20 +17,20 @@ from .conftest import BACKENDS, PG_SCHEMA, row_count
 during_handler: list = []
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     status = String(default="new")
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier(required=True)
     fail = Boolean(default=False)
 
 
-class Reserve(BaseCommand):
+class Reserve(Command, part_of=Order):
     order_id = Identifier(required=True)
 
 
-class Fulfilment(BaseProcessManager):
+class Fulfilment(ProcessManager, stream_categories=["shared0::order"]):
     order_id = Identifier()
     status = String(default="new")
 
@@ -51,9 +47,9 @@ class Fulfilment(BaseProcessManager):
 
 def register(domain: Domain) -> None:
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
-    domain.register(Reserve, part_of=Order)
-    domain.register(Fulfilment, stream_categories=["shared0::order"])
+    domain.register(OrderPlaced)
+    domain.register(Reserve)
+    domain.register(Fulfilment)
 
 
 def transition_stream(order_id: str) -> str:

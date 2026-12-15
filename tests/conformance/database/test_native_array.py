@@ -2,12 +2,12 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import List, String
 from protean.port.database import DatabaseCapabilities
 
 
-class ArrayHolder(BaseAggregate):
+class ArrayHolder(Aggregate):
     name: String(max_length=100, required=True)
     items: List(content_type=String)
 

@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import DateTime, String
 from protean.port.database import DatabaseCapabilities
 from protean.utils import ensure_utc_aware
@@ -25,7 +25,7 @@ LATER = datetime(2026, 10, 20, 11, 0, tzinfo=MINUS_TWO)
 SAME_INSTANT = datetime(2026, 10, 20, 14, 0, tzinfo=PLUS_TWO)
 
 
-class Slot(BaseAggregate):
+class Slot(Aggregate):
     name = String(max_length=50)
     at = DateTime()
 

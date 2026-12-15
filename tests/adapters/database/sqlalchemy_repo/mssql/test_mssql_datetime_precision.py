@@ -11,14 +11,14 @@ import pytest
 from sqlalchemy import inspect, text
 from sqlalchemy.dialects import mssql as mssql_dialect
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import DateTime
 from tests.shared import initialize_domain, provider_adapter
 
 from .elements import MssqlTimestampedEntity
 
 
-class MssqlLegacyTimestampedEntity(BaseAggregate):
+class MssqlLegacyTimestampedEntity(Aggregate):
     occurred_at: DateTime()
 
 
@@ -46,28 +46,30 @@ class TestDateTimePrecision:
     def test_an_existing_datetime_column_is_left_alone(self):
         """``create_all`` skips a table that exists, so its type is kept."""
         domain = initialize_domain(name="MSSQL existing table", root_path=__file__)
-        domain.register(MssqlLegacyTimestampedEntity)
-        domain.init(traverse=False)
-        provider = provider_adapter(domain, "default")
-        table = "mssql_legacy_timestamped_entity"
-        with provider._engine.begin() as conn:
-            conn.execute(
-                text(
-                    f"CREATE TABLE dbo.{table} "
-                    "(id VARCHAR(36) PRIMARY KEY, occurred_at DATETIME NULL)"
-                )
-            )
         try:
-            with domain.domain_context():
-                provider.create_schema()
-
-            occurred_at = column_type(provider, table, "occurred_at")
-            assert isinstance(occurred_at, mssql_dialect.DATETIME)
-            assert not isinstance(occurred_at, mssql_dialect.DATETIME2)
-        finally:
+            domain.register(MssqlLegacyTimestampedEntity)
+            domain.init(traverse=False)
+            provider = provider_adapter(domain, "default")
+            table = "mssql_legacy_timestamped_entity"
             with provider._engine.begin() as conn:
-                conn.execute(text(f"DROP TABLE IF EXISTS dbo.{table}"))
-            provider.close()
+                conn.execute(
+                    text(
+                        f"CREATE TABLE dbo.{table} "
+                        "(id VARCHAR(36) PRIMARY KEY, occurred_at DATETIME NULL)"
+                    )
+                )
+            try:
+                with domain.domain_context():
+                    provider.create_schema()
+
+                occurred_at = column_type(provider, table, "occurred_at")
+                assert isinstance(occurred_at, mssql_dialect.DATETIME)
+                assert not isinstance(occurred_at, mssql_dialect.DATETIME2)
+            finally:
+                with provider._engine.begin() as conn:
+                    conn.execute(text(f"DROP TABLE IF EXISTS dbo.{table}"))
+        finally:
+            domain.close()
 
     def test_values_100_microseconds_apart_round_trip(self, test_domain):
         earlier = datetime(2026, 10, 26, 12, 0, 0, 123400, tzinfo=UTC)

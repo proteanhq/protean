@@ -1,12 +1,11 @@
 import pytest
 
+from protean import Aggregate, Entity
 from protean.adapters.database.sqlalchemy import (
     _IDENTITY_STRING_LENGTH,
     _MYSQL_BYTES_PER_CHAR,
     _mysql_field_key_width,
 )
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
 from protean.domain import Domain
 from protean.fields import Auto, DateTime, HasMany, Integer, Reference, String
 from protean.utils.reflection import attributes, fields
@@ -16,44 +15,49 @@ pytestmark = pytest.mark.no_test_domain
 STRING_KEY_WIDTH = _IDENTITY_STRING_LENGTH * _MYSQL_BYTES_PER_CHAR
 
 
+class Book(Aggregate):
+    isbn: String(identifier=True)
+    pages: HasMany("Page")
+
+
+class Page(Entity, part_of=Book):
+    number: Integer()
+
+
+class Invoice(Aggregate):
+    number: Integer(identifier=True)
+    lines: HasMany("Line")
+
+
+class Line(Entity, part_of=Invoice):
+    amount: Integer()
+
+
+class Ticket(Aggregate):
+    ticket_id: Auto(identifier=True, increment=True)
+    notes: HasMany("Note")
+
+
+class Note(Entity, part_of=Ticket):
+    body: String()
+
+
+class Reading(Aggregate):
+    taken_at: DateTime(identifier=True)
+
+
 @pytest.fixture(params=["string", "integer", "uuid"])
 def domain(request):
     domain = Domain(name="KeyWidths", config={"identity_type": request.param})
+    try:
+        for element in (Book, Page, Invoice, Line, Ticket, Note, Reading):
+            domain.register(element)
 
-    @domain.aggregate
-    class Book(BaseAggregate):
-        isbn: String(identifier=True)
-        pages: HasMany("Page")
-
-    @domain.entity(part_of=Book)
-    class Page(BaseEntity):
-        number: Integer()
-
-    @domain.aggregate
-    class Invoice(BaseAggregate):
-        number: Integer(identifier=True)
-        lines: HasMany("Line")
-
-    @domain.entity(part_of=Invoice)
-    class Line(BaseEntity):
-        amount: Integer()
-
-    @domain.aggregate
-    class Ticket(BaseAggregate):
-        ticket_id: Auto(identifier=True, increment=True)
-        notes: HasMany("Note")
-
-    @domain.entity(part_of=Ticket)
-    class Note(BaseEntity):
-        body: String()
-
-    @domain.aggregate
-    class Reading(BaseAggregate):
-        taken_at: DateTime(identifier=True)
-
-    domain.init(traverse=False)
-    with domain.domain_context():
-        yield domain
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
 
 
 def _key_width(field_obj) -> int:
@@ -103,7 +107,7 @@ def test_a_datetime_identifier_takes_a_datetime_6_key(domain):
     assert _key_width(fields(_element(domain, "Reading"))["taken_at"]) == 8
 
 
-class Loan(BaseEntity):
+class Loan(Entity):
     borrower = Reference("Borrower")
 
 

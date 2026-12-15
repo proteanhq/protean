@@ -3,12 +3,8 @@ import traceback
 import pytest
 from elasticsearch import Elasticsearch
 
-from protean import Domain
+from protean import Aggregate, Domain, Entity, Projection, Subscriber
 from protean.adapters.database.elasticsearch import ESDatabase
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.projection import BaseProjection
-from protean.core.subscriber import BaseSubscriber
 from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, Identifier, Integer, String
 from tests.shared import initialize_domain, provider_adapter
@@ -89,16 +85,16 @@ class TestESDatabase:
         )
 
 
-class ESOrder(BaseAggregate):
+class ESOrder(Aggregate, event_sourced=True):
     name: String(required=True)
     items = HasMany("ESLineItem")
 
 
-class ESLineItem(BaseEntity):
+class ESLineItem(Entity, part_of=ESOrder):
     sku: String(required=True)
 
 
-class CacheLeaderboard(BaseProjection):
+class CacheLeaderboard(Projection, cache="default"):
     entry_id: Identifier(identifier=True)
     score: Integer()
 
@@ -109,31 +105,35 @@ class TestCreateArtifactsEventSourcedFilter:
     def test_create_artifacts_skips_event_sourced_aggregates(self):
         domain = initialize_domain(name="ES-EventSourced-Test", root_path=__file__)
 
-        domain.register(Person)
-        domain.register(ESOrder, event_sourced=True)
-        domain.register(ESLineItem, part_of=ESOrder)
-        domain.init(traverse=False)
+        try:
+            domain.register(Person)
+            domain.register(ESOrder)
+            domain.register(ESLineItem)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            provider = provider_adapter(domain, "default")
-            conn = provider.get_connection()
+            with domain.domain_context():
+                provider = provider_adapter(domain, "default")
+                conn = provider.get_connection()
 
-            try:
-                # The event store holds event-sourced aggregates and their
-                # entities, so they get no index.
-                provider.create_schema()
+                try:
+                    # The event store holds event-sourced aggregates and their
+                    # entities, so they get no index.
+                    provider.create_schema()
 
-                person_model = domain.repository_for(Person)._database_model
-                assert conn.indices.exists(index=person_model._index._name)
+                    person_model = domain.repository_for(Person)._database_model
+                    assert conn.indices.exists(index=person_model._index._name)
 
-                es_order_schema = provider.namespaced_schema_name("es_order")
-                assert not conn.indices.exists(index=es_order_schema)
+                    es_order_schema = provider.namespaced_schema_name("es_order")
+                    assert not conn.indices.exists(index=es_order_schema)
 
-                es_line_item_schema = provider.namespaced_schema_name("es_line_item")
-                assert not conn.indices.exists(index=es_line_item_schema)
-            finally:
-                provider.drop_schema()
-                domain.close()
+                    es_line_item_schema = provider.namespaced_schema_name(
+                        "es_line_item"
+                    )
+                    assert not conn.indices.exists(index=es_line_item_schema)
+                finally:
+                    provider.drop_schema()
+        finally:
+            domain.close()
 
 
 @pytest.mark.elasticsearch
@@ -147,55 +147,57 @@ class TestCreateArtifactsCacheBackedProjectionFilter:
         """
         domain = initialize_domain(name="ES-Cache-Projection-Test", root_path=__file__)
 
-        domain.register(Person)
-        domain.register(CacheLeaderboard, cache="default")
-        domain.init(traverse=False)
+        try:
+            domain.register(Person)
+            domain.register(CacheLeaderboard)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            provider = provider_adapter(domain, "default")
-            conn = provider.get_connection()
+            with domain.domain_context():
+                provider = provider_adapter(domain, "default")
+                conn = provider.get_connection()
 
-            try:
-                # The cache-backed projection has no provider, because its
-                # ``meta_.database`` is None.
-                provider.create_schema()
+                try:
+                    # The cache-backed projection has no provider, because its
+                    # ``meta_.database`` is None.
+                    provider.create_schema()
 
-                person_model = domain.repository_for(Person)._database_model
-                assert conn.indices.exists(index=person_model._index._name)
+                    person_model = domain.repository_for(Person)._database_model
+                    assert conn.indices.exists(index=person_model._index._name)
 
-                leaderboard_schema = provider.namespaced_schema_name(
-                    CacheLeaderboard.meta_.schema_name
-                )
-                assert not conn.indices.exists(index=leaderboard_schema)
+                    leaderboard_schema = provider.namespaced_schema_name(
+                        CacheLeaderboard.meta_.schema_name
+                    )
+                    assert not conn.indices.exists(index=leaderboard_schema)
 
-                # The data reset skips the cache-backed projection the same way,
-                # because the projection has no index to clear.
-                provider.clear()
-                assert conn.indices.exists(index=person_model._index._name)
-            finally:
-                provider.drop_schema()
-                domain.close()
+                    # The data reset skips the cache-backed projection the same way,
+                    # because the projection has no index to clear.
+                    provider.clear()
+                    assert conn.indices.exists(index=person_model._index._name)
+                finally:
+                    provider.drop_schema()
+        finally:
+            domain.close()
 
 
-class ESAuditLog(BaseSubscriber):
+class ESAuditLog(Subscriber, stream="audit", idempotent=True):
     def __call__(self, payload: dict) -> None:
         pass
 
 
-class ESAbstractRecord(BaseAggregate):
+class ESAbstractRecord(Aggregate):
     label: String()
 
 
-class ESShelf(BaseAggregate):
+class ESShelf(Aggregate):
     name: String(required=True)
     items = HasMany("ESShelfItem")
 
 
-class ESShelfItem(BaseEntity):
+class ESShelfItem(Entity, part_of=ESShelf):
     sku: String(required=True)
 
 
-class ESShelfSummary(BaseProjection):
+class ESShelfSummary(Projection):
     shelf_id: Identifier(identifier=True)
     item_count: Integer()
 
@@ -227,175 +229,191 @@ class TestSchemaCommandsCoverInternalIndices:
     def test_schema_commands_cover_entity_and_projection_indices(self):
         prefix = "es_entity_projection"
         domain = _domain_with_prefix("ES-Entity-Projection-Test", prefix)
-        domain.register(ESShelf)
-        domain.register(ESShelfItem, part_of=ESShelf)
-        domain.register(ESShelfSummary)
-        domain.init(traverse=False)
+        try:
+            domain.register(ESShelf)
+            domain.register(ESShelfItem)
+            domain.register(ESShelfSummary)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            provider = provider_adapter(domain, "default")
-            conn = provider.get_connection()
+            with domain.domain_context():
+                provider = provider_adapter(domain, "default")
+                conn = provider.get_connection()
 
-            try:
-                provider.create_schema()
+                try:
+                    provider.create_schema()
 
-                expected = sorted(
-                    domain.repository_for(cls)._database_model._index._name
-                    for cls in (ESShelf, ESShelfItem, ESShelfSummary)
-                )
-                assert len(set(expected)) == 3
-                assert _prefixed_indices(conn, prefix) == expected
+                    expected = sorted(
+                        domain.repository_for(cls)._database_model._index._name
+                        for cls in (ESShelf, ESShelfItem, ESShelfSummary)
+                    )
+                    assert len(set(expected)) == 3
+                    assert _prefixed_indices(conn, prefix) == expected
 
-                for index in expected:
-                    conn.index(index=index, document={"name": "x"}, refresh=True)
-                    assert conn.count(index=index)["count"] == 1
+                    for index in expected:
+                        conn.index(index=index, document={"name": "x"}, refresh=True)
+                        assert conn.count(index=index)["count"] == 1
 
-                provider.clear()
+                    provider.clear()
 
-                assert _prefixed_indices(conn, prefix) == expected
-                for index in expected:
-                    assert conn.count(index=index)["count"] == 0
+                    assert _prefixed_indices(conn, prefix) == expected
+                    for index in expected:
+                        assert conn.count(index=index)["count"] == 0
 
-                provider.drop_schema()
+                    provider.drop_schema()
 
-                assert _prefixed_indices(conn, prefix) == []
-            finally:
-                _delete_prefixed_indices(conn, prefix)
-                domain.close()
+                    assert _prefixed_indices(conn, prefix) == []
+                finally:
+                    _delete_prefixed_indices(conn, prefix)
+        finally:
+            domain.close()
 
     def test_drop_schema_deletes_the_outbox_index(self):
         prefix = "es_outbox_drop"
         domain = _domain_with_prefix("ES-Outbox-Drop-Test", prefix)
         domain.config["server"]["default_subscription_type"] = "stream"
-        domain.register(Person)
-        domain.init(traverse=False)
+        try:
+            domain.register(Person)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            provider = provider_adapter(domain, "default")
-            conn = provider.get_connection()
+            with domain.domain_context():
+                provider = provider_adapter(domain, "default")
+                conn = provider.get_connection()
 
-            try:
-                provider.create_schema()
+                try:
+                    provider.create_schema()
 
-                outbox_index = domain._get_outbox_repo("default")._database_model
-                outbox_name = outbox_index._index._name
-                assert outbox_name.startswith(f"{prefix}_")
-                assert conn.indices.exists(index=outbox_name)
+                    outbox_index = domain._get_outbox_repo("default")._database_model
+                    outbox_name = outbox_index._index._name
+                    assert outbox_name.startswith(f"{prefix}_")
+                    assert conn.indices.exists(index=outbox_name)
 
-                provider.drop_schema()
+                    provider.drop_schema()
 
-                assert _prefixed_indices(conn, prefix) == []
-            finally:
-                _delete_prefixed_indices(conn, prefix)
-                domain.close()
+                    assert _prefixed_indices(conn, prefix) == []
+                finally:
+                    _delete_prefixed_indices(conn, prefix)
+        finally:
+            domain.close()
 
     def test_clear_empties_the_outbox_index(self):
         prefix = "es_outbox_clear"
         domain = _domain_with_prefix("ES-Outbox-Clear-Test", prefix)
         domain.config["server"]["default_subscription_type"] = "stream"
-        domain.register(Person)
-        domain.init(traverse=False)
+        try:
+            domain.register(Person)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            provider = provider_adapter(domain, "default")
-            conn = provider.get_connection()
+            with domain.domain_context():
+                provider = provider_adapter(domain, "default")
+                conn = provider.get_connection()
 
-            try:
-                provider.create_schema()
+                try:
+                    provider.create_schema()
 
-                outbox_model = domain._get_outbox_repo("default")._database_model
-                outbox_name = outbox_model._index._name
-                conn.index(
-                    index=outbox_name, document={"type": "Test.Event"}, refresh=True
-                )
-                assert conn.count(index=outbox_name)["count"] == 1
+                    outbox_model = domain._get_outbox_repo("default")._database_model
+                    outbox_name = outbox_model._index._name
+                    conn.index(
+                        index=outbox_name, document={"type": "Test.Event"}, refresh=True
+                    )
+                    assert conn.count(index=outbox_name)["count"] == 1
 
-                provider.clear()
+                    provider.clear()
 
-                assert conn.indices.exists(index=outbox_name)
-                assert conn.count(index=outbox_name)["count"] == 0
-            finally:
-                _delete_prefixed_indices(conn, prefix)
-                domain.close()
+                    assert conn.indices.exists(index=outbox_name)
+                    assert conn.count(index=outbox_name)["count"] == 0
+                finally:
+                    _delete_prefixed_indices(conn, prefix)
+        finally:
+            domain.close()
 
     def test_drop_schema_deletes_the_processed_message_index(self):
         prefix = "es_processed_drop"
         domain = _domain_with_prefix("ES-Processed-Message-Drop-Test", prefix)
-        domain.register(Person)
-        domain.register(ESAuditLog, stream="audit", idempotent=True)
-        domain.init(traverse=False)
+        try:
+            domain.register(Person)
+            domain.register(ESAuditLog)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            provider = provider_adapter(domain, "default")
-            conn = provider.get_connection()
+            with domain.domain_context():
+                provider = provider_adapter(domain, "default")
+                conn = provider.get_connection()
 
-            try:
-                provider.create_schema()
+                try:
+                    provider.create_schema()
 
-                marker_model = domain._get_processed_message_repo(
-                    "default"
-                )._database_model
-                marker_name = marker_model._index._name
-                assert marker_name.startswith(f"{prefix}_")
-                assert conn.indices.exists(index=marker_name)
+                    marker_model = domain._get_processed_message_repo(
+                        "default"
+                    )._database_model
+                    marker_name = marker_model._index._name
+                    assert marker_name.startswith(f"{prefix}_")
+                    assert conn.indices.exists(index=marker_name)
 
-                provider.drop_schema()
+                    provider.drop_schema()
 
-                assert _prefixed_indices(conn, prefix) == []
-            finally:
-                _delete_prefixed_indices(conn, prefix)
-                domain.close()
+                    assert _prefixed_indices(conn, prefix) == []
+                finally:
+                    _delete_prefixed_indices(conn, prefix)
+        finally:
+            domain.close()
 
     def test_clear_empties_the_processed_message_index(self):
         prefix = "es_processed_clear"
         domain = _domain_with_prefix("ES-Processed-Message-Clear-Test", prefix)
-        domain.register(Person)
-        domain.register(ESAuditLog, stream="audit", idempotent=True)
-        domain.init(traverse=False)
+        try:
+            domain.register(Person)
+            domain.register(ESAuditLog)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            provider = provider_adapter(domain, "default")
-            conn = provider.get_connection()
+            with domain.domain_context():
+                provider = provider_adapter(domain, "default")
+                conn = provider.get_connection()
 
-            try:
-                provider.create_schema()
+                try:
+                    provider.create_schema()
 
-                marker_model = domain._get_processed_message_repo(
-                    "default"
-                )._database_model
-                marker_name = marker_model._index._name
-                conn.index(
-                    index=marker_name, document={"handler_name": "x"}, refresh=True
-                )
-                assert conn.count(index=marker_name)["count"] == 1
+                    marker_model = domain._get_processed_message_repo(
+                        "default"
+                    )._database_model
+                    marker_name = marker_model._index._name
+                    conn.index(
+                        index=marker_name, document={"handler_name": "x"}, refresh=True
+                    )
+                    assert conn.count(index=marker_name)["count"] == 1
 
-                provider.clear()
+                    provider.clear()
 
-                assert conn.indices.exists(index=marker_name)
-                assert conn.count(index=marker_name)["count"] == 0
-            finally:
-                _delete_prefixed_indices(conn, prefix)
-                domain.close()
+                    assert conn.indices.exists(index=marker_name)
+                    assert conn.count(index=marker_name)["count"] == 0
+                finally:
+                    _delete_prefixed_indices(conn, prefix)
+        finally:
+            domain.close()
 
     def test_create_schema_skips_an_abstract_aggregate(self):
         prefix = "es_abstract"
         domain = _domain_with_prefix("ES-Abstract-Aggregate-Test", prefix)
-        domain.register(Person)
-        domain.register(ESAbstractRecord, abstract=True)
-        domain.init(traverse=False)
+        try:
+            domain.register(Person)
+            # `register()` refuses a class declared abstract, so only its
+            # `abstract` option puts an abstract aggregate in the registry.
+            domain.register(ESAbstractRecord, abstract=True)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            provider = provider_adapter(domain, "default")
-            conn = provider.get_connection()
+            with domain.domain_context():
+                provider = provider_adapter(domain, "default")
+                conn = provider.get_connection()
 
-            try:
-                provider.create_schema()
+                try:
+                    provider.create_schema()
 
-                person_model = domain.repository_for(Person)._database_model
-                assert _prefixed_indices(conn, prefix) == [person_model._index._name]
-            finally:
-                _delete_prefixed_indices(conn, prefix)
-                domain.close()
+                    person_model = domain.repository_for(Person)._database_model
+                    assert _prefixed_indices(conn, prefix) == [
+                        person_model._index._name
+                    ]
+                finally:
+                    _delete_prefixed_indices(conn, prefix)
+        finally:
+            domain.close()
 
 
 def _base_urls(hosts, **options):

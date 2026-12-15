@@ -2,7 +2,7 @@ import itertools
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.domain import Domain
 from protean.fields import Auto, DateTime, Integer, String
 from protean.infra import dao as dao_module
@@ -12,11 +12,18 @@ from protean.utils.query import Q
 from tests.shared import provider_adapter
 
 
-class ClaimJob(BaseAggregate):
+class ClaimJob(Aggregate):
     status = String(max_length=20, default="ready")
     priority = Integer(default=0)
     locked_by = String(max_length=50)
     locked_until = DateTime()
+
+
+class IntKeyedJob(Aggregate):
+    job_id: Auto(identifier=True)
+    status: String(max_length=20, default="ready")
+    key: String(max_length=20)
+    seq: Integer(required=True)
 
 
 @pytest.fixture
@@ -78,11 +85,8 @@ class TestSqliteClaim:
 
 @pytest.mark.sqlite
 class TestSqliteClaimHoldBackWithIntegerIdentity:
-    def test_a_lost_claim_on_an_earlier_row_holds_the_rest_of_its_key(
-        self, monkeypatch
-    ):
-        # An integer column hands ``only()`` records an ``int`` id, while the
-        # ``Auto`` field gives the entity a ``str`` one.
+    @pytest.fixture
+    def domain(self):
         ids = itertools.count(1)
         domain = Domain(
             name="IntegerIdentityClaim",
@@ -98,15 +102,18 @@ class TestSqliteClaimHoldBackWithIntegerIdentity:
             },
             identity_function=lambda: next(ids),
         )
+        try:
+            domain.register(IntKeyedJob)
+            domain.init(traverse=False)
+            yield domain
+        finally:
+            domain.close()
 
-        @domain.aggregate
-        class IntKeyedJob(BaseAggregate):
-            job_id: Auto(identifier=True)
-            status: String(max_length=20, default="ready")
-            key: String(max_length=20)
-            seq: Integer(required=True)
-
-        domain.init(traverse=False)
+    def test_a_lost_claim_on_an_earlier_row_holds_the_rest_of_its_key(
+        self, domain, monkeypatch
+    ):
+        # An integer column hands ``only()`` records an ``int`` id, while the
+        # ``Auto`` field gives the entity a ``str`` one.
         with domain.domain_context():
             repo = domain.repository_for(IntKeyedJob)
             dao = repo._dao

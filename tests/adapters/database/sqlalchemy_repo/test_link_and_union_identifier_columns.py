@@ -6,8 +6,8 @@ import pytest
 from pydantic import Field
 from sqlalchemy.dialects import mssql, mysql, postgresql
 
+from protean import Aggregate
 from protean.adapters.database.sqlalchemy import UTCDateTime, _build_column
-from protean.core.aggregate import BaseAggregate
 from protean.domain import Domain
 from protean.fields import DateTime, Decimal, Reference
 from protean.utils.reflection import attributes, fields
@@ -24,30 +24,35 @@ DIALECTS = {
 DIALECT_NAMES = [pytest.param(name, id=f"{name}-ddl") for name in DIALECTS]
 
 
+class Priced(Aggregate):
+    price: Decimal(identifier=True, precision=12, scale=2)
+
+
+class Stamped(Aggregate):
+    at: DateTime(identifier=True)
+
+
+class Holder(Aggregate):
+    priced: Reference("Priced")
+    stamped: Reference("Stamped")
+
+
+class Mixed(Aggregate):
+    key: Annotated[list[int] | str, Field(json_schema_extra={"identifier": True})]
+
+
 @pytest.fixture
 def domain():
     domain = Domain(name="LinkColumns")
+    try:
+        for element in (Priced, Stamped, Holder, Mixed):
+            domain.register(element)
 
-    @domain.aggregate
-    class Priced(BaseAggregate):
-        price: Decimal(identifier=True, precision=12, scale=2)
-
-    @domain.aggregate
-    class Stamped(BaseAggregate):
-        at: DateTime(identifier=True)
-
-    @domain.aggregate
-    class Holder(BaseAggregate):
-        priced: Reference("Priced")
-        stamped: Reference("Stamped")
-
-    @domain.aggregate
-    class Mixed(BaseAggregate):
-        key: Annotated[list[int] | str, Field(json_schema_extra={"identifier": True})]
-
-    domain.init(traverse=False)
-    with domain.domain_context():
-        yield domain
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
 
 
 def _compiled(field_obj, name, owner, dialect_name):
@@ -122,31 +127,24 @@ def test_links_to_decimal_and_datetime_identifiers_save_and_load_back():
         },
     )
 
-    @domain.aggregate
-    class Priced(BaseAggregate):
-        price: Decimal(identifier=True, precision=12, scale=2)
+    for element in (Priced, Stamped, Holder):
+        domain.register(element)
 
-    @domain.aggregate
-    class Stamped(BaseAggregate):
-        at: DateTime(identifier=True)
+    try:
+        domain.init(traverse=False)
+        with domain.domain_context():
+            provider_adapter(domain, "default").create_schema()
+            at = datetime(2026, 1, 2, 3, 4, 5, 123456)
+            price = decimal.Decimal("10.25")
+            domain.repository_for(Priced).add(Priced(price=price))
+            domain.repository_for(Stamped).add(Stamped(at=at))
+            holder = Holder(priced_price=price, stamped_at=at)
+            domain.repository_for(Holder).add(holder)
 
-    @domain.aggregate
-    class Holder(BaseAggregate):
-        priced: Reference("Priced")
-        stamped: Reference("Stamped")
+            loaded = domain.repository_for(Holder).get(holder.id)
 
-    domain.init(traverse=False)
-    with domain.domain_context():
-        provider_adapter(domain, "default").create_schema()
-        at = datetime(2026, 1, 2, 3, 4, 5, 123456)
-        price = decimal.Decimal("10.25")
-        domain.repository_for(Priced).add(Priced(price=price))
-        domain.repository_for(Stamped).add(Stamped(at=at))
-        holder = Holder(priced_price=price, stamped_at=at)
-        domain.repository_for(Holder).add(holder)
-
-        loaded = domain.repository_for(Holder).get(holder.id)
-
-        assert loaded.priced_price == price
-        assert loaded.stamped_at.replace(tzinfo=None) == at
-        assert domain.repository_for(Priced).get(loaded.priced_price).price == price
+            assert loaded.priced_price == price
+            assert loaded.stamped_at.replace(tzinfo=None) == at
+            assert domain.repository_for(Priced).get(loaded.priced_price).price == price
+    finally:
+        domain.close()

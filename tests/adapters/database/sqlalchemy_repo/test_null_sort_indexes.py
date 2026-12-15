@@ -19,15 +19,12 @@ from sqlalchemy import event, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.schema import CreateIndex
 
-from protean import Domain, Index
+from protean import Aggregate, DatabaseModel, Domain, Index
 from protean.adapters.database.schema_migrator.autogenerate import (
     _compare,
     configure_options,
 )
 from protean.adapters.database.sqlalchemy import _null_sort_dialect
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.index import RawIndex
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import Integer, String
 from protean.port.dao import HoldBack
@@ -61,21 +58,32 @@ GENERATED_COLUMN_SERVERS = [
 ROW_COUNT = 2000
 
 
-class Item(BaseAggregate):
+class Item(Aggregate, indexes=[Index("seq")]):
     seq = Integer()
     label = String(max_length=20)
 
 
-class Pair(BaseAggregate):
+class Pair(Aggregate, indexes=[Index("a", "b")]):
     a = Integer()
     b = Integer()
 
 
-class Ranked(BaseAggregate):
+class PairWithDescendingB(Aggregate, indexes=[Index("a", "b", desc=("b",))]):
+    a = Integer()
+    b = Integer()
+
+
+class PairWithDescendingBModel(
+    DatabaseModel, part_of=PairWithDescendingB, schema_name="pair"
+):
+    pass
+
+
+class Ranked(Aggregate, indexes=[Index("rank")]):
     rank = Integer(required=True)
 
 
-class Shelved(BaseAggregate):
+class Shelved(Aggregate):
     """An identifier-ordered element for the claim and bounded-delete paths."""
 
     status = String(max_length=20)
@@ -90,11 +98,11 @@ def _build_domain(provider, uri, **db_options):
             }
         },
     )
-    domain.register(Item, indexes=[Index("seq")])
-    domain.register(Pair, indexes=[Index("a", "b")])
-    domain.register(Ranked, indexes=[Index("rank")])
-    domain.register(Shelved)
     try:
+        domain.register(Item)
+        domain.register(Pair)
+        domain.register(Ranked)
+        domain.register(Shelved)
         domain.init(traverse=False)
     except Exception:
         domain.close()
@@ -462,12 +470,14 @@ class TestSortIndexKeys:
                 }
             },
         )
-        domain.register(Pair, indexes=[Index("a", "b", desc=("b",))])
-        domain.init(traverse=False)
-        with domain.domain_context():
-            ddl = _index_ddl(domain, Pair, "ix_pair_a_b_nl")
-            provider_adapter(domain).close()
-        domain.close()
+        try:
+            domain.register(PairWithDescendingB)
+            domain.register(PairWithDescendingBModel)
+            domain.init(traverse=False)
+            with domain.domain_context():
+                ddl = _index_ddl(domain, PairWithDescendingB, "ix_pair_a_b_nl")
+        finally:
+            domain.close()
 
         assert ddl == (
             "CREATE INDEX ix_pair_a_b_nl ON pair "
@@ -522,37 +532,63 @@ INNODB_SERVERS = [
 ]
 
 
-def _innodb_index_names(uri, element, index):
-    """Create ``element``'s table on an InnoDB server and return its index names."""
+LONG_INDEX_NAME = "ix_" + "i" * 59
+
+
+class ItemWithLongIndexName(Aggregate, indexes=[Index("seq", name=LONG_INDEX_NAME)]):
+    seq = Integer()
+    label = String(max_length=20)
+
+
+class ItemWithLongIndexNameModel(
+    DatabaseModel, part_of=ItemWithLongIndexName, schema_name="item"
+):
+    pass
+
+
+def _innodb_index_names(uri, element, model=None):
+    """Create ``element``'s table on an InnoDB server and return its index names.
+
+    With ``model``, the table takes the name that database model declares.
+    """
     domain = Domain(
         name="InnoDB sort key limits",
         config={"databases": {"default": {"provider": "mysql", "database_uri": uri}}},
     )
-    domain.register(element, indexes=[index])
-    domain.init(traverse=False)
-    provider = provider_adapter(domain)
     try:
-        with domain.domain_context():
-            domain.repository_for(element)._dao
+        domain.register(element)
+        if model is not None:
+            domain.register(model)
+        domain.init(traverse=False)
+        provider = provider_adapter(domain)
+        try:
+            with domain.domain_context():
+                domain.repository_for(element)._dao
+                provider._metadata.drop_all(provider._engine)
+                provider._metadata.create_all(provider._engine)
+                return _live_index_names(domain, element)
+        finally:
             provider._metadata.drop_all(provider._engine)
-            provider._metadata.create_all(provider._engine)
-            return _live_index_names(domain, element)
+            provider.close()
     finally:
-        provider._metadata.drop_all(provider._engine)
-        provider.close()
         domain.close()
 
 
-def _wide_element(max_length):
-    class Edge(BaseAggregate):
+def _wide_element(max_length, index):
+    class Edge(Aggregate, indexes=[index]):
         slug = String(max_length=max_length)
         rank = Integer()
 
     return Edge
 
 
-def _many_column_element(count):
-    return type("Spread", (BaseAggregate,), {f"c{i}": Integer() for i in range(count)})
+def _many_column_element(count, index):
+    return type(
+        "Spread",
+        (Aggregate,),
+        {f"c{i}": Integer() for i in range(count)},
+        indexes=[index],
+    )
 
 
 class TestSortIndexesWithinInnoDBLimits:
@@ -566,7 +602,7 @@ class TestSortIndexesWithinInnoDBLimits:
         # 765 characters take 3060 bytes, the Integer adds 4, and the two
         # sort keys add 8, for exactly 3072.
         names = _innodb_index_names(
-            uri, _wide_element(765), Index("slug", "rank", name="ix_edge")
+            uri, _wide_element(765, Index("slug", "rank", name="ix_edge"))
         )
 
         assert names == {"ix_edge", "ix_edge_nl"}
@@ -574,7 +610,7 @@ class TestSortIndexesWithinInnoDBLimits:
     @pytest.mark.parametrize("uri", INNODB_SERVERS)
     def test_a_sort_index_past_the_byte_cap_is_left_out(self, uri):
         names = _innodb_index_names(
-            uri, _wide_element(766), Index("slug", "rank", name="ix_edge")
+            uri, _wide_element(766, Index("slug", "rank", name="ix_edge"))
         )
 
         assert names == {"ix_edge"}
@@ -583,7 +619,7 @@ class TestSortIndexesWithinInnoDBLimits:
     def test_a_sort_index_with_sixteen_key_parts_is_built(self, uri):
         fields = [f"c{i}" for i in range(8)]
         names = _innodb_index_names(
-            uri, _many_column_element(8), Index(*fields, name="ix_spread")
+            uri, _many_column_element(8, Index(*fields, name="ix_spread"))
         )
 
         assert names == {"ix_spread", "ix_spread_nl"}
@@ -592,10 +628,20 @@ class TestSortIndexesWithinInnoDBLimits:
     def test_a_sort_index_past_sixteen_key_parts_is_left_out(self, uri):
         fields = [f"c{i}" for i in range(9)]
         names = _innodb_index_names(
-            uri, _many_column_element(9), Index(*fields, name="ix_spread")
+            uri, _many_column_element(9, Index(*fields, name="ix_spread"))
         )
 
         assert names == {"ix_spread"}
+
+
+LONG_COLUMN = "f" * 62
+
+Lengthy = type(
+    "Lengthy",
+    (Aggregate,),
+    {LONG_COLUMN: Integer()},
+    indexes=[Index(LONG_COLUMN, name="ix_long")],
+)
 
 
 class TestLongNamesOnInnoDB:
@@ -603,24 +649,22 @@ class TestLongNamesOnInnoDB:
 
     @pytest.mark.parametrize("uri", INNODB_SERVERS)
     def test_a_long_index_name_is_shortened(self, uri):
-        name = "ix_" + "i" * 59
-        names = _innodb_index_names(uri, Item, Index("seq", name=name))
+        names = _innodb_index_names(
+            uri, ItemWithLongIndexName, ItemWithLongIndexNameModel
+        )
 
-        (sort_name,) = names - {name}
+        (sort_name,) = names - {LONG_INDEX_NAME}
         assert len(sort_name) <= 64
-        assert sort_name.startswith(name[:50])
+        assert sort_name.startswith(LONG_INDEX_NAME[:50])
 
     @pytest.mark.parametrize("uri", INNODB_SERVERS)
     def test_a_long_column_name_is_shortened(self, uri):
-        field = "f" * 62
-        element = type("Lengthy", (BaseAggregate,), {field: Integer()})
-
-        names = _innodb_index_names(uri, element, Index(field, name="ix_long"))
+        names = _innodb_index_names(uri, Lengthy)
 
         assert names == {"ix_long", "ix_long_nl"}
 
 
-def _mssql_index_names(element, index):
+def _mssql_index_names(element):
     """Create ``element``'s table on SQL Server and return its index names."""
     domain = Domain(
         name="SQL Server sort key limits",
@@ -628,18 +672,20 @@ def _mssql_index_names(element, index):
             "databases": {"default": {"provider": "mssql", "database_uri": MSSQL_URI}}
         },
     )
-    domain.register(element, indexes=[index])
-    domain.init(traverse=False)
-    provider = provider_adapter(domain)
     try:
-        with domain.domain_context():
-            domain.repository_for(element)._dao
+        domain.register(element)
+        domain.init(traverse=False)
+        provider = provider_adapter(domain)
+        try:
+            with domain.domain_context():
+                domain.repository_for(element)._dao
+                provider._metadata.drop_all(provider._engine)
+                provider._metadata.create_all(provider._engine)
+                return _live_index_names(domain, element)
+        finally:
             provider._metadata.drop_all(provider._engine)
-            provider._metadata.create_all(provider._engine)
-            return _live_index_names(domain, element)
+            provider.close()
     finally:
-        provider._metadata.drop_all(provider._engine)
-        provider.close()
         domain.close()
 
 
@@ -652,19 +698,19 @@ class TestSortIndexesWithinSqlServerLimits:
 
     def test_a_sort_index_that_fills_the_byte_cap_is_built(self):
         # 1696 one-byte characters and the 4-byte sort key take 1700 bytes.
-        names = _mssql_index_names(_wide_element(1696), Index("slug", name="ix_edge"))
+        names = _mssql_index_names(_wide_element(1696, Index("slug", name="ix_edge")))
 
         assert names == {"ix_edge", "ix_edge_nl"}
 
     def test_a_sort_index_past_the_byte_cap_is_left_out(self):
-        names = _mssql_index_names(_wide_element(1697), Index("slug", name="ix_edge"))
+        names = _mssql_index_names(_wide_element(1697, Index("slug", name="ix_edge")))
 
         assert names == {"ix_edge"}
 
     def test_a_sort_index_with_thirty_two_key_columns_is_built(self):
         fields = [f"c{i}" for i in range(16)]
         names = _mssql_index_names(
-            _many_column_element(16), Index(*fields, name="ix_spread")
+            _many_column_element(16, Index(*fields, name="ix_spread"))
         )
 
         assert names == {"ix_spread", "ix_spread_nl"}
@@ -672,7 +718,7 @@ class TestSortIndexesWithinSqlServerLimits:
     def test_a_sort_index_past_thirty_two_key_columns_is_left_out(self):
         fields = [f"c{i}" for i in range(17)]
         names = _mssql_index_names(
-            _many_column_element(17), Index(*fields, name="ix_spread")
+            _many_column_element(17, Index(*fields, name="ix_spread"))
         )
 
         assert names == {"ix_spread"}
@@ -729,13 +775,14 @@ class TestNullSortIndexesSetting:
         domain.close()
 
 
+class Clashing(Aggregate, indexes=[Index("seq")]):
+    seq = Integer()
+    nl_seq = Integer(referenced_as="_nl_seq")
+
+
 @pytest.mark.mssql
 class TestGeneratedColumnNameClash:
     def test_a_column_with_the_generated_name_is_refused(self):
-        class Clashing(BaseAggregate):
-            seq = Integer()
-            nl_seq = Integer(referenced_as="_nl_seq")
-
         domain = Domain(
             name="Clash",
             config={
@@ -744,13 +791,47 @@ class TestGeneratedColumnNameClash:
                 }
             },
         )
-        domain.register(Clashing, indexes=[Index("seq")])
-        domain.init(traverse=False)
-        with domain.domain_context():
-            with pytest.raises(IncorrectUsageError, match="_nl_seq"):
-                domain.repository_for(Clashing)._dao
-            provider_adapter(domain).close()
-        domain.close()
+        try:
+            domain.register(Clashing)
+            domain.init(traverse=False)
+            with domain.domain_context():
+                with pytest.raises(IncorrectUsageError, match="_nl_seq"):
+                    domain.repository_for(Clashing)._dao
+        finally:
+            domain.close()
+
+
+class ItemWithClashingIndex(
+    Aggregate, indexes=[Index("seq"), Index("label", name="ix_item_seq_nl")]
+):
+    seq = Integer()
+    label = String(max_length=20)
+
+
+class ItemWithClashingIndexModel(
+    DatabaseModel, part_of=ItemWithClashingIndex, schema_name="item"
+):
+    pass
+
+
+class ItemWithClashingRawIndex(Aggregate, indexes=[Index("seq")]):
+    seq = Integer()
+    label = String(max_length=20)
+
+
+class ItemWithClashingRawIndexModel(
+    DatabaseModel,
+    part_of=ItemWithClashingRawIndex,
+    schema_name="item",
+    indexes=[
+        Index.from_sql(
+            "sqlite",
+            "CREATE INDEX ix_item_seq_nl ON item (label)",
+            name="ix_item_seq_nl",
+        ),
+    ],
+):
+    pass
 
 
 @pytest.mark.sqlite
@@ -764,15 +845,15 @@ class TestSortIndexNameClash:
                 }
             },
         )
-        domain.register(
-            Item, indexes=[Index("seq"), Index("label", name="ix_item_seq_nl")]
-        )
-        domain.init(traverse=False)
-        with domain.domain_context():
-            with pytest.raises(IncorrectUsageError, match="ix_item_seq_nl"):
-                domain.repository_for(Item)._dao
-            provider_adapter(domain).close()
-        domain.close()
+        try:
+            domain.register(ItemWithClashingIndex)
+            domain.register(ItemWithClashingIndexModel)
+            domain.init(traverse=False)
+            with domain.domain_context():
+                with pytest.raises(IncorrectUsageError, match="ix_item_seq_nl"):
+                    domain.repository_for(ItemWithClashingIndex)._dao
+        finally:
+            domain.close()
 
     def test_a_raw_index_with_the_sort_index_name_is_refused(self):
         domain = Domain(
@@ -783,28 +864,15 @@ class TestSortIndexNameClash:
                 }
             },
         )
-        domain.register(Item, indexes=[Index("seq")])
-
-        class ItemModel(BaseDatabaseModel):
-            pass
-
-        domain.register(
-            ItemModel,
-            part_of=Item,
-            indexes=[
-                Index.from_sql(
-                    "sqlite",
-                    "CREATE INDEX ix_item_seq_nl ON item (label)",
-                    name="ix_item_seq_nl",
-                ),
-            ],
-        )
-        domain.init(traverse=False)
-        with domain.domain_context():
-            with pytest.raises(IncorrectUsageError, match="ix_item_seq_nl"):
-                domain.repository_for(Item)._dao
-            provider_adapter(domain).close()
-        domain.close()
+        try:
+            domain.register(ItemWithClashingRawIndex)
+            domain.register(ItemWithClashingRawIndexModel)
+            domain.init(traverse=False)
+            with domain.domain_context():
+                with pytest.raises(IncorrectUsageError, match="ix_item_seq_nl"):
+                    domain.repository_for(ItemWithClashingRawIndex)._dao
+        finally:
+            domain.close()
 
 
 class TestSortIndexDialect:
@@ -924,40 +992,79 @@ class TestSchemaMigrations:
         assert _live_index_names(domain, Item) == {"ix_item_seq"}
 
 
-class Stock(BaseAggregate):
+class Stock(Aggregate, indexes=[Index("seq")]):
     seq = Integer()
     label = String(max_length=20)
 
 
-class StockWithoutSeq(BaseAggregate):
+class StockModel(DatabaseModel, part_of=Stock, schema_name="stock"):
+    pass
+
+
+class StockWithoutSeq(Aggregate):
     label = String(max_length=20)
 
 
-class StockWithNote(BaseAggregate):
+class StockWithoutSeqModel(DatabaseModel, part_of=StockWithoutSeq, schema_name="stock"):
+    pass
+
+
+class StockWithNote(Aggregate):
     seq = Integer()
     label = String(max_length=20)
     note = String(max_length=20)
 
 
-def _stock_domain(uri, element, indexes):
-    """Return a memory-backed domain over ``element``, stored in the ``stock`` table.
+class StockWithNoteModel(DatabaseModel, part_of=StockWithNote, schema_name="stock"):
+    pass
 
-    A portable entry of ``indexes`` goes on ``element``. A raw entry goes on
-    the database model that names the ``stock`` table.
-    """
+
+MANUAL_NULL_KEY_INDEX = Index.from_sql(
+    "sqlite",
+    "CREATE INDEX ix_manual_nl ON stock (CASE WHEN seq IS NULL THEN 1 ELSE 0 END, seq)",
+)
+
+
+class StockWithRawIndex(Aggregate):
+    seq = Integer()
+    label = String(max_length=20)
+
+
+class StockWithRawIndexModel(
+    DatabaseModel,
+    part_of=StockWithRawIndex,
+    schema_name="stock",
+    indexes=[MANUAL_NULL_KEY_INDEX],
+):
+    pass
+
+
+class StockWithRawAndLabelIndexes(Aggregate, indexes=[Index("label")]):
+    seq = Integer()
+    label = String(max_length=20)
+
+
+class StockWithRawAndLabelIndexesModel(
+    DatabaseModel,
+    part_of=StockWithRawAndLabelIndexes,
+    schema_name="stock",
+    indexes=[MANUAL_NULL_KEY_INDEX],
+):
+    pass
+
+
+def _stock_domain(uri, element, model):
     domain = Domain(
         name="Stock",
         config={"databases": {"default": {"provider": "sqlite", "database_uri": uri}}},
     )
-    portable = [index for index in indexes if not isinstance(index, RawIndex)]
-    raw = [index for index in indexes if isinstance(index, RawIndex)]
-    domain.register(element, indexes=portable)
-
-    class StockModel(BaseDatabaseModel):
-        pass
-
-    domain.register(StockModel, part_of=element, schema_name="stock", indexes=raw)
-    domain.init(traverse=False)
+    try:
+        domain.register(element)
+        domain.register(model)
+        domain.init(traverse=False)
+    except Exception:
+        domain.close()
+        raise
     return domain
 
 
@@ -968,8 +1075,8 @@ class TestStaleSortIndexesOnSqlite:
         uri = f"sqlite:///{tmp_path / 'stock.db'}"
         built = []
 
-        def build(element, indexes, create_tables=False):
-            domain = _stock_domain(uri, element, indexes)
+        def build(element, model, create_tables=False):
+            domain = _stock_domain(uri, element, model)
             context = domain.domain_context()
             context.push()
             domain.repository_for(element)._dao
@@ -989,8 +1096,8 @@ class TestStaleSortIndexesOnSqlite:
     def test_the_downgrade_of_a_removed_field_restores_its_sort_index(
         self, stock_domain
     ):
-        before = stock_domain(Stock, [Index("seq")], create_tables=True)
-        after = stock_domain(StockWithoutSeq, [])
+        before = stock_domain(Stock, StockModel, create_tables=True)
+        after = stock_domain(StockWithoutSeq, StockWithoutSeqModel)
 
         _upgrade(after, downgrade=True)
 
@@ -1003,8 +1110,8 @@ class TestStaleSortIndexesOnSqlite:
     def test_a_downgrade_that_copies_the_table_restores_the_sort_index_once(
         self, stock_domain
     ):
-        before = stock_domain(Stock, [Index("seq")], create_tables=True)
-        after = stock_domain(StockWithNote, [])
+        before = stock_domain(Stock, StockModel, create_tables=True)
+        after = stock_domain(StockWithNote, StockWithNoteModel)
 
         _upgrade(after, downgrade=True)
 
@@ -1015,14 +1122,13 @@ class TestStaleSortIndexesOnSqlite:
         assert "note" not in _live_column_names(before, Stock)
 
     def test_an_unnamed_raw_index_with_a_null_key_is_kept(self, stock_domain):
-        raw = Index.from_sql(
-            "sqlite",
-            "CREATE INDEX ix_manual_nl ON stock "
-            "(CASE WHEN seq IS NULL THEN 1 ELSE 0 END, seq)",
+        stock_domain(
+            StockWithRawIndex, StockWithRawIndexModel, create_tables=True
+        ).close()
+        domain = stock_domain(
+            StockWithRawAndLabelIndexes, StockWithRawAndLabelIndexesModel
         )
-        stock_domain(Stock, [raw], create_tables=True).close()
-        domain = stock_domain(Stock, [raw, Index("label")])
 
         _upgrade(domain)
 
-        assert "ix_manual_nl" in _live_index_names(domain, Stock)
+        assert "ix_manual_nl" in _live_index_names(domain, StockWithRawAndLabelIndexes)

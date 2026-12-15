@@ -1,19 +1,18 @@
 import pytest
 from elasticsearch.dsl import Keyword, Text
 
+from protean import Aggregate, DatabaseModel
 from protean.adapters.database.elasticsearch import ElasticsearchModel
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.fields import String
 from tests.shared import provider_adapter
 
 
-class Author(BaseAggregate):
+class Author(Aggregate):
     name: String(max_length=50)
     about: String(max_length=200)
 
 
-class AuthorModel(BaseDatabaseModel):
+class AuthorModel(DatabaseModel, part_of=Author, schema_name="user_declared_authors"):
     id = Keyword()
     name = Text(fields={"raw": Keyword()})
     about = Text()
@@ -22,9 +21,7 @@ class AuthorModel(BaseDatabaseModel):
 @pytest.mark.elasticsearch
 def test_a_user_declared_model_round_trips_an_aggregate(test_domain):
     test_domain.register(Author)
-    test_domain.register_database_model(
-        AuthorModel, part_of=Author, schema_name="user_declared_authors"
-    )
+    test_domain.register(AuthorModel)
     test_domain.init(traverse=False)
 
     adapter = provider_adapter(test_domain)

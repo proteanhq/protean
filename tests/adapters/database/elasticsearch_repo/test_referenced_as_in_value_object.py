@@ -1,18 +1,18 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
-from protean.fields import String, ValueObject
+from protean import Aggregate, ValueObject
+from protean.fields import String
+from protean.fields import ValueObject as ValueObjectField
 from tests.shared import provider_adapter
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(max_length=50, referenced_as="strt")
 
 
-class Shop(BaseAggregate):
+class Shop(Aggregate):
     name: String(max_length=50)
-    address = ValueObject(Address)
+    address = ValueObjectField(Address)
 
 
 @pytest.mark.elasticsearch

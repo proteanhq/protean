@@ -4,28 +4,27 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Repository, ValueObject
 from protean.core.entity import invariant
-from protean.core.repository import BaseRepository
 from protean.core.unit_of_work import UnitOfWork
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import ExpectedVersionError, ValidationError
-from protean.fields import DateTime, Integer, String, ValueObject
+from protean.fields import DateTime, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.port.database import DatabaseCapabilities
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
 
 
-class PersonRepository(BaseRepository):
+class PersonRepository(Repository, part_of=Person):
     def find_adults(self, minimum_age: int = 21) -> list[Person]:
         return self.query.filter(age__gte=minimum_age).all().items
 
 
-class Email(BaseValueObject):
+class Email(ValueObject):
     REGEXP = r"\"?([-a-zA-Z0-9.`?{}]+@\w+\.\w+)\"?"
 
     address: String(max_length=254, required=True)
@@ -36,12 +35,12 @@ class Email(BaseValueObject):
             raise ValidationError({"address": ["email address"]})
 
 
-class User(BaseAggregate):
-    email = ValueObject(Email, required=True)
+class User(Aggregate):
+    email = ValueObjectField(Email, required=True)
     password: String(required=True, max_length=255)
 
 
-class Event(BaseAggregate):
+class Event(Aggregate):
     name: String(max_length=255, required=True)
     created_at: DateTime(default=datetime.now)
     sequence_id: Integer()
@@ -50,7 +49,7 @@ class Event(BaseAggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
-    test_domain.register(PersonRepository, part_of=Person)
+    test_domain.register(PersonRepository)
     test_domain.register(User)
     test_domain.register(Event)
 

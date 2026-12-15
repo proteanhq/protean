@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 import pytest
 from sqlalchemy import types as sa_types
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import ValidationError
 from protean.fields import (
     Auto,
@@ -19,18 +19,18 @@ from protean.fields import (
 from protean.utils.globals import current_domain
 
 
-class ArrayUser(BaseAggregate):
+class ArrayUser(Aggregate):
     email = String(max_length=255, required=True, unique=True)
     roles = List(content_type=String())
     integers = List(content_type=Integer)
 
 
-class FreeFormArrayUser(BaseAggregate):
+class FreeFormArrayUser(Aggregate):
     email = String(max_length=255, required=True, unique=True)
     roles = List()
 
 
-class IntegerArrayUser(BaseAggregate):
+class IntegerArrayUser(Aggregate):
     email = String(max_length=255, required=True, unique=True)
     roles = List(content_type=Integer)
 

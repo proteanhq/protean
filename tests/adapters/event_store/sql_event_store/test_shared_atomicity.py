@@ -11,11 +11,8 @@ from opentelemetry.sdk.trace import TracerProvider as SDKTracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, CommandHandler, Domain, Event
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Boolean, Identifier, String
 from protean.utils.globals import current_domain
@@ -26,11 +23,11 @@ from .conftest import BACKENDS, row_count
 notified: list[str] = []
 
 
-class Opened(BaseEvent):
+class Opened(Event, part_of="Account"):
     account_id = Identifier(required=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     name = String()
 
     @apply
@@ -38,24 +35,24 @@ class Account(BaseAggregate):
         self.id = event.account_id
 
 
-class Invoiced(BaseEvent):
-    invoice_id = Identifier(required=True)
-
-
-class Invoice(BaseAggregate):
+class Invoice(Aggregate):
     number = String()
 
 
-class Open(BaseCommand):
+class Invoiced(Event, part_of=Invoice):
+    invoice_id = Identifier(required=True)
+
+
+class Open(Command, part_of=Account):
     account_id = Identifier(required=True)
     fail = Boolean(default=False)
 
 
-class Notify(BaseCommand):
+class Notify(Command, part_of=Account):
     account_id = Identifier(required=True)
 
 
-class AccountHandler(BaseCommandHandler):
+class AccountHandler(CommandHandler, part_of=Account):
     @handle(Open)
     def open(self, command: Open) -> None:
         account = Account(id=command.account_id)
@@ -71,21 +68,21 @@ class AccountHandler(BaseCommandHandler):
             raise RuntimeError("the handler fails after every write")
 
 
-class NotifyHandler(BaseCommandHandler):
+class NotifyHandler(CommandHandler, part_of=Account):
     @handle(Notify)
     def notify(self, command: Notify) -> None:
         notified.append(command.account_id)
 
 
 def register(domain: Domain) -> None:
-    domain.register(Account, event_sourced=True)
-    domain.register(Opened, part_of=Account)
-    domain.register(Open, part_of=Account)
-    domain.register(Notify, part_of=Account)
-    domain.register(AccountHandler, part_of=Account)
-    domain.register(NotifyHandler, part_of=Account)
+    domain.register(Account)
+    domain.register(Opened)
+    domain.register(Open)
+    domain.register(Notify)
+    domain.register(AccountHandler)
+    domain.register(NotifyHandler)
     domain.register(Invoice)
-    domain.register(Invoiced, part_of=Invoice)
+    domain.register(Invoiced)
 
 
 # Stream subscriptions turn the outbox on.

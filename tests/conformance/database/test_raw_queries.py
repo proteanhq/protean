@@ -7,13 +7,13 @@ import re
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import NotSupportedError
 from protean.fields import Integer, String
 from protean.port.database import DatabaseCapabilities
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)

@@ -3,9 +3,7 @@ from datetime import datetime
 import pytest
 from elasticsearch.dsl import Text
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, DatabaseModel, ValueObject
 from protean.fields import (
     Boolean,
     Date,
@@ -15,13 +13,13 @@ from protean.fields import (
     Integer,
     List,
     String,
-    ValueObject,
     ValueObjectList,
 )
+from protean.fields import ValueObject as ValueObjectField
 from tests.shared import provider_adapter
 
 
-class MappedAggregate(BaseAggregate):
+class MappedAggregate(Aggregate):
     """An aggregate with one field of each type the Elasticsearch mapping covers."""
 
     name: String(max_length=100, required=True)
@@ -119,22 +117,22 @@ class TestExplicitFieldMapping:
         assert set(props.keys()) == expected_fields
 
 
-class Address(BaseValueObject):
+class Address(ValueObject, part_of="AggregateWithVO"):
     street: String(max_length=200)
     city: String(max_length=100)
 
 
-class Tag(BaseValueObject):
+class Tag(ValueObject, part_of="AggregateWithVO"):
     label: String(max_length=50)
 
 
-class AggregateWithVO(BaseAggregate):
+class AggregateWithVO(Aggregate):
     name: String(max_length=100, required=True)
-    address = ValueObject(Address)
-    tags = ValueObjectList(content_type=ValueObject(value_object_cls=Tag))
+    address = ValueObjectField(Address)
+    tags = ValueObjectList(content_type=ValueObjectField(value_object_cls=Tag))
 
 
-class PartialCustomModel(BaseDatabaseModel):
+class PartialCustomModel(DatabaseModel, part_of=MappedAggregate):
     """A model that maps only ``name`` and leaves the rest to the automatic mapping."""
 
     name = Text(analyzer="standard")
@@ -145,8 +143,8 @@ class TestShadowAndReferenceFieldMapping:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(AggregateWithVO)
-        test_domain.register(Address, part_of=AggregateWithVO)
-        test_domain.register(Tag, part_of=AggregateWithVO)
+        test_domain.register(Address)
+        test_domain.register(Tag)
         test_domain.init(traverse=False)
 
     def test_shadow_fields_mapped_from_value_object(self, test_domain):
@@ -166,7 +164,7 @@ class TestCustomModelAutoFillsGaps:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(MappedAggregate)
-        test_domain.register_database_model(PartialCustomModel, part_of=MappedAggregate)
+        test_domain.register(PartialCustomModel)
         test_domain.init(traverse=False)
 
     def test_custom_field_preserved(self, test_domain):
@@ -203,10 +201,10 @@ class TestCustomModelWithSettings:
     def register_with_settings(self, test_domain):
         test_domain.config["databases"]["default"]["SETTINGS"] = {"number_of_shards": 3}
         test_domain.register(MappedAggregate)
-        test_domain.register_database_model(PartialCustomModel, part_of=MappedAggregate)
+        test_domain.register(PartialCustomModel)
         test_domain.init(traverse=False)
 
-    def test_settings_applied_to_decorated_model(self, test_domain):
+    def test_settings_applied_to_custom_model(self, test_domain):
         model_cls = test_domain.repository_for(MappedAggregate)._database_model
 
         assert model_cls._index._settings == {"number_of_shards": 3}

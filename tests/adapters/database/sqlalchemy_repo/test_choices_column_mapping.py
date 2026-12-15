@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import types as sa_types
 from sqlalchemy.schema import CreateTable
 
-from protean import Domain, Index
+from protean import Aggregate, Domain, Index
 from protean.adapters.database.elasticsearch import _es_field_mapping_for
 from protean.adapters.database.sqlalchemy import (
     MysqlDatabase,
@@ -25,7 +25,6 @@ from protean.adapters.database.sqlalchemy import (
     _check_mysql_index_key_widths,
     _resolve_python_type,
 )
-from protean.core.aggregate import BaseAggregate
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Boolean, Date, DateTime, Float, Integer, String
 from protean.fields import Decimal as ProteanDecimal
@@ -51,7 +50,7 @@ class MixedEnum(enum.Enum):
     NUMBERED = 1
 
 
-class Graded(BaseAggregate):
+class Graded(Aggregate):
     status: String(max_length=20, choices=["draft", "published"])
     required_status: String(
         max_length=20, choices=["draft", "published"], required=True
@@ -86,6 +85,29 @@ class Graded(BaseAggregate):
     list_or_literal: list[int] | typing.Literal["unknown"] | None = None
 
 
+class UniqueStatus(Aggregate):
+    status: String(max_length=20, choices=["draft", "published"], unique=True)
+
+
+class UnboundedStatus(Aggregate):
+    status: String(max_length=None, choices=["draft", "published"], unique=True)
+
+
+# A 700-character string takes 2800 bytes and a 70-character string takes 280
+# bytes. The 3080-byte key exceeds the 3072-byte limit only when the check
+# counts the choices field.
+class WideChoices(Aggregate):
+    slug: String(max_length=700)
+    status: String(max_length=70, choices=["draft", "published"])
+
+
+# VARCHAR(768) fills the 3072-byte key. The 4 bytes of the Integer column
+# exceed it.
+class FullKey(Aggregate):
+    slug: String(max_length=768)
+    level: Integer(choices=[1, 2, 3])
+
+
 def host_domain(aggregates):
     domain = Domain(
         name="Choices mapping",
@@ -94,9 +116,13 @@ def host_domain(aggregates):
             "databases": {"default": {"provider": "memory"}},
         },
     )
-    for aggregate in aggregates:
-        domain.register(aggregate)
-    domain.init(traverse=False)
+    try:
+        for aggregate in aggregates:
+            domain.register(aggregate)
+        domain.init(traverse=False)
+    except Exception:
+        domain.close()
+        raise
     return domain
 
 
@@ -274,9 +300,6 @@ class TestElasticsearchMapping:
 
 class TestMysqlKeyWidths:
     def test_a_unique_string_with_choices_and_a_max_length_builds(self):
-        class UniqueStatus(BaseAggregate):
-            status: String(max_length=20, choices=["draft", "published"], unique=True)
-
         table, _ = table_and_engine(UniqueStatus, "mysql")
 
         assert table.c["status"].type.length == 20
@@ -284,10 +307,6 @@ class TestMysqlKeyWidths:
 
     def test_a_unique_string_with_choices_and_no_max_length_is_rejected(self):
         """MySQL cannot index TEXT, so an unbounded key column fails despite choices."""
-
-        class UnboundedStatus(BaseAggregate):
-            status: String(max_length=None, choices=["draft", "published"], unique=True)
-
         with pytest.raises(IncorrectUsageError) as exc:
             table_and_engine(UnboundedStatus, "mysql")
 
@@ -295,13 +314,6 @@ class TestMysqlKeyWidths:
         assert "max_length" in str(exc.value)
 
     def test_a_string_with_choices_counts_its_max_length(self):
-        # A 700-character string takes 2800 bytes and a 70-character string
-        # takes 280 bytes. The 3080-byte key exceeds the 3072-byte limit only
-        # when the check counts the choices field.
-        class WideChoices(BaseAggregate):
-            slug: String(max_length=700)
-            status: String(max_length=70, choices=["draft", "published"])
-
         index = Index("slug", "status", name="ix_slug_status")
         domain = host_domain([WideChoices])
         try:
@@ -314,12 +326,6 @@ class TestMysqlKeyWidths:
             domain.close()
 
     def test_an_integer_with_choices_counts_four_bytes(self):
-        # VARCHAR(768) fills the 3072-byte key. The 4 bytes of the Integer
-        # column exceed it.
-        class FullKey(BaseAggregate):
-            slug: String(max_length=768)
-            level: Integer(choices=[1, 2, 3])
-
         index = Index("slug", "level", name="ix_slug_level")
         domain = host_domain([FullKey])
         try:

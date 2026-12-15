@@ -1,12 +1,11 @@
 import pytest
 
-from protean import UnitOfWork
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, UnitOfWork
 from protean.fields import Integer, String
 from tests.shared import provider_adapter
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     name: String(max_length=100, required=True)
     price: Integer()
 

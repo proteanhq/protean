@@ -2,32 +2,31 @@ from datetime import UTC, datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.fields import DateTime, HasMany, HasOne, Reference, String, Text
 from protean.port.database import DatabaseCapabilities
 
 
-class Comment(BaseEntity):
+class Comment(Entity, part_of="Post"):
     content: Text()
     added_on: DateTime()
 
     post = Reference("Post")
 
 
-class Post(BaseAggregate):
+class Post(Aggregate):
     title: String(max_length=255, required=True)
     body: Text()
     comments = HasMany(Comment)
 
 
-class Cover(BaseEntity):
+class Cover(Entity, part_of="Album"):
     image: String(max_length=255, required=True)
 
     album = Reference("Album")
 
 
-class Album(BaseAggregate):
+class Album(Aggregate):
     name: String(max_length=255, required=True)
     cover = HasOne(Cover)
 
@@ -35,9 +34,9 @@ class Album(BaseAggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
-    test_domain.register(Comment, part_of=Post)
+    test_domain.register(Comment)
     test_domain.register(Album)
-    test_domain.register(Cover, part_of=Album)
+    test_domain.register(Cover)
     test_domain.init(traverse=False)
 
 

@@ -3,13 +3,13 @@ import contextlib
 import pytest
 from elasticsearch.exceptions import NotFoundError
 
+from protean import Aggregate
 from protean.adapters.database import elasticsearch as repo
-from protean.core.aggregate import BaseAggregate
 from protean.fields import List, String
 from tests.shared import provider_adapter
 
 
-class Tagged(BaseAggregate):
+class Tagged(Aggregate):
     name = String(max_length=50)
     tags = List(content_type=String)
 

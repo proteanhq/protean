@@ -1,20 +1,50 @@
 import pytest
 
-from protean import Record
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity, Record
 from protean.fields import Float, HasMany, Integer, String
 from protean.port.database import DatabaseCapabilities
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity, part_of="Order"):
     product_id: String(max_length=50)
     quantity: Integer()
     price: Float()
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     items = HasMany(OrderItem)
+
+
+class OrderItemWithoutLimit(Entity, part_of="OrderWithUnlimitedItems", limit=None):
+    product_id: String(max_length=50)
+    quantity: Integer()
+    price: Float()
+
+
+class OrderWithUnlimitedItems(Aggregate):
+    items = HasMany(OrderItemWithoutLimit)
+
+
+class OrderItemLimitedToTen(Entity, part_of="OrderWithTenItemLimit", limit=10):
+    product_id: String(max_length=50)
+    quantity: Integer()
+    price: Float()
+
+
+class OrderWithTenItemLimit(Aggregate):
+    items = HasMany(OrderItemLimitedToTen)
+
+
+class OrderItemWithNegativeLimit(
+    Entity, part_of="OrderWithNegativeItemLimit", limit=-1
+):
+    product_id: String(max_length=50)
+    quantity: Integer()
+    price: Float()
+
+
+class OrderWithNegativeItemLimit(Aggregate):
+    items = HasMany(OrderItemWithNegativeLimit)
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
@@ -22,7 +52,14 @@ class TestQuerySetLimit:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
+        test_domain.register(OrderWithUnlimitedItems)
+        test_domain.register(OrderItemWithoutLimit)
+        test_domain.register(OrderWithTenItemLimit)
+        test_domain.register(OrderItemLimitedToTen)
+        test_domain.register(OrderWithNegativeItemLimit)
+        test_domain.register(OrderItemWithNegativeLimit)
+        test_domain.init(traverse=False)
 
     def test_default_queryset_limit_is_applied(self, test_domain):
         order = Order(
@@ -42,63 +79,58 @@ class TestQuerySetLimit:
         assert len(test_domain.repository_for(OrderItem).query.limit(None).all()) == 101
 
     def test_no_queryset_limit_is_applied_if_limit_is_set_to_none(self, test_domain):
-        test_domain.register(OrderItem, part_of=Order, limit=None)
-        test_domain.init(traverse=False)
-
-        order = Order(
+        order = OrderWithUnlimitedItems(
             items=[
-                OrderItem(product_id=f"PROD-{i}", quantity=1, price=9.99)
+                OrderItemWithoutLimit(product_id=f"PROD-{i}", quantity=1, price=9.99)
                 for i in range(101)
             ]
         )
-        test_domain.repository_for(Order).add(order)
+        test_domain.repository_for(OrderWithUnlimitedItems).add(order)
 
-        assert test_domain.repository_for(OrderItem).query._limit is None
+        assert test_domain.repository_for(OrderItemWithoutLimit).query._limit is None
 
-        order = test_domain.repository_for(Order).get(order.id)
+        order = test_domain.repository_for(OrderWithUnlimitedItems).get(order.id)
 
         assert len(order.items) == 101
 
     def test_queryset_limit_is_applied_if_limit_is_set(self, test_domain):
-        test_domain.register(OrderItem, part_of=Order, limit=10)
-        test_domain.init(traverse=False)
-
-        order = Order(
+        order = OrderWithTenItemLimit(
             items=[
-                OrderItem(product_id=f"PROD-{i}", quantity=1, price=9.99)
+                OrderItemLimitedToTen(product_id=f"PROD-{i}", quantity=1, price=9.99)
                 for i in range(101)
             ]
         )
-        test_domain.repository_for(Order).add(order)
+        test_domain.repository_for(OrderWithTenItemLimit).add(order)
 
-        assert test_domain.repository_for(OrderItem).query._limit == 10
+        assert test_domain.repository_for(OrderItemLimitedToTen).query._limit == 10
 
-        order = test_domain.repository_for(Order).get(order.id)
+        order = test_domain.repository_for(OrderWithTenItemLimit).get(order.id)
 
         assert len(order.items) == 10
 
     def test_no_queryset_limit_is_applied_if_limit_is_set_to_negative_value(
         self, test_domain
     ):
-        test_domain.register(OrderItem, part_of=Order, limit=-1)
-        test_domain.init(traverse=False)
-
-        order = Order(
+        order = OrderWithNegativeItemLimit(
             items=[
-                OrderItem(product_id=f"PROD-{i}", quantity=1, price=9.99)
+                OrderItemWithNegativeLimit(
+                    product_id=f"PROD-{i}", quantity=1, price=9.99
+                )
                 for i in range(101)
             ]
         )
-        test_domain.repository_for(Order).add(order)
+        test_domain.repository_for(OrderWithNegativeItemLimit).add(order)
 
-        assert test_domain.repository_for(OrderItem).query._limit is None
+        assert (
+            test_domain.repository_for(OrderItemWithNegativeLimit).query._limit is None
+        )
 
-        order = test_domain.repository_for(Order).get(order.id)
+        order = test_domain.repository_for(OrderWithNegativeItemLimit).get(order.id)
 
         assert len(order.items) == 101
 
 
-class Member(BaseAggregate):
+class Member(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
@@ -149,7 +181,7 @@ class TestQuerySetCount:
         assert lite.total == len(lite.items)
 
 
-class Article(BaseAggregate):
+class Article(Aggregate):
     title: String(max_length=50, required=True)
     status: String(max_length=20, default="draft")
     body: String(max_length=5000)

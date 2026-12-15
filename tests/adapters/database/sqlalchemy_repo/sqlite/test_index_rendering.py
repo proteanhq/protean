@@ -4,26 +4,16 @@ from uuid import UUID
 import pytest
 from sqlalchemy import inspect, text
 
-from protean import Index, Q
+from protean import Aggregate, DatabaseModel, Index, Q
 from protean.adapters.database.sqlalchemy import (
     _SA_DIALECT_FACTORIES,
     _merge_table_args,
     render_index_ddl,
 )
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import RENDERED_INDEX_DIALECTS
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Integer, String
 from tests.shared import provider_adapter
-
-
-class IndexedJob(BaseAggregate):
-    status = String(max_length=32, default="pending")
-    priority = Integer(default=0)
-    message_id = String(max_length=64)
-    correlation_id = String(max_length=64)
-
 
 JOB_INDEXES = [
     Index(
@@ -38,9 +28,74 @@ JOB_INDEXES = [
 ]
 
 
+class IndexedJob(Aggregate, indexes=JOB_INDEXES):
+    status = String(max_length=32, default="pending")
+    priority = Integer(default=0)
+    message_id = String(max_length=64)
+    correlation_id = String(max_length=64)
+
+
+class IndexedJobWithCoveringIndex(
+    Aggregate, indexes=[Index("status", include=("priority",), name="ix_cover")]
+):
+    status = String(max_length=32, default="pending")
+    priority = Integer(default=0)
+    message_id = String(max_length=64)
+    correlation_id = String(max_length=64)
+
+
+class IndexedJobWithPartialIndex(
+    Aggregate, indexes=[Index("status", where=Q(status="pending"), name="ix_part")]
+):
+    status = String(max_length=32, default="pending")
+    priority = Integer(default=0)
+    message_id = String(max_length=64)
+    correlation_id = String(max_length=64)
+
+
+class IndexedJobWithRawIndex(Aggregate):
+    status = String(max_length=32, default="pending")
+    priority = Integer(default=0)
+    message_id = String(max_length=64)
+    correlation_id = String(max_length=64)
+
+
+class IndexedJobWithRawIndexModel(
+    DatabaseModel,
+    part_of=IndexedJobWithRawIndex,
+    schema_name="indexed_job",
+    indexes=[Index.from_sql("postgresql", "CREATE INDEX gx ON indexed_job (status)")],
+):
+    pass
+
+
+class IndexedJobWithAnEntryThatIsNotAnIndex(
+    Aggregate,
+    indexes=[Index("status", name="ix_status"), "status"],
+):
+    status = String(max_length=32, default="pending")
+    priority = Integer(default=0)
+    message_id = String(max_length=64)
+    correlation_id = String(max_length=64)
+
+
+def indexed_job_where(predicate) -> type:
+    class IndexedJob(Aggregate, indexes=[Index("status", where=predicate)]):
+        status = String(max_length=32, default="pending")
+        priority = Integer(default=0)
+        message_id = String(max_length=64)
+        correlation_id = String(max_length=64)
+
+    return IndexedJob
+
+
+class Plain(Aggregate):
+    name = String(max_length=32)
+
+
 @pytest.fixture
 def indexed_domain(test_domain):
-    test_domain.register(IndexedJob, indexes=JOB_INDEXES)
+    test_domain.register(IndexedJob)
     test_domain.init(traverse=False)
     # Reading the DAO registers the table in the provider metadata, which has to
     # happen before create_all().
@@ -73,7 +128,7 @@ class TestIndexCreation:
 @pytest.mark.sqlite
 class TestRenderIndexDDL:
     def test_sqlite_emits_partial_and_desc(self, test_domain):
-        test_domain.register(IndexedJob, indexes=JOB_INDEXES)
+        test_domain.register(IndexedJob)
         test_domain.init(traverse=False)
         ddl = "\n".join(render_index_ddl(IndexedJob, "sqlite"))
         assert "priority DESC" in ddl
@@ -81,59 +136,39 @@ class TestRenderIndexDDL:
         assert "CREATE UNIQUE INDEX uq_indexed_job_message_id" in ddl
 
     def test_postgresql_emits_partial_and_include(self, test_domain):
-        test_domain.register(
-            IndexedJob,
-            indexes=[Index("status", include=("priority",), name="ix_cover")],
-        )
+        test_domain.register(IndexedJobWithCoveringIndex)
         test_domain.init(traverse=False)
-        ddl = "\n".join(render_index_ddl(IndexedJob, "postgresql"))
+        ddl = "\n".join(render_index_ddl(IndexedJobWithCoveringIndex, "postgresql"))
         assert "INCLUDE (priority)" in ddl
 
     def test_mssql_falls_back_for_partial(self, test_domain, caplog):
-        test_domain.register(
-            IndexedJob,
-            indexes=[Index("status", where=Q(status="pending"), name="ix_part")],
-        )
+        test_domain.register(IndexedJobWithPartialIndex)
         test_domain.init(traverse=False)
         with caplog.at_level(logging.WARNING):
-            ddl = "\n".join(render_index_ddl(IndexedJob, "mssql"))
+            ddl = "\n".join(render_index_ddl(IndexedJobWithPartialIndex, "mssql"))
         assert "WHERE" not in ddl
         assert "ix_part" in ddl
         assert any("does not support" in r.message for r in caplog.records)
 
     def test_raw_index_only_for_matching_dialect(self, test_domain):
-        class IndexedJobModel(BaseDatabaseModel):
-            pass
-
-        test_domain.register(IndexedJob)
-        test_domain.register(
-            IndexedJobModel,
-            part_of=IndexedJob,
-            indexes=[
-                Index.from_sql("postgresql", "CREATE INDEX gx ON indexed_job (status)")
-            ],
-        )
+        test_domain.register(IndexedJobWithRawIndex)
+        test_domain.register(IndexedJobWithRawIndexModel)
         test_domain.init(traverse=False)
-        assert render_index_ddl(IndexedJob, "postgresql") == [
+        assert render_index_ddl(IndexedJobWithRawIndex, "postgresql") == [
             "CREATE INDEX gx ON indexed_job (status)"
         ]
-        assert render_index_ddl(IndexedJob, "sqlite") == []
+        assert render_index_ddl(IndexedJobWithRawIndex, "sqlite") == []
 
     def test_an_entry_that_is_not_an_index_renders_nothing(self, test_domain):
         """``domain.init()`` rejects such an entry, so the test renders before ``init()``."""
-        test_domain.register(
-            IndexedJob,
-            indexes=[Index("status", name="ix_status"), "status"],
-        )
+        test_domain.register(IndexedJobWithAnEntryThatIsNotAnIndex)
 
-        assert render_index_ddl(IndexedJob, "sqlite") == [
-            "CREATE INDEX ix_status ON indexed_job (status)"
+        table = "indexed_job_with_an_entry_that_is_not_an_index"
+        assert render_index_ddl(IndexedJobWithAnEntryThatIsNotAnIndex, "sqlite") == [
+            f"CREATE INDEX ix_status ON {table} (status)"
         ]
 
     def test_no_indexes_returns_empty(self, test_domain):
-        class Plain(BaseAggregate):
-            name = String(max_length=32)
-
         test_domain.register(Plain)
         test_domain.init(traverse=False)
         assert render_index_ddl(Plain, "postgresql") == []
@@ -147,7 +182,7 @@ class TestRenderUnknownDialect:
     """
 
     def test_unknown_dialect_raises(self, test_domain):
-        test_domain.register(IndexedJob, indexes=JOB_INDEXES)
+        test_domain.register(IndexedJob)
         test_domain.init(traverse=False)
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -158,9 +193,6 @@ class TestRenderUnknownDialect:
     def test_unknown_dialect_raises_before_the_no_indexes_shortcut(self, test_domain):
         # The check runs ahead of the empty-declarations early return, so an
         # element with no indexes reports the bad dialect rather than [].
-        class Plain(BaseAggregate):
-            name = String(max_length=32)
-
         test_domain.register(Plain)
         test_domain.init(traverse=False)
 
@@ -238,9 +270,10 @@ class TestPartialIndexPredicate:
     """The ``where=`` predicate reuses ``Q``."""
 
     def _ddl(self, test_domain, predicate):
-        test_domain.register(IndexedJob, indexes=[Index("status", where=predicate)])
+        job_cls = indexed_job_where(predicate)
+        test_domain.register(job_cls)
         test_domain.init(traverse=False)
-        return "\n".join(render_index_ddl(IndexedJob, "sqlite"))
+        return "\n".join(render_index_ddl(job_cls, "sqlite"))
 
     def test_or_predicate(self, test_domain):
         ddl = self._ddl(test_domain, Q(status="active") | Q(status="pending"))
@@ -265,42 +298,45 @@ class TestPartialIndexPredicate:
     def test_unsupported_lookup_raises(self, test_domain):
         from protean.exceptions import IncorrectUsageError
 
-        test_domain.register(
-            IndexedJob, indexes=[Index("status", where=Q(status__icontains="x"))]
-        )
+        job_cls = indexed_job_where(Q(status__icontains="x"))
+        test_domain.register(job_cls)
         test_domain.init(traverse=False)
         with pytest.raises(
             IncorrectUsageError, match="not supported in a partial-index"
         ):
-            render_index_ddl(IndexedJob, "sqlite")
+            render_index_ddl(job_cls, "sqlite")
 
     def test_sqlite_include_falls_back(self, test_domain, caplog):
-        test_domain.register(
-            IndexedJob, indexes=[Index("status", include=("priority",), name="ix_c")]
-        )
+        test_domain.register(IndexedJobWithCoveringIndex)
         test_domain.init(traverse=False)
         with caplog.at_level(logging.WARNING):
-            ddl = "\n".join(render_index_ddl(IndexedJob, "sqlite"))
+            ddl = "\n".join(render_index_ddl(IndexedJobWithCoveringIndex, "sqlite"))
         assert "INCLUDE" not in ddl
         assert any("does not support" in r.message for r in caplog.records)
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate, indexes=[Index("email")]):
     email = String(max_length=100)
 
 
-def register_customer_model(domain, **opts):
-    class CustomerModel(BaseDatabaseModel):
-        pass
+class CustomerModel(DatabaseModel, part_of=Customer, schema_name="crm_customers"):
+    pass
 
-    domain.register(CustomerModel, part_of=Customer, **opts)
+
+class PostgresqlCustomerModel(
+    DatabaseModel,
+    part_of=Customer,
+    schema_name="crm_customers",
+    database_type="postgresql",
+):
+    pass
 
 
 @pytest.mark.sqlite
 class TestRenderUsesTheDatabaseModelTable:
     def test_the_model_schema_name_names_the_table_and_index(self, test_domain):
-        test_domain.register(Customer, indexes=[Index("email")])
-        register_customer_model(test_domain, schema_name="crm_customers")
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
         test_domain.init(traverse=False)
 
         assert render_index_ddl(Customer, "sqlite") == [
@@ -308,8 +344,8 @@ class TestRenderUsesTheDatabaseModelTable:
         ]
 
     def test_the_live_index_matches_the_rendered_one(self, test_domain):
-        test_domain.register(Customer, indexes=[Index("email")])
-        register_customer_model(test_domain, schema_name="crm_customers")
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
         test_domain.init(traverse=False)
         [statement] = render_index_ddl(Customer, "sqlite")
         rendered_name = statement.split()[2]
@@ -328,7 +364,7 @@ class TestRenderUsesTheDatabaseModelTable:
         assert "customer" not in tables
 
     def test_an_aggregate_with_no_model_renders_against_its_own_name(self, test_domain):
-        test_domain.register(Customer, indexes=[Index("email")])
+        test_domain.register(Customer)
         test_domain.init(traverse=False)
 
         assert render_index_ddl(Customer, "sqlite") == [
@@ -336,10 +372,8 @@ class TestRenderUsesTheDatabaseModelTable:
         ]
 
     def test_a_model_for_another_database_type_is_ignored(self, test_domain):
-        test_domain.register(Customer, indexes=[Index("email")])
-        register_customer_model(
-            test_domain, schema_name="crm_customers", database_type="postgresql"
-        )
+        test_domain.register(Customer)
+        test_domain.register(PostgresqlCustomerModel)
         test_domain.init(traverse=False)
 
         assert render_index_ddl(Customer, "sqlite") == [
@@ -348,6 +382,52 @@ class TestRenderUsesTheDatabaseModelTable:
         assert render_index_ddl(Customer, "postgresql") == [
             "CREATE INDEX ix_crm_customers_email ON crm_customers (email)"
         ]
+
+
+class SqliteCustomerModelWithRawIndex(
+    DatabaseModel,
+    part_of=Customer,
+    schema_name="customers",
+    database_type="sqlite",
+    indexes=[
+        Index.from_sql(
+            "sqlite",
+            "CREATE INDEX ix_customers_email_lower ON customers (lower(email))",
+        )
+    ],
+):
+    pass
+
+
+class CustomerModelWithPostgresqlRawIndex(
+    DatabaseModel,
+    part_of=Customer,
+    schema_name="customers",
+    indexes=[
+        Index.from_sql(
+            "postgresql",
+            "CREATE INDEX ix_customers_gin ON customers USING gin (email)",
+        )
+    ],
+):
+    pass
+
+
+# A model for another database type leaves SQLite to generate its own model,
+# which takes neither this model's table name nor its raw index.
+class PostgresqlCustomerModelWithRawIndex(
+    DatabaseModel,
+    part_of=Customer,
+    schema_name="customers",
+    database_type="postgresql",
+    indexes=[
+        Index.from_sql(
+            "postgresql",
+            "CREATE INDEX ix_customers_gin ON customers USING gin (email)",
+        )
+    ],
+):
+    pass
 
 
 @pytest.mark.sqlite
@@ -374,18 +454,8 @@ class TestCreateSchemaAppliesModelRawIndexes:
             provider.drop_schema()
 
     def test_a_sqlite_model_s_raw_index_is_created(self, test_domain):
-        test_domain.register(Customer, indexes=[Index("email")])
-        register_customer_model(
-            test_domain,
-            schema_name="customers",
-            database_type="sqlite",
-            indexes=[
-                Index.from_sql(
-                    "sqlite",
-                    "CREATE INDEX ix_customers_email_lower ON customers (lower(email))",
-                )
-            ],
-        )
+        test_domain.register(Customer)
+        test_domain.register(SqliteCustomerModelWithRawIndex)
         test_domain.init(traverse=False)
 
         assert self._live_index_names(test_domain, "customers") == [
@@ -395,17 +465,8 @@ class TestCreateSchemaAppliesModelRawIndexes:
         ]
 
     def test_a_raw_index_for_another_dialect_is_not_created(self, test_domain):
-        test_domain.register(Customer, indexes=[Index("email")])
-        register_customer_model(
-            test_domain,
-            schema_name="customers",
-            indexes=[
-                Index.from_sql(
-                    "postgresql",
-                    "CREATE INDEX ix_customers_gin ON customers USING gin (email)",
-                )
-            ],
-        )
+        test_domain.register(Customer)
+        test_domain.register(CustomerModelWithPostgresqlRawIndex)
         test_domain.init(traverse=False)
 
         assert self._live_index_names(test_domain, "customers") == [
@@ -414,20 +475,8 @@ class TestCreateSchemaAppliesModelRawIndexes:
         ]
 
     def test_a_generated_model_creates_only_portable_indexes(self, test_domain):
-        test_domain.register(Customer, indexes=[Index("email")])
-        # A model for another database type leaves SQLite to generate its own
-        # model, which takes neither this model's table name nor its raw index.
-        register_customer_model(
-            test_domain,
-            schema_name="customers",
-            database_type="postgresql",
-            indexes=[
-                Index.from_sql(
-                    "postgresql",
-                    "CREATE INDEX ix_customers_gin ON customers USING gin (email)",
-                )
-            ],
-        )
+        test_domain.register(Customer)
+        test_domain.register(PostgresqlCustomerModelWithRawIndex)
         test_domain.init(traverse=False)
 
         assert self._live_index_names(test_domain, "customer") == [

@@ -2,20 +2,20 @@ from datetime import datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from protean.fields import DateTime, Integer, String
 from protean.port.database import DatabaseCapabilities
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
     created_at: DateTime(default=datetime.now())
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String(max_length=255, required=True, unique=True)
     password: String(max_length=3026)
 

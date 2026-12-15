@@ -1,5 +1,7 @@
 import pytest
+from sqlalchemy import Column, Text
 
+from protean import DatabaseModel
 from protean.adapters.database.sqlalchemy import SqlalchemyModel
 from tests.shared import provider_adapter
 
@@ -11,6 +13,10 @@ from .elements import (
     ProviderCustomModel,
     Receiver,
 )
+
+
+class ReceiverInlineModel(DatabaseModel, part_of=Receiver):
+    name = Column(Text)
 
 
 @pytest.mark.sqlite
@@ -101,20 +107,13 @@ class TestModelWithVO:
 @pytest.mark.sqlite
 class TestCustomModel:
     def test_that_custom_model_can_be_associated_with_entity(self, test_domain):
-        test_domain.register(
-            ProviderCustomModel, part_of=Provider, schema_name="adults"
-        )
+        test_domain.register(ProviderCustomModel)
         database_model_cls = test_domain.repository_for(Provider)._database_model
         assert database_model_cls.__name__ == "ProviderCustomModel"
 
-    def test_that_model_can_be_registered_with_domain_annotation(self, test_domain):
-        from sqlalchemy import Column, Text
-
+    def test_that_a_model_declared_with_part_of_is_registered(self, test_domain):
         test_domain.register(Receiver)
-
-        @test_domain.database_model(part_of=Receiver)
-        class ReceiverInlineModel:
-            name = Column(Text)
+        test_domain.register(ReceiverInlineModel)
 
         test_domain.repository_for(Receiver)._dao
 

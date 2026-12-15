@@ -1,12 +1,12 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import String
 from protean.port.database import DatabaseCapabilities
 from tests.shared import provider_adapter
 
 
-class LifecycleUser(BaseAggregate):
+class LifecycleUser(Aggregate):
     name: String(max_length=100, required=True)
 
 

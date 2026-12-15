@@ -1,10 +1,19 @@
 import pytest
 
+from protean import DatabaseModel
 from protean.adapters.database.memory import MemoryModel
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Text
 
 from .elements import Email, Person, Provider, ProviderCustomModel, Receiver, User
+
+
+class ReceiverModelWithExtraField(DatabaseModel, part_of=Receiver):
+    about = Text()
+
+
+class ProviderCustomMemoryModel(MemoryModel, part_of=Provider, schema_name="adults"):
+    name = Text()
 
 
 class TestDatabaseModel:
@@ -87,9 +96,7 @@ class TestModelWithVO:
 class TestCustomModel:
     def test_that_custom_model_is_associated_with_entity(self, test_domain):
         test_domain.register(Provider)
-        test_domain.register(
-            ProviderCustomModel, part_of=Provider, schema_name="adults"
-        )
+        test_domain.register(ProviderCustomModel)
 
         assert (
             test_domain.repository_for(Provider)._database_model.__name__
@@ -100,21 +107,13 @@ class TestCustomModel:
         test_domain.register(Receiver)
 
         with pytest.raises(IncorrectUsageError) as exc:
-
-            @test_domain.database_model(part_of=Receiver)
-            class ReceiverInlineModel:
-                about = Text()
+            test_domain.register(ReceiverModelWithExtraField)
 
         assert "about" in str(exc.value)
 
     def test_explicit_model_is_returned_if_provided(self, test_domain):
-        class ProviderCustomMemoryModel(MemoryModel):
-            name = Text()
-
         test_domain.register(Provider)
-        test_domain.register(
-            ProviderCustomMemoryModel, part_of=Provider, schema_name="adults"
-        )
+        test_domain.register(ProviderCustomMemoryModel)
 
         assert (
             test_domain.repository_for(Provider)._database_model

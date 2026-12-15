@@ -4,12 +4,12 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import DateTime
 from protean.port.database import DatabaseCapabilities
 
 
-class Appointment(BaseAggregate):
+class Appointment(Aggregate):
     at = DateTime()
     moment = DateTime(choices=[datetime(2026, 1, 1, 9), datetime(2026, 1, 1, 17)])
 

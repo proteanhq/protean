@@ -18,21 +18,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DatabaseError
 
-from protean import Domain, Index, UnitOfWork
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Domain, Entity, Index, UnitOfWork, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import (
-    DateTime,
-    Dict,
-    HasMany,
-    Integer,
-    List,
-    String,
-    Text,
-    ValueObject,
-)
+from protean.fields import DateTime, Dict, HasMany, Integer, List, String, Text
+from protean.fields import ValueObject as ValueObjectField
 from tests.shared import MARIADB_URI, MYSQL_URI, provider_adapter
 
 pytestmark = [pytest.mark.mysql, pytest.mark.no_test_domain]
@@ -43,13 +32,38 @@ SERVERS = [
 ]
 
 
-class Note(BaseAggregate):
+class Note(Aggregate):
     title: String(max_length=50)
     body: Text()
     written_at: DateTime()
     tags: List()
     extra: Dict()
     read_count: Integer(default=0)
+
+
+class Profile(ValueObject):
+    handle: String(max_length=None)
+
+
+class Author(Aggregate, indexes=[Index("profile_handle", name="ix_handle")]):
+    profile: ValueObjectField(Profile)
+
+
+class Bio(ValueObject):
+    text: String(max_length=900)
+
+
+class Writer(Aggregate, indexes=[Index("bio_text", name="ix_bio")]):
+    bio: ValueObjectField(Bio)
+
+
+class Post(Aggregate):
+    title: String(max_length=50)
+    comments = HasMany("Comment")
+
+
+class Comment(Entity, part_of=Post, indexes=[Index("post_id", name="ix_post")]):
+    body: String(max_length=100)
 
 
 @pytest.fixture(params=SERVERS)
@@ -251,7 +265,7 @@ class TestIndexKeyWidthGuard:
     """
 
     @staticmethod
-    def build(uri, aggregate_cls, value_object_cls, indexes):
+    def build(uri, aggregate_cls, value_object_cls):
         domain = Domain(
             name="MySQL key widths",
             config={
@@ -259,45 +273,33 @@ class TestIndexKeyWidthGuard:
                 "databases": {"default": {"provider": "mysql", "database_uri": uri}},
             },
         )
-        domain.register(value_object_cls)
-        domain.register(aggregate_cls, indexes=indexes)
-        domain.init(traverse=False)
-
-        provider = provider_adapter(domain, "default")
         try:
-            with domain.domain_context():
-                domain.repository_for(aggregate_cls)._dao
-                provider._metadata.create_all(provider._engine)
+            domain.register(value_object_cls)
+            domain.register(aggregate_cls)
+            domain.init(traverse=False)
+
+            provider = provider_adapter(domain, "default")
+            try:
+                with domain.domain_context():
+                    domain.repository_for(aggregate_cls)._dao
+                    provider._metadata.create_all(provider._engine)
+            finally:
+                provider._metadata.drop_all(provider._engine)
         finally:
-            provider._metadata.drop_all(provider._engine)
             domain.close()
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_an_unbounded_value_object_column_is_named(self, uri):
-        class Profile(BaseValueObject):
-            handle: String(max_length=None)
-
-        class Author(BaseAggregate):
-            profile: ValueObject(Profile)
-
         with pytest.raises(IncorrectUsageError) as exc:
-            self.build(
-                uri, Author, Profile, [Index("profile_handle", name="ix_handle")]
-            )
+            self.build(uri, Author, Profile)
 
         assert "profile_handle" in str(exc.value)
         assert "TEXT" in str(exc.value)
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_an_oversized_value_object_column_is_named(self, uri):
-        class Bio(BaseValueObject):
-            text: String(max_length=900)
-
-        class Writer(BaseAggregate):
-            bio: ValueObject(Bio)
-
         with pytest.raises(IncorrectUsageError) as exc:
-            self.build(uri, Writer, Bio, [Index("bio_text", name="ix_bio")])
+            self.build(uri, Writer, Bio)
 
         assert "bio_text" in str(exc.value)
         assert "3600 bytes" in str(exc.value)
@@ -352,13 +354,6 @@ class TestAssociationColumnWidth:
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_the_foreign_key_matches_the_identity_it_points_at(self, uri):
-        class Comment(BaseEntity):
-            body: String(max_length=100)
-
-        class Post(BaseAggregate):
-            title: String(max_length=50)
-            comments = HasMany(Comment)
-
         domain = Domain(
             name="MySQL associations",
             config={
@@ -366,45 +361,44 @@ class TestAssociationColumnWidth:
                 "databases": {"default": {"provider": "mysql", "database_uri": uri}},
             },
         )
-        domain.register(Post)
-        domain.register(
-            Comment, part_of=Post, indexes=[Index("post_id", name="ix_post")]
-        )
-        domain.init(traverse=False)
-
-        provider = provider_adapter(domain, "default")
         try:
-            with domain.domain_context():
-                domain.repository_for(Comment)._dao
-                provider._metadata.create_all(provider._engine)
+            domain.register(Post)
+            domain.register(Comment)
+            domain.init(traverse=False)
+            provider = provider_adapter(domain, "default")
+            try:
+                with domain.domain_context():
+                    domain.repository_for(Comment)._dao
+                    provider._metadata.create_all(provider._engine)
 
-                with provider._engine.connect() as conn:
-                    columns = dict(
-                        conn.execute(
-                            text(
-                                "SELECT column_name, column_type "
-                                "FROM information_schema.columns "
-                                "WHERE table_schema = DATABASE() "
-                                "AND table_name = 'comment'"
-                            )
-                        ).all()
-                    )
-                    indexed = (
-                        conn.execute(
-                            text(
-                                "SELECT column_name FROM information_schema.statistics "
-                                "WHERE table_schema = DATABASE() "
-                                "AND table_name = 'comment' AND index_name = 'ix_post'"
-                            )
+                    with provider._engine.connect() as conn:
+                        columns = dict(
+                            conn.execute(
+                                text(
+                                    "SELECT column_name, column_type "
+                                    "FROM information_schema.columns "
+                                    "WHERE table_schema = DATABASE() "
+                                    "AND table_name = 'comment'"
+                                )
+                            ).all()
                         )
-                        .scalars()
-                        .all()
-                    )
+                        indexed = (
+                            conn.execute(
+                                text(
+                                    "SELECT column_name FROM information_schema.statistics "
+                                    "WHERE table_schema = DATABASE() "
+                                    "AND table_name = 'comment' AND index_name = 'ix_post'"
+                                )
+                            )
+                            .scalars()
+                            .all()
+                        )
 
-            assert columns["post_id"] == columns["id"] == "varchar(255)"
-            assert indexed == ["post_id"]
+                assert columns["post_id"] == columns["id"] == "varchar(255)"
+                assert indexed == ["post_id"]
+            finally:
+                provider._metadata.drop_all(provider._engine)
         finally:
-            provider._metadata.drop_all(provider._engine)
             domain.close()
 
 
@@ -497,10 +491,6 @@ class TestCompositeKeyBoundary:
 
     @staticmethod
     def build(uri, max_length):
-        class Edge(BaseAggregate):
-            slug: String(max_length=max_length)
-            rank: Integer()
-
         domain = Domain(
             name=f"MySQL boundary {max_length}",
             config={
@@ -508,16 +498,27 @@ class TestCompositeKeyBoundary:
                 "databases": {"default": {"provider": "mysql", "database_uri": uri}},
             },
         )
-        domain.register(Edge, indexes=[Index("slug", "rank", name="ix_edge")])
-        domain.init(traverse=False)
 
-        provider = provider_adapter(domain, "default")
         try:
-            with domain.domain_context():
-                domain.repository_for(Edge)._dao
-                provider._metadata.create_all(provider._engine)
+
+            class Edge(
+                Aggregate,
+                indexes=[Index("slug", "rank", name="ix_edge")],
+                domain=domain,
+            ):
+                slug: String(max_length=max_length)
+                rank: Integer()
+
+            domain.init(traverse=False)
+
+            provider = provider_adapter(domain, "default")
+            try:
+                with domain.domain_context():
+                    domain.repository_for(Edge)._dao
+                    provider._metadata.create_all(provider._engine)
+            finally:
+                provider._metadata.drop_all(provider._engine)
         finally:
-            provider._metadata.drop_all(provider._engine)
             domain.close()
 
     @pytest.mark.parametrize("uri", SERVERS)

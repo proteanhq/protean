@@ -3,11 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, CommandHandler, Domain, Event
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError, TransactionError
 from protean.fields import Identifier, String
@@ -20,16 +17,16 @@ from .conftest import BACKENDS, row_count
 attempts: list[str] = []
 
 
-class Opened(BaseEvent):
+class Opened(Event, part_of="Account"):
     account_id = Identifier(required=True)
 
 
-class Renamed(BaseEvent):
+class Renamed(Event, part_of="Account"):
     account_id = Identifier(required=True)
     name = String(required=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     name = String()
 
     @apply
@@ -41,7 +38,7 @@ class Account(BaseAggregate):
         self.name = event.name
 
 
-class Rename(BaseCommand):
+class Rename(Command, part_of=Account):
     account_id = Identifier(required=True)
     name = String(required=True)
 
@@ -53,7 +50,7 @@ def rename(account_id: str, name: str) -> None:
     repository.add(account)
 
 
-class RenameHandler(BaseCommandHandler):
+class RenameHandler(CommandHandler, part_of=Account):
     @handle(Rename)
     def rename(self, command: Rename) -> None:
         attempts.append(command.name)
@@ -77,11 +74,11 @@ def rename_elsewhere(domain: Domain) -> None:
 
 
 def register(domain: Domain) -> None:
-    domain.register(Account, event_sourced=True)
-    domain.register(Opened, part_of=Account)
-    domain.register(Renamed, part_of=Account)
-    domain.register(Rename, part_of=Account)
-    domain.register(RenameHandler, part_of=Account)
+    domain.register(Account)
+    domain.register(Opened)
+    domain.register(Renamed)
+    domain.register(Rename)
+    domain.register(RenameHandler)
 
 
 def open_account(account_id: str) -> None:

@@ -2,37 +2,36 @@ from datetime import UTC, datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity, ValueObject
 from protean.core.unit_of_work import UnitOfWork
-from protean.core.value_object import BaseValueObject
-from protean.fields import DateTime, Dict, HasMany, Reference, Text, ValueObject
+from protean.fields import DateTime, Dict, HasMany, Reference, Text
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Comment(BaseEntity):
+class Post(Aggregate):
+    content: Text(required=True)
+    comments = HasMany("Comment")
+
+
+class Comment(Entity, part_of=Post):
     content: Text()
     added_on: DateTime()
 
     post = Reference("Post")
 
 
-class Post(BaseAggregate):
-    content: Text(required=True)
-    comments = HasMany(Comment)
-
-
-class Permission(BaseValueObject):
+class Permission(ValueObject):
     dict_object: Dict()
 
 
-class Audit(BaseAggregate):
-    permission = ValueObject(Permission)
+class Audit(Aggregate):
+    permission = ValueObjectField(Permission)
 
 
 @pytest.mark.postgresql
 def test_updating_a_has_many_association(test_domain):
     test_domain.register(Post)
-    test_domain.register(Comment, part_of=Post)
+    test_domain.register(Comment)
     test_domain.init(traverse=False)
 
     post_repo = test_domain.repository_for(Post)
@@ -66,12 +65,12 @@ def test_embedded_dict_field_in_value_object(test_domain):
     }
 
 
-class Contact(BaseValueObject):
+class Contact(ValueObject):
     email: Text()
 
 
-class Directory(BaseAggregate):
-    contacts = Dict(value_type=ValueObject(Contact))
+class Directory(Aggregate):
+    contacts = Dict(value_type=ValueObjectField(Contact))
 
 
 @pytest.mark.postgresql

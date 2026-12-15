@@ -2,12 +2,12 @@ from datetime import datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Boolean, Date, DateTime, Float, Integer, String
 from tests.shared import provider_adapter
 
 
-class DummyEntity(BaseAggregate):
+class DummyEntity(Aggregate):
     """An aggregate with one field of each type the keyword field detection covers."""
 
     name: String(max_length=100, required=True)
@@ -20,14 +20,14 @@ class DummyEntity(BaseAggregate):
     birth_date: Date()
 
 
-class MinimalEntity(BaseAggregate):
+class MinimalEntity(Aggregate):
     """The case where every field maps to Keyword."""
 
     title: String(max_length=100, required=True)
     content: String(max_length=1000)
 
 
-class NumericEntity(BaseAggregate):
+class NumericEntity(Aggregate):
     """An aggregate with only numeric fields."""
 
     value: Integer()

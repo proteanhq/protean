@@ -4,25 +4,19 @@ from unittest.mock import patch
 
 import pytest
 
+from protean import Aggregate, Event
 from protean.adapters.database.memory import MemorySession
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.fields import Identifier, Integer, String
 from tests.shared import provider_adapter
 
 
-class Counter(BaseAggregate):
+class Counter(Aggregate):
     value: Integer(default=0)
 
 
-class Renamed(BaseEvent):
-    id: Identifier()
-    name: String()
-
-
-class User(BaseAggregate):
+class User(Aggregate):
     name: String()
 
     def rename(self, name):
@@ -30,11 +24,20 @@ class User(BaseAggregate):
         self.raise_(Renamed(id=self.id, name=name))
 
 
+class Renamed(Event, part_of=User):
+    id: Identifier()
+    name: String()
+
+
+class Gauge(Aggregate, database="secondary"):
+    value: Integer(default=0)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Counter)
     test_domain.register(User)
-    test_domain.register(Renamed, part_of=User)
+    test_domain.register(Renamed)
     test_domain.init(traverse=False)
 
 
@@ -259,13 +262,9 @@ def test_opposite_enlistment_orders_across_two_providers_do_not_deadlock(
     test_domain,
 ):
     """Both commit, because each Unit of Work flushes the providers in the same order."""
-
-    class Gauge(BaseAggregate):
-        value: Integer(default=0)
-
     test_domain.config["databases"]["secondary"] = {"provider": "memory"}
     test_domain._initialize()
-    test_domain.register(Gauge, database="secondary")
+    test_domain.register(Gauge)
     test_domain.init(traverse=False)
 
     flush = MemorySession.flush

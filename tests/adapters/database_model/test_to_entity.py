@@ -1,36 +1,36 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
-from protean.fields import Integer, String, ValueObject
+from protean import Aggregate, ValueObject
+from protean.fields import Integer, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street = String(max_length=100)
     city = String(max_length=50)
 
 
-class PersonSimple(BaseAggregate):
+class PersonSimple(Aggregate):
     first_name = String(max_length=50, required=True)
     last_name = String(max_length=50, required=True)
     age = Integer(default=21)
 
 
-class PersonWithVO(BaseAggregate):
+class PersonWithVO(Aggregate):
     name = String(max_length=50, required=True)
-    address = ValueObject(Address)
+    address = ValueObjectField(Address)
 
 
-class AddressWithReferencedAs(BaseValueObject):
+class AddressWithReferencedAs(ValueObject):
     street = String(max_length=100, referenced_as="strt")
 
 
-class PersonWithReferencedAsInVO(BaseAggregate):
+class PersonWithReferencedAsInVO(Aggregate):
     name = String(max_length=50, required=True)
-    address = ValueObject(AddressWithReferencedAs)
+    address = ValueObjectField(AddressWithReferencedAs)
 
 
-class PersonWithReferencedAs(BaseAggregate):
+class PersonWithReferencedAs(Aggregate):
     name = String(max_length=50, referenced_as="full_name")
     age = Integer(default=21, referenced_as="years")
 

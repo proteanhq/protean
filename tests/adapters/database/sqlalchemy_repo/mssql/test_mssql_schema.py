@@ -3,12 +3,36 @@ import contextlib
 import pytest
 from sqlalchemy import inspect
 
-from protean import Domain
+from protean import Aggregate, DatabaseModel, Domain
 from protean.adapters.database.sqlalchemy import MssqlDatabase
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.fields import Dict, Integer, List, String
 from tests.shared import MSSQL_URI, provider_adapter
+
+
+class UniqueMssqlSchemaTestEntity(Aggregate):
+    name: String(max_length=100, required=True)
+    count: Integer(default=0)
+    metadata: Dict()
+
+
+class UniqueMssqlCustomSchemaEntity(Aggregate):
+    title: String(max_length=200, required=True)
+    data: Dict()
+
+
+class UniqueMssqlCustomSchemaEntityModel(
+    DatabaseModel,
+    part_of=UniqueMssqlCustomSchemaEntity,
+    schema_name="unique_mssql_custom_table",
+):
+    pass
+
+
+# A class name of its own keeps this table apart from other tests' tables.
+class MssqlJsonUniqueEntity(Aggregate):
+    name: String(max_length=100, required=True)
+    config_data: Dict()
+    tags: List()
 
 
 @pytest.mark.mssql
@@ -70,16 +94,11 @@ class TestMSSQLSchemaHandling:
             "schema": "dbo",
         }
 
-        class UniqueMssqlSchemaTestEntity(BaseAggregate):
-            name: String(max_length=100, required=True)
-            count: Integer(default=0)
-            metadata: Dict()
+        try:
+            domain.register(UniqueMssqlSchemaTestEntity)
+            domain.init(traverse=False)
 
-        domain.register(UniqueMssqlSchemaTestEntity)
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            try:
+            with domain.domain_context():
                 dao = domain.repository_for(UniqueMssqlSchemaTestEntity)._dao
 
                 assert not dao.has_table()
@@ -90,8 +109,8 @@ class TestMSSQLSchemaHandling:
                 assert dao.has_table()
 
                 provider.drop_schema()
-            finally:
-                provider_adapter(domain, "default").close()
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_custom_schema_name_in_entity_meta(self):
@@ -102,23 +121,12 @@ class TestMSSQLSchemaHandling:
             "schema": "dbo",
         }
 
-        class UniqueMssqlCustomSchemaEntity(BaseAggregate):
-            title: String(max_length=200, required=True)
-            data: Dict()
+        try:
+            domain.register(UniqueMssqlCustomSchemaEntity)
+            domain.register(UniqueMssqlCustomSchemaEntityModel)
+            domain.init(traverse=False)
 
-        class UniqueMssqlCustomSchemaEntityModel(BaseDatabaseModel):
-            pass
-
-        domain.register(UniqueMssqlCustomSchemaEntity)
-        domain.register(
-            UniqueMssqlCustomSchemaEntityModel,
-            part_of=UniqueMssqlCustomSchemaEntity,
-            schema_name="unique_mssql_custom_table",
-        )
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            try:
+            with domain.domain_context():
                 provider = provider_adapter(domain, "default")
                 provider.create_schema()
 
@@ -128,8 +136,8 @@ class TestMSSQLSchemaHandling:
                 assert "unique_mssql_custom_table" in tables
 
                 provider.drop_schema()
-            finally:
-                provider_adapter(domain, "default").close()
+        finally:
+            domain.close()
 
     @pytest.mark.no_test_domain
     def test_mssql_json_type_handling_in_schema(self):
@@ -140,17 +148,11 @@ class TestMSSQLSchemaHandling:
             "schema": "dbo",
         }
 
-        # A class name of its own keeps this table apart from other tests' tables.
-        class MssqlJsonUniqueEntity(BaseAggregate):
-            name: String(max_length=100, required=True)
-            config_data: Dict()
-            tags: List()
+        try:
+            domain.register(MssqlJsonUniqueEntity)
+            domain.init(traverse=False)
 
-        domain.register(MssqlJsonUniqueEntity)
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            try:
+            with domain.domain_context():
                 provider = provider_adapter(domain, "default")
 
                 with contextlib.suppress(Exception):
@@ -174,8 +176,8 @@ class TestMSSQLSchemaHandling:
                 assert retrieved.tags == ["tag1", "tag2", "tag3"]
 
                 provider.drop_schema()
-            finally:
-                provider_adapter(domain, "default").close()
+        finally:
+            domain.close()
 
     def test_schema_isolation_between_providers(self):
         domain = Domain("Test MSSQL Schema Isolation")

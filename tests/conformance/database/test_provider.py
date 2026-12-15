@@ -1,8 +1,7 @@
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.adapters.database.memory import MemoryDatabase, MemorySession
-from protean.core.aggregate import BaseAggregate
 from protean.exceptions import ConfigurationError
 from protean.fields import String
 from protean.infra.database import Database, Databases
@@ -11,9 +10,13 @@ from protean.port.database import DatabaseCapabilities, DatabaseHealth
 from tests.shared import provider_adapter
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     name: String(required=True)
     email: String(required=True)
+
+
+class MismatchedAgg(Aggregate, database="analytics"):
+    name: String(max_length=50)
 
 
 @pytest.fixture
@@ -180,10 +183,6 @@ class TestConfigurationErrorMessages:
             assert "default" in error_msg
 
     def test_repository_for_unknown_provider_raises_with_configured_list(self):
-        from protean.core.aggregate import BaseAggregate
-        from protean.domain import Domain
-        from protean.fields import String
-
         domain = Domain(name="TestRepoProviderMismatch")
         domain.config["databases"] = {
             "default": {
@@ -192,22 +191,22 @@ class TestConfigurationErrorMessages:
             }
         }
 
-        class MismatchedAgg(BaseAggregate):
-            name: String(max_length=50)
+        try:
+            domain.register(MismatchedAgg)
+            domain.init(traverse=False)
 
-        domain.register(MismatchedAgg, database="analytics")
-        domain.init(traverse=False)
+            with domain.domain_context():
+                with pytest.raises(
+                    ConfigurationError, match="No provider configured"
+                ) as exc_info:
+                    domain.databases.repository_for(MismatchedAgg)
 
-        with domain.domain_context():
-            with pytest.raises(
-                ConfigurationError, match="No provider configured"
-            ) as exc_info:
-                domain.databases.repository_for(MismatchedAgg)
-
-            error_msg = str(exc_info.value)
-            assert "'analytics'" in error_msg
-            assert "Configured providers:" in error_msg
-            assert "default" in error_msg
+                error_msg = str(exc_info.value)
+                assert "'analytics'" in error_msg
+                assert "Configured providers:" in error_msg
+                assert "default" in error_msg
+        finally:
+            domain.close()
 
     def test_missing_default_provider_raises_configuration_error(self):
         from protean.domain import Domain
@@ -243,14 +242,17 @@ class TestProvidersBeforeInit:
 
     def test_repository_for_before_init_returns_the_aggregate_repository(self):
         domain = Domain(name="Test")
-        domain.register(User)
-        assert len(domain.databases) == 0
+        try:
+            domain.register(User)
+            assert len(domain.databases) == 0
 
-        with domain.domain_context():
-            repository = domain.databases.repository_for(User)
+            with domain.domain_context():
+                repository = domain.databases.repository_for(User)
 
-        assert repository.meta_.part_of is User
-        assert list(domain.databases) == ["default", "memory"]
+            assert repository.meta_.part_of is User
+            assert list(domain.databases) == ["default", "memory"]
+        finally:
+            domain.close()
 
 
 @pytest.mark.no_test_domain

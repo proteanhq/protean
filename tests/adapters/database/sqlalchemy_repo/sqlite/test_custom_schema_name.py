@@ -2,8 +2,7 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
+from protean import Aggregate, DatabaseModel
 from protean.fields import String
 from protean.utils import occ_trace
 from tests.shared import provider_adapter
@@ -11,20 +10,18 @@ from tests.shared import provider_adapter
 pytestmark = pytest.mark.sqlite
 
 
-class Subscriber(BaseAggregate):
+class Subscriber(Aggregate):
     email = String(max_length=100)
 
 
-class SubscriberModel(BaseDatabaseModel):
+class SubscriberModel(DatabaseModel, part_of=Subscriber, schema_name="crm_subscribers"):
     pass
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Subscriber)
-    test_domain.register(
-        SubscriberModel, part_of=Subscriber, schema_name="crm_subscribers"
-    )
+    test_domain.register(SubscriberModel)
     test_domain.init(traverse=False)
 
     provider = provider_adapter(test_domain, "default")

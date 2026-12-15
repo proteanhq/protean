@@ -30,9 +30,7 @@ def _setup_domain():
         domain.register(User)
         domain.register(ComplexUser)
         domain.register(Provider)
-        domain.register_database_model(
-            ProviderCustomModel, part_of=Provider, schema_name="providers"
-        )
+        domain.register(ProviderCustomModel)
         domain.init(traverse=False)
 
     return domain

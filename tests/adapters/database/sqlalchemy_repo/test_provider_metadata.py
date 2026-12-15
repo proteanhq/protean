@@ -1,11 +1,8 @@
 import pytest
 from sqlalchemy import MetaData, inspect
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Entity, Event, Projection, Projector
+from protean.core.projector import on
 from protean.domain import Domain
 from protean.fields import HasMany, Identifier, Integer, String
 from tests.shared import POSTGRES_URI, provider_adapter
@@ -30,42 +27,49 @@ def _close_built_domains():
             domain.close()
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     name: String(required=True)
     addresses = HasMany("Address")
 
 
-class Address(BaseEntity):
+class Address(Entity, part_of=Person):
     street: String(required=True)
 
 
-class PersonSummary(BaseProjection):
+class PersonSummary(Projection):
     person_id: Identifier(identifier=True)
     name: String()
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate, event_sourced=True):
     balance: Integer(default=0)
 
 
-class Leaderboard(BaseProjection):
+class Leaderboard(Projection, cache="default"):
     entry_id: Identifier(identifier=True)
     score: Integer()
 
 
-class Invoice(BaseAggregate):
+class Invoice(Aggregate, database="other"):
     number: String(required=True)
 
 
-class AbstractRecord(BaseAggregate):
+# `register()` refuses a class declared abstract, so this one takes the
+# `abstract` option at registration instead.
+class AbstractRecord(Aggregate):
     created_by: String()
 
 
-class PersonRenamed(BaseEvent):
+class PersonRenamed(Event, part_of=Person):
     person_id: Identifier()
 
 
-class PersonSummaryProjector(BaseProjector):
+class PersonSummaryProjector(
+    Projector,
+    projector_for=PersonSummary,
+    aggregates=[Person],
+    idempotent=True,
+):
     @on(PersonRenamed)
     def on_person_renamed(self, event: PersonRenamed) -> None:
         pass
@@ -92,16 +96,11 @@ def _domain(
         domain.config["server"] = {"default_subscription_type": "stream"}
 
     domain.register(Person)
-    domain.register(Address, part_of=Person)
+    domain.register(Address)
     domain.register(PersonSummary)
     if idempotent_projector:
-        domain.register(PersonRenamed, part_of=Person)
-        domain.register(
-            PersonSummaryProjector,
-            projector_for=PersonSummary,
-            aggregates=[Person],
-            idempotent=True,
-        )
+        domain.register(PersonRenamed)
+        domain.register(PersonSummaryProjector)
     domain.init(traverse=False)
     return domain
 
@@ -124,11 +123,11 @@ class TestMetadataContents:
             "database_uri": "sqlite:///:memory:",
         }
         domain.register(Person)
-        domain.register(Address, part_of=Person)
+        domain.register(Address)
         domain.register(PersonSummary)
-        domain.register(Ledger, event_sourced=True)
-        domain.register(Leaderboard, cache="default")
-        domain.register(Invoice, database="other")
+        domain.register(Ledger)
+        domain.register(Leaderboard)
+        domain.register(Invoice)
         domain.init(traverse=False)
 
         with domain.domain_context():
@@ -160,7 +159,7 @@ class TestMetadataContents:
         }
         domain.register(AbstractRecord, abstract=True)
         domain.register(Person)
-        domain.register(Address, part_of=Person)
+        domain.register(Address)
         domain.register(PersonSummary)
         domain.init(traverse=False)
 
@@ -169,7 +168,7 @@ class TestMetadataContents:
             assert _table_names(provider.metadata) == ELEMENT_TABLES
 
             domain.setup_database()
-            assert set(inspect(provider._engine).get_table_names()) == (ELEMENT_TABLES)
+            assert set(inspect(provider._engine).get_table_names()) == ELEMENT_TABLES
 
     def test_holds_outbox_table_when_outbox_is_enabled(self):
         domain = _domain(outbox=True)
@@ -280,7 +279,7 @@ def test_tables_take_the_configured_schema():
     domain.config["enable_outbox"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     domain.register(Person)
-    domain.register(Address, part_of=Person)
+    domain.register(Address)
     domain.register(PersonSummary)
     domain.init(traverse=False)
 

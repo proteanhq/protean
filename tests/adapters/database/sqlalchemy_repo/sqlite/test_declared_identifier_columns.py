@@ -14,8 +14,7 @@ import pytest
 from pydantic import Field
 from sqlalchemy import inspect
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.domain import Domain
 from protean.fields import (
     Auto,
@@ -84,12 +83,98 @@ def round_trip(domain: Domain, aggregate, identity):
     return repo.get(identity)
 
 
-def _element(domain: Domain, name: str):
-    for elements in (domain.registry.aggregates, domain.registry.entities):
-        for fqn, record in elements.items():
-            if fqn.endswith(f".{name}"):
-                return record.cls
-    raise LookupError(name)
+class Book(Aggregate):
+    isbn: String(identifier=True)
+    title: String(max_length=50)
+
+
+class Invoice(Aggregate):
+    number: Integer(identifier=True)
+    customer: String(max_length=50)
+
+
+class StringParent(Aggregate):
+    code: String(identifier=True)
+    children: HasMany("StringChild")
+
+
+class StringChild(Entity, part_of=StringParent):
+    name: String(max_length=50)
+
+
+class IntegerParent(Aggregate):
+    number: Integer(identifier=True)
+    children: HasMany("IntegerChild")
+
+
+class IntegerChild(Entity, part_of=IntegerParent):
+    name: String(max_length=50)
+
+
+class ImplicitParent(Aggregate):
+    children: HasMany("ImplicitChild")
+
+
+class ImplicitChild(Entity, part_of=ImplicitParent):
+    name: String(max_length=50)
+
+
+class Loan(Aggregate):
+    invoice: Reference("IntegerParent")
+
+
+class Lease(Aggregate):
+    book: Reference("StringParent")
+
+
+class Counter(Aggregate):
+    seq: Auto(identifier=True, increment=True)
+
+
+class Tally(Aggregate):
+    counter: Reference("Counter")
+
+
+class Implicit(Aggregate):
+    title: String(max_length=50)
+
+
+class WithAuto(Aggregate):
+    ref: Auto(identifier=True)
+
+
+class WithIdentifier(Aggregate):
+    ref: Identifier(identifier=True)
+
+
+class Device(Aggregate):
+    serial: Annotated[uuid.UUID, Field(json_schema_extra={"identifier": True})]
+
+
+class Mixed(Aggregate):
+    key: Annotated[int | str, Field(json_schema_extra={"identifier": True})]
+
+
+class Priced(Aggregate):
+    price: Annotated[Decimal, Field(json_schema_extra={"identifier": True})]
+
+
+class Weighed(Aggregate):
+    weight: Float(identifier=True)
+
+
+def registered_domain(identity_type: str, *elements):
+    """Yield an initialised SQLite domain that holds ``elements``, and close it at teardown."""
+    domain = sqlite_domain(identity_type)
+    try:
+        for element in elements:
+            domain.register(element)
+
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
 
 
 @pytest.mark.sqlite
@@ -97,21 +182,11 @@ def _element(domain: Domain, name: str):
 class TestADeclaredIdentifierGetsItsOwnColumnType:
     @pytest.fixture
     def domain(self, identity_type):
-        domain = sqlite_domain(identity_type)
-
-        @domain.aggregate
-        class Book(BaseAggregate):
-            isbn: String(identifier=True)
-            title: String(max_length=50)
-
-        @domain.aggregate
-        class Invoice(BaseAggregate):
-            number: Integer(identifier=True)
-            customer: String(max_length=50)
-
-        domain.init(traverse=False)
-        with domain.domain_context():
-            yield domain
+        yield from registered_domain(
+            identity_type,
+            Book,
+            Invoice,
+        )
 
     def test_a_string_identifier_gets_a_varchar_column(self, domain):
         columns = create_tables(domain)
@@ -125,7 +200,6 @@ class TestADeclaredIdentifierGetsItsOwnColumnType:
 
     def test_a_string_identifier_saves_and_loads_back(self, domain):
         create_tables(domain)
-        Book = _element(domain, "Book")
 
         loaded = round_trip(domain, Book(isbn="978-1", title="T"), "978-1")
 
@@ -134,7 +208,6 @@ class TestADeclaredIdentifierGetsItsOwnColumnType:
 
     def test_an_integer_identifier_saves_and_loads_back(self, domain):
         create_tables(domain)
-        Invoice = _element(domain, "Invoice")
 
         loaded = round_trip(domain, Invoice(number=7, customer="Ann"), 7)
 
@@ -147,53 +220,19 @@ class TestADeclaredIdentifierGetsItsOwnColumnType:
 class TestALinkColumnTakesTheParentIdentifierType:
     @pytest.fixture
     def domain(self, identity_type):
-        domain = sqlite_domain(identity_type)
-
-        @domain.aggregate
-        class StringParent(BaseAggregate):
-            code: String(identifier=True)
-            children: HasMany("StringChild")
-
-        @domain.entity(part_of=StringParent)
-        class StringChild(BaseEntity):
-            name: String(max_length=50)
-
-        @domain.aggregate
-        class IntegerParent(BaseAggregate):
-            number: Integer(identifier=True)
-            children: HasMany("IntegerChild")
-
-        @domain.entity(part_of=IntegerParent)
-        class IntegerChild(BaseEntity):
-            name: String(max_length=50)
-
-        @domain.aggregate
-        class ImplicitParent(BaseAggregate):
-            children: HasMany("ImplicitChild")
-
-        @domain.entity(part_of=ImplicitParent)
-        class ImplicitChild(BaseEntity):
-            name: String(max_length=50)
-
-        @domain.aggregate
-        class Loan(BaseAggregate):
-            invoice: Reference("IntegerParent")
-
-        @domain.aggregate
-        class Lease(BaseAggregate):
-            book: Reference("StringParent")
-
-        @domain.aggregate
-        class Counter(BaseAggregate):
-            seq: Auto(identifier=True, increment=True)
-
-        @domain.aggregate
-        class Tally(BaseAggregate):
-            counter: Reference("Counter")
-
-        domain.init(traverse=False)
-        with domain.domain_context():
-            yield domain
+        yield from registered_domain(
+            identity_type,
+            StringParent,
+            StringChild,
+            IntegerParent,
+            IntegerChild,
+            ImplicitParent,
+            ImplicitChild,
+            Loan,
+            Lease,
+            Counter,
+            Tally,
+        )
 
     @pytest.mark.parametrize(
         "parent_table, parent_column, child_table, link_column",
@@ -245,15 +284,15 @@ class TestALinkColumnTakesTheParentIdentifierType:
     def test_every_link_resolves_its_target_after_init(self, domain):
         links = [
             field_obj
-            for name in (
-                "StringChild",
-                "IntegerChild",
-                "ImplicitChild",
-                "Loan",
-                "Lease",
-                "Tally",
+            for element in (
+                StringChild,
+                IntegerChild,
+                ImplicitChild,
+                Loan,
+                Lease,
+                Tally,
             )
-            for field_obj in attributes(_element(domain, name)).values()
+            for field_obj in attributes(element).values()
             if type(field_obj) is _ReferenceField
         ]
 
@@ -262,10 +301,6 @@ class TestALinkColumnTakesTheParentIdentifierType:
 
     def test_child_links_save_and_load_back(self, domain):
         create_tables(domain)
-        StringParent = _element(domain, "StringParent")
-        StringChild = _element(domain, "StringChild")
-        IntegerParent = _element(domain, "IntegerParent")
-        IntegerChild = _element(domain, "IntegerChild")
 
         string_repo = domain.repository_for(StringParent)
         string_repo.add(StringParent(code="P-1", children=[StringChild(name="a")]))
@@ -284,9 +319,6 @@ class TestALinkColumnTakesTheParentIdentifierType:
         # A ``HasMany`` child takes its link value from the parent object, so
         # only an aggregate that holds a ``Reference`` reads the link column.
         create_tables(domain)
-        Loan = _element(domain, "Loan")
-        Lease = _element(domain, "Lease")
-        Tally = _element(domain, "Tally")
 
         loan = round_trip(domain, Loan(invoice_number=7), None)
         lease = round_trip(domain, Lease(book_code="P-1"), None)
@@ -305,23 +337,12 @@ class TestALinkColumnTakesTheParentIdentifierType:
 class TestAnIdentifierWithNoTypeFollowsTheDomain:
     @pytest.fixture
     def domain(self, identity_type):
-        domain = sqlite_domain(identity_type)
-
-        @domain.aggregate
-        class Implicit(BaseAggregate):
-            title: String(max_length=50)
-
-        @domain.aggregate
-        class WithAuto(BaseAggregate):
-            ref: Auto(identifier=True)
-
-        @domain.aggregate
-        class WithIdentifier(BaseAggregate):
-            ref: Identifier(identifier=True)
-
-        domain.init(traverse=False)
-        with domain.domain_context():
-            yield domain
+        yield from registered_domain(
+            identity_type,
+            Implicit,
+            WithAuto,
+            WithIdentifier,
+        )
 
     @pytest.mark.parametrize(
         "table, column",
@@ -340,27 +361,13 @@ class TestAnIdentifierWithNoTypeFollowsTheDomain:
 class TestAnIdentifierOfAnotherTypeGetsItsOwnColumn:
     @pytest.fixture
     def domain(self, identity_type):
-        domain = sqlite_domain(identity_type)
-
-        @domain.aggregate
-        class Device(BaseAggregate):
-            serial: Annotated[uuid.UUID, Field(json_schema_extra={"identifier": True})]
-
-        @domain.aggregate
-        class Mixed(BaseAggregate):
-            key: Annotated[int | str, Field(json_schema_extra={"identifier": True})]
-
-        @domain.aggregate
-        class Priced(BaseAggregate):
-            price: Annotated[Decimal, Field(json_schema_extra={"identifier": True})]
-
-        @domain.aggregate
-        class Weighed(BaseAggregate):
-            weight: Float(identifier=True)
-
-        domain.init(traverse=False)
-        with domain.domain_context():
-            yield domain
+        yield from registered_domain(
+            identity_type,
+            Device,
+            Mixed,
+            Priced,
+            Weighed,
+        )
 
     @pytest.mark.parametrize(
         "table, column, column_type",
@@ -378,7 +385,6 @@ class TestAnIdentifierOfAnotherTypeGetsItsOwnColumn:
 
     def test_a_uuid_identifier_saves_and_loads_back(self, domain):
         create_tables(domain)
-        Device = _element(domain, "Device")
         serial = uuid.uuid4()
 
         loaded = round_trip(domain, Device(serial=serial), serial)
@@ -388,7 +394,6 @@ class TestAnIdentifierOfAnotherTypeGetsItsOwnColumn:
 
     def test_a_union_identifier_stores_a_string_value(self, domain):
         create_tables(domain)
-        Mixed = _element(domain, "Mixed")
 
         loaded = round_trip(domain, Mixed(key="abc"), "abc")
 

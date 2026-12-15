@@ -27,7 +27,7 @@ from sqlalchemy import Column, create_mock_engine
 from sqlalchemy import Integer as SAInteger
 from sqlalchemy import String as SAString
 
-from protean import Domain, Index, Q
+from protean import Aggregate, DatabaseModel, Domain, Entity, Index, Q, ValueObject
 from protean.adapters.database.sqlalchemy import (
     MssqlDatabase,
     MysqlDatabase,
@@ -35,10 +35,6 @@ from protean.adapters.database.sqlalchemy import (
     SqliteDatabase,
     render_index_ddl,
 )
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import (
     Auto,
@@ -54,10 +50,10 @@ from protean.fields import (
     List,
     String,
     Text,
-    ValueObject,
     ValueObjectList,
 )
 from protean.fields import Decimal as ProteanDecimal
+from protean.fields import ValueObject as ValueObjectField
 from tests.conformance.database import (
     test_complex_fields,
     test_datetime_offsets,
@@ -97,17 +93,17 @@ def next_int():
     return next(_counter)
 
 
-class Measure(BaseValueObject):
+class Measure(ValueObject):
     amount: Float()
     unit: String(max_length=10)
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(max_length=100)
     city: String(max_length=50)
 
 
-class Catalogue(BaseAggregate):
+class Catalogue(Aggregate):
     """One column of every kind the model builder maps."""
 
     title: String(max_length=100, required=True)
@@ -127,11 +123,13 @@ class Catalogue(BaseAggregate):
     counts: List(content_type=Integer())
     plain_counts: List(content_type=int)
     blobs: List(content_type=Dict())
-    measures: List(content_type=ValueObject(Measure))
+    measures: List(content_type=ValueObjectField(Measure))
     ratings: List(content_type=Float())
-    address = ValueObject(Address)
-    legacy_measures = ValueObjectList(content_type=ValueObject(Measure))
-    pickled_measures = ValueObjectList(content_type=ValueObject(Measure), pickled=True)
+    address = ValueObjectField(Address)
+    legacy_measures = ValueObjectList(content_type=ValueObjectField(Measure))
+    pickled_measures = ValueObjectList(
+        content_type=ValueObjectField(Measure), pickled=True
+    )
     legacy_names = ValueObjectList(content_type=str)
     sequence: Auto(increment=True)
     external_id: Identifier()
@@ -142,7 +140,7 @@ class Catalogue(BaseAggregate):
     measure_obj: Measure | None = None
 
 
-class Shelf(BaseAggregate):
+class Shelf(Aggregate):
     """An aggregate whose entities carry reference columns."""
 
     name: String(max_length=50)
@@ -150,44 +148,36 @@ class Shelf(BaseAggregate):
     label = HasOne("Label")
 
 
-class Book(BaseEntity):
+class Book(Entity, part_of=Shelf, indexes=[Index("shelf_id")]):
     title: String(max_length=100)
     published_at: DateTime(required=True)
 
 
-class Label(BaseEntity):
+class Label(Entity, part_of=Shelf):
     text: String(max_length=30)
 
 
-class KeyedByString(BaseAggregate):
+class KeyedByString(Aggregate):
     code: String(identifier=True, max_length=20)
     name: String(max_length=50)
 
 
-class UnboundedUnique(BaseAggregate):
+class UnboundedUnique(Aggregate):
     handle: Text(unique=True)
 
 
-class WideUnique(BaseAggregate):
+class WideUnique(Aggregate):
     handle: String(max_length=1000, unique=True)
 
 
-class UniqueAttributes(BaseAggregate):
+class UniqueAttributes(Aggregate):
     attributes: Dict(unique=True)
 
 
-class PickledKey(BaseAggregate):
+class PickledKey(Aggregate):
     measures = ValueObjectList(
-        content_type=ValueObject(Measure), pickled=True, unique=True
+        content_type=ValueObjectField(Measure), pickled=True, unique=True
     )
-
-
-class IndexedJob(BaseAggregate):
-    status: String(max_length=32, default="pending")
-    priority: Integer(default=0)
-    message_id: String(max_length=64)
-    correlation_id: String(max_length=64)
-    note: String(max_length=200)
 
 
 INDEXED_JOB_INDEXES = [
@@ -215,11 +205,28 @@ INDEXED_JOB_RAW_INDEXES = [
 ]
 
 
-class IndexedJobModel(BaseDatabaseModel):
+class IndexedJob(Aggregate, indexes=INDEXED_JOB_INDEXES):
+    status: String(max_length=32, default="pending")
+    priority: Integer(default=0)
+    message_id: String(max_length=64)
+    correlation_id: String(max_length=64)
+    note: String(max_length=200)
+
+
+class IndexedJobModel(
+    DatabaseModel, part_of=IndexedJob, indexes=INDEXED_JOB_RAW_INDEXES
+):
     pass
 
 
-class SizedKeys(BaseAggregate):
+SIZED_KEYS_INDEXES = [
+    Index("flag", "count", "ratio", "day", "at", "amount", "loose_amount", "code"),
+    Index("id", "code"),
+    Index("address_city"),
+]
+
+
+class SizedKeys(Aggregate, indexes=SIZED_KEYS_INDEXES):
     """Fixed-width and bounded columns, which fit InnoDB's key cap."""
 
     flag: Boolean()
@@ -230,111 +237,120 @@ class SizedKeys(BaseAggregate):
     amount: ProteanDecimal(precision=12, scale=3)
     loose_amount: ProteanDecimal()
     code: String(max_length=100)
-    address = ValueObject(Address)
+    address = ValueObjectField(Address)
 
 
-SIZED_KEYS_INDEXES = [
-    Index("flag", "count", "ratio", "day", "at", "amount", "loose_amount", "code"),
-    Index("id", "code"),
-    Index("address_city"),
-]
-
-
-class JsonKey(BaseAggregate):
+class JsonKey(Aggregate, indexes=[Index("tags")]):
     tags: List()
 
 
-class TextKey(BaseAggregate):
+class TextKey(Aggregate, indexes=[Index("body")]):
     body: Text()
 
 
-class WideKey(BaseAggregate):
+class WideKey(Aggregate, indexes=[Index("first", "second")]):
     first: String(max_length=700)
     second: String(max_length=100)
 
 
-class VOListKey(BaseAggregate):
-    measures = ValueObjectList(content_type=ValueObject(Measure))
+class VOListKey(Aggregate, indexes=[Index("measures")]):
+    measures = ValueObjectList(content_type=ValueObjectField(Measure))
 
 
-class PickledVOListKey(BaseAggregate):
-    measures = ValueObjectList(content_type=ValueObject(Measure), pickled=True)
+class PickledVOListKey(Aggregate, indexes=[Index("measures")]):
+    measures = ValueObjectList(content_type=ValueObjectField(Measure), pickled=True)
 
 
-class Ticket(BaseAggregate):
+class Ticket(Aggregate, indexes=[Index("subject", "body")]):
     subject: String(max_length=100)
     body: String(max_length=500)
 
 
-class TicketModel(BaseDatabaseModel):
+class TicketModel(DatabaseModel, part_of=Ticket):
     subject = Column(SAString(80))
     __table_args__ = {"comment": "tickets"}
 
 
-class Counter(BaseAggregate):
+class Counter(Aggregate):
     """Takes its identity from the domain's ``identity_type``."""
 
     total: Integer()
 
 
-class CounterItem(BaseEntity):
-    amount: Integer()
+class CounterWithIndex(Aggregate, indexes=[Index("id", "total")]):
+    """``Counter`` with an index on its identifier, under the same table name."""
 
-
-class CounterWithItems(BaseAggregate):
-    items = HasMany(CounterItem)
-
-
-class Incremented(BaseAggregate):
-    seq: Auto(identifier=True, increment=True)
-
-
-class IntegerKeyed(BaseAggregate):
-    code: Integer(identifier=True)
-
-
-class ModelledCounter(BaseAggregate):
     total: Integer()
 
 
-class ModelledCounterModel(BaseDatabaseModel):
+class CounterWithIndexModel(
+    DatabaseModel, part_of=CounterWithIndex, schema_name="counter"
+):
+    pass
+
+
+class CounterWithItems(Aggregate):
+    items = HasMany("CounterItem")
+
+
+class CounterItem(Entity, part_of=CounterWithItems):
+    amount: Integer()
+
+
+class Incremented(Aggregate):
+    seq: Auto(identifier=True, increment=True)
+
+
+class IntegerKeyed(Aggregate):
+    code: Integer(identifier=True)
+
+
+class ModelledCounter(Aggregate):
+    total: Integer()
+
+
+class ModelledCounterModel(DatabaseModel, part_of=ModelledCounter):
     id = Column(SAInteger, primary_key=True)
 
 
-class StringIdInIntegerDomain(BaseAggregate):
+class StringIdInIntegerDomain(Aggregate):
     ref: Auto(identifier=True, identity_type="string")
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount = Float(required=True)
     currency = String(max_length=3)
 
 
-class Price(BaseValueObject):
-    money = ValueObject(Money, required=True)
+class Price(ValueObject):
+    money = ValueObjectField(Money, required=True)
     label = String(max_length=20)
 
 
-class Invoice(BaseAggregate):
-    discount = ValueObject(Money)
-    total = ValueObject(Money, required=True)
-    price = ValueObject(Price)
-    list_price = ValueObject(Price, required=True)
+class Invoice(Aggregate):
+    discount = ValueObjectField(Money)
+    total = ValueObjectField(Money, required=True)
+    price = ValueObjectField(Price)
+    list_price = ValueObjectField(Price, required=True)
 
+
+# A class split off for another set of options keeps the golden key of the
+# class it split from.
+GOLDEN_NAMES = {CounterWithIndex: "Counter"}
 
 UUID_DOMAIN = {"identity_type": "uuid"}
 STRING_DOMAIN = {"identity_type": "string"}
 
-# Each case: (name, domain config, [(element, register kwargs)], {element: model}).
+# Each case: (name, domain config, [element], {element: model}).
 CASES = [
-    ("fields", UUID_DOMAIN, [(Catalogue, {})], {}),
+    ("fields", UUID_DOMAIN, [Catalogue], {}),
     (
         "associations",
         UUID_DOMAIN,
         [
-            (Shelf, {}),
-            (Book, {"part_of": Shelf, "indexes": [Index("shelf_id")]}),
-            (Label, {"part_of": Shelf}),
+            Shelf,
+            Book,
+            Label,
         ],
         {},
     ),
@@ -342,9 +358,9 @@ CASES = [
         "string_associations",
         STRING_DOMAIN,
         [
-            (Shelf, {}),
-            (Book, {"part_of": Shelf, "indexes": [Index("shelf_id")]}),
-            (Label, {"part_of": Shelf}),
+            Shelf,
+            Book,
+            Label,
         ],
         {},
     ),
@@ -352,55 +368,50 @@ CASES = [
         "keys",
         UUID_DOMAIN,
         [
-            (KeyedByString, {}),
-            (UnboundedUnique, {}),
-            (WideUnique, {}),
-            (UniqueAttributes, {}),
-            (PickledKey, {}),
+            KeyedByString,
+            UnboundedUnique,
+            WideUnique,
+            UniqueAttributes,
+            PickledKey,
         ],
         {},
     ),
-    (
-        "indexes",
-        UUID_DOMAIN,
-        [(IndexedJob, {"indexes": INDEXED_JOB_INDEXES})],
-        {IndexedJob: (IndexedJobModel, {"indexes": INDEXED_JOB_RAW_INDEXES})},
-    ),
+    ("indexes", UUID_DOMAIN, [IndexedJob], {IndexedJob: IndexedJobModel}),
     (
         "index_widths",
         UUID_DOMAIN,
         [
-            (SizedKeys, {"indexes": SIZED_KEYS_INDEXES}),
-            (JsonKey, {"indexes": [Index("tags")]}),
-            (TextKey, {"indexes": [Index("body")]}),
-            (WideKey, {"indexes": [Index("first", "second")]}),
-            (VOListKey, {"indexes": [Index("measures")]}),
-            (PickledVOListKey, {"indexes": [Index("measures")]}),
+            SizedKeys,
+            JsonKey,
+            TextKey,
+            WideKey,
+            VOListKey,
+            PickledVOListKey,
         ],
         {},
     ),
     (
         "string_index_widths",
         STRING_DOMAIN,
-        [(SizedKeys, {"indexes": SIZED_KEYS_INDEXES})],
+        [SizedKeys],
         {},
     ),
     (
         "custom_model",
         UUID_DOMAIN,
-        [(Ticket, {"indexes": [Index("subject", "body")]})],
+        [Ticket],
         {Ticket: TicketModel},
     ),
     (
         "integer_identity_uuid_strategy",
         {"identity_type": "integer"},
         [
-            (Counter, {}),
-            (CounterWithItems, {}),
-            (CounterItem, {"part_of": CounterWithItems}),
-            (Incremented, {}),
-            (IntegerKeyed, {}),
-            (ModelledCounter, {}),
+            Counter,
+            CounterWithItems,
+            CounterItem,
+            Incremented,
+            IntegerKeyed,
+            ModelledCounter,
         ],
         {ModelledCounter: ModelledCounterModel},
     ),
@@ -408,22 +419,22 @@ CASES = [
         "integer_identity_function_strategy",
         {"identity_type": "integer", "identity_strategy": "function"},
         [
-            (Counter, {"indexes": [Index("id", "total")]}),
-            (CounterWithItems, {}),
-            (CounterItem, {"part_of": CounterWithItems}),
-            (StringIdInIntegerDomain, {}),
+            CounterWithIndex,
+            CounterWithItems,
+            CounterItem,
+            StringIdInIntegerDomain,
         ],
-        {},
+        {CounterWithIndex: CounterWithIndexModel},
     ),
-    ("value_object_nullability", UUID_DOMAIN, [(Invoice, {})], {}),
+    ("value_object_nullability", UUID_DOMAIN, [Invoice], {}),
     (
         "postgresql_elements",
         UUID_DOMAIN,
         [
-            (postgresql_elements.Person, {}),
-            (postgresql_elements.Alien, {}),
-            (postgresql_elements.User, {}),
-            (postgresql_elements.ComplexUser, {}),
+            postgresql_elements.Person,
+            postgresql_elements.Alien,
+            postgresql_elements.User,
+            postgresql_elements.ComplexUser,
         ],
         {},
     ),
@@ -431,24 +442,24 @@ CASES = [
         "mssql_elements",
         UUID_DOMAIN,
         [
-            (mssql_elements.MssqlTestEntity, {}),
-            (mssql_elements.MssqlTimestampedEntity, {}),
+            mssql_elements.MssqlTestEntity,
+            mssql_elements.MssqlTimestampedEntity,
         ],
         {},
     ),
     (
         "repository_elements",
         UUID_DOMAIN,
-        [(repository_elements.Person, {}), (repository_elements.User, {})],
+        [repository_elements.Person, repository_elements.User],
         {},
     ),
     (
         "column_mapping_elements",
         UUID_DOMAIN,
         [
-            (test_mysql_column_mapping.Article, {}),
-            (test_mysql_column_mapping.JsonHolder, {}),
-            (test_choices_column_mapping.Graded, {}),
+            test_mysql_column_mapping.Article,
+            test_mysql_column_mapping.json_holder(),
+            test_choices_column_mapping.Graded,
         ],
         {},
     ),
@@ -456,14 +467,14 @@ CASES = [
         "generic_column_elements",
         UUID_DOMAIN,
         [
-            (test_complex_fields.TaggedItem, {}),
-            (test_complex_fields.MetadataHolder, {}),
-            (test_complex_fields.Config, {}),
-            (test_complex_fields.Money, {}),
-            (test_complex_fields.Campaign, {}),
-            (test_native_json.JsonDocument, {}),
-            (test_native_array.ArrayHolder, {}),
-            (test_datetime_offsets.Slot, {}),
+            test_complex_fields.TaggedItem,
+            test_complex_fields.MetadataHolder,
+            test_complex_fields.Config,
+            test_complex_fields.Money,
+            test_complex_fields.Campaign,
+            test_native_json.JsonDocument,
+            test_native_array.ArrayHolder,
+            test_datetime_offsets.Slot,
         ],
         {},
     ),
@@ -471,18 +482,18 @@ CASES = [
         "generic_query_elements",
         UUID_DOMAIN,
         [
-            (test_filtering.Person, {}),
-            (test_filtering.Contact, {}),
-            (test_filtering.RetryTask, {}),
-            (test_value_objects.Customer, {}),
-            (test_value_objects.Subscriber, {}),
+            test_filtering.Person,
+            test_filtering.Contact,
+            test_filtering.RetryTask,
+            test_value_objects.Customer,
+            test_value_objects.Subscriber,
         ],
         {},
     ),
     (
         "generic_ordering_elements",
         UUID_DOMAIN,
-        [(test_ordering.Person, {})],
+        [test_ordering.Person],
         {},
     ),
 ]
@@ -502,11 +513,10 @@ def build_domain(name, config, registrations, models):
         config={**config, "databases": {"default": {"provider": "memory"}}},
         identity_function=identity_function,
     )
-    for element, kwargs in registrations:
-        domain.register(element, **kwargs)
-    for element, model in models.items():
-        model_cls, model_kwargs = model if isinstance(model, tuple) else (model, {})
-        domain.register(model_cls, part_of=element, **model_kwargs)
+    for element in registrations:
+        domain.register(element)
+    for model in models.values():
+        domain.register(model)
     domain.init(traverse=False)
     return domain
 
@@ -580,15 +590,16 @@ def generate_ddl(dialects):
                         domain=domain,
                         config={"provider": dialect_name, "database_uri": uri},
                     )
-                    for element, kwargs in registrations:
+                    for element in registrations:
                         entry = {
                             "model": model_entry(
                                 provider, element, _model_cls(models.get(element))
                             )
                         }
-                        if kwargs.get("indexes"):
+                        if element.meta_.indexes:
                             entry["rendered"] = rendered_entry(element, dialect_name)
-                        ddl[f"{dialect_name}/{case_name}/{element.__name__}"] = entry
+                        name = GOLDEN_NAMES.get(element, element.__name__)
+                        ddl[f"{dialect_name}/{case_name}/{name}"] = entry
         finally:
             domain.close()
     return ddl

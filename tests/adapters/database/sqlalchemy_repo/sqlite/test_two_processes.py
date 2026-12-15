@@ -12,8 +12,7 @@ from typing import Any
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Domain
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.fields import Integer
@@ -23,7 +22,7 @@ UNITS_PER_PROCESS = 200
 WRITERS = ("left", "right")
 
 
-class Tally(BaseAggregate):
+class Tally(Aggregate):
     count = Integer(default=0)
 
 
@@ -121,15 +120,16 @@ def increment(tmp_path: Path, identifier: str, reports: Any, start: Any) -> None
 @pytest.mark.no_test_domain
 def test_two_processes_commit_every_unit_on_their_own_aggregates(tmp_path):
     domain = seed(tmp_path, list(WRITERS))
+    try:
+        results = run_writers(tmp_path, increment, list(WRITERS))
 
-    results = run_writers(tmp_path, increment, list(WRITERS))
-
-    assert results == [(UNITS_PER_PROCESS, 0)] * 2
-    with domain.domain_context():
-        counts = {
-            identifier: domain.repository_for(Tally).get(identifier).count
-            for identifier in WRITERS
-        }
+        assert results == [(UNITS_PER_PROCESS, 0)] * 2
+        with domain.domain_context():
+            counts = {
+                identifier: domain.repository_for(Tally).get(identifier).count
+                for identifier in WRITERS
+            }
+    finally:
         domain.close()
     assert counts == dict.fromkeys(WRITERS, UNITS_PER_PROCESS)
 
@@ -138,16 +138,17 @@ def test_two_processes_commit_every_unit_on_their_own_aggregates(tmp_path):
 @pytest.mark.no_test_domain
 def test_two_processes_on_one_aggregate_fail_only_on_version(tmp_path):
     domain = seed(tmp_path, ["shared"])
+    try:
+        results = run_writers(tmp_path, increment, ["shared", "shared"])
 
-    results = run_writers(tmp_path, increment, ["shared", "shared"])
-
-    assert len(results) == 2
-    for successes, conflicts in results:
-        assert successes + conflicts == UNITS_PER_PROCESS
-    # A conflict shows the two writers overlapped on the file.
-    assert sum(conflicts for _, conflicts in results) > 0
-    with domain.domain_context():
-        count = domain.repository_for(Tally).get("shared").count
+        assert len(results) == 2
+        for successes, conflicts in results:
+            assert successes + conflicts == UNITS_PER_PROCESS
+        # A conflict shows the two writers overlapped on the file.
+        assert sum(conflicts for _, conflicts in results) > 0
+        with domain.domain_context():
+            count = domain.repository_for(Tally).get("shared").count
+    finally:
         domain.close()
     assert count == sum(successes for successes, _ in results)
 
@@ -156,17 +157,18 @@ def test_two_processes_on_one_aggregate_fail_only_on_version(tmp_path):
 @pytest.mark.no_test_domain
 def test_provider_accepts_autocommit_false_in_one_process(tmp_path):
     domain = seed(tmp_path, ["solo"], connect_args={"autocommit": False})
-
-    with domain.domain_context():
-        repo = domain.repository_for(Tally)
-        with UnitOfWork():
-            tally = repo.get("solo")
-            tally.count += 1
-            repo.add(tally)
-        count = repo.get("solo").count
-        connection = provider_adapter(domain)._engine.raw_connection()
-        autocommit = connection.driver_connection.autocommit
-        connection.close()
+    try:
+        with domain.domain_context():
+            repo = domain.repository_for(Tally)
+            with UnitOfWork():
+                tally = repo.get("solo")
+                tally.count += 1
+                repo.add(tally)
+            count = repo.get("solo").count
+            connection = provider_adapter(domain)._engine.raw_connection()
+            autocommit = connection.driver_connection.autocommit
+            connection.close()
+    finally:
         domain.close()
     assert autocommit is False
     assert count == 1

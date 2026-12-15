@@ -2,26 +2,16 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
+from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.unit_of_work import UnitOfWork
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import ExpectedVersionError, ObjectNotFoundError
-from protean.fields import (
-    HasMany,
-    HasOne,
-    Identifier,
-    Integer,
-    Reference,
-    String,
-    ValueObject,
-)
+from protean.fields import HasMany, HasOne, Identifier, Integer, Reference, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_uow
 
 
-class Counter(BaseAggregate):
+class Counter(Aggregate):
     name: String(max_length=100, required=True)
     value: Integer(default=0)
 
@@ -30,53 +20,53 @@ class Counter(BaseAggregate):
         self.raise_(CounterBumped(counter_id=self.id, value=self.value))
 
 
-class CounterBumped(BaseEvent):
+class CounterBumped(Event, part_of=Counter):
     counter_id: Identifier(required=True)
     value: Integer(required=True)
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     currency: String(max_length=3)
     amount: Integer()
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     label: String(max_length=50, required=False)
     lines = HasMany("OrderLine")
 
 
-class OrderLine(BaseEntity):
+class OrderLine(Entity, part_of=Order):
     sku: String(max_length=20, required=True)
     quantity: Integer(default=1)
-    price = ValueObject(Money)
+    price = ValueObjectField(Money)
 
     order = Reference(Order)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     label: String(max_length=50, required=False)
     profile = HasOne("Profile")
 
 
-class Profile(BaseEntity):
+class Profile(Entity, part_of=Account):
     handle: String(max_length=50, required=True)
 
     account = Reference(Account)
 
 
-class Warehouse(BaseAggregate):
+class Warehouse(Aggregate):
     label: String(max_length=50, required=False)
     zones = HasMany("Zone")
 
 
-class Zone(BaseEntity):
+class Zone(Entity, part_of=Warehouse):
     name: String(max_length=50, required=True)
     bins = HasMany("Bin")
 
     warehouse = Reference(Warehouse)
 
 
-class Bin(BaseEntity):
+class Bin(Entity, part_of=Zone):
     code: String(max_length=50, required=True)
 
     zone = Reference(Zone)
@@ -85,15 +75,15 @@ class Bin(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Counter)
-    test_domain.register(CounterBumped, part_of=Counter)
+    test_domain.register(CounterBumped)
     test_domain.register(Money)
     test_domain.register(Order)
-    test_domain.register(OrderLine, part_of=Order)
+    test_domain.register(OrderLine)
     test_domain.register(Account)
-    test_domain.register(Profile, part_of=Account)
+    test_domain.register(Profile)
     test_domain.register(Warehouse)
-    test_domain.register(Zone, part_of=Warehouse)
-    test_domain.register(Bin, part_of=Zone)
+    test_domain.register(Zone)
+    test_domain.register(Bin)
     test_domain.init(traverse=False)
 
 

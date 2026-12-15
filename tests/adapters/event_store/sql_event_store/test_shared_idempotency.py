@@ -9,10 +9,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler, Domain
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier
 from protean.utils.globals import current_domain
@@ -26,15 +23,15 @@ REDIS_IDEMPOTENCY_URL = f"{REDIS_URI}/6"
 pytestmark = [pytest.mark.redis, pytest.mark.no_test_domain]
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     pass
 
 
-class Notify(BaseCommand):
+class Notify(Command, part_of=Account):
     account_id = Identifier(required=True)
 
 
-class Open(BaseCommand):
+class Open(Command, part_of=Account):
     account_id = Identifier(required=True)
 
 
@@ -42,13 +39,13 @@ class Open(BaseCommand):
 returned: list[int | None] = []
 
 
-class NotifyHandler(BaseCommandHandler):
+class NotifyHandler(CommandHandler, part_of=Account):
     @handle(Notify)
     def notify(self, command: Notify) -> None:
         pass
 
 
-class AccountHandler(BaseCommandHandler):
+class AccountHandler(CommandHandler, part_of=Account):
     @handle(Open)
     def open(self, command: Open) -> None:
         returned.append(send(str(uuid4())))
@@ -57,10 +54,10 @@ class AccountHandler(BaseCommandHandler):
 def register(domain: Domain) -> None:
     domain.config["idempotency"]["redis_url"] = REDIS_IDEMPOTENCY_URL
     domain.register(Account)
-    domain.register(Notify, part_of=Account)
-    domain.register(NotifyHandler, part_of=Account)
-    domain.register(Open, part_of=Account)
-    domain.register(AccountHandler, part_of=Account)
+    domain.register(Notify)
+    domain.register(NotifyHandler)
+    domain.register(Open)
+    domain.register(AccountHandler)
 
 
 def send(key: str) -> int | None:
@@ -142,14 +139,16 @@ class TestTheMemoryStore:
     def domain(self) -> Iterator[Domain]:
         domain = Domain(name="MemoryIdempotency")
         domain.config["command_processing"] = "async"
-        register(domain)
-        domain.init(traverse=False)
-        with domain.domain_context():
-            assert domain.idempotency_store.is_active
-            domain.idempotency_store.flush()
-            yield domain
-            domain.idempotency_store.flush()
-        domain.close()
+        try:
+            register(domain)
+            domain.init(traverse=False)
+            with domain.domain_context():
+                assert domain.idempotency_store.is_active
+                domain.idempotency_store.flush()
+                yield domain
+                domain.idempotency_store.flush()
+        finally:
+            domain.close()
 
     def test_the_key_is_recorded_before_process_returns(self, domain):
         key = str(uuid4())

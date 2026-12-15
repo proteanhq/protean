@@ -12,6 +12,7 @@ import pytest
 import sqlalchemy
 from sqlalchemy import Column, Text
 
+from protean import Aggregate, DatabaseModel
 from protean.adapters.database import schema_migrator
 from protean.adapters.database.schema_migrator import (
     run_migrations,
@@ -25,8 +26,6 @@ from protean.adapters.database.sqlalchemy import (
     SqliteDatabase,
     _alembic_extra,
 )
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import Index
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
@@ -54,7 +53,7 @@ def mock_running_thread(ident):
 MIGRATOR_MODULE = "protean.adapters.database.schema_migrator.alembic_migrator"
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     name = String(max_length=50)
     released_at = DateTime()
 
@@ -66,12 +65,13 @@ def domain(tmp_path):
         "provider": "sqlite",
         "database_uri": f"sqlite:///{tmp_path / 'shop.db'}",
     }
-    domain.register(Product)
-    domain.init(traverse=False)
-    with domain.domain_context():
-        yield domain
-
-    domain.close()
+    try:
+        domain.register(Product)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
 
 
 @pytest.fixture
@@ -323,13 +323,17 @@ class TestCheckThroughTheProvider:
             migrator.check()
 
 
-class Archive(BaseAggregate):
-    title = String(max_length=50)
+def build_archive(index: Index) -> tuple[type[Aggregate], type[DatabaseModel]]:
+    """Return a fresh ``Archive`` and its model in ``reporting``, which declares ``index``."""
 
+    class Archive(Aggregate):
+        title = String(max_length=50)
 
-class ArchiveModel(BaseDatabaseModel):
-    __table_args__ = {"schema": "reporting"}
-    title = Column(Text)
+    class ArchiveModel(DatabaseModel, part_of=Archive, indexes=[index]):
+        __table_args__ = {"schema": "reporting"}
+        title = Column(Text)
+
+    return Archive, ArchiveModel
 
 
 # SQLite stores a ``CREATE INDEX`` without the schema of the index.
@@ -390,8 +394,9 @@ class TestTableInASecondSchema:
             "provider": "sqlite",
             "database_uri": f"sqlite:///{tmp_path / 'shop.db'}",
         }
-        domain.register(Archive)
-        domain.register_database_model(ArchiveModel, part_of=Archive, indexes=[index])
+        archive, archive_model = build_archive(index)
+        domain.register(archive)
+        domain.register(archive_model)
         domain.init(traverse=False)
         with domain.domain_context():
             provider = provider_adapter(domain, "default")
@@ -402,7 +407,7 @@ class TestTableInASecondSchema:
                 dbapi_connection.execute(f"ATTACH DATABASE '{reporting}' AS reporting")
 
             provider._engine.dispose()
-            domain.repository_for(Archive)._dao
+            domain.repository_for(archive)._dao
             with provider._engine.begin() as connection:
                 connection.execute(
                     sqlalchemy.text(
@@ -545,11 +550,19 @@ class TestTableInASecondSchema:
         assert self.unrelated_indexes(provider) == [UNRELATED_INDEX_STORED]
 
 
-class Note(BaseAggregate):
+class Note(Aggregate):
     body = String(max_length=50)
 
 
-class NoteModel(BaseDatabaseModel):
+class NoteModel(
+    DatabaseModel,
+    part_of=Note,
+    indexes=[
+        Index.from_sql(
+            "sqlite", "CREATE INDEX ix_note ON note (lower(body))", name="ix_note"
+        )
+    ],
+):
     pass
 
 
@@ -566,11 +579,8 @@ class TestTableCopyInTheDefaultSchema:
             "provider": "sqlite",
             "database_uri": f"sqlite:///{tmp_path / 'shop.db'}",
         }
-        index = Index.from_sql(
-            "sqlite", "CREATE INDEX ix_note ON note (lower(body))", name="ix_note"
-        )
         domain.register(Note)
-        domain.register_database_model(NoteModel, part_of=Note, indexes=[index])
+        domain.register(NoteModel)
         domain.init(traverse=False)
         with domain.domain_context():
             provider = provider_adapter(domain, "default")

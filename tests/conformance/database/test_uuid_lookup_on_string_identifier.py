@@ -2,14 +2,14 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import ObjectNotFoundError
 from protean.fields import Identifier, String
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
-class Parcel(BaseAggregate):
+class Parcel(Aggregate):
     batch: Identifier()
     label: String(max_length=36)
 

@@ -2,12 +2,12 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import List, String
 from protean.port.database import DatabaseCapabilities
 
 
-class Journal(BaseAggregate):
+class Journal(Aggregate):
     name: String(max_length=50)
     history: List()
 

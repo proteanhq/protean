@@ -3,13 +3,9 @@ import threading
 
 import pytest
 
+from protean import Aggregate, Command, CommandHandler, DatabaseModel, Event, Projection
 from protean.adapters.database.memory import MemoryModel
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
 from protean.core.index import Index
-from protean.core.projection import BaseProjection
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError, ValidationError
 from protean.fields import Auto, Identifier, String
@@ -18,22 +14,22 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class KeyedRow(BaseAggregate):
+class KeyedRow(Aggregate, indexes=[Index("key", unique=True)]):
     key: String(max_length=50)
     note: String(max_length=50)
 
 
-class AutoKeyedRow(BaseAggregate):
+class AutoKeyedRow(Aggregate, indexes=[Index("key", unique=True)]):
     id: Auto(identifier=True, increment=True)
     key: String(max_length=50)
     note: String(max_length=50)
 
 
-class UpperKeyedRow(BaseAggregate):
+class UpperKeyedRow(Aggregate, indexes=[Index("key", unique=True)]):
     key: String(max_length=50)
 
 
-class UpperKeyedRowModel(MemoryModel):
+class UpperKeyedRowModel(MemoryModel, DatabaseModel, part_of=UpperKeyedRow):
     @classmethod
     def from_entity(cls, entity):
         record = cls._entity_to_dict(entity)
@@ -43,10 +39,10 @@ class UpperKeyedRowModel(MemoryModel):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(KeyedRow, indexes=[Index("key", unique=True)])
-    test_domain.register(AutoKeyedRow, indexes=[Index("key", unique=True)])
-    test_domain.register(UpperKeyedRow, indexes=[Index("key", unique=True)])
-    test_domain.register_database_model(UpperKeyedRowModel, part_of=UpperKeyedRow)
+    test_domain.register(KeyedRow)
+    test_domain.register(AutoKeyedRow)
+    test_domain.register(UpperKeyedRow)
+    test_domain.register(UpperKeyedRowModel)
     test_domain.init(traverse=False)
 
 
@@ -208,19 +204,19 @@ def test_a_reused_unit_of_work_starts_with_no_dropped_rows(test_domain):
     assert _notes_with_key(test_domain, KeyedRow, "other") == ["mine"]
 
 
-class EmailKeyedRow(BaseAggregate):
+class EmailKeyedRow(Aggregate, indexes=[Index("key", unique=True)]):
     key: String(max_length=50)
     email: String(max_length=50, unique=True)
 
 
-class UniqueKeyFieldRow(BaseAggregate):
+class UniqueKeyFieldRow(Aggregate, indexes=[Index("key", unique=True)]):
     key: String(max_length=50, unique=True)
 
 
 @pytest.fixture
 def unique_field_rows(test_domain):
-    test_domain.register(EmailKeyedRow, indexes=[Index("key", unique=True)])
-    test_domain.register(UniqueKeyFieldRow, indexes=[Index("key", unique=True)])
+    test_domain.register(EmailKeyedRow)
+    test_domain.register(UniqueKeyFieldRow)
     test_domain.init(traverse=False)
 
 
@@ -267,12 +263,7 @@ def test_a_unique_field_failure_outside_the_key_logs_the_error(
     assert [r.getMessage() for r in caplog.records] == [message]
 
 
-class Registered(BaseEvent):
-    member_id: Identifier()
-    email: String(max_length=50)
-
-
-class Member(BaseAggregate):
+class Member(Aggregate, indexes=[Index("email", unique=True)]):
     email: String(max_length=50)
     note: String(max_length=50)
 
@@ -280,11 +271,12 @@ class Member(BaseAggregate):
         self.raise_(Registered(member_id=self.id, email=self.email))
 
 
-class AutoRegistered(BaseEvent):
-    auto_member_id: Identifier()
+class Registered(Event, part_of=Member):
+    member_id: Identifier()
+    email: String(max_length=50)
 
 
-class AutoMember(BaseAggregate):
+class AutoMember(Aggregate, indexes=[Index("email", unique=True)]):
     id: Auto(identifier=True, increment=True)
     email: String(max_length=50)
 
@@ -292,25 +284,29 @@ class AutoMember(BaseAggregate):
         self.raise_(AutoRegistered(auto_member_id=self.id))
 
 
-class Noted(BaseEvent):
-    bystander_id: Identifier()
+class AutoRegistered(Event, part_of=AutoMember):
+    auto_member_id: Identifier()
 
 
-class Bystander(BaseAggregate):
+class Bystander(Aggregate):
     name: String(max_length=50)
 
     def note(self) -> None:
         self.raise_(Noted(bystander_id=self.id))
 
 
+class Noted(Event, part_of=Bystander):
+    bystander_id: Identifier()
+
+
 @pytest.fixture
 def members(test_domain):
-    test_domain.register(Member, indexes=[Index("email", unique=True)])
-    test_domain.register(Registered, part_of=Member)
-    test_domain.register(AutoMember, indexes=[Index("email", unique=True)])
-    test_domain.register(AutoRegistered, part_of=AutoMember)
+    test_domain.register(Member)
+    test_domain.register(Registered)
+    test_domain.register(AutoMember)
+    test_domain.register(AutoRegistered)
     test_domain.register(Bystander)
-    test_domain.register(Noted, part_of=Bystander)
+    test_domain.register(Noted)
     test_domain.init(traverse=False)
 
 
@@ -515,18 +511,18 @@ def test_a_session_whose_last_commit_dropped_a_row_resets_the_record(
     assert session.dropped_rows == frozenset()
 
 
-class UpperIdMember(BaseAggregate):
+class UpperIdMember(Aggregate, indexes=[Index("email", unique=True)]):
     email: String(max_length=50)
 
     def register(self) -> None:
         self.raise_(UpperIdRegistered(upper_id_member_id=self.id))
 
 
-class UpperIdRegistered(BaseEvent):
+class UpperIdRegistered(Event, part_of=UpperIdMember):
     upper_id_member_id: Identifier()
 
 
-class UpperIdMemberModel(MemoryModel):
+class UpperIdMemberModel(MemoryModel, DatabaseModel, part_of=UpperIdMember):
     @classmethod
     def from_entity(cls, entity):
         record = cls._entity_to_dict(entity)
@@ -537,9 +533,9 @@ class UpperIdMemberModel(MemoryModel):
 def test_a_model_that_stores_another_identifier_still_finds_the_events(
     test_domain, members
 ):
-    test_domain.register(UpperIdMember, indexes=[Index("email", unique=True)])
-    test_domain.register(UpperIdRegistered, part_of=UpperIdMember)
-    test_domain.register_database_model(UpperIdMemberModel, part_of=UpperIdMember)
+    test_domain.register(UpperIdMember)
+    test_domain.register(UpperIdRegistered)
+    test_domain.register(UpperIdMemberModel)
     test_domain.init(traverse=False)
     mine = UpperIdMember(email="a@example.com")
     mine.register()
@@ -557,14 +553,14 @@ def test_a_model_that_stores_another_identifier_still_finds_the_events(
     assert test_domain.repository_for(UpperIdMember).query.all().total == 1
 
 
-class MemberCard(BaseProjection):
+class MemberCard(Projection, indexes=[Index("email", unique=True)]):
     card_id: Identifier(identifier=True)
     email: String(max_length=50)
     note: String(max_length=50)
 
 
 def test_a_lost_key_of_a_projection_drops_the_row(test_domain, members):
-    test_domain.register(MemberCard, indexes=[Index("email", unique=True)])
+    test_domain.register(MemberCard)
     test_domain.init(traverse=False)
     mine = MemberCard(card_id="1", email="a@example.com", note="mine")
 
@@ -624,12 +620,12 @@ def test_a_refused_flush_drops_no_row_and_releases_the_lock(test_domain, members
 attempts: list[bool] = []
 
 
-class RegisterMember(BaseCommand):
+class RegisterMember(Command, part_of=Member):
     member_id: Identifier(identifier=True)
     email: String(max_length=50)
 
 
-class RegisterMemberHandler(BaseCommandHandler):
+class RegisterMemberHandler(CommandHandler, part_of=Member):
     @handle(RegisterMember)
     def register(self, command: RegisterMember) -> None:
         member = Member(id=command.member_id, email=command.email, note="mine")
@@ -643,8 +639,8 @@ class RegisterMemberHandler(BaseCommandHandler):
 
 
 def test_the_handler_version_retry_reruns_and_gets_none(test_domain, members):
-    test_domain.register(RegisterMember, part_of=Member)
-    test_domain.register(RegisterMemberHandler, part_of=Member)
+    test_domain.register(RegisterMember)
+    test_domain.register(RegisterMemberHandler)
     test_domain.init(traverse=False)
     attempts.clear()
 

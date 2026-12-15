@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import postgresql
 
+from protean import Aggregate, Entity
 from protean.adapters.database.sqlalchemy import (
     GUID,
     _identifier_column_type,
@@ -11,8 +12,6 @@ from protean.adapters.database.sqlalchemy import (
     _IntegerIdentity,
     _link_column_type,
 )
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import Auto, Integer, Reference, String
@@ -28,12 +27,24 @@ class Code(Enum):
     NUMBER = 1
 
 
-class Badge(BaseAggregate):
+class Badge(Aggregate):
     code: String(identifier=True, choices=Code)
 
 
-class Loan(BaseEntity):
+class Loan(Entity):
     borrower = Reference("Borrower")
+
+
+class Invoice(Aggregate):
+    number: Integer(identifier=True)
+
+
+class Counter(Aggregate):
+    seq: Auto(identifier=True, increment=True)
+
+
+class Tally(Aggregate):
+    counter: Reference("Counter")
 
 
 def test_an_identifier_with_choices_of_mixed_types_gets_a_string_column():
@@ -59,26 +70,19 @@ def test_an_integer_identifier_and_a_link_to_an_increment_bind_a_string_as_int()
     # PostgreSQL has no ``integer = character varying`` operator, so a value
     # that arrives as a string has to bind as an integer.
     domain = Domain(name="Binding")
-
-    @domain.aggregate
-    class Invoice(BaseAggregate):
-        number: Integer(identifier=True)
-
-    @domain.aggregate
-    class Counter(BaseAggregate):
-        seq: Auto(identifier=True, increment=True)
-
-    @domain.aggregate
-    class Tally(BaseAggregate):
-        counter: Reference("Counter")
-
-    domain.init(traverse=False)
     dialect = postgresql.dialect()
-    with domain.domain_context():
-        column_types = [
-            _identifier_column_type(fields(Invoice)["number"])(),
-            _link_column_type(attributes(Tally)["counter_seq"])(),
-        ]
+    try:
+        for element in (Invoice, Counter, Tally):
+            domain.register(element)
+
+        domain.init(traverse=False)
+        with domain.domain_context():
+            column_types = [
+                _identifier_column_type(fields(Invoice)["number"])(),
+                _link_column_type(attributes(Tally)["counter_seq"])(),
+            ]
+    finally:
+        domain.close()
 
     for column_type in column_types:
         bind = column_type.bind_processor(dialect)

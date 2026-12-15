@@ -1,13 +1,12 @@
 import pytest
 from sqlalchemy import orm, text
 
-from protean import Domain, UnitOfWork
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Domain, UnitOfWork
 from protean.fields import Integer, String
 from tests.shared import POSTGRES_URI, provider_adapter
 
 
-class DummyEntity(BaseAggregate):
+class DummyEntity(Aggregate):
     name: String(max_length=100, required=True)
     age: Integer(default=0)
 

@@ -6,13 +6,13 @@ A ``VARCHAR`` column loads the value back as a string, which fails the field's
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.domain import Domain
 from protean.fields import Integer, String
 from tests.shared import POSTGRES_URI, provider_adapter
 
 
-class Grade(BaseAggregate):
+class Grade(Aggregate):
     status: String(max_length=20, choices=["open", "closed"], required=True)
     level: Integer(choices=[1, 2, 3], required=True)
 
@@ -28,26 +28,27 @@ def test_choices_columns_save_and_load_back():
             }
         },
     )
-    domain.register(Grade)
-    domain.init(traverse=False)
+    try:
+        domain.register(Grade)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            repo = domain.repository_for(Grade)
+            provider = provider_adapter(domain, "default")
+            columns = repo._dao.database_model_cls.__table__.columns
+            dialect = provider._engine.dialect
+            assert columns["status"].type.compile(dialect=dialect) == "VARCHAR(20)"
+            assert columns["level"].type.compile(dialect=dialect) == "INTEGER"
 
-    with domain.domain_context():
-        repo = domain.repository_for(Grade)
-        provider = provider_adapter(domain, "default")
-        columns = repo._dao.database_model_cls.__table__.columns
-        dialect = provider._engine.dialect
-        assert columns["status"].type.compile(dialect=dialect) == "VARCHAR(20)"
-        assert columns["level"].type.compile(dialect=dialect) == "INTEGER"
+            provider._metadata.create_all(provider._engine)
+            try:
+                saved = Grade(status="open", level=2)
+                repo.add(saved)
+                loaded = repo.get(saved.id)
+            finally:
+                provider._metadata.drop_all(provider._engine)
 
-        provider._metadata.create_all(provider._engine)
-        try:
-            saved = Grade(status="open", level=2)
-            repo.add(saved)
-            loaded = repo.get(saved.id)
-        finally:
-            provider._metadata.drop_all(provider._engine)
-            domain.databases.close()
-
-    assert loaded.level == 2
-    assert type(loaded.level) is int
-    assert loaded.status == "open"
+        assert loaded.level == 2
+        assert type(loaded.level) is int
+        assert loaded.status == "open"
+    finally:
+        domain.close()

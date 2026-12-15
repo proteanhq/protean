@@ -10,25 +10,25 @@ and MSSQL runs fail when that flush is missing.
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Auto, String
 from protean.port.database import DatabaseCapabilities
 
 
-class Ticket(BaseAggregate):
+class Ticket(Aggregate):
     ticket_no = Auto(increment=True, identifier=True)
     subject = String(required=True)
 
 
-class AliasTicket(BaseAggregate):
+class AliasTicket(Aggregate):
     """A ticket whose auto-increment identifier is stored under another column name."""
 
     ticket_no = Auto(increment=True, identifier=True, referenced_as="tno")
     subject = String(required=True)
 
 
-class Memo(BaseAggregate):
+class Memo(Aggregate):
     """A memo with no auto-increment field, so its identifier is a client-side UUID."""
 
     body = String(required=True)

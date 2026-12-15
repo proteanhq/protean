@@ -10,42 +10,42 @@ from typing import Any
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, ValueObject
 from protean.domain import Domain
-from protean.fields import List, String, ValueObject
+from protean.fields import List, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.query import Q
 from tests.shared import ELASTICSEARCH_URI, POSTGRES_URI
 
 pytestmark = pytest.mark.no_test_domain
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate):
     name: String(max_length=50)
     history: List()
     rows: list[dict[str, Any]] | None = None
     tags: list[str] | None = None
 
 
-class Archive(BaseAggregate):
+class Archive(Aggregate):
     name: String(max_length=50)
     entries: List(referenced_as="entry_list")
 
 
-class Variants(BaseAggregate):
+class Variants(Aggregate):
     typing_list: typing.List | None = None  # noqa: UP006 (the spelling under test)
     optional_items: list[Any | None] | None = None
     object_list: list[object] | None = None
     list_or_dict: list[Any] | dict[str, Any] | None = None
 
 
-class Labels(BaseValueObject):
+class Labels(ValueObject):
     tags: List()
 
 
-class Shelf(BaseAggregate):
+class Shelf(Aggregate):
     name: String(max_length=50)
-    labels = ValueObject(Labels)
+    labels = ValueObjectField(Labels)
 
 
 def _database_config(provider: str, tmp_path: Any) -> dict[str, Any]:
@@ -68,22 +68,24 @@ def domain(request, tmp_path):
         name="FreeFormListLookups",
         config={"databases": {"default": _database_config(request.param, tmp_path)}},
     )
-    domain.register(Ledger)
-    domain.register(Archive)
-    domain.register(Labels)
-    domain.register(Shelf)
-    if request.param == "memory":
-        domain.register(Variants)
-    domain.init(traverse=False)
+    try:
+        domain.register(Ledger)
+        domain.register(Archive)
+        domain.register(Labels)
+        domain.register(Shelf)
+        if request.param == "memory":
+            domain.register(Variants)
+        domain.init(traverse=False)
 
-    with domain.domain_context():
-        domain.setup_database()
-        try:
-            yield domain
-        finally:
-            domain.drop_database()
-            domain.databases.close()
-    domain.close()
+        with domain.domain_context():
+            domain.setup_database()
+            try:
+                yield domain
+            finally:
+                domain.drop_database()
+                domain.databases.close()
+    finally:
+        domain.close()
 
 
 ALL_PROVIDERS = [

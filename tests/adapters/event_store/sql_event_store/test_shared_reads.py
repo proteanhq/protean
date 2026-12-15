@@ -1,9 +1,8 @@
 import pytest
 
 import protean.adapters.event_store.sql.store as sql_store
-from protean import Domain
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Domain, Event
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
@@ -12,11 +11,11 @@ from tests.shared import provider_adapter
 from .conftest import BACKENDS, row_count
 
 
-class Opened(BaseEvent):
+class Opened(Event, part_of="Account"):
     account_id = Identifier(required=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     name = String()
 
     @apply
@@ -24,13 +23,13 @@ class Account(BaseAggregate):
         self.id = event.account_id
 
 
-class Invoice(BaseAggregate):
+class Invoice(Aggregate):
     number = String()
 
 
 def register(domain: Domain) -> None:
-    domain.register(Account, event_sourced=True)
-    domain.register(Opened, part_of=Account)
+    domain.register(Account)
+    domain.register(Opened)
     domain.register(Invoice)
 
 

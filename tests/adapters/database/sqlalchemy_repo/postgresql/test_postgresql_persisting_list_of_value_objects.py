@@ -1,32 +1,31 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
-from protean.fields import HasOne, List, String, ValueObject
+from protean import Aggregate, Entity, ValueObject
+from protean.fields import HasOne, List, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(max_length=100)
     city: String(max_length=25)
     state: String(max_length=25)
     country: String(max_length=25)
 
 
-class Customer(BaseEntity):
+class Order(Aggregate):
+    customer = HasOne("Customer")
+
+
+class Customer(Entity, part_of=Order):
     name: String(max_length=50, required=True)
     email: String(max_length=254, required=True)
-    addresses: List(content_type=ValueObject(Address))
-
-
-class Order(BaseAggregate):
-    customer = HasOne(Customer)
+    addresses: List(content_type=ValueObjectField(Address))
 
 
 @pytest.mark.postgresql
 def test_persisting_and_retrieving_list_of_value_objects(test_domain):
     test_domain.register(Order)
-    test_domain.register(Customer, part_of=Order)
+    test_domain.register(Customer)
     test_domain.register(Address)
     test_domain.init(traverse=False)
 

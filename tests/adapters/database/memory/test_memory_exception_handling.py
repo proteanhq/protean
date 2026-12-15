@@ -1,8 +1,7 @@
 import pytest
 
-from protean import UnitOfWork
+from protean import Aggregate, UnitOfWork
 from protean.adapters.database.memory import MemorySession
-from protean.core.aggregate import BaseAggregate
 from protean.fields import Integer, String
 from protean.infra.dao import DAO
 from protean.infra.database import Database
@@ -10,7 +9,7 @@ from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
-class ExceptionTestEntity(BaseAggregate):
+class ExceptionTestEntity(Aggregate):
     name: String(max_length=100, required=True)
     value: Integer()
 

@@ -7,11 +7,9 @@ import pytest
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import SAWarning
 
-from protean import Domain
+from protean import Aggregate, DatabaseModel, Domain
 from protean.adapters.database.sqlalchemy import SADatabase
 from protean.adapters.event_store.sql.store import SqlEventStore
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.exceptions import ConfigurationError
 from protean.fields import String
 from tests.shared import POSTGRES_URI, provider_adapter
@@ -29,8 +27,16 @@ STORE_TABLES = {"messages", "snapshots"}
 OWN_SCHEMA = f"{PG_SCHEMA}_own"
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String()
+
+
+class Message(Aggregate):
+    body: String()
+
+
+class MessageModel(DatabaseModel, part_of=Message, schema_name="messages"):
+    pass
 
 
 def _table_names(provider: SADatabase) -> set[str]:
@@ -61,8 +67,12 @@ def make_domain(backend: str, tmp_path: Path):
             backend, tmp_path
         )
         domain.config["event_store"] = event_store or {"provider": "sql"}
-        domain.register(Account)
-        domain.init(traverse=False)
+        try:
+            domain.register(Account)
+            domain.init(traverse=False)
+        except Exception:
+            domain.close()
+            raise
         context = domain.domain_context()
         context.push()
         contexts.append(context)
@@ -330,26 +340,20 @@ def test_store_beside_a_memory_default_database_writes_and_reads(tmp_path):
     ],
 )
 def test_an_element_table_named_like_a_store_table_raises(backend, tmp_path):
-    class Message(BaseAggregate):
-        body: String()
-
-    class MessageModel(BaseDatabaseModel):
-        pass
-
     domain = Domain(name="ProviderMetadataClash")
     domain.config["databases"]["default"] = shared_database(backend, tmp_path)
     domain.config["event_store"] = {"provider": "sql"}
-    domain.register(Message)
-    domain.register(MessageModel, part_of=Message, schema_name="messages")
-    domain.init(traverse=False)
+    try:
+        domain.register(Message)
+        domain.register(MessageModel)
+        domain.init(traverse=False)
 
-    with domain.domain_context():
-        provider = provider_adapter(domain, "default")
-        try:
+        with domain.domain_context():
+            provider = provider_adapter(domain, "default")
             with pytest.raises(ConfigurationError) as exc_info:
                 provider.metadata
-        finally:
-            domain.close()
+    finally:
+        domain.close()
 
     message = str(exc_info.value)
     assert "element table named" in message

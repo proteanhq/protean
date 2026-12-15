@@ -10,8 +10,7 @@ import threading
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.fields import HasMany, Integer, Reference, String
@@ -21,17 +20,17 @@ from tests.shared import provider_adapter
 _WORKERS = 8
 
 
-class Counter(BaseAggregate):
+class Counter(Aggregate):
     label: String(max_length=20, required=False)
     value: Integer(default=0)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     label: String(max_length=20, required=False)
     lines = HasMany("OrderLine")
 
 
-class OrderLine(BaseEntity):
+class OrderLine(Entity, part_of=Order):
     sku: String(max_length=20, required=True)
     quantity: Integer(default=0)
 
@@ -42,7 +41,7 @@ class OrderLine(BaseEntity):
 def register_elements(test_domain):
     test_domain.register(Counter)
     test_domain.register(Order)
-    test_domain.register(OrderLine, part_of=Order)
+    test_domain.register(OrderLine)
     test_domain.init(traverse=False)
 
 

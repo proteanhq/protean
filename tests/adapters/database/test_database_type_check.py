@@ -2,6 +2,7 @@ from collections.abc import Iterator
 
 import pytest
 
+from protean import Aggregate, DatabaseModel, Repository
 from protean.adapters.database.memory import MemoryDatabase
 from protean.exceptions import ConfigurationError
 from protean.fields import String
@@ -46,50 +47,60 @@ def registered_adapters() -> Iterator[None]:
     databases._discovered = saved_discovered
 
 
+class Account(Aggregate):
+    name = String()
+
+
+def build_account_repository(database_type: object = "ALL") -> type[Repository]:
+    """Return a fresh ``AccountRepository`` of ``Account`` for ``database_type``."""
+
+    class AccountRepository(Repository, part_of=Account, database_type=database_type):
+        pass
+
+    return AccountRepository
+
+
+def build_account_model(database_type: str | None = None) -> type[DatabaseModel]:
+    """Return a fresh ``AccountModel`` of ``Account`` for ``database_type``."""
+
+    class AccountModel(DatabaseModel, part_of=Account, database_type=database_type):
+        pass
+
+    return AccountModel
+
+
 @pytest.fixture
 def aggregate(test_domain):
-    @test_domain.aggregate
-    class Account:
-        name = String()
+    test_domain.register(Account)
 
     return Account
 
 
 class TestRepository:
     def test_all_passes(self, test_domain, aggregate):
-        @test_domain.repository(part_of=aggregate)
-        class AccountRepository:
-            pass
+        test_domain.register(build_account_repository())
 
         test_domain.init(traverse=False)
 
     def test_a_built_in_type_passes(self, test_domain, aggregate):
-        @test_domain.repository(part_of=aggregate, database_type="postgresql")
-        class AccountRepository:
-            pass
+        test_domain.register(build_account_repository("postgresql"))
 
         test_domain.init(traverse=False)
 
     def test_a_custom_adapter_type_passes(self, test_domain, aggregate):
-        @test_domain.repository(part_of=aggregate, database_type="customdb")
-        class AccountRepository:
-            pass
+        test_domain.register(build_account_repository("customdb"))
 
         test_domain.init(traverse=False)
 
     def test_the_name_of_an_adapter_that_fails_to_load_passes(
         self, test_domain, aggregate
     ):
-        @test_domain.repository(part_of=aggregate, database_type="uninstalled")
-        class AccountRepository:
-            pass
+        test_domain.register(build_account_repository("uninstalled"))
 
         test_domain.init(traverse=False)
 
     def test_an_unknown_type_raises(self, test_domain, aggregate):
-        @test_domain.repository(part_of=aggregate, database_type="nosuchdb")
-        class AccountRepository:
-            pass
+        test_domain.register(build_account_repository("nosuchdb"))
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -119,25 +130,19 @@ class TestRepository:
         databases.register("memory", "protean.adapters.database.memory.MemoryDatabase")
         assert "postgresql" not in databases.list()
 
-        @test_domain.repository(part_of=aggregate, database_type="postgresql")
-        class AccountRepository:
-            pass
+        test_domain.register(build_account_repository("postgresql"))
 
         test_domain.init(traverse=False)
 
     def test_the_name_of_an_adapter_whose_module_raises_passes(
         self, test_domain, aggregate
     ):
-        @test_domain.repository(part_of=aggregate, database_type="exploding")
-        class AccountRepository:
-            pass
+        test_domain.register(build_account_repository("exploding"))
 
         test_domain.init(traverse=False)
 
     def test_a_non_string_type_raises(self, test_domain, aggregate):
-        @test_domain.repository(part_of=aggregate, database_type=["postgresql"])
-        class AccountRepository:
-            pass
+        test_domain.register(build_account_repository(["postgresql"]))
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -148,9 +153,7 @@ class TestRepository:
         )
 
     def test_check_reports_an_unknown_type(self, test_domain, aggregate):
-        @test_domain.repository(part_of=aggregate, database_type="postgress")
-        class AccountRepository:
-            pass
+        test_domain.register(build_account_repository("postgress"))
 
         report = test_domain.check(traverse=False)
 
@@ -166,14 +169,10 @@ class TestRepository:
 class TestRegistrationAfterInit:
     def test_an_unknown_type_raises_and_does_not_register(self, test_domain, aggregate):
         test_domain.init(traverse=False)
-
-        class AccountRepository:
-            pass
+        repository = build_account_repository("nosuchdb")
 
         with pytest.raises(ConfigurationError) as exc:
-            test_domain.repository(part_of=aggregate, database_type="nosuchdb")(
-                AccountRepository
-            )
+            test_domain.register(repository)
 
         assert exc.value.args[0].startswith(
             "`AccountRepository` declares database_type `nosuchdb`"
@@ -183,24 +182,19 @@ class TestRegistrationAfterInit:
     def test_a_known_type_registers(self, test_domain, aggregate):
         test_domain.init(traverse=False)
 
-        @test_domain.repository(part_of=aggregate, database_type="customdb")
-        class AccountRepository:
-            pass
+        repository = build_account_repository("customdb")
+        test_domain.register(repository)
 
         assert list(test_domain.registry.repositories) == [
-            f"{__name__}.AccountRepository"
+            f"{__name__}.build_account_repository.<locals>.AccountRepository"
         ]
 
     def test_an_unknown_model_type_raises(self, test_domain, aggregate):
         test_domain.init(traverse=False)
-
-        class AccountModel:
-            pass
+        model = build_account_model("nosuchdb")
 
         with pytest.raises(ConfigurationError) as exc:
-            test_domain.database_model(part_of=aggregate, database_type="nosuchdb")(
-                AccountModel
-            )
+            test_domain.register(model)
 
         assert exc.value.args[0].startswith(
             "`AccountModel` declares database_type `nosuchdb`, which no "
@@ -210,32 +204,24 @@ class TestRegistrationAfterInit:
     def test_an_unknown_type_registered_before_init_is_not_checked_at_registration(
         self, test_domain, aggregate
     ):
-        @test_domain.repository(part_of=aggregate, database_type="nosuchdb")
-        class AccountRepository:
-            pass
+        test_domain.register(build_account_repository("nosuchdb"))
 
         assert len(test_domain.registry.repositories) == 1
 
 
 class TestDatabaseModel:
     def test_an_unset_type_passes(self, test_domain, aggregate):
-        @test_domain.database_model(part_of=aggregate)
-        class AccountModel:
-            pass
+        test_domain.register(build_account_model())
 
         test_domain.init(traverse=False)
 
     def test_a_custom_adapter_type_passes(self, test_domain, aggregate):
-        @test_domain.database_model(part_of=aggregate, database_type="customdb")
-        class AccountModel:
-            pass
+        test_domain.register(build_account_model("customdb"))
 
         test_domain.init(traverse=False)
 
     def test_an_unknown_type_raises(self, test_domain, aggregate):
-        @test_domain.database_model(part_of=aggregate, database_type="nosuchdb")
-        class AccountModel:
-            pass
+        test_domain.register(build_account_model("nosuchdb"))
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -245,9 +231,7 @@ class TestDatabaseModel:
         )
 
     def test_all_raises_on_a_model(self, test_domain, aggregate):
-        @test_domain.database_model(part_of=aggregate, database_type="ALL")
-        class AccountModel:
-            pass
+        test_domain.register(build_account_model("ALL"))
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)

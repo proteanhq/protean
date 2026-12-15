@@ -1,10 +1,10 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import String
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String(max_length=255, required=True, unique=True)
     password: String(max_length=3026)
 

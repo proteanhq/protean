@@ -1,9 +1,9 @@
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields.basic import String
 from protean.utils.globals import current_domain
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
 
 
