@@ -15,6 +15,7 @@ from protean import Aggregate, DatabaseModel
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
 from protean.fields import String
+from protean.utils import folders
 from tests.domain.test_folder_assignment import (  # noqa: F401
     TREES,
     Trees,
@@ -280,6 +281,10 @@ def test_a_module_put_back_in_sys_modules_keeps_its_classes(shop):
 
     assert saved["fa_shop.product"].Product in _records(domain)
     assert temporary not in _records(domain)
+
+
+def test_a_class_with_no_module_file_is_from_no_earlier_load():
+    assert folders.from_earlier_loads([int]) == set()
 
 
 # Each file in ``variants/referrers``, and the class of ``product`` it refers to.
