@@ -53,7 +53,8 @@ PROVISIONAL_MODULES = tuple(
     if name.startswith("protean.port.") or name == "protean.infra"
 )
 
-# Public helper functions the port modules define for the built-in adapters.
+# Public helper functions the port modules define for the framework's own
+# modules and the built-in adapters.
 # They stay out of `__all__`, and the page makes them Internal.
 UNEXPORTED_HELPERS = {
     "protean.port.event_store": {"row_data"},

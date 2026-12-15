@@ -120,7 +120,7 @@ disappears.
 - **`protean.core.*` internals** that are not re-exported at the top level.
 - **Helper functions and constants in `protean.port.*`** that the module's
   `__all__` leaves out, such as `parse_dlq_entry` and `DLQ_SUFFIX`. The
-  built-in adapters use them.
+  framework's own modules and the built-in adapters use them.
 - **Adapter implementation modules** under `protean.adapters.*`. Configure
   adapters through `domain.toml`; do not import them.
 - **`Domain` plumbing accessors**: `registry`, `factory_for`,
