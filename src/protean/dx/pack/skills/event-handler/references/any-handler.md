@@ -64,16 +64,16 @@ class TaskAuditor:
 
 ### Only One $any Per Handler
 
-If you define multiple `@handle("$any")` methods, only the last one is used:
+A handler class has at most one `@handle("$any")` method. A second one makes `domain.init()` raise `IncorrectUsageError`, and the message names the handler and both methods:
 
 ```python
 class MyHandler:
     @handle("$any")
-    def handler1(self, event):  # Will be replaced
+    def handler1(self, event):
         pass
 
     @handle("$any")
-    def handler2(self, event):  # This one wins
+    def handler2(self, event):  # domain.init() raises IncorrectUsageError
         pass
 ```
 

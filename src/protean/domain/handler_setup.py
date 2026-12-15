@@ -80,6 +80,19 @@ def _refresh_event_handler_category(
         handler_cls.meta_.stream_category = part_of.meta_.stream_category
 
 
+def _reject_second_any_method(
+    handler_cls: type[BaseEventHandler], method_name: str
+) -> None:
+    existing = handler_cls._handlers.get("$any")
+    if not existing:
+        return
+    first_name = next(iter(existing)).__name__
+    raise IncorrectUsageError(
+        f"Event handler `{handler_cls.__name__}` has more than one `$any` method: "
+        f'`{first_name}` and `{method_name}`. Keep one `@handle("$any")` method.'
+    )
+
+
 def _refresh_aggregate_categories(
     domain: Domain, handler_cls: type[BaseProjector | BaseProcessManager]
 ) -> None:
@@ -206,16 +219,18 @@ class HandlerConfigurator:
         First sets ``stream_category`` from the aggregate's current category,
         when this domain registered the aggregate and the handler sets no
         category of its own. A method can target an event class or the ``$any``
-        wildcard. Several methods can handle one event type.
+        wildcard. Several methods can handle one event type. A class can have
+        one ``$any`` method, and a second one raises ``IncorrectUsageError``.
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.EVENT_HANDLER.value].values():
             _refresh_event_handler_category(self._domain, element.cls)
             element.cls._handlers.clear()
 
-            for _method_name, method in _discover_handler_methods(element.cls):
+            for method_name, method in _discover_handler_methods(element.cls):
                 if method._target_cls == "$any":
-                    # A class keeps one $any handler, and the last one wins.
+                    # A second $any method raises IncorrectUsageError.
+                    _reject_second_any_method(element.cls, method_name)
                     element.cls._handlers["$any"] = {method}
                 else:
                     event_type = (

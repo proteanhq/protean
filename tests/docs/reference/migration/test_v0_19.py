@@ -10,6 +10,7 @@ import pytest
 
 from protean import Aggregate, Command, DatabaseModel, Event, Projection
 from protean.adapters.database.sqlalchemy import render_index_ddl
+from protean.core.aggregate import BaseAggregate
 from protean.core.entity import invariant
 from protean.domain import Domain
 from protean.exceptions import (
@@ -21,6 +22,7 @@ from protean.exceptions import (
 from protean.fields import Float, Identifier, Integer, String, Text, field
 from protean.port.event_store import EventStorePort
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
+from protean.utils.mixins import handle
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
 from protean.utils.reflection import fields
 from tests.docs.support import load_example
@@ -756,3 +758,37 @@ class TestInvariantOverrideSection:
             domain.register(namespace["WholesaleOrder"])
 
         assert printed.strip() == f"IncorrectUsageError: {exc.value}"
+
+
+class TestTwoAnyMethodsSection:
+    SECTION = "## Two `$any` methods on one event handler raise at `domain.init()`"
+
+    def _body(self) -> str:
+        text = PAGE.read_text()
+        start = text.index(f"\n{self.SECTION}\n")
+        return text[start:]
+
+    def test_contents_list_links_the_section(self):
+        assert (
+            "- [Two `$any` methods on one event handler raise at `domain.init()`]"
+            "(#two-any-methods-on-one-event-handler-raise-at-domaininit): "
+        ) in PAGE.read_text()
+
+    def test_the_block_prints_the_message_init_raises(self):
+        blocks = extract_blocks(self._body())
+        assert len(blocks) == 1
+
+        code, printed = blocks[0].source.split("\n# ", 1)
+        domain = Domain(name="Shop", root_path=".")
+
+        class Order(Aggregate):
+            name: String()
+
+        domain.register(Order)
+        exec(code, {"domain": domain, "Order": Order, "handle": handle})
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            domain.init(traverse=False)
+
+        printed_message = " ".join(line.lstrip("# ") for line in printed.splitlines())
+        assert printed_message == f"IncorrectUsageError: {exc.value}"
