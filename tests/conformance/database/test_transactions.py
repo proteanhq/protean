@@ -119,6 +119,8 @@ class TestCommitAndRollback:
     def test_sessions_are_released_after_commit(self, test_domain):
         uow = UnitOfWork()
         uow.start()
+        uow.get_session("default")
+        assert list(uow._sessions) == ["default"]
 
         uow.commit()
 
@@ -128,8 +130,34 @@ class TestCommitAndRollback:
     def test_sessions_are_released_after_rollback(self, test_domain):
         uow = UnitOfWork()
         uow.start()
+        uow.get_session("default")
+        assert list(uow._sessions) == ["default"]
 
         uow.rollback()
 
         assert uow._sessions == {}
         assert uow.in_progress is False
+
+
+@pytest.mark.requires(DatabaseCapabilities.SIMULATED_TRANSACTIONS)
+class TestReadOutsideTheUnitOfWork:
+    # MSSQL row locks block this read on a database with real transactions, so
+    # the PostgreSQL and SQLite tests keep their own copy.
+    def test_a_read_outside_the_unit_of_work_sees_only_committed_state(
+        self, test_domain
+    ):
+        persisted = Person(first_name="John", last_name="Doe")
+        test_domain.repository_for(Person).add(persisted)
+        dao = test_domain.repository_for(Person)._dao
+
+        with UnitOfWork():
+            repo = test_domain.repository_for(Person)
+            repo.add(Person(first_name="Jane", last_name="Roe"))
+            persisted.last_name = "FooBar"
+            repo.add(persisted)
+
+            assert dao.outside_uow().query.all().total == 1
+            assert dao.outside_uow().get(persisted.id).last_name == "Doe"
+
+        assert dao.query.all().total == 2
+        assert dao.get(persisted.id).last_name == "FooBar"

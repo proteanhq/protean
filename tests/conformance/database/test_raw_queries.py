@@ -27,9 +27,19 @@ def register_elements(test_domain):
 
 @pytest.mark.requires(DatabaseCapabilities.RAW_QUERIES)
 class TestRawQueries:
-    def test_provider_declares_raw_queries_capability(self, test_domain):
-        provider = test_domain.databases["default"]
-        assert DatabaseCapabilities.RAW_QUERIES in provider.capabilities
+    def test_provider_raw_returns_a_result(self, test_domain, adapter):
+        test_domain.repository_for(Person)._dao.create(
+            first_name="John", last_name="Doe", age=25
+        )
+
+        if adapter.__class__.database_type == "memory":
+            query = '{"first_name": "John"}'
+        else:
+            query = "SELECT 1"
+
+        # MSSQL closes the connection of a result read outside a Unit of
+        # Work, so the check stops at the call.
+        assert adapter.raw(query) is not None
 
     def test_raw_query_returns_the_matching_rows(self, test_domain, adapter):
         dao = test_domain.repository_for(Person)._dao

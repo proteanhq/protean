@@ -206,7 +206,7 @@ for `event_store`, stands for each flag in it.
 On `--port database`, `--capabilities` still takes the old marker names, such
 as `basic_storage`, until 0.21.0. Each one raises `RemovedInProtean021Warning`
 and runs the rows of the flags it stood for. An unknown name exits 1 with the
-valid names.
+valid names, and an empty name, as in `basic_storage,,`, exits 1.
 
 On `--port database`, the configuration starts from the provider's row in
 `tests/conformance/adapter_configs.py`. `--config` and `--uri` replace keys in
@@ -218,7 +218,9 @@ test it ran is reported as `SKIP (all N tests skipped)`, where N is the number
 of skipped tests. A row that also has a passed, failed, xfailed or xpassed test
 is reported as PASS or FAIL from the pytest exit code.
 
-The command exits 1 when any row fails.
+The command exits 1 when any row fails, or when no row collects a test. A
+failed row with no pytest summary, such as a pytest usage error, shows the last
+line pytest wrote.
 
 ### Examples
 
@@ -264,11 +266,11 @@ Conformance Report: memory
 Capability               Status     Tests
 --------------------------------------------------------
 unmarked                 PASS       15/15
-CRUD                     PASS       281/281
-FILTER                   PASS       151/151
+CRUD                     PASS       282/282
+FILTER                   PASS       152/152
 BULK_OPERATIONS          PASS       21/21
 ORDERING                 PASS       27/27
-SIMULATED_TRANSACTIONS   PASS       64/64
+SIMULATED_TRANSACTIONS   PASS       65/65
 OPTIMISTIC_LOCKING       PASS       34/34
 RAW_QUERIES              PASS       2/2
 BOUNDED_DELETE           PASS       1/1
@@ -282,7 +284,7 @@ NATIVE_ARRAY             SKIP       (not declared)
 NATIVE_CLAIM             SKIP       (not declared)
 FILTERED_CLAIM_CANDIDATES SKIP       (not declared)
 --------------------------------------------------------
-Total: 598 passed, 0 failed, 0 errors, 8 capabilities skipped
+Total: 601 passed, 0 failed, 0 errors, 8 capabilities skipped
 ```
 
 A test that names two flags runs in both rows, so the row counts add up to more
@@ -420,10 +422,10 @@ or `requires_any` marker. The main modules:
 | `test_schema_management.py` | `SCHEMA_MANAGEMENT` | Create/drop database artifacts |
 | `test_native_json.py` | `NATIVE_JSON` | Native JSON column support |
 | `test_native_array.py` | `NATIVE_ARRAY` | Native array column support |
-| `test_declared_capabilities.py` | none | The adapter declares the flags its row in `tests/adapters/database/test_capabilities.py` lists |
+| `test_declared_capabilities.py` | none | A built-in adapter declares the flags its row in `tests/adapters/database/test_capabilities.py` lists |
 
-`test_declared_capabilities.py` lists only the built-in adapters, so a
-third-party adapter fails it.
+`test_declared_capabilities.py` skips a provider that does not ship with
+Protean.
 
 ```bash
 # Run the database suite against the psycopg2 driver
@@ -468,43 +470,37 @@ git clone https://github.com/proteanhq/protean.git
 pip install -e ./protean
 ```
 
-### 2. Create `conftest.py`
+### 2. Register your adapter
 
-!!! warning "Deprecated since 0.19.0, removed in 0.21.0"
-    Steps 2 and 3 load `protean.integrations.pytest.adapter_conformance` and
-    call `protean.testing.get_generic_test_dir()`. Both raise
-    `RemovedInProtean021Warning` and are removed in 0.21.0.
+Install your adapter's package in the same environment. Its `register()`
+function adds the provider to `protean.infra.registry.databases`, as
+[Custom Databases](../adapters/database/custom-databases.md) shows.
 
-```python
-# fragment
-import pytest
+### 3. Run the conformance suite
 
-pytest_plugins = ["protean.integrations.pytest.adapter_conformance"]
-
-@pytest.fixture(scope="session")
-def db_config():
-    return {
-        "provider": "your-provider-name",
-        "database_uri": "your://connection-string",
-    }
-```
-
-### 3. Run the Conformance Suite
+From the root of the source checkout:
 
 ```bash
-pytest "$(python -c 'from protean.testing import get_generic_test_dir; print(get_generic_test_dir())')"
+protean test test-adapter --port database --provider your-provider-name \
+    --uri "your://connection-string"
 ```
 
-Or use the CLI shortcut:
+Or run pytest on the suite directly:
 
 ```bash
-protean test test-adapter --provider=your-provider-name --uri="your://connection-string"
+pytest tests/conformance --port database --adapter your-provider-name \
+    --adapter-config '{"database_uri": "your://connection-string"}'
 ```
 
-### 4. Read the Report
+Without `--port database --adapter <name>`, pytest runs the suite against the
+in-memory database.
+
+### 4. Read the report
 
 Review which capabilities pass and which fail. Fix failures in your adapter
 implementation and re-run until all declared capabilities pass.
+`test_declared_capabilities.py` checks only the providers that ship with
+Protean, and it skips your adapter.
 
 ## Custom Field Conformance
 

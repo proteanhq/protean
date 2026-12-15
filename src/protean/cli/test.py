@@ -273,14 +273,6 @@ class TestRunner:
                 shared_database=SHARED_DATABASES.get(DATABASE_MARKER_RUN),
             )
         )
-        # The core part already runs the database suite on memory.
-        database_runs = [
-            ConformanceRun("database", DATABASE_ADAPTERS[db])
-            for db in TEST_CONFIGS["databases"]
-            if db != "MEMORY"
-        ]
-        suites.extend(conformance_suite(self, run) for run in database_runs)
-
         for store in ["MESSAGE_DB"]:
             cmd = self.build_coverage_command(
                 self.build_test_command("eventstore", f"--store={store}")
@@ -293,7 +285,9 @@ class TestRunner:
                 )
             )
 
-        # The manifest lists some of the database runs above.
+        # The manifest's conformance pairs run the database suite on every
+        # database but memory, which the core part covers. It also lists the
+        # marker run above.
         names = {suite.name for suite in suites}
         suites.extend(
             suite
@@ -1297,6 +1291,7 @@ def select_adapters(
 CONFORMANCE_DIR = REPO_ROOT / "tests" / "conformance"
 
 CHECKOUT_HINT = " The conformance suites need a Protean source checkout."
+NO_TESTS_COLLECTED = "no tests collected"
 
 # The configuration key ``--uri`` sets for each port's adapter.
 URI_KEYS = {
@@ -1341,12 +1336,13 @@ def _run_capability_command(name: str, cmd: list[str]) -> CapabilityResult:
 
     Exit code 0 is PASS, unless the summary counts only skipped tests, which
     is SKIP with the reason ``all N tests skipped``. Exit code 5 (no tests
-    collected) is SKIP, and any other exit code is FAIL.
+    collected) is SKIP, and any other exit code is FAIL. A FAIL with no
+    summary line takes the last line pytest wrote as its reason.
     """
     result = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    passed, failed, errors, skipped, xfailed_or_xpassed = _parse_summary_counts(
-        result.stdout
-    )
+    counts = _parse_summary_counts(result.stdout)
+    passed, failed, errors, skipped, xfailed_or_xpassed = counts
+    counts_any = any(counts)
 
     total = passed + failed + errors
 
@@ -1370,7 +1366,7 @@ def _run_capability_command(name: str, cmd: list[str]) -> CapabilityResult:
         return CapabilityResult(
             name=name,
             status=status,
-            reason="no tests collected",
+            reason=NO_TESTS_COLLECTED,
         )
     else:
         status = "FAIL"
@@ -1383,7 +1379,19 @@ def _run_capability_command(name: str, cmd: list[str]) -> CapabilityResult:
         errors=errors,
         skipped=skipped,
         total=total,
+        # With no summary line, pytest stopped early, for example on a usage error.
+        reason=_last_output_line(result) if status == "FAIL" and not counts_any else "",
     )
+
+
+def _last_output_line(result: "subprocess.CompletedProcess[str]") -> str:
+    """Return the last non-blank line pytest wrote, from stderr first."""
+    for stream in (result.stderr, result.stdout):
+        lines = [line.strip() for line in (stream or "").splitlines()]
+        lines = [line for line in lines if line]
+        if lines:
+            return lines[-1]
+    return ""
 
 
 def _parse_summary_counts(stdout: str) -> tuple[int, int, int, int, int]:
@@ -1440,6 +1448,8 @@ def _print_conformance_report(
             if r.errors:
                 test_info += f", {r.errors} errors"
             test_info += ")"
+            if r.reason:
+                test_info += f" {r.reason}"
             capabilities_failed += 1
         else:
             test_info = f"({r.reason})" if r.reason else ""
@@ -1467,7 +1477,11 @@ def test_adapter(
     provider: Annotated[
         str,
         typer.Option(
-            help="Registered adapter name of the port (e.g. memory, postgresql, redis)"
+            help=(
+                "Registered adapter name of the port (e.g. memory, postgresql, "
+                "redis), or a database target such as mariadb or "
+                "postgresql_psycopg2"
+            )
         ),
     ],
     uri: Annotated[
@@ -1625,12 +1639,17 @@ _DEPRECATED_DATABASE_MARKER_FLAGS: dict[str, list[str]] = {
 def _replace_deprecated_marker_names(port: str, capabilities: str | None) -> str | None:
     """Replace each old marker name in ``capabilities`` with the flags it stood for.
 
-    Warns once per marker name. Only ``database`` had marker names.
+    Warns once per marker name. Only ``database`` had marker names. Raises
+    ``typer.Exit(1)`` when ``capabilities`` holds an empty name.
     """
     if port != "database" or not capabilities:
         return capabilities
+    given = [c.strip() for c in capabilities.split(",")]
+    if "" in given:
+        print(f"Error: --capabilities holds an empty name: '{capabilities}'")
+        raise typer.Exit(code=1)
     names: list[str] = []
-    for name in (c.strip() for c in capabilities.split(",")):
+    for name in given:
         flags = _DEPRECATED_DATABASE_MARKER_FLAGS.get(name)
         if flags is None:
             names.append(name)
@@ -1707,8 +1726,8 @@ def _test_port_adapter(
 ) -> None:
     """Run ``tests/conformance/<port>``, or ``suite_dir``, once per row and print the report.
 
-    Raises ``typer.Exit(1)`` when a row fails, or when the suite, the adapter
-    or a requested flag is missing.
+    Raises ``typer.Exit(1)`` when a row fails, when no row collects a test, or
+    when the suite, the adapter or a requested flag is missing.
     """
     suite = PortSuite(
         port, provider, adapter_config, _conformance_suite_dir(port, suite_dir)
@@ -1736,6 +1755,9 @@ def _test_port_adapter(
     _print_conformance_report(provider, class_name, results, rows_to_skip)
 
     if any(r.status == "FAIL" for r in results):
+        raise typer.Exit(code=1)
+    if results and all(r.reason == NO_TESTS_COLLECTED for r in results):
+        print(f"Error: No row collected a test from {suite.suite_dir}.")
         raise typer.Exit(code=1)
 
 

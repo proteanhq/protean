@@ -257,6 +257,13 @@ class TestResolveAdapterConfig:
             "echo": True,
         }
 
+    def test_an_override_cannot_change_the_provider(self):
+        config = resolve_adapter_config(
+            "database", "postgresql", {"provider": "memory"}
+        )
+
+        assert config["provider"] == "postgresql"
+
     def test_overrides_do_not_change_the_table(self):
         resolve_adapter_config("database", "memory", {"extra": 1})
 

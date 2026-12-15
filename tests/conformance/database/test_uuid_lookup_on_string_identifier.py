@@ -66,6 +66,16 @@ class TestUUIDLookupOnStringIdentifier:
 
         assert repo.get(UUID(match.id)).label == "match"
 
+    def test_an_identifier_created_from_a_uuid_is_stored_as_its_string(self, saved):
+        repo, *_ = saved
+        identifier = uuid4()
+        repo._dao.create(id=identifier, batch=uuid4(), label="created")
+
+        parcel = repo.get(identifier)
+
+        assert parcel.id == str(identifier)
+        assert parcel.label == "created"
+
     def test_get_with_an_unknown_uuid_raises(self, saved):
         repo, *_ = saved
 

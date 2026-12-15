@@ -33,11 +33,11 @@ def db(test_domain: Domain):
     # waits for the next ``init()``. A test here registers its elements and
     # uses them without one.
     test_domain._release_pending()
-    provider_adapter(test_domain, "default").create_schema()
-
-    yield
-
-    provider_adapter(test_domain, "default").drop_schema()
-
-    # An empty registry makes the provider's ``clear()`` after the test a no-op.
-    test_domain.registry._reset()
+    try:
+        provider_adapter(test_domain, "default").create_schema()
+        yield
+        provider_adapter(test_domain, "default").drop_schema()
+    finally:
+        # An empty registry makes the provider's ``clear()`` after the test a
+        # no-op. A failed schema call must not leave the registry full.
+        test_domain.registry._reset()

@@ -984,6 +984,20 @@ class TestDatabaseCategoryTests:
         for cmd in commands[: len(adapters)]:
             assert _option(cmd, "--port") == "database"
 
+    def test_runs_the_suite_on_each_named_target(self):
+        commands = self._commands(TestRunner())
+
+        assert sorted(_database_conformance_adapters(commands)) == [
+            "elasticsearch",
+            "mariadb",
+            "memory",
+            "mssql",
+            "mysql",
+            "postgresql",
+            "postgresql_psycopg2",
+            "sqlite",
+        ]
+
     def test_runs_the_marked_database_tests_once_on_postgresql(self):
         commands = self._commands(TestRunner())
 
@@ -1108,6 +1122,23 @@ class TestRunCapabilityCommand:
 
         assert result.status == "SKIP"
         assert result.reason == "no tests collected"
+
+    def test_a_failure_with_no_summary_names_the_last_line_pytest_wrote(self):
+        with patch("subprocess.run") as mock_run:
+            mock_run.return_value = Mock(
+                returncode=4,
+                stdout="",
+                stderr="ERROR: usage: pytest\nERROR: unrecognized arguments: --port\n",
+            )
+            result = _run_capability_command("CRUD", ["pytest"])
+
+        assert result.status == "FAIL"
+        assert result.reason == "ERROR: unrecognized arguments: --port"
+
+    def test_a_failure_with_a_summary_has_no_reason(self):
+        result = self._run("3 failed, 39 passed in 2.50s\n", 1)
+
+        assert result.reason == ""
 
     def test_errors_in_output(self):
         result = self._run("2 errors, 1 failed, 5 passed in 1.00s\n", 1)
@@ -1912,6 +1943,14 @@ class TestDatabaseCapabilityNames:
         with pytest.warns(RemovedInProtean021Warning):
             assert _replace_deprecated_marker_names("database", names) == flags
 
+    @pytest.mark.parametrize("names", [",", "basic_storage,,", " "])
+    def test_an_empty_name_exits_1(self, names, capsys):
+        with pytest.raises(typer.Exit) as exc_info:
+            _replace_deprecated_marker_names("database", names)
+
+        assert exc_info.value.exit_code == 1
+        assert "--capabilities holds an empty name" in capsys.readouterr().out
+
     def test_flag_names_pass_through_without_a_warning(self):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
@@ -1927,6 +1966,17 @@ class TestDatabaseCapabilityNames:
                 _replace_deprecated_marker_names("cache", "basic_storage")
                 == "basic_storage"
             )
+
+    def test_a_run_that_collects_no_test_exits_1(self, capsys):
+        with patch("subprocess.run") as mock_run:
+            mock_run.return_value = Mock(
+                returncode=5, stdout="no tests ran\n", stderr=""
+            )
+            with pytest.raises(typer.Exit) as exc_info:
+                cli_test_adapter(provider="memory", capabilities="RAW_QUERIES")
+
+        assert exc_info.value.exit_code == 1
+        assert "No row collected a test from" in capsys.readouterr().out
 
     def test_test_dir_warns_and_still_runs(self, capsys):
         with pytest.warns(RemovedInProtean021Warning, match="--test-dir"):

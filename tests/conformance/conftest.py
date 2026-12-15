@@ -228,9 +228,11 @@ def resolve_adapter_config(
         ConfigurationError: When ``adapter`` is neither a target nor
             registered for the port.
     """
-    REGISTRIES[port].get(provider_of(port, adapter))
-    base = BUILTIN_ADAPTER_CONFIGS.get((port, adapter), {"provider": adapter})
-    return copy.deepcopy({**base, **overrides})
+    provider = provider_of(port, adapter)
+    REGISTRIES[port].get(provider)
+    base = BUILTIN_ADAPTER_CONFIGS.get((port, adapter), {})
+    # The provider comes last, so an override cannot swap the adapter under test.
+    return copy.deepcopy({**base, **overrides, "provider": provider})
 
 
 def missing_capability(

@@ -349,9 +349,8 @@ uv run protean test test-adapter --port database --provider mysql
 uv run protean test test-adapter --port database --provider mariadb
 ```
 
-`--mysql` also enables the server-specific tests in
-`tests/adapters/database/sqlalchemy_repo/mysql/`, which run against both
-MySQL and MariaDB. `NATIVE_ARRAY` is one of the capabilities the provider does
+The server-specific tests in `tests/adapters/database/sqlalchemy_repo/mysql/`
+run against both MySQL and MariaDB. Pass `--mysql` to pytest to run them. `NATIVE_ARRAY` is one of the capabilities the provider does
 not declare, so the conformance tests that require it skip.
 
 ### `protean test test-adapter`
