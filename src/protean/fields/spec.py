@@ -230,6 +230,10 @@ class FieldSpec:
         self.default_factory = default_factory
         self.identifier = identifier
         self.unique = unique
+        # The class-creation type check and ``resolve_type`` each read the
+        # choices, so a one-pass iterable, such as a generator, is kept as a tuple.
+        if isinstance(choices, Iterator):
+            choices = tuple(choices)
         self.choices = _utc_datetime_choices(python_type, choices)
         self.description = description
         self.referenced_as = referenced_as
@@ -627,9 +631,16 @@ def _is_collection_type(python_type: Any) -> bool:
     origin = get_origin(python_type)
     if origin is types.UnionType or origin is Union:
         return all(
-            (get_origin(arm) or arm) in (list, dict) for arm in get_args(python_type)
+            _is_one_of(get_origin(arm) or arm, (list, dict))
+            for arm in get_args(python_type)
         )
-    return (origin or python_type) in (list, set, dict)
+    return _is_one_of(origin or python_type, (list, set, dict))
+
+
+def _is_one_of(tp: Any, choices: tuple[type, ...]) -> bool:
+    # ``is``, not ``in``: ``in`` calls ``__eq__``, which an annotation object
+    # may define to raise.
+    return any(tp is choice for choice in choices)
 
 
 def _add_length_bounds(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
@@ -1092,8 +1103,9 @@ def field(
     ``min_value``, ``max_value``, ``greater_than`` and ``less_than`` fit
     ``int``, ``float`` and ``Decimal``. ``precision`` and ``scale`` fit
     ``Decimal``. Protean compares the type exactly for these keywords.
-    ``choices`` fits any type but the collection types that ``max_length``
-    fits. ``transitions`` fits any Enum class. The other keywords fit any type.
+    ``choices`` fits one type, and refuses the collection types that
+    ``max_length`` fits, any other union, ``Any``, a ``Literal`` and a
+    ``NewType``. ``transitions`` fits any Enum class. The other keywords fit any type.
     So ``bool`` takes no value bound, and an Enum takes no length bound.
 
     Args:
@@ -1155,10 +1167,12 @@ def field(
             ``min_value`` and ``greater_than`` are both set, ``max_value`` and
             ``less_than`` are both set, ``pattern`` is not a string, not a
             valid regular expression or opens with a global flag such as
-            ``(?i)``, or ``choices`` is not a non-empty list, is set on a
-            ``list``, ``set`` or ``dict`` field or a union of ``list`` and
-            ``dict`` types, or holds a value of another type than the
-            annotated type. ``transitions`` is set and the annotation is not
+            ``(?i)``, ``max_length`` or ``min_length`` is not an ``int`` of
+            zero or more, ``min_length`` is above ``max_length``, or
+            ``choices`` is not a non-empty list, is set on a ``list``,
+            ``set`` or ``dict`` field, a union, ``Any``, a ``Literal`` or a
+            ``NewType``, or holds a value of another type than the annotated
+            type. ``transitions`` is set and the annotation is not
             an Enum class, alone or with ``| None``, the map is not a mapping
             from each state to a list of states, or a state in the map is not
             a member of that Enum. ``transitions`` is set on a value object, a
@@ -1199,9 +1213,9 @@ _NUMERIC_TYPES: tuple[type, ...] = (int, float, decimal.Decimal)
 
 # The annotated types each ``field()`` rule keyword fits, compared exactly.
 # ``transitions`` is missing here because it fits any Enum class, which
-# ``_check_options_fit`` checks. Any other keyword missing here, from
-# ``_LENGTH_KEYWORDS`` and from the collection types ``_check_choices_form``
-# refuses for ``choices`` fits any type.
+# ``_check_options_fit`` checks. ``_LENGTH_KEYWORDS`` fit the types that
+# ``_keyword_misfit`` names, and ``_check_choices_type_form`` refuses some
+# types for ``choices``. Any other keyword missing here fits any type.
 _KEYWORD_FITS: dict[str, tuple[type, ...]] = {
     "pattern": (str,),
     "sanitize": (str,),
@@ -1256,7 +1270,7 @@ def _check_options_fit(
     if "pattern" in options:
         _check_pattern(f"Field `{name}`", options["pattern"])
     if "choices" in options:
-        _check_choices_form(owner, name, options["choices"], python_type)
+        _check_choices_form(owner, name, options["choices"])
     if "transitions" in options and not _is_enum_class(python_type):
         raise IncorrectUsageError(
             f"Field `{name}` of `{owner}` declares `transitions`, and its "
@@ -1310,14 +1324,39 @@ def _check_bounds_form(owner: str, name: str, options: Mapping[str, Any]) -> Non
             )
 
 
-def _check_choices_form(owner: str, name: str, choices: Any, python_type: Any) -> None:
-    """Raise when ``field(choices=...)`` is not a non-empty list or the field is a collection.
+def _check_counts(owner: str, name: str, spec: FieldSpec) -> None:
+    """Raise when ``max_length`` or ``min_length`` is not a count, or the two leave no length.
+
+    Raises:
+        IncorrectUsageError: A limit is not an ``int`` of zero or more, or
+            ``min_length`` is above ``max_length``.
+    """
+    for keyword in _LENGTH_KEYWORDS:
+        count = getattr(spec, keyword)
+        # ``type() is int`` refuses ``True``, which Pydantic would read as 1.
+        if count is not None and (type(count) is not int or count < 0):
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` declares `{keyword}` as "
+                f"`{count!r}`. `{keyword}` takes a whole number of zero or more."
+            )
+    if (
+        spec.max_length is not None
+        and spec.min_length is not None
+        and spec.min_length > spec.max_length
+    ):
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` declares `min_length` as "
+            f"{spec.min_length}, above its `max_length` of {spec.max_length}, "
+            f"so no value fits."
+        )
+
+
+def _check_choices_form(owner: str, name: str, choices: Any) -> None:
+    """Raise when ``field(choices=...)`` is not a non-empty list.
 
     Raises:
         IncorrectUsageError: ``choices`` is an Enum class, a tuple, any other
-            value that is not a list, or an empty list, or the field's type is
-            a ``list``, ``set``, ``dict``, or a union of ``list`` and
-            ``dict`` types.
+            value that is not a list, or an empty list.
     """
     declarer = f"Field `{name}` of `{owner}`"
     if isinstance(choices, type) and issubclass(choices, Enum):
@@ -1342,12 +1381,29 @@ def _check_choices_form(owner: str, name: str, choices: Any, python_type: Any) -
             f"{declarer} declares `choices` as an empty list, which accepts no "
             f"value. List the values the field accepts."
         )
+
+
+def _check_choices_type_form(declarer: str, python_type: Any) -> None:
+    """Raise when no value can have exactly ``python_type`` as a choice needs.
+
+    Raises:
+        IncorrectUsageError: The type is a ``list``, ``set``, ``dict``, a
+            union of ``list`` and ``dict`` types, any other union, ``Any``, a
+            ``Literal`` or a ``NewType``.
+    """
     if _is_collection_type(python_type):
         raise IncorrectUsageError(
             f"{declarer} is a `{_type_name(python_type)}` and declares "
             f"`choices`. A choice is a value of the field's type, which is a "
             f"whole collection. Limit each item with an Enum item type, as in "
             f"`{_enum_item_form(python_type)}`."
+        )
+    # ``Any`` is a class from Python 3.11, and no value has it as its type.
+    if python_type is Any or not isinstance(python_type, type):
+        raise IncorrectUsageError(
+            f"{declarer} declares `choices` on the type "
+            f"`{_type_name(python_type)}`, and no value has exactly this type. "
+            f"Annotate the field with one type, such as `str` or `int`."
         )
 
 
@@ -1369,13 +1425,16 @@ def _check_choice_types(owner: str, name: str, spec: FieldSpec) -> None:
     """Raise when a choice of the field, or of its item spec, has another type than the field.
 
     A status field takes the values of its Enum, of any type, and is skipped.
-    The item spec of a legacy ``List`` is checked under the list field's name.
+    The item spec of a legacy ``List``, and the value spec of a legacy
+    ``Dict``, is checked under the field's name.
 
     Raises:
-        IncorrectUsageError: The type of a choice is not exactly the field's
-            type, with ``None`` removed.
+        IncorrectUsageError: The field's type is one that
+            ``_check_choices_type_form`` refuses, or the type of a choice is
+            not exactly the field's type, with ``None`` removed.
     """
     if spec.choices is not None and spec.field_kind != "status":
+        _check_choices_type_form(f"Field `{name}` of `{owner}`", spec.python_type)
         for choice in _choice_values(spec.choices, spec.python_type):
             if type(choice) is not spec.python_type:
                 raise IncorrectUsageError(
@@ -1676,10 +1735,8 @@ def _spec_from_declaration(
             takes no ``field()``, an option does not fit the annotated type, a
             bound is a ``bool``, two bounds limit one side, ``pattern`` is
             not a string, does not compile or opens with a global flag, or
-            ``choices`` is not a non-empty list or is set on a ``list``,
-            ``set`` or ``dict`` field or a union of ``list`` and ``dict``
-            types. ``transitions`` is set and the annotation is not an Enum
-            class.
+            ``choices`` is not a non-empty list. ``transitions`` is set and
+            the annotation is not an Enum class.
     """
     if annotation is _UNSET:
         raise IncorrectUsageError(
@@ -2205,8 +2262,11 @@ def resolve_fieldspecs(cls: type) -> None:
             transition map that is not a mapping from each state to a list of
             states, or a state in it that is not a member of the field's
             Enum, or, on a ``Status`` field, the value of a member. A
-            choice whose type is not exactly the field's type, in any field
-            but a status field. A field
+            ``max_length`` or ``min_length`` that is not an ``int`` of zero
+            or more, or a ``min_length`` above ``max_length``. In any field
+            but a status field, ``choices`` on a type no value has exactly,
+            such as a collection, a union or ``Any``, or a choice whose type
+            is not exactly the field's type. A field
             declared by its annotation, bare or with ``field()``, has a
             ``list``, ``dict`` or ``set`` default, a function or class as its
             default, or a default that fails the field's validation.
@@ -2219,6 +2279,7 @@ def resolve_fieldspecs(cls: type) -> None:
     field_meta = {**assigned, **annotated}
     for name, spec in field_meta.items():
         _check_transition_states(cls.__name__, name, spec)
+        _check_counts(cls.__name__, name, spec)
         _check_choice_types(cls.__name__, name, spec)
     _check_defaults(cls, own_annots, evaluated, field_meta, reader)
 

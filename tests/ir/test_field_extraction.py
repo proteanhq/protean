@@ -9,7 +9,15 @@ from protean import Aggregate, Domain, ValueObject
 from protean.exceptions import IncorrectUsageError
 from protean.fields import ValueObject as VOField
 from protean.fields.basic import ValueObjectList
-from protean.fields.simple import Date, DateTime, Decimal, Float, Integer, String
+from protean.fields.simple import (
+    Date,
+    DateTime,
+    Decimal,
+    Float,
+    Integer,
+    Status,
+    String,
+)
 from protean.ir.builder import IRBuilder
 
 from .elements import (
@@ -573,6 +581,16 @@ class TestMixedTypeChoices:
         choices = _choices_ir(ratio=Float(choices=[1.0, 2.5, 0.5]))["ratio"]["choices"]
         assert choices == [0.5, 1.0, 2.5]
 
+    def test_status_values_of_mixed_types_sort_by_type_name_then_value(self):
+        class Mixed(Enum):
+            B = "b"
+            THREE = 3
+            A = "a"
+            ONE = 1
+
+        choices = _choices_ir(state=Status(Mixed))["state"]["choices"]
+        assert choices == [1, 3, "a", "b"]
+
     def test_a_bool_choice_on_an_integer_field_fails_at_class_creation(self):
         with pytest.raises(IncorrectUsageError, match="`flag`.*choice True,"):
             _choices_ir(flag=Integer(choices=[True, 1]))
@@ -626,6 +644,7 @@ class TestChoicesFieldType:
     def test_float_field_with_a_whole_number_first_choice_is_a_float(self):
         entry = _choices_ir(ratio=Float(choices=[1.0, 0.5]))["ratio"]
         assert entry["type"] == "Float"
+        assert [type(c) for c in entry["choices"]] == [float, float]
 
     def test_float_type_does_not_depend_on_the_choice_order(self):
         first = _choices_ir(ratio=Float(choices=[1.0, 0.5]))["ratio"]

@@ -1,13 +1,13 @@
 import datetime
 from decimal import Decimal
 from enum import Enum, StrEnum
-from typing import Literal
+from typing import Any, Literal, NewType
 
 import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import DateTime, Integer, List, Status, String, field
+from protean.fields import DateTime, Dict, Integer, List, Status, String, field
 
 
 class StatusChoices(Enum):
@@ -141,6 +141,28 @@ class TestChoicesTakeTheFieldType:
         assert "`levels`" in message
         assert "choice 1," in message
 
+    def test_a_legacy_dict_value_spec_over_an_integer_enum_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Task(Aggregate):
+                levels = Dict(content_type=String(choices=["a", 1]))
+
+        message = str(exc.value)
+        assert "`levels`" in message
+        assert "choice 1," in message
+
+    def test_legacy_choices_from_a_generator_bound_the_value(self, test_domain):
+        class Shirt(Aggregate):
+            size = String(choices=(size for size in ["S", "M"]))
+
+        test_domain.register(Shirt)
+        test_domain.init(traverse=False)
+
+        assert Shirt(size="M").size == "M"
+        with pytest.raises(ValidationError) as exc:
+            Shirt(size="X")
+        assert list(exc.value.messages) == ["size"]
+
     def test_an_integer_field_over_an_integer_enum_builds(self):
         class Task(Aggregate):
             level = Integer(choices=Priority)
@@ -219,16 +241,63 @@ class TestChoicesForm:
         assert '`choices=["S", "M"]`' in str(exc.value)
 
     def test_a_set_raises_naming_the_field(self):
-        with pytest.raises(IncorrectUsageError, match="`size`"):
+        with pytest.raises(IncorrectUsageError) as exc:
 
             class Shirt(Aggregate):
                 size: str = field(choices={"S", "M"})
 
+        message = str(exc.value)
+        assert "`size`" in message
+        assert "takes a non-empty list" in message
+
     def test_an_empty_list_raises_naming_the_field(self):
-        with pytest.raises(IncorrectUsageError, match="`size`"):
+        with pytest.raises(IncorrectUsageError) as exc:
 
             class Shirt(Aggregate):
                 size: str = field(choices=[])
+
+        message = str(exc.value)
+        assert "`size`" in message
+        assert "as an empty list, which accepts no value" in message
+
+    @pytest.mark.parametrize(
+        ("annotation", "choices"),
+        [
+            (int | str, [1, "a"]),
+            (Any, [1]),
+            (Literal["a", "b"], ["a"]),
+            (NewType("Code", str), ["a"]),
+        ],
+        ids=["union", "any", "literal", "newtype"],
+    )
+    def test_choices_on_a_type_no_value_has_raise(self, annotation, choices):
+        with pytest.raises(IncorrectUsageError) as exc:
+            type(
+                "Coded",
+                (Aggregate,),
+                {
+                    "__module__": __name__,
+                    "__annotations__": {"code": annotation},
+                    "code": field(choices=choices),
+                },
+            )
+
+        message = str(exc.value)
+        assert "`code`" in message
+        assert "no value has exactly this type" in message
+
+    @pytest.mark.parametrize(
+        "declaration",
+        [List(content_type=String(), choices=["a"]), Dict(choices=["a"])],
+        ids=["list", "dict"],
+    )
+    def test_legacy_choices_on_a_collection_name_an_enum_item_type(self, declaration):
+        with pytest.raises(IncorrectUsageError) as exc:
+            type("Tagged", (Aggregate,), {"__module__": __name__, "tags": declaration})
+
+        message = str(exc.value)
+        assert "`tags`" in message
+        assert "`list[Size]`" in message
 
     @pytest.mark.parametrize(
         ("annotation", "item_form"),

@@ -224,7 +224,7 @@ class Shirt(BaseAggregate):
 When Protean creates the class, it checks the type of each choice. It removes
 `| None` from the annotation and compares the type exactly, so a subclass
 fails. A choice of another type raises `IncorrectUsageError`, and the message
-names the field and the first such choice. The check refuses these lists:
+names the field and the first such choice. The check refuses these declarations:
 
 | Declaration | Choice at fault |
 |---|---|
@@ -234,20 +234,27 @@ names the field and the first such choice. The check refuses these lists:
 | `day: date = field(choices=[datetime(2026, 1, 1)])` | the `datetime` value |
 | `level = String(choices=Priority)`, where `Priority` has the values 1 and 2 | `1`, an `int` |
 
-The check also runs on the field functions and on the item field of a `List`,
-such as `List(content_type=String(choices=Priority))`. It skips
+The check also runs on the field functions, on the item field of a `List`, such
+as `List(content_type=String(choices=Priority))`, and on the value field of a
+`Dict`. It skips
 [`Status`](./simple-fields.md#status), which takes the values of its Enum of any
 type.
 
-`field()` refuses four more forms of `choices` with `IncorrectUsageError`:
+`field()` refuses three more forms of `choices` with `IncorrectUsageError`:
 
 - **An `Enum` class:** annotate the field with the Enum instead, as in
   `level: Priority`.
 - **A tuple or a set:** pass a list, as in `choices=["S", "M"]`.
 - **An empty list:** the field would accept no value.
-- **A `list`, `set` or `dict` annotation, or a union of `list` and `dict`
-  types such as `dict[str, Any] | list[Any]`:** annotate the items with an Enum
-  instead, as in `sizes: list[Size]`.
+
+`choices` also raises `IncorrectUsageError` on a type that no value has
+exactly. `field()`, `List()` and `Dict()` each refuse it:
+
+- **A `list`, `set` or `dict` type, or a union of `list` and `dict` types such
+  as `dict[str, Any] | list[Any]`:** annotate the items with an Enum instead, as
+  in `sizes: list[Size]`.
+- **Any other union, such as <code>int &#124; str</code>, `Any`, a `Literal` or
+  a `NewType`:** annotate the field with one type, such as `str` or `int`.
 
 ## `referenced_as`
 
@@ -367,7 +374,7 @@ class Product(BaseAggregate):
 | `precision`, `scale` | `Decimal` |
 | `transitions` | An Enum class |
 | `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from` | Any type |
-| [`choices`](#choices) | Any type except `list`, `set`, `dict`, and a union of `list` and `dict` types, such as <code>dict[str, Any] &#124; list[Any]</code> |
+| [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal` and a `NewType` |
 
 Protean compares the type exactly for each keyword with a listed type, so it
 refuses a subclass of that type. `transitions` fits any Enum class. A `bool`
@@ -394,7 +401,14 @@ gets no such bound, so it accepts an empty value.
 The IR records the counts of a collection field as `max_length` and
 `min_length`. The generated JSON Schema writes them as `maxItems` and `minItems`
 on a `list[...]` annotation or a `List()` field. It writes them as
-`maxProperties` and `minProperties` on a dict.
+`maxProperties` and `minProperties` on a dict. On `Dict()` and the free-form
+union, the JSON Schema types the value as an object, so it carries no count for
+a list value. The IR has no type for a `set` or a bare `list` yet, so the IR and
+the JSON Schema leave out the counts of these fields.
+
+Each limit takes an `int` of zero or more, and `min_length` must not be above
+`max_length`. Any other value raises `IncorrectUsageError` when Protean creates
+the class.
 
 ### `min_value` and `max_value`
 

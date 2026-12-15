@@ -75,9 +75,10 @@ type.
 - **`max_length`**: The most items the list holds.
 - **`min_length`**: The fewest items the list holds.
 
-`List(content_type=String(max_length=10), max_length=2)` refuses
-`["a", "b", "c"]` with a `ValidationError` keyed on the field. A required
-`List` with no `min_length` accepts an empty list.
+`List(content_type=String(), max_length=2)` refuses `["a", "b", "c"]` with a
+`ValidationError` keyed on the field. A required `List` with no `min_length`
+accepts an empty list. The `List` ignores the `max_length` of its item field,
+so `List(content_type=String(max_length=2))` accepts `["abcdef"]`.
 
 ```python hl_lines="9"
 --8<-- "guides/domain-definition/fields/container-fields/001/domain.py:full"

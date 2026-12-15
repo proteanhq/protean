@@ -23,6 +23,7 @@ from protean.adapters.database.sqlalchemy import (
     PostgresqlDatabase,
     SqliteDatabase,
     _check_mysql_index_key_widths,
+    _literal_value_type,
     _resolve_python_type,
 )
 from protean.exceptions import IncorrectUsageError
@@ -202,6 +203,10 @@ class TestResolvedType:
     def test_choices_of_mixed_types_stay_unresolved(self, attribute):
         """A union whose first member is a ``Literal`` is mixed."""
         assert _resolve_python_type(attributes(Graded)[attribute]) is None
+
+    def test_a_literal_of_bool_and_int_stays_unresolved(self):
+        assert _literal_value_type(typing.Literal[True, 1]) is None
+        assert _literal_value_type(typing.Literal[True, False]) is bool
 
     def test_choices_of_an_unmapped_type_stay_unresolved(self):
         assert _resolve_python_type(attributes(Graded)["byte_code"]) is None

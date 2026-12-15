@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from enum import Enum, StrEnum
 
 import pytest
+from pydantic import TypeAdapter
 
 from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -156,6 +157,11 @@ class TestChoices:
 
             class IsoMeeting(Aggregate):
                 iso = DateTime(choices=_IsoMoments)
+
+    def test_a_spec_outside_a_class_keeps_string_choices_unparsed(self):
+        adapter = TypeAdapter(DateTime(choices=_IsoMoments).resolve_annotated())
+
+        assert adapter.validate_python("2026-01-01T09:00:00") == "2026-01-01T09:00:00"
 
     def test_optional_choice_field_accepts_none(self):
         assert _meeting(moment=None).moment is None
