@@ -2,54 +2,55 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, ProcessManager
 from protean.fields import Float, Identifier, String
 from protean.testing import EventSequence, ProcessManagerResult, given
 from protean.utils.mixins import handle
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer_id: Identifier()
     total: Float()
     status: String(default="new")
 
 
-class Payment(BaseAggregate):
+class Payment(Aggregate):
     order_id: Identifier()
     amount: Float()
     status: String(default="pending")
 
 
-class Shipping(BaseAggregate):
+class Shipping(Aggregate):
     order_id: Identifier()
     status: String(default="pending")
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier()
     customer_id: Identifier()
     total: Float()
 
 
-class PaymentConfirmed(BaseEvent):
+class PaymentConfirmed(Event, part_of=Payment):
     payment_id: Identifier()
     order_id: Identifier()
     amount: Float()
 
 
-class PaymentFailed(BaseEvent):
+class PaymentFailed(Event, part_of=Payment):
     payment_id: Identifier()
     order_id: Identifier()
     reason: String()
 
 
-class ShipmentDelivered(BaseEvent):
+class ShipmentDelivered(Event, part_of=Shipping):
     order_id: Identifier()
 
 
-class OrderFulfillmentPM(BaseProcessManager):
+class OrderFulfillmentPM(
+    ProcessManager,
+    stream_categories=["test::order", "test::payment", "test::shipping"],
+):
     order_id: Identifier()
     payment_id: Identifier()
     status: String(default="new")
@@ -74,19 +75,26 @@ class OrderFulfillmentPM(BaseProcessManager):
         self.mark_as_complete()
 
 
+class MinimalPM(ProcessManager, stream_categories=["test::order"]):
+    order_id: Identifier()
+    status: String(default="new")
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_order_placed(self, event: OrderPlaced) -> None:
+        self.order_id = event.order_id
+        self.status = "started"
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
     test_domain.register(Payment)
-    test_domain.register(PaymentConfirmed, part_of=Payment)
-    test_domain.register(PaymentFailed, part_of=Payment)
+    test_domain.register(PaymentConfirmed)
+    test_domain.register(PaymentFailed)
     test_domain.register(Shipping)
-    test_domain.register(ShipmentDelivered, part_of=Shipping)
-    test_domain.register(
-        OrderFulfillmentPM,
-        stream_categories=["test::order", "test::payment", "test::shipping"],
-    )
+    test_domain.register(ShipmentDelivered)
+    test_domain.register(OrderFulfillmentPM)
     test_domain.init(traverse=False)
 
 
@@ -351,19 +359,7 @@ class TestEdgeCases:
 
     @pytest.mark.eventstore
     def test_unrecognized_event_type_results_not_started(self, test_domain):
-        class MinimalPM(BaseProcessManager):
-            order_id: Identifier()
-            status: String(default="new")
-
-            @handle(OrderPlaced, start=True, correlate="order_id")
-            def on_order_placed(self, event: OrderPlaced) -> None:
-                self.order_id = event.order_id
-                self.status = "started"
-
-        test_domain.register(
-            MinimalPM,
-            stream_categories=["test::order"],
-        )
+        test_domain.register(MinimalPM)
         test_domain.init(traverse=False)
 
         # MinimalPM has no PaymentConfirmed handler, so it infers no correlation value.

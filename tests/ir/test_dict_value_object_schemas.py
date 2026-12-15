@@ -24,6 +24,7 @@ from protean.fields import (
     List,
     String,
     ValueObject,
+    field,
 )
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
@@ -78,7 +79,7 @@ class Courier(BaseAggregate):
 
 class Score(BaseAggregate):
     score_id = Identifier(identifier=True)
-    counts: dict[str, int] = {}
+    counts: dict[str, int] = field(default_factory=dict)
 
 
 class LedgerEntry(BaseValueObject):

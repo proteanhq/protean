@@ -1,17 +1,25 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Event
 from protean.exceptions import ConfigurationError
 from protean.fields import String
 from protean.utils import DomainObjects, fqn
 
 
-class StatusA(BaseAggregate):
+class StatusA(Aggregate):
     label: String()
 
 
-class StatusB(BaseAggregate):
+class StatusB(Aggregate):
     label: String()
+
+
+class Notification(Aggregate):
+    message: String()
+
+
+class NotificationEvent(Event, part_of=Notification):
+    message: String()
 
 
 # Lookup by a shared class name raises, because returning the first match would
@@ -45,24 +53,18 @@ class TestAmbiguousElementNameLookup:
         StatusB.__module__ = __name__
 
     def test_same_name_different_type_resolves_correctly(self, test_domain):
-        from protean.core.event import BaseEvent
-
-        class Notification(BaseAggregate):
-            message: String()
-
-        class NotificationEvent(BaseEvent):
-            message: String()
-
         NotificationEvent.__name__ = "Notification"
+        try:
+            test_domain.register(Notification)
+            test_domain.register(NotificationEvent)
+            test_domain.init(traverse=False)
 
-        test_domain.register(Notification)
-        test_domain.register(NotificationEvent, part_of=Notification)
-        test_domain.init(traverse=False)
-
-        record = test_domain._get_element_by_name(
-            (DomainObjects.AGGREGATE,), "Notification"
-        )
-        assert record.cls is Notification
+            record = test_domain._get_element_by_name(
+                (DomainObjects.AGGREGATE,), "Notification"
+            )
+            assert record.cls is Notification
+        finally:
+            NotificationEvent.__name__ = "NotificationEvent"
 
     def test_nonexistent_name_raises_configuration_error(self, test_domain):
         test_domain.register(StatusA)

@@ -2,8 +2,8 @@ import warnings
 
 import pytest
 
+from protean import Aggregate
 from protean._deprecation import RemovedInProtean020Warning
-from protean.core.aggregate import BaseAggregate
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
 from protean.fields import String
@@ -106,7 +106,7 @@ class TestDeprecatedUpdateChecksUniqueFields:
         assert user_dao.get(jane.id).email == "jane@example.com"
 
 
-class Tool(BaseAggregate):
+class Tool(Aggregate):
     dao: String(max_length=50)
 
 

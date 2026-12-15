@@ -1,14 +1,12 @@
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 
 domain = Domain(name="Shop")
 
 
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     name = String(max_length=50)
 
 
-@domain.aggregate(event_sourced=True)
-class Ledger:
+class Ledger(Aggregate, event_sourced=True):
     title = String(max_length=50)

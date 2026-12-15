@@ -2,31 +2,30 @@ import logging
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import String
 from protean.fields.basic import Identifier
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event, part_of="User"):
     id = Identifier()
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     name: String(required=True, max_length=100)
 
     def register(self) -> None:
         self.raise_(UserRegistered(id=self.id, name=self.name))
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of="Order"):
     id = Identifier()
     description = String()
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     description: String(required=True, max_length=200)
 
     def place(self) -> None:
@@ -36,9 +35,9 @@ class Order(BaseAggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(UserRegistered, part_of=User)
+    test_domain.register(UserRegistered)
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
     test_domain.init(traverse=False)
 
 

@@ -10,12 +10,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import handle
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler, handle
 from protean.fields import Identifier, Integer, String
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
@@ -23,7 +18,7 @@ from protean.utils.eventing import Message
 from tests.shared import FrozenClock
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     """A customer order that raises an OrderEvent when placed."""
 
     order_id: Identifier(required=True, identifier=True)
@@ -38,7 +33,7 @@ class Order(BaseAggregate):
         )
 
 
-class Payment(BaseAggregate):
+class Payment(Aggregate):
     """A payment against an order."""
 
     payment_id: Identifier(required=True, identifier=True)
@@ -48,7 +43,7 @@ class Payment(BaseAggregate):
     def process_payment(self): ...
 
 
-class OrderEvent(BaseEvent):
+class OrderEvent(Event, part_of=Order):
     """An order was placed."""
 
     order_id: Identifier(required=True)
@@ -56,7 +51,7 @@ class OrderEvent(BaseEvent):
     amount: Integer()
 
 
-class PaymentCommand(BaseCommand):
+class PaymentCommand(Command, part_of=Payment):
     """Pay an amount against an order."""
 
     payment_id: Identifier(required=True)
@@ -64,7 +59,7 @@ class PaymentCommand(BaseCommand):
     amount: Integer()
 
 
-class OrderEventHandler(BaseEventHandler):
+class OrderEventHandler(EventHandler, part_of=Order):
     """Record each OrderEvent it handles."""
 
     processed_events = []
@@ -77,7 +72,7 @@ class OrderEventHandler(BaseEventHandler):
         self.processed_events.append(event)
 
 
-class PaymentCommandHandler(BaseCommandHandler):
+class PaymentCommandHandler(CommandHandler, part_of=Payment):
     """Record each PaymentCommand it handles."""
 
     processed_commands = []
@@ -94,10 +89,10 @@ class PaymentCommandHandler(BaseCommandHandler):
 def register_elements(test_domain):
     test_domain.register(Order)
     test_domain.register(Payment)
-    test_domain.register(OrderEvent, part_of=Order)
-    test_domain.register(PaymentCommand, part_of=Payment)
-    test_domain.register(OrderEventHandler, part_of=Order)
-    test_domain.register(PaymentCommandHandler, part_of=Payment)
+    test_domain.register(OrderEvent)
+    test_domain.register(PaymentCommand)
+    test_domain.register(OrderEventHandler)
+    test_domain.register(PaymentCommandHandler)
     test_domain.init(traverse=False)
 
 

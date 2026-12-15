@@ -25,14 +25,14 @@ from tests.tracing.elements import (
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Order, event_sourced=True)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(OrderConfirmed, part_of=Order)
-    test_domain.register(OrderShipped, part_of=Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(ConfirmOrder, part_of=Order)
-    test_domain.register(ShipOrder, part_of=Order)
-    test_domain.register(OrderCommandHandler, part_of=Order)
+    test_domain.register(Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(OrderConfirmed)
+    test_domain.register(OrderShipped)
+    test_domain.register(PlaceOrder)
+    test_domain.register(ConfirmOrder)
+    test_domain.register(ShipOrder)
+    test_domain.register(OrderCommandHandler)
     test_domain.init(traverse=False)
 
 

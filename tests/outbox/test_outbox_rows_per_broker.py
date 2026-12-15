@@ -2,9 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.fields import Identifier, String
@@ -12,7 +10,7 @@ from protean.utils.mixins import handle
 from protean.utils.processing import processing_priority
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     client_id = Identifier()
     carrier = String()
 
@@ -26,13 +24,13 @@ class Shipment(BaseAggregate):
         )
 
 
-class ShipmentDispatched(BaseEvent):
+class ShipmentDispatched(Event, part_of=Shipment, published=True):
     shipment_id = Identifier(required=True)
     client_id = Identifier(required=True)
     carrier = String()
 
 
-class ShipmentEventHandler(BaseEventHandler):
+class ShipmentEventHandler(EventHandler, part_of=Shipment, sequential_by="client_id"):
     @handle(ShipmentDispatched)
     def on_dispatched(self, event: ShipmentDispatched) -> None:
         pass
@@ -48,12 +46,13 @@ def test_domain():
     domain.config["brokers"]["ext2"] = {"provider": "inline"}
 
     domain.register(Shipment)
-    domain.register(ShipmentDispatched, part_of=Shipment, published=True)
-    domain.register(ShipmentEventHandler, part_of=Shipment, sequential_by="client_id")
+    domain.register(ShipmentDispatched)
+    domain.register(ShipmentEventHandler)
     domain.init(traverse=False)
 
     with domain.domain_context():
         yield domain
+    domain.close()
 
 
 def test_rows_share_message_fields_across_brokers(test_domain):

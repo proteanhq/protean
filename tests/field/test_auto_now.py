@@ -2,13 +2,13 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import ValidationError
 from protean.fields import Date, DateTime, Integer, String
 from protean.utils.reflection import fields
 
 
-class Widget(BaseAggregate):
+class Widget(Aggregate):
     name: String(max_length=50)
     created_at: DateTime(auto_now_add=True)
     updated_at: DateTime(auto_now=True)

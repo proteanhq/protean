@@ -19,6 +19,10 @@ from protean.utils.container import Options
 pytestmark = pytest.mark.no_test_domain
 
 
+class HandledOrder(Aggregate):
+    name = String()
+
+
 def test_an_unknown_keyword_with_a_close_match_names_the_match():
     with pytest.raises(ConfigurationError, match="did you mean 'part_of'"):
 
@@ -195,15 +199,14 @@ def test_an_internal_option_is_set_by_the_framework():
 
 
 def test_a_command_handler_stream_category_is_set_by_the_framework():
-    class Order(Aggregate):
-        name = String()
-
     with pytest.raises(
         ConfigurationError,
         match="`stream_category` on `OrderCommands` are set by the framework",
     ):
 
-        class OrderCommands(CommandHandler, part_of=Order, stream_category="orders"):
+        class OrderCommands(
+            CommandHandler, part_of=HandledOrder, stream_category="orders"
+        ):
             pass
 
 

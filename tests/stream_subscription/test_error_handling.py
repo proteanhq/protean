@@ -8,31 +8,28 @@ from uuid import uuid4
 
 import pytest
 
-from protean import handle
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, handle
 from protean.fields import Identifier, String
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.eventing import Message
 
 
-class ErrorTestAggregate(BaseAggregate):
+class ErrorTestAggregate(Aggregate):
     """An aggregate that owns ErrorTestEvent."""
 
     test_id: Identifier(required=True)
     message: String()
 
 
-class ErrorTestEvent(BaseEvent):
+class ErrorTestEvent(Event, part_of=ErrorTestAggregate):
     """An event that the error handling tests feed to the subscription."""
 
     test_id: Identifier(required=True)
     message: String()
 
 
-class ErrorTestEventHandler(BaseEventHandler):
+class ErrorTestEventHandler(EventHandler, part_of=ErrorTestAggregate):
     """Record each ErrorTestEvent it handles."""
 
     processed_events = []
@@ -42,7 +39,7 @@ class ErrorTestEventHandler(BaseEventHandler):
         self.processed_events.append(event)
 
 
-class FailingEventHandler(BaseEventHandler):
+class FailingEventHandler(EventHandler, part_of=ErrorTestAggregate):
     """Raise on every ErrorTestEvent."""
 
     @handle(ErrorTestEvent)
@@ -78,9 +75,9 @@ class BrokenBroker:
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(ErrorTestAggregate)
-    test_domain.register(ErrorTestEvent, part_of=ErrorTestAggregate)
-    test_domain.register(ErrorTestEventHandler, part_of=ErrorTestAggregate)
-    test_domain.register(FailingEventHandler, part_of=ErrorTestAggregate)
+    test_domain.register(ErrorTestEvent)
+    test_domain.register(ErrorTestEventHandler)
+    test_domain.register(FailingEventHandler)
     test_domain.init(traverse=False)
 
 

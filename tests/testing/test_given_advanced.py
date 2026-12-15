@@ -2,53 +2,57 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.value_object import BaseValueObject
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Entity,
+    Event,
+    EventHandler,
+    ValueObject,
+)
+from protean.core.aggregate import apply
 from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Identifier, Integer, String, ValueObject
+from protean.fields import Float, HasMany, Identifier, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.testing import given
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class AccountOpened(BaseEvent):
+class AccountOpened(Event, part_of="Account"):
     account_id = Identifier(required=True)
     holder = String(required=True)
     balance = Float(required=True)
 
 
-class DepositMade(BaseEvent):
+class DepositMade(Event, part_of="Account"):
     account_id = Identifier(required=True)
     amount = Float(required=True)
 
 
-class WithdrawalMade(BaseEvent):
+class WithdrawalMade(Event, part_of="Account"):
     account_id = Identifier(required=True)
     amount = Float(required=True)
 
 
-class OpenAccount(BaseCommand):
+class OpenAccount(Command, part_of="Account"):
     account_id = Identifier(identifier=True)
     holder = String(required=True)
     initial_balance = Float(required=True)
 
 
-class MakeDeposit(BaseCommand):
+class MakeDeposit(Command, part_of="Account"):
     account_id = Identifier(identifier=True)
     amount = Float(required=True)
 
 
-class MakeWithdrawal(BaseCommand):
+class MakeWithdrawal(Command, part_of="Account"):
     account_id = Identifier(identifier=True)
     amount = Float(required=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     account_id = Identifier(identifier=True)
     holder = String(required=True)
     balance = Float(default=0.0)
@@ -88,7 +92,7 @@ class Account(BaseAggregate):
         self.balance = (self.balance or 0.0) - event.amount
 
 
-class AccountCommandHandler(BaseCommandHandler):
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(OpenAccount)
     def handle_open(self, command: OpenAccount) -> None:
         account = Account.open(
@@ -114,7 +118,7 @@ class AccountCommandHandler(BaseCommandHandler):
 transaction_counter: dict[str, int] = {}
 
 
-class AccountEventHandler(BaseEventHandler):
+class AccountEventHandler(EventHandler, part_of=Account):
     @handle(AccountOpened)
     def on_opened(self, event: AccountOpened) -> None:
         transaction_counter[event.account_id] = 1
@@ -125,34 +129,34 @@ class AccountEventHandler(BaseEventHandler):
         transaction_counter[event.account_id] += 1
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount = Float(required=True)
     currency = String(default="USD")
 
 
-class InvoiceCreated(BaseEvent):
+class InvoiceCreated(Event, part_of="Invoice"):
     invoice_id = Identifier(required=True)
     total_amount = Float(required=True)
     total_currency = String(default="USD")
 
 
-class InvoicePaid(BaseEvent):
+class InvoicePaid(Event, part_of="Invoice"):
     invoice_id = Identifier(required=True)
 
 
-class CreateInvoice(BaseCommand):
+class CreateInvoice(Command, part_of="Invoice"):
     invoice_id = Identifier(identifier=True)
     total_amount = Float(required=True)
     total_currency = String(default="USD")
 
 
-class PayInvoice(BaseCommand):
+class PayInvoice(Command, part_of="Invoice"):
     invoice_id = Identifier(identifier=True)
 
 
-class Invoice(BaseAggregate):
+class Invoice(Aggregate, event_sourced=True):
     invoice_id = Identifier(identifier=True)
-    total = ValueObject(Money)
+    total = ValueObjectField(Money)
     paid = String(default="NO")
 
     @classmethod
@@ -185,7 +189,7 @@ class Invoice(BaseAggregate):
         self.paid = "YES"
 
 
-class InvoiceCommandHandler(BaseCommandHandler):
+class InvoiceCommandHandler(CommandHandler, part_of=Invoice):
     @handle(CreateInvoice)
     def handle_create(self, command: CreateInvoice) -> str:
         inv = Invoice.create(
@@ -202,37 +206,37 @@ class InvoiceCommandHandler(BaseCommandHandler):
         repo.add(inv)
 
 
-class CartItem(BaseEntity):
+class CartItem(Entity, part_of="Cart"):
     product = String(required=True)
     qty = Integer(default=1)
 
 
-class CartCreated(BaseEvent):
+class CartCreated(Event, part_of="Cart"):
     cart_id = Identifier(required=True)
     owner = String(required=True)
 
 
-class ItemAddedToCart(BaseEvent):
+class ItemAddedToCart(Event, part_of="Cart"):
     cart_id = Identifier(required=True)
     product = String(required=True)
     qty = Integer(required=True)
 
 
-class CheckoutCart(BaseCommand):
+class CheckoutCart(Command, part_of="Cart"):
     cart_id = Identifier(identifier=True)
 
 
-class AddItemToCart(BaseCommand):
+class AddItemToCart(Command, part_of="Cart"):
     cart_id = Identifier(identifier=True)
     product = String(required=True)
     qty = Integer(required=True)
 
 
-class CartCheckedOut(BaseEvent):
+class CartCheckedOut(Event, part_of="Cart"):
     cart_id = Identifier(required=True)
 
 
-class Cart(BaseAggregate):
+class Cart(Aggregate, event_sourced=True):
     cart_id = Identifier(identifier=True)
     owner = String(required=True)
     items = HasMany(CartItem)
@@ -266,7 +270,7 @@ class Cart(BaseAggregate):
         self.checked_out = "YES"
 
 
-class CartCommandHandler(BaseCommandHandler):
+class CartCommandHandler(CommandHandler, part_of=Cart):
     @handle(AddItemToCart)
     def handle_add_item(self, command: AddItemToCart) -> None:
         repo = current_domain.repository_for(Cart)
@@ -284,31 +288,31 @@ class CartCommandHandler(BaseCommandHandler):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Account, event_sourced=True)
-    test_domain.register(AccountOpened, part_of=Account)
-    test_domain.register(DepositMade, part_of=Account)
-    test_domain.register(WithdrawalMade, part_of=Account)
-    test_domain.register(OpenAccount, part_of=Account)
-    test_domain.register(MakeDeposit, part_of=Account)
-    test_domain.register(MakeWithdrawal, part_of=Account)
-    test_domain.register(AccountCommandHandler, part_of=Account)
-    test_domain.register(AccountEventHandler, part_of=Account)
+    test_domain.register(Account)
+    test_domain.register(AccountOpened)
+    test_domain.register(DepositMade)
+    test_domain.register(WithdrawalMade)
+    test_domain.register(OpenAccount)
+    test_domain.register(MakeDeposit)
+    test_domain.register(MakeWithdrawal)
+    test_domain.register(AccountCommandHandler)
+    test_domain.register(AccountEventHandler)
 
-    test_domain.register(Invoice, event_sourced=True)
-    test_domain.register(InvoiceCreated, part_of=Invoice)
-    test_domain.register(InvoicePaid, part_of=Invoice)
-    test_domain.register(CreateInvoice, part_of=Invoice)
-    test_domain.register(PayInvoice, part_of=Invoice)
-    test_domain.register(InvoiceCommandHandler, part_of=Invoice)
+    test_domain.register(Invoice)
+    test_domain.register(InvoiceCreated)
+    test_domain.register(InvoicePaid)
+    test_domain.register(CreateInvoice)
+    test_domain.register(PayInvoice)
+    test_domain.register(InvoiceCommandHandler)
 
-    test_domain.register(Cart, event_sourced=True)
-    test_domain.register(CartItem, part_of=Cart)
-    test_domain.register(CartCreated, part_of=Cart)
-    test_domain.register(ItemAddedToCart, part_of=Cart)
-    test_domain.register(CartCheckedOut, part_of=Cart)
-    test_domain.register(AddItemToCart, part_of=Cart)
-    test_domain.register(CheckoutCart, part_of=Cart)
-    test_domain.register(CartCommandHandler, part_of=Cart)
+    test_domain.register(Cart)
+    test_domain.register(CartItem)
+    test_domain.register(CartCreated)
+    test_domain.register(ItemAddedToCart)
+    test_domain.register(CartCheckedOut)
+    test_domain.register(AddItemToCart)
+    test_domain.register(CheckoutCart)
+    test_domain.register(CartCommandHandler)
 
     test_domain.init(traverse=False)
 

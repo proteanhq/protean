@@ -6,37 +6,40 @@ from uuid import uuid4
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Entity,
+    Event,
+    EventHandler,
+    Projection,
+    ValueObject,
+)
 from protean.domain import Domain
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import Float, HasMany, Identifier, Integer, String, ValueObject
+from protean.fields import Float, HasMany, Identifier, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     """An amount of money in one currency."""
 
     amount: Float(min_value=0, required=True)
     currency: String(max_length=3, default="USD")
 
 
-class LineItem(BaseEntity):
+class LineItem(Entity, part_of="Invoice"):
     """A product line on an invoice."""
 
     product_name: String(max_length=200, required=True)
-    unit_price = ValueObject(Money)
+    unit_price = ValueObjectField(Money)
     quantity: Integer(min_value=1, required=True)
 
 
-class Invoice(BaseAggregate):
+class Invoice(Aggregate):
     """A bill to a customer for the line items on it."""
 
     customer_name: String(max_length=200, required=True)
@@ -45,14 +48,14 @@ class Invoice(BaseAggregate):
     created_at: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 
-class CreateInvoice(BaseCommand):
+class CreateInvoice(Command, part_of=Invoice):
     """A request to open a draft invoice for a customer."""
 
     invoice_id: Identifier(identifier=True)
     customer_name: String(max_length=200, required=True)
 
 
-class AddLineItem(BaseCommand):
+class AddLineItem(Command, part_of=Invoice):
     """A request to add a product line to an invoice."""
 
     invoice_id: Identifier(required=True)
@@ -62,20 +65,20 @@ class AddLineItem(BaseCommand):
     quantity: Integer(min_value=1, required=True)
 
 
-class SendInvoice(BaseCommand):
+class SendInvoice(Command, part_of=Invoice):
     """A request to send an invoice to its customer."""
 
     invoice_id: Identifier(required=True)
 
 
-class InvoiceCreated(BaseEvent):
+class InvoiceCreated(Event, part_of=Invoice):
     """A draft invoice was opened for a customer."""
 
     invoice_id: Identifier(identifier=True)
     customer_name: String(max_length=200, required=True)
 
 
-class LineItemAdded(BaseEvent):
+class LineItemAdded(Event, part_of=Invoice):
     """An invoice gained a product line."""
 
     invoice_id: Identifier(identifier=True)
@@ -85,14 +88,14 @@ class LineItemAdded(BaseEvent):
     quantity: Integer(required=True)
 
 
-class InvoiceSent(BaseEvent):
+class InvoiceSent(Event, part_of=Invoice):
     """An invoice was sent to its customer."""
 
     invoice_id: Identifier(identifier=True)
     customer_name: String(max_length=200, required=True)
 
 
-class InvoiceCommandHandler(BaseCommandHandler):
+class InvoiceCommandHandler(CommandHandler, part_of=Invoice):
     @handle(CreateInvoice)
     def create_invoice(self, command: CreateInvoice) -> None:
         invoice = Invoice(
@@ -140,7 +143,7 @@ class InvoiceCommandHandler(BaseCommandHandler):
         current_domain.repository_for(Invoice).add(invoice)
 
 
-class InvoiceSummary(BaseProjection):
+class InvoiceSummary(Projection):
     """A read-side summary of one invoice."""
 
     invoice_id: Identifier(identifier=True)
@@ -149,7 +152,7 @@ class InvoiceSummary(BaseProjection):
     status: String(max_length=20, default="DRAFT")
 
 
-class InvoiceSummaryEventHandler(BaseEventHandler):
+class InvoiceSummaryEventHandler(EventHandler, part_of=Invoice):
     @handle(InvoiceCreated)
     def on_invoice_created(self, event: InvoiceCreated) -> None:
         summary = InvoiceSummary(
@@ -181,16 +184,16 @@ def invoice_domain():
     domain.config["event_processing"] = "sync"
 
     domain.register(Invoice)
-    domain.register(LineItem, part_of=Invoice)
-    domain.register(CreateInvoice, part_of=Invoice)
-    domain.register(AddLineItem, part_of=Invoice)
-    domain.register(SendInvoice, part_of=Invoice)
-    domain.register(InvoiceCreated, part_of=Invoice)
-    domain.register(LineItemAdded, part_of=Invoice)
-    domain.register(InvoiceSent, part_of=Invoice)
-    domain.register(InvoiceCommandHandler, part_of=Invoice)
+    domain.register(LineItem)
+    domain.register(CreateInvoice)
+    domain.register(AddLineItem)
+    domain.register(SendInvoice)
+    domain.register(InvoiceCreated)
+    domain.register(LineItemAdded)
+    domain.register(InvoiceSent)
+    domain.register(InvoiceCommandHandler)
     domain.register(InvoiceSummary)
-    domain.register(InvoiceSummaryEventHandler, part_of=Invoice)
+    domain.register(InvoiceSummaryEventHandler)
 
     domain.init(traverse=False)
 

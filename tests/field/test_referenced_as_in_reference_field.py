@@ -1,54 +1,53 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import Integer, String
 from protean.utils.reflection import attributes
 
 
-class Book(BaseAggregate):
+class Book(Aggregate):
     title: String(max_length=50)
     isbn: String(identifier=True, max_length=13)
     comments = HasMany("Comment", via="isbn")
 
 
-class Comment(BaseEntity):
+class Comment(Entity, part_of=Book):
     content: String(max_length=50)
     book = Reference(Book, referenced_as="isbn")
 
 
-class Author(BaseAggregate):
+class Author(Aggregate):
     name: String(max_length=50)
     # The default foreign key is `author_id`.
     posts_default = HasMany("BlogPost")
     posts_custom = HasMany("BlogPost", via="author_uuid")
 
 
-class BlogPost(BaseEntity):
+class BlogPost(Entity, part_of=Author):
     title: String(max_length=100)
     author_id: String()
     author_uuid: String()
 
 
-class Course(BaseAggregate):
+class Course(Aggregate):
     name: String(max_length=100)
     course_id: String(identifier=True, max_length=10)
     instructor = HasOne("Instructor", via="course_assigned")
 
 
-class Instructor(BaseEntity):
+class Instructor(Entity, part_of=Course):
     name: String(max_length=100)
     course_assigned: String()
 
 
-class Project(BaseAggregate):
+class Project(Aggregate):
     name: String(max_length=100)
     project_code: String(identifier=True, max_length=10)
     lead_developer = HasOne("Developer", via="project_ref")
 
 
-class Developer(BaseEntity):
+class Developer(Entity, part_of=Project):
     name: String(max_length=100)
     skill_level: String(max_length=50)
     project_ref: String()
@@ -65,13 +64,13 @@ class TestViaInAssociationField:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Book)
-        test_domain.register(Comment, part_of=Book)
+        test_domain.register(Comment)
         test_domain.register(Author)
-        test_domain.register(BlogPost, part_of=Author)
+        test_domain.register(BlogPost)
         test_domain.register(Course)
-        test_domain.register(Instructor, part_of=Course)
+        test_domain.register(Instructor)
         test_domain.register(Project)
-        test_domain.register(Developer, part_of=Project)
+        test_domain.register(Developer)
         test_domain.init(traverse=False)
 
     def test_has_many_with_via_parameter_uses_custom_foreign_key(self, test_domain):
@@ -238,18 +237,20 @@ class TestViaInAssociationField:
         assert final_project.lead_developer.project_ref == project.project_code
 
 
+class University(Aggregate):
+    name: String(max_length=100)
+    code: String(identifier=True, max_length=10)
+    main_campus = HasOne("Campus", via="university_code")
+
+
+class Campus(Entity, part_of=University):
+    name: String(max_length=100)
+    university_code: String()
+
+
 def test_has_one_with_via_parameter_uses_custom_foreign_key(test_domain):
-    class University(BaseAggregate):
-        name: String(max_length=100)
-        code: String(identifier=True, max_length=10)
-        main_campus = HasOne("Campus", via="university_code")
-
-    class Campus(BaseEntity):
-        name: String(max_length=100)
-        university_code: String()
-
     test_domain.register(University)
-    test_domain.register(Campus, part_of=University)
+    test_domain.register(Campus)
     test_domain.init(traverse=False)
 
     university = University(name="MIT", code="MIT001")
@@ -261,22 +262,24 @@ def test_has_one_with_via_parameter_uses_custom_foreign_key(test_domain):
     assert campus.university_code == "MIT001"
 
 
+class Company(Aggregate):
+    name: String(max_length=100)
+    registration_number: String(identifier=True, max_length=20)
+    headquarters = HasOne("HeadquartersOffice", via="company_reg_num")
+
+
+class HeadquartersOffice(Entity, part_of=Company):
+    address: String(max_length=200)
+    company_reg_num: String()
+
+
 def test_has_one_with_via_parameter_persistence(test_domain):
-    class Company(BaseAggregate):
-        name: String(max_length=100)
-        registration_number: String(identifier=True, max_length=20)
-        headquarters = HasOne("Office", via="company_reg_num")
-
-    class Office(BaseEntity):
-        address: String(max_length=200)
-        company_reg_num: String()
-
     test_domain.register(Company)
-    test_domain.register(Office, part_of=Company)
+    test_domain.register(HeadquartersOffice)
     test_domain.init(traverse=False)
 
     company = Company(name="Tech Corp", registration_number="TC12345")
-    office = Office(address="123 Tech Street, Silicon Valley")
+    office = HeadquartersOffice(address="123 Tech Street, Silicon Valley")
     company.headquarters = office
 
     test_domain.repository_for(Company).add(company)
@@ -290,18 +293,20 @@ def test_has_one_with_via_parameter_persistence(test_domain):
     assert retrieved_company.headquarters.company_reg_num == company.registration_number
 
 
+class School(Aggregate):
+    name: String(max_length=100)
+    school_id: String(identifier=True, max_length=10)
+    principal = HasOne("Principal", via="school_identifier")
+
+
+class Principal(Entity, part_of=School):
+    name: String(max_length=100)
+    school_identifier: String()
+
+
 def test_has_one_with_via_parameter_linked_attribute_method(test_domain):
-    class School(BaseAggregate):
-        name: String(max_length=100)
-        school_id: String(identifier=True, max_length=10)
-        principal = HasOne("Principal", via="school_identifier")
-
-    class Principal(BaseEntity):
-        name: String(max_length=100)
-        school_identifier: String()
-
     test_domain.register(School)
-    test_domain.register(Principal, part_of=School)
+    test_domain.register(Principal)
     test_domain.init(traverse=False)
 
     school_field = School.__dict__["principal"]
@@ -310,20 +315,22 @@ def test_has_one_with_via_parameter_linked_attribute_method(test_domain):
     assert linked_attr == "school_identifier"
 
 
+class Department(Aggregate):
+    name: String(max_length=100)
+    # The default foreign key is `department_id`.
+    manager_default = HasOne("Manager")
+    manager_custom = HasOne("Manager", via="dept_code")
+
+
+class Manager(Entity, part_of=Department):
+    name: String(max_length=100)
+    department_id: String()
+    dept_code: String()
+
+
 def test_has_one_with_via_parameter_vs_default_behavior(test_domain):
-    class Department(BaseAggregate):
-        name: String(max_length=100)
-        # The default foreign key is `department_id`.
-        manager_default = HasOne("Manager")
-        manager_custom = HasOne("Manager", via="dept_code")
-
-    class Manager(BaseEntity):
-        name: String(max_length=100)
-        department_id: String()
-        dept_code: String()
-
     test_domain.register(Department)
-    test_domain.register(Manager, part_of=Department)
+    test_domain.register(Manager)
     test_domain.init(traverse=False)
 
     default_field = Department.__dict__["manager_default"]
@@ -336,18 +343,20 @@ def test_has_one_with_via_parameter_vs_default_behavior(test_domain):
     assert custom_linked_attr == "dept_code"
 
 
+class Store(Aggregate):
+    name: String(max_length=100)
+    store_code: String(identifier=True, max_length=10)
+    cashier = HasOne("Cashier", via="assigned_store")
+
+
+class Cashier(Entity, part_of=Store):
+    name: String(max_length=100)
+    assigned_store: String()
+
+
 def test_has_one_with_via_parameter_assignment_and_removal(test_domain):
-    class Store(BaseAggregate):
-        name: String(max_length=100)
-        store_code: String(identifier=True, max_length=10)
-        cashier = HasOne("Cashier", via="assigned_store")
-
-    class Cashier(BaseEntity):
-        name: String(max_length=100)
-        assigned_store: String()
-
     test_domain.register(Store)
-    test_domain.register(Cashier, part_of=Store)
+    test_domain.register(Cashier)
     test_domain.init(traverse=False)
 
     store = Store(name="Main Store", store_code="MS001")
@@ -366,19 +375,21 @@ def test_has_one_with_via_parameter_assignment_and_removal(test_domain):
     assert store.cashier is None
 
 
+class Restaurant(Aggregate):
+    name: String(max_length=100)
+    license_number: String(identifier=True, max_length=15)
+    chef = HasOne("Chef", via="restaurant_license")
+
+
+class Chef(Entity, part_of=Restaurant):
+    name: String(max_length=100)
+    specialty: String(max_length=100)
+    restaurant_license: String()
+
+
 def test_has_one_with_via_parameter_dictionary_assignment(test_domain):
-    class Restaurant(BaseAggregate):
-        name: String(max_length=100)
-        license_number: String(identifier=True, max_length=15)
-        chef = HasOne("Chef", via="restaurant_license")
-
-    class Chef(BaseEntity):
-        name: String(max_length=100)
-        specialty: String(max_length=100)
-        restaurant_license: String()
-
     test_domain.register(Restaurant)
-    test_domain.register(Chef, part_of=Restaurant)
+    test_domain.register(Chef)
     test_domain.init(traverse=False)
 
     restaurant = Restaurant(name="Fine Dining", license_number="FD123456")
@@ -391,19 +402,21 @@ def test_has_one_with_via_parameter_dictionary_assignment(test_domain):
     assert restaurant.chef.restaurant_license == restaurant.license_number
 
 
+class Bank(Aggregate):
+    name: String(max_length=100)
+    swift_code: String(identifier=True, max_length=15)
+    branch_manager = HasOne("BranchManager", via="bank_swift")
+
+
+class BranchManager(Entity, part_of=Bank):
+    name: String(max_length=100)
+    experience_years: String()
+    bank_swift: String()
+
+
 def test_has_one_with_via_parameter_update_scenarios(test_domain):
-    class Bank(BaseAggregate):
-        name: String(max_length=100)
-        swift_code: String(identifier=True, max_length=15)
-        branch_manager = HasOne("BranchManager", via="bank_swift")
-
-    class BranchManager(BaseEntity):
-        name: String(max_length=100)
-        experience_years: String()
-        bank_swift: String()
-
     test_domain.register(Bank)
-    test_domain.register(BranchManager, part_of=Bank)
+    test_domain.register(BranchManager)
     test_domain.init(traverse=False)
 
     bank = Bank(name="Global Bank", swift_code="GLBK123")
@@ -422,17 +435,19 @@ def test_has_one_with_via_parameter_update_scenarios(test_domain):
     assert bank.branch_manager.experience_years == "16"
 
 
+class Library(Aggregate):
+    name: String(max_length=100)
+    books = HasMany("LibraryBook", via=None)
+
+
+class LibraryBook(Entity, part_of=Library):
+    title: String(max_length=100)
+    library_id: String()
+
+
 def test_via_parameter_with_none_value(test_domain):
-    class Library(BaseAggregate):
-        name: String(max_length=100)
-        books = HasMany("LibraryBook", via=None)
-
-    class LibraryBook(BaseEntity):
-        title: String(max_length=100)
-        library_id: String()
-
     test_domain.register(Library)
-    test_domain.register(LibraryBook, part_of=Library)
+    test_domain.register(LibraryBook)
     test_domain.init(traverse=False)
 
     library_field = Library.__dict__["books"]
@@ -441,17 +456,19 @@ def test_via_parameter_with_none_value(test_domain):
     assert linked_attr == "library_id"
 
 
+class Museum(Aggregate):
+    name: String(max_length=100)
+    exhibits = HasMany("Exhibit", via="")
+
+
+class Exhibit(Entity, part_of=Museum):
+    name: String(max_length=100)
+    museum_id: String()
+
+
 def test_via_parameter_with_empty_string(test_domain):
-    class Museum(BaseAggregate):
-        name: String(max_length=100)
-        exhibits = HasMany("Exhibit", via="")
-
-    class Exhibit(BaseEntity):
-        name: String(max_length=100)
-        museum_id: String()
-
     test_domain.register(Museum)
-    test_domain.register(Exhibit, part_of=Museum)
+    test_domain.register(Exhibit)
     test_domain.init(traverse=False)
 
     museum_field = Museum.__dict__["exhibits"]
@@ -460,18 +477,20 @@ def test_via_parameter_with_empty_string(test_domain):
     assert linked_attr == "museum_id"
 
 
+class Team(Aggregate):
+    name: String(max_length=100)
+    team_number: String(identifier=True, max_length=10)
+    captain = HasOne("Player", via="team_num")
+
+
+class Player(Entity, part_of=Team):
+    name: String(max_length=100)
+    team_num: String()
+
+
 def test_via_parameter_with_different_data_types(test_domain):
-    class Team(BaseAggregate):
-        name: String(max_length=100)
-        team_number: String(identifier=True, max_length=10)
-        captain = HasOne("Player", via="team_num")
-
-    class Player(BaseEntity):
-        name: String(max_length=100)
-        team_num: String()
-
     test_domain.register(Team)
-    test_domain.register(Player, part_of=Team)
+    test_domain.register(Player)
     test_domain.init(traverse=False)
 
     team = Team(name="Warriors", team_number="W001")
@@ -482,20 +501,22 @@ def test_via_parameter_with_different_data_types(test_domain):
     assert isinstance(player.team_num, str)
 
 
+class Organization(Aggregate):
+    name: String(max_length=100)
+    org_code: String(identifier=True, max_length=10)
+    employees = HasMany("Person", via="employer_code")
+    contractors = HasMany("Person", via="contractor_for")
+
+
+class Person(Entity, part_of=Organization):
+    name: String(max_length=100)
+    employer_code: String()
+    contractor_for: String()
+
+
 def test_via_parameter_with_multiple_associations_to_same_entity(test_domain):
-    class Organization(BaseAggregate):
-        name: String(max_length=100)
-        org_code: String(identifier=True, max_length=10)
-        employees = HasMany("Person", via="employer_code")
-        contractors = HasMany("Person", via="contractor_for")
-
-    class Person(BaseEntity):
-        name: String(max_length=100)
-        employer_code: String()
-        contractor_for: String()
-
     test_domain.register(Organization)
-    test_domain.register(Person, part_of=Organization)
+    test_domain.register(Person)
     test_domain.init(traverse=False)
 
     org = Organization(name="Tech Company", org_code="TC001")
@@ -511,18 +532,20 @@ def test_via_parameter_with_multiple_associations_to_same_entity(test_domain):
     assert contractor.employer_code != org.org_code  # Should be None or empty
 
 
+class Warehouse(Aggregate):
+    name: String(max_length=100)
+    warehouse_id: String(identifier=True, max_length=10)
+    inventory_manager = HasOne("InventoryManager", via="warehouse_ref")
+
+
+class InventoryManager(Entity, part_of=Warehouse):
+    name: String(max_length=100)
+    warehouse_ref: String()
+
+
 def test_via_parameter_preserves_type_during_assignment(test_domain):
-    class Warehouse(BaseAggregate):
-        name: String(max_length=100)
-        warehouse_id: String(identifier=True, max_length=10)
-        inventory_manager = HasOne("InventoryManager", via="warehouse_ref")
-
-    class InventoryManager(BaseEntity):
-        name: String(max_length=100)
-        warehouse_ref: String()
-
     test_domain.register(Warehouse)
-    test_domain.register(InventoryManager, part_of=Warehouse)
+    test_domain.register(InventoryManager)
     test_domain.init(traverse=False)
 
     warehouse = Warehouse(name="Central Warehouse", warehouse_id="CW123")
@@ -535,19 +558,21 @@ def test_via_parameter_preserves_type_during_assignment(test_domain):
     assert isinstance(manager.warehouse_ref, str)
 
 
+class Vehicle(Aggregate):
+    make: String(max_length=50)
+    vin: String(identifier=True, max_length=17)
+    parts = HasMany("VehiclePart", via="vehicle_vin")
+
+
+class VehiclePart(Entity, part_of=Vehicle):
+    name: String(max_length=100)
+    part_number: String(max_length=50)
+    vehicle_vin: String()
+
+
 def test_via_parameter_with_custom_identifier_field(test_domain):
-    class Vehicle(BaseAggregate):
-        make: String(max_length=50)
-        vin: String(identifier=True, max_length=17)
-        parts = HasMany("VehiclePart", via="vehicle_vin")
-
-    class VehiclePart(BaseEntity):
-        name: String(max_length=100)
-        part_number: String(max_length=50)
-        vehicle_vin: String()
-
     test_domain.register(Vehicle)
-    test_domain.register(VehiclePart, part_of=Vehicle)
+    test_domain.register(VehiclePart)
     test_domain.init(traverse=False)
 
     vehicle = Vehicle(make="Toyota", vin="1HGBH41JXMN109186")
@@ -561,19 +586,21 @@ def test_via_parameter_with_custom_identifier_field(test_domain):
     assert part1.vehicle_vin == "1HGBH41JXMN109186"
 
 
+class Account(Aggregate):
+    account_number: String(max_length=20)
+    branch_code: String(identifier=True, max_length=10)
+    transactions = HasMany("Transaction", via="account_branch")
+
+
+class Transaction(Entity, part_of=Account):
+    amount: String(max_length=20)
+    transaction_type: String(max_length=50)
+    account_branch: String()
+
+
 def test_via_parameter_with_composite_identifier_scenario(test_domain):
-    class Account(BaseAggregate):
-        account_number: String(max_length=20)
-        branch_code: String(identifier=True, max_length=10)
-        transactions = HasMany("Transaction", via="account_branch")
-
-    class Transaction(BaseEntity):
-        amount: String(max_length=20)
-        transaction_type: String(max_length=50)
-        account_branch: String()
-
     test_domain.register(Account)
-    test_domain.register(Transaction, part_of=Account)
+    test_domain.register(Transaction)
     test_domain.init(traverse=False)
 
     account = Account(account_number="123456789", branch_code="BR001")
@@ -588,19 +615,21 @@ def test_via_parameter_with_composite_identifier_scenario(test_domain):
     assert transaction1.account_branch == "BR001"
 
 
+class Supplier(Aggregate):
+    company_name: String(max_length=100)
+    supplier_code: String(identifier=True, max_length=15)
+    products = HasMany("Product", via="supplier_ref")
+
+
+class Product(Entity, part_of=Supplier):
+    product_name: String(max_length=100)
+    product_sku: String(identifier=True, max_length=20)
+    supplier_ref: String()
+
+
 def test_via_parameter_with_multiple_custom_identifiers(test_domain):
-    class Supplier(BaseAggregate):
-        company_name: String(max_length=100)
-        supplier_code: String(identifier=True, max_length=15)
-        products = HasMany("Product", via="supplier_ref")
-
-    class Product(BaseEntity):
-        product_name: String(max_length=100)
-        product_sku: String(identifier=True, max_length=20)
-        supplier_ref: String()
-
     test_domain.register(Supplier)
-    test_domain.register(Product, part_of=Supplier)
+    test_domain.register(Product)
     test_domain.init(traverse=False)
 
     supplier = Supplier(company_name="Tech Supplies Inc", supplier_code="TS12345")
@@ -616,19 +645,21 @@ def test_via_parameter_with_multiple_custom_identifiers(test_domain):
     assert product2.product_sku == "MOU001"
 
 
+class EventVenue(Aggregate):
+    venue_name: String(max_length=100)
+    # The association comes before the identifier field to test initialization order.
+    events = HasMany("Event", via="venue_ref")
+    venue_code: String(identifier=True, max_length=10)
+
+
+class Event(Entity, part_of=EventVenue):
+    event_name: String(max_length=100)
+    venue_ref: String()
+
+
 def test_via_parameter_field_initialization_order(test_domain):
-    class EventVenue(BaseAggregate):
-        venue_name: String(max_length=100)
-        # The association comes before the identifier field to test initialization order.
-        events = HasMany("Event", via="venue_ref")
-        venue_code: String(identifier=True, max_length=10)
-
-    class Event(BaseEntity):
-        event_name: String(max_length=100)
-        venue_ref: String()
-
     test_domain.register(EventVenue)
-    test_domain.register(Event, part_of=EventVenue)
+    test_domain.register(Event)
     test_domain.init(traverse=False)
 
     venue = EventVenue(venue_name="Grand Hall", venue_code="GH001")
@@ -640,22 +671,24 @@ def test_via_parameter_field_initialization_order(test_domain):
     assert event.venue_ref == "GH001"
 
 
+class Region(Aggregate):
+    name: String(max_length=100)
+    region_id: Integer(identifier=True)
+    offices = HasMany("RegionalOffice", via="region_number")
+
+
+class RegionalOffice(Entity, part_of=Region):
+    office_name: String(max_length=100)
+    region_number: Integer()
+
+
 def test_via_parameter_with_integer_identifier(test_domain):
-    class Region(BaseAggregate):
-        name: String(max_length=100)
-        region_id: Integer(identifier=True)
-        offices = HasMany("Office", via="region_number")
-
-    class Office(BaseEntity):
-        office_name: String(max_length=100)
-        region_number: Integer()
-
     test_domain.register(Region)
-    test_domain.register(Office, part_of=Region)
+    test_domain.register(RegionalOffice)
     test_domain.init(traverse=False)
 
     region = Region(name="North America", region_id=1)
-    office = Office(office_name="New York Office")
+    office = RegionalOffice(office_name="New York Office")
 
     region.add_offices(office)
 
@@ -664,18 +697,20 @@ def test_via_parameter_with_integer_identifier(test_domain):
     assert isinstance(office.region_number, int)
 
 
+class Patient(Aggregate):
+    name: String(max_length=100)
+    patient_uuid: String(identifier=True, max_length=36)
+    medical_records = HasMany("MedicalRecord", via="patient_id")
+
+
+class MedicalRecord(Entity, part_of=Patient):
+    diagnosis: String(max_length=200)
+    patient_id: String()
+
+
 def test_via_parameter_with_uuid_identifier(test_domain):
-    class Patient(BaseAggregate):
-        name: String(max_length=100)
-        patient_uuid: String(identifier=True, max_length=36)
-        medical_records = HasMany("MedicalRecord", via="patient_id")
-
-    class MedicalRecord(BaseEntity):
-        diagnosis: String(max_length=200)
-        patient_id: String()
-
     test_domain.register(Patient)
-    test_domain.register(MedicalRecord, part_of=Patient)
+    test_domain.register(MedicalRecord)
     test_domain.init(traverse=False)
 
     patient = Patient(

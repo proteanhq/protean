@@ -2,19 +2,19 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.fields import Identifier, Integer, String
 
 
-class Bumped(BaseEvent):
+class Bumped(Event, part_of="Tally"):
     tally_id: Identifier()
     value: Integer()
 
 
-class Tally(BaseAggregate):
+class Tally(Aggregate):
     name: String(max_length=50)
     value: Integer(default=0)
 
@@ -23,27 +23,27 @@ class Tally(BaseAggregate):
         self.raise_(Bumped(tally_id=self.id, value=self.value))
 
 
-class Pinged(BaseEvent):
+class Pinged(Event, part_of="Marker"):
     marker_id: Identifier()
 
 
-class Marker(BaseAggregate):
+class Marker(Aggregate):
     name: String(max_length=50)
 
     def ping(self) -> None:
         self.raise_(Pinged(marker_id=self.id))
 
 
-class Opened(BaseEvent):
+class Opened(Event, part_of="Ledger"):
     ledger_id: Identifier()
 
 
-class Renamed(BaseEvent):
+class Renamed(Event, part_of="Ledger"):
     ledger_id: Identifier()
     name: String(max_length=50)
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate, event_sourced=True, fact_events=True):
     name: String(max_length=50)
 
     @apply
@@ -61,12 +61,12 @@ class Ledger(BaseAggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Tally)
-    test_domain.register(Bumped, part_of=Tally)
+    test_domain.register(Bumped)
     test_domain.register(Marker)
-    test_domain.register(Pinged, part_of=Marker)
-    test_domain.register(Ledger, event_sourced=True, fact_events=True)
-    test_domain.register(Opened, part_of=Ledger)
-    test_domain.register(Renamed, part_of=Ledger)
+    test_domain.register(Pinged)
+    test_domain.register(Ledger)
+    test_domain.register(Opened)
+    test_domain.register(Renamed)
     test_domain.init(traverse=False)
 
 

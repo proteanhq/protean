@@ -17,18 +17,20 @@ from uuid import uuid4
 import pytest
 from typer.testing import CliRunner
 
-from protean import apply
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+    apply,
+)
 from protean.cli import app
 from protean.cli import eventstore as eventstore_cli
 from protean.cli.result import EXIT_FAILURE, EXIT_USAGE
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
@@ -47,13 +49,13 @@ runner = CliRunner()
 WIDE = {"COLUMNS": "200"}  # Stops rich from wrapping the confirmation line.
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String()
 
@@ -63,7 +65,7 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class ToggleEventHandler(BaseEventHandler):
+class ToggleEventHandler(EventHandler, part_of=User):
     """Fails while ``should_fail`` is set."""
 
     should_fail = True
@@ -74,7 +76,7 @@ class ToggleEventHandler(BaseEventHandler):
             raise RuntimeError("boom")
 
 
-class SecondFailingHandler(BaseEventHandler):
+class SecondFailingHandler(EventHandler, part_of=User):
     """Always fails, so a second handler owns the same exhausted position."""
 
     @handle(Registered)
@@ -82,12 +84,12 @@ class SecondFailingHandler(BaseEventHandler):
         raise RuntimeError("boom")
 
 
-class UserListing(BaseProjection):
+class UserListing(Projection):
     id = Identifier(identifier=True)
     email = String()
 
 
-class FailingProjector(BaseProjector):
+class FailingProjector(Projector, projector_for=UserListing, aggregates=[User]):
     """Always fails, so a projector owns an exhausted position."""
 
     @handle(Registered)
@@ -95,7 +97,10 @@ class FailingProjector(BaseProjector):
         raise RuntimeError("boom")
 
 
-class FailingProcessManager(BaseProcessManager):
+class FailingProcessManager(
+    ProcessManager,
+    stream_categories=[User.meta_.stream_category],
+):
     """Always fails, so a process manager owns an exhausted position."""
 
     @handle(Registered, start=True, correlate="id")
@@ -103,15 +108,15 @@ class FailingProcessManager(BaseProcessManager):
         raise RuntimeError("boom")
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     total = String()
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     total = String()
 
 
-class CancelOrder(BaseCommand):
+class CancelOrder(Command, part_of=Order):
     """A command on the same category that no handler handles.
 
     It models a command with no registered handler. The category still
@@ -121,7 +126,7 @@ class CancelOrder(BaseCommand):
     total = String()
 
 
-class ToggleCommandHandler(BaseCommandHandler):
+class ToggleCommandHandler(CommandHandler, part_of=Order):
     """Fails while ``should_fail`` is set, and counts every invocation."""
 
     should_fail = False
@@ -143,10 +148,10 @@ def _reset_toggle():
 
 @pytest.fixture(autouse=True)
 def register(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(ToggleEventHandler, part_of=User)
-    test_domain.register(SecondFailingHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(ToggleEventHandler)
+    test_domain.register(SecondFailingHandler)
     test_domain.init(traverse=False)
 
 
@@ -195,7 +200,7 @@ def _create_command_message(
     *,
     idempotency_key: str | None = None,
     deadline: datetime | None = None,
-    command_cls: type[BaseCommand] = PlaceOrder,
+    command_cls: type[Command] = PlaceOrder,
 ) -> Message:
     """Build a command message with placeholder positions, which the store replaces on write.
 
@@ -273,7 +278,7 @@ def _exhaust_command_position(
     *,
     idempotency_key: str | None = None,
     deadline: datetime | None = None,
-    command_cls: type[BaseCommand] = PlaceOrder,
+    command_cls: type[Command] = PlaceOrder,
 ) -> int:
     """Register a command handler and write an exhausted command position.
 
@@ -292,9 +297,9 @@ def _exhaust_command_position(
         ``Exhausted`` record names.
     """
     test_domain.register(Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(CancelOrder, part_of=Order)
-    test_domain.register(ToggleCommandHandler, part_of=Order)
+    test_domain.register(PlaceOrder)
+    test_domain.register(CancelOrder)
+    test_domain.register(ToggleCommandHandler)
     test_domain.init(traverse=False)
 
     info, stream = next(
@@ -346,7 +351,7 @@ def _exhaust_projector_position(test_domain) -> int:
     Returns the exhausted global position.
     """
     test_domain.register(UserListing)
-    test_domain.register(FailingProjector, projector_for=UserListing, aggregates=[User])
+    test_domain.register(FailingProjector)
     test_domain.init(traverse=False)
 
     msg = _drive_to_exhaustion(test_domain, FailingProjector)
@@ -361,9 +366,7 @@ def _exhaust_process_manager_position(test_domain) -> int:
     keeps the other tests' owner lookups unchanged. Returns the exhausted global
     position.
     """
-    test_domain.register(
-        FailingProcessManager, stream_categories=[User.meta_.stream_category]
-    )
+    test_domain.register(FailingProcessManager)
     test_domain.init(traverse=False)
 
     msg = _drive_to_exhaustion(test_domain, FailingProcessManager)

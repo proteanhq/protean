@@ -1,4 +1,4 @@
-from protean import Domain
+from protean import Aggregate, Domain
 
 domain = Domain(name="PlainCLI")
 domain.config["databases"]["default"] = {
@@ -7,6 +7,5 @@ domain.config["databases"]["default"] = {
 }
 
 
-@domain.aggregate
-class Thing:
+class Thing(Aggregate):
     name: str

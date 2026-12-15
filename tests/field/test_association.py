@@ -1,23 +1,22 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import NotSupportedError, ValidationError
 from protean.fields import Auto, HasMany, HasOne, Integer, Reference, String
 
 
-class Blog(BaseAggregate):
+class Blog(Aggregate):
     title: String(required=True, max_length=100)
     meta = HasOne("BlogMeta")
     posts = HasMany("BlogPost")
 
 
-class BlogMeta(BaseEntity):
+class BlogMeta(Entity, part_of=Blog):
     description: String(max_length=500)
     blog = Reference(Blog)
 
 
-class BlogPost(BaseEntity):
+class BlogPost(Entity, part_of=Blog):
     content: String(required=True, max_length=1000)
     likes: Integer(default=0)
     blog = Reference(Blog)
@@ -26,8 +25,8 @@ class BlogPost(BaseEntity):
 class TestAssociationDelete:
     def test_delete_association_raises_not_supported(self, test_domain):
         test_domain.register(Blog)
-        test_domain.register(BlogMeta, part_of=Blog)
-        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.register(BlogMeta)
+        test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
         blog = Blog(title="My Blog")
@@ -52,8 +51,8 @@ class TestAssociationProperties:
 class TestHasOneSetEdgeCases:
     def test_has_one_set_same_unsaved_entity_keeps_added(self, test_domain):
         test_domain.register(Blog)
-        test_domain.register(BlogMeta, part_of=Blog)
-        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.register(BlogMeta)
+        test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
         meta = BlogMeta(description="About blog")
@@ -67,8 +66,8 @@ class TestHasOneSetEdgeCases:
 
     def test_has_one_set_same_stored_unchanged_entity_no_change(self, test_domain):
         test_domain.register(Blog)
-        test_domain.register(BlogMeta, part_of=Blog)
-        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.register(BlogMeta)
+        test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
         meta = BlogMeta(description="About blog")
@@ -84,8 +83,8 @@ class TestHasOneSetEdgeCases:
 
     def test_has_one_set_stored_entity_of_another_parent_relinks_it(self, test_domain):
         test_domain.register(Blog)
-        test_domain.register(BlogMeta, part_of=Blog)
-        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.register(BlogMeta)
+        test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
         meta = BlogMeta(description="About blog")
@@ -103,8 +102,8 @@ class TestHasOneSetEdgeCases:
         self, test_domain
     ):
         test_domain.register(Blog)
-        test_domain.register(BlogMeta, part_of=Blog)
-        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.register(BlogMeta)
+        test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
         meta = BlogMeta(description="About blog")
@@ -120,8 +119,8 @@ class TestHasOneSetEdgeCases:
 
     def test_has_one_set_updated_entity(self, test_domain):
         test_domain.register(Blog)
-        test_domain.register(BlogMeta, part_of=Blog)
-        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.register(BlogMeta)
+        test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
         meta = BlogMeta(description="About blog")
@@ -141,8 +140,8 @@ class TestHasManyRemoveEdgeCases:
     def test_remove_wrong_type_raises(self, test_domain):
         """Removing item of wrong type raises ValidationError."""
         test_domain.register(Blog)
-        test_domain.register(BlogMeta, part_of=Blog)
-        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.register(BlogMeta)
+        test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
         blog = Blog(title="My Blog")
@@ -226,33 +225,33 @@ class TestHasManyRemoveEdgeCases:
         assert cache.removed == {post.id: post}
 
 
-class Library(BaseAggregate):
+class Library(Aggregate):
     name: String(max_length=50)
     librarian = HasOne("Librarian")
 
 
-class Librarian(BaseEntity):
+class Librarian(Entity, part_of=Library):
     name: String(max_length=50)
     desk = HasOne("Desk")
 
 
-class Desk(BaseEntity):
+class Desk(Entity, part_of=Librarian):
     floor: Integer()
 
 
 @pytest.fixture
 def blog_domain(test_domain):
     test_domain.register(Blog)
-    test_domain.register(BlogMeta, part_of=Blog)
-    test_domain.register(BlogPost, part_of=Blog)
+    test_domain.register(BlogMeta)
+    test_domain.register(BlogPost)
     test_domain.init(traverse=False)
 
 
 @pytest.fixture
 def library_domain(test_domain):
     test_domain.register(Library)
-    test_domain.register(Librarian, part_of=Library)
-    test_domain.register(Desk, part_of=Librarian)
+    test_domain.register(Librarian)
+    test_domain.register(Desk)
     test_domain.init(traverse=False)
 
 
@@ -418,19 +417,19 @@ class TestHasManyAddContract:
             blog.add_posts(BlogMeta(description="Wrong type"))
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate):
     id = Auto(identifier=True, increment=True)
     entries = HasMany("LedgerEntry")
 
 
-class LedgerEntry(BaseEntity):
+class LedgerEntry(Entity, part_of=Ledger):
     ledger = Reference(Ledger)
 
 
 class TestReferenceSetContract:
     def test_an_unsaved_target_raises(self, test_domain):
         test_domain.register(Ledger)
-        test_domain.register(LedgerEntry, part_of=Ledger)
+        test_domain.register(LedgerEntry)
         test_domain.init(traverse=False)
 
         ledger = Ledger()

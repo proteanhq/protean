@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.domain import Domain
 from protean.domain.config import Config2, _default_config
 from protean.exceptions import ConfigurationError
@@ -9,34 +9,38 @@ from protean.server.outbox_processor import OutboxProcessor
 from protean.server.subscription.stream_subscription import StreamSubscription
 
 
+class AutoTest(Aggregate):
+    auto_field: Auto(identifier=True)
+
+
 def test_invalid_identity_strategy():
     domain = Domain()
-    domain.config["identity_strategy"] = "invalid"
+    try:
+        domain.config["identity_strategy"] = "invalid"
 
-    class AutoTest(BaseAggregate):
-        auto_field: Auto(identifier=True)
+        domain.register(AutoTest)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            with pytest.raises(ConfigurationError) as exc:
+                AutoTest()
 
-    domain.register(AutoTest)
-    domain.init(traverse=False)
-    with domain.domain_context():
-        with pytest.raises(ConfigurationError) as exc:
-            AutoTest()
-
-        assert "Unknown Identity Strategy" in str(exc.value)
+            assert "Unknown Identity Strategy" in str(exc.value)
+    finally:
+        domain.close()
 
 
 def test_error_on_no_identity_function_if_strategy_is_function():
     domain = Domain()
-    domain.config["identity_strategy"] = "function"
+    try:
+        domain.config["identity_strategy"] = "function"
 
-    class AutoTest(BaseAggregate):
-        auto_field: Auto(identifier=True)
+        domain.register(AutoTest)
+        with pytest.raises(ConfigurationError) as exc:
+            domain.init(traverse=False)
 
-    domain.register(AutoTest)
-    with pytest.raises(ConfigurationError) as exc:
-        domain.init(traverse=False)
-
-    assert "no Identity Function is provided" in exc.value.args[0]["element"]
+        assert "no Identity Function is provided" in exc.value.args[0]["element"]
+    finally:
+        domain.close()
 
 
 class TestPriorityLanesDefaults:
@@ -69,18 +73,17 @@ class TestPriorityLanesDefaults:
         # The default passes _validate_priority_lanes_config in a domain that does
         # not set priority_lanes.
         domain = Domain(__name__, "TestNoPriorityLanesOverride")
+        try:
+            domain.register(AutoTest)
+            domain.init(traverse=False)
 
-        class AutoTest(BaseAggregate):
-            auto_field: Auto(identifier=True)
-
-        domain.register(AutoTest)
-        domain.init(traverse=False)
-
-        assert domain.config["server"]["priority_lanes"] == {
-            "enabled": False,
-            "threshold": 0,
-            "backfill_suffix": "backfill",
-        }
+            assert domain.config["server"]["priority_lanes"] == {
+                "enabled": False,
+                "threshold": 0,
+                "backfill_suffix": "backfill",
+            }
+        finally:
+            domain.close()
 
 
 class _MockEngine:

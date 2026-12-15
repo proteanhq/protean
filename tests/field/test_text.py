@@ -8,9 +8,20 @@ sanitization branch through its own ``field_kind``.
 
 import pytest
 
-from protean import Domain
-from protean.core.value_object import BaseValueObject
+from protean import Domain, ValueObject
 from protean.fields import Text
+
+
+class RawVO(ValueObject):
+    content = Text()
+
+
+class CleanVO(ValueObject):
+    content = Text(sanitize=True)
+
+
+class RawVOWithSanitizeFalse(ValueObject):
+    content = Text(sanitize=False)
 
 
 def test_sanitization_option_for_text_fields():
@@ -21,26 +32,17 @@ def test_sanitization_option_for_text_fields():
 
 
 def test_that_unset_text_values_are_not_cleaned_by_default():
-    class RawVO(BaseValueObject):
-        content = Text()
-
     vo = RawVO(content="an <script>evil()</script> example")
     assert vo.content == "an <script>evil()</script> example"
 
 
 def test_that_explicit_sanitize_true_cleans():
-    class CleanVO(BaseValueObject):
-        content = Text(sanitize=True)
-
     vo = CleanVO(content="an <script>evil()</script> example")
     assert vo.content == "an &lt;script&gt;evil()&lt;/script&gt; example"
 
 
 def test_that_sanitization_can_be_explicitly_switched_off():
-    class RawVO(BaseValueObject):
-        content = Text(sanitize=False)
-
-    vo = RawVO(content="an <script>evil()</script> example")
+    vo = RawVOWithSanitizeFalse(content="an <script>evil()</script> example")
     assert vo.content == "an <script>evil()</script> example"
 
 
@@ -63,37 +65,39 @@ class TestDomainLevelSanitizeDefaultForText:
         return Domain(name="TextSanitizeDefaults", config=config)
 
     def test_domain_default_true_sanitizes_an_unset_text_field(self):
-        class RawVO(BaseValueObject):
-            content = Text()
-
         domain = self._domain(sanitize_default=True)
-        domain.register(RawVO)
-        domain.init(traverse=False)
+        try:
+            domain.register(RawVO)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            vo = RawVO(content="an <script>evil()</script> example")
-        assert vo.content == "an &lt;script&gt;evil()&lt;/script&gt; example"
+            with domain.domain_context():
+                vo = RawVO(content="an <script>evil()</script> example")
+            assert vo.content == "an &lt;script&gt;evil()&lt;/script&gt; example"
+        finally:
+            domain.close()
 
     def test_field_kwarg_false_overrides_domain_default_true(self):
-        class RawVO(BaseValueObject):
-            content = Text(sanitize=False)
-
         domain = self._domain(sanitize_default=True)
-        domain.register(RawVO)
-        domain.init(traverse=False)
+        try:
+            domain.register(RawVOWithSanitizeFalse)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            vo = RawVO(content="an <script>evil()</script> example")
-        assert vo.content == "an <script>evil()</script> example"
+            with domain.domain_context():
+                vo = RawVOWithSanitizeFalse(
+                    content="an <script>evil()</script> example"
+                )
+            assert vo.content == "an <script>evil()</script> example"
+        finally:
+            domain.close()
 
     def test_domain_default_absent_leaves_an_unset_text_field_raw(self):
-        class RawVO(BaseValueObject):
-            content = Text()
-
         domain = self._domain()
-        domain.register(RawVO)
-        domain.init(traverse=False)
+        try:
+            domain.register(RawVO)
+            domain.init(traverse=False)
 
-        with domain.domain_context():
-            vo = RawVO(content="an <script>evil()</script> example")
-        assert vo.content == "an <script>evil()</script> example"
+            with domain.domain_context():
+                vo = RawVO(content="an <script>evil()</script> example")
+            assert vo.content == "an <script>evil()</script> example"
+        finally:
+            domain.close()

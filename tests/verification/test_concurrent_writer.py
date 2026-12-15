@@ -17,8 +17,7 @@ import threading
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Domain
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.fields import Integer, String
@@ -49,7 +48,7 @@ def _close_built_domains():
             domain.close()
 
 
-class OCCCounter(BaseAggregate):
+class OCCCounter(Aggregate):
     label: String(max_length=20, required=False)
     value: Integer(default=0)
 

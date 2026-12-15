@@ -1,8 +1,6 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Event, Subscriber
 from protean.fields import Identifier, String
 from protean.port.broker import BrokerCapabilities
 from protean.server import Engine
@@ -10,29 +8,29 @@ from protean.utils import fqn
 from protean.utils.mixins import handle
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of="Order"):
     id: Identifier()
     user_id: Identifier()
     amount: String()
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     user_id: Identifier()
     amount: String()
 
 
-class UserSubscriber(BaseSubscriber):
+class UserSubscriber(Subscriber, stream="user"):
     """Handles user registrations."""
 
     @handle(UserRegistered)
@@ -40,7 +38,7 @@ class UserSubscriber(BaseSubscriber):
         pass
 
 
-class OrderSubscriber(BaseSubscriber):
+class OrderSubscriber(Subscriber, stream="order"):
     """Handles placed orders."""
 
     @handle(OrderPlaced)
@@ -52,10 +50,10 @@ class OrderSubscriber(BaseSubscriber):
 def register_elements(test_domain):
     test_domain.register(User)
     test_domain.register(Order)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(UserSubscriber, stream="user")
-    test_domain.register(OrderSubscriber, stream="order")
+    test_domain.register(UserRegistered)
+    test_domain.register(OrderPlaced)
+    test_domain.register(UserSubscriber)
+    test_domain.register(OrderSubscriber)
     test_domain.init(traverse=False)
 
 

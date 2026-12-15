@@ -1,73 +1,75 @@
 """Builders for the ``part_of`` kind tests.
 
-Each builder returns a fresh class, so one test's registration options never
-leak into another test through a shared module-level class.
+Each builder returns a fresh class with the class keywords it is given, so
+each test names its own ``part_of`` target.
 """
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.application_service import BaseApplicationService
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.event_sourced_repository import BaseEventSourcedRepository
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
-from protean.core.repository import BaseRepository
-from protean.core.value_object import BaseValueObject
+from protean import (
+    Aggregate,
+    ApplicationService,
+    Command,
+    CommandHandler,
+    DatabaseModel,
+    Entity,
+    Event,
+    EventHandler,
+    EventSourcedRepository,
+    ProcessManager,
+    Projection,
+    Query,
+    QueryHandler,
+    Repository,
+    ValueObject,
+)
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
 
-def order_aggregate():
-    class Order(BaseAggregate):
+def order_aggregate(**options):
+    class Order(Aggregate, **options):
         name: String()
 
     return Order
 
 
-def account_es_aggregate():
-    class Account(BaseAggregate):
+def account_es_aggregate(**options):
+    class Account(Aggregate, **options):
         name: String()
 
     return Account
 
 
-def line_item_entity():
-    class LineItem(BaseEntity):
+def line_item_entity(**options):
+    class LineItem(Entity, **options):
         sku: String()
 
     return LineItem
 
 
-def money_value_object():
-    class Money(BaseValueObject):
+def money_value_object(**options):
+    class Money(ValueObject, **options):
         amount: String()
 
     return Money
 
 
-def order_summary_projection():
-    class OrderSummary(BaseProjection):
+def order_summary_projection(**options):
+    class OrderSummary(Projection, **options):
         order_id: Identifier(identifier=True)
         name: String()
 
     return OrderSummary
 
 
-def order_shipped_event():
-    class OrderShipped(BaseEvent):
+def order_shipped_event(**options):
+    class OrderShipped(Event, **options):
         order_id: Identifier()
 
     return OrderShipped
 
 
-def fulfillment_process_manager(started_by):
-    class Fulfillment(BaseProcessManager):
+def fulfillment_process_manager(started_by, **options):
+    class Fulfillment(ProcessManager, **options):
         order_id: Identifier()
 
         @handle(started_by, start=True, correlate="order_id")
@@ -77,71 +79,71 @@ def fulfillment_process_manager(started_by):
     return Fulfillment
 
 
-def value_object():
-    class Price(BaseValueObject):
+def value_object(**options):
+    class Price(ValueObject, **options):
         amount: String()
 
     return Price
 
 
-def application_service():
-    class OrderService(BaseApplicationService):
+def application_service(**options):
+    class OrderService(ApplicationService, **options):
         pass
 
     return OrderService
 
 
-def repository():
-    class OrderRepository(BaseRepository):
+def repository(**options):
+    class OrderRepository(Repository, **options):
         pass
 
     return OrderRepository
 
 
-def event_sourced_repository():
-    class AccountRepository(BaseEventSourcedRepository):
+def event_sourced_repository(**options):
+    class AccountRepository(EventSourcedRepository, **options):
         pass
 
     return AccountRepository
 
 
-def command_handler():
-    class OrderCommandHandler(BaseCommandHandler):
+def command_handler(**options):
+    class OrderCommandHandler(CommandHandler, **options):
         pass
 
     return OrderCommandHandler
 
 
-def event_handler():
-    class OrderEventHandler(BaseEventHandler):
+def event_handler(**options):
+    class OrderEventHandler(EventHandler, **options):
         pass
 
     return OrderEventHandler
 
 
-def entity():
-    class Note(BaseEntity):
+def entity(**options):
+    class Note(Entity, **options):
         text: String()
 
     return Note
 
 
-def event():
-    class OrderPlaced(BaseEvent):
+def event(**options):
+    class OrderPlaced(Event, **options):
         order_id: Identifier()
 
     return OrderPlaced
 
 
-def command():
-    class PlaceOrder(BaseCommand):
+def command(**options):
+    class PlaceOrder(Command, **options):
         order_id: Identifier()
 
     return PlaceOrder
 
 
-def database_model():
-    class OrderModel(BaseDatabaseModel):
+def database_model(**options):
+    class OrderModel(DatabaseModel, **options):
         @classmethod
         def from_entity(cls, entity):
             return {}
@@ -149,15 +151,26 @@ def database_model():
     return OrderModel
 
 
-def query():
-    class GetOrder(BaseQuery):
+def query(**options):
+    class GetOrder(Query, **options):
         order_id: Identifier()
 
     return GetOrder
 
 
-def query_handler():
-    class OrderQueryHandler(BaseQueryHandler):
+def query_handler(**options):
+    class OrderQueryHandler(QueryHandler, **options):
         pass
 
     return OrderQueryHandler
+
+
+def order_process_manager(started_by, **options):
+    class Order(ProcessManager, **options):
+        order_id: Identifier()
+
+        @handle(started_by, start=True, correlate="order_id")
+        def on_shipped(self, event):
+            pass
+
+    return Order

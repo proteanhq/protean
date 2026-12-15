@@ -256,10 +256,48 @@ must provide their own default or factory.
 
 ### Mutable defaults
 
-Mutable defaults (`default=[]`, `default={}`) are detected and automatically
-converted to `default_factory`. `default=[]` becomes `default_factory=list`,
-`default={}` becomes `default_factory=dict`. This protects against Python's
-well-known mutable default argument bug.
+A field function such as `List(default=[])` takes a mutable default. Protean
+converts a `list` or `dict` default to a `default_factory` that copies the
+given value. Each instance then gets its own list or dict.
+
+A field declared by its annotation gets a check at class creation instead.
+Protean raises `IncorrectUsageError` for a `list`, `dict` or `set` default,
+for a function or class passed as the default, and for a default the field
+rejects. The check reads a default from the class attribute and from a
+Pydantic `Field(...)`, in the attribute or in `Annotated[...]`. It covers the
+class's own annotations and two cases where Pydantic takes a field from a
+base: an inherited field that the class body assigns with no annotation, and
+an annotated attribute of a base that is not a Pydantic model.
+
+The type check builds a Pydantic `TypeAdapter` for the field, with the
+class's `model_config`, and validates the default with it. Protean evaluates
+each string inside the annotation, such as the `"Order"` in
+`list["Order"]`, against the class's module and the class body. It skips the
+type check in seven cases:
+
+- A string in the annotation does not evaluate, such as a class declared
+  later in the module or a name local to the function that declares the
+  class.
+- A string sits inside a form other than a union, `Annotated[...]` or a
+  builtin generic such as `list[...]`. `typing.Tuple["int"]` and
+  `Callable[["int"], int]` are two such forms.
+- Pydantic cannot build a validator for the annotation yet, for example when
+  it names a value object whose own annotation does not evaluate.
+- A `field_validator` in `before`, `wrap` or `plain` mode, or a `validator`
+  with `pre=True`, receives the field. Protean reads the validators Pydantic
+  collects for the class, where a validator overrides a base's validator of
+  the same name. Such a validator can turn the default into a value the type
+  accepts.
+- `copy.deepcopy()` raises `TypeError` or `copy.Error` on the default.
+  Protean validates a copy because validation can consume the default, such
+  as an iterator.
+- The `Field(...)` sets `validate_default=False`. Pydantic does not validate
+  that default when it builds an instance either.
+- The class is one the framework builds, such as a fact event, whose
+  defaults copy the source element's. Protean skips every check for it.
+
+In the first five cases, Pydantic validates the default when it builds an
+instance.
 
 ### `String()` with no arguments
 

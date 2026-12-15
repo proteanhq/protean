@@ -40,6 +40,7 @@ from typing import Any
 from hypothesis import HealthCheck, settings
 from hypothesis import strategies as st
 
+from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean.domain import Domain
 from protean.fields import (
     Boolean,
@@ -55,11 +56,11 @@ from protean.fields import (
     Status,
     String,
     Text,
-    ValueObject,
 )
 from protean.fields import (
     Decimal as DecimalField,
 )
+from protean.fields import ValueObject as ValueObjectField
 
 serialization_domain = Domain(name="Serialization")
 
@@ -78,31 +79,27 @@ class Priority(Enum):
     HIGH = "HIGH"
 
 
-@serialization_domain.value_object
-class Money:
+class Money(ValueObject, domain=serialization_domain):
     amount = DecimalField()
     currency = String()
 
 
-@serialization_domain.value_object
-class Address:
+class Address(ValueObject, domain=serialization_domain):
     """An address that nests another value object."""
 
     street = String()
     city = String()
-    money = ValueObject(Money)
+    money = ValueObjectField(Money)
 
 
-@serialization_domain.value_object
-class StockLevels:
+class StockLevels(ValueObject, domain=serialization_domain):
     """Stock counts that default to zero, for the all-default value object regression test."""
 
     on_hand = Integer(default=0)
     reserved = Integer(default=0)
 
 
-@serialization_domain.value_object
-class Scalars:
+class Scalars(ValueObject, domain=serialization_domain):
     """A value object with a field of each scalar and collection type."""
 
     a_string = String()
@@ -120,45 +117,39 @@ class Scalars:
     a_dict = Dict()
 
 
-@serialization_domain.entity(part_of="Cart")
-class LineItem:
+class LineItem(Entity, domain=serialization_domain, part_of="Cart"):
     product = String()
     qty = Integer()
     price = DecimalField()
 
 
-@serialization_domain.entity(part_of="Cart")
-class Coupon:
+class Coupon(Entity, domain=serialization_domain, part_of="Cart"):
     code = String()
     percent = Integer()
 
 
-@serialization_domain.aggregate
-class Cart:
+class Cart(Aggregate, domain=serialization_domain):
     label = String()
     opened_at = DateTime()
-    money = ValueObject(Money)
+    money = ValueObjectField(Money)
     items = HasMany(LineItem)
     coupon = HasOne(Coupon)
 
 
-@serialization_domain.aggregate
-class Inventory:
+class Inventory(Aggregate, domain=serialization_domain):
     """A stock record that embeds the all-default ``StockLevels`` value object."""
 
     sku = String()
-    levels = ValueObject(StockLevels)
+    levels = ValueObjectField(StockLevels)
 
 
-@serialization_domain.event(part_of="Cart")
-class CartOpened:
+class CartOpened(Event, domain=serialization_domain, part_of="Cart"):
     label = String()
     opened_at = DateTime()
-    money = ValueObject(Money)
+    money = ValueObjectField(Money)
 
 
-@serialization_domain.command(part_of="Cart")
-class OpenCart:
+class OpenCart(Command, domain=serialization_domain, part_of="Cart"):
     label = String()
     opened_at = DateTime()
 

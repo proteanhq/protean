@@ -70,7 +70,7 @@ class TestUUIDIdentityContract:
         self, test_domain_with_uuid_identity
     ):
         # An element registered with @domain.aggregate gets its id from the
-        # element metaclass. A direct BaseAggregate subclass takes another path.
+        # element metaclass. A class declared with ``Aggregate`` takes another path.
         domain = test_domain_with_uuid_identity
 
         @domain.aggregate
@@ -89,7 +89,7 @@ class TestUUIDIdentityContract:
         # uuid is a string too.
         domain = test_domain_with_uuid_identity
         domain.register(Order)
-        domain.register(LineItem, part_of=Order)
+        domain.register(LineItem)
         domain.init(traverse=False)
 
         order = Order(number="O-1", items=[LineItem(product="Widget")])

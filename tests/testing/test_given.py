@@ -3,10 +3,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, CommandHandler, Event
+from protean.core.aggregate import apply
 from protean.exceptions import ValidationError
 from protean.fields import Float, Identifier, String
 from protean.testing import EventLog, given
@@ -21,47 +19,47 @@ class OrderStatus(Enum):
     CANCELLED = "CANCELLED"
 
 
-class OrderCreated(BaseEvent):
+class OrderCreated(Event, part_of="Order"):
     order_id = Identifier(required=True)
     customer = String(required=True)
     amount = Float(required=True)
 
 
-class OrderConfirmed(BaseEvent):
+class OrderConfirmed(Event, part_of="Order"):
     order_id = Identifier(required=True)
 
 
-class PaymentInitiated(BaseEvent):
+class PaymentInitiated(Event, part_of="Order"):
     order_id = Identifier(required=True)
     payment_id = String(required=True)
 
 
-class OrderCancelled(BaseEvent):
+class OrderCancelled(Event, part_of="Order"):
     order_id = Identifier(required=True)
     reason = String()
 
 
-class CreateOrder(BaseCommand):
+class CreateOrder(Command, part_of="Order"):
     order_id = Identifier(identifier=True)
     customer = String(required=True)
     amount = Float(required=True)
 
 
-class ConfirmOrder(BaseCommand):
+class ConfirmOrder(Command, part_of="Order"):
     order_id = Identifier(identifier=True)
 
 
-class InitiatePayment(BaseCommand):
+class InitiatePayment(Command, part_of="Order"):
     order_id = Identifier(identifier=True)
     payment_id = String(required=True)
 
 
-class CancelOrder(BaseCommand):
+class CancelOrder(Command, part_of="Order"):
     order_id = Identifier(identifier=True)
     reason = String()
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, event_sourced=True):
     order_id = Identifier(identifier=True)
     customer = String(required=True)
     amount = Float(required=True)
@@ -112,7 +110,7 @@ class Order(BaseAggregate):
         self.status = OrderStatus.CANCELLED.value
 
 
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(CreateOrder)
     def handle_create(self, command: CreateOrder) -> str:
         order = Order.create(
@@ -147,16 +145,16 @@ class OrderCommandHandler(BaseCommandHandler):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Order, event_sourced=True)
-    test_domain.register(OrderCreated, part_of=Order)
-    test_domain.register(OrderConfirmed, part_of=Order)
-    test_domain.register(PaymentInitiated, part_of=Order)
-    test_domain.register(OrderCancelled, part_of=Order)
-    test_domain.register(CreateOrder, part_of=Order)
-    test_domain.register(ConfirmOrder, part_of=Order)
-    test_domain.register(InitiatePayment, part_of=Order)
-    test_domain.register(CancelOrder, part_of=Order)
-    test_domain.register(OrderCommandHandler, part_of=Order)
+    test_domain.register(Order)
+    test_domain.register(OrderCreated)
+    test_domain.register(OrderConfirmed)
+    test_domain.register(PaymentInitiated)
+    test_domain.register(OrderCancelled)
+    test_domain.register(CreateOrder)
+    test_domain.register(ConfirmOrder)
+    test_domain.register(InitiatePayment)
+    test_domain.register(CancelOrder)
+    test_domain.register(OrderCommandHandler)
     test_domain.init(traverse=False)
 
 

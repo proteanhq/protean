@@ -11,7 +11,7 @@ from .elements import Person, PersonRepository
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
-    test_domain.register(PersonRepository, part_of=Person)
+    test_domain.register(PersonRepository)
     test_domain.init(traverse=False)
 
 

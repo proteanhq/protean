@@ -16,18 +16,20 @@ from typing import Any
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.application_service import BaseApplicationService
-from protean.core.command import BaseCommand
-from protean.core.domain_service import BaseDomainService
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.subscriber import BaseSubscriber
-from protean.core.value_object import BaseValueObject
+from protean import (
+    Aggregate,
+    ApplicationService,
+    Command,
+    DomainService,
+    Entity,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Query,
+    Subscriber,
+    ValueObject,
+)
 from protean.domain import Domain
 from protean.exceptions import (
     ConfigurationError,
@@ -113,6 +115,103 @@ def _message(exc: pytest.ExceptionInfo[Exception]) -> str:
     return exc.value.args[0]
 
 
+class OtherOrder(Aggregate):
+    name = String()
+
+
+class OtherBase(Aggregate):
+    name = String()
+
+
+class Order(Aggregate):
+    name = String()
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id = Identifier()
+
+
+class Placed(Event, part_of=Order):
+    name = String()
+
+
+class Invoice(Aggregate):
+    number = String()
+
+
+recorded_order_ids: list[str] = []
+
+
+class Audit(Aggregate):
+    name = String()
+
+
+class Recorder(EventHandler, part_of=Order):
+    @handle(OrderPlaced)
+    def record(self, event: Event) -> None:
+        recorded_order_ids.append(event.order_id)
+
+
+inbox_payloads: list[dict[str, Any]] = []
+
+
+class Inbox(Subscriber, stream="inbox"):
+    def __call__(self, payload: dict[str, Any]) -> None:
+        inbox_payloads.append(payload)
+
+
+class UnheldOrder(Aggregate):
+    name = String()
+
+
+class Line(Entity):
+    sku = String()
+
+
+class UnheldPlaced(Event):
+    name = String()
+
+
+class Place(Command):
+    name = String()
+
+
+class Find(Query):
+    name = String()
+
+
+class Summary(Projection):
+    summary_id = Identifier(identifier=True)
+
+
+class Fulfilment(ProcessManager):
+    order_id = Identifier()
+
+
+class Pricing(DomainService):
+    pass
+
+
+class Checkout(ApplicationService):
+    pass
+
+
+class Account(Aggregate, event_sourced=True):
+    name = String()
+
+
+class Price(ValueObject, part_of="Order"):
+    amount = String()
+
+
+class Money(ValueObject):
+    amount = String()
+
+
+class Named(Aggregate, abstract=True):
+    name = String()
+
+
 class TestAssignment:
     def test_classes_at_every_depth_register_and_save(self, trees):
         trees.copy("depths")
@@ -182,7 +281,7 @@ class TestAssignment:
         trees.copy("nested")
         shop = trees.domain("fa_shop", "Shop")
         # A class that ``exec()`` builds names a module with no file, as here.
-        free_cls = type("Free", (BaseAggregate,), {"__module__": "fa_no_file"})
+        free_cls = type("Free", (Aggregate,), {"__module__": "fa_no_file"})
         other = trees.domain("elsewhere", "Other")
         other.register(free_cls)
 
@@ -382,17 +481,15 @@ class TestConflicts:
     def test_a_part_of_class_in_another_domain_raises(self, trees, other, held_by):
         if held_by == "keyword":
 
-            class OtherOrder(BaseAggregate, domain=other):
+            class OtherOrderWithDomainKeyword(Aggregate, domain=other):
                 name = String()
 
+            other_order = OtherOrderWithDomainKeyword
         else:
-
-            class OtherOrder(BaseAggregate):
-                name = String()
-
             other.register(OtherOrder)
+            other_order = OtherOrder
 
-        links.classes["OtherOrder"] = OtherOrder
+        links.classes["OtherOrder"] = other_order
         trees.copy("conflict")
         (trees.root / "fa_shop" / "orders.py").unlink()
         (trees.root / "fa_shop" / "special_order.py").unlink()
@@ -406,7 +503,7 @@ class TestConflicts:
 
     @pytest.mark.parametrize("abstract", [False, True])
     def test_a_parent_class_in_another_domain_raises(self, trees, other, abstract):
-        class OtherBase(BaseAggregate, domain=other, abstract=abstract):
+        class OtherBase(Aggregate, domain=other, abstract=abstract):
             name = String()
 
         links.classes["OtherBase"] = OtherBase
@@ -421,9 +518,6 @@ class TestConflicts:
         assert "folder of domain `Shop`" in _message(exc)
 
     def test_a_parent_class_another_domain_registered_raises(self, trees, other):
-        class OtherBase(BaseAggregate):
-            name = String()
-
         other.register(OtherBase)
         links.classes["OtherBase"] = OtherBase
         trees.copy("conflict")
@@ -458,9 +552,6 @@ class TestConflicts:
     def test_a_parent_class_imported_before_the_claim_raises_at_init(
         self, trees, other
     ):
-        class OtherBase(BaseAggregate):
-            name = String()
-
         other.register(OtherBase)
         links.classes["OtherBase"] = OtherBase
         trees.copy("conflict")
@@ -648,33 +739,16 @@ class TestLateRegistration:
         domain = trees.domain("elsewhere", "Late")
         domain.config["event_processing"] = "sync"
 
-        class Order(BaseAggregate):
-            name = String()
-
-        class OrderPlaced(BaseEvent):
-            order_id = Identifier()
-
         domain.register(Order)
-        domain.register(OrderPlaced, part_of=Order)
+        domain.register(OrderPlaced)
         domain.init(traverse=False)
         return domain
 
     def _late_classes(self, domain: Domain) -> tuple[type, type, list[str]]:
-        order_cls = next(iter(domain.registry.aggregates.values())).cls
-        placed_cls = next(iter(domain.registry.events.values())).cls
-        seen: list[str] = []
-
-        class Audit(BaseAggregate):
-            name = String()
-
-        class Recorder(BaseEventHandler):
-            @handle(placed_cls)
-            def record(self, event: BaseEvent) -> None:
-                seen.append(event.order_id)
-
+        recorded_order_ids.clear()
         domain.register(Audit)
-        domain.register(Recorder, part_of=order_cls)
-        return Audit, Recorder, seen
+        domain.register(Recorder)
+        return Audit, Recorder, recorded_order_ids
 
     def test_a_class_registered_after_init_raises_on_build(self, domain):
         audit_cls, _, _ = self._late_classes(domain)
@@ -701,19 +775,14 @@ class TestLateRegistration:
         assert seen == []
 
     def test_a_subscriber_registered_after_init_raises_on_dispatch(self, domain):
-        seen: list[dict[str, Any]] = []
-
-        class Inbox(BaseSubscriber):
-            def __call__(self, payload: dict[str, Any]) -> None:
-                seen.append(payload)
-
-        domain.register(Inbox, stream="inbox")
+        inbox_payloads.clear()
+        domain.register(Inbox)
 
         with domain.domain_context(), pytest.raises(IncorrectUsageError) as exc:
             dispatch_to_subscriber(Inbox, {"data": {}})
 
         assert "`Inbox` was registered in domain `Late`" in _message(exc)
-        assert seen == []
+        assert inbox_payloads == []
 
     def test_a_second_init_wires_the_late_classes(self, domain):
         audit_cls, _, seen = self._late_classes(domain)
@@ -746,12 +815,6 @@ class TestLateRegistration:
             assert audit_cls(name="Moved").name == "Moved"
 
     def test_late_registration_gives_the_same_domain(self, trees):
-        class Order(BaseAggregate):
-            name = String()
-
-        class Invoice(BaseAggregate):
-            number = String()
-
         early = trees.domain("elsewhere", "Same")
         early.register(Order)
         early.register(Invoice)
@@ -782,31 +845,10 @@ class TestLateRegistration:
 class TestBuildingAnUnheldClass:
     @staticmethod
     def _unheld_classes() -> list[tuple[type, dict[str, Any]]]:
-        class Order(BaseAggregate):
-            name = String()
-
-        class Line(BaseEntity):
-            sku = String()
-
-        class Placed(BaseEvent):
-            name = String()
-
-        class Place(BaseCommand):
-            name = String()
-
-        class Find(BaseQuery):
-            name = String()
-
-        class Summary(BaseProjection):
-            summary_id = Identifier(identifier=True)
-
-        class Fulfilment(BaseProcessManager):
-            order_id = Identifier()
-
         return [
-            (Order, {"name": "A"}),
+            (UnheldOrder, {"name": "A"}),
             (Line, {"sku": "A1"}),
-            (Placed, {"name": "A"}),
+            (UnheldPlaced, {"name": "A"}),
             (Place, {"name": "A"}),
             (Find, {"name": "A"}),
             (Summary, {"summary_id": "s1"}),
@@ -829,12 +871,6 @@ class TestBuildingAnUnheldClass:
             )
 
     def test_each_service_kind_raises(self, trees):
-        class Pricing(BaseDomainService):
-            pass
-
-        class Checkout(BaseApplicationService):
-            pass
-
         for cls in (Pricing, Checkout):
             context = trees.domain("elsewhere", "Context").domain_context()
             with context, pytest.raises(IncorrectUsageError) as exc:
@@ -844,9 +880,6 @@ class TestBuildingAnUnheldClass:
 
     @pytest.mark.parametrize("route", ["_create_new", "from_events"])
     def test_an_event_sourced_aggregate_raises_on_replay(self, route):
-        class Account(BaseAggregate, event_sourced=True):
-            name = String()
-
         builds = {
             "_create_new": Account._create_new,
             "from_events": lambda: Account.from_events([object()]),
@@ -866,9 +899,6 @@ class TestBuildingAnUnheldClass:
             assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
 
     def test_a_value_object_with_part_of_raises(self):
-        class Price(BaseValueObject, part_of="Order"):
-            amount = String()
-
         with pytest.raises(IncorrectUsageError) as exc:
             Price(amount="5")
 
@@ -888,28 +918,16 @@ class TestBuildingAnUnheldClass:
         assert "register(" in _message(exc)
 
     def test_a_shared_value_object_builds_with_no_domain(self):
-        class Money(BaseValueObject):
-            amount = String()
-
         assert Money(amount="5").amount == "5"
 
     def test_an_abstract_aggregate_keeps_its_error(self):
-        class Named(BaseAggregate, abstract=True):
-            name = String()
-
         with pytest.raises(NotSupportedError):
             Named(name="A")
 
     def test_an_event_built_before_its_domain_s_init_keeps_its_error(self, trees):
         shop = trees.domain("elsewhere", "Shop")
-
-        @shop.aggregate
-        class Order:
-            name = String()
-
-        @shop.event(part_of=Order)
-        class Placed:
-            name = String()
+        shop.register(Order)
+        shop.register(Placed)
 
         with pytest.raises(ConfigurationError) as exc:
             Placed(name="A")
@@ -1057,7 +1075,7 @@ class TestSharedClasses:
         # A class that ``exec()`` builds names a module with no file, as here.
         tag_cls = type(
             "Tag",
-            (BaseValueObject,),
+            (ValueObject,),
             {"__module__": "fa_no_file", "__annotations__": {}, "label": String()},
         )
 

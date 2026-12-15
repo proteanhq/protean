@@ -1,13 +1,12 @@
 from sqlalchemy import text
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 
 domain = Domain(name="Opp")
 
 
-@domain.aggregate
-class Job:
+class Job(Aggregate, domain=domain):
     status = String(choices=["pending", "processing", "done", "failed"])
 
 

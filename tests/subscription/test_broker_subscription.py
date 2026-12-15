@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.domain import Processing
 from protean.server import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
@@ -18,12 +18,12 @@ from protean.server.subscription.broker_subscription import BrokerSubscription
 received: list[dict] = []
 
 
-class RecordingSubscriber(BaseSubscriber):
+class RecordingSubscriber(Subscriber, stream="test_stream"):
     def __call__(self, data: dict):
         received.append(data)
 
 
-class FailingSubscriber(BaseSubscriber):
+class FailingSubscriber(Subscriber, stream="fail_stream"):
     def __call__(self, data: dict):
         raise Exception("Test exception")
 
@@ -33,8 +33,8 @@ def register_elements(test_domain):
     # Publishing must only store the message, so the subscription under test
     # is the one that delivers it.
     test_domain.config["message_processing"] = Processing.ASYNC.value
-    test_domain.register(RecordingSubscriber, stream="test_stream")
-    test_domain.register(FailingSubscriber, stream="fail_stream")
+    test_domain.register(RecordingSubscriber)
+    test_domain.register(FailingSubscriber)
     test_domain.init(traverse=False)
 
 

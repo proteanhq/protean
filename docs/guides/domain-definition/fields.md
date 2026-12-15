@@ -94,9 +94,9 @@ how identity generation is configured.
 
 ## Setting defaults
 
-Use `default` for a literal value or a callable that produces one. Pass
-the callable itself, not its result, so Protean can call it at
-construction time:
+A field function such as `String(...)` takes a literal value or a callable
+as `default`. Pass the callable itself, not its result, so Protean can call
+it at construction time:
 
 ```python
 --8<-- "guides/domain-definition/fields/004.py:aggregate"
@@ -121,6 +121,12 @@ When a default needs to reference other field values (e.g. `total =
 subtotal * (1 + tax_rate)`), compute it in a
 [named factory classmethod](./aggregates.md#defaults-from-other-fields)
 rather than in `default=`.
+
+A field declared with `field()` takes a value as `default` and a callable as
+`default_factory`. Protean never calls a `default`. A function, method,
+class or `functools.partial` as `default` raises `IncorrectUsageError` at
+class creation. See
+[Defining Fields](../../reference/fields/defining-fields.md#plain-type-style).
 
 ---
 

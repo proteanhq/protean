@@ -1,37 +1,34 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Command, Event, ValueObject
 from protean.fields import Float, Identifier, String
 from protean.utils.reflection import declared_fields, id_field
 
 
-class Balance(BaseValueObject):
+class Balance(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Float(required=True)
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     name: String()
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_id: String(identifier=True)
 
 
-class Register(BaseCommand):
+class Register(Command):
     user_id: Identifier(identifier=True)
 
 
-class SendEmail(BaseCommand):
+class SendEmail(Command):
     email: String()
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     user_id: Identifier(identifier=True)
 
 
-class EmailSent(BaseEvent):
+class EmailSent(Event):
     email: String()
 
 

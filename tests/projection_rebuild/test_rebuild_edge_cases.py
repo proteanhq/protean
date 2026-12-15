@@ -2,8 +2,7 @@ from unittest.mock import patch
 
 import pytest
 
-from protean import current_domain
-from protean.core.projection import BaseProjection
+from protean import Projection, current_domain
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 from protean.utils.eventing import Message, MessageHeaders, Metadata
@@ -29,15 +28,11 @@ from .elements import (
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.register(Transaction)
-    test_domain.register(Transacted, part_of=Transaction)
+    test_domain.register(Transacted)
     test_domain.register(Balances)
-    test_domain.register(
-        TransactionProjector,
-        projector_for=Balances,
-        aggregates=[Transaction, User],
-    )
+    test_domain.register(TransactionProjector)
     test_domain.init(traverse=False)
 
 
@@ -146,7 +141,7 @@ class TestLargeEventCount:
         assert paged == single_page == float(count)
 
 
-class OtherCachedSummary(BaseProjection):
+class OtherCachedSummary(Projection, cache="default"):
     user_id: Identifier(identifier=True)
     name: String()
 
@@ -155,8 +150,8 @@ class TestCacheBackedProjectionTruncation:
     def test_truncate_removes_every_entry_of_a_cache_backed_projection(
         self, test_domain
     ):
-        test_domain.register(CachedSummary, cache="default")
-        test_domain.register(OtherCachedSummary, cache="default")
+        test_domain.register(CachedSummary)
+        test_domain.register(OtherCachedSummary)
         test_domain.init(traverse=False)
         cache = test_domain.cache_for(CachedSummary)
         cache.add(CachedSummary(user_id="1", name="Ada"))

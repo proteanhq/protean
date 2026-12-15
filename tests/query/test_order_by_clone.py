@@ -2,11 +2,11 @@
 
 import pytest
 
-from protean.core.projection import BaseProjection
+from protean import Projection
 from protean.fields import Identifier, Integer
 
 
-class Score(BaseProjection):
+class Score(Projection):
     key = Identifier(identifier=True)
     n = Integer()
 

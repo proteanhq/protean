@@ -4,26 +4,119 @@ A command handler, an event handler, a projector or a process manager registered
 before its aggregate subscribes to the aggregate's category. A handler registered
 again in a second domain, after the first domain ran ``init()`` and ``close()``,
 takes the category the second domain gave the aggregate (#2447). A handler whose
-aggregate the domain never registered keeps the category its factory set.
+aggregate the domain never registered keeps the category it took at registration.
 """
 
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+)
+from protean.core.projector import on
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
 pytestmark = pytest.mark.no_test_domain
+
+
+class Order(Aggregate):
+    customer = String()
+
+
+class PlaceOrder(Command, part_of=Order):
+    order_id = Identifier(identifier=True)
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id = Identifier()
+
+
+class OrderSummary(Projection):
+    order_id = Identifier(identifier=True)
+
+
+class OrderCommands(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder) -> None: ...
+
+
+class OrderEvents(EventHandler, part_of=Order):
+    @handle(OrderPlaced)
+    def placed(self, event: OrderPlaced) -> None: ...
+
+
+class OrderEventsWithAuditCategory(
+    EventHandler, part_of=Order, stream_category="audit"
+):
+    @handle(OrderPlaced)
+    def placed(self, event: OrderPlaced) -> None: ...
+
+
+class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
+    @on(OrderPlaced)
+    def placed(self, event: OrderPlaced) -> None: ...
+
+
+class OrderSummaryProjectorWithAuditCategory(
+    Projector,
+    projector_for=OrderSummary,
+    aggregates=[Order],
+    stream_categories=["audit"],
+):
+    @on(OrderPlaced)
+    def placed(self, event: OrderPlaced) -> None: ...
+
+
+class Fulfillment(ProcessManager, aggregates=[Order]):
+    order_id = Identifier()
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def placed(self, event: OrderPlaced) -> None: ...
+
+
+class FulfillmentWithAuditCategory(
+    ProcessManager, aggregates=[Order], stream_categories=["audit"]
+):
+    order_id = Identifier()
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def placed(self, event: OrderPlaced) -> None: ...
+
+
+class FulfillmentWithoutAggregates(ProcessManager):
+    order_id = Identifier()
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def placed(self, event: OrderPlaced) -> None: ...
+
+
+class SalesOrder(Aggregate, stream_category="sales"):
+    customer = String()
+
+
+class SalesOrderPlaced(Event, part_of=SalesOrder):
+    order_id = Identifier()
+
+
+class SalesAuditEvents(EventHandler, part_of=SalesOrder, stream_category="audit"):
+    @handle(SalesOrderPlaced)
+    def placed(self, event: SalesOrderPlaced) -> None: ...
+
+
+class SalesOrderEvents(EventHandler, part_of=SalesOrder):
+    @handle(SalesOrderPlaced)
+    def placed(self, event: SalesOrderPlaced) -> None: ...
 
 
 @dataclass
@@ -38,70 +131,57 @@ class Elements:
     fulfillment: type
 
 
+ELEMENTS = Elements(
+    Order,
+    PlaceOrder,
+    OrderPlaced,
+    OrderSummary,
+    OrderCommands,
+    OrderEvents,
+    OrderSummaryProjector,
+    Fulfillment,
+)
+
+# Every handler but the command handler sets the explicit category ``audit``.
+AUDIT_ELEMENTS = replace(
+    ELEMENTS,
+    events=OrderEventsWithAuditCategory,
+    projector=OrderSummaryProjectorWithAuditCategory,
+    fulfillment=FulfillmentWithAuditCategory,
+)
+
+
 @pytest.fixture
 def elements() -> Elements:
-    # Registration changes a class's ``meta_``, so each test gets new classes.
-    class Order(BaseAggregate):
-        customer = String()
+    return ELEMENTS
 
-    class PlaceOrder(BaseCommand):
-        order_id = Identifier(identifier=True)
 
-    class OrderPlaced(BaseEvent):
-        order_id = Identifier()
+@pytest.fixture
+def domains() -> Iterator[list[Domain]]:
+    built: list[Domain] = []
+    yield built
+    for domain in built:
+        domain.close()
 
-    class OrderSummary(BaseProjection):
-        order_id = Identifier(identifier=True)
 
-    class OrderCommands(BaseCommandHandler):
-        @handle(PlaceOrder)
-        def place(self, command: PlaceOrder) -> None: ...
-
-    class OrderEvents(BaseEventHandler):
-        @handle(OrderPlaced)
-        def placed(self, event: OrderPlaced) -> None: ...
-
-    class OrderSummaryProjector(BaseProjector):
-        @on(OrderPlaced)
-        def placed(self, event: OrderPlaced) -> None: ...
-
-    class Fulfillment(BaseProcessManager):
-        order_id = Identifier()
-
-        @handle(OrderPlaced, start=True, correlate="order_id")
-        def placed(self, event: OrderPlaced) -> None: ...
-
-    return Elements(
-        Order,
-        PlaceOrder,
-        OrderPlaced,
-        OrderSummary,
-        OrderCommands,
-        OrderEvents,
-        OrderSummaryProjector,
-        Fulfillment,
-    )
+def _domain(domains: list[Domain], name: str) -> Domain:
+    domain = Domain(name=name)
+    domains.append(domain)
+    return domain
 
 
 def _register_messages(domain: Domain, e: Elements) -> None:
-    domain.register(e.place_order, part_of=e.order)
-    domain.register(e.order_placed, part_of=e.order)
+    domain.register(e.place_order)
+    domain.register(e.order_placed)
     domain.register(e.summary)
 
 
-def _register_handlers(domain: Domain, e: Elements, **category: str) -> None:
-    """Register the four handlers.
-
-    ``category`` sets an explicit category on every handler but the command handler.
-    """
-    event_opts = {"stream_category": category["value"]} if category else {}
-    list_opts = {"stream_categories": [category["value"]]} if category else {}
-    domain.register(e.commands, part_of=e.order)
-    domain.register(e.events, part_of=e.order, **event_opts)
-    domain.register(
-        e.projector, projector_for=e.summary, aggregates=[e.order], **list_opts
-    )
-    domain.register(e.fulfillment, aggregates=[e.order], **list_opts)
+def _register_handlers(domain: Domain, e: Elements) -> None:
+    """Register the four handlers."""
+    domain.register(e.commands)
+    domain.register(e.events)
+    domain.register(e.projector)
+    domain.register(e.fulfillment)
 
 
 def _categories(e: Elements) -> tuple[str, str, list[str], list[str]]:
@@ -117,10 +197,10 @@ SHOP_ORDER = ("shop::order:command", "shop::order", ["shop::order"], ["shop::ord
 
 
 def test_handlers_registered_before_their_aggregate_take_its_category(
-    elements: Elements,
+    elements: Elements, domains: list[Domain]
 ) -> None:
     """Handlers registered before their aggregate subscribe to its category (#2447)."""
-    domain = Domain(name="Shop")
+    domain = _domain(domains, "Shop")
     _register_handlers(domain, elements)
     domain.register(elements.order)
     _register_messages(domain, elements)
@@ -138,9 +218,9 @@ def test_handlers_registered_before_their_aggregate_take_its_category(
 
 
 def test_handlers_registered_after_their_aggregate_take_its_category(
-    elements: Elements,
+    elements: Elements, domains: list[Domain]
 ) -> None:
-    domain = Domain(name="Shop")
+    domain = _domain(domains, "Shop")
     domain.register(elements.order)
     _register_messages(domain, elements)
     _register_handlers(domain, elements)
@@ -150,15 +230,15 @@ def test_handlers_registered_after_their_aggregate_take_its_category(
     assert _categories(elements) == SHOP_ORDER
 
 
-def test_an_explicit_category_stays_as_set(elements: Elements) -> None:
-    domain = Domain(name="Shop")
-    _register_handlers(domain, elements, value="audit")
-    domain.register(elements.order)
-    _register_messages(domain, elements)
+def test_an_explicit_category_stays_as_set(domains: list[Domain]) -> None:
+    domain = _domain(domains, "Shop")
+    _register_handlers(domain, AUDIT_ELEMENTS)
+    domain.register(AUDIT_ELEMENTS.order)
+    _register_messages(domain, AUDIT_ELEMENTS)
 
     domain.init(traverse=False)
 
-    assert _categories(elements)[1:] == (
+    assert _categories(AUDIT_ELEMENTS)[1:] == (
         "shop::audit",
         ["shop::audit"],
         ["shop::audit"],
@@ -166,17 +246,17 @@ def test_an_explicit_category_stays_as_set(elements: Elements) -> None:
 
 
 def test_handlers_registered_again_take_the_second_domains_category(
-    elements: Elements,
+    elements: Elements, domains: list[Domain]
 ) -> None:
     """Handlers registered in a second domain subscribe to its category (#2447)."""
-    alpha = Domain(name="Alpha")
+    alpha = _domain(domains, "Alpha")
     alpha.register(elements.order)
     _register_messages(alpha, elements)
     _register_handlers(alpha, elements)
     alpha.init(traverse=False)
     alpha.close()
 
-    beta = Domain(name="Beta")
+    beta = _domain(domains, "Beta")
     _register_handlers(beta, elements)
     beta.register(elements.order)
     _register_messages(beta, elements)
@@ -190,8 +270,10 @@ def test_handlers_registered_again_take_the_second_domains_category(
     )
 
 
-def test_a_second_init_keeps_the_categories(elements: Elements) -> None:
-    domain = Domain(name="Shop")
+def test_a_second_init_keeps_the_categories(
+    elements: Elements, domains: list[Domain]
+) -> None:
+    domain = _domain(domains, "Shop")
     domain.register(elements.order)
     _register_messages(domain, elements)
     _register_handlers(domain, elements)
@@ -202,60 +284,47 @@ def test_a_second_init_keeps_the_categories(elements: Elements) -> None:
     assert _categories(elements) == SHOP_ORDER
 
 
-def test_a_class_statement_handler_takes_its_aggregate_category_unless_set() -> None:
-    shop = Domain(name="Shop")
-
-    class Order(BaseAggregate):
-        customer = String()
-
-    class OrderPlaced(BaseEvent):
-        order_id = Identifier()
-
-    class AuditEvents(
-        BaseEventHandler, domain=shop, part_of=Order, stream_category="audit"
-    ):
-        @handle(OrderPlaced)
-        def placed(self, event: OrderPlaced) -> None: ...
-
-    class OrderEvents(BaseEventHandler, domain=shop, part_of=Order):
-        @handle(OrderPlaced)
-        def placed(self, event: OrderPlaced) -> None: ...
-
-    shop.register(Order, stream_category="sales")
-    shop.register(OrderPlaced, part_of=Order)
+def test_a_handler_takes_its_aggregate_category_unless_set(
+    domains: list[Domain],
+) -> None:
+    """A handler without a category of its own takes its aggregate's category."""
+    shop = _domain(domains, "Shop")
+    shop.register(SalesOrder)
+    shop.register(SalesOrderPlaced)
+    shop.register(SalesAuditEvents)
+    shop.register(SalesOrderEvents)
     shop.init(traverse=False)
 
-    assert AuditEvents.meta_.stream_category == "shop::audit"
-    assert OrderEvents.meta_.stream_category == "shop::sales"
+    assert SalesAuditEvents.meta_.stream_category == "shop::audit"
+    assert SalesOrderEvents.meta_.stream_category == "shop::sales"
 
 
 def test_a_process_manager_without_aggregates_infers_its_categories_on_each_init(
-    elements: Elements,
+    elements: Elements, domains: list[Domain], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    domain = Domain(name="Shop")
+    """At each ``init()``, a process manager with no ``aggregates`` reads its categories."""
+    domain = _domain(domains, "Shop")
     domain.register(elements.order)
     _register_messages(domain, elements)
-    domain.register(elements.fulfillment)
+    domain.register(FulfillmentWithoutAggregates)
 
     domain.init(traverse=False)
-    assert elements.fulfillment.meta_.stream_categories == ["shop::order"]
+    assert FulfillmentWithoutAggregates.meta_.stream_categories == ["shop::order"]
 
-    domain.register(elements.order, stream_category="sales")
+    monkeypatch.setattr(elements.order.meta_, "stream_category", "shop::sales")
     domain.init(traverse=False)
-    assert elements.fulfillment.meta_.stream_categories == ["shop::sales"]
+    assert FulfillmentWithoutAggregates.meta_.stream_categories == ["shop::sales"]
 
 
 def test_handlers_keep_their_category_when_the_domain_never_registers_the_aggregate(
-    elements: Elements,
+    elements: Elements, domains: list[Domain]
 ) -> None:
-    domain = Domain(name="Shop")
-    domain.register(elements.order_placed, part_of=elements.order)
+    domain = _domain(domains, "Shop")
+    domain.register(elements.order_placed)
     domain.register(elements.summary)
-    domain.register(elements.events, part_of=elements.order)
-    domain.register(
-        elements.projector, projector_for=elements.summary, aggregates=[elements.order]
-    )
-    domain.register(elements.fulfillment, aggregates=[elements.order])
+    domain.register(elements.events)
+    domain.register(elements.projector)
+    domain.register(elements.fulfillment)
 
     domain.init(traverse=False)
 
@@ -267,15 +336,15 @@ def test_handlers_keep_their_category_when_the_domain_never_registers_the_aggreg
 
 
 def test_handlers_keep_their_category_when_another_domain_registers_the_aggregate(
-    elements: Elements,
+    elements: Elements, domains: list[Domain]
 ) -> None:
-    beta = Domain(name="Beta")
+    beta = _domain(domains, "Beta")
     _register_handlers(beta, elements)
-    beta.register(elements.order_placed, part_of=elements.order)
-    beta.register(elements.place_order, part_of=elements.order)
+    beta.register(elements.order_placed)
+    beta.register(elements.place_order)
     beta.register(elements.summary)
 
-    alpha = Domain(name="Alpha")
+    alpha = _domain(domains, "Alpha")
     alpha.register(elements.order)
 
     beta.init(traverse=False)

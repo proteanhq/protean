@@ -10,7 +10,11 @@ from typer.testing import CliRunner
 
 from protean.cli import app
 from protean.exceptions import NoDomainException
-from tests.shared import change_working_directory_to, module_unavailable
+from tests.shared import (
+    change_working_directory_to,
+    close_support_domains,
+    module_unavailable,
+)
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -38,6 +42,7 @@ class TestObservatoryCommand:
 
         yield
 
+        close_support_domains()
         sys.path[:] = original_path
         os.chdir(cwd)
 

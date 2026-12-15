@@ -5,46 +5,86 @@ The in-memory provider runs these tests, so they need no external service.
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.projection import BaseProjection
+from protean import Aggregate, Entity, Projection
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, Identifier, Integer, String
 from protean.infra.database import owns
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     """An account with no child entities."""
 
     balance: Integer()
 
 
-class Order(BaseAggregate):
+class AccountInGhostDatabase(Aggregate, database="ghost"):
+    balance: Integer()
+
+
+class AccountInSecondaryDatabase(Aggregate, database="secondary"):
+    balance: Integer()
+
+
+# ``"".join`` yields a fresh, non-interned object.
+_SECONDARY_DB_NAME = "".join(["secondary", "-", "db"])  # noqa: FLY002  # a literal would be interned
+
+
+class AccountInSecondaryDb(Aggregate, database=_SECONDARY_DB_NAME):
+    balance: Integer()
+
+
+class Order(Aggregate):
     name: String(required=True)
     items = HasMany("LineItem")
 
 
-class LineItem(BaseEntity):
+class LineItem(Entity, part_of=Order):
     sku: String(required=True)
     sub_items = HasMany("SubLineItem")
 
 
-class SubLineItem(BaseEntity):
+class SubLineItem(Entity, part_of=LineItem):
     """A part of a line item, two levels below the order."""
 
     detail: String()
 
 
-class Leaderboard(BaseProjection):
+class OrderEventSourced(Aggregate, event_sourced=True):
+    name: String(required=True)
+    items = HasMany("LineItemOfEventSourcedOrder")
+
+
+class LineItemOfEventSourcedOrder(Entity, part_of=OrderEventSourced):
+    sku: String(required=True)
+    sub_items = HasMany("SubLineItemOfEventSourcedOrder")
+
+
+class SubLineItemOfEventSourcedOrder(Entity, part_of=LineItemOfEventSourcedOrder):
+    """A part of a line item, two levels below the order."""
+
+    detail: String()
+
+
+class Leaderboard(Projection):
+    entry_id: Identifier(identifier=True)
+    score: Integer()
+
+
+class LeaderboardInCache(Projection, cache="default"):
     entry_id: Identifier(identifier=True)
     score: Integer()
 
 
 def _register_order_cluster(domain, *, event_sourced: bool) -> None:
-    domain.register(Order, event_sourced=event_sourced)
-    domain.register(LineItem, part_of=Order)
-    domain.register(SubLineItem, part_of=LineItem)
+    if event_sourced:
+        domain.register(OrderEventSourced)
+        domain.register(LineItemOfEventSourcedOrder)
+        domain.register(SubLineItemOfEventSourcedOrder)
+    else:
+        domain.register(Order)
+        domain.register(LineItem)
+        domain.register(SubLineItem)
     domain.init(traverse=False)
 
 
@@ -82,7 +122,7 @@ class TestProviderOwns:
 
             with domain.domain_context():
                 provider = domain.databases["default"]
-                assert provider._owns(Order) is False
+                assert provider._owns(OrderEventSourced) is False
         finally:
             domain.close()
 
@@ -93,7 +133,7 @@ class TestProviderOwns:
 
             with domain.domain_context():
                 provider = domain.databases["default"]
-                assert provider._owns(LineItem) is False
+                assert provider._owns(LineItemOfEventSourcedOrder) is False
         finally:
             domain.close()
 
@@ -109,8 +149,11 @@ class TestProviderOwns:
 
             with domain.domain_context():
                 provider = domain.databases["default"]
-                assert SubLineItem.meta_.aggregate_cluster is Order
-                assert provider._owns(SubLineItem) is False
+                assert (
+                    SubLineItemOfEventSourcedOrder.meta_.aggregate_cluster
+                    is OrderEventSourced
+                )
+                assert provider._owns(SubLineItemOfEventSourcedOrder) is False
         finally:
             domain.close()
 
@@ -118,13 +161,13 @@ class TestProviderOwns:
         """A cache-backed projection has no ``meta_.database``, and indexing ``providers[None]`` would raise."""
         domain = Domain(name="Owns-Cache-Projection")
         try:
-            domain.register(Leaderboard, cache="default")
+            domain.register(LeaderboardInCache)
             domain.init(traverse=False)
 
             with domain.domain_context():
                 provider = domain.databases["default"]
-                assert Leaderboard.meta_.database is None
-                assert provider._owns(Leaderboard) is False
+                assert LeaderboardInCache.meta_.database is None
+                assert provider._owns(LeaderboardInCache) is False
         finally:
             domain.close()
 
@@ -145,13 +188,13 @@ class TestProviderOwns:
         """An unknown provider name raises, so database setup never skips the element without an error."""
         domain = Domain(name="Owns-Unknown-Provider")
         try:
-            domain.register(Account, database="ghost")
+            domain.register(AccountInGhostDatabase)
             domain.init(traverse=False)
 
             with domain.domain_context():
                 provider = domain.databases["default"]
                 with pytest.raises(ConfigurationError, match="ghost"):
-                    provider._owns(Account)
+                    provider._owns(AccountInGhostDatabase)
         finally:
             domain.close()
 
@@ -163,23 +206,25 @@ class TestProviderOwns:
         """
         # ``"".join`` yields a fresh, non-interned object on each call.
         configured_name = "".join(["secondary", "-", "db"])  # noqa: FLY002  # a literal would be interned
-        element_name = "".join(["secondary", "-", "db"])  # noqa: FLY002  # a literal would be interned
+        element_name = _SECONDARY_DB_NAME
         assert configured_name == element_name and configured_name is not element_name
 
         domain = Domain(name="Owns-Multi-Provider")
         try:
             domain.config["databases"][configured_name] = {"provider": "memory"}
-            domain.register(Account, database=element_name)
+            domain.register(AccountInSecondaryDb)
             domain.init(traverse=False)
 
             with domain.domain_context():
                 default_provider = domain.databases["default"]
                 secondary_provider = domain.databases["secondary-db"]
 
-                assert Account.meta_.database == "secondary-db"
-                assert secondary_provider.name is not Account.meta_.database
-                assert secondary_provider._owns(Account) is True
-                assert default_provider._owns(Account) is False
+                assert AccountInSecondaryDb.meta_.database == "secondary-db"
+                assert (
+                    secondary_provider.name is not AccountInSecondaryDb.meta_.database
+                )
+                assert secondary_provider._owns(AccountInSecondaryDb) is True
+                assert default_provider._owns(AccountInSecondaryDb) is False
         finally:
             domain.close()
 
@@ -188,20 +233,23 @@ class TestProviderOwns:
         domain = Domain(name="Owns-Function")
         try:
             domain.config["databases"]["secondary"] = {"provider": "memory"}
-            domain.register(Account, database="secondary")
+            domain.register(AccountInSecondaryDatabase)
             _register_order_cluster(domain, event_sourced=True)
 
             with domain.domain_context():
-                assert owns(domain, "secondary", Account) is True
-                assert owns(domain, "default", Account) is False
-                assert owns(domain, "default", LineItem) is False
+                assert owns(domain, "secondary", AccountInSecondaryDatabase) is True
+                assert owns(domain, "default", AccountInSecondaryDatabase) is False
+                assert owns(domain, "default", LineItemOfEventSourcedOrder) is False
         finally:
             domain.close()
 
     def test_owns_before_init_raises(self):
         domain = Domain(name="Owns-Before-Init")
-        domain.register(Account)
+        try:
+            domain.register(Account)
 
-        with domain.domain_context():
-            with pytest.raises(ConfigurationError, match="'default'"):
-                owns(domain, "default", Account)
+            with domain.domain_context():
+                with pytest.raises(ConfigurationError, match="'default'"):
+                    owns(domain, "default", Account)
+        finally:
+            domain.close()

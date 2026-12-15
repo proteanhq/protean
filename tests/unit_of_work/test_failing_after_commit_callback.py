@@ -12,11 +12,7 @@ from typing import Any
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.core.unit_of_work import UnitOfWork, run_after_commit
 from protean.exceptions import TransactionError
 from protean.fields import Identifier, String
@@ -39,11 +35,11 @@ class DictRedis:
         self.data[key] = value
 
 
-class Opened(BaseEvent):
+class Opened(Event, part_of="Account"):
     account_id: Identifier(required=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String(max_length=50)
 
     @classmethod
@@ -53,14 +49,14 @@ class Account(BaseAggregate):
         return account
 
 
-class WriteAccount(BaseCommand):
+class WriteAccount(Command, part_of=Account):
     account_id: Identifier(required=True)
 
 
 handled_events: list[str] = []
 
 
-class AccountEvents(BaseEventHandler):
+class AccountEvents(EventHandler, part_of=Account):
     @handle(Opened)
     def on_opened(self, event: Opened) -> None:
         handled_events.append(event.account_id)
@@ -81,9 +77,9 @@ def boom() -> None:
 def register_accounts(test_domain):
     handled_events.clear()
     test_domain.register(Account)
-    test_domain.register(Opened, part_of=Account)
-    test_domain.register(WriteAccount, part_of=Account)
-    test_domain.register(AccountEvents, part_of=Account)
+    test_domain.register(Opened)
+    test_domain.register(WriteAccount)
+    test_domain.register(AccountEvents)
     test_domain.init(traverse=False)
 
 
@@ -146,21 +142,20 @@ class TestCommitAfterAFailingCallback:
             run_after_commit(boom)
 
 
+class AccountHandlers(CommandHandler, part_of=Account):
+    @handle(WriteAccount)
+    def write(self, command: WriteAccount) -> set[str]:
+        current_domain.repository_for(Account).add(Account.open(command.account_id))
+        return {command.account_id}
+
+
 class TestUnserializableNestedResult:
     @pytest.fixture(autouse=True)
     def fake_redis(self, test_domain):
         self.redis = DictRedis()
         test_domain.idempotency_store._redis = self.redis
 
-        class AccountHandlers(BaseCommandHandler):
-            @handle(WriteAccount)
-            def write(self, command: WriteAccount) -> set[str]:
-                current_domain.repository_for(Account).add(
-                    Account.open(command.account_id)
-                )
-                return {command.account_id}
-
-        test_domain.register(AccountHandlers, part_of=Account)
+        test_domain.register(AccountHandlers)
         test_domain.init(traverse=False)
 
     def test_the_outer_commit_returns_and_no_key_is_stored(self, test_domain, caplog):

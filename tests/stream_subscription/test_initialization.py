@@ -1,18 +1,13 @@
 import pytest
 
-from protean import handle
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler, handle
 from protean.fields import Identifier, String
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils import fqn
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     """A user who registers and receives a welcome email."""
 
     user_id: Identifier(identifier=True)
@@ -20,7 +15,7 @@ class User(BaseAggregate):
     name: String()
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event, part_of=User):
     """A user completed registration."""
 
     user_id: Identifier(required=True)
@@ -28,14 +23,14 @@ class UserRegistered(BaseEvent):
     name: String()
 
 
-class SendWelcomeEmail(BaseCommand):
+class SendWelcomeEmail(Command, part_of=User):
     """Send a welcome email to a user."""
 
     user_id: Identifier(required=True)
     email: String()
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     """Receive user registration events and take no action."""
 
     @handle(UserRegistered)
@@ -43,7 +38,7 @@ class UserEventHandler(BaseEventHandler):
         pass
 
 
-class EmailCommandHandler(BaseCommandHandler):
+class EmailCommandHandler(CommandHandler, part_of=User):
     """Receive welcome email commands and take no action."""
 
     @handle(SendWelcomeEmail)
@@ -54,10 +49,10 @@ class EmailCommandHandler(BaseCommandHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(SendWelcomeEmail, part_of=User)
-    test_domain.register(UserEventHandler, part_of=User)
-    test_domain.register(EmailCommandHandler, part_of=User)
+    test_domain.register(UserRegistered)
+    test_domain.register(SendWelcomeEmail)
+    test_domain.register(UserEventHandler)
+    test_domain.register(EmailCommandHandler)
     test_domain.init(traverse=False)
 
 

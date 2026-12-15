@@ -8,14 +8,14 @@ import threading
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import DateTime, Integer, String
 from protean.infra import dao as dao_module
 from protean.infra.dao import _read_claim_candidates
 from protean.utils.query import Q
 
 
-class Job(BaseAggregate):
+class Job(Aggregate):
     status = String(max_length=20, default="ready")
     priority = Integer(default=0)
     locked_by = String(max_length=50)

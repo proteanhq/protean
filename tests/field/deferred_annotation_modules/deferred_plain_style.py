@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from protean.core.value_object import BaseValueObject
+from protean import ValueObject
 
 
-class DeferredVO(BaseValueObject):
+class DeferredVO(ValueObject):
     name: str

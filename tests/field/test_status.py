@@ -2,7 +2,7 @@ from enum import Enum
 
 import pytest
 
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Status
 from protean.fields.spec import FieldSpec
@@ -16,6 +16,24 @@ class OrderStatus(Enum):
     SHIPPED = "SHIPPED"
     DELIVERED = "DELIVERED"
     CANCELLED = "CANCELLED"
+
+
+class Order(Aggregate):
+    status = Status(OrderStatus, default="DRAFT")
+
+
+class OrderWithTransitions(Aggregate):
+    status = Status(
+        OrderStatus,
+        default="DRAFT",
+        transitions={
+            OrderStatus.DRAFT: [OrderStatus.PLACED],
+        },
+    )
+
+
+class StatusVO(ValueObject):
+    status: Status(OrderStatus)
 
 
 class TestStatusFieldCreation:
@@ -99,9 +117,7 @@ class TestStatusFieldCreation:
 
 class TestStatusOnAggregate:
     def test_status_valid_value_accepted(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            status = Status(OrderStatus, default="DRAFT")
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
 
@@ -109,9 +125,7 @@ class TestStatusOnAggregate:
         assert order.status == "DRAFT"
 
     def test_status_invalid_value_rejected(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            status = Status(OrderStatus, default="DRAFT")
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
 
@@ -120,10 +134,7 @@ class TestStatusOnAggregate:
 
     def test_status_enum_member_accepted_on_init(self, test_domain):
         """Enum members are coerced to their value by Pydantic Literal."""
-
-        @test_domain.aggregate
-        class Order:
-            status = Status(OrderStatus, default="DRAFT")
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
 
@@ -133,25 +144,15 @@ class TestStatusOnAggregate:
 
 class TestStatusResolvedField:
     def test_resolved_field_has_transitions(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            status = Status(
-                OrderStatus,
-                default="DRAFT",
-                transitions={
-                    OrderStatus.DRAFT: [OrderStatus.PLACED],
-                },
-            )
+        test_domain.register(OrderWithTransitions)
 
         test_domain.init(traverse=False)
 
-        fields = declared_fields(Order)
+        fields = declared_fields(OrderWithTransitions)
         assert fields["status"].transitions == {"DRAFT": ["PLACED"]}
 
     def test_resolved_field_no_transitions(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            status = Status(OrderStatus, default="DRAFT")
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
 
@@ -159,9 +160,7 @@ class TestStatusResolvedField:
         assert fields["status"].transitions is None
 
     def test_resolved_field_field_kind(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            status = Status(OrderStatus, default="DRAFT")
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
 
@@ -171,9 +170,6 @@ class TestStatusResolvedField:
 
 class TestStatusOnValueObject:
     def test_status_without_transitions_on_vo(self):
-        class StatusVO(BaseValueObject):
-            status: Status(OrderStatus)
-
         vo = StatusVO(status="DRAFT")
         assert vo.status == "DRAFT"
 
@@ -183,7 +179,7 @@ class TestStatusOnValueObject:
             match="Value Objects are immutable.*transitions",
         ):
 
-            class StatusVO(BaseValueObject):
+            class StatusVOWithTransitions(ValueObject):
                 status: Status(
                     OrderStatus,
                     transitions={OrderStatus.DRAFT: [OrderStatus.PLACED]},

@@ -10,73 +10,57 @@ import types
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.upcaster import BaseUpcaster
+from protean import CommandHandler, Event, Upcaster
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
-from .duplicate_names import billing, same_module, shipping
+from .duplicate_names import account_shipping, billing, same_module, shipping
+from .duplicate_names.aggregates import Account, Shipment
 
 
-class Account(BaseAggregate):
-    name: String()
-
-
-class Shipment(BaseAggregate):
-    name: String()
-
-
-class UpcastBillingShipped(BaseUpcaster):
+class UpcastBillingShipped(
+    Upcaster, event_type=billing.Shipped, from_version=1, to_version=2
+):
     def upcast(self, data):
         return data
 
 
-class UpcastShippingShipped(BaseUpcaster):
+class UpcastShippingShipped(
+    Upcaster, event_type=shipping.Shipped, from_version=1, to_version=2
+):
     def upcast(self, data):
         return data
 
 
-class LedgerFactEvent(BaseEvent):
+class LedgerFactEvent(Event, part_of=Account):
     account_id = Identifier(required=True)
 
 
-class _FlowTransition(BaseEvent):
+class _FlowTransition(Event, part_of=Account):
     account_id = Identifier(required=True)
 
 
-class CloseHandler(BaseCommandHandler):
+class CloseHandler(CommandHandler, part_of=Account):
     @handle(billing.Close)
     def close_account(self, command: billing.Close) -> None:
         pass
 
-    @handle(shipping.Close)
-    def close_shipment(self, command: shipping.Close) -> None:
+    @handle(account_shipping.Close)
+    def close_shipment(self, command: account_shipping.Close) -> None:
         pass
 
 
 def _register_shipped_with_upcasters(domain) -> None:
-    domain.register(billing.Shipped, part_of=Account)
-    domain.register(shipping.Shipped, part_of=Shipment)
-    domain.register(
-        UpcastBillingShipped,
-        event_type=billing.Shipped,
-        from_version=1,
-        to_version=2,
-    )
-    domain.register(
-        UpcastShippingShipped,
-        event_type=shipping.Shipped,
-        from_version=1,
-        to_version=2,
-    )
+    domain.register(billing.Shipped)
+    domain.register(shipping.Shipped)
+    domain.register(UpcastBillingShipped)
+    domain.register(UpcastShippingShipped)
 
 
 def _register_flows(domain) -> None:
-    domain.register(billing.Invoiced, part_of=Account)
-    domain.register(shipping.Dispatched, part_of=Shipment)
+    domain.register(billing.Invoiced)
+    domain.register(shipping.Dispatched)
     domain.register(billing.Flow)
 
 
@@ -89,6 +73,7 @@ def domain(test_domain):
 
 B = "tests.domain.duplicate_names.billing"
 S = "tests.domain.duplicate_names.shipping"
+AS = "tests.domain.duplicate_names.account_shipping"
 
 
 def _expected(*collisions: str) -> str:
@@ -108,32 +93,32 @@ def _init_error(domain) -> str:
 
 class TestInitRefusesDuplicateNames:
     def test_two_events_in_two_aggregates(self, domain):
-        domain.register(billing.Created, part_of=Account)
-        domain.register(shipping.Created, part_of=Shipment)
+        domain.register(billing.Created)
+        domain.register(shipping.Created)
 
         assert _init_error(domain) == _expected(
             f"`Created` (event {B}.Created, event {S}.Created)"
         )
 
     def test_two_commands(self, domain):
-        domain.register(billing.Close, part_of=Account)
-        domain.register(shipping.Close, part_of=Shipment)
+        domain.register(billing.Close)
+        domain.register(shipping.Close)
 
         assert _init_error(domain) == _expected(
             f"`Close` (command {B}.Close, command {S}.Close)"
         )
 
     def test_an_event_and_a_command(self, domain):
-        domain.register(billing.Archived, part_of=Account)
-        domain.register(shipping.Archived, part_of=Shipment)
+        domain.register(billing.Archived)
+        domain.register(shipping.Archived)
 
         assert _init_error(domain) == _expected(
             f"`Archived` (command {S}.Archived, event {B}.Archived)"
         )
 
     def test_an_event_and_a_command_with_one_qualified_name(self, domain):
-        domain.register(same_module.ArchiveCommand, part_of=Account)
-        domain.register(same_module.ArchivedEvent, part_of=Account)
+        domain.register(same_module.ArchiveCommand)
+        domain.register(same_module.ArchivedEvent)
         m = "tests.domain.duplicate_names.same_module"
 
         assert _init_error(domain) == _expected(
@@ -141,16 +126,16 @@ class TestInitRefusesDuplicateNames:
         )
 
     def test_two_events_at_versions_two_and_three_in_two_aggregates(self, domain):
-        domain.register(billing.Renamed, part_of=Account)
-        domain.register(shipping.Renamed, part_of=Shipment)
+        domain.register(billing.Renamed)
+        domain.register(shipping.Renamed)
 
         assert _init_error(domain) == _expected(
             f"`Renamed` (event {B}.Renamed, event {S}.Renamed)"
         )
 
     def test_two_events_at_versions_one_and_two_in_one_aggregate(self, domain):
-        domain.register(billing.Placed, part_of=Account)
-        domain.register(shipping.Placed, part_of=Account)
+        domain.register(billing.Placed)
+        domain.register(shipping.Placed)
 
         assert _init_error(domain) == _expected(
             f"`Placed` (event {B}.Placed, event {S}.Placed)"
@@ -164,10 +149,10 @@ class TestInitRefusesDuplicateNames:
         )
 
     def test_message_names_every_colliding_name(self, domain):
-        domain.register(billing.Created, part_of=Account)
-        domain.register(shipping.Created, part_of=Shipment)
-        domain.register(billing.Close, part_of=Account)
-        domain.register(shipping.Close, part_of=Shipment)
+        domain.register(billing.Created)
+        domain.register(shipping.Created)
+        domain.register(billing.Close)
+        domain.register(shipping.Close)
 
         assert _init_error(domain) == _expected(
             f"`Close` (command {B}.Close, command {S}.Close)",
@@ -175,8 +160,8 @@ class TestInitRefusesDuplicateNames:
         )
 
     def test_fact_events_of_two_aggregates_with_one_name(self, domain):
-        domain.register(billing.Ledger, fact_events=True)
-        domain.register(shipping.Ledger, fact_events=True)
+        domain.register(billing.Ledger)
+        domain.register(shipping.Ledger)
 
         assert _init_error(domain) == _expected(
             f"`LedgerFactEvent` (fact event of aggregate {B}.Ledger, "
@@ -184,8 +169,8 @@ class TestInitRefusesDuplicateNames:
         )
 
     def test_an_event_with_the_name_of_a_fact_event(self, domain):
-        domain.register(billing.Ledger, fact_events=True)
-        domain.register(LedgerFactEvent, part_of=Account)
+        domain.register(billing.Ledger)
+        domain.register(LedgerFactEvent)
 
         assert _init_error(domain) == _expected(
             f"`LedgerFactEvent` (event {__name__}.LedgerFactEvent, "
@@ -203,7 +188,7 @@ class TestInitRefusesDuplicateNames:
 
     def test_an_event_with_the_name_of_a_transition_event(self, domain):
         _register_flows(domain)
-        domain.register(_FlowTransition, part_of=Account)
+        domain.register(_FlowTransition)
 
         assert _init_error(domain) == _expected(
             f"`_FlowTransition` (event {__name__}._FlowTransition, "
@@ -217,8 +202,8 @@ class TestInitRefusesDuplicateNames:
         monkeypatch.setitem(sys.modules, alias_name, alias)
         spec.loader.exec_module(alias)
 
-        domain.register(billing.Created, part_of=Account)
-        domain.register(alias.Created, part_of=Shipment)
+        domain.register(billing.Created)
+        domain.register(alias.Created)
 
         assert _init_error(domain) == (
             _expected(f"`Created` (event {B}.Created, event {alias_name}.Created)")
@@ -232,25 +217,21 @@ class TestInitRefusesDuplicateNames:
         monkeypatch.setitem(sys.modules, module_name, module)
         created = type(
             "Created",
-            (BaseEvent,),
+            (Event,),
             {"__module__": module_name, "__annotations__": {"name": String()}},
+            part_of=Shipment,
         )
 
-        domain.register(billing.Created, part_of=Account)
-        domain.register(created, part_of=Shipment)
+        domain.register(billing.Created)
+        domain.register(created)
 
         assert _init_error(domain) == _expected(
             f"`Created` (event {B}.Created, event {module_name}.Created)"
         )
 
     def test_upcaster_for_another_class_with_a_registered_name(self, domain):
-        domain.register(billing.Shipped, part_of=Account)
-        domain.register(
-            UpcastShippingShipped,
-            event_type=shipping.Shipped,
-            from_version=1,
-            to_version=2,
-        )
+        domain.register(billing.Shipped)
+        domain.register(UpcastShippingShipped)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -262,14 +243,9 @@ class TestInitRefusesDuplicateNames:
         )
 
     def test_upcaster_for_an_external_event_with_a_registered_name(self, domain):
-        domain.register(billing.Shipped, part_of=Account)
+        domain.register(billing.Shipped)
         domain.register_external_event(shipping.Shipped, "Shipping.Shipped.v2")
-        domain.register(
-            UpcastShippingShipped,
-            event_type=shipping.Shipped,
-            from_version=1,
-            to_version=2,
-        )
+        domain.register(UpcastShippingShipped)
 
         with pytest.raises(ConfigurationError) as exc:
             domain.init(traverse=False)
@@ -283,8 +259,8 @@ class TestInitRefusesDuplicateNames:
 
 class TestCheckReportsDuplicateNames:
     def test_check_returns_fail_with_the_collision(self, domain):
-        domain.register(billing.Created, part_of=Account)
-        domain.register(shipping.Created, part_of=Shipment)
+        domain.register(billing.Created)
+        domain.register(shipping.Created)
 
         result = domain.check(traverse=False)
 
@@ -310,19 +286,19 @@ class TestCheckReportsDuplicateNames:
         ]
 
     def test_check_does_not_raise_for_one_handler_of_two_commands(self, domain):
-        domain.register(billing.Close, part_of=Account)
-        domain.register(shipping.Close, part_of=Account)
-        domain.register(CloseHandler, part_of=Account)
+        domain.register(billing.Close)
+        domain.register(account_shipping.Close)
+        domain.register(CloseHandler)
 
         result = domain.check(traverse=False)
 
         assert [e["message"] for e in result["errors"]] == [
-            _expected(f"`Close` (command {B}.Close, command {S}.Close)")
+            _expected(f"`Close` (command {AS}.Close, command {B}.Close)")
         ]
 
     def test_check_matches_init_on_a_transition_event_name(self, domain):
         _register_flows(domain)
-        domain.register(_FlowTransition, part_of=Account)
+        domain.register(_FlowTransition)
 
         result = domain.check(traverse=False)
 
@@ -336,8 +312,8 @@ class TestCheckReportsDuplicateNames:
 
 class TestDistinctNamesPass:
     def test_distinct_event_and_command_names(self, domain):
-        domain.register(billing.Created, part_of=Account)
-        domain.register(shipping.Close, part_of=Shipment)
+        domain.register(billing.Created)
+        domain.register(shipping.Close)
 
         domain.init(traverse=False)
 
@@ -345,21 +321,16 @@ class TestDistinctNamesPass:
         assert shipping.Close.__type__ == "Test.Close.v1"
 
     def test_one_event_class_with_an_upcaster_from_its_older_version(self, domain):
-        domain.register(billing.Shipped, part_of=Account)
-        domain.register(
-            UpcastBillingShipped,
-            event_type=billing.Shipped,
-            from_version=1,
-            to_version=2,
-        )
+        domain.register(billing.Shipped)
+        domain.register(UpcastBillingShipped)
 
         domain.init(traverse=False)
 
         assert billing.Shipped.__type__ == "Test.Shipped.v2"
 
     def test_check_reports_no_collision_for_distinct_names(self, domain):
-        domain.register(billing.Created, part_of=Account)
-        domain.register(shipping.Close, part_of=Shipment)
+        domain.register(billing.Created)
+        domain.register(shipping.Close)
 
         result = domain.check(traverse=False)
 
@@ -368,7 +339,7 @@ class TestDistinctNamesPass:
         )
 
     def test_external_event_with_a_registered_class_name(self, domain):
-        domain.register(billing.Created, part_of=Account)
+        domain.register(billing.Created)
         domain.register_external_event(shipping.Created, "Shipping.Created.v1")
 
         domain.init(traverse=False)

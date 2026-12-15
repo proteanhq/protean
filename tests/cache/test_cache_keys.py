@@ -1,23 +1,23 @@
 import pytest
 
-from protean.core.projection import BaseProjection
+from protean import Projection
 from protean.fields import Identifier, Integer, String
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection, cache="default"):
     order_id: Identifier(identifier=True)
     total: Integer()
 
 
-class P(BaseProjection):
+class P(Projection, cache="default"):
     key: Identifier(identifier=True)
     name: String()
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(OrderSummary, cache="default")
-    test_domain.register(P, cache="default")
+    test_domain.register(OrderSummary)
+    test_domain.register(P)
     test_domain.init(traverse=False)
 
 

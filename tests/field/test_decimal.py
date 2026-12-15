@@ -2,17 +2,17 @@ import decimal
 
 import pytest
 
-from protean.core.value_object import BaseValueObject
+from protean import ValueObject
 from protean.exceptions import ValidationError
 from protean.fields import Decimal
 from protean.utils.reflection import declared_fields
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, min_value=0)
 
 
-class PlainMoney(BaseValueObject):
+class PlainMoney(ValueObject):
     amount: Decimal()
 
 

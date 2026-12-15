@@ -11,6 +11,7 @@ import pytest
 import protean
 import protean.adapters
 import protean.domain.registry
+from protean import Aggregate
 from protean._deprecation import DEPRECATIONS, ProteanDeprecationWarning
 from protean.domain import Domain
 from protean.fields import String
@@ -26,6 +27,10 @@ snapshot_threshold = 42
 provider = "protean.adapters.DummyEmailProvider"
 DEFAULT_FROM_EMAIL = "admin@example.com"
 """
+
+
+class Order(Aggregate):
+    name = String(max_length=50)
 
 
 @pytest.fixture
@@ -56,12 +61,12 @@ class TestEmailProvidersConfigIsIgnored:
             domain = Domain(
                 name="EmailCfg", root_path=str(domain_with_email_providers_block)
             )
+            try:
+                domain.register(Order)
 
-            @domain.aggregate
-            class Order:
-                name = String(max_length=50)
-
-            domain.init(traverse=False)
+                domain.init(traverse=False)
+            finally:
+                domain.close()
 
         assert [
             w for w in caught if issubclass(w.category, ProteanDeprecationWarning)

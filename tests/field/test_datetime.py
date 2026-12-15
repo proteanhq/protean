@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta, timezone
 
-from protean.core.value_object import BaseValueObject
+from protean import ValueObject
 from protean.fields import DateTime, List
 from protean.utils.reflection import fields
 
@@ -9,11 +9,11 @@ def utc_now():
     return datetime.now(UTC)
 
 
-class Timestamped(BaseValueObject):
+class Timestamped(ValueObject):
     at: DateTime(required=True)
 
 
-class Schedule(BaseValueObject):
+class Schedule(ValueObject):
     slots: List(content_type=DateTime())
     weeks: List(content_type=List(content_type=DateTime()))
 

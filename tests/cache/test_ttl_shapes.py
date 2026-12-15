@@ -7,7 +7,7 @@ from `DEFAULT_TTL`, so a test can tell the configured TTL from the default.
 
 import pytest
 
-from protean.core.projection import BaseProjection
+from protean import Projection
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
@@ -31,7 +31,7 @@ ACCEPTED_TTLS = [120, 120.5, "120", "120.5", " 120 ", "+120"]
 pytestmark = pytest.mark.no_test_domain
 
 
-class CacheEntry(BaseProjection):
+class CacheEntry(Projection):
     key: Identifier(identifier=True)
     value: String(required=True)
 

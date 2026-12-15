@@ -11,47 +11,49 @@ import re
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.application_service import BaseApplicationService
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.domain_service import BaseDomainService
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
-from protean.core.repository import BaseRepository
-from protean.core.subscriber import BaseSubscriber
-from protean.core.upcaster import BaseUpcaster
-from protean.core.value_object import BaseValueObject
+from protean import (
+    Aggregate,
+    ApplicationService,
+    Command,
+    CommandHandler,
+    DatabaseModel,
+    DomainService,
+    Entity,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+    Query,
+    QueryHandler,
+    Repository,
+    Subscriber,
+    Upcaster,
+    ValueObject,
+)
 from protean.utils.container import DerivedDefault
 
 pytestmark = pytest.mark.no_test_domain
 
 ELEMENTS = [
-    BaseAggregate,
-    BaseApplicationService,
-    BaseCommand,
-    BaseCommandHandler,
-    BaseDatabaseModel,
-    BaseDomainService,
-    BaseEntity,
-    BaseEvent,
-    BaseEventHandler,
-    BaseProcessManager,
-    BaseProjection,
-    BaseProjector,
-    BaseQuery,
-    BaseQueryHandler,
-    BaseRepository,
-    BaseSubscriber,
-    BaseUpcaster,
-    BaseValueObject,
+    Aggregate,
+    ApplicationService,
+    Command,
+    CommandHandler,
+    DatabaseModel,
+    DomainService,
+    Entity,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+    Query,
+    QueryHandler,
+    Repository,
+    Subscriber,
+    Upcaster,
+    ValueObject,
 ]
 
 # The framework sets this option while it resolves the cluster. A user never
@@ -60,7 +62,7 @@ FRAMEWORK_SET = {"aggregate_cluster"}
 
 # The decorator takes ``event_sourced`` and stores it as ``is_event_sourced``.
 # The table documents only the decorator spelling.
-DECORATOR_SPELLINGS = {BaseAggregate: {"event_sourced"}}
+DECORATOR_SPELLINGS = {Aggregate: {"event_sourced"}}
 
 # The default of a decorator spelling is the default of the option it sets.
 STORED_AS = {"event_sourced": "is_event_sourced"}

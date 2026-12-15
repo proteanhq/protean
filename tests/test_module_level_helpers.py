@@ -2,9 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, Event
 from protean.fields import Identifier, String
 
 # Protean builds message metadata and records events with module-level helpers of
@@ -31,27 +29,31 @@ def _raising(name):
     return method
 
 
-def _shadowing(base, name, annotations):
+def _shadowing(base, name, annotations, **options):
     namespace = {name: _raising(name) for name in _SHADOWED}
     namespace["__annotations__"] = annotations
     namespace["__module__"] = __name__
-    return type(name, (base,), namespace)
+    return type(name, (base,), namespace, **options)
 
 
 Account = _shadowing(
-    BaseAggregate,
+    Aggregate,
     "Account",
     {"id": Identifier(identifier=True), "name": String()},
 )
-Open = _shadowing(BaseCommand, "Open", {"account_id": Identifier(identifier=True)})
-Opened = _shadowing(BaseEvent, "Opened", {"account_id": Identifier(identifier=True)})
+Open = _shadowing(
+    Command, "Open", {"account_id": Identifier(identifier=True)}, part_of=Account
+)
+Opened = _shadowing(
+    Event, "Opened", {"account_id": Identifier(identifier=True)}, part_of=Account
+)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Account)
-    test_domain.register(Open, part_of=Account)
-    test_domain.register(Opened, part_of=Account)
+    test_domain.register(Open)
+    test_domain.register(Opened)
     test_domain.init(traverse=False)
 
 

@@ -6,25 +6,29 @@ event, so a cache without `CacheCapabilities.PATTERN_MATCH` stops it there.
 
 import pytest
 
-from protean import current_domain
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Projection, Projector, current_domain
+from protean.core.projector import on
 from protean.exceptions import NotSupportedError
 from protean.fields import Identifier, String
 from protean.infra.registry import caches as cache_registry
 from tests.cache.test_cache_service import KeyValueCache
 
-from .elements import CachedSummary, Registered, User
+from .elements import Registered, User
 
 handled: list[str] = []
 
 
-class UserDirectory(BaseProjection):
+class CachedSummaryInPlainCache(Projection, cache="plain"):
     user_id: Identifier(identifier=True)
     name: String()
 
 
-class DirectoryProjector(BaseProjector):
+class UserDirectory(Projection):
+    user_id: Identifier(identifier=True)
+    name: String()
+
+
+class DirectoryProjector(Projector, projector_for=UserDirectory, aggregates=[User]):
     @on(Registered)
     def on_registered(self, event: Registered):
         handled.append(f"directory:{event.user_id}")
@@ -33,12 +37,14 @@ class DirectoryProjector(BaseProjector):
         )
 
 
-class RecordingProjector(BaseProjector):
+class RecordingProjector(
+    Projector, projector_for=CachedSummaryInPlainCache, aggregates=[User]
+):
     @on(Registered)
     def on_registered(self, event: Registered):
         handled.append(event.user_id)
-        current_domain.cache_for(CachedSummary).add(
-            CachedSummary(user_id=event.user_id, name=event.name)
+        current_domain.cache_for(CachedSummaryInPlainCache).add(
+            CachedSummaryInPlainCache(user_id=event.user_id, name=event.name)
         )
 
 
@@ -50,17 +56,13 @@ def register_elements(test_domain):
     try:
         test_domain.config["caches"]["plain"] = {"provider": "key_value_only"}
         test_domain.register(User)
-        test_domain.register(Registered, part_of=User)
-        # Registered before `CachedSummary`, so a rebuild of every projection
+        test_domain.register(Registered)
+        # Registered before `CachedSummaryInPlainCache`, so a rebuild of every projection
         # reaches it first.
         test_domain.register(UserDirectory)
-        test_domain.register(
-            DirectoryProjector, projector_for=UserDirectory, aggregates=[User]
-        )
-        test_domain.register(CachedSummary, cache="plain")
-        test_domain.register(
-            RecordingProjector, projector_for=CachedSummary, aggregates=[User]
-        )
+        test_domain.register(DirectoryProjector)
+        test_domain.register(CachedSummaryInPlainCache)
+        test_domain.register(RecordingProjector)
         test_domain.init(traverse=False)
         yield
     finally:
@@ -78,14 +80,14 @@ def _register_user() -> User:
 
 def test_rebuild_raises_before_any_event_is_replayed(test_domain):
     user = _register_user()
-    cache = test_domain.cache_for(CachedSummary)
+    cache = test_domain.cache_for(CachedSummaryInPlainCache)
 
     with pytest.raises(NotSupportedError) as exc:
-        test_domain.rebuild_projection(CachedSummary)
+        test_domain.rebuild_projection(CachedSummaryInPlainCache)
 
     assert "CacheCapabilities.PATTERN_MATCH" in str(exc.value)
     assert handled == []
-    assert cache.get(cache.key_for(CachedSummary, user.id)) is not None
+    assert cache.get(cache.key_for(CachedSummaryInPlainCache, user.id)) is not None
 
 
 def test_rebuild_of_every_projection_raises_before_any_is_truncated(test_domain):
@@ -94,7 +96,7 @@ def test_rebuild_of_every_projection_raises_before_any_is_truncated(test_domain)
     with pytest.raises(NotSupportedError) as exc:
         test_domain.rebuild_all_projections()
 
-    assert "CachedSummary" in str(exc.value)
+    assert "CachedSummaryInPlainCache" in str(exc.value)
     assert "CacheCapabilities.PATTERN_MATCH" in str(exc.value)
     assert handled == []
     directory = current_domain.repository_for(UserDirectory).get(user.id)

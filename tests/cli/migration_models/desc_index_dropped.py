@@ -1,10 +1,9 @@
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import Integer, String
 
 domain = Domain(name="Shop")
 
 
-@domain.aggregate(indexes=[])
-class Product:
+class Product(Aggregate, indexes=[]):
     name = String(max_length=100)
     price = Integer()

@@ -37,9 +37,8 @@ from dataclasses import dataclass
 from hypothesis import settings
 from hypothesis import strategies as st
 
+from protean import Aggregate, Repository
 from protean.adapters.database.memory import DictDAO, MemoryDatabase
-from protean.core.aggregate import BaseAggregate
-from protean.core.repository import BaseRepository
 from protean.domain import Domain
 from protean.fields import Integer, String
 from tests.shared import provider_adapter
@@ -78,14 +77,14 @@ def _exc_tag(exc: Exception) -> str:
     return _exc_class_tag(type(exc))
 
 
-def make_account_cls() -> type[BaseAggregate]:
+def make_account_cls() -> type[Aggregate]:
     """Return a fresh ``Account`` aggregate class.
 
     Each domain gets its own class, so registering the concept in two live domains
     cannot cross-bind element metadata.
     """
 
-    class Account(BaseAggregate):
+    class Account(Aggregate):
         # 50 matches the ``max_size`` of the ``_names`` strategy.
         name = String(max_length=50)
         balance = Integer(default=0)
@@ -97,7 +96,7 @@ def build_parity_domain(
     provider_config: dict[str, typing.Any],
     *,
     bug: typing.Literal["lost_update", "dropped_balance"] | None = None,
-) -> tuple[Domain, BaseRepository]:
+) -> tuple[Domain, Repository]:
     """Build a domain with one ``Account`` aggregate on one provider.
 
     Returns the domain and its materialized repository. The repository is built
@@ -207,7 +206,7 @@ class Add:
     name: str
     balance: int
 
-    def apply(self, repo: BaseRepository) -> Observation:
+    def apply(self, repo: Repository) -> Observation:
         account_cls = repo.meta_.part_of
         agg = account_cls(id=self.id, name=self.name, balance=self.balance)
         repo.add(agg)
@@ -219,7 +218,7 @@ class Update:
     id: str
     balance: int
 
-    def apply(self, repo: BaseRepository) -> Observation:
+    def apply(self, repo: Repository) -> Observation:
         # ``histories`` draws this id from the live ids, so the save succeeds.
         agg = repo.get(self.id)
         agg.balance = self.balance
@@ -241,7 +240,7 @@ class ConcurrentUpdate:
     balance_a: int
     balance_b: int
 
-    def apply(self, repo: BaseRepository) -> Observation:
+    def apply(self, repo: Repository) -> Observation:
         first_writer = repo.get(self.id)
         second_writer = repo.get(self.id)
 
@@ -262,7 +261,7 @@ class ConcurrentUpdate:
 class Read:
     id: str
 
-    def apply(self, repo: BaseRepository) -> Observation:
+    def apply(self, repo: Repository) -> Observation:
         try:
             agg = repo.get(self.id)
             return ("read", self.id, agg.name, agg.balance, agg._version)
@@ -274,7 +273,7 @@ class Read:
 class Delete:
     id: str
 
-    def apply(self, repo: BaseRepository) -> Observation:
+    def apply(self, repo: Repository) -> Observation:
         # The generator only deletes a live id, so the load always finds it.
         agg = repo.get(self.id)
         # A hard delete through the DAO is the sanctioned escape hatch, because the
@@ -294,7 +293,7 @@ class Query:
 
     threshold: int
 
-    def apply(self, repo: BaseRepository) -> Observation:
+    def apply(self, repo: Repository) -> Observation:
         result = repo.query.filter(balance__gte=self.threshold).all()
         rows = sorted((item.id, item.balance) for item in result.items)
         return ("query", self.threshold, tuple(rows))
@@ -353,7 +352,7 @@ def histories(draw: st.DrawFn) -> list[Operation]:
 
 
 def run_history(
-    domain: Domain, repo: BaseRepository, history: list[Operation]
+    domain: Domain, repo: Repository, history: list[Operation]
 ) -> list[Observation]:
     """Replay ``history`` against one adapter and return the outcome of each step.
 

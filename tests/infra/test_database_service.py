@@ -3,8 +3,8 @@ import sys
 
 import pytest
 
+from protean import Aggregate
 from protean.adapters.database.memory import MemoryDatabase
-from protean.core.aggregate import BaseAggregate
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields import String
@@ -22,7 +22,7 @@ from protean.port.database import (
 )
 
 
-class Note(BaseAggregate):
+class Note(Aggregate):
     text: String()
 
 

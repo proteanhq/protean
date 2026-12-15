@@ -3,8 +3,8 @@ from typing import Any
 
 import pytest
 
+from protean import Subscriber
 from protean.adapters.broker.inline import InlineBroker
-from protean.core.subscriber import BaseSubscriber
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
 from protean.infra.broker import Broker, is_connection_error
@@ -218,7 +218,7 @@ class TestIsConnectionError:
 received: list[dict[str, Any]] = []
 
 
-class OrderSubscriber(BaseSubscriber):
+class OrderSubscriber(Subscriber, stream="orders"):
     def __call__(self, payload: dict) -> None:
         received.append(payload)
 
@@ -227,7 +227,7 @@ class TestSynchronousDispatch:
     @pytest.fixture(autouse=True)
     def register_subscriber(self, test_domain, broker):
         received.clear()
-        test_domain.register(OrderSubscriber, stream="orders")
+        test_domain.register(OrderSubscriber)
         broker.register(OrderSubscriber)
 
     def test_sync_processing_hands_the_message_to_the_subscriber(

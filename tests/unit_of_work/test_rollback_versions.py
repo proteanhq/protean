@@ -4,16 +4,20 @@ from unittest.mock import PropertyMock, patch
 
 import pytest
 
+from protean import Aggregate
 from protean.adapters.database.memory import MemorySession
-from protean.core.aggregate import BaseAggregate
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
 from protean.fields import Integer, String
 from protean.port.database import DatabaseCapabilities
 
 
-class Tally(BaseAggregate):
+class Tally(Aggregate):
     name: String(max_length=50)
+    value: Integer(default=0)
+
+
+class Counter(Aggregate, database="secondary"):
     value: Integer(default=0)
 
 
@@ -92,12 +96,9 @@ def test_rollback_keeps_the_written_version_when_the_provider_has_no_transaction
 def test_failure_in_a_later_provider_keeps_the_earlier_provider_committed(
     test_domain,
 ):
-    class Counter(BaseAggregate):
-        value: Integer(default=0)
-
     test_domain.config["databases"]["secondary"] = {"provider": "memory"}
     test_domain._initialize()
-    test_domain.register(Counter, database="secondary")
+    test_domain.register(Counter)
     test_domain.init(traverse=False)
 
     tally = _saved_tally(test_domain)

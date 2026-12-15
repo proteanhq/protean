@@ -17,7 +17,7 @@ from typer.testing import CliRunner
 
 from protean.cli import app
 from protean.domain.config import _find_config_file
-from tests.shared import change_working_directory_to
+from tests.shared import change_working_directory_to, close_support_domains
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -89,6 +89,7 @@ class TestShellDefaultLevel:
 
         yield
 
+        close_support_domains()
         root.handlers[:] = original_handlers
         root.setLevel(original_level)
         sys.path[:] = original_path

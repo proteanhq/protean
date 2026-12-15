@@ -2,10 +2,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, CommandHandler, Event
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import String
 from protean.fields.basic import Identifier
@@ -13,21 +11,21 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class Register(BaseCommand):
+class Register(Command, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String()
     password_hash = String()
@@ -61,7 +59,7 @@ class User(BaseAggregate):
         self.password_hash = event.password_hash
 
 
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(Register)
     def register_user(self, command: Register) -> None:
         User.register(command)
@@ -69,10 +67,10 @@ class UserCommandHandler(BaseCommandHandler):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(UserCommandHandler, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(Register)
+    test_domain.register(UserCommandHandler)
     test_domain.init(traverse=False)
 
 

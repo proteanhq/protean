@@ -21,11 +21,7 @@ its body returns.
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, Domain, Event, EventHandler
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, String
 from protean.utils.globals import _uow_context_stack, current_domain
@@ -67,19 +63,19 @@ def _record(label: str) -> None:
     observed[label] = list(top._sessions)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name: String()
 
 
-class Placed(BaseEvent):
+class Placed(Event, part_of=Order):
     order_id: Identifier()
 
 
-class Ship(BaseCommand):
+class Ship(Command, part_of=Order):
     order_id: Identifier()
 
 
-class Reactions(BaseEventHandler):
+class Reactions(EventHandler, part_of=Order):
     @handle(Placed)
     def calls_out(self, event: Placed) -> None:
         # Stands in for an HTTP call that touches no repository.
@@ -107,9 +103,9 @@ def registered(test_domain):
         # The SQLite class carries `no_test_domain` and builds its own domain.
         return None
     test_domain.register(Order)
-    test_domain.register(Placed, part_of=Order)
-    test_domain.register(Ship, part_of=Order)
-    test_domain.register(Reactions, part_of=Order)
+    test_domain.register(Placed)
+    test_domain.register(Ship)
+    test_domain.register(Reactions)
     test_domain.init(traverse=False)
     return test_domain
 
@@ -153,7 +149,7 @@ class TestTheGuaranteeHoldsOnSQLAlchemyToo:
             "database_uri": f"sqlite:///{tmp_path / 'notxn.db'}",
         }
         domain.register(Order)
-        domain.register(Placed, part_of=Order)
+        domain.register(Placed)
         domain.init(traverse=False)
         with domain.domain_context():
             provider_adapter(domain, "default").create_schema()
@@ -189,9 +185,9 @@ class TestASharedSqlEventStoreOpensTheTransactionAtCommit:
         domain.config["event_store"] = {"provider": "sql"}
         domain.config["command_processing"] = "async"
         domain.register(Order)
-        domain.register(Placed, part_of=Order)
-        domain.register(Ship, part_of=Order)
-        domain.register(Reactions, part_of=Order)
+        domain.register(Placed)
+        domain.register(Ship)
+        domain.register(Reactions)
         domain.init(traverse=False)
         with domain.domain_context():
             provider_adapter(domain, "default").create_schema()

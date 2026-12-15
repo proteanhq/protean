@@ -10,23 +10,11 @@ from typing import Any
 
 import pytest
 
+from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean._deprecation import RemovedInProtean020Warning
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import ValidationError
-from protean.fields import (
-    HasMany,
-    Identifier,
-    Reference,
-    String,
-    ValueObject,
-    ValueObjectList,
-)
+from protean.fields import HasMany, Identifier, Reference, String, ValueObjectList
+from protean.fields import ValueObject as ValueObjectField
 
 
 def _contains_x(value: Any) -> bool:
@@ -94,15 +82,15 @@ def no_x_with_error(value: Any) -> None:
 no_x_with_error.error = "override message"  # type: ignore[attr-defined]
 
 
-class Addr(BaseValueObject):
+class Addr(ValueObject):
     city = String()
 
 
-class Target(BaseAggregate):
+class Target(Aggregate):
     name = String()
 
 
-class Parent(BaseAggregate):
+class Parent(Aggregate):
     title = String()
 
 
@@ -116,17 +104,21 @@ def _fields() -> dict[str, Any]:
         "o": String(validators=[no_x_with_error]),
         "q": String(validators=[no_x_list]),
         "es": String(validators=[no_x_empty]),
-        "e": ValueObject(Addr, validators=[no_x_empty]),
-        "dl": ValueObject(Addr, validators=[no_x_dict_in_list]),
-        "a": ValueObject(Addr, validators=[no_x]),
-        "b": ValueObject(Addr, validators=[no_x_dict]),
-        "n": ValueObject(Addr, validators=[no_x_nested]),
-        "m": ValueObject(Addr, validators=[no_x_two]),
-        "c": ValueObject(Addr, validators=[no_x_coded, no_x_coded_again]),
-        "v": ValueObject(Addr, validators=[no_x_list]),
-        "l": ValueObjectList(content_type=ValueObject(Addr), validators=[no_x]),
+        "e": ValueObjectField(Addr, validators=[no_x_empty]),
+        "dl": ValueObjectField(Addr, validators=[no_x_dict_in_list]),
+        "a": ValueObjectField(Addr, validators=[no_x]),
+        "b": ValueObjectField(Addr, validators=[no_x_dict]),
+        "n": ValueObjectField(Addr, validators=[no_x_nested]),
+        "m": ValueObjectField(Addr, validators=[no_x_two]),
+        "c": ValueObjectField(Addr, validators=[no_x_coded, no_x_coded_again]),
+        "v": ValueObjectField(Addr, validators=[no_x_list]),
+        "l": ValueObjectList(content_type=ValueObjectField(Addr), validators=[no_x]),
         "r": Reference(Target, validators=[no_x]),
     }
+
+
+Owner = type("Owner", (Aggregate,), _fields())
+OwnerEntity = type("OwnerEntity", (Entity,), _fields(), part_of=Parent)
 
 
 @pytest.fixture(params=["aggregate", "entity"])
@@ -134,12 +126,12 @@ def owner_cls(request, test_domain):
     test_domain.register(Addr)
     test_domain.register(Target)
     if request.param == "aggregate":
-        cls = type("Owner", (BaseAggregate,), _fields())
+        cls = Owner
         test_domain.register(cls)
     else:
         test_domain.register(Parent)
-        cls = type("OwnerEntity", (BaseEntity,), _fields())
-        test_domain.register(cls, part_of=Parent)
+        cls = OwnerEntity
+        test_domain.register(cls)
     test_domain.init(traverse=False)
     return cls
 
@@ -269,9 +261,9 @@ def test_create_validates_value_object_given_through_shadow_fields(owner_cls):
     assert exc.value.messages == {"s": ["has x"], "a": ["has x"]}
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate):
     s = String(validators=[no_x])
-    c = ValueObject(Addr, validators=[no_x_coded, no_x_coded_again])
+    c = ValueObjectField(Addr, validators=[no_x_coded, no_x_coded_again])
 
 
 def test_update_through_dao_carries_codes(test_domain):
@@ -297,20 +289,20 @@ def test_uncoded_failure_carries_no_code(owner_cls):
     assert exc.value.codes == []
 
 
-class Line(BaseEntity):
+class Line(Entity, part_of="Basket"):
     sku = String()
 
 
-class Basket(BaseAggregate):
+class Basket(Aggregate):
     label = String(validators=[no_x])
     lines = HasMany(Line)
-    a = ValueObject(Addr, validators=[no_x])
+    a = ValueObjectField(Addr, validators=[no_x])
 
 
 def test_create_skips_associations_when_collecting_descriptor_errors(test_domain):
     test_domain.register(Addr)
     test_domain.register(Basket)
-    test_domain.register(Line, part_of=Basket)
+    test_domain.register(Line)
     test_domain.init(traverse=False)
 
     with pytest.raises(ValidationError) as exc:
@@ -319,10 +311,10 @@ def test_create_skips_associations_when_collecting_descriptor_errors(test_domain
     assert exc.value.messages == {"label": ["has x"], "a": ["has x"]}
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     label = String(validators=[no_x])
-    a = ValueObject(Addr, validators=[no_x])
-    dest = ValueObject(Addr, required=True)
+    a = ValueObjectField(Addr, validators=[no_x])
+    dest = ValueObjectField(Addr, required=True)
 
 
 @pytest.fixture
@@ -358,39 +350,39 @@ def test_create_with_required_given_reports_only_failing_descriptor(shipment_cls
     assert exc.value.messages == {"a": ["has x"]}
 
 
-class Placement(BaseAggregate):
+class Placement(Aggregate):
     name = String()
 
 
-class PlaceIt(BaseCommand):
+class PlaceIt(Command, part_of=Placement):
     s = String(validators=[no_x_coded])
 
 
-class PlacedIt(BaseEvent):
+class PlacedIt(Event, part_of=Placement):
     s = String(validators=[no_x_coded])
 
 
-class Tag(BaseValueObject):
+class Tag(ValueObject):
     s = String(validators=[no_x_coded])
 
 
-class Listing(BaseProjection):
+class Listing(Projection):
     listing_id = Identifier(identifier=True)
     s = String(validators=[no_x_coded])
 
 
-class FindListing(BaseQuery):
+class FindListing(Query, part_of=Listing):
     s = String(validators=[no_x_coded])
 
 
 @pytest.fixture
 def coded_elements(test_domain):
     test_domain.register(Placement)
-    test_domain.register(PlaceIt, part_of=Placement)
-    test_domain.register(PlacedIt, part_of=Placement)
+    test_domain.register(PlaceIt)
+    test_domain.register(PlacedIt)
     test_domain.register(Tag)
     test_domain.register(Listing)
-    test_domain.register(FindListing, part_of=Listing)
+    test_domain.register(FindListing)
     test_domain.init(traverse=False)
 
 
@@ -420,14 +412,14 @@ def test_projection_assignment_carries_validator_codes(coded_elements):
     assert exc.value.codes == ["PRT-X"]
 
 
-class ShortAddr(BaseValueObject):
+class ShortAddr(ValueObject):
     city = String(max_length=3)
 
 
-class Depot(BaseAggregate):
+class Depot(Aggregate):
     label = String(validators=[no_x])
-    site = ValueObject(ShortAddr)
-    a = ValueObject(Addr, validators=[no_x])
+    site = ValueObjectField(ShortAddr)
+    a = ValueObjectField(Addr, validators=[no_x])
 
 
 @pytest.fixture
@@ -468,7 +460,7 @@ def test_shadow_built_value_object_reported_beside_failing_descriptor(depot_cls)
 def test_failed_create_leaves_given_children_with_their_owner(test_domain):
     test_domain.register(Addr)
     test_domain.register(Basket)
-    test_domain.register(Line, part_of=Basket)
+    test_domain.register(Line)
     test_domain.init(traverse=False)
     line = Line(sku="ok")
     basket = Basket(label="ok", lines=[line])
@@ -481,12 +473,12 @@ def test_failed_create_leaves_given_children_with_their_owner(test_domain):
     assert line._root is basket
 
 
-class RejectingAddr(ValueObject):
+class RejectingAddr(ValueObjectField):
     def _cast_to_type(self, value: Any) -> Any:
         raise ValidationError("invalid address")
 
 
-class Office(BaseAggregate):
+class Office(Aggregate):
     label = String(validators=[no_x])
     a = RejectingAddr(Addr)
 

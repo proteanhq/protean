@@ -5,13 +5,13 @@ An omitted optional field arrives as ``None``, one of the ``empty_values``.
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import ValidationError
 from protean.fields import String
 from protean.fields.validators import RegexValidator
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name = String(required=True)
     # Optional field carrying a format validator that is NOT None-aware.
     referral_code = String(

@@ -4,18 +4,14 @@ from uuid import uuid4
 import pytest
 import structlog
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.logging import bind_event_context, unbind_event_context
 from protean.utils.mixins import handle
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_id = Identifier(identifier=True)
     name = String()
 
@@ -23,16 +19,16 @@ class Account(BaseAggregate):
         self.raise_(AccountActivated(account_id=self.account_id))
 
 
-class AccountActivated(BaseEvent):
+class AccountActivated(Event, part_of=Account):
     account_id = Identifier()
 
 
-class CreateAccount(BaseCommand):
+class CreateAccount(Command, part_of=Account):
     account_id = Identifier(identifier=True)
     name = String()
 
 
-class BindContextHandler(BaseCommandHandler):
+class BindContextHandler(CommandHandler, part_of=Account):
     @handle(CreateAccount)
     def handle_create(self, command: CreateAccount) -> None:
         bind_event_context(
@@ -41,41 +37,41 @@ class BindContextHandler(BaseCommandHandler):
         )
 
 
-class MultipleBindHandler(BaseCommandHandler):
+class MultipleBindHandler(CommandHandler, part_of=Account):
     @handle(CreateAccount)
     def handle_create(self, command: CreateAccount) -> None:
         bind_event_context(a=1)
         bind_event_context(b=2)
 
 
-class OverwriteBindHandler(BaseCommandHandler):
+class OverwriteBindHandler(CommandHandler, part_of=Account):
     @handle(CreateAccount)
     def handle_create(self, command: CreateAccount) -> None:
         bind_event_context(x=1)
         bind_event_context(x=2)
 
 
-class UnbindHandler(BaseCommandHandler):
+class UnbindHandler(CommandHandler, part_of=Account):
     @handle(CreateAccount)
     def handle_create(self, command: CreateAccount) -> None:
         bind_event_context(a=1, b=2)
         unbind_event_context("a")
 
 
-class FrameworkOverrideHandler(BaseCommandHandler):
+class FrameworkOverrideHandler(CommandHandler, part_of=Account):
     @handle(CreateAccount)
     def handle_create(self, command: CreateAccount) -> None:
         bind_event_context(kind="hacked", duration_ms=-1)
 
 
-class LogRecordCollisionHandler(BaseCommandHandler):
+class LogRecordCollisionHandler(CommandHandler, part_of=Account):
     @handle(CreateAccount)
     def handle_create(self, command: CreateAccount) -> None:
         # ``name``, ``levelno`` and ``msg`` are stdlib LogRecord attributes.
         bind_event_context(name="bad", levelno=99, msg="bad", safe_key="safe_value")
 
 
-class BindContextEventHandler(BaseEventHandler):
+class BindContextEventHandler(EventHandler, part_of=Account):
     @handle(AccountActivated)
     def on_activated(self, event: AccountActivated) -> None:
         # The handler binds nothing, so a ``user_id`` on its record leaked from
@@ -83,7 +79,7 @@ class BindContextEventHandler(BaseEventHandler):
         pass
 
 
-class BindInCommandHandler(BaseCommandHandler):
+class BindInCommandHandler(CommandHandler, part_of=Account):
     """Create an account, bind ``user_id`` to the event context and raise an event."""
 
     @handle(CreateAccount)
@@ -103,9 +99,9 @@ class TestBindEventContextAppearsInWideEvent:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountActivated, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(BindContextHandler, part_of=Account)
+        test_domain.register(AccountActivated)
+        test_domain.register(CreateAccount)
+        test_domain.register(BindContextHandler)
         test_domain.init(traverse=False)
 
     def test_bind_event_context_appears_in_wide_event(self, test_domain, caplog):
@@ -126,9 +122,9 @@ class TestMultipleBindCallsMerge:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountActivated, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(MultipleBindHandler, part_of=Account)
+        test_domain.register(AccountActivated)
+        test_domain.register(CreateAccount)
+        test_domain.register(MultipleBindHandler)
         test_domain.init(traverse=False)
 
     def test_multiple_bind_calls_merge(self, test_domain, caplog):
@@ -149,9 +145,9 @@ class TestBindOverwritesOnConflict:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountActivated, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(OverwriteBindHandler, part_of=Account)
+        test_domain.register(AccountActivated)
+        test_domain.register(CreateAccount)
+        test_domain.register(OverwriteBindHandler)
         test_domain.init(traverse=False)
 
     def test_bind_overwrites_on_conflict(self, test_domain, caplog):
@@ -169,9 +165,9 @@ class TestUnbindRemovesField:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountActivated, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(UnbindHandler, part_of=Account)
+        test_domain.register(AccountActivated)
+        test_domain.register(CreateAccount)
+        test_domain.register(UnbindHandler)
         test_domain.init(traverse=False)
 
     def test_unbind_removes_field(self, test_domain, caplog):
@@ -205,10 +201,10 @@ class TestContextClearedBetweenHandlers:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountActivated, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(BindInCommandHandler, part_of=Account)
-        test_domain.register(BindContextEventHandler, part_of=Account)
+        test_domain.register(AccountActivated)
+        test_domain.register(CreateAccount)
+        test_domain.register(BindInCommandHandler)
+        test_domain.register(BindContextEventHandler)
         test_domain.init(traverse=False)
 
     def test_context_is_cleared_between_handlers(self, test_domain, caplog):
@@ -229,9 +225,9 @@ class TestAppContextDoesNotOverwriteFrameworkFields:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountActivated, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(FrameworkOverrideHandler, part_of=Account)
+        test_domain.register(AccountActivated)
+        test_domain.register(CreateAccount)
+        test_domain.register(FrameworkOverrideHandler)
         test_domain.init(traverse=False)
 
     def test_app_context_does_not_overwrite_framework_fields(self, test_domain, caplog):
@@ -252,9 +248,9 @@ class TestOuterContextPreservedAcrossHandlers:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountActivated, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(BindContextHandler, part_of=Account)
+        test_domain.register(AccountActivated)
+        test_domain.register(CreateAccount)
+        test_domain.register(BindContextHandler)
         test_domain.init(traverse=False)
 
     def test_outer_context_preserved(self, test_domain, caplog):
@@ -279,9 +275,9 @@ class TestLogRecordReservedKeysStripped:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountActivated, part_of=Account)
-        test_domain.register(CreateAccount, part_of=Account)
-        test_domain.register(LogRecordCollisionHandler, part_of=Account)
+        test_domain.register(AccountActivated)
+        test_domain.register(CreateAccount)
+        test_domain.register(LogRecordCollisionHandler)
         test_domain.init(traverse=False)
 
     def test_logrecord_reserved_keys_stripped(self, test_domain, caplog):

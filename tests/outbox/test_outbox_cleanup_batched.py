@@ -6,10 +6,14 @@ from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import Outbox, OutboxRepository, OutboxStatus
 
 
+class OutboxRepositoryForOutbox(OutboxRepository, part_of=Outbox):
+    pass
+
+
 @pytest.fixture(autouse=True)
 def setup_outbox_domain(test_domain):
     test_domain.register(Outbox)
-    test_domain.register(OutboxRepository, part_of=Outbox)
+    test_domain.register(OutboxRepositoryForOutbox)
     test_domain.init(traverse=False)
     return test_domain
 

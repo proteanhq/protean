@@ -1,41 +1,40 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.fields import Float, Identifier, String
 from protean.testing import EventLog
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     shipment_id = Identifier(identifier=True)
     customer = String()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Shipment):
     order_id = Identifier()
     customer = String()
 
 
-class OrderConfirmed(BaseEvent):
+class OrderConfirmed(Event, part_of=Shipment):
     order_id = Identifier()
 
 
-class PaymentReceived(BaseEvent):
+class PaymentReceived(Event, part_of=Shipment):
     order_id = Identifier()
     amount = Float()
 
 
-class OrderShipped(BaseEvent):
+class OrderShipped(Event, part_of=Shipment):
     order_id = Identifier()
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Shipment)
-    test_domain.register(OrderPlaced, part_of=Shipment)
-    test_domain.register(OrderConfirmed, part_of=Shipment)
-    test_domain.register(PaymentReceived, part_of=Shipment)
-    test_domain.register(OrderShipped, part_of=Shipment)
+    test_domain.register(OrderPlaced)
+    test_domain.register(OrderConfirmed)
+    test_domain.register(PaymentReceived)
+    test_domain.register(OrderShipped)
     test_domain.init(traverse=False)
 
 

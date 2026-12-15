@@ -4,26 +4,24 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.fields import Identifier, String
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, fact_events=True):
     order_id = Identifier(identifier=True)
     customer_name = String(required=True)
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
     customer_name = String(required=True)
 
 
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> dict:
         order = Order(order_id=command.order_id, customer_name=command.customer_name)
@@ -72,9 +70,9 @@ def _make_app(domain) -> FastAPI:
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Order, fact_events=True)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(OrderCommandHandler, part_of=Order)
+    test_domain.register(Order)
+    test_domain.register(PlaceOrder)
+    test_domain.register(OrderCommandHandler)
     test_domain.init(traverse=False)
 
 

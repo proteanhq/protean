@@ -13,7 +13,7 @@ class TestDAOUpdateFunctionality:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
-        test_domain.register(PersonRepository, part_of=Person)
+        test_domain.register(PersonRepository)
         test_domain.register(User)
 
     @pytest.fixture(autouse=True)
@@ -154,7 +154,7 @@ class TestUpdateDeprecationWarning:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
-        test_domain.register(PersonRepository, part_of=Person)
+        test_domain.register(PersonRepository)
 
     def test_dao_update_warns_naming_removal_and_replacement(self, test_domain):
         dao = test_domain.repository_for(Person)._dao

@@ -5,24 +5,53 @@ from enum import Enum
 import inflection
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.domain.registry import _DomainRegistry
 from protean.exceptions import NotSupportedError
 from protean.fields import DateTime, Identifier, Integer, String
 from protean.utils import DomainObjects
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     first_name: String(max_length=50)
     last_name: String(max_length=50)
     age: Integer()
     role_id: Identifier()
 
 
-class Role(BaseEntity):
+class Role(Entity):
     name: String(max_length=15, required=True)
     created_on: DateTime(default=datetime.today())
+
+
+class ConflictingUser(Aggregate):
+    name: String(max_length=50)
+
+
+class AnotherUser(Aggregate):
+    name: String(max_length=50)
+
+
+class FirstSameNameElement(Aggregate):
+    field: String()
+
+
+class SecondSameNameElement(Aggregate):
+    field: String()
+
+
+@pytest.fixture
+def set_class_attribute():
+    """Set an attribute such as ``__name__`` on a class, and restore it at teardown."""
+    saved = []
+
+    def setter(cls, name, value):
+        saved.append((cls, name, getattr(cls, name)))
+        setattr(cls, name, value)
+
+    yield setter
+    for cls, name, value in reversed(saved):
+        setattr(cls, name, value)
 
 
 def test_element_registration():
@@ -263,16 +292,15 @@ def test_element_registration_with_same_name(caplog):
     ]
 
 
-def test_conflicting_duplicate_registration_replaces_with_warning(caplog):
+def test_conflicting_duplicate_registration_replaces_with_warning(
+    caplog, set_class_attribute
+):
     register = _DomainRegistry()
     register.register_element(User)
 
-    class ConflictingUser(BaseAggregate):
-        name: String(max_length=50)
-
-    ConflictingUser.__name__ = User.__name__
-    ConflictingUser.__qualname__ = User.__qualname__
-    ConflictingUser.__module__ = User.__module__
+    set_class_attribute(ConflictingUser, "__name__", User.__name__)
+    set_class_attribute(ConflictingUser, "__qualname__", User.__qualname__)
+    set_class_attribute(ConflictingUser, "__module__", User.__module__)
 
     with caplog.at_level(logging.WARNING, logger="protean.domain.registry"):
         register.register_element(ConflictingUser)
@@ -309,16 +337,13 @@ def test_property_creation_for_all_domain_object_types():
         assert isinstance(prop_value, dict)
 
 
-def test_elements_by_name_tracking():
+def test_elements_by_name_tracking(set_class_attribute):
     register = _DomainRegistry()
-
-    class AnotherUser(BaseAggregate):
-        name: String(max_length=50)
 
     register.register_element(User)
     assert len(register._elements_by_name["User"]) == 1
 
-    AnotherUser.__module__ = "another.module"
+    set_class_attribute(AnotherUser, "__module__", "another.module")
 
     register.register_element(AnotherUser)
 
@@ -328,37 +353,31 @@ def test_elements_by_name_tracking():
     assert len(user_elements) == 1
     assert len(another_user_elements) == 1
     assert user_elements[0].qualname == "tests.test_registry.User"
-    # The qualified name includes the local function scope, so the test checks its parts.
     assert "another.module" in another_user_elements[0].qualname
     assert "AnotherUser" in another_user_elements[0].qualname
 
 
-def test_multiple_elements_same_name_different_qualname():
+def test_multiple_elements_same_name_different_qualname(set_class_attribute):
     register = _DomainRegistry()
 
-    class TestElement(BaseAggregate):
-        field: String()
+    set_class_attribute(FirstSameNameElement, "__name__", "SameName")
+    set_class_attribute(SecondSameNameElement, "__name__", "SameName")
+    set_class_attribute(FirstSameNameElement, "__module__", "module1")
+    set_class_attribute(SecondSameNameElement, "__module__", "module2")
 
-    class AnotherTestElement(BaseAggregate):
-        field: String()
-
-    TestElement.__name__ = "SameName"
-    AnotherTestElement.__name__ = "SameName"
-    TestElement.__module__ = "module1"
-    AnotherTestElement.__module__ = "module2"
-
-    register.register_element(TestElement)
+    register.register_element(FirstSameNameElement)
     assert len(register._elements_by_name["SameName"]) == 1
 
-    register.register_element(AnotherTestElement)
+    register.register_element(SecondSameNameElement)
     assert len(register._elements_by_name["SameName"]) == 2
 
     same_name_elements = register._elements_by_name["SameName"]
     assert len(same_name_elements) == 2
 
     qualnames = [elem.qualname for elem in same_name_elements]
-    # Each qualified name includes the local function scope, so the test checks its parts.
-    assert any("module1" in qname and "TestElement" in qname for qname in qualnames)
     assert any(
-        "module2" in qname and "AnotherTestElement" in qname for qname in qualnames
+        "module1" in qname and "FirstSameNameElement" in qname for qname in qualnames
+    )
+    assert any(
+        "module2" in qname and "SecondSameNameElement" in qname for qname in qualnames
     )

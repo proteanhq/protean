@@ -2,20 +2,20 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, String
 from protean.infra.event_store import _is_fact_stream_identifier
 
 
-class PromoLaunched(BaseEvent):
+class PromoLaunched(Event, part_of="Promo"):
     promo_id: Identifier(required=True)
     name: String(required=True, max_length=50)
 
 
-class Promo(BaseAggregate):
-    """A sales promotion, registered with fact events on."""
+class Promo(Aggregate, event_sourced=True, fact_events=True):
+    """A sales promotion, declared with fact events on."""
 
     promo_id: Identifier(identifier=True)
     name: String(max_length=50, required=True)
@@ -32,13 +32,13 @@ class Promo(BaseAggregate):
         self.name = event.name
 
 
-class CouponIssued(BaseEvent):
+class CouponIssued(Event, part_of="Coupon"):
     coupon_id: Identifier(required=True)
     code: String(required=True, max_length=50)
 
 
-class Coupon(BaseAggregate):
-    """A discount coupon, registered with fact events off."""
+class Coupon(Aggregate, event_sourced=True):
+    """A discount coupon, declared with fact events off."""
 
     coupon_id: Identifier(identifier=True)
     code: String(max_length=50, required=True)
@@ -57,10 +57,10 @@ class Coupon(BaseAggregate):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Promo, event_sourced=True, fact_events=True)
-    test_domain.register(PromoLaunched, part_of=Promo)
-    test_domain.register(Coupon, event_sourced=True)
-    test_domain.register(CouponIssued, part_of=Coupon)
+    test_domain.register(Promo)
+    test_domain.register(PromoLaunched)
+    test_domain.register(Coupon)
+    test_domain.register(CouponIssued)
     test_domain.init(traverse=False)
 
 

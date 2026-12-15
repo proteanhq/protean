@@ -1,8 +1,8 @@
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Integer, String
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)

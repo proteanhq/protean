@@ -3,11 +3,19 @@ import warnings
 
 import pytest
 
+from protean import ValueObject
 from protean._deprecation import ProteanDeprecationWarning
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import ValidationError
 from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import ValueObject
+from protean.fields.embedded import ValueObject as ValueObjectField
+
+
+class Inner(ValueObject):
+    name: str | None = None
+
+
+class InnerWithRequiredName(ValueObject):
+    name: str
 
 
 class TestValueObjectListInit:
@@ -25,10 +33,7 @@ class TestValueObjectListInit:
             assert field.content_type is ct
 
     def test_value_object_content_type(self):
-        class Inner(BaseValueObject):
-            name: str | None = None
-
-        vo = ValueObject(value_object_cls=Inner)
+        vo = ValueObjectField(value_object_cls=Inner)
         field = ValueObjectList(content_type=vo)
         assert field.content_type is vo
 
@@ -37,11 +42,7 @@ class TestValueObjectListInit:
 
         List's ``pickled`` kwarg has no effect.
         """
-
-        class Inner(BaseValueObject):
-            name: str | None = None
-
-        vo = ValueObject(value_object_cls=Inner)
+        vo = ValueObjectField(value_object_cls=Inner)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             field = ValueObjectList(content_type=vo, pickled=True)
@@ -59,10 +60,7 @@ class TestValueObjectListCastToType:
             field._cast_to_type("not a list")
 
     def test_value_object_content_type_cast(self):
-        class Inner(BaseValueObject):
-            name: str | None = None
-
-        vo = ValueObject(value_object_cls=Inner)
+        vo = ValueObjectField(value_object_cls=Inner)
         field = ValueObjectList(content_type=vo)
         result = field._cast_to_type([{"name": "Alice"}, {"name": "Bob"}])
         assert len(result) == 2
@@ -70,10 +68,7 @@ class TestValueObjectListCastToType:
         assert result[1].name == "Bob"
 
     def test_value_object_content_type_invalid_data(self):
-        class Inner(BaseValueObject):
-            name: str
-
-        vo = ValueObject(value_object_cls=Inner)
+        vo = ValueObjectField(value_object_cls=InnerWithRequiredName)
         field = ValueObjectList(content_type=vo)
         with pytest.raises(ValidationError):
             field._cast_to_type(["not a valid vo input"])
@@ -96,10 +91,7 @@ class TestValueObjectListCastToType:
 
 class TestValueObjectListAsDict:
     def test_as_dict_with_value_object_content(self):
-        class Inner(BaseValueObject):
-            name: str | None = None
-
-        vo = ValueObject(value_object_cls=Inner)
+        vo = ValueObjectField(value_object_cls=Inner)
         field = ValueObjectList(content_type=vo)
         items = [Inner(name="Alice"), Inner(name="Bob")]
         result = field.as_dict(items)

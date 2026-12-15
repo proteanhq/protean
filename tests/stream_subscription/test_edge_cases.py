@@ -4,22 +4,20 @@ from uuid import uuid4
 
 import pytest
 
-from protean import handle
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Event, EventHandler, handle
 from protean.fields import Identifier, String
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 
 
-class EdgeCaseEvent(BaseEvent):
+class EdgeCaseEvent(Event):
     """An event that the edge case tests feed to the subscription."""
 
     test_id: Identifier(required=True)
     message: String()
 
 
-class EdgeCaseEventHandler(BaseEventHandler):
+class EdgeCaseEventHandler(EventHandler):
     """Record each EdgeCaseEvent it handles."""
 
     processed_events = []

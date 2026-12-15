@@ -3,8 +3,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
     ConfigurationError,
@@ -14,27 +14,31 @@ from protean.exceptions import (
 from protean.fields import Identifier, String
 
 
+class UnregisteredAggregate(Aggregate):
+    """An aggregate that no test registers."""
+
+
 class UserStatus(Enum):
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event, part_of="User"):
     user_id: Identifier(required=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
 
 
-class UserActivated(BaseEvent):
+class UserActivated(Event, part_of="User"):
     user_id: Identifier(required=True)
 
 
-class UserRenamed(BaseEvent):
+class UserRenamed(Event, part_of="User"):
     user_id: Identifier(required=True)
     name: String(required=True, max_length=50)
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     user_id: Identifier(identifier=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
@@ -70,17 +74,17 @@ class User(BaseAggregate):
 
 # Order is not event-sourced. ``create_snapshot`` and ``create_snapshots`` raise for
 # it, and ``create_all_snapshots`` leaves it out.
-class Order(BaseAggregate):
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     total: String(max_length=50)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(UserActivated, part_of=User)
-    test_domain.register(UserRenamed, part_of=User)
+    test_domain.register(User)
+    test_domain.register(UserRegistered)
+    test_domain.register(UserActivated)
+    test_domain.register(UserRenamed)
     test_domain.register(Order)
     test_domain.init(traverse=False)
 
@@ -162,9 +166,6 @@ class TestCreateSnapshot:
 
     @pytest.mark.eventstore
     def test_raises_for_unregistered_aggregate(self, test_domain):
-        class UnregisteredAggregate(BaseAggregate):
-            pass
-
         with pytest.raises(IncorrectUsageError, match="not registered"):
             test_domain.create_snapshot(UnregisteredAggregate, "some-id")
 
@@ -281,9 +282,6 @@ class TestCreateSnapshots:
 
     @pytest.mark.eventstore
     def test_raises_for_unregistered_aggregate(self, test_domain):
-        class UnregisteredAggregate(BaseAggregate):
-            pass
-
         with pytest.raises(IncorrectUsageError, match="not registered"):
             test_domain.create_snapshots(UnregisteredAggregate)
 

@@ -2,21 +2,25 @@
 
 import pytest
 
-from protean import Domain, current_domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
-from protean.core.upcaster import BaseUpcaster
+from protean import (
+    Aggregate,
+    Domain,
+    Event,
+    Projection,
+    Projector,
+    Upcaster,
+    current_domain,
+)
+from protean.core.projector import on
 from protean.fields import Identifier, String
 from protean.utils.eventing import Message
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String()
 
 
-class Opened(BaseEvent):
+class Opened(Event, part_of=Account):
     __version__ = 2
 
     account_id: Identifier(required=True)
@@ -24,17 +28,17 @@ class Opened(BaseEvent):
     currency: String(required=True)
 
 
-class UpcastOpenedV1ToV2(BaseUpcaster):
+class UpcastOpenedV1ToV2(Upcaster, event_type=Opened, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
         return {**data, "currency": "USD"}
 
 
-class AccountView(BaseProjection):
+class AccountView(Projection):
     account_id: Identifier(identifier=True)
     currency: String()
 
 
-class AccountViewProjector(BaseProjector):
+class AccountViewProjector(Projector, projector_for=AccountView, aggregates=[Account]):
     @on(Opened)
     def on_opened(self, event: Opened) -> None:
         current_domain.repository_for(AccountView).add(
@@ -44,15 +48,15 @@ class AccountViewProjector(BaseProjector):
 
 def _v1_opened_message() -> Message:
     # The same event as stored before its version bump.
-    class Opened(BaseEvent):
-        account_id: Identifier(required=True)
-        name: String()
-
     old_domain = Domain(name="Rebuild")
-    old_domain.register(Account)
-    old_domain.register(Opened, part_of=Account)
-    old_domain.init(traverse=False)
     try:
+
+        class Opened(Event, domain=old_domain, part_of=Account):
+            account_id: Identifier(required=True)
+            name: String()
+
+        old_domain.register(Account)
+        old_domain.init(traverse=False)
         with old_domain.domain_context():
             account = Account(name="Old")
             account.raise_(Opened(account_id=account.id, name="Old"))
@@ -68,16 +72,14 @@ def test_rebuild_replays_an_older_event_version_through_its_upcaster():
     assert message.metadata.headers.type == "Rebuild.Opened.v1"
 
     domain = Domain(name="Rebuild")
-    domain.register(Account)
-    domain.register(Opened, part_of=Account)
-    domain.upcaster(UpcastOpenedV1ToV2, event_type=Opened, from_version=1, to_version=2)
-    domain.register(AccountView)
-    domain.register(
-        AccountViewProjector, projector_for=AccountView, aggregates=[Account]
-    )
-    domain.init(traverse=False)
-
     try:
+        domain.register(Account)
+        domain.register(Opened)
+        domain.register(UpcastOpenedV1ToV2)
+        domain.register(AccountView)
+        domain.register(AccountViewProjector)
+        domain.init(traverse=False)
+
         with domain.domain_context():
             domain.event_store._adapter.write_message(
                 message.metadata.headers.stream,

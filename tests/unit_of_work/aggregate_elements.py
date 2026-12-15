@@ -1,12 +1,10 @@
 from datetime import datetime
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.repository import BaseRepository
+from protean import Aggregate, Entity, Repository
 from protean.fields import DateTime, HasMany, HasOne, Integer, Reference, String, Text
 
 
-class Post(BaseAggregate):
+class Post(Aggregate):
     title: String(required=True, max_length=1000)
     slug: String(required=True, max_length=1024)
     content: Text(required=True)
@@ -16,18 +14,18 @@ class Post(BaseAggregate):
     comments = HasMany("tests.unit_of_work.aggregate_elements.Comment")
 
 
-class PostMeta(BaseEntity):
+class PostMeta(Entity, part_of=Post):
     likes: Integer(default=0)
 
     post = Reference(Post)
 
 
-class Comment(BaseEntity):
+class Comment(Entity, part_of=Post):
     content: Text(required=True)
     commented_at: DateTime(default=datetime.now)
 
     post = Reference(Post)
 
 
-class PostRepository(BaseRepository):
+class PostRepository(Repository, part_of=Post):
     pass

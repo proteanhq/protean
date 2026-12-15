@@ -3,7 +3,7 @@
 import copy
 import logging
 import math
-from collections.abc import Callable, Iterator, KeysView
+from collections.abc import Callable, Iterator, KeysView, Mapping
 from typing import TYPE_CHECKING, Any, Self, override
 
 from protean._deprecation import warn_from_registry
@@ -437,16 +437,17 @@ class QuerySet:
         """Run a raw query on the database and return the matching entities.
 
         Protean sends the query to the database without checking it. Any error from the
-        adapter or the database is raised unchanged. The bundled adapters
-        ignore ``data``. To bind values to placeholders, use the provider's
-        ``raw()``.
+        adapter or the database is raised unchanged. The SQLAlchemy adapter
+        binds ``data`` to the query's named placeholders, such as ``:name``.
 
         ``order_by``, ``offset``, ``limit`` and any ``only()`` selection do not
         apply. The result always holds full entities, never ``Record``
         objects.
 
         Raises:
-            NotSupportedError: The provider does not support raw queries.
+            IncorrectUsageError: ``data`` is neither ``None`` nor a mapping.
+            NotSupportedError: The provider does not support raw queries, or
+                the adapter cannot bind ``data`` and ``data`` is not empty.
         """
         logger.debug(
             f"Query `{self.__class__.__name__}` objects with raw query {query}"
@@ -457,7 +458,10 @@ class QuerySet:
         # Reset the cache only once the read succeeds, so a raise leaves it as
         # it was.
         self._result_cache = None
-        self._cache(results, lambda: self.raw(query, data))
+        # Copy ``data`` so a re-run of an empty result binds this call's values,
+        # even after the caller changes its dict.
+        data_copy = dict(data) if isinstance(data, Mapping) else data
+        self._cache(results, lambda: self.raw(query, data_copy))
         return results
 
     def delete(self) -> int:

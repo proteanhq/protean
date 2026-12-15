@@ -2,10 +2,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, CommandHandler, Event
+from protean.core.aggregate import apply
 from protean.fields import Identifier, String
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain, g
@@ -18,25 +16,25 @@ def _reset_captured():
     _captured_context.clear()
 
 
-class TaskCreated(BaseEvent):
+class TaskCreated(Event, part_of="Task"):
     task_id = Identifier(required=True)
     title = String(required=True)
 
 
-class TaskCompleted(BaseEvent):
+class TaskCompleted(Event, part_of="Task"):
     task_id = Identifier(required=True)
 
 
-class CreateTask(BaseCommand):
+class CreateTask(Command, part_of="Task"):
     task_id = Identifier(identifier=True)
     title = String(required=True)
 
 
-class CompleteTask(BaseCommand):
+class CompleteTask(Command, part_of="Task"):
     task_id = Identifier(identifier=True)
 
 
-class Task(BaseAggregate):
+class Task(Aggregate, event_sourced=True):
     task_id = Identifier(identifier=True)
     title = String(required=True)
     status = String(default="PENDING")
@@ -61,7 +59,7 @@ class Task(BaseAggregate):
         self.status = "COMPLETED"
 
 
-class ContextCapturingHandler(BaseCommandHandler):
+class ContextCapturingHandler(CommandHandler, part_of=Task):
     """Records ``g.message_in_context`` while it handles a task command."""
 
     @handle(CreateTask)
@@ -101,12 +99,12 @@ class ContextCapturingHandler(BaseCommandHandler):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Task, event_sourced=True)
-    test_domain.register(TaskCreated, part_of=Task)
-    test_domain.register(TaskCompleted, part_of=Task)
-    test_domain.register(CreateTask, part_of=Task)
-    test_domain.register(CompleteTask, part_of=Task)
-    test_domain.register(ContextCapturingHandler, part_of=Task)
+    test_domain.register(Task)
+    test_domain.register(TaskCreated)
+    test_domain.register(TaskCompleted)
+    test_domain.register(CreateTask)
+    test_domain.register(CompleteTask)
+    test_domain.register(ContextCapturingHandler)
     test_domain.init(traverse=False)
 
 

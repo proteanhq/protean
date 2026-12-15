@@ -3,8 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Command, CommandHandler
 from protean.fields import Float, Identifier, String
 from protean.infra import causation
 from protean.infra.causation import CausationNode
@@ -24,13 +23,13 @@ from tests.tracing.elements import (
 )
 
 
-class PlaceAndConfirmOrder(BaseCommand):
+class PlaceAndConfirmOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
     customer = String(required=True)
     amount = Float(required=True)
 
 
-class PlaceAndConfirmHandler(BaseCommandHandler):
+class PlaceAndConfirmHandler(CommandHandler, part_of=Order):
     @handle(PlaceAndConfirmOrder)
     def place_and_confirm(self, command: PlaceAndConfirmOrder) -> None:
         order = Order.place(
@@ -42,14 +41,14 @@ class PlaceAndConfirmHandler(BaseCommandHandler):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Order, event_sourced=True)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(OrderConfirmed, part_of=Order)
-    test_domain.register(OrderShipped, part_of=Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(ConfirmOrder, part_of=Order)
-    test_domain.register(ShipOrder, part_of=Order)
-    test_domain.register(OrderCommandHandler, part_of=Order)
+    test_domain.register(Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(OrderConfirmed)
+    test_domain.register(OrderShipped)
+    test_domain.register(PlaceOrder)
+    test_domain.register(ConfirmOrder)
+    test_domain.register(ShipOrder)
+    test_domain.register(OrderCommandHandler)
     test_domain.init(traverse=False)
 
 
@@ -230,7 +229,7 @@ class TestTraceEffects:
 class TestTraceEffectsWithChain:
     @pytest.fixture(autouse=True)
     def register_event_handler(self, test_domain):
-        test_domain.register(OrderPlacedAutoConfirmHandler, part_of=Order)
+        test_domain.register(OrderPlacedAutoConfirmHandler)
         test_domain.init(traverse=False)
 
     @pytest.mark.eventstore
@@ -295,8 +294,8 @@ class TestBuildCausationTree:
 
     @pytest.mark.eventstore
     def test_multiple_events_from_single_command(self, test_domain, order_id):
-        test_domain.register(PlaceAndConfirmOrder, part_of=Order)
-        test_domain.register(PlaceAndConfirmHandler, part_of=Order)
+        test_domain.register(PlaceAndConfirmOrder)
+        test_domain.register(PlaceAndConfirmHandler)
         test_domain.init(traverse=False)
 
         correlation_id = "test-multi-corr"
@@ -318,7 +317,7 @@ class TestBuildCausationTree:
 
     @pytest.mark.eventstore
     def test_chained_tree_structure(self, test_domain, order_id):
-        test_domain.register(OrderPlacedAutoConfirmHandler, part_of=Order)
+        test_domain.register(OrderPlacedAutoConfirmHandler)
         test_domain.init(traverse=False)
 
         correlation_id = "test-chain-corr"

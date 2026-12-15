@@ -2,30 +2,28 @@
 
 import pytest
 
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
+from protean import Projection, Query, QueryHandler
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Float, Identifier, String
 from protean.utils.mixins import read
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id: Identifier(identifier=True)
     customer_name: String(max_length=100)
     status: String(max_length=20)
     total_amount: Float()
 
 
-class GetOrdersByCustomer(BaseQuery):
+class GetOrdersByCustomer(Query, part_of=OrderSummary):
     customer_id: Identifier(required=True)
 
 
-class GetOrderById(BaseQuery):
+class GetOrderById(Query, part_of=OrderSummary):
     order_id: Identifier(required=True)
 
 
-class OrderSummaryQueryHandler(BaseQueryHandler):
+class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
     @read(GetOrdersByCustomer)
     def get_by_customer(self, query: GetOrdersByCustomer):
         return [
@@ -46,13 +44,26 @@ class OrderSummaryQueryHandler(BaseQueryHandler):
         return {"order_id": query.order_id, "status": "shipped"}
 
 
+class OrphanQuery(Query):
+    value: String()
+
+
+class ProductCatalog(Projection):
+    product_id: Identifier(identifier=True)
+    name: String(max_length=200)
+
+
+class SearchProducts(Query, part_of=ProductCatalog):
+    keyword: String(required=True)
+
+
 class TestQueryProcessorDispatch:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-        test_domain.register(GetOrderById, part_of=OrderSummary)
-        test_domain.register(OrderSummaryQueryHandler, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
+        test_domain.register(GetOrderById)
+        test_domain.register(OrderSummaryQueryHandler)
         test_domain.init(traverse=False)
 
     def test_dispatch_routes_query_to_handler_and_returns_result(self, test_domain):
@@ -67,22 +78,12 @@ class TestQueryProcessorDispatch:
             test_domain.dispatch("not a query")
 
     def test_dispatch_rejects_unregistered_query(self, test_domain):
-        class OrphanQuery(BaseQuery):
-            value: String()
-
         with pytest.raises(IncorrectUsageError, match="is not registered"):
             test_domain.dispatch(OrphanQuery(value="test"))
 
     def test_dispatch_rejects_query_without_handler(self, test_domain):
-        class ProductCatalog(BaseProjection):
-            product_id: Identifier(identifier=True)
-            name: String(max_length=200)
-
-        class SearchProducts(BaseQuery):
-            keyword: String(required=True)
-
         test_domain.register(ProductCatalog)
-        test_domain.register(SearchProducts, part_of=ProductCatalog)
+        test_domain.register(SearchProducts)
         test_domain.init(traverse=False)
 
         with pytest.raises(IncorrectUsageError, match="No Query Handler registered"):
@@ -93,9 +94,9 @@ class TestQueryProcessorHandlerFor:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-        test_domain.register(GetOrderById, part_of=OrderSummary)
-        test_domain.register(OrderSummaryQueryHandler, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
+        test_domain.register(GetOrderById)
+        test_domain.register(OrderSummaryQueryHandler)
         test_domain.init(traverse=False)
 
     def test_handler_for_returns_handler_class(self, test_domain):
@@ -105,15 +106,8 @@ class TestQueryProcessorHandlerFor:
         assert handler_cls is OrderSummaryQueryHandler
 
     def test_handler_for_returns_none_when_no_handler(self, test_domain):
-        class ProductCatalog(BaseProjection):
-            product_id: Identifier(identifier=True)
-            name: String(max_length=200)
-
-        class SearchProducts(BaseQuery):
-            keyword: String(required=True)
-
         test_domain.register(ProductCatalog)
-        test_domain.register(SearchProducts, part_of=ProductCatalog)
+        test_domain.register(SearchProducts)
         test_domain.init(traverse=False)
 
         handler_cls = test_domain._query_processor.handler_for(

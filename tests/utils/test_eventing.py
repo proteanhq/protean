@@ -1,14 +1,13 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.fields import String
 from protean.utils.eventing import Message, Metadata
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String(required=True, max_length=100)
 
 
-class AccountOpened(BaseEvent):
+class AccountOpened(Event, part_of=Account):
     name: String(required=True)
 
 
@@ -51,7 +50,7 @@ class TestMessageDunderMethods:
 class TestEnsureHeaders:
     def test_ensure_headers_creates_headers_when_missing(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(AccountOpened, part_of=Account)
+        test_domain.register(AccountOpened)
         test_domain.init(traverse=False)
 
         event = AccountOpened(name="Alice")

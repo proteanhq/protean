@@ -9,26 +9,25 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
+from protean.core.aggregate import apply
 from protean.fields import Identifier
 from protean.server import Engine
 from protean.utils import Processing, fqn
 from protean.utils.mixins import handle
 
 
-class Pinged(BaseEvent):
+class Pinged(Event, part_of="Thing"):
     id = Identifier()
 
 
-class Thing(BaseAggregate):
+class Thing(Aggregate, event_sourced=True):
     @apply
     def on_pinged(self, event: Pinged) -> None:
         pass
 
 
-class ThingHandler(BaseEventHandler):
+class ThingHandler(EventHandler, part_of=Thing):
     @handle(Pinged)
     def on_pinged(self, event: Pinged) -> None:
         pass
@@ -37,9 +36,9 @@ class ThingHandler(BaseEventHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.config["event_processing"] = Processing.ASYNC.value
-    test_domain.register(Thing, event_sourced=True)
-    test_domain.register(Pinged, part_of=Thing)
-    test_domain.register(ThingHandler, part_of=Thing)
+    test_domain.register(Thing)
+    test_domain.register(Pinged)
+    test_domain.register(ThingHandler)
     test_domain.init(traverse=False)
 
 

@@ -59,7 +59,7 @@ def _live_ir_for_test7() -> dict:
     from protean.utils.domain_discovery import derive_domain
 
     domain = derive_domain(_TEST7_DOMAIN)
-    domain.init(traverse=False)
+    domain.init()
     try:
         return IRBuilder(domain).build()
     finally:

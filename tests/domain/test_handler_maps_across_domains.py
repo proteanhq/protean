@@ -11,17 +11,20 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+    Query,
+    QueryHandler,
+)
+from protean.core.projector import on
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle, read
@@ -29,48 +32,48 @@ from protean.utils.mixins import handle, read
 calls: defaultdict[str, list[str]] = defaultdict(list)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer = String()
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
     customer = String()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier()
     customer = String()
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     customer = String()
 
 
-class GetOrderSummary(BaseQuery):
+class GetOrderSummary(Query, part_of=OrderSummary):
     order_id = Identifier()
 
 
-class OrderCommands(BaseCommandHandler):
+class OrderCommands(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> None:
         calls["command_handler"].append(current_domain.name)
 
 
-class OrderEvents(BaseEventHandler):
+class OrderEvents(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def placed(self, event: OrderPlaced) -> None:
         calls["event_handler"].append(current_domain.name)
 
 
-class OrderSummaryProjector(BaseProjector):
+class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
     @on(OrderPlaced)
     def placed(self, event: OrderPlaced) -> None:
         calls["projector"].append(current_domain.name)
 
 
-class Fulfillment(BaseProcessManager):
+class Fulfillment(ProcessManager):
     order_id = Identifier()
 
     @handle(OrderPlaced, start=True, correlate="order_id")
@@ -79,7 +82,7 @@ class Fulfillment(BaseProcessManager):
         self.order_id = event.order_id
 
 
-class OrderSummaryQueries(BaseQueryHandler):
+class OrderSummaryQueries(QueryHandler, part_of=OrderSummary):
     @read(GetOrderSummary)
     def get(self, query: GetOrderSummary) -> None:
         calls["query_handler"].append(current_domain.name)
@@ -123,17 +126,15 @@ def _run_in_domain(name: str, action: Callable[[], None]) -> None:
     domain.config["message_processing"] = "sync"
 
     domain.register(Order)
-    domain.register(PlaceOrder, part_of=Order)
-    domain.register(OrderPlaced, part_of=Order)
+    domain.register(PlaceOrder)
+    domain.register(OrderPlaced)
     domain.register(OrderSummary)
-    domain.register(GetOrderSummary, part_of=OrderSummary)
-    domain.register(OrderCommands, part_of=Order)
-    domain.register(OrderEvents, part_of=Order)
-    domain.register(
-        OrderSummaryProjector, projector_for=OrderSummary, aggregates=[Order]
-    )
+    domain.register(GetOrderSummary)
+    domain.register(OrderCommands)
+    domain.register(OrderEvents)
+    domain.register(OrderSummaryProjector)
     domain.register(Fulfillment)
-    domain.register(OrderSummaryQueries, part_of=OrderSummary)
+    domain.register(OrderSummaryQueries)
 
     try:
         domain.init(traverse=False)

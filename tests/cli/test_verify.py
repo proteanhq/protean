@@ -374,15 +374,14 @@ class TestVerifyLintConfig:
 
 
 _COMMAND_VERBS_DOMAIN = """
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 
 domain = Domain()
 domain.config["lint"]["command_verbs"] = {verbs!r}
 
 
-@domain.aggregate
-class Stock:
+class Stock(Aggregate):
     title = String()
 """
 

@@ -34,7 +34,7 @@ class Order(BaseAggregate):
         del current
 
     def reorder(self) -> "Order":
-        from tests.ir.support.behavioral_domain.behavior import Order as Reordered
+        from tests.ir.support.behavioral_domain.behavior import Order as Reordered  # noqa: PLW0406
 
         return Reordered(status="reordered")
 
