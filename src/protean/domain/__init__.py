@@ -299,8 +299,10 @@ class Domain:
         caller_frame = inspect.stack()[1]
         # This file already ran, also when ``sys.modules`` holds no module from
         # it, as after IPython's ``%run`` or ``runpy.run_path()``.
-        self._created_in: str = caller_frame.filename
-        self.name = name if name else caller_frame.frame.f_globals["__name__"]
+        self._created_in: str = os.path.realpath(caller_frame.filename)
+        caller_module = caller_frame.frame.f_globals["__name__"]
+        self._created_by = folders.record_module_load(caller_module)
+        self.name = name if name else caller_module
 
         self._domain_registry = _DomainRegistry()
 
@@ -964,7 +966,7 @@ class Domain:
 
     def _was_created_in(self, file_path: str) -> bool:
         """Return whether code in ``file_path`` created this domain."""
-        return os.path.realpath(self._created_in) == os.path.realpath(file_path)
+        return self._created_in == os.path.realpath(file_path)
 
     def _is_domain_file(self, file_path: str) -> bool:
         """Return whether a frame on the call stack runs code from ``file_path``.
@@ -3259,7 +3261,7 @@ class _ImportedFiles:
     """The resolved file of each module in ``sys.modules``."""
 
     def __init__(self) -> None:
-        self._files: dict[str, ModuleType] = {}
+        self._files: dict[Path | None, ModuleType] = {}
         self._names: set[str] = set()
 
     def holds(self, file: str) -> bool:
@@ -3281,8 +3283,8 @@ class _ImportedFiles:
             self._names.add(name)
             module_file = getattr(module, "__file__", None)
             if isinstance(module_file, str):
-                self._files.setdefault(os.path.realpath(module_file), module)
-        return self._files.get(os.path.realpath(file))
+                self._files.setdefault(folders.real_file(module_file), module)
+        return self._files.get(folders.real_file(file))
 
 
 def _file_module_name(filename: str, module_name: str) -> str:

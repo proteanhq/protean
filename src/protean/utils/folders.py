@@ -33,7 +33,7 @@ _claims: dict[Path, "Domain"] = {}
 
 
 class _Load(NamedTuple):
-    """The load of a module file that created a class."""
+    """One load of a module file."""
 
     file: str | None
     module: "weakref.ref[ModuleType] | None"
@@ -43,6 +43,17 @@ class _Load(NamedTuple):
 # The load that created each element class and each of its bases, recorded when
 # the element class is created.
 _loads: "weakref.WeakKeyDictionary[type, _Load]" = weakref.WeakKeyDictionary()
+
+# The latest load of each resolved file that created a class or a domain, and the
+# files with more than one such load.
+_last_loads: dict[Path, _Load] = {}
+_loaded_again: set[Path] = set()
+
+# The spec each module had at the first ``init()`` that saw it.
+# ``importlib.reload()`` gives the module a new one.
+_first_specs: "weakref.WeakKeyDictionary[ModuleType, object]" = (
+    weakref.WeakKeyDictionary()
+)
 
 
 def is_skipped(path: Path) -> bool:
@@ -138,21 +149,70 @@ def domain_of_file(file: str | None) -> "Domain | None":
     return None
 
 
-def class_file(cls: type) -> str | None:
-    """Return the file of the module that created *cls*, or ``None`` for none.
+def real_file(file: str | None) -> Path | None:
+    """Return *file* with its links resolved, or ``None`` for none."""
+    return None if file is None else _real(Path(file))
 
-    The first call records the load of the module. A module imported again under
-    the same name gives a new module, and the file of an older class stays its own.
+
+def class_file(cls: type) -> str | None:
+    """Return the file of the module that created *cls*, or ``None`` for none."""
+    return record_load(cls).file
+
+
+def record_load(cls: type) -> _Load:
+    """Return the load that created *cls*, and record it on the first call.
+
+    A module imported again under the same name gives a new module, and the load
+    of an older class stays its own.
     """
     load = _loads.get(cls)
     if load is None:
-        module = sys.modules.get(cls.__module__)
-        load = _loads[cls] = _Load(
-            _file_of(module),
-            weakref.ref(module) if isinstance(module, ModuleType) else None,
-            getattr(module, "__spec__", None),
-        )
-    return load.file
+        load = _loads[cls] = record_module_load(cls.__module__)
+    return load
+
+
+def record_module_load(module_name: str) -> _Load:
+    """Return the load of the module now named *module_name*, and record it."""
+    module = sys.modules.get(module_name)
+    load = _Load(
+        _file_of(module),
+        weakref.ref(module) if isinstance(module, ModuleType) else None,
+        getattr(module, "__spec__", None),
+    )
+    file = real_file(load.file)
+    if file is not None:
+        last = _last_loads.get(file)
+        if last is not None and not is_same_load(last, load):
+            _loaded_again.add(file)
+        _last_loads[file] = load
+    return load
+
+
+def is_same_load(one: _Load, other: _Load) -> bool:
+    """Return whether *one* and *other* are the same load."""
+    # Each call to ``weakref.ref()`` on a module returns the same object, and the
+    # loads keep that object after the module is gone.
+    return one.module is other.module and one.spec is other.spec
+
+
+def is_loaded_again(load: _Load) -> bool:
+    """Return whether the file of *load* has had more than one load."""
+    return real_file(load.file) in _loaded_again
+
+
+def record_specs() -> None:
+    """Record the spec of every module in ``sys.modules`` not seen before."""
+    for module in list(sys.modules.values()):
+        # ``cffi`` enters objects that pass ``isinstance()`` as a module and take
+        # no weak reference.
+        if issubclass(type(module), ModuleType) and module not in _first_specs:
+            _first_specs[module] = getattr(module, "__spec__", None)
+
+
+def is_reloaded(module: ModuleType) -> bool:
+    """Return whether *module* was reloaded after an ``init()`` first saw it."""
+    spec = getattr(module, "__spec__", None)
+    return _first_specs.get(module, spec) is not spec
 
 
 def classes_in_folder(domain: "Domain") -> list[type]:
@@ -170,15 +230,10 @@ def classes_in_folder(domain: "Domain") -> list[type]:
 
 def modules_in_folder(domain: "Domain") -> dict[str, ModuleType]:
     """Return the modules in ``sys.modules`` whose file lies in the folder of *domain*."""
-    root = domain._root_dir()
-    # A text match first, because resolving the file of every module is slow.
-    prefixes = tuple({str(root.absolute()), str(root.resolve())})
     return {
         name: module
         for name, module in list(sys.modules.items())
-        if (file := _file_of(module)) is not None
-        and file.startswith(prefixes)
-        and domain_of_file(file) is domain
+        if domain_of_file(_file_of(module)) is domain
     }
 
 
@@ -194,52 +249,39 @@ def from_earlier_loads(classes: Iterable[type]) -> set[type]:
     if not unsure:
         return set()
     loaded = _modules_by_file()
-    last_loads = {
-        _real(Path(load.file)): load
-        for load in list(_loads.values())
-        if load.file is not None
-    }
-    return {cls for cls in unsure if _is_from_earlier_load(cls, loaded, last_loads)}
+    return {cls for cls in unsure if _is_from_earlier_load(cls, loaded)}
 
 
 def _is_module_unchanged(cls: type) -> bool:
     """Return whether the module that created *cls* still has that load and name."""
-    file = class_file(cls)
+    load = record_load(cls)
     module = sys.modules.get(cls.__module__)
-    created_by = _loads[cls].module
     return (
         module is not None
-        and created_by is not None
-        and created_by() is module
-        and _file_of(module) == file
+        and load.module is not None
+        and load.module() is module
+        and _file_of(module) == load.file
         and _holds(module, cls)
     )
 
 
-def _modules_by_file() -> dict[Path, list[ModuleType]]:
-    loaded: dict[Path, list[ModuleType]] = {}
+def _modules_by_file() -> dict[Path | None, list[ModuleType]]:
+    loaded: dict[Path | None, list[ModuleType]] = {}
     for module in list(sys.modules.values()):
-        file = _file_of(module)
-        if file is not None:
-            loaded.setdefault(_real(Path(file)), []).append(module)
+        loaded.setdefault(real_file(_file_of(module)), []).append(module)
     return loaded
 
 
 def _is_from_earlier_load(
-    cls: type,
-    loaded: dict[Path, list[ModuleType]],
-    last_loads: dict[Path, _Load],
+    cls: type, loaded: dict[Path | None, list[ModuleType]]
 ) -> bool:
-    file = class_file(cls)
+    load = record_load(cls)
+    file = real_file(load.file)
     if file is None:
         return False
-    real = _real(Path(file))
-    modules = loaded.get(real, [])
+    modules = loaded.get(file, [])
     if not modules:
-        # The classes of one load share one weak reference to its module.
-        last, load = last_loads[real], _loads[cls]
-        same = last.module is load.module and last.spec is load.spec
-        return not same or not os.path.exists(file)
+        return not is_same_load(_last_loads[file], load) or not file.exists()
     # The traversal can keep an earlier load in ``sys.modules`` under another
     # name, so the module under the class's own name decides when it is there.
     named = sys.modules.get(cls.__module__)
@@ -249,7 +291,7 @@ def _is_from_earlier_load(
 
 def _holds(module: ModuleType, cls: type) -> bool:
     """Return whether the load that *module* has now created *cls*."""
-    load = _loads[cls]
+    load = record_load(cls)
     if load.module is not None and load.module() is module:
         # ``importlib.reload()`` keeps the module object and the names the file
         # no longer defines, and gives the module a new spec.

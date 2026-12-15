@@ -8,6 +8,7 @@ import subprocess
 import sys
 import warnings
 from collections.abc import Iterator
+from types import ModuleType
 
 import pytest
 
@@ -38,6 +39,8 @@ class Shop:
     def __init__(self, trees: Trees) -> None:  # noqa: F811
         self.trees = trees
         self.folder = trees.copy("reloaded") / "fa_shop"
+        # ``init()`` warns only while the old classes exist.
+        self._earlier_loads: list[dict[str, object]] = []
 
     def write(self, name: str, variant: str) -> None:
         shutil.copyfile(VARIANTS / f"{variant}.py", self.folder / f"{name}.py")
@@ -70,11 +73,13 @@ class Shop:
 
     def forget(self) -> None:
         for name in [n for n in sys.modules if n.split(".")[0] == "fa_shop"]:
-            del sys.modules[name]
+            self._earlier_loads.append(dict(vars(sys.modules.pop(name))))
 
     def reload(self, *names: str) -> None:
         for name in names:
-            importlib.reload(sys.modules[f"fa_shop.{name}"])
+            module = sys.modules[f"fa_shop.{name}"]
+            self._earlier_loads.append(dict(vars(module)))
+            importlib.reload(module)
 
     def load_again(self, how: str, *names: str) -> Domain:
         if how == "forget":
@@ -207,6 +212,23 @@ class TestEveryModuleLoadedAgain:
         assert {second["Order"], second["OrderModel"]} <= registered
         assert not {first["Order"], first["OrderModel"]} & registered
 
+    def test_a_file_run_by_path_again_without_its_classes(self, shop):
+        shop.write("domain", "single")
+        first = runpy.run_path(str(shop.folder / "domain.py"))
+        shop.trees.domains.append(first["domain"])
+        first["domain"].init()
+        first["domain"].close()
+        shop.write("domain", "../fa_shop/domain")
+
+        domain = runpy.run_path(str(shop.folder / "domain.py"))["domain"]
+        shop.trees.domains.append(domain)
+        with pytest.warns(
+            RuntimeWarning, match="The latest load has no `Order`, `OrderModel`"
+        ):
+            domain.init()
+
+        assert not {first["Order"], first["OrderModel"]} & _records(domain)
+
     def test_the_classes_of_a_deleted_file_stay_out(self, shop):
         shop.write("customer", "customer")
         first = shop.first_load()
@@ -298,6 +320,24 @@ def test_a_module_put_back_in_sys_modules_keeps_its_classes(shop):
 
     assert saved["fa_shop.product"].Product in _records(domain)
     assert temporary not in _records(domain)
+
+
+class ModuleLookalike:
+    """An object like the ones ``cffi`` enters in ``sys.modules``."""
+
+    __slots__ = ()
+    __class__ = ModuleType
+
+
+def test_an_object_in_sys_modules_that_is_no_module(shop, monkeypatch):
+    lookalike = ModuleLookalike()
+    assert isinstance(lookalike, ModuleType)
+    monkeypatch.setitem(sys.modules, "fa_lookalike", lookalike)
+
+    domain = shop.load()
+    domain.init()
+
+    assert "Product" in _names(domain)
 
 
 def test_a_class_with_no_module_file_is_from_no_earlier_load():
@@ -442,6 +482,75 @@ class TestSomeModulesLoadedAgain:
         assert _message(exc) == (
             "Module `fa_shop.handler` refers to domain `Shop` from an earlier load "
             "of its module. Reload `fa_shop.handler` too, or restart the process."
+        )
+
+    def test_a_module_that_holds_an_old_domain_of_a_subclass_raises(self, shop):
+        shop.write("domain", "subclassed_domain")
+        shop.write("handler", "bound_handler")
+        shop.first_load()
+        shop.reload("domain", "product")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            shop.load().init()
+
+        assert "Module `fa_shop.handler` refers to domain `Shop`" in _message(exc)
+
+    def test_a_module_of_functions_imported_through_a_link_raises(self, shop):
+        shop.first_load()
+        link = shop.trees.root / "link"
+        link.symlink_to(shop.folder, target_is_directory=True)
+        sys.modules["fa_shop"].__path__ = [str(link)]
+        shop.write("helpers", "functions")
+        importlib.import_module("fa_shop.helpers")
+        sys.modules["fa_shop"].__path__ = [str(shop.folder)]
+        shop.reload("domain", "product")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            shop.load().init()
+
+        assert "link" in sys.modules["fa_shop.helpers"].__file__
+        assert "Module `fa_shop.helpers` refers to `Product`" in _message(exc)
+
+    def test_the_removed_import_of_a_module_of_functions_raises_nothing(self, shop):
+        shop.write("helpers", "functions")
+        shop.first_load()
+        shop.write("helpers", "functions_without_import")
+
+        domain = shop.load_again("reload", "domain", "product", "helpers")
+        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+            domain.init()
+
+        assert hasattr(sys.modules["fa_shop.helpers"], "Product")
+        assert shop.cls("product", "Product") in _records(domain)
+
+    def test_a_closed_domain_from_the_same_factory_raises_nothing(
+        self, shop, monkeypatch
+    ):
+        shop.write("helpers", "functions_without_import")
+        shop.first_load()
+        other = shop.trees.domain("elsewhere", "Other")
+        other.close()
+        monkeypatch.setattr(
+            sys.modules["fa_shop.helpers"], "other", other, raising=False
+        )
+        shop.reload("product")
+
+        domain = shop.new_domain()
+        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+            domain.init()
+
+        assert shop.cls("product", "Product") in _records(domain)
+
+    def test_a_module_reloaded_before_the_one_it_imports_raises(self, shop):
+        shop.write("model", "model")
+        shop.first_load()
+        shop.reload("domain", "model", "product")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            shop.load().init()
+
+        assert "`ProductModel` refers to `Product` from an earlier load" in _message(
+            exc
         )
 
     def test_a_full_reload_of_classes_that_name_the_domain_registers_them(self, shop):

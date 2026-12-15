@@ -174,7 +174,9 @@ It raises too when such a module holds the old domain object, or when the domain
 that calls `init()` holds an old class.
 
 `init()` does not detect one file that two module names load at the same time,
-such as `shop.product` and `product`. The classes of both loads register.
+such as `shop.product` and `product`. The classes of both loads register. It
+also does not detect a function that uses an old class when its module was
+reloaded before the module it imports.
 
 ## Explicit registration
 

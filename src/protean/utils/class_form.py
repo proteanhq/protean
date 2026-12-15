@@ -310,7 +310,7 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
 
     for recorded in cls.__mro__:
         # A plain base class has no other moment that records its load.
-        folders.class_file(recorded)
+        folders.record_load(recorded)
 
     keywords = {**own.get(PASSED_KEYWORDS, {}), **kwargs}
     domain = keywords.pop("domain", None)

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import logging
-import os
 import warnings
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, TypeGuard
 
 from protean._deprecation import external_stacklevel
 from protean.domain.validation import check_created_classes
@@ -114,10 +114,13 @@ def _current_classes(domain: Domain) -> list[type]:
     """
     in_folder = folders.classes_in_folder(domain)
     old = folders.from_earlier_loads(in_folder)
-    _refuse_old_classes_held(domain, old)
     current = [cls for cls in in_folder if cls not in old]
-    _refuse_old_references(current, old)
-    _refuse_old_imports(domain, old)
+    if old:
+        _refuse_old_classes_held(domain, old)
+        _refuse_old_references(current, old)
+    folders.record_specs()
+    if old or folders.is_loaded_again(domain._created_by):
+        _refuse_old_imports(domain, old)
 
     inside = set(in_folder)
     candidates = [cls for cls in folder_candidates() if cls in inside]
@@ -140,8 +143,6 @@ def _refuse_old_classes_held(domain: Domain, old: set[type]) -> None:
 
 
 def _refuse_old_references(current: list[type], old: set[type]) -> None:
-    if not old:
-        return
     for cls in current:
         for referred in referenced_classes(cls):
             if referred in old:
@@ -160,16 +161,18 @@ def _refuse_old_imports(domain: Domain, old: set[type]) -> None:
     ``importlib.reload()`` keeps the names of imports that the file no longer
     has, and ``sys.modules`` can hold an earlier load under another name.
     """
-    reloaded = {os.path.realpath(folders.class_file(cls) or "") for cls in old}
+    reloaded_files = {folders.real_file(folders.class_file(cls)) for cls in old}
+    created_in = Path(domain._created_in)
     for name, module in sorted(folders.modules_in_folder(domain).items()):
-        if os.path.realpath(folders.module_file(name) or "") in reloaded:
+        file = folders.real_file(module.__file__)
+        if file in reloaded_files or folders.is_reloaded(module):
             continue
         for value in list(getattr(module, "__dict__", {}).values()):
             if isinstance(value, type) and value in old:
                 held = (
                     f"`{value.__name__}` from an earlier load of `{value.__module__}`"
                 )
-            elif _is_replaced_by(value, domain, name):
+            elif file != created_in and _is_replaced_by(value, domain):
                 held = f"domain `{value.name}` from an earlier load of its module"
             else:
                 continue
@@ -179,17 +182,18 @@ def _refuse_old_imports(domain: Domain, old: set[type]) -> None:
             )
 
 
-def _is_replaced_by(value: object, domain: Domain, module: str) -> bool:
-    """Return whether *value*, held by *module*, is a closed domain *domain* replaced.
+def _is_replaced_by(value: object, domain: Domain) -> TypeGuard[Domain]:
+    """Return whether *value* is the closed domain of an earlier load of *domain*'s file."""
+    from protean.domain import Domain  # noqa: PLC0415
 
-    The same file created both, and *module* is another file.
-    """
-    if not isinstance(value, type(domain)) or value is domain or not value._closed:
-        return False
-    created_in = os.path.realpath(domain._created_in)
+    # A reload of the file also replaces a ``Domain`` subclass that it declares.
     return (
-        os.path.realpath(value._created_in) == created_in
-        and os.path.realpath(folders.module_file(module) or "") != created_in
+        isinstance(value, Domain)
+        and value is not domain
+        and value._closed
+        and value._created_in == domain._created_in
+        and not folders.is_same_load(value._created_by, domain._created_by)
+        and value._root_dir() == domain._root_dir()
     )
 
 
@@ -199,8 +203,9 @@ def _warn_left_out(domain: Domain, left_out: list[type], current: list[type]) ->
     )
     latest = {_declared_as(cls) for cls in current}
     missing = ", ".join(
-        sorted(
-            f"`{cls.__name__}`" for cls in left_out if _declared_as(cls) not in latest
+        f"`{name}`"
+        for name in sorted(
+            cls.__name__ for cls in left_out if _declared_as(cls) not in latest
         )
     )
     warnings.warn(
@@ -215,9 +220,9 @@ def _warn_left_out(domain: Domain, left_out: list[type], current: list[type]) ->
     )
 
 
-def _declared_as(cls: type) -> tuple[str, str]:
+def _declared_as(cls: type) -> tuple[Path | None, str]:
     """Return the resolved file that declares *cls* and the name it has there."""
-    return os.path.realpath(folders.class_file(cls) or ""), cls.__qualname__
+    return folders.real_file(folders.class_file(cls)), cls.__qualname__
 
 
 def _shared_kind(cls: type) -> bool:
