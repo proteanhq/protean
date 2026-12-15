@@ -1,13 +1,13 @@
 """Fixture: ``QuerySet`` chain methods keep the queryset's own type."""
 
+from protean import Projection
 from protean.domain import Domain
 from protean.fields import Identifier, String
 
 domain = Domain(name="Strict")
 
 
-@domain.projection
-class ProductCard:
+class ProductCard(Projection, domain=domain):
     product_id: str = Identifier(identifier=True)
     category_id: str | None = String()
 

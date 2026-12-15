@@ -1,10 +1,10 @@
 """Fixture: fields in a class resolve to correct types via attribute access."""
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Boolean, Float, Integer, String
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer_name = String(max_length=100, required=True)
     quantity = Integer(min_value=1)
     price = Float(min_value=0)

@@ -1,7 +1,7 @@
 """Fixture: framework entry points return the element class they were given."""
 
+from protean import Aggregate, DomainService, Event, Projection
 from protean.core.aggregate import apply
-from protean.core.event import BaseEvent
 from protean.core.view import ReadView
 from protean.domain import Domain
 from protean.fields import Identifier, String
@@ -9,13 +9,11 @@ from protean.fields import Identifier, String
 domain = Domain(name="Strict")
 
 
-@domain.event(part_of="Order")
-class OrderCreated:
+class OrderCreated(Event, part_of="Order", domain=domain):
     order_id: str = Identifier(required=True)
 
 
-@domain.aggregate(event_sourced=True)
-class Order:
+class Order(Aggregate, event_sourced=True, domain=domain):
     order_id: str = Identifier(identifier=True)
     status: str | None = String()
 
@@ -30,19 +28,16 @@ class Order:
         self.status = "CREATED"
 
 
-@domain.projection
-class ProductCard:
+class ProductCard(Projection, domain=domain):
     product_id: str = Identifier(identifier=True)
     name: str | None = String()
 
 
-@domain.aggregate
-class Account:
+class Account(Aggregate, domain=domain):
     account_id: str = Identifier(identifier=True)
 
 
-@domain.domain_service(part_of=[Account, Account])
-class TransferPoints:
+class TransferPoints(DomainService, part_of=[Account, Account], domain=domain):
     def __init__(self, source: Account, target: Account) -> None:
         super().__init__(source, target)
 
@@ -59,7 +54,7 @@ reveal_type(view.find_by(name="x"))  # R: ProductCard
 TransferPoints(Account(account_id="a"), Account(account_id="b"))
 
 # An event is a BaseEvent, so it can go where the framework asks for one.
-event: BaseEvent = OrderCreated(order_id="o1")
+event: Event = OrderCreated(order_id="o1")
 
 
 # A bare ``ReadView`` annotation stays valid under --strict.

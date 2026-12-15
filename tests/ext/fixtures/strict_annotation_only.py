@@ -6,7 +6,7 @@ accepts each field as a keyword, so construction by keyword is clean. The
 fields resolve to ``Any``.
 """
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean.domain import Domain
 from protean.fields import (
     Float,
@@ -14,28 +14,25 @@ from protean.fields import (
     Identifier,
     Integer,
     String,
-    ValueObject,
 )
+from protean.fields import ValueObject as ValueObjectField
 
 domain = Domain(name="Strict")
 
 
-@domain.value_object
-class Money:
+class Money(ValueObject, domain=domain):
     amount: Float(required=True)
     currency: String(max_length=3)
 
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order", domain=domain):
     sku: String(required=True)
     quantity: Integer(default=1)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate, domain=domain):
     customer: String(required=True, max_length=50)
-    total: ValueObject(Money)
+    total: ValueObjectField(Money, required=False)
     lines: HasMany(LineItem)
 
     def describe(self) -> str:
@@ -45,37 +42,32 @@ class Order:
         self.customer = customer
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order, domain=domain):
     order_id: Identifier(required=True)
 
 
-@domain.event(part_of=Order)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order, domain=domain):
     order_id: Identifier(required=True)
 
 
-@domain.projection
-class OrderSummary:
+class OrderSummary(Projection, domain=domain):
     order_id: Identifier(identifier=True)
     customer: String()
 
 
-@domain.query(part_of=OrderSummary)
-class GetOrderSummary:
+class GetOrderSummary(Query, part_of=OrderSummary, domain=domain):
     order_id: Identifier(required=True)
 
 
 # A private name is not a constructor keyword, and an annotation-only field
 # with a value keeps it.
-@domain.aggregate
-class Profile:
+class Profile(Aggregate, domain=domain):
     _cache: String()
     nickname: String(max_length=20) = None
 
 
 # A class that inherits a Protean base explicitly gets the same salvage.
-class Book(BaseAggregate):
+class Book(Aggregate):
     title: String(required=True)
 
 
@@ -101,8 +93,7 @@ def make_label() -> str:
     return "label"
 
 
-@domain.aggregate
-class Misdeclared:
+class Misdeclared(Aggregate, domain=domain):
     label: make_label()  # E: valid-type
 
 

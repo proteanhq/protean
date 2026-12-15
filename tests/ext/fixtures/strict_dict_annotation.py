@@ -1,4 +1,4 @@
-"""Fixture: ``dict[...]`` in the class body of every decorated element kind.
+"""Fixture: ``dict[...]`` in the class body of every element kind.
 
 The base class methods are visible on instances, but a bare name in the class
 body does not resolve to them, so pydantic's ``BaseModel.dict`` does not
@@ -7,47 +7,41 @@ shadow the builtin.
 
 from typing import Any
 
+from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean.domain import Domain
 from protean.fields import Dict, Identifier
 
 domain = Domain(name="Strict")
 
 
-@domain.value_object
-class Snapshot:
+class Snapshot(ValueObject, domain=domain):
     data: dict[str, Any] = Dict()
 
 
-@domain.entity(part_of="Thing")
-class Part:
+class Part(Entity, part_of="Thing", domain=domain):
     data: dict[str, Any] = Dict()
 
 
-@domain.aggregate
-class Thing:
+class Thing(Aggregate, domain=domain):
     data: dict[str, Any] = Dict()
 
 
-@domain.command(part_of=Thing)
-class ChangeThing:
+class ChangeThing(Command, part_of=Thing, domain=domain):
     thing_id: str = Identifier(required=True)
     changes: dict[str, Any] = Dict()
 
 
-@domain.event(part_of=Thing)
-class ThingChanged:
+class ThingChanged(Event, part_of=Thing, domain=domain):
     thing_id: str = Identifier(required=True)
     changes: dict[str, Any] = Dict()
 
 
-@domain.projection
-class ThingView:
+class ThingView(Projection, domain=domain):
     thing_id: str = Identifier(identifier=True)
     data: dict[str, Any] = Dict()
 
 
-@domain.query(part_of=ThingView)
-class FindThings:
+class FindThings(Query, part_of=ThingView, domain=domain):
     filters: dict[str, Any] = Dict()
 
 

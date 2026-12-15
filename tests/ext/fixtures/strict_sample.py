@@ -7,9 +7,26 @@ the query and dispatch path, repositories, views and caches.
 
 from typing import Any
 
-from protean import Domain, current_domain, handle, read
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    DomainService,
+    Entity,
+    Event,
+    EventHandler,
+    Projection,
+    Projector,
+    Query,
+    QueryHandler,
+    Upcaster,
+    ValueObject,
+    current_domain,
+    handle,
+    read,
+)
 from protean.core.aggregate import apply
-from protean.core.upcaster import BaseUpcaster
 from protean.fields import (
     Dict,
     Float,
@@ -18,39 +35,35 @@ from protean.fields import (
     Integer,
     List,
     String,
-    ValueObject,
 )
+from protean.fields import ValueObject as ValueObjectField
 
 shop = Domain(name="Shop")
 
 
-@shop.value_object
-class Money:
+class Money(ValueObject, domain=shop):
     amount: float = Float(required=True)
     currency: str = String(max_length=3, default="USD")
 
 
-@shop.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order", domain=shop):
     sku: str = String(required=True)
     quantity: int = Integer(required=True)
-    price: Money = ValueObject(Money, required=True)
+    price: Money = ValueObjectField(Money, required=True)
 
 
-@shop.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order", domain=shop):
     order_id: str = Identifier(required=True)
     customer: str = String(required=True)
     total: float = Float(required=True)
     details: dict[str, Any] = Dict()
 
 
-@shop.aggregate
-class Order:
+class Order(Aggregate, domain=shop):
     customer: str = String(required=True, max_length=50)
     status: str = String(default="DRAFT")
     tags: list[str] = List(content_type=String)
-    discount: Money | None = ValueObject(Money)
+    discount: Money | None = ValueObjectField(Money)
     items: list[LineItem] = HasMany(LineItem)
 
     def total(self) -> float:
@@ -63,14 +76,12 @@ class Order:
         )
 
 
-@shop.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order, domain=shop):
     customer: str = String(required=True)
     skus: list[str] = List(content_type=String)
 
 
-@shop.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order, domain=shop):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> str:
         order = Order(customer=command.customer)
@@ -81,21 +92,20 @@ class OrderCommandHandler:
         return order.id
 
 
-@shop.event_handler(part_of=Order)
-class OrderAudit:
+class OrderAudit(EventHandler, part_of=Order, domain=shop):
     @handle("$any")
     def record(self, event: Any) -> None: ...
 
 
-@shop.projection
-class OrderSummary:
+class OrderSummary(Projection, domain=shop):
     order_id: str = Identifier(identifier=True)
     customer: str = String(required=True)
     total: float | None = Float()
 
 
-@shop.projector(projector_for=OrderSummary, aggregates=[Order])
-class OrderSummaryProjector:
+class OrderSummaryProjector(
+    Projector, projector_for=OrderSummary, aggregates=[Order], domain=shop
+):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         summary = OrderSummary(
@@ -104,28 +114,24 @@ class OrderSummaryProjector:
         current_domain.repository_for(OrderSummary).add(summary)
 
 
-@shop.query(part_of=OrderSummary)
-class GetOrderSummary:
+class GetOrderSummary(Query, part_of=OrderSummary, domain=shop):
     order_id: str = Identifier(required=True)
 
 
-@shop.query_handler(part_of=OrderSummary)
-class OrderSummaryQueries:
+class OrderSummaryQueries(QueryHandler, part_of=OrderSummary, domain=shop):
     @read(GetOrderSummary)
     def get(self, query: GetOrderSummary) -> OrderSummary:
         return current_domain.view_for(OrderSummary).get(query.order_id)
 
 
-@shop.event(part_of="Wallet")
-class WalletOpened:
+class WalletOpened(Event, part_of="Wallet", domain=shop):
     __version__ = 2
 
     wallet_id: str = Identifier(required=True)
     owner: str = String(required=True)
 
 
-@shop.aggregate(event_sourced=True)
-class Wallet:
+class Wallet(Aggregate, event_sourced=True, domain=shop):
     owner: str | None = String()
     balance: float = Float(default=0.0)
 
@@ -141,14 +147,14 @@ class Wallet:
         self.balance = 0.0
 
 
-@shop.upcaster(event_type=WalletOpened, from_version=1, to_version=2)
-class UpcastWalletOpened(BaseUpcaster):
+class UpcastWalletOpened(
+    Upcaster, event_type=WalletOpened, from_version=1, to_version=2, domain=shop
+):
     def upcast(self, data: dict[str, Any]) -> dict[str, Any]:
         return data
 
 
-@shop.domain_service(part_of=[Order, Wallet])
-class Checkout:
+class Checkout(DomainService, part_of=[Order, Wallet], domain=shop):
     def __init__(self, order: Order, wallet: Wallet) -> None:
         super().__init__(order, wallet)
         self.order = order

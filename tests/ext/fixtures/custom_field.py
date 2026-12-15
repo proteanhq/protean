@@ -1,5 +1,6 @@
 """Fixture: the Custom field factory resolves to its first argument's type."""
 
+from protean import Aggregate
 from protean.domain import Domain
 from protean.fields import Custom, String
 from protean.integrations.pytest.custom_field_conformance import (
@@ -29,10 +30,9 @@ c_default = Custom(Color, default=Color("#FFFFFF"))
 reveal_type(c_default)  # E: Revealed type is "tests.ext.fixtures.custom_field.Color"
 
 
-# Assignment style in a decorated element: the attribute carries the custom type
+# Assignment style in a registered element: the attribute carries the custom type
 # and the synthesized __init__ accepts it.
-@domain.aggregate
-class Brand:
+class Brand(Aggregate, domain=domain):
     name = String(max_length=50, required=True)
     color = Custom(Color, required=True)
 

@@ -1,7 +1,7 @@
-"""Fixture: a decorated element is a subtype of its Protean base class.
+"""Fixture: an element is a subtype of its Protean base class.
 
-The decorator makes the class a subclass of its base at runtime, and the
-plugin tells mypy the same. A decorated element is then accepted wherever the
+The class form makes the class a subclass of its base at runtime, and the
+plugin tells mypy the same. An element is then accepted wherever the
 framework's signatures name the base class, ``isinstance`` narrows to it, and
 the base's properties bind to it.
 """
@@ -11,57 +11,52 @@ from typing import ClassVar as CV
 
 from pydantic import BaseModel
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Command, Projection, ValueObject
 from protean.domain import Domain
-from protean.fields import Identifier, Integer, String, ValueObject
+from protean.fields import Identifier, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 
 domain = Domain(name="Strict")
 
 
-@domain.value_object
-class Plain:
+class Plain(ValueObject, domain=domain):
     score: int = Integer(required=True)
 
 
-@domain.aggregate(abstract=True)
-class Auditable:
+class Auditable(Aggregate, abstract=True, domain=domain):
     changed_by: str | None = String()
 
 
-@domain.aggregate
-class Thing:
+class Thing(Aggregate, domain=domain):
     name: str | None = String()
-    plain: Plain | None = ValueObject(Plain)
+    plain: Plain | None = ValueObjectField(Plain)
 
 
-# A decorated aggregate that extends a decorated abstract aggregate takes the
+# An aggregate that extends an abstract aggregate takes the
 # fields of both by keyword.
-@domain.aggregate
-class Account(Auditable):
+class Account(Auditable, domain=domain):
     customer_id: str = String(required=True)
 
 
-@domain.projection
-class Leaderboard:
+class Leaderboard(Projection, domain=domain):
     account_id: str = Identifier(identifier=True)
     points: int | None = Integer()
 
 
-# The value object factory takes the decorated class.
-rating = ValueObject(Plain)
+# The value object factory takes the element class.
+rating = ValueObjectField(Plain)
 reveal_type(rating)  # R: Plain | None
 
-# A decorated value object is a BaseValueObject.
-vo: BaseValueObject = Plain(score=1)
+# A registered value object is a ValueObject.
+vo: ValueObject = Plain(score=1)
 
-# Cache entry points take a decorated projection, class and instance.
+# Cache entry points take a projection, class and instance.
 cache = domain.cache_for(Leaderboard)
 cache.add(Leaderboard(account_id="a1", points=3))
 cache.remove(Leaderboard(account_id="a1"))
 domain.projectors_for(Leaderboard)
 
-# Repository and view entry points take decorated classes too.
+# Repository and view entry points take element classes too.
 repository = domain.repository_for(Thing)
 repository.add(Thing(name="x"))
 view = domain.view_for(Leaderboard)
@@ -73,8 +68,8 @@ Account(customer="c1")  # E: call-arg
 reveal_type(thing.state_.is_persisted)  # R: bool
 
 
-def mark(aggregate: BaseAggregate, anything: Any) -> None:
-    # A property of the base binds to a decorated and an abstract aggregate.
+def mark(aggregate: Aggregate, anything: Any) -> None:
+    # A property of the base binds to a registered and an abstract aggregate.
     if isinstance(aggregate, Auditable):
         reveal_type(aggregate)  # R: Auditable
         reveal_type(aggregate.state_.is_persisted)  # R: bool
@@ -82,15 +77,13 @@ def mark(aggregate: BaseAggregate, anything: Any) -> None:
         reveal_type(anything.state_.is_persisted)  # R: bool
 
 
-# A decorated element extending a decorated element with no fields still
+# An element extending an element with no fields still
 # checks its own keywords.
-@domain.value_object
-class Marker:
+class Marker(ValueObject, domain=domain):
     pass
 
 
-@domain.value_object
-class Score(Marker):
+class Score(Marker, domain=domain):
     value: int = Integer(required=True)
 
 
@@ -99,8 +92,7 @@ Score(valu=1)  # E: call-arg
 
 
 # A plain annotation is a pydantic field at runtime, so it is a keyword too.
-@domain.command(part_of=Thing)
-class Rename:
+class Rename(Command, part_of=Thing, domain=domain):
     name: str
     reason: str | None
 
@@ -111,8 +103,7 @@ Rename(nam="new")  # E: call-arg
 
 
 # A hand-written ``__init__`` is kept.
-@domain.value_object
-class Pair:
+class Pair(ValueObject, domain=domain):
     left: int = Integer(required=True)
 
     def __init__(self, left: int) -> None:
@@ -124,14 +115,12 @@ Pair(1)
 
 # A subclass of a hand-written ``__init__`` inherits it at runtime, so its own
 # fields are not keywords.
-@domain.aggregate
-class Handmade:
+class Handmade(Aggregate, domain=domain):
     def __init__(self, *, left: int = 0) -> None:
         super().__init__()
 
 
-@domain.aggregate
-class HandmadeChild(Handmade):
+class HandmadeChild(Handmade, domain=domain):
     right: int | None = Integer()
 
 
@@ -139,14 +128,13 @@ HandmadeChild(left=1)
 HandmadeChild(right=1)  # E: call-arg
 
 
-# A parent that subclasses its base without a decorator gets an ``__init__``
-# from the dataclass transform, and a decorated child adds its own fields.
-class Transformed(BaseAggregate):
+# A parent that subclasses its base with no domain gets an ``__init__``
+# from the dataclass transform, and a registered child adds its own fields.
+class Transformed(Aggregate):
     left: int | None = Integer()
 
 
-@domain.aggregate
-class TransformedChild(Transformed):
+class TransformedChild(Transformed, domain=domain):
     right: int | None = Integer()
 
 
@@ -155,12 +143,11 @@ TransformedChild(rght=2)  # E: call-arg
 
 
 # A class with two such parents takes the fields of both.
-class Other(BaseAggregate):
+class Other(Aggregate):
     other: int | None = Integer()
 
 
-@domain.aggregate
-class Both(Transformed, Other):
+class Both(Transformed, Other, domain=domain):
     own: int | None = Integer()
 
 
@@ -169,8 +156,7 @@ Both(othr=2)  # E: call-arg
 
 
 # An annotation with a default is a keyword like one without.
-@domain.value_object
-class Label:
+class Label(ValueObject, domain=domain):
     label: str = "unset"
     size: int = 0
 
@@ -180,8 +166,7 @@ Label(lable="x")  # E: call-arg
 
 
 # Private names and class variables are not constructor keywords.
-@domain.command(part_of=Thing)
-class Tag:
+class Tag(Command, part_of=Thing, domain=domain):
     label: str
     _cache: str
     KIND: ClassVar[str]
@@ -193,8 +178,7 @@ Tag(KIND="x")  # E: call-arg
 
 
 # A class variable imported under another name is still not a keyword.
-@domain.command(part_of=Thing)
-class Badge:
+class Badge(Command, part_of=Thing, domain=domain):
     label: str
     KIND: CV[str] = "badge"
 

@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.domain import Domain
 from protean.fields import Identifier
 from protean.utils.mixins import handle
@@ -9,23 +10,19 @@ from protean.utils.mixins import handle
 domain = Domain(name="Strict")
 
 
-@domain.aggregate
-class Thing:
+class Thing(Aggregate, domain=domain):
     thing_id: str = Identifier(identifier=True)
 
 
-@domain.event(part_of=Thing)
-class ThingCreated:
+class ThingCreated(Event, part_of=Thing, domain=domain):
     thing_id: str = Identifier(required=True)
 
 
-@domain.command(part_of=Thing)
-class CreateThing:
+class CreateThing(Command, part_of=Thing, domain=domain):
     thing_id: str = Identifier(required=True)
 
 
-@domain.event_handler(part_of=Thing)
-class AuditHandler:
+class AuditHandler(EventHandler, part_of=Thing, domain=domain):
     @handle("$any")
     def on_any(self, event: Any) -> None: ...
 
@@ -36,8 +33,7 @@ class AuditHandler:
     def on_fact(self, event: Any) -> None: ...
 
 
-@domain.command_handler(part_of=Thing)
-class ThingCommands:
+class ThingCommands(CommandHandler, part_of=Thing, domain=domain):
     @handle(CreateThing)
     def create(self, command: CreateThing) -> str:
         return command.thing_id
