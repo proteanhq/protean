@@ -261,6 +261,7 @@ class TestPostInitReported:
     def test_abstract_base_reported_on_concrete_subclass_only(self):
         domain = Domain(name="PostInitAbstract", root_path=".")
         try:
+            domain.register(BaseOrder, abstract=True)
             domain.register(Order)
 
             domain.init(traverse=False)
@@ -277,6 +278,7 @@ class TestPostInitReported:
     def test_override_of_a_base_method_reported_as_defined(self):
         domain = Domain(name="PostInitOverride", root_path=".")
         try:
+            domain.register(BaseOrder, abstract=True)
             domain.register(OrderOverridingPostInit)
 
             domain.init(traverse=False)
@@ -326,13 +328,17 @@ class TestPostInitReported:
         class Order(base):
             reference = String()
 
-        domain.register(Order)
+        try:
+            domain.register(base, abstract=True)
+            domain.register(Order)
 
-        domain.init(traverse=False)
-        findings = _findings(IRBuilder(domain).build())
+            domain.init(traverse=False)
+            findings = _findings(IRBuilder(domain).build())
 
-        assert len(findings) == 1
-        assert f"inherited from `{fqn(base)}`" in findings[0]["message"]
+            assert len(findings) == 1
+            assert f"inherited from `{fqn(base)}`" in findings[0]["message"]
+        finally:
+            domain.close()
 
     def test_each_offending_element_reported(self):
         domain = Domain(name="PostInitMany", root_path=".")

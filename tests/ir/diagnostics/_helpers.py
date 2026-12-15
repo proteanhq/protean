@@ -150,11 +150,11 @@ def _build_aggregate_design_domain() -> Domain:
 
 
 def _build_completeness_domain() -> Domain:
-    """Build a domain that emits seven built-in codes.
+    """Build a domain that emits eight built-in codes.
 
     The codes are UNUSED_COMMAND, PUBLISHED_NO_EXTERNAL_BROKER,
     PROJECTION_WITHOUT_PROJECTOR, AGGREGATE_TOO_LARGE, HANDLER_TOO_BROAD,
-    DEPRECATED_FIELD and AGGREGATE_WITHOUT_COMMAND_HANDLER.
+    DEPRECATED_FIELD, AGGREGATE_NO_INVARIANTS and UNRAISED_EVENT.
     """
     domain = Domain(name="EnrichCompleteness", root_path=".")
     domain.config["lint"] = {"aggregate_size_limit": 1, "handler_breadth_limit": 1}

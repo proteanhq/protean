@@ -1,0 +1,30 @@
+"""Fixture: a decorator-only query dispatches and resolves to ``Any``.
+
+``@domain.query`` returns the class it was handed, so no checker sees Query in
+its MRO. The query carries no fields because mypy and pyright disagree about
+how an unannotated field specifier reads on a plain class, which has nothing
+to do with how ``dispatch`` types its result.
+"""
+
+from typing import cast
+
+from protean import Projection
+from protean.domain import Domain
+from protean.fields import Identifier, String
+
+domain = Domain(__file__, "TestDomain")
+
+
+class OrderSummary(Projection):
+    order_id = Identifier(identifier=True)
+    status = String(max_length=20)
+
+
+@domain.query(part_of=OrderSummary)
+class ListOrderSummaries:
+    """A query with no filters."""
+
+
+decorator_only_query = cast(ListOrderSummaries, ...)
+
+reveal_type(domain.dispatch(decorator_only_query))

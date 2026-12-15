@@ -649,6 +649,11 @@ class NoRemovalOrder(Aggregate, deprecated="0.15"):
     pass
 
 
+class FieldDiagOrder(Aggregate):
+    name = String()
+    old_field = String(deprecated={"since": "0.14", "removal": "0.17"})
+
+
 class CleanDiagOrder(Aggregate):
     pass
 
@@ -694,12 +699,6 @@ class TestIRDiagnosticsDeprecated:
         assert "removal" not in dep_diags[0]["message"]
 
     def test_deprecated_field_diagnostic(self) -> None:
-        from protean.fields import String
-
-        class FieldDiagOrder(Aggregate):
-            name = String()
-            old_field = String(deprecated={"since": "0.14", "removal": "0.17"})
-
         self.domain.register(FieldDiagOrder)
 
         self.domain.init(traverse=False)

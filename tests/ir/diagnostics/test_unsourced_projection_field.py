@@ -4,6 +4,7 @@ The rule reads projector method bodies through the static analysis in
 ``protean.ir.analysis``, which needs real, importable source.
 """
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -27,8 +28,8 @@ def _fields_for(ir: dict, projection: type) -> list[str]:
 
 
 @pytest.fixture(scope="module")
-def flagged_ir() -> dict:
-    """Return the IR of every corpus projection and its projectors, built once per module."""
+def flagged_ir() -> Iterator[dict]:
+    """Yield the IR of every corpus projection and its projectors, built once per module."""
     domain = Domain(name="UnsourcedProjectionField", root_path=CORPUS_ROOT)
     domain.register(catalog.Thing)
     domain.register(catalog.ThingHappened)
@@ -74,7 +75,8 @@ def flagged_ir() -> dict:
     domain.register(catalog.TemplateProjector)
     domain.register(catalog.LocalImportProjector)
     domain.init(traverse=False)
-    return IRBuilder(domain).build()
+    yield IRBuilder(domain).build()
+    domain.close()
 
 
 class TestUnsourcedProjectionField:

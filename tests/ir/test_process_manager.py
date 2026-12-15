@@ -115,8 +115,6 @@ class CartOpened(Event, part_of=Cart):
 
 
 class CartProcessManager(ProcessManager, aggregates=[Cart]):
-    """Marks ``key`` as ``identifier=True``."""
-
     key = Identifier(identifier=True)
     state = String(default="new")
 

@@ -9,8 +9,6 @@ the base's properties bind to it.
 from typing import Any, ClassVar
 from typing import ClassVar as CV
 
-from pydantic import BaseModel
-
 from protean import Aggregate, Command, Projection, ValueObject
 from protean.domain import Domain
 from protean.fields import Identifier, Integer, String
@@ -185,24 +183,3 @@ class Badge(Command, part_of=Thing, domain=domain):
 
 Badge(label="x")
 Badge(KIND="x")  # E: call-arg
-
-
-# The decorator rebuilds the class on its Protean base alone, so the class's
-# own bases are dropped at runtime and for mypy.
-class Greeter:
-    def hello(self) -> str:
-        return "hello"
-
-
-@domain.aggregate
-class Greeted(Greeter):
-    name: str | None = String()
-
-
-@domain.value_object
-class Legacy(BaseModel):
-    code: str = String(required=True)
-
-
-Greeted().hello()  # E: attr-defined
-reveal_type(Legacy(code="x").to_dict())  # R: dict[str, Any]

@@ -1,4 +1,4 @@
-"""The ``typed_query_dispatch`` fixture runs through mypy in strict mode and pyright in standard mode.
+"""The query dispatch fixtures run through mypy in strict mode and pyright in standard mode.
 
 mypy runs twice, with the Protean plugin and without it. The typed dispatch
 ADR (ADR-0043) states that the feature works without the plugin. The run
@@ -19,18 +19,20 @@ import pytest
 from mypy import api as mypy_api
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
-FIXTURE = FIXTURES_DIR / "typed_query_dispatch.py"
 _MYPY_PLUGIN_CONFIG = Path(__file__).parent / "typed_dispatch_mypy_config.ini"
 _MYPY_NO_PLUGIN_CONFIG = (
     Path(__file__).parent / "typed_dispatch_mypy_no_plugin_config.ini"
 )
 
-# Fixture order: typed query, bare query, decorator-only query.
-_EXPECTED_REVEALS = ["OrderSummary", "Any", "Any"]
+# Each fixture's reveals, in the order the fixture writes them.
+_EXPECTED_REVEALS = {
+    "typed_query_dispatch.py": ["OrderSummary", "Any"],
+    "decorator_query_dispatch.py": ["Any"],
+}
 
 
-def _run_mypy(config: Path) -> tuple[list[str], list[str]]:
-    """Return the revealed types and errors of one strict mypy run on the fixture."""
+def _run_mypy(config: Path, fixture: str) -> tuple[list[str], list[str]]:
+    """Return the revealed types and errors of one strict mypy run on ``fixture``."""
     result = mypy_api.run(
         [
             "--config-file",
@@ -39,7 +41,7 @@ def _run_mypy(config: Path) -> tuple[list[str], list[str]]:
             "--show-error-codes",
             "--no-error-summary",
             "--hide-error-context",
-            str(FIXTURE),
+            str(FIXTURES_DIR / fixture),
         ]
     )
     stdout = result[0].strip()
@@ -79,14 +81,14 @@ def _parse_pyright_report(stdout: str) -> dict | None:
     return None
 
 
-def _run_pyright() -> tuple[list[str], list[str]]:
-    """Return the revealed types and errors of one pyright run on the fixture."""
+def _run_pyright(fixture: str) -> tuple[list[str], list[str]]:
+    """Return the revealed types and errors of one pyright run on ``fixture``."""
     pyright = shutil.which("pyright")
     if pyright is None:
         pytest.skip("pyright executable not found on PATH")
 
     proc = subprocess.run(
-        [pyright, "--outputjson", str(FIXTURE)],
+        [pyright, "--outputjson", str(FIXTURES_DIR / fixture)],
         capture_output=True,
         text=True,
         check=False,
@@ -109,23 +111,30 @@ def _run_pyright() -> tuple[list[str], list[str]]:
     return revealed, errors
 
 
+_FIXTURES = pytest.mark.parametrize(
+    "fixture", list(_EXPECTED_REVEALS), ids=[name[:-3] for name in _EXPECTED_REVEALS]
+)
+
+
 class TestTypedDispatchMypy:
+    @_FIXTURES
     @pytest.mark.parametrize(
         "config",
         [_MYPY_NO_PLUGIN_CONFIG, _MYPY_PLUGIN_CONFIG],
         ids=["no-plugin", "with-plugin"],
     )
-    def test_typed_query_resolves_result_type(self, config: Path) -> None:
-        revealed, errors = _run_mypy(config)
+    def test_typed_query_resolves_result_type(self, config: Path, fixture: str) -> None:
+        revealed, errors = _run_mypy(config, fixture)
         assert not errors, f"mypy reported errors: {errors}"
-        assert revealed == _EXPECTED_REVEALS, revealed
+        assert revealed == _EXPECTED_REVEALS[fixture], revealed
 
 
 class TestTypedDispatchPyright:
-    def test_typed_query_resolves_result_type(self) -> None:
-        revealed, errors = _run_pyright()
+    @_FIXTURES
+    def test_typed_query_resolves_result_type(self, fixture: str) -> None:
+        revealed, errors = _run_pyright(fixture)
         assert not errors, f"pyright reported errors: {errors}"
-        assert revealed == _EXPECTED_REVEALS, revealed
+        assert revealed == _EXPECTED_REVEALS[fixture], revealed
 
 
 class TestPyrightReportParsing:

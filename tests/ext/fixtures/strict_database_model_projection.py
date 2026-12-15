@@ -19,7 +19,7 @@ class Summary(Projection, domain=domain):
     title: str | None = String()
 
 
-class SummaryModel(DatabaseModel):
+class SummaryModel(DatabaseModel, part_of=Summary, domain=domain):
     @classmethod
     def from_entity(cls, entity: Any) -> Any:
         return {}

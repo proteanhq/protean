@@ -37,8 +37,6 @@ class LedgerOpened(Event, part_of="Ledger"):
 
 
 class Account(Aggregate, event_sourced=True):
-    """Event-sourced."""
-
     name = String(max_length=50)
 
     @apply
@@ -127,8 +125,6 @@ class InlineMixHandlerWithSuppressChecks(
     part_of=Account,
     suppress_checks=["ES_APPEND_MIXED_WITH_DATABASE_WRITE"],
 ):
-    """``InlineMixHandler`` with the rule suppressed on the element."""
-
     @handle(OpenAccount)
     def open_account(self, command):
         account = Account(name=command.name)
@@ -293,8 +289,6 @@ class ProcessesDeposit(Subscriber, stream="bank", idempotent=True):
 
 
 class ProcessesDepositWithoutIdempotency(Subscriber, stream="bank", idempotent=False):
-    """``ProcessesDeposit`` with ``idempotent=False``."""
-
     def __call__(self, payload):
         current_domain.process(Deposit(account_id=payload["id"]))
 

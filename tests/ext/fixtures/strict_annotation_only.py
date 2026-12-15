@@ -66,8 +66,7 @@ class Profile(Aggregate, domain=domain):
     nickname: String(max_length=20) = None
 
 
-# A class that inherits a Protean base explicitly gets the same salvage.
-class Book(Aggregate):
+class Book(Aggregate, domain=domain):
     title: String(required=True)
 
 

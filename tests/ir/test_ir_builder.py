@@ -220,6 +220,8 @@ class TestCanonicalIR:
         self.domain = Domain(name="Canonical")
         self.domain.init(traverse=False)
         self.ir = self.domain.to_ir()
+        yield
+        self.domain.close()
 
     def test_strips_only_generated_at(self):
         assert frozenset({"generated_at"}) == CANONICAL_EXCLUDED_KEYS

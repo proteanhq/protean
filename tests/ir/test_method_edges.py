@@ -4,6 +4,8 @@
 lists the element methods a handler method calls.
 """
 
+import copy
+
 import jsonschema
 import pytest
 
@@ -242,7 +244,7 @@ class TestInvokes:
             "invokes": [{"element": _fq("Order"), "method": "place"}]
         }
 
-    def test_handler_whose_events_are_all_unowned_gets_no_edges(self):
+    def test_handler_whose_events_are_all_unowned_gets_no_edges(self, monkeypatch):
         # A projector wired only to a stale event type has an empty scope, because
         # no cluster owns that type. Even a call that would otherwise match
         # records nothing.
@@ -272,8 +274,10 @@ class TestInvokes:
             # Rewire the projector to handle only the stale type of a renamed or
             # removed event. Only this setup gives an empty invoke scope.
             method = next(iter(GhostProjector._handlers[OrderPlaced.__type__]))
-            GhostProjector._handlers.clear()
-            GhostProjector._handlers["OrphanScope.RemovedEvent.v1"] = {method}
+            stale = copy.copy(GhostProjector._handlers)
+            stale.clear()
+            stale["OrphanScope.RemovedEvent.v1"] = {method}
+            monkeypatch.setattr(GhostProjector, "_handlers", stale)
 
             ir = IRBuilder(domain).build()
 

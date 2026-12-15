@@ -37,7 +37,8 @@ def order_domain():
     domain.register(behavior.OrderShipped)
     domain.register(behavior.OrderRepository)
     domain.init(traverse=False)
-    return domain
+    yield domain
+    domain.close()
 
 
 @pytest.fixture(scope="module")

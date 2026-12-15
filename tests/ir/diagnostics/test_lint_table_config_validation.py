@@ -218,10 +218,11 @@ class TestDomainCheckRaisesOnBadLintOption:
     def test_other_ir_build_failure_is_reported_as_an_error(self):
         """An aggregate whose ``__doc__`` is not a string makes the IR build raise."""
         domain = Domain(name="CheckIRBuildFails", root_path=".")
-
-        domain.register(OrderWithDoc)
-
-        result = domain.check(traverse=False)
+        try:
+            domain.register(OrderWithDoc)
+            result = domain.check(traverse=False)
+        finally:
+            domain.close()
 
         assert result["status"] == "fail"
         assert result["diagnostics"] == []

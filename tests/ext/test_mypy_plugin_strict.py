@@ -31,6 +31,7 @@ _STRICT_FIXTURES = [
     "strict_multi_target_assignment.py",
     "strict_sample.py",
     "strict_database_model_projection.py",
+    "decorator_strict.py",
 ]
 
 _OUTPUT_LINE = re.compile(
