@@ -4,7 +4,7 @@ A command handler, an event handler, a projector or a process manager registered
 before its aggregate subscribes to the aggregate's category. A handler registered
 again in a second domain, after the first domain ran ``init()`` and ``close()``,
 takes the category the second domain gave the aggregate (#2447). A handler whose
-aggregate the domain never registered keeps the category its factory set.
+aggregate the domain never registered keeps the category it took at registration.
 """
 
 from collections.abc import Iterator
@@ -302,6 +302,7 @@ def test_a_handler_takes_its_aggregate_category_unless_set(
 def test_a_process_manager_without_aggregates_infers_its_categories_on_each_init(
     elements: Elements, domains: list[Domain], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """At each ``init()``, a process manager with no ``aggregates`` reads its categories."""
     domain = _domain(domains, "Shop")
     domain.register(elements.order)
     _register_messages(domain, elements)

@@ -1,4 +1,6 @@
+import importlib
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -30,14 +32,15 @@ def _purge_test_modules(*prefixes: str) -> None:
 class TestDomainTraversal:
     # ``Domain._traverse()`` registers modules under a short relative name
     # (``test7.post7``), so the purge covers that name and the full package path
-    # (``tests.support.domains.test7.post7``).
+    # (``tests.support.domains.test7.post7``). The short package (``test7``)
+    # goes too, because it keeps its submodules, and their classes, alive.
     _MODULE_PREFIXES = (
         "tests.support.domains.test6",
         "tests.support.domains.test7",
         "tests.support.domains.test13",
-        "test6.",
-        "test7.",
-        "test13.",
+        "test6",
+        "test7",
+        "test13",
     )
 
     @pytest.fixture(autouse=True)
@@ -55,17 +58,29 @@ class TestDomainTraversal:
         assert len(publishing6.domain.registry.aggregates) == 0
 
     @pytest.mark.no_test_domain
-    def test_loading_domain_with_init(self):
-        from tests.support.domains.test7 import publishing7
+    def test_loading_domain_with_init(self, tmp_path, monkeypatch):
+        # The test loads a copy of test7 from its own folder. A closed test7
+        # domain from an earlier test stays alive with its classes, and folder
+        # assignment would give its ``Article`` to a domain that claims the
+        # shared folder.
+        shutil.copytree(
+            Path(__file__).parent.parent / "support" / "domains" / "test7",
+            tmp_path / "test7",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+        monkeypatch.syspath_prepend(str(tmp_path))
+        publishing7 = importlib.import_module("test7.publishing7")
 
         assert publishing7.domain is not None
-        publishing7.domain.init()
-        # Post comes from traversal, and Article from publishing7.py. The check
-        # names both classes because a test7 domain that an earlier test closed
-        # keeps its copy of ``Article`` alive, and traversal claims that copy too.
-        aggregates = publishing7.domain.registry.aggregates
-        assert aggregates[f"{publishing7.__name__}.Article"].cls is publishing7.Article
-        assert "test7.post7.Post" in aggregates
+        try:
+            publishing7.domain.init()
+            # Post comes from traversal, and Article from publishing7.py.
+            assert set(publishing7.domain.registry.aggregates) == {
+                "test7.publishing7.Article",
+                "test7.post7.Post",
+            }
+        finally:
+            publishing7.domain.close()
 
     @pytest.mark.no_test_domain
     def test_loading_nested_domain_with_init(self):

@@ -15,7 +15,7 @@ class PromoLaunched(Event, part_of="Promo"):
 
 
 class Promo(Aggregate, event_sourced=True, fact_events=True):
-    """A sales promotion, registered with fact events on."""
+    """A sales promotion, declared with fact events on."""
 
     promo_id: Identifier(identifier=True)
     name: String(max_length=50, required=True)
@@ -38,7 +38,7 @@ class CouponIssued(Event, part_of="Coupon"):
 
 
 class Coupon(Aggregate, event_sourced=True):
-    """A discount coupon, registered with fact events off."""
+    """A discount coupon, declared with fact events off."""
 
     coupon_id: Identifier(identifier=True)
     code: String(max_length=50, required=True)

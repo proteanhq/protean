@@ -153,7 +153,7 @@ class TestElementRegistration:
 
 
 class TestDomainAnnotations:
-    # The test folder of each element type covers registration with its decorator.
+    # The test folder of each element type covers the registration of its classes.
 
     def test_that_only_recognized_element_types_can_be_registered(self, test_domain):
         from enum import Enum

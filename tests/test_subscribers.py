@@ -12,11 +12,6 @@ class NotifySSOSubscriber(Subscriber, stream="person_added"):
         print("Received data: ", data)
 
 
-class AnnotatedSubscriber(Subscriber, stream="person_added"):
-    def special_method(self):
-        pass
-
-
 class TestSubscriberInitialization:
     def test_that_base_subscriber_class_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError):
@@ -33,14 +28,5 @@ class TestSubscriberRegistration:
 
         assert (
             _fully_qualified_name(NotifySSOSubscriber)
-            in test_domain.registry.subscribers
-        )
-
-    def test_that_domain_event_can_be_registered_via_annotations(self, test_domain):
-        """A subscriber that names its stream with the `stream` class keyword registers."""
-        test_domain.register(AnnotatedSubscriber)
-
-        assert (
-            _fully_qualified_name(AnnotatedSubscriber)
             in test_domain.registry.subscribers
         )

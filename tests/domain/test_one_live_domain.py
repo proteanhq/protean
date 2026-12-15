@@ -281,15 +281,16 @@ class TestASubclassInAnotherDomain:
         self, first: str
     ) -> None:
         alpha = Domain(name="Alpha")
-        alpha.register(Order)
-        alpha.register(Money)
-        alpha.init(traverse=False)
         beta = Domain(name="Beta")
-        beta.register(BigOrder)
-        domains = [alpha, beta] if first == "alpha" else [beta, alpha]
-
-        for domain in domains:
-            domain.close()
+        try:
+            alpha.register(Order)
+            alpha.register(Money)
+            alpha.init(traverse=False)
+            beta.register(BigOrder)
+        finally:
+            domains = [alpha, beta] if first == "alpha" else [beta, alpha]
+            for domain in domains:
+                domain.close()
 
         assert declared_fields(Order)["total"].value_object_cls == "Money"
         gamma = Domain(name="Gamma")

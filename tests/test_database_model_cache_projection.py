@@ -23,12 +23,6 @@ class OrderCardModel(DatabaseModel, part_of=OrderCard):
     status = Text()
 
 
-class OrderCardModelWithSchemaName(
-    DatabaseModel, part_of=OrderCard, schema_name="cards"
-):
-    status = Text()
-
-
 class OrderCardModelWithUnknownField(DatabaseModel, part_of=OrderCard):
     nonexistent = Text()
 
@@ -66,14 +60,6 @@ def cached_projection(test_domain):
 
 @pytest.mark.usefixtures("cached_projection")
 class TestCacheBackedProjectionRefusesModel:
-    def test_decorator_with_class_target_raises(self, test_domain):
-        """A model whose class keywords name a cached projection raises at register()."""
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(OrderCardModelWithSchemaName)
-
-        assert str(exc.value) == expected_message("OrderCardModelWithSchemaName")
-        assert test_domain._database_models[fqn(OrderCard)] == {}
-
     def test_register_with_class_target_raises(self, test_domain):
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.register(OrderCardModel)

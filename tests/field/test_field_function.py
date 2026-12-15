@@ -743,6 +743,50 @@ class TestElementKinds:
         with pytest.raises(ValidationError):
             CustomerWithNameAndCount(name="Ann", count=True)
 
+    def test_process_manager_decorator(self, test_domain):
+        test_domain.register(NamedOrder)
+        test_domain.register(OrderPlaced)
+
+        @test_domain.process_manager(stream_categories=["test::order"])
+        class OrderPM:
+            order_id: str = field()
+            count: int
+            status: str = "new"
+
+            @handle(OrderPlaced, start=True, correlate="order_id")
+            def on_placed(self, event: OrderPlaced) -> None:
+                self.order_id = event.order_id
+
+        test_domain.init(traverse=False)
+
+        assert _types_and_required(OrderPM, "order_id", "count", "status") == {
+            "order_id": (str, True),
+            "count": (int, True),
+            "status": (str, False),
+        }
+        manager = OrderPM(order_id="1", count=1)
+        assert manager.status == "new"
+        with pytest.raises(ValidationError):
+            OrderPM(order_id="1", count=True)
+
+    def test_aggregate_decorator_keeps_its_injected_id(self, test_domain):
+        @test_domain.aggregate
+        class Customer:
+            name: str = field()
+            count: int
+
+        test_domain.init(traverse=False)
+
+        assert _types_and_required(Customer, "name", "count") == {
+            "name": (str, True),
+            "count": (int, True),
+        }
+        customer = Customer(name="Ann", count=1)
+        assert customer.id
+        assert "id" in declared_fields(Customer)
+        with pytest.raises(ValidationError):
+            Customer(name="Ann", count=True)
+
 
 class CustomerWithExcludedNames(Aggregate):
     name: str
@@ -1115,6 +1159,12 @@ class TestDeferredAnnotations:
 
         assert id_field(deferred.Ledger).field_name == "code"
         assert "id" not in declared_fields(deferred.Ledger)
+
+    def test_identifier_in_annotation_position_with_the_decorator(self, test_domain):
+        ledger_cls = deferred.declare_an_identifier_with_the_decorator(test_domain)
+
+        assert id_field(ledger_cls).field_name == "code"
+        assert "id" not in declared_fields(ledger_cls)
 
 
 class HolderWithIntList(Aggregate):

@@ -15,7 +15,7 @@ from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
-from .duplicate_names import billing, same_module, shipping
+from .duplicate_names import account_shipping, billing, same_module, shipping
 from .duplicate_names.aggregates import Account, Shipment
 
 
@@ -46,8 +46,8 @@ class CloseHandler(CommandHandler, part_of=Account):
     def close_account(self, command: billing.Close) -> None:
         pass
 
-    @handle(shipping.Close)
-    def close_shipment(self, command: shipping.Close) -> None:
+    @handle(account_shipping.Close)
+    def close_shipment(self, command: account_shipping.Close) -> None:
         pass
 
 
@@ -73,6 +73,7 @@ def domain(test_domain):
 
 B = "tests.domain.duplicate_names.billing"
 S = "tests.domain.duplicate_names.shipping"
+AS = "tests.domain.duplicate_names.account_shipping"
 
 
 def _expected(*collisions: str) -> str:
@@ -286,13 +287,13 @@ class TestCheckReportsDuplicateNames:
 
     def test_check_does_not_raise_for_one_handler_of_two_commands(self, domain):
         domain.register(billing.Close)
-        domain.register(shipping.Close)
+        domain.register(account_shipping.Close)
         domain.register(CloseHandler)
 
         result = domain.check(traverse=False)
 
         assert [e["message"] for e in result["errors"]] == [
-            _expected(f"`Close` (command {B}.Close, command {S}.Close)")
+            _expected(f"`Close` (command {AS}.Close, command {B}.Close)")
         ]
 
     def test_check_matches_init_on_a_transition_event_name(self, domain):

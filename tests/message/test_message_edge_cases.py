@@ -385,7 +385,7 @@ class TestMessageFromDomainObjectEdgeCases:
 
     def test_determine_expected_version_for_fact_event(self, test_domain, monkeypatch):
         # The framework sets ``is_fact_event`` when it generates a fact event.
-        # ``register`` does not accept it, so the test sets it after registration.
+        # A class keyword cannot set it, so the test sets it after registration.
         test_domain.register(UserFactEvent)
         monkeypatch.setattr(UserFactEvent.meta_, "is_fact_event", True)
         test_domain.init(traverse=False)

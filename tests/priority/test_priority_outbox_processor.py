@@ -50,27 +50,6 @@ def _create_outbox_message(msg_id, priority=0, stream_category="customer"):
     )
 
 
-def _make_domain_with_lanes(
-    enabled=False, threshold=0, backfill_suffix="backfill", name="TestLanes"
-):
-    config = {
-        "enable_outbox": True,
-        "server": {
-            "default_subscription_type": "stream",
-            "priority_lanes": {
-                "enabled": enabled,
-                "threshold": threshold,
-                "backfill_suffix": backfill_suffix,
-            },
-        },
-    }
-    domain = Domain(name=name, config=config)
-    domain.register(DummyAggregate)
-    domain.register(DummyEvent)
-    domain.init(traverse=False)
-    return domain
-
-
 @pytest.fixture
 def outbox_domain(test_domain):
     test_domain.config["enable_outbox"] = True

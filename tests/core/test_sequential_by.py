@@ -782,15 +782,6 @@ class TestProjectorSequentialBy:
         assert UnpartitionedProductSummaryProjector.meta_.sequential_by is None
         assert test_domain._partition_keys == {}
 
-    def test_decorator_accepts_sequential_by(self, test_domain):
-        """A projector takes `sequential_by` as a class keyword."""
-        _register_product(test_domain)
-
-        test_domain.register(ProductSummaryProjector)
-        test_domain.init(traverse=False)
-
-        assert test_domain._partition_keys == {"test::product": "product_id"}
-
     def test_projector_partitions_its_events_category(self, test_domain):
         _register_product(test_domain)
         test_domain.register(ProductSummaryProjector)

@@ -53,6 +53,14 @@ class Ledger(Aggregate):
     code: Identifier(identifier=True)
 
 
+def declare_an_identifier_with_the_decorator(domain) -> type:
+    @domain.aggregate
+    class Ledger:
+        code: Identifier(identifier=True)
+
+    return Ledger
+
+
 evaluations: list[str] = []
 
 

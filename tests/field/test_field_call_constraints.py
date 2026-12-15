@@ -193,8 +193,9 @@ class TestKeywordsReachFieldSpec:
 
 class TestIdentifier:
     def test_identifier_through_the_decorator_adds_no_id(self, test_domain):
-        """An identifier declared on a class statement adds no ``id`` field."""
-        test_domain.register(Book)
+        @test_domain.aggregate
+        class Book:
+            isbn: str = field(identifier=True, max_length=13)
 
         test_domain.init(traverse=False)
 

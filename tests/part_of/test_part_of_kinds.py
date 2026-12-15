@@ -294,7 +294,7 @@ class TestTargetsThatAreNotDomainElements:
     @pytest.mark.parametrize("part_of", [0, False, []])
     def test_a_falsy_value_is_rejected(self, test_domain, part_of):
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(elements.value_object(), part_of=part_of)
+            test_domain.register(elements.value_object(part_of=part_of))
 
         assert str(exc.value) == (
             "Value Object `Price` can only be associated with an Aggregate; "

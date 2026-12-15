@@ -70,7 +70,7 @@ class TestUUIDIdentityContract:
         self, test_domain_with_uuid_identity
     ):
         # An element registered with @domain.aggregate gets its id from the
-        # element metaclass. A direct BaseAggregate subclass takes another path.
+        # element metaclass. A class declared with ``Aggregate`` takes another path.
         domain = test_domain_with_uuid_identity
 
         @domain.aggregate

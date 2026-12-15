@@ -21,11 +21,6 @@ class UserRegistrationCommand(Command, part_of=User):
     age: Integer(default=21)
 
 
-class ChangePasswordCommand(Command, part_of=User):
-    old_password: String(required=True, max_length=255)
-    new_password: String(required=True, max_length=255)
-
-
 class AbstractCommand(Command):
     foo: String()
 
@@ -98,15 +93,6 @@ class TestCommandRegistration:
 
         assert (
             _fully_qualified_name(UserRegistrationCommand)
-            in test_domain.registry.commands
-        )
-
-    def test_that_command_can_be_registered_via_annotations(self, test_domain):
-        """A command that names its aggregate with the `part_of` class keyword registers."""
-        test_domain.register(ChangePasswordCommand)
-
-        assert (
-            _fully_qualified_name(ChangePasswordCommand)
             in test_domain.registry.commands
         )
 

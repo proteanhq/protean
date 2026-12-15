@@ -16,6 +16,12 @@ pytestmark = pytest.mark.no_test_domain
 declaring_shop = Domain(name="Shop")
 
 
+@pytest.fixture(scope="module", autouse=True)
+def close_declaring_shop():
+    yield
+    declaring_shop.close()
+
+
 class UndeclaredOrder(Aggregate, stream_category="orders"):
     name = String()
 

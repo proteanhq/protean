@@ -8,6 +8,8 @@ from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import DateTime, Float, HasMany, Identifier, Status, String
 from protean.fields import ValueObject as ValueObjectField
 
+from . import status_line_items as line_items
+
 
 class OrderStatus(Enum):
     DRAFT = "DRAFT"
@@ -170,14 +172,6 @@ class Address(ValueObject):
 
 class Customer(Aggregate):
     address = ValueObjectField(Address)
-
-
-class OrderWithLineItems(Aggregate):
-    items = HasMany("LineItem")
-
-
-class LineItem(Entity, part_of=OrderWithLineItems):
-    status = Status(OrderStatus, default="DRAFT", transitions=TRANSITIONS)
 
 
 class NamedLineItem(Entity, part_of="OrderWithoutStatus"):
@@ -617,23 +611,23 @@ class TestCanTransitionTo:
 class TestCanTransitionToOnChildEntity:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(OrderWithLineItems)
-        test_domain.register(LineItem)
+        test_domain.register(line_items.Order)
+        test_domain.register(line_items.LineItem)
 
-        self.Order = OrderWithLineItems
-        self.LineItem = LineItem
+        self.Order = line_items.Order
+        self.LineItem = line_items.LineItem
         test_domain.init(traverse=False)
 
     def test_child_entity_unknown_field_raises(self):
         item = self.LineItem()
         with pytest.raises(IncorrectUsageError) as exc:
-            item.can_transition_to("missing", OrderStatus.PLACED)
+            item.can_transition_to("missing", line_items.OrderStatus.PLACED)
         assert str(exc.value) == "LineItem has no field `missing`"
 
     def test_child_entity_status_field_still_checks(self):
         item = self.LineItem()
-        assert item.can_transition_to("status", OrderStatus.PLACED) is True
-        assert item.can_transition_to("status", OrderStatus.SHIPPED) is False
+        assert item.can_transition_to("status", line_items.OrderStatus.PLACED) is True
+        assert item.can_transition_to("status", line_items.OrderStatus.SHIPPED) is False
 
     def test_association_field_returns_true(self):
         order = self.Order()
@@ -641,13 +635,13 @@ class TestCanTransitionToOnChildEntity:
 
     def test_reference_field_returns_true(self):
         item = self.LineItem()
-        assert item.can_transition_to("order_with_line_items", None) is True
+        assert item.can_transition_to("order", None) is True
 
     def test_reference_shadow_attribute_raises(self):
         item = self.LineItem()
         with pytest.raises(IncorrectUsageError) as exc:
-            item.can_transition_to("order_with_line_items_id", None)
-        assert str(exc.value) == "LineItem has no field `order_with_line_items_id`"
+            item.can_transition_to("order_id", None)
+        assert str(exc.value) == "LineItem has no field `order_id`"
 
 
 class TestStatusOnEntity:
