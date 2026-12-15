@@ -744,7 +744,7 @@ class TestInvariantOverrideSection:
 
         code, printed = blocks[0].source.rsplit("\n# ", 1)
         namespace = {
-            "BaseAggregate": BaseAggregate,
+            "Aggregate": Aggregate,
             "Float": Float,
             "ValidationError": ValidationError,
             "invariant": invariant,
