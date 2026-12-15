@@ -403,9 +403,14 @@ def _invariant_stage(attr: Any) -> str | None:
     return stage if stage in _INVARIANT_STAGES else None
 
 
-def _is_framework_class(klass: type) -> bool:
-    """Return whether *klass* is ``object`` or belongs to Protean or pydantic."""
-    return klass is object or klass.__module__.startswith(("protean.", "pydantic."))
+def _is_framework_method(klass: type, attr: Any) -> bool:
+    """Return whether the method *attr* of *klass* is defined in Protean or pydantic."""
+    if isinstance(attr, (classmethod, staticmethod)):
+        attr = attr.__func__
+    # A ``clone_class`` copy lives in ``protean.utils``, but its methods keep
+    # the module of the class they were written in.
+    module = getattr(attr, "__module__", None) or klass.__module__
+    return module.startswith(("protean.", "pydantic."))
 
 
 def _check_invariant(klass: type, name: str, attr: Any, plain: dict[str, type]) -> None:
@@ -442,7 +447,7 @@ def _record_invariants(
 ) -> None:
     """Add each method *klass* defines under a name not in *seen* to *found* or *plain*.
 
-    The plain methods of Protean and pydantic base classes are skipped.
+    The plain methods defined in Protean and pydantic are skipped.
 
     Raises:
         IncorrectUsageError: *klass* declares an invariant named in *plain*, or
@@ -459,9 +464,9 @@ def _record_invariants(
         if stage is not None:
             seen.add(name)
             found[stage][name] = attr
-        elif _is_framework_class(klass):
-            continue
-        elif callable(attr) or isinstance(attr, (classmethod, staticmethod)):
+        elif (
+            callable(attr) or isinstance(attr, (classmethod, staticmethod))
+        ) and not _is_framework_method(klass, attr):
             seen.add(name)
             plain[name] = klass
 
@@ -474,8 +479,8 @@ def _register_invariants(
     The most derived method of each name decides, whether it is an
     ``@invariant`` method or a plain one. An ``@invariant`` method replaces an
     inherited invariant of the same name under its own stage. Attributes that
-    are not methods, and the plain methods of Protean and pydantic base
-    classes, are skipped.
+    are not methods, and the plain methods defined in Protean and pydantic,
+    are skipped.
 
     Raises:
         IncorrectUsageError: A plain method shadows an inherited invariant, or

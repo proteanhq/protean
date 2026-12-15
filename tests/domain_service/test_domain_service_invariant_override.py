@@ -130,3 +130,18 @@ def test_clone_of_a_service_keeps_its_invariants(test_domain):
     assert set(clone._invariants["post"]) == {"n_rule"}
     with pytest.raises(ValidationError):
         clone(Aggregate1(), Aggregate2())()
+
+
+def test_clone_with_a_plain_method_shadowing_an_invariant_raises(test_domain):
+    class Shadow(StrictService):
+        def n_rule(self):
+            pass
+
+    clone = clone_class(Shadow, "ShadowCopy")
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        test_domain.register(clone, part_of=[Aggregate1, Aggregate2])
+
+    message = str(exc.value)
+    assert "`ShadowCopy.n_rule`" in message
+    assert "`StrictService`" in message
