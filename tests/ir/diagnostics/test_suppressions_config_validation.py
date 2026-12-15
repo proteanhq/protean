@@ -1,6 +1,6 @@
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.exceptions import ConfigurationError
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
@@ -11,8 +11,7 @@ class TestSuppressionsConfigValidation:
         domain = Domain(name="BadSuppressions", root_path=".")
         domain.config["lint"] = {"suppressions": suppressions}
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate, domain=domain):
             name = String(max_length=50)
 
         domain.init(traverse=False)

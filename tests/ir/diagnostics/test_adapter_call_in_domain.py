@@ -1,8 +1,6 @@
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Domain, ValueObject
 from protean.fields.simple import String
 from protean.ir.analysis import SourceProvider
 from protean.ir.builder import IRBuilder
@@ -163,16 +161,15 @@ class TestAdapterCallInDomain:
     def test_per_element_suppression_removes_only_that_element(self):
         domain = Domain(name="AdapterSuppress", root_path=".")
         domain.config["lint"] = {"check_adapter_calls": True}
-        domain.register(
-            adapter_call_domain.AdapterCallOrder,
-            suppress_checks=["ADAPTER_CALL_IN_DOMAIN"],
-        )
+        domain.register(adapter_call_domain.AdapterCallOrderWithSuppressChecks)
         domain.register(adapter_call_domain.MultiCallOrder)
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
 
         elements = {d["element"] for d in _adapter_findings(ir)}
-        assert fqn(adapter_call_domain.AdapterCallOrder) not in elements
+        assert (
+            fqn(adapter_call_domain.AdapterCallOrderWithSuppressChecks) not in elements
+        )
         assert fqn(adapter_call_domain.MultiCallOrder) in elements
 
     def test_suppressions_allow_list_grandfathers_first_n(self):
@@ -207,12 +204,12 @@ class TestAdapterCallInDomain:
         # calls an adapter.
         vo = type(
             "AdapterCallOrder",
-            (BaseValueObject,),
+            (ValueObject,),
             {"__module__": module, "amount": String(max_length=5)},
         )
         agg = type(
             "AdapterCallOrder",
-            (BaseAggregate,),
+            (Aggregate,),
             {"__module__": module, "name": String(max_length=5)},
         )
         domain.register(vo)
@@ -229,7 +226,7 @@ class TestAdapterCallInDomain:
         domain.config["lint"] = {"check_adapter_calls": True}
         broken = type(
             "BrokenAdapterVO",
-            (BaseValueObject,),
+            (ValueObject,),
             {"__module__": "os.no_such_sub", "amount": String(max_length=5)},
         )
         domain.register(broken)

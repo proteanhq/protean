@@ -14,9 +14,10 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from protean import Domain
+from protean import Aggregate, Domain, Event, ValueObject
 from protean.cli import app
-from protean.fields import Decimal, Dict, Float, Integer, List, String, ValueObject
+from protean.fields import Decimal, Dict, Float, Integer, List, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.ir.builder import IRBuilder
 from protean.ir.diff import classify_changes, diff_ir
 
@@ -36,37 +37,38 @@ FieldFactory = Callable[[dict[str, Any]], Any]
 def _build(published: bool = True, **fields: FieldFactory) -> dict[str, Any]:
     """Build a domain whose ``Price`` aggregate and ``Repriced`` event hold *fields*."""
     domain = Domain(name="Shop")
-    value_objects = {
-        name: domain.value_object(
-            type(name, (), {"__module__": "shop", "amount": Float()})
-        )
-        for name in ("TierPrice", "Band")
-    }
-    price = domain.aggregate(
-        type(
+    try:
+        value_objects = {
+            name: type(name, (ValueObject,), {"__module__": "shop", "amount": Float()})
+            for name in ("TierPrice", "Band")
+        }
+        for value_object in value_objects.values():
+            domain.register(value_object)
+        price = type(
             "Price",
-            (),
+            (Aggregate,),
             {
                 "__module__": "shop",
                 "name": String(),
                 **{name: make(value_objects) for name, make in fields.items()},
             },
         )
-    )
-    domain.event(
-        type(
+        domain.register(price)
+        repriced = type(
             "Repriced",
-            (),
+            (Event,),
             {
                 "__module__": "shop",
                 **{name: make(value_objects) for name, make in fields.items()},
             },
-        ),
-        part_of=price,
-        published=published,
-    )
-    domain.init(traverse=False)
-    return IRBuilder(domain).build()
+            part_of=price,
+            published=published,
+        )
+        domain.register(repriced)
+        domain.init(traverse=False)
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
 
 
 def _breaks(left: dict[str, Any], right: dict[str, Any], fqn: str = PRICE_FQN):
@@ -92,11 +94,11 @@ def untyped_dict(_vos: dict[str, Any]) -> Any:
 
 
 def tier_dict(vos: dict[str, Any]) -> Any:
-    return Dict(value_type=ValueObject(vos["TierPrice"]))
+    return Dict(value_type=ValueObjectField(vos["TierPrice"]))
 
 
 def band_dict(vos: dict[str, Any]) -> Any:
-    return Dict(value_type=ValueObject(vos["Band"]))
+    return Dict(value_type=ValueObjectField(vos["Band"]))
 
 
 def string_list(_vos: dict[str, Any]) -> Any:
@@ -209,7 +211,7 @@ class TestUnchangedValueTypesAreNotReported:
         left = _build(tiers=tier_dict)
         right = _build(
             tiers=lambda vos: Dict(
-                value_type=ValueObject(vos["TierPrice"]), description="Tier prices"
+                value_type=ValueObjectField(vos["TierPrice"]), description="Tier prices"
             )
         )
 
@@ -311,7 +313,7 @@ class TestRenames:
         left = _build(tiers=untyped_dict)
         right = _build(
             tier_prices=lambda vos: Dict(
-                value_type=ValueObject(vos["TierPrice"]), renamed_from="tiers"
+                value_type=ValueObjectField(vos["TierPrice"]), renamed_from="tiers"
             )
         )
 
@@ -349,7 +351,7 @@ class TestRenames:
         left = _build(tiers=tier_dict)
         right = _build(
             tier_prices=lambda vos: Dict(
-                value_type=ValueObject(vos["TierPrice"]), renamed_from="tiers"
+                value_type=ValueObjectField(vos["TierPrice"]), renamed_from="tiers"
             )
         )
 
@@ -432,7 +434,7 @@ class TestIrDiffCommand:
             _build(
                 published=False,
                 tiers=lambda vos: Dict(
-                    value_type=ValueObject(vos["TierPrice"]), description="Tiers"
+                    value_type=ValueObjectField(vos["TierPrice"]), description="Tiers"
                 ),
             ),
         )

@@ -1,86 +1,100 @@
-from protean import Domain, handle
+from protean import Aggregate, Domain, Event, Projection, Projector, handle
 from protean.fields import Identifier
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
 
 
+class Order(Aggregate):
+    name = String(max_length=100)
+
+
+class OrderPlaced(Event, part_of=Order):
+    name = String(required=True)
+
+
+class OrderView(Projection):
+    order_id = Identifier(identifier=True)
+    name = String(max_length=100)
+
+
+class OrderProjector(Projector, projector_for=OrderView, aggregates=[Order]):
+    @handle(OrderPlaced)
+    def on_placed(self, event):
+        pass
+
+
+class VerifiedPurchases(Projection, externally_populated=True):
+    order_id = Identifier(identifier=True)
+    name = String(max_length=100)
+
+
+class PlainView(Projection):
+    order_id = Identifier(identifier=True)
+    name = String(max_length=100)
+
+
 class TestProjectionWithoutProjector:
     def test_no_warning_when_projector_exists(self):
         domain = Domain(name="WithProjTest", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=100)
+            domain.register(OrderPlaced)
 
-        @domain.event(part_of=Order)
-        class OrderPlaced:
-            name = String(required=True)
+            domain.register(OrderView)
 
-        @domain.projection
-        class OrderView:
-            order_id = Identifier(identifier=True)
-            name = String(max_length=100)
+            domain.register(OrderProjector)
 
-        @domain.projector(projector_for=OrderView, aggregates=[Order])
-        class OrderProjector:
-            @handle(OrderPlaced)
-            def on_placed(self, event):
-                pass
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        codes = [d["code"] for d in ir["diagnostics"]]
-        assert "PROJECTION_WITHOUT_PROJECTOR" not in codes
+            codes = [d["code"] for d in ir["diagnostics"]]
+            assert "PROJECTION_WITHOUT_PROJECTOR" not in codes
+        finally:
+            domain.close()
 
     def test_no_warning_when_externally_populated(self):
         """A subscriber or handler writes an ``externally_populated`` projection, as in the ACL pattern."""
         domain = Domain(name="AclProjTest", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=100)
+            domain.register(VerifiedPurchases)
 
-        @domain.projection(externally_populated=True)
-        class VerifiedPurchases:
-            order_id = Identifier(identifier=True)
-            name = String(max_length=100)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        proj_warnings = [
-            d
-            for d in ir["diagnostics"]
-            if d["code"] == "PROJECTION_WITHOUT_PROJECTOR"
-            and "VerifiedPurchases" in d["element"]
-        ]
-        assert proj_warnings == []
+            proj_warnings = [
+                d
+                for d in ir["diagnostics"]
+                if d["code"] == "PROJECTION_WITHOUT_PROJECTOR"
+                and "VerifiedPurchases" in d["element"]
+            ]
+            assert proj_warnings == []
+        finally:
+            domain.close()
 
     def test_projection_without_projector_warns_once(self):
         """The opt-out is explicit, so this test also fails if ``externally_populated`` defaults to on."""
         domain = Domain(name="PlainProjTest", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=100)
+            domain.register(PlainView)
 
-        @domain.projection
-        class PlainView:
-            order_id = Identifier(identifier=True)
-            name = String(max_length=100)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        proj_warnings = [
-            d
-            for d in ir["diagnostics"]
-            if d["code"] == "PROJECTION_WITHOUT_PROJECTOR"
-            and "PlainView" in d["element"]
-        ]
-        assert len(proj_warnings) == 1
-        diag = proj_warnings[0]
-        assert diag["level"] == "warning"
-        assert "PlainView" in diag["message"]
-        assert "no projector" in diag["message"]
+            proj_warnings = [
+                d
+                for d in ir["diagnostics"]
+                if d["code"] == "PROJECTION_WITHOUT_PROJECTOR"
+                and "PlainView" in d["element"]
+            ]
+            assert len(proj_warnings) == 1
+            diag = proj_warnings[0]
+            assert diag["level"] == "warning"
+            assert "PlainView" in diag["message"]
+            assert "no projector" in diag["message"]
+        finally:
+            domain.close()

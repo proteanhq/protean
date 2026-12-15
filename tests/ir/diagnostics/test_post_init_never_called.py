@@ -1,7 +1,20 @@
 import pytest
 
-from protean import Domain, handle, invariant
-from protean.core.aggregate import BaseAggregate
+from protean import (
+    Aggregate,
+    ApplicationService,
+    Command,
+    Domain,
+    DomainService,
+    Entity,
+    Event,
+    ProcessManager,
+    Projection,
+    Query,
+    ValueObject,
+    handle,
+    invariant,
+)
 from protean.fields import Identifier
 from protean.fields.simple import Float, String
 from protean.ir.builder import IRBuilder
@@ -19,95 +32,107 @@ def _post_init(self):
 
 
 def _register_aggregate(domain):
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         total = Float()
         __post_init__ = _post_init
+
+    domain.register(Order)
 
     return Order, "Aggregate"
 
 
 def _register_entity(domain):
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         total = Float()
 
-    @domain.entity(part_of=Order)
-    class LineItem:
+    domain.register(Order)
+
+    class LineItem(Entity, part_of=Order):
         sku = String()
         __post_init__ = _post_init
+
+    domain.register(LineItem)
 
     return LineItem, "Entity"
 
 
 def _register_value_object(domain):
-    @domain.value_object
-    class EmailAddress:
+    class EmailAddress(ValueObject):
         address = String()
         __post_init__ = _post_init
+
+    domain.register(EmailAddress)
 
     return EmailAddress, "Value object"
 
 
 def _register_command(domain):
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         total = Float()
 
-    @domain.command(part_of=Order)
-    class PlaceOrder:
+    domain.register(Order)
+
+    class PlaceOrder(Command, part_of=Order):
         order_id = Identifier()
         __post_init__ = _post_init
+
+    domain.register(PlaceOrder)
 
     return PlaceOrder, "Command"
 
 
 def _register_event(domain):
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         total = Float()
 
-    @domain.event(part_of=Order)
-    class OrderPlaced:
+    domain.register(Order)
+
+    class OrderPlaced(Event, part_of=Order):
         order_id = Identifier()
         __post_init__ = _post_init
+
+    domain.register(OrderPlaced)
 
     return OrderPlaced, "Event"
 
 
 def _register_projection(domain):
-    @domain.projection
-    class OrderSummary:
+    class OrderSummary(Projection):
         order_id = Identifier(identifier=True)
         __post_init__ = _post_init
+
+    domain.register(OrderSummary)
 
     return OrderSummary, "Projection"
 
 
 def _register_query(domain):
-    @domain.projection
-    class OrderSummary:
+    class OrderSummary(Projection):
         order_id = Identifier(identifier=True)
 
-    @domain.query(part_of=OrderSummary)
-    class FindOrder:
+    domain.register(OrderSummary)
+
+    class FindOrder(Query, part_of=OrderSummary):
         order_id = Identifier()
         __post_init__ = _post_init
+
+    domain.register(FindOrder)
 
     return FindOrder, "Query"
 
 
 def _register_process_manager(domain):
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         total = Float()
 
-    @domain.event(part_of=Order)
-    class OrderPlaced:
+    domain.register(Order)
+
+    class OrderPlaced(Event, part_of=Order):
         order_id = Identifier()
 
-    @domain.process_manager(stream_categories=["order"])
-    class OrderSaga:
+    domain.register(OrderPlaced)
+
+    class OrderSaga(ProcessManager, stream_categories=["order"]):
         order_id = Identifier()
         __post_init__ = _post_init
 
@@ -115,7 +140,62 @@ def _register_process_manager(domain):
         def on_placed(self, event):
             self.order_id = event.order_id
 
+    domain.register(OrderSaga)
+
     return OrderSaga, "Process manager"
+
+
+class BaseOrder(Aggregate, abstract=True):
+    total = Float()
+    __post_init__ = _post_init
+
+
+class Order(BaseOrder):
+    reference = String()
+
+
+class OrderOverridingPostInit(BaseOrder):
+    reference = String()
+
+    def __post_init__(self):
+        raise AssertionError("never runs")
+
+
+class OrderWithClassmethodPostInit(Aggregate):
+    total = Float()
+
+    @classmethod
+    def __post_init__(cls):
+        raise AssertionError("never runs")
+
+
+class AuditMixin:
+    def __post_init__(self):
+        raise AssertionError("never runs")
+
+
+class OrderWithAuditMixin(Aggregate, AuditMixin):
+    total = Float()
+
+
+class ClassmethodAuditMixin:
+    @classmethod
+    def __post_init__(cls):
+        raise AssertionError("never runs")
+
+
+class OrderWithClassmethodAuditMixin(Aggregate, ClassmethodAuditMixin):
+    total = Float()
+
+
+class OrderWithPostInit(Aggregate):
+    total = Float()
+    __post_init__ = _post_init
+
+
+class EmailAddress(ValueObject, part_of=OrderWithPostInit):
+    address = String()
+    __post_init__ = _post_init
 
 
 class TestPostInitReported:
@@ -161,116 +241,92 @@ class TestPostInitReported:
         assert "@invariant.post" in finding["rule"]["fix"]
 
     def test_method_from_mixin_reported_with_its_owner(self):
-        class AuditMixin:
-            def __post_init__(self):
-                raise AssertionError("never runs")
-
         domain = Domain(name="PostInitMixin", root_path=".")
+        try:
+            domain.register(OrderWithAuditMixin)
 
-        # The decorator keeps a mixin on the MRO only when the class names its
-        # Protean base explicitly.
-        @domain.aggregate
-        class Order(BaseAggregate, AuditMixin):
-            total = Float()
+            domain.init(traverse=False)
+            findings = _findings(IRBuilder(domain).build())
 
-        domain.init(traverse=False)
-        findings = _findings(IRBuilder(domain).build())
-
-        assert len(findings) == 1
-        assert findings[0]["element"] == fqn(Order)
-        assert (
-            "Aggregate `Order` has `__post_init__`, inherited from "
-            "`AuditMixin`, which Protean never calls." in findings[0]["message"]
-        )
+            assert len(findings) == 1
+            assert findings[0]["element"] == fqn(OrderWithAuditMixin)
+            assert (
+                "Aggregate `OrderWithAuditMixin` has `__post_init__`, inherited "
+                "from `AuditMixin`, which Protean never calls."
+                in findings[0]["message"]
+            )
+        finally:
+            domain.close()
 
     def test_abstract_base_reported_on_concrete_subclass_only(self):
         domain = Domain(name="PostInitAbstract", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate(abstract=True)
-        class BaseOrder:
-            total = Float()
-            __post_init__ = _post_init
+            domain.init(traverse=False)
+            findings = _findings(IRBuilder(domain).build())
 
-        @domain.aggregate
-        class Order(BaseOrder):
-            reference = String()
-
-        domain.init(traverse=False)
-        findings = _findings(IRBuilder(domain).build())
-
-        assert [f["element"] for f in findings] == [fqn(Order)]
-        assert (
-            "Aggregate `Order` has `__post_init__`, inherited from `BaseOrder`"
-            in findings[0]["message"]
-        )
+            assert [f["element"] for f in findings] == [fqn(Order)]
+            assert (
+                "Aggregate `Order` has `__post_init__`, inherited from `BaseOrder`"
+                in findings[0]["message"]
+            )
+        finally:
+            domain.close()
 
     def test_override_of_a_base_method_reported_as_defined(self):
         domain = Domain(name="PostInitOverride", root_path=".")
+        try:
+            domain.register(OrderOverridingPostInit)
 
-        @domain.aggregate(abstract=True)
-        class BaseOrder:
-            total = Float()
-            __post_init__ = _post_init
+            domain.init(traverse=False)
+            findings = _findings(IRBuilder(domain).build())
 
-        @domain.aggregate
-        class Order(BaseOrder):
-            reference = String()
-
-            def __post_init__(self):
-                raise AssertionError("never runs")
-
-        domain.init(traverse=False)
-        findings = _findings(IRBuilder(domain).build())
-
-        assert len(findings) == 1
-        assert findings[0]["message"] == (
-            "Aggregate `Order` defines `__post_init__`, which Protean never calls."
-        )
+            assert len(findings) == 1
+            assert findings[0]["message"] == (
+                "Aggregate `OrderOverridingPostInit` defines `__post_init__`, "
+                "which Protean never calls."
+            )
+        finally:
+            domain.close()
 
     def test_classmethod_defined_on_element_reported(self):
         domain = Domain(name="PostInitClassmethod", root_path=".")
+        try:
+            domain.register(OrderWithClassmethodPostInit)
 
-        @domain.aggregate
-        class Order:
-            total = Float()
+            domain.init(traverse=False)
+            findings = _findings(IRBuilder(domain).build())
 
-            @classmethod
-            def __post_init__(cls):
-                raise AssertionError("never runs")
-
-        domain.init(traverse=False)
-        findings = _findings(IRBuilder(domain).build())
-
-        assert len(findings) == 1
-        assert findings[0]["message"] == (
-            "Aggregate `Order` defines `__post_init__`, which Protean never calls."
-        )
+            assert len(findings) == 1
+            assert findings[0]["message"] == (
+                "Aggregate `OrderWithClassmethodPostInit` defines `__post_init__`, "
+                "which Protean never calls."
+            )
+        finally:
+            domain.close()
 
     def test_classmethod_inherited_from_mixin_reported(self):
-        class AuditMixin:
-            @classmethod
-            def __post_init__(cls):
-                raise AssertionError("never runs")
-
         domain = Domain(name="PostInitClassmethodMixin", root_path=".")
+        try:
+            domain.register(OrderWithClassmethodAuditMixin)
 
-        @domain.aggregate
-        class Order(BaseAggregate, AuditMixin):
-            total = Float()
+            domain.init(traverse=False)
+            findings = _findings(IRBuilder(domain).build())
 
-        domain.init(traverse=False)
-        findings = _findings(IRBuilder(domain).build())
-
-        assert len(findings) == 1
-        assert "inherited from `AuditMixin`" in findings[0]["message"]
+            assert len(findings) == 1
+            assert "inherited from `ClassmethodAuditMixin`" in findings[0]["message"]
+        finally:
+            domain.close()
 
     def test_owner_with_the_element_name_named_in_full(self):
         domain = Domain(name="PostInitSameName", root_path=".")
-        base = _register_abstract_order(domain)
+        base = _abstract_order()
 
-        @domain.aggregate
         class Order(base):
             reference = String()
+
+        domain.register(Order)
 
         domain.init(traverse=False)
         findings = _findings(IRBuilder(domain).build())
@@ -280,104 +336,121 @@ class TestPostInitReported:
 
     def test_each_offending_element_reported(self):
         domain = Domain(name="PostInitMany", root_path=".")
+        try:
+            domain.register(OrderWithPostInit)
 
-        @domain.aggregate
-        class Order:
-            total = Float()
-            __post_init__ = _post_init
+            domain.register(EmailAddress)
 
-        @domain.value_object(part_of=Order)
-        class EmailAddress:
-            address = String()
-            __post_init__ = _post_init
+            domain.init(traverse=False)
+            findings = _findings(IRBuilder(domain).build())
 
-        domain.init(traverse=False)
-        findings = _findings(IRBuilder(domain).build())
-
-        assert sorted(f["element"] for f in findings) == sorted(
-            [fqn(Order), fqn(EmailAddress)]
-        )
+            assert sorted(f["element"] for f in findings) == sorted(
+                [fqn(OrderWithPostInit), fqn(EmailAddress)]
+            )
+        finally:
+            domain.close()
 
 
-def _register_abstract_order(domain):
-    @domain.aggregate(abstract=True)
-    class Order:
+def _abstract_order() -> type:
+    class Order(Aggregate, abstract=True):
         total = Float()
         __post_init__ = _post_init
 
     return Order
 
 
+class OrderWithoutPostInit(Aggregate):
+    total = Float()
+
+
+class EmailAddressWithoutPostInit(ValueObject, part_of=OrderWithoutPostInit):
+    address = String()
+
+
+class OrderWithInvariantPost(Aggregate):
+    total = Float()
+
+    @invariant.post
+    def total_is_not_negative(self):
+        pass
+
+
+class EmailAddressWithModelPostInit(ValueObject, part_of=OrderWithInvariantPost):
+    address = String()
+
+    def model_post_init(self, context, /):
+        super().model_post_init(context)
+
+
+class Customer(Aggregate):
+    name = String()
+
+
+class OrderService(ApplicationService, part_of=OrderWithoutPostInit):
+    def __post_init__(self):
+        pass
+
+
+class Pricing(DomainService, part_of=[OrderWithoutPostInit, Customer]):
+    def __post_init__(self):
+        pass
+
+
+class OrderWithPostInitSetToNone(Aggregate):
+    total = Float()
+    __post_init__ = None
+
+
 class TestPostInitNotReported:
     def test_elements_without_post_init_not_reported(self):
         domain = Domain(name="PostInitNone", root_path=".")
+        try:
+            domain.register(OrderWithoutPostInit)
 
-        @domain.aggregate
-        class Order:
-            total = Float()
+            domain.register(EmailAddressWithoutPostInit)
 
-        @domain.value_object(part_of=Order)
-        class EmailAddress:
-            address = String()
-
-        domain.init(traverse=False)
-        assert _findings(IRBuilder(domain).build()) == []
+            domain.init(traverse=False)
+            assert _findings(IRBuilder(domain).build()) == []
+        finally:
+            domain.close()
 
     def test_model_post_init_and_invariant_post_not_reported(self):
         domain = Domain(name="PostInitAlternatives", root_path=".")
+        try:
+            domain.register(OrderWithInvariantPost)
 
-        @domain.aggregate
-        class Order:
-            total = Float()
+            domain.register(EmailAddressWithModelPostInit)
 
-            @invariant.post
-            def total_is_not_negative(self):
-                pass
-
-        @domain.value_object(part_of=Order)
-        class EmailAddress:
-            address = String()
-
-            def model_post_init(self, context, /):
-                super().model_post_init(context)
-
-        domain.init(traverse=False)
-        assert _findings(IRBuilder(domain).build()) == []
+            domain.init(traverse=False)
+            assert _findings(IRBuilder(domain).build()) == []
+        finally:
+            domain.close()
 
     def test_services_with_post_init_not_reported(self):
         domain = Domain(name="PostInitServices", root_path=".")
+        try:
+            domain.register(OrderWithoutPostInit)
 
-        @domain.aggregate
-        class Order:
-            total = Float()
+            domain.register(Customer)
 
-        @domain.aggregate
-        class Customer:
-            name = String()
+            domain.register(OrderService)
 
-        @domain.application_service(part_of=Order)
-        class OrderService:
-            def __post_init__(self):
-                pass
+            domain.register(Pricing)
 
-        @domain.domain_service(part_of=[Order, Customer])
-        class Pricing:
-            def __post_init__(self):
-                pass
-
-        domain.init(traverse=False)
-        assert _findings(IRBuilder(domain).build()) == []
+            domain.init(traverse=False)
+            assert _findings(IRBuilder(domain).build()) == []
+        finally:
+            domain.close()
 
     def test_post_init_set_to_none_not_reported(self):
         domain = Domain(name="PostInitNone", root_path=".")
+        try:
+            domain.register(OrderWithPostInitSetToNone)
 
-        @domain.aggregate
-        class Order:
-            total = Float()
-            __post_init__ = None
-
-        domain.init(traverse=False)
-        assert _findings(IRBuilder(domain).build()) == []
+            domain.init(traverse=False)
+            assert _findings(IRBuilder(domain).build()) == []
+        finally:
+            domain.close()
 
     def test_internal_element_not_reported(self):
         domain = Domain(name="PostInitInternal", root_path=".")
@@ -394,8 +467,7 @@ class TestPostInitNotReported:
 def _email_domain(lint: dict | None = None, **options) -> Domain:
     domain = Domain(name="PostInitSuppress", root_path=".")
 
-    @domain.value_object(**options)
-    class EmailAddress:
+    class EmailAddress(ValueObject, domain=domain, **options):
         address = String()
         __post_init__ = _post_init
 

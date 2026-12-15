@@ -12,6 +12,7 @@ import pytest
 from jsonschema import ValidationError, validate
 from pydantic import PlainSerializer, PlainValidator
 
+from protean import Aggregate
 from protean.domain import Domain
 from protean.fields import Custom, String
 from protean.ir import load_schema
@@ -39,40 +40,66 @@ def parse_color(value: object) -> Color:
     return Color(value)  # type: ignore[arg-type]
 
 
+class Palette(Aggregate):
+    name: String(required=True)
+    brand: Custom(
+        Color,
+        validators=[PlainValidator(parse_color)],
+        serializers=[PlainSerializer(lambda color: color.hex, return_type=str)],
+        required=True,
+    )
+
+
+class Theme(Aggregate):
+    name: String(required=True)
+    brand: Custom(
+        Color,
+        validators=[PlainValidator(parse_color)],
+        serializers=[PlainSerializer(lambda color: color.hex, return_type=str)],
+        default=Color("#FFFFFF"),
+    )
+
+
+class Backdrop(Aggregate, fact_events=True):
+    name: String(required=True)
+    brand: Custom(
+        Color,
+        validators=[PlainValidator(parse_color)],
+        serializers=[PlainSerializer(lambda color: color.hex, return_type=str)],
+        default=Color("#000000"),
+    )
+
+
+class Reading(Aggregate):
+    label: String(required=True)
+    count: Custom(int, validators=[PlainValidator(lambda v: int(v))])
+    ratio: Custom(float, validators=[PlainValidator(lambda v: float(v))])
+    code: Custom(str, validators=[PlainValidator(lambda v: str(v))])
+    brand: Custom(Color, validators=[PlainValidator(parse_color)])
+
+
 @pytest.fixture(scope="module")
 def ir():
     domain = Domain(name="Custom Field IR")
+    try:
+        domain.register(Palette)
 
-    @domain.aggregate
-    class Palette:
-        name: String(required=True)
-        brand: Custom(
-            Color,
-            validators=[PlainValidator(parse_color)],
-            serializers=[PlainSerializer(lambda color: color.hex, return_type=str)],
-            required=True,
-        )
-
-    domain.init(traverse=False)
-    return IRBuilder(domain).build()
+        domain.init(traverse=False)
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
 
 
 @pytest.fixture(scope="module")
 def ir_with_default():
     domain = Domain(name="Custom Field Default IR")
+    try:
+        domain.register(Theme)
 
-    @domain.aggregate
-    class Theme:
-        name: String(required=True)
-        brand: Custom(
-            Color,
-            validators=[PlainValidator(parse_color)],
-            serializers=[PlainSerializer(lambda color: color.hex, return_type=str)],
-            default=Color("#FFFFFF"),
-        )
-
-    domain.init(traverse=False)
-    return IRBuilder(domain).build()
+        domain.init(traverse=False)
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
 
 
 @pytest.fixture(scope="module")
@@ -104,19 +131,13 @@ class TestCustomFieldDefaultInIR:
 @pytest.fixture(scope="module")
 def fact_event_ir():
     domain = Domain(name="Custom Field Fact Event IR")
+    try:
+        domain.register(Backdrop)
 
-    @domain.aggregate(fact_events=True)
-    class Backdrop:
-        name: String(required=True)
-        brand: Custom(
-            Color,
-            validators=[PlainValidator(parse_color)],
-            serializers=[PlainSerializer(lambda color: color.hex, return_type=str)],
-            default=Color("#000000"),
-        )
-
-    domain.init(traverse=False)
-    return IRBuilder(domain).build()
+        domain.init(traverse=False)
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
 
 
 @pytest.mark.no_test_domain
@@ -171,19 +192,17 @@ class TestIRWithACustomFieldIsAValidDocument:
 @pytest.fixture(scope="module")
 def custom_type_fields():
     domain = Domain(name="Custom Field Type Names")
+    try:
+        domain.register(Reading)
 
-    @domain.aggregate
-    class Reading:
-        label: String(required=True)
-        count: Custom(int, validators=[PlainValidator(lambda v: int(v))])
-        ratio: Custom(float, validators=[PlainValidator(lambda v: float(v))])
-        code: Custom(str, validators=[PlainValidator(lambda v: str(v))])
-        brand: Custom(Color, validators=[PlainValidator(parse_color)])
-
-    domain.init(traverse=False)
-    ir = IRBuilder(domain).build()
-    cluster = next(c for fqn, c in ir["clusters"].items() if fqn.endswith(".Reading"))
-    return cluster["aggregate"]["fields"]
+        domain.init(traverse=False)
+        ir = IRBuilder(domain).build()
+        cluster = next(
+            c for fqn, c in ir["clusters"].items() if fqn.endswith(".Reading")
+        )
+        return cluster["aggregate"]["fields"]
+    finally:
+        domain.close()
 
 
 @pytest.mark.no_test_domain
@@ -233,26 +252,30 @@ class Badge:
         return isinstance(other, Badge) and other.label == self.label
 
 
+class Member(Aggregate):
+    name: String(required=True)
+    badge: Custom(
+        Badge,
+        validators=[PlainValidator(lambda v: Badge(v))],
+        serializers=[PlainSerializer(lambda b: b.label, return_type=str)],
+    )
+
+
 @pytest.mark.no_test_domain
 class TestCustomTypeWithItsOwnMetadata:
     def test_a_custom_type_carrying_metadata_still_emits(self):
         domain = Domain(name="Custom Field Metadata Clash")
+        try:
+            domain.register(Member)
 
-        @domain.aggregate
-        class Member:
-            name: String(required=True)
-            badge: Custom(
-                Badge,
-                validators=[PlainValidator(lambda v: Badge(v))],
-                serializers=[PlainSerializer(lambda b: b.label, return_type=str)],
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+
+            cluster = next(
+                c for fqn, c in ir["clusters"].items() if fqn.endswith(".Member")
             )
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        cluster = next(
-            c for fqn, c in ir["clusters"].items() if fqn.endswith(".Member")
-        )
-        badge = cluster["aggregate"]["fields"]["badge"]
-        assert badge["kind"] == "custom"
-        assert badge["type"] == "String"
+            badge = cluster["aggregate"]["fields"]["badge"]
+            assert badge["kind"] == "custom"
+            assert badge["type"] == "String"
+        finally:
+            domain.close()

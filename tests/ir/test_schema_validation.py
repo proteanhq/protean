@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from jsonschema import ValidationError, validate
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields.simple import (
     Boolean,
     Date,
@@ -100,49 +100,61 @@ class _Level(Enum):
     HIGH = 3
 
 
+class Gauge(Aggregate):
+    size = Integer(choices=[2, 4, 10])
+    level = Integer(choices=_Level)
+    ratio = Float(choices=[0.5, 1.5])
+
+
+class GaugeWithFlag(Aggregate):
+    flag = Boolean(choices=[True, False])
+    price = Decimal(choices=[PyDecimal("2.5"), PyDecimal("10.50")])
+    day = Date(choices=[date(2020, 1, 1)])
+    at = DateTime(choices=[datetime(2020, 1, 1, 9, 30)])
+
+
+class GaugeWithoutLevel(Aggregate):
+    size = Integer(choices=[2, 4])
+
+
 @pytest.mark.no_test_domain
 class TestNumericChoicesValidation:
     def test_numeric_choices_validate(self, schema):
         domain = Domain(name="NumericChoices", root_path=".")
+        try:
+            domain.register(Gauge)
 
-        @domain.aggregate
-        class Gauge:
-            size = Integer(choices=[2, 4, 10])
-            level = Integer(choices=_Level)
-            ratio = Float(choices=[0.5, 1.5])
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        cluster = next(iter(ir["clusters"].values()))
-        assert cluster["aggregate"]["fields"]["level"]["choices"] == [1, 3]
-        validate(instance=ir, schema=schema)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            cluster = next(iter(ir["clusters"].values()))
+            assert cluster["aggregate"]["fields"]["level"]["choices"] == [1, 3]
+            validate(instance=ir, schema=schema)
+        finally:
+            domain.close()
 
     def test_choices_of_every_scalar_field_validate(self, schema):
         domain = Domain(name="ScalarChoices", root_path=".")
+        try:
+            domain.register(GaugeWithFlag)
 
-        @domain.aggregate
-        class Gauge:
-            flag = Boolean(choices=[True, False])
-            price = Decimal(choices=[PyDecimal("2.5"), PyDecimal("10.50")])
-            day = Date(choices=[date(2020, 1, 1)])
-            at = DateTime(choices=[datetime(2020, 1, 1, 9, 30)])
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        fields = next(iter(ir["clusters"].values()))["aggregate"]["fields"]
-        assert fields["flag"]["choices"] == [False, True]
-        validate(instance=ir, schema=schema)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            fields = next(iter(ir["clusters"].values()))["aggregate"]["fields"]
+            assert fields["flag"]["choices"] == [False, True]
+            validate(instance=ir, schema=schema)
+        finally:
+            domain.close()
 
     def test_object_choice_fails_validation(self, schema):
         domain = Domain(name="ObjectChoice", root_path=".")
+        try:
+            domain.register(GaugeWithoutLevel)
 
-        @domain.aggregate
-        class Gauge:
-            size = Integer(choices=[2, 4])
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        cluster = next(iter(ir["clusters"].values()))
-        cluster["aggregate"]["fields"]["size"]["choices"] = [{"value": 2}]
-        with pytest.raises(ValidationError):
-            validate(instance=ir, schema=schema)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            cluster = next(iter(ir["clusters"].values()))
+            cluster["aggregate"]["fields"]["size"]["choices"] = [{"value": 2}]
+            with pytest.raises(ValidationError):
+                validate(instance=ir, schema=schema)
+        finally:
+            domain.close()

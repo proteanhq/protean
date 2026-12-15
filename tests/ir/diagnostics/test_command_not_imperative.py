@@ -1,6 +1,6 @@
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Command, Domain
 from protean.fields import Identifier
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
@@ -92,33 +92,45 @@ EXPECTED_IMPERATIVE_VERBS = [
 ]
 
 
+class OrderCreation(Command, part_of="Order"):
+    order_id = Identifier(identifier=True)
+
+
+class OrderCommand(Command, part_of="Order"):
+    order_id = Identifier(identifier=True)
+
+
+class Order(Aggregate):
+    name = String(max_length=50)
+
+
+class Ticket(Aggregate):
+    name = String(max_length=50)
+
+
 class TestCommandNotImperative:
     def test_non_imperative_commands_flagged(self):
         domain = Domain(name="CommandNaming", root_path=".")
+        try:
+            domain.register(OrderCreation)
 
-        @domain.command(part_of="Order")
-        class OrderCreation:
-            order_id = Identifier(identifier=True)
+            domain.register(OrderCommand)
 
-        @domain.command(part_of="Order")
-        class OrderCommand:
-            order_id = Identifier(identifier=True)
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        findings = [
-            d for d in ir["diagnostics"] if d["code"] == "COMMAND_NOT_IMPERATIVE"
-        ]
-        assert len(findings) == 2
-        flagged = {d["element"] for d in findings}
-        assert any("OrderCreation" in f for f in flagged)
-        assert any("OrderCommand" in f for f in flagged)
-        for diag in findings:
-            _assert_naming_diagnostic_shape(diag)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            findings = [
+                d for d in ir["diagnostics"] if d["code"] == "COMMAND_NOT_IMPERATIVE"
+            ]
+            assert len(findings) == 2
+            flagged = {d["element"] for d in findings}
+            assert any("OrderCreation" in f for f in flagged)
+            assert any("OrderCommand" in f for f in flagged)
+            for diag in findings:
+                _assert_naming_diagnostic_shape(diag)
+        finally:
+            domain.close()
 
     @pytest.mark.parametrize(
         ("names", "expected_flagged"),
@@ -136,27 +148,32 @@ class TestCommandNotImperative:
     def test_every_listed_verb_is_accepted(self, verb):
         """The rule lowercases a name before it compares, so `CloseTicket` passes."""
         domain = Domain(name="CommandNamingCommonVerbs", root_path=".")
+        try:
+            command_name = f"{verb.capitalize()}Ticket"
+            command_cls = type(
+                command_name,
+                (Command,),
+                {"ticket_id": Identifier(identifier=True)},
+                part_of="Ticket",
+            )
+            domain.register(command_cls)
 
-        command_name = f"{verb.capitalize()}Ticket"
-        command_cls = type(command_name, (), {"ticket_id": Identifier(identifier=True)})
-        domain.command(part_of="Ticket")(command_cls)
+            domain.register(Ticket)
 
-        @domain.aggregate
-        class Ticket:
-            name = String(max_length=50)
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        commands = [
-            c["name"]
-            for cluster in ir["clusters"].values()
-            for c in cluster["commands"].values()
-        ]
-        assert commands == [command_name]
-        findings = [
-            d for d in ir["diagnostics"] if d["code"] == "COMMAND_NOT_IMPERATIVE"
-        ]
-        assert findings == []
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            commands = [
+                c["name"]
+                for cluster in ir["clusters"].values()
+                for c in cluster["commands"].values()
+            ]
+            assert commands == [command_name]
+            findings = [
+                d for d in ir["diagnostics"] if d["code"] == "COMMAND_NOT_IMPERATIVE"
+            ]
+            assert findings == []
+        finally:
+            domain.close()
 
 
 def _flagged_commands(command_verbs=None, *names):
@@ -166,11 +183,15 @@ def _flagged_commands(command_verbs=None, *names):
         domain.config["lint"]["command_verbs"] = command_verbs
 
     for name in names:
-        command_cls = type(name, (), {"ticket_id": Identifier(identifier=True)})
-        domain.command(part_of="Ticket")(command_cls)
+        command_cls = type(
+            name,
+            (Command,),
+            {"ticket_id": Identifier(identifier=True)},
+            part_of="Ticket",
+        )
+        domain.register(command_cls)
 
-    @domain.aggregate
-    class Ticket:
+    class Ticket(Aggregate, domain=domain):
         name = String(max_length=50)
 
     domain.init(traverse=False)

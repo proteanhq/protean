@@ -1,19 +1,19 @@
 """Only a projection holds ``ShippingAddress``, which holds a ``Geo`` value object."""
 
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
-from protean.fields import Float, Identifier, String, ValueObject
+from protean import Projection, ValueObject
+from protean.fields import Float, Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Geo(BaseValueObject):
+class Geo(ValueObject):
     lat = Float()
 
 
-class ShippingAddress(BaseValueObject):
+class ShippingAddress(ValueObject):
     city = String()
-    geo = ValueObject(Geo)
+    geo = ValueObjectField(Geo)
 
 
-class CustomerCard(BaseProjection):
+class CustomerCard(Projection):
     customer_id = Identifier(identifier=True)
-    address = ValueObject(ShippingAddress)
+    address = ValueObjectField(ShippingAddress)

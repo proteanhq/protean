@@ -4,25 +4,25 @@ With the events in this module, ``unraised_event_domain`` binds none of their
 names at module level.
 """
 
-from protean.core.event import BaseEvent
+from protean import Event
 from protean.fields import Identifier
 
 
-class Voided(BaseEvent):
+class Voided(Event, part_of="Journal"):
     journal_id = Identifier()
 
 
-class Reversed(BaseEvent):
+class Reversed(Event, part_of="Journal"):
     journal_id = Identifier()
 
 
-class Archived(BaseEvent):
+class Archived(Event, part_of="Journal"):
     journal_id = Identifier()
 
 
-class Flagged(BaseEvent):
+class Flagged(Event, part_of="Journal"):
     journal_id = Identifier()
 
 
-class Tallied(BaseEvent):
+class Tallied(Event, part_of="Journal"):
     journal_id = Identifier()

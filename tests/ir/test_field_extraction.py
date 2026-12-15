@@ -5,7 +5,7 @@ from enum import Enum
 
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain, ValueObject
 from protean.fields import ValueObject as VOField
 from protean.fields.basic import ValueObjectList
 from protean.fields.simple import Date, DateTime, Decimal, Float, Integer, String
@@ -17,6 +17,7 @@ from .elements import (
     build_field_test_domain,
     build_status_field_domain,
     build_via_and_min_length_domain,
+    local_fqn,
 )
 
 
@@ -95,7 +96,7 @@ class TestFieldKinds:
         assert f["kind"] == "dict"
         assert f["type"] == "Dict"
         assert f["content_type"] == "Address"
-        assert f["target"] == "tests.ir.elements.Address"
+        assert f["target"] == local_fqn(build_field_test_domain, "Address")
 
     def test_untyped_dict_field_has_no_content_type_or_target(self, product_fields):
         f = product_fields["metadata_field"]
@@ -112,6 +113,10 @@ class TestFieldKinds:
         f = product_fields["variants"]
         assert f["kind"] == "has_many"
         assert "target" in f
+
+
+class Note(Aggregate):
+    body = String(max_length=200, sanitize=False)
 
 
 @pytest.mark.no_test_domain
@@ -153,15 +158,15 @@ class TestSparseRepresentation:
 
     def test_sanitize_absent_for_an_explicit_false_string(self):
         domain = Domain(name="ExplicitFalseSanitize", root_path=".")
+        try:
+            domain.register(Note)
 
-        @domain.aggregate
-        class Note:
-            body = String(max_length=200, sanitize=False)
-
-        domain.init(traverse=False)
-        fields = IRBuilder(domain)._extract_fields(Note)
-        # The IR records a marker only for an explicit ``sanitize=True``.
-        assert "sanitize" not in fields["body"]
+            domain.init(traverse=False)
+            fields = IRBuilder(domain)._extract_fields(Note)
+            # The IR records a marker only for an explicit ``sanitize=True``.
+            assert "sanitize" not in fields["body"]
+        finally:
+            domain.close()
 
 
 @pytest.mark.no_test_domain
@@ -397,25 +402,41 @@ def _aggregate_fields(ir: dict, name: str) -> dict:
     return cluster["aggregate"]["fields"]
 
 
+class Tag(ValueObject):
+    label = String(max_length=50, required=True)
+
+
+class Article(Aggregate):
+    title = String(max_length=200, required=True)
+    tags = ValueObjectList(VOField(Tag))
+    scores = ValueObjectList(content_type=float)
+
+
+class Email(ValueObject):
+    address = String(max_length=255, required=True)
+
+
+class User(Aggregate):
+    name = String(max_length=100, required=True)
+    email = VOField(Email, required=True)
+
+
 @pytest.mark.no_test_domain
 class TestValueObjectListField:
     @pytest.fixture(autouse=True)
     def setup(self):
         domain = Domain(name="VOListTest", root_path=".")
+        try:
+            domain.register(Tag)
+            domain.register(Article)
 
-        @domain.value_object
-        class Tag:
-            label = String(max_length=50, required=True)
-
-        @domain.aggregate
-        class Article:
-            title = String(max_length=200, required=True)
-            tags = ValueObjectList(VOField(Tag))
-            scores = ValueObjectList(content_type=float)
-
-        domain.init(traverse=False)
-        self.tag_fqn = f"{Tag.__module__}.{Tag.__qualname__}"
-        self.article_fields = _aggregate_fields(IRBuilder(domain).build(), "Article")
+            domain.init(traverse=False)
+            self.tag_fqn = f"{Tag.__module__}.{Tag.__qualname__}"
+            self.article_fields = _aggregate_fields(
+                IRBuilder(domain).build(), "Article"
+            )
+        finally:
+            domain.close()
 
     def test_value_object_list_targets_its_value_object(self):
         assert self.article_fields["tags"] == {
@@ -435,19 +456,15 @@ class TestRequiredValueObjectField:
     @pytest.fixture(autouse=True)
     def setup(self):
         domain = Domain(name="ReqVOTest", root_path=".")
+        try:
+            domain.register(Email)
+            domain.register(User)
 
-        @domain.value_object
-        class Email:
-            address = String(max_length=255, required=True)
-
-        @domain.aggregate
-        class User:
-            name = String(max_length=100, required=True)
-            email = VOField(Email, required=True)
-
-        domain.init(traverse=False)
-        self.email_fqn = f"{Email.__module__}.{Email.__qualname__}"
-        self.user_fields = _aggregate_fields(IRBuilder(domain).build(), "User")
+            domain.init(traverse=False)
+            self.email_fqn = f"{Email.__module__}.{Email.__qualname__}"
+            self.user_fields = _aggregate_fields(IRBuilder(domain).build(), "User")
+        finally:
+            domain.close()
 
     def test_required_value_object_field_is_marked_required(self):
         assert self.user_fields["email"]["required"] is True
@@ -457,33 +474,41 @@ class TestRequiredValueObjectField:
         assert self.user_fields["email"]["target"] == self.email_fqn
 
 
+class Product(Aggregate):
+    name = String(max_length=100, required=True)
+    sku = String(max_length=50, unique=True)
+
+
 @pytest.mark.no_test_domain
 class TestUniqueNonIdentifierField:
     def test_unique_non_identifier_field_is_marked_unique(self):
         domain = Domain(name="UniqueTest", root_path=".")
+        try:
+            domain.register(Product)
 
-        @domain.aggregate
-        class Product:
-            name = String(max_length=100, required=True)
-            sku = String(max_length=50, unique=True)
+            domain.init(traverse=False)
+            fields = _aggregate_fields(IRBuilder(domain).build(), "Product")
+            assert fields["sku"]["unique"] is True
+        finally:
+            domain.close()
 
-        domain.init(traverse=False)
-        fields = _aggregate_fields(IRBuilder(domain).build(), "Product")
-        assert fields["sku"]["unique"] is True
+
+class Rating(Aggregate):
+    score = Integer(min_value=0, max_value=100)
 
 
 @pytest.mark.no_test_domain
 class TestMaxValueField:
     def test_max_value_is_recorded(self):
         domain = Domain(name="MaxValTest", root_path=".")
+        try:
+            domain.register(Rating)
 
-        @domain.aggregate
-        class Rating:
-            score = Integer(min_value=0, max_value=100)
-
-        domain.init(traverse=False)
-        fields = _aggregate_fields(IRBuilder(domain).build(), "Rating")
-        assert fields["score"]["max_value"] == 100
+            domain.init(traverse=False)
+            fields = _aggregate_fields(IRBuilder(domain).build(), "Rating")
+            assert fields["score"]["max_value"] == 100
+        finally:
+            domain.close()
 
 
 class _EvenNumber(Enum):
@@ -494,10 +519,12 @@ class _EvenNumber(Enum):
 
 def _choices_ir(**fields) -> dict:
     domain = Domain(name="ChoicesTest", root_path=".")
-    aggregate_cls = type("Gauge", (), fields)
-    domain.aggregate(aggregate_cls)
-    domain.init(traverse=False)
-    return _aggregate_fields(IRBuilder(domain).build(), "Gauge")
+    try:
+        domain.register(type("Gauge", (Aggregate,), fields))
+        domain.init(traverse=False)
+        return _aggregate_fields(IRBuilder(domain).build(), "Gauge")
+    finally:
+        domain.close()
 
 
 @pytest.mark.no_test_domain

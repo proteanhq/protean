@@ -12,12 +12,11 @@ the top, so each positive case here is one that only the call rule catches.
 """
 
 import protean
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, ValueObject
 from protean.fields import String
 
 
-class AdapterCallOrder(BaseAggregate):
+class AdapterCallOrder(Aggregate):
     """Positive case: a method reaches an adapter through ``import protean`` attribute access."""
 
     name = String(max_length=50)
@@ -26,7 +25,18 @@ class AdapterCallOrder(BaseAggregate):
         return protean.adapters.broker.inline.InlineBroker("default", None, {})
 
 
-class AdapterCallMoney(BaseValueObject):
+class AdapterCallOrderWithSuppressChecks(
+    Aggregate, suppress_checks=["ADAPTER_CALL_IN_DOMAIN"]
+):
+    """The positive case of ``AdapterCallOrder``, with the rule suppressed on the element."""
+
+    name = String(max_length=50)
+
+    def provision(self):
+        return protean.adapters.broker.inline.InlineBroker("default", None, {})
+
+
+class AdapterCallMoney(ValueObject):
     """Positive case on a value object: the rule fires on every registered element type."""
 
     amount = String(max_length=10)
@@ -35,7 +45,7 @@ class AdapterCallMoney(BaseValueObject):
         return protean.adapters.broker.inline.InlineBroker("default", None, {})
 
 
-class SiblingPrefixOrder(BaseAggregate):
+class SiblingPrefixOrder(Aggregate):
     """Negative case: the callee resolves to ``protean.adaptersfoo``, another package.
 
     That package shares the ``protean.adapters`` string prefix. The rule matches
@@ -49,7 +59,7 @@ class SiblingPrefixOrder(BaseAggregate):
         return protean.adaptersfoo.broker.inline.InlineBroker("default", None, {})
 
 
-class MultiCallOrder(BaseAggregate):
+class MultiCallOrder(Aggregate):
     """Positive case with two adapter calls in one method, which give two findings in source order."""
 
     name = String(max_length=50)
@@ -60,7 +70,7 @@ class MultiCallOrder(BaseAggregate):
         return first, second
 
 
-class LocalImportOrder(BaseAggregate):
+class LocalImportOrder(Aggregate):
     """Positive case: a function-local import binds the adapter.
 
     A method's own imports resolve for the uses after them, so the aliased call
@@ -75,7 +85,7 @@ class LocalImportOrder(BaseAggregate):
         return LocalBroker("default", None, {})
 
 
-class InjectedReceiverOrder(BaseAggregate):
+class InjectedReceiverOrder(Aggregate):
     """Negative case: the adapter comes from a local variable, so the callee does not resolve.
 
     The rule skips a call it cannot resolve.
@@ -88,7 +98,7 @@ class InjectedReceiverOrder(BaseAggregate):
         return broker.publish("stream", {})
 
 
-class CleanOrder(BaseAggregate):
+class CleanOrder(Aggregate):
     """Clean case: no call reaches ``protean.adapters``, so the rule must flag nothing."""
 
     name = String(max_length=50)

@@ -25,8 +25,8 @@ SHIPMENT = fqn(h.Shipment)
 def _build_domain() -> Domain:
     domain = Domain(name="HelperInvokes", root_path=".")
     domain.register(h.Shipment)
-    domain.register(h.Parcel, part_of=h.Shipment)
-    domain.register(h.ShipmentCreated, part_of=h.Shipment)
+    domain.register(h.Parcel)
+    domain.register(h.ShipmentCreated)
     for command in (
         h.CancelShipment,
         h.ReserveShipment,
@@ -44,7 +44,7 @@ def _build_domain() -> Domain:
         h.LocalShadow,
         star.StarProbe,
     ):
-        domain.register(command, part_of=h.Shipment)
+        domain.register(command)
     for handler in (
         h.ShipmentCommandHandler,
         h.ShadowingCommandHandler,
@@ -52,13 +52,11 @@ def _build_domain() -> Domain:
         h.LocalCommandHandler,
         star.StarCommandHandler,
     ):
-        domain.register(handler, part_of=h.Shipment)
-    domain.register(h.ShipmentEventHandler, part_of=h.Shipment)
+        domain.register(handler)
+    domain.register(h.ShipmentEventHandler)
     domain.register(h.Dispatcher)
     domain.register(h.ShipmentView)
-    domain.register(
-        h.ShipmentViewProjector, projector_for=h.ShipmentView, aggregates=[h.Shipment]
-    )
+    domain.register(h.ShipmentViewProjector)
     domain.init(traverse=False)
     return domain
 

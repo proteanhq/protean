@@ -11,21 +11,27 @@ the same cluster. The test that expects one finding per element then gets an
 aggregate and a value object from this module.
 """
 
+from protean import Aggregate, Repository, ValueObject
 from protean.adapters.broker.inline import InlineBroker  # noqa: F401
-from protean.core.aggregate import BaseAggregate
-from protean.core.repository import BaseRepository
-from protean.core.value_object import BaseValueObject
-from protean.fields import String, ValueObject
+from protean.fields import String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount = String(max_length=20)
 
 
-class InfraOrder(BaseAggregate):
+class InfraOrder(Aggregate):
     name = String(max_length=50)
-    money = ValueObject(Money)
+    money = ValueObjectField(Money)
 
 
-class InfraOrderRepository(BaseRepository):
+class InfraOrderWithSuppressChecks(
+    Aggregate, suppress_checks=["INFRA_IMPORT_IN_DOMAIN"]
+):
+    name = String(max_length=50)
+    money = ValueObjectField(Money)
+
+
+class InfraOrderRepository(Repository, part_of=InfraOrder):
     """Repository in no cluster, which the rule finds only by scanning all registered elements."""

@@ -11,27 +11,25 @@ from protean.cli._ir_utils import load_domain_ir, load_ir_file
 pytestmark = pytest.mark.no_test_domain
 
 _GOOD_DOMAIN = """
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String
 
 domain = Domain(name="IRUtilsGood")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     name = String()
 """
 
 # An entity that names a missing aggregate fails when the domain initialises.
 _INIT_FAILS_DOMAIN = """
-from protean import Domain
+from protean import Domain, Entity
 from protean.fields import String
 
 domain = Domain(name="IRUtilsInitFails")
 
 
-@domain.entity(part_of="Missing")
-class Line:
+class Line(Entity, part_of="Missing"):
     name = String()
 """
 

@@ -7,14 +7,14 @@ Both are the usual forms that avoid module-level coupling at run time.
 
 from typing import TYPE_CHECKING
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import String
 
 if TYPE_CHECKING:
     from protean.adapters.broker.inline import InlineBroker  # noqa: F401
 
 
-class GuardedOrder(BaseAggregate):
+class GuardedOrder(Aggregate):
     name = String(max_length=50)
 
     def _lazy_broker(self) -> type:

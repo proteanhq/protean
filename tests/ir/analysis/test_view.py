@@ -34,8 +34,8 @@ PACKAGE_ROOT = str(Path(behavioral_domain.__file__).parent)
 def order_domain():
     domain = Domain(name="ViewBehavioral", root_path=PACKAGE_ROOT)
     domain.register(behavior.Order)
-    domain.register(behavior.OrderShipped, part_of=behavior.Order)
-    domain.register(behavior.OrderRepository, part_of=behavior.Order)
+    domain.register(behavior.OrderShipped)
+    domain.register(behavior.OrderRepository)
     domain.init(traverse=False)
     return domain
 

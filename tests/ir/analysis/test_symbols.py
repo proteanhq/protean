@@ -59,14 +59,14 @@ def _walked_resolver(root):
 @pytest.fixture
 def element_domain():
     domain = Domain(name="Behavioral", root_path=PACKAGE_ROOT)
-    domain.register(elements.Wallet, event_sourced=True)
-    domain.register(elements.WalletOpened, part_of=elements.Wallet)
-    domain.register(elements.FundsDeposited, part_of=elements.Wallet)
-    domain.register(elements.OpenWallet, part_of=elements.Wallet)
-    domain.register(elements.CloseWallet, part_of=elements.Wallet)
+    domain.register(elements.Wallet)
+    domain.register(elements.WalletOpened)
+    domain.register(elements.FundsDeposited)
+    domain.register(elements.OpenWallet)
+    domain.register(elements.CloseWallet)
     domain.register(elements.Purse)
-    domain.register(elements.WalletRepository, part_of=elements.Purse)
-    domain.register(elements.WalletCommandHandler, part_of=elements.Wallet)
+    domain.register(elements.WalletRepository)
+    domain.register(elements.WalletCommandHandler)
     domain.init(traverse=False)
     yield domain
     domain.close()
@@ -900,15 +900,15 @@ class TestDomainElementClassification:
         """The resolver reads the element FQNs once, to match its lifetime of one build."""
         domain = Domain(name="Snapshot", root_path=PACKAGE_ROOT)
         try:
-            domain.register(elements.Wallet, event_sourced=True)
-            domain.register(elements.WalletOpened, part_of=elements.Wallet)
-            domain.register(elements.FundsDeposited, part_of=elements.Wallet)
+            domain.register(elements.Wallet)
+            domain.register(elements.WalletOpened)
+            domain.register(elements.FundsDeposited)
             domain.register(elements.Purse)
             domain.init(traverse=False)
             resolver = SymbolResolver(domain)
             assert resolver.is_domain_element(f"{ELEMENTS_MODULE}.Wallet")
 
-            domain.register(elements.WalletRepository, part_of=elements.Purse)
+            domain.register(elements.WalletRepository)
 
             assert not resolver.is_domain_element(f"{ELEMENTS_MODULE}.WalletRepository")
             assert SymbolResolver(domain).is_domain_element(
@@ -969,7 +969,7 @@ class TestBuilderWiring:
         """A resolver built on a builder's provider reads a module the builder already parsed without parsing it again."""
         domain = Domain(name="Wiring", root_path=PACKAGE_ROOT)
         try:
-            domain.register(elements.Wallet, event_sourced=True)
+            domain.register(elements.Wallet)
             domain.init(traverse=False)
             builder = IRBuilder(domain)
             resolver = SymbolResolver(domain, builder.source)

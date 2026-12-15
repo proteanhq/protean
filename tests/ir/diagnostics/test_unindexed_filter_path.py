@@ -10,8 +10,6 @@ from pathlib import Path
 import pytest
 
 from protean import Domain
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.index import Index
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from tests.ir.support import unindexed_filter_domain as _pkg
@@ -45,13 +43,11 @@ def flagged_ir() -> dict:
     and every flagged case.
     """
     domain = Domain(name="UnindexedFilterPath", root_path=CORPUS_ROOT)
-    domain.register(
-        catalog.Order, indexes=[Index("status"), Index("channel", "region")]
-    )
+    domain.register(catalog.Order)
     domain.register(catalog.Account)
-    domain.register(catalog.OrderRepository, part_of=catalog.Order)
-    domain.register(catalog.AccountRepository, part_of=catalog.Account)
-    domain.register(catalog.OrderService, part_of=catalog.Order)
+    domain.register(catalog.OrderRepository)
+    domain.register(catalog.AccountRepository)
+    domain.register(catalog.OrderService)
     domain.init(traverse=False)
     ir = IRBuilder(domain).build()
     domain.close()
@@ -182,10 +178,8 @@ class TestUnindexedFilterPath:
     def test_determinism_same_domain_same_findings(self):
         def build() -> list[dict]:
             domain = Domain(name="UnindexedFilterPathDet", root_path=CORPUS_ROOT)
-            domain.register(
-                catalog.Order, indexes=[Index("status"), Index("channel", "region")]
-            )
-            domain.register(catalog.OrderRepository, part_of=catalog.Order)
+            domain.register(catalog.Order)
+            domain.register(catalog.OrderRepository)
             domain.init(traverse=False)
             flagged = _flagged(IRBuilder(domain).build())
             domain.close()
@@ -199,10 +193,15 @@ class TestUnindexedFilterPath:
 class TestUnindexedFilterPathSuppression:
     """All three suppression layers silence a UNINDEXED_FILTER_PATH finding."""
 
-    def _order_with_plain_filter(self, name: str, **register_kwargs) -> dict:
+    def _order_with_plain_filter(
+        self,
+        name: str,
+        order: type = catalog.Order,
+        repository: type = catalog.OrderRepository,
+    ) -> dict:
         domain = Domain(name=name, root_path=CORPUS_ROOT)
-        domain.register(catalog.Order, **register_kwargs)
-        domain.register(catalog.OrderRepository, part_of=catalog.Order)
+        domain.register(order)
+        domain.register(repository)
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
         domain.close()
@@ -216,7 +215,9 @@ class TestUnindexedFilterPathSuppression:
     def test_suppress_checks_on_aggregate_removes_finding(self):
         """The rule keys the finding on the aggregate, because the ``Index()`` fix goes there."""
         ir = self._order_with_plain_filter(
-            "SuppressAgg", suppress_checks=["UNINDEXED_FILTER_PATH"]
+            "SuppressAgg",
+            catalog.OrderWithSuppressChecks,
+            catalog.OrderWithSuppressChecksRepository,
         )
         assert _flagged(ir) == []
 
@@ -224,7 +225,7 @@ class TestUnindexedFilterPathSuppression:
         domain = Domain(name="SuppressAllowList", root_path=CORPUS_ROOT)
         domain.config["lint"] = {"suppressions": {"UNINDEXED_FILTER_PATH": 100}}
         domain.register(catalog.Order)
-        domain.register(catalog.OrderRepository, part_of=catalog.Order)
+        domain.register(catalog.OrderRepository)
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
         domain.close()
@@ -235,10 +236,10 @@ class TestUnindexedFilterPathSuppression:
 def receiver_ir() -> dict:
     """Return the IR of a service that filters through a repository class (case 1) and an event class (case 4)."""
     domain = Domain(name="ReceiverCases", root_path=CORPUS_ROOT)
-    domain.register(catalog.Order, indexes=[Index("status")])
-    domain.register(catalog.OrderRepository, part_of=catalog.Order)
-    domain.register(catalog.OrderPlaced, part_of=catalog.Order)
-    domain.register(catalog.ReceiverCaseService, part_of=catalog.Order)
+    domain.register(catalog.Order)
+    domain.register(catalog.OrderRepository)
+    domain.register(catalog.OrderPlaced)
+    domain.register(catalog.ReceiverCaseService)
     domain.init(traverse=False)
     ir = IRBuilder(domain).build()
     domain.close()
@@ -284,7 +285,7 @@ class TestUnindexedFilterPathBoundary:
         """
         domain = Domain(name="AbstractTarget", root_path=CORPUS_ROOT)
         domain.register(catalog.Order, abstract=True)
-        domain.register(catalog.OrderRepository, part_of=catalog.Order)
+        domain.register(catalog.OrderRepository)
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
         domain.close()
@@ -293,17 +294,9 @@ class TestUnindexedFilterPathBoundary:
     def test_raw_index_on_a_database_model_does_not_cover_a_filtered_field(self):
         """The rule reads an aggregate's own indexes, never a database model's raw indexes."""
         domain = Domain(name="RawIndexTarget", root_path=CORPUS_ROOT)
-        domain.register(catalog.Order, indexes=[])
-
-        class OrderModel(BaseDatabaseModel):
-            pass
-
-        domain.register(
-            OrderModel,
-            part_of=catalog.Order,
-            indexes=[Index.from_sql("postgresql", "CREATE INDEX ix ON order (name)")],
-        )
-        domain.register(catalog.OrderRepository, part_of=catalog.Order)
+        domain.register(catalog.OrderWithRawIndex)
+        domain.register(catalog.OrderWithRawIndexModel)
+        domain.register(catalog.OrderWithRawIndexRepository)
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
         domain.close()
@@ -324,7 +317,7 @@ def scalar_scope_ir() -> dict:
     domain.register(catalog.Address)
     domain.register(catalog.Vendor)
     domain.register(catalog.Customer)
-    domain.register(catalog.CustomerRepository, part_of=catalog.Customer)
+    domain.register(catalog.CustomerRepository)
     domain.init(traverse=False)
     ir = IRBuilder(domain).build()
     domain.close()

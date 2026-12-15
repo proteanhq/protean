@@ -1,15 +1,13 @@
-from protean import Domain
+from protean import Aggregate, Domain, Event
 from protean.fields import Identifier, String
 
 domain = Domain(name="Shop")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     name = String()
 
 
-@domain.event(part_of=Order, published=True, version=1)
-class Placed:
+class Placed(Event, part_of=Order, published=True, version=1):
     account_id = Identifier()
     qty = String()

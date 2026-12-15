@@ -1,6 +1,16 @@
 import pytest
 
-from protean import Domain, handle
+from protean import (
+    Aggregate,
+    Domain,
+    Event,
+    Projection,
+    Projector,
+    Query,
+    QueryHandler,
+    Subscriber,
+    handle,
+)
 from protean.fields.simple import Float, Identifier, Integer, String
 from protean.ir.builder import IRBuilder
 
@@ -10,34 +20,35 @@ def build_projection_test_domain() -> Domain:
 
     domain = Domain(name="Reporting", root_path=".")
 
-    @domain.event(part_of="Account")
-    class AccountOpened:
+    class AccountOpened(Event, part_of="Account", domain=domain):
         account_id = Identifier(required=True)
         holder_name = String(required=True)
 
-    @domain.aggregate
-    class Account:
+    class Account(Aggregate, domain=domain):
         holder_name = String(max_length=100, required=True)
         balance = Float(default=0.0)
 
-    @domain.projection
-    class AccountSummary:
+    class AccountSummary(Projection, domain=domain):
         account_id = Identifier(required=True, identifier=True)
         holder_name = String(max_length=100)
         transaction_count = Integer(default=0)
 
-    @domain.projector(projector_for=AccountSummary, aggregates=[Account])
-    class AccountSummaryProjector:
+    class AccountSummaryProjector(
+        Projector,
+        projector_for=AccountSummary,
+        aggregates=[Account],
+        domain=domain,
+    ):
         @handle(AccountOpened)
         def on_account_opened(self, event):
             pass
 
-    @domain.query(part_of=AccountSummary)
-    class GetAccountSummary:
+    class GetAccountSummary(Query, part_of=AccountSummary, domain=domain):
         account_id = Identifier(required=True)
 
-    @domain.query_handler(part_of=AccountSummary)
-    class AccountSummaryQueryHandler:
+    class AccountSummaryQueryHandler(
+        QueryHandler, part_of=AccountSummary, domain=domain
+    ):
         @read(GetAccountSummary)
         def by_account(self, query):
             pass
@@ -49,8 +60,9 @@ def build_projection_test_domain() -> Domain:
 def build_subscriber_test_domain() -> Domain:
     domain = Domain(name="Integrations", root_path=".")
 
-    @domain.subscriber(broker="default", stream="external_events")
-    class ExternalSubscriber:
+    class ExternalSubscriber(
+        Subscriber, broker="default", stream="external_events", domain=domain
+    ):
         def __call__(self, payload):
             pass
 

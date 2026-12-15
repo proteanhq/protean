@@ -1,4 +1,4 @@
-from protean import Domain
+from protean import Aggregate, Command, Domain, Event
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
@@ -6,82 +6,111 @@ from tests.ir.diagnostics._helpers import (
 )
 
 
+class Suppressed(
+    Aggregate,
+    suppress_checks=["AGGREGATE_WITHOUT_COMMAND_HANDLER"],
+):
+    name = String(max_length=50)
+
+
+class Kept(Aggregate):
+    name = String(max_length=50)
+
+
+class Order(Aggregate):
+    name = String(max_length=50)
+
+
+class OrderPlaced(Event, part_of=Order, suppress_checks=["UNHANDLED_EVENT"]):
+    name = String()
+
+
+class PlaceOrder(Command, part_of=Order, suppress_checks=["UNUSED_COMMAND"]):
+    name = String(required=True)
+
+
+class OrderSuppressingUnknownCode(Aggregate, suppress_checks=["NONEXISTENT_CODE"]):
+    name = String(max_length=50)
+
+
+class OrderWithSuppressChecks(
+    Aggregate, suppress_checks="AGGREGATE_WITHOUT_COMMAND_HANDLER"
+):
+    name = String(max_length=50)
+
+
 class TestSuppressChecksOption:
     def test_aggregate_suppresses_its_own_code(self):
         domain = Domain(name="SuppressAgg", root_path=".")
+        try:
+            domain.register(Suppressed)
 
-        @domain.aggregate(suppress_checks=["AGGREGATE_WITHOUT_COMMAND_HANDLER"])
-        class Suppressed:
-            name = String(max_length=50)
+            domain.register(Kept)
 
-        @domain.aggregate
-        class Kept:
-            name = String(max_length=50)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" not in _codes_for(ir, "Suppressed")
-        assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" in _codes_for(ir, "Kept")
+            assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" not in _codes_for(
+                ir, "Suppressed"
+            )
+            assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" in _codes_for(ir, "Kept")
+        finally:
+            domain.close()
 
     def test_event_suppression_via_registry_no_options_block(self):
         # An event has no ``options`` block in the IR, so its suppression
         # resolves from the registry.
         domain = Domain(name="SuppressEvent", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(OrderPlaced)
 
-        @domain.event(part_of=Order, suppress_checks=["UNHANDLED_EVENT"])
-        class OrderPlaced:
-            name = String()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        assert "UNHANDLED_EVENT" not in _codes_for(ir, "OrderPlaced")
+            assert "UNHANDLED_EVENT" not in _codes_for(ir, "OrderPlaced")
+        finally:
+            domain.close()
 
     def test_command_inherits_suppress_checks(self):
         # A command takes ``suppress_checks`` from the option set it inherits
         # from ``BaseMessageType``. The filtered comprehension in ``command.py``
         # passes the option on.
         domain = Domain(name="SuppressCommand", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(PlaceOrder)
 
-        @domain.command(part_of=Order, suppress_checks=["UNUSED_COMMAND"])
-        class PlaceOrder:
-            name = String(required=True)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        assert "UNUSED_COMMAND" not in _codes_for(ir, "PlaceOrder")
+            assert "UNUSED_COMMAND" not in _codes_for(ir, "PlaceOrder")
+        finally:
+            domain.close()
 
     def test_unmatched_code_removes_nothing(self):
         domain = Domain(name="SuppressNoMatch", root_path=".")
+        try:
+            domain.register(OrderSuppressingUnknownCode)
 
-        @domain.aggregate(suppress_checks=["NONEXISTENT_CODE"])
-        class Order:
-            name = String(max_length=50)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" in _codes_for(ir, "Order")
+            assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" in _codes_for(ir, "Order")
+        finally:
+            domain.close()
 
     def test_bare_string_is_normalised_to_single_code(self):
         """A bare string iterated by character would match no code and leave the finding in place."""
         domain = Domain(name="SuppressBareString", root_path=".")
+        try:
+            domain.register(OrderWithSuppressChecks)
 
-        @domain.aggregate(suppress_checks="AGGREGATE_WITHOUT_COMMAND_HANDLER")
-        class Order:
-            name = String(max_length=50)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" not in _codes_for(ir, "Order")
+            assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" not in _codes_for(ir, "Order")
+        finally:
+            domain.close()

@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from protean import Domain
+from protean import Aggregate, Domain, Event
 from protean.cli import app
 from protean.cli.hooks import _check_compat_single
 from protean.fields import Decimal, Float, Identifier, Integer, List, String
@@ -52,22 +52,29 @@ def _build(
     *order_fields* go on the ``Order`` aggregate the event belongs to.
     """
     domain = Domain(name="Shop")
-    order = domain.aggregate(
-        type(
+    try:
+        order = type(
             "Order",
-            (),
+            (Aggregate,),
             {"__module__": "shop", "name": String(), **(order_fields or {})},
         )
-    )
-    # Each case keeps the same field names on both sides, or adds, removes
-    # or renames one field that sorts after ``account_id``. No case moves a
-    # Protobuf field number, so none adds ``field_number_changed``.
-    placed = type(
-        "Placed", (), {"__module__": "shop", "account_id": Identifier(), **fields}
-    )
-    domain.event(placed, part_of=order, published=published, version=version)
-    domain.init(traverse=False)
-    return IRBuilder(domain).build()
+        domain.register(order)
+        # Each case keeps the same field names on both sides, or adds, removes
+        # or renames one field that sorts after ``account_id``. No case moves a
+        # Protobuf field number, so none adds ``field_number_changed``.
+        placed = type(
+            "Placed",
+            (Event,),
+            {"__module__": "shop", "account_id": Identifier(), **fields},
+            part_of=order,
+            published=published,
+            version=version,
+        )
+        domain.register(placed)
+        domain.init(traverse=False)
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
 
 
 def _contract_breaks(

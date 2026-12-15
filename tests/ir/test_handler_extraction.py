@@ -1,6 +1,15 @@
 import pytest
 
-from protean import Domain, handle
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    ProcessManager,
+    Repository,
+    handle,
+)
 from protean.fields.simple import Float, Identifier
 from protean.ir.builder import IRBuilder
 
@@ -189,77 +198,82 @@ class TestHandlerResilienceOmittedWhenDefault:
         assert "resilience" not in eh
 
 
-@pytest.mark.no_test_domain
-class TestHandlerTimeoutAsSeconds:
-    def test_numeric_timeout_captured_as_float(self):
-        from protean import Domain, handle
-        from protean.fields.simple import Identifier, String
-        from protean.ir.builder import IRBuilder
+class OrderCreated(Event, part_of="Order"):
+    order_id = Identifier(required=True)
 
-        domain = Domain(name="NumericTimeoutTest", root_path=".")
 
-        @domain.command(part_of="Order")
-        class PlaceOrder:
-            order_id = Identifier(required=True)
+class Order(Aggregate):
+    total = Float(default=0.0)
 
-        @domain.aggregate
-        class Order:
-            customer_name = String(max_length=100, required=True)
 
-        @domain.command_handler(part_of=Order, timeout=30)
-        class OrderCommandHandler:
-            @handle(PlaceOrder)
-            def handle_place_order(self, command):
-                pass
+class SimpleFlow(ProcessManager, stream_categories=["order"]):
+    order_id = Identifier()
+
+    @handle(OrderCreated, start=True, correlate="order_id")
+    def on_created(self, event):
+        pass
+
+
+class PlaceOrder(Command, part_of=Order):
+    order_id = Identifier(required=True)
+
+
+class OrderCommandHandlerWithTimeout(CommandHandler, part_of=Order, timeout=30):
+    @handle(PlaceOrder)
+    def handle_place_order(self, command):
+        pass
+
+
+# An exception instance in place of its class is a misconfiguration.
+# fqn() used to raise an opaque AttributeError on it.
+class OrderCommandHandlerWithRetryExceptionInstance(
+    CommandHandler,
+    part_of=Order,
+    retry_exceptions=[ValueError("boom")],
+):
+    @handle(PlaceOrder)
+    def handle_place_order(self, command):
+        pass
+
+
+class OrderMemoryRepository(Repository, part_of=Order, database_type="memory"):
+    pass
+
+
+def _command_handler_ir(handler: type) -> dict:
+    domain = Domain(name="CommandHandlerOptionTest", root_path=".")
+    try:
+        domain.register(Order)
+        domain.register(PlaceOrder)
+        domain.register(handler)
 
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()
+    finally:
+        domain.close()
 
-        for cluster in ir["clusters"].values():
-            for ch in cluster["command_handlers"].values():
-                if ch["name"] == "OrderCommandHandler":
-                    assert ch["resilience"]["timeout"] == 30.0
-                    assert isinstance(ch["resilience"]["timeout"], float)
-                    return
-        pytest.fail("OrderCommandHandler not found")
+    for cluster in ir["clusters"].values():
+        for ch in cluster["command_handlers"].values():
+            if ch["name"] == handler.__name__:
+                return ch
+    pytest.fail(f"{handler.__name__} not found")
+
+
+@pytest.mark.no_test_domain
+class TestHandlerTimeoutAsSeconds:
+    def test_numeric_timeout_captured_as_float(self):
+        ch = _command_handler_ir(OrderCommandHandlerWithTimeout)
+
+        assert ch["resilience"]["timeout"] == 30.0
+        assert isinstance(ch["resilience"]["timeout"], float)
 
 
 @pytest.mark.no_test_domain
 class TestHandlerRetryExceptionInstanceEntry:
     def test_instance_entry_serialized_as_class_fqn(self):
-        from protean import Domain, handle
-        from protean.fields.simple import Identifier, String
-        from protean.ir.builder import IRBuilder
+        ch = _command_handler_ir(OrderCommandHandlerWithRetryExceptionInstance)
 
-        domain = Domain(name="RetryInstanceTest", root_path=".")
-
-        @domain.command(part_of="Order")
-        class PlaceOrder:
-            order_id = Identifier(required=True)
-
-        @domain.aggregate
-        class Order:
-            customer_name = String(max_length=100, required=True)
-
-        # An exception instance in place of its class is a misconfiguration.
-        # fqn() used to raise an opaque AttributeError on it.
-        @domain.command_handler(part_of=Order, retry_exceptions=[ValueError("boom")])
-        class OrderCommandHandler:
-            @handle(PlaceOrder)
-            def handle_place_order(self, command):
-                pass
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        for cluster in ir["clusters"].values():
-            for ch in cluster["command_handlers"].values():
-                if ch["name"] == "OrderCommandHandler":
-                    assert ch["resilience"]["retry_exceptions"] == [
-                        "builtins.ValueError"
-                    ]
-                    return
-        pytest.fail("OrderCommandHandler not found")
+        assert ch["resilience"]["retry_exceptions"] == ["builtins.ValueError"]
 
 
 @pytest.mark.no_test_domain
@@ -310,22 +324,15 @@ class TestRepositoryExtraction:
 @pytest.mark.no_test_domain
 class TestRepositoryDatabaseOption:
     def test_non_default_database_captured(self):
-        from protean import Domain
-        from protean.fields.simple import String
-        from protean.ir.builder import IRBuilder
-
         domain = Domain(name="RepoDbTest", root_path=".")
+        try:
+            domain.register(Order)
+            domain.register(OrderMemoryRepository)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=100)
-
-        @domain.repository(part_of=Order, database_type="memory")
-        class OrderMemoryRepository:
-            pass
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+        finally:
+            domain.close()
 
         for cluster in ir["clusters"].values():
             for repo in cluster["repositories"].values():
@@ -339,24 +346,16 @@ class TestRepositoryDatabaseOption:
 class TestProcessManagerCorrelateString:
     def test_string_correlate_is_recorded_on_the_handler(self):
         domain = Domain(name="PMStr", root_path=".")
+        try:
+            domain.register(OrderCreated)
 
-        @domain.event(part_of="Order")
-        class OrderCreated:
-            order_id = Identifier(required=True)
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            total = Float(default=0.0)
+            domain.register(SimpleFlow)
 
-        @domain.process_manager(stream_categories=["order"])
-        class SimpleFlow:
-            order_id = Identifier()
-
-            @handle(OrderCreated, start=True, correlate="order_id")
-            def on_created(self, event):
-                pass
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        pm = next(iter(ir["flows"]["process_managers"].values()))
-        assert pm["handlers"][OrderCreated.__type__]["correlate"] == "order_id"
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            pm = next(iter(ir["flows"]["process_managers"].values()))
+            assert pm["handlers"][OrderCreated.__type__]["correlate"] == "order_id"
+        finally:
+            domain.close()

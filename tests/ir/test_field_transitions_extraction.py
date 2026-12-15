@@ -4,8 +4,7 @@ from enum import Enum
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Domain
 from protean.fields import Status, field
 from protean.ir.builder import IRBuilder
 
@@ -16,7 +15,7 @@ class OrderStatus(Enum):
     CONFIRMED = "CONFIRMED"
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     status: OrderStatus = field(
         default=OrderStatus.DRAFT,
         transitions={

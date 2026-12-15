@@ -21,11 +21,9 @@ from fastavro.schema import UnknownType, load_schema_ordered
 from jsonschema.exceptions import best_match
 from referencing import Registry, Resource
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.value_object import BaseValueObject
-from protean.fields import Identifier, String, ValueObject
+from protean import Aggregate, Domain, Event, ValueObject
+from protean.fields import Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.ir.generators.avro import generate_avro_schema, generate_avro_schemas
 from protean.ir.generators.schema import (
     _build_flat_elements,
@@ -768,24 +766,24 @@ def test_an_avro_reference_uses_the_name_the_target_file_declares(tmp_path):
 # --- A domain built from classes -----------------------------------------------
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     city = String()
 
 
-class Order(BaseAggregate):
-    addr = ValueObject(Address)
+class Order(Aggregate):
+    addr = ValueObjectField(Address)
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier()
-    addr = ValueObject(Address)
+    addr = ValueObjectField(Address)
 
 
 def test_a_domain_event_refers_to_the_value_object_file(tmp_path):
     domain = Domain(name="Repro", root_path=".")
     domain.register(Address)
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
+    domain.register(OrderPlaced)
     domain.init(traverse=False)
     with domain.domain_context():
         ir = domain.to_ir()

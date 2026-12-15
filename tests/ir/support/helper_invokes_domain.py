@@ -14,26 +14,28 @@ builder parses this source and runs none of it.
 
 import builtins
 
-from protean import handle
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Entity,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+    handle,
+)
 from protean.fields import Identifier, String
 from tests.ir.support import helper_invokes_imported
 from tests.ir.support.helper_invokes_imported import dispatch_shipment
 
 
-class ShipmentCreated(BaseEvent):
+class ShipmentCreated(Event, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     name = String(max_length=50)
 
     def cancel(self):
@@ -68,66 +70,66 @@ class Shipment(BaseAggregate):
         return self.name
 
 
-class Parcel(BaseEntity):
+class Parcel(Entity, part_of=Shipment):
     label = String(max_length=50)
 
     def inspect(self):
         return self.label
 
 
-class CancelShipment(BaseCommand):
+class CancelShipment(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class ReserveShipment(BaseCommand):
+class ReserveShipment(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class HoldShipment(BaseCommand):
+class HoldShipment(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class InspectShipment(BaseCommand):
+class InspectShipment(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class ReleaseShipment(BaseCommand):
+class ReleaseShipment(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class DispatchShipment(BaseCommand):
+class DispatchShipment(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class ProbeShipment(BaseCommand):
+class ProbeShipment(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class ShadowByParameter(BaseCommand):
+class ShadowByParameter(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class ShadowByAssignment(BaseCommand):
+class ShadowByAssignment(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class ShadowByNestedDef(BaseCommand):
+class ShadowByNestedDef(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class ShadowInHelper(BaseCommand):
+class ShadowInHelper(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class ShadowByGlobal(BaseCommand):
+class ShadowByGlobal(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class RebindHelpers(BaseCommand):
+class RebindHelpers(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
-class LocalShadow(BaseCommand):
+class LocalShadow(Command, part_of="Shipment"):
     shipment_id = Identifier()
 
 
@@ -301,7 +303,7 @@ def refund_through_parameter(shipment, refund_unused):
     refund_unused(shipment)
 
 
-class ShipmentCommandHandler(BaseCommandHandler):
+class ShipmentCommandHandler(CommandHandler, part_of="Shipment"):
     @handle(CancelShipment)
     def handle_cancel(self, command):
         shipment = Shipment(name="x")
@@ -375,7 +377,7 @@ class ShipmentCommandHandler(BaseCommandHandler):
         refund_unused(shipment)
 
 
-class ShadowingCommandHandler(BaseCommandHandler):
+class ShadowingCommandHandler(CommandHandler, part_of="Shipment"):
     """Each method calls a local name that shares a module helper's name.
 
     The local name is not the module helper, so no method follows the helper.
@@ -427,7 +429,7 @@ class ShadowingCommandHandler(BaseCommandHandler):
         cancel_shipment(shipment)  # noqa: F821
 
 
-class RebindingCommandHandler(BaseCommandHandler):
+class RebindingCommandHandler(CommandHandler, part_of="Shipment"):
     """Most methods call ``Shipment.track`` directly and one helper that is not followed.
 
     The helper would reach ``Shipment.refund``, so a method that follows it
@@ -556,7 +558,7 @@ class RebindingCommandHandler(BaseCommandHandler):
         shipments[0]._refund(shipments[0])
 
 
-class Dispatcher(BaseProcessManager):
+class Dispatcher(ProcessManager):
     shipment_id = Identifier()
 
     @handle(ShipmentCreated, start=True, correlate="shipment_id")
@@ -565,12 +567,14 @@ class Dispatcher(BaseProcessManager):
         cancel_shipment(shipment)
 
 
-class ShipmentView(BaseProjection):
+class ShipmentView(Projection):
     shipment_id = Identifier(identifier=True)
     name = String()
 
 
-class ShipmentViewProjector(BaseProjector):
+class ShipmentViewProjector(
+    Projector, projector_for=ShipmentView, aggregates=[Shipment]
+):
     @handle(ShipmentCreated)
     def project_created(self, event):
         shipment = Shipment(name="proj")
@@ -580,7 +584,7 @@ class ShipmentViewProjector(BaseProjector):
         reserve_outer(shipment)
 
 
-class ShipmentEventHandler(BaseEventHandler):
+class ShipmentEventHandler(EventHandler, part_of=Shipment):
     @handle(ShipmentCreated)
     def on_created(self, event):
         shipment = Shipment(name="eh")
@@ -595,7 +599,7 @@ def build_local_handler():
         # The handler's call reaches this function, not the module's.
         return shipment
 
-    class LocalCommandHandler(BaseCommandHandler):
+    class LocalCommandHandler(CommandHandler, part_of="Shipment"):
         @handle(LocalShadow)
         def handle_local(self, command):
             shipment = Shipment(name="x")

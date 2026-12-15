@@ -14,17 +14,22 @@ A test asserts each of these shapes:
 - a decorator that does not reduce to a plain name
 """
 
-from protean import handle, invariant
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.event_sourced_repository import BaseEventSourcedRepository
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
-from protean.core.repository import BaseRepository
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    EventSourcedRepository,
+    ProcessManager,
+    Projection,
+    Projector,
+    Repository,
+    handle,
+    invariant,
+)
+from protean.core.aggregate import apply
+from protean.core.projector import on
 from protean.fields import Identifier, String
 
 #: The trailing-segment rule cannot reduce a subscript decorator to a name, so
@@ -41,24 +46,24 @@ def audited(fn):
     return fn
 
 
-class WalletOpened(BaseEvent):
+class WalletOpened(Event, part_of="Wallet"):
     wallet_id = Identifier(identifier=True)
 
 
-class FundsDeposited(BaseEvent):
+class FundsDeposited(Event, part_of="Wallet"):
     wallet_id = Identifier(identifier=True)
     amount = String(max_length=10)
 
 
-class OpenWallet(BaseCommand):
+class OpenWallet(Command, part_of="Wallet"):
     wallet_id = Identifier(identifier=True)
 
 
-class CloseWallet(BaseCommand):
+class CloseWallet(Command, part_of="Wallet"):
     wallet_id = Identifier(identifier=True)
 
 
-class Wallet(BaseAggregate):
+class Wallet(Aggregate, event_sourced=True):
     wallet_id = Identifier(identifier=True)
     balance = String(max_length=10)
 
@@ -101,18 +106,18 @@ class Wallet(BaseAggregate):
             return self.LIMIT
 
 
-class WalletRepository(BaseRepository):
+class WalletRepository(Repository, part_of="Purse"):
     def find_by_label(self, label: str) -> None: ...
 
     def _cache_key(self, label: str) -> str:
         return label
 
 
-class WalletEventSourcedRepository(BaseEventSourcedRepository):
+class WalletEventSourcedRepository(EventSourcedRepository, part_of=Wallet):
     def find_snapshot(self, wallet_id: str) -> None: ...
 
 
-class WalletCommandHandler(BaseCommandHandler):
+class WalletCommandHandler(CommandHandler, part_of=Wallet):
     @handle(OpenWallet)
     def open_wallet(self, command: OpenWallet) -> None: ...
 
@@ -123,7 +128,7 @@ class WalletCommandHandler(BaseCommandHandler):
     def audit(self, command: OpenWallet) -> None: ...
 
 
-class WalletEventHandler(BaseEventHandler):
+class WalletEventHandler(EventHandler, part_of=Wallet):
     @handle(FundsDeposited)
     async def on_deposit(self, event: FundsDeposited) -> None: ...
 
@@ -133,14 +138,14 @@ class WalletEventHandler(BaseEventHandler):
     def summarise(self) -> None: ...
 
 
-class WalletProcessManager(BaseProcessManager):
+class WalletProcessManager(ProcessManager):
     wallet_id = Identifier(identifier=True)
 
     @handle(WalletOpened, start=True, correlate="wallet_id")
     def on_opened(self, event: WalletOpened) -> None: ...
 
 
-class WalletView(BaseProjection):
+class WalletView(Projection):
     wallet_id = Identifier(identifier=True)
 
     def label(self) -> str:
@@ -148,7 +153,7 @@ class WalletView(BaseProjection):
         return str(self.wallet_id)
 
 
-class WalletProjector(BaseProjector):
+class WalletProjector(Projector, projector_for=WalletView, aggregates=[Wallet]):
     @on(WalletOpened)
     def opened(self, event: WalletOpened) -> None: ...
 
@@ -158,7 +163,7 @@ class WalletProjector(BaseProjector):
     def describe(self) -> None: ...
 
 
-class Purse(BaseAggregate):
+class Purse(Aggregate):
     """State-based aggregate for ``WalletRepository``.
 
     ``Wallet`` is event sourced, and a standard repository cannot be registered

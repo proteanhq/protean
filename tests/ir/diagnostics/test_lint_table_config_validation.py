@@ -1,6 +1,6 @@
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.exceptions import ConfigurationError
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder, validate_lint_table
@@ -17,6 +17,10 @@ BAD_COMMAND_VERBS = [
 ]
 
 
+class Order(Aggregate):
+    name = String(max_length=50)
+
+
 class TestLintTableConfigValidation:
     """Some entry points build the IR without the validation in ``protean check``.
 
@@ -31,15 +35,16 @@ class TestLintTableConfigValidation:
         A guard placed only before the suppression stage would run after that read.
         """
         domain = Domain(name="BadLintTable", root_path=".")
-        domain.config["lint"] = lint
+        try:
+            domain.config["lint"] = lint
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(Order)
 
-        domain.init(traverse=False)
-        with pytest.raises(ConfigurationError, match=r"\[lint\] must be a table"):
-            IRBuilder(domain).build()
+            domain.init(traverse=False)
+            with pytest.raises(ConfigurationError, match=r"\[lint\] must be a table"):
+                IRBuilder(domain).build()
+        finally:
+            domain.close()
 
 
 class TestLintOptionTypeValidation:
@@ -92,52 +97,55 @@ class TestLintOptionTypeValidation:
     )
     def test_bad_option_type_raises(self, lint, message):
         domain = Domain(name="BadLintOption", root_path=".")
-        domain.config["lint"] = lint
+        try:
+            domain.config["lint"] = lint
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(Order)
 
-        domain.init(traverse=False)
-        with pytest.raises(ConfigurationError, match=message):
-            IRBuilder(domain).build()
+            domain.init(traverse=False)
+            with pytest.raises(ConfigurationError, match=message):
+                IRBuilder(domain).build()
+        finally:
+            domain.close()
 
     def test_valid_options_build(self):
         domain = Domain(name="GoodLintOptions", root_path=".")
-        domain.config["lint"] = {
-            "rules": [],
-            "aggregate_size_limit": 0,
-            "handler_breadth_limit": 10,
-            "check_infra_imports": True,
-            "check_adapter_calls": False,
-        }
+        try:
+            domain.config["lint"] = {
+                "rules": [],
+                "aggregate_size_limit": 0,
+                "handler_breadth_limit": 10,
+                "check_infra_imports": True,
+                "check_adapter_calls": False,
+            }
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(Order)
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        # Order has no entities, so a limit of 0 is not exceeded.
-        codes = [d["code"] for d in ir["diagnostics"]]
-        assert "AGGREGATE_TOO_LARGE" not in codes
-        assert len(ir["clusters"]) == 1
+            # Order has no entities, so a limit of 0 is not exceeded.
+            codes = [d["code"] for d in ir["diagnostics"]]
+            assert "AGGREGATE_TOO_LARGE" not in codes
+            assert len(ir["clusters"]) == 1
+        finally:
+            domain.close()
 
     def test_bad_level_builds(self):
         # The IR builder never reads ``level``. Only ``protean check`` and
         # ``protean verify`` reject a bad ``level``.
         domain = Domain(name="BadLintLevel", root_path=".")
-        domain.config["lint"] = {"level": 5}
+        try:
+            domain.config["lint"] = {"level": 5}
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(Order)
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        assert len(ir["clusters"]) == 1
+            assert len(ir["clusters"]) == 1
+        finally:
+            domain.close()
 
 
 class TestCommandVerbsValidation:
@@ -154,59 +162,64 @@ class TestCommandVerbsValidation:
         assert validate_lint_table({"command_verbs": good}) is None
 
 
+class OrderWithDoc(Aggregate):
+    __doc__ = 5
+    name = String(max_length=50)
+
+
 class TestDomainCheckRaisesOnBadLintOption:
     @pytest.mark.parametrize("bad", BAD_COMMAND_VERBS)
     def test_bad_command_verbs_raise_from_check(self, bad):
         domain = Domain(name="CheckBadCommandVerbs", root_path=".")
-        domain.config["lint"] = {"command_verbs": bad}
+        try:
+            domain.config["lint"] = {"command_verbs": bad}
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(Order)
 
-        with pytest.raises(
-            ConfigurationError,
-            match=r"\[lint\]\.command_verbs must be a list of non-empty words of ASCII",
-        ):
-            domain.check(traverse=False)
+            with pytest.raises(
+                ConfigurationError,
+                match=r"\[lint\]\.command_verbs must be a list of non-empty words of ASCII",
+            ):
+                domain.check(traverse=False)
+        finally:
+            domain.close()
 
     def test_bad_option_raises_from_check(self):
         domain = Domain(name="CheckBadLintOption", root_path=".")
-        domain.config["lint"] = {"aggregate_size_limit": "0"}
+        try:
+            domain.config["lint"] = {"aggregate_size_limit": "0"}
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(Order)
 
-        with pytest.raises(
-            ConfigurationError,
-            match=r"\[lint\]\.aggregate_size_limit must be a non-negative integer",
-        ):
-            domain.check(traverse=False)
+            with pytest.raises(
+                ConfigurationError,
+                match=r"\[lint\]\.aggregate_size_limit must be a non-negative integer",
+            ):
+                domain.check(traverse=False)
+        finally:
+            domain.close()
 
     def test_bad_option_raises_when_validation_errors_skip_the_ir_build(self):
         domain = Domain(name="CheckBadLintWithErrors", root_path=".")
-        domain.config["identity_strategy"] = "function"
-        domain.config["lint"] = {"suppressions": {"UNHANDLED_EVENT": "x"}}
+        try:
+            domain.config["identity_strategy"] = "function"
+            domain.config["lint"] = {"suppressions": {"UNHANDLED_EVENT": "x"}}
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(Order)
 
-        with pytest.raises(
-            ConfigurationError,
-            match=r"\[lint\]\.suppressions\.UNHANDLED_EVENT must be a non-negative",
-        ):
-            domain.check(traverse=False)
+            with pytest.raises(
+                ConfigurationError,
+                match=r"\[lint\]\.suppressions\.UNHANDLED_EVENT must be a non-negative",
+            ):
+                domain.check(traverse=False)
+        finally:
+            domain.close()
 
     def test_other_ir_build_failure_is_reported_as_an_error(self):
         """An aggregate whose ``__doc__`` is not a string makes the IR build raise."""
         domain = Domain(name="CheckIRBuildFails", root_path=".")
 
-        @domain.aggregate
-        class Order:
-            __doc__ = 5
-            name = String(max_length=50)
+        domain.register(OrderWithDoc)
 
         result = domain.check(traverse=False)
 

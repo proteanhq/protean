@@ -1,9 +1,8 @@
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import HasMany
 
 domain = Domain(name="BrokenInit")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     lines = HasMany("NoSuchEntity")

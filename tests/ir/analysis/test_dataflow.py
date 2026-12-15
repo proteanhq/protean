@@ -1265,7 +1265,7 @@ class TestBuilderWiring:
     def test_analyzer_shares_the_builders_provider(self):
         domain = Domain(name="Wiring", root_path=PACKAGE_ROOT)
         try:
-            domain.register(elements.Wallet, event_sourced=True)
+            domain.register(elements.Wallet)
             domain.init(traverse=False)
             builder = IRBuilder(domain)
             analyzer = DataflowAnalyzer(domain, builder.source)

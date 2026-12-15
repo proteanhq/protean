@@ -2,7 +2,7 @@ import pytest
 
 from protean.ir.builder import IRBuilder
 
-from .elements import build_cluster_test_domain
+from .elements import build_cluster_test_domain, local_fqn
 
 
 @pytest.fixture
@@ -23,7 +23,7 @@ def order_cluster(cluster_ir):
 class TestClusterStructure:
     def test_clusters_present(self, cluster_ir):
         # Adapter-internal aggregates can appear beside the Order cluster.
-        assert "tests.ir.elements.Order" in cluster_ir["clusters"]
+        assert local_fqn(build_cluster_test_domain, "Order") in cluster_ir["clusters"]
 
     def test_cluster_has_all_subsections(self, order_cluster):
         expected = [

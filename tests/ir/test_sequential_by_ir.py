@@ -12,14 +12,17 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+)
+from protean.core.projector import on
 from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.ir import SCHEMA_PATH
@@ -27,39 +30,39 @@ from protean.ir.builder import IRBuilder
 from protean.utils.mixins import handle
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     client_id: String(max_length=50)
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier()
     client_id: String(max_length=50)
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     order_id: Identifier()
     client_id: String(max_length=50)
 
 
-class PartitionedOrderHandler(BaseEventHandler):
+class PartitionedOrderHandler(EventHandler, part_of=Order, sequential_by="order_id"):
     @handle(OrderPlaced)
     def on_placed(self, event):
         pass
 
 
-class PlainOrderHandler(BaseEventHandler):
+class PlainOrderHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_placed(self, event):
         pass
 
 
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order, sequential_by="client_id"):
     @handle(PlaceOrder)
     def on_place(self, command):
         pass
 
 
-class OrderPM(BaseProcessManager):
+class OrderPM(ProcessManager, sequential_by=True):
     order_id = Identifier(identifier=True)
 
     @handle(OrderPlaced, start=True, correlate="order_id")
@@ -67,17 +70,22 @@ class OrderPM(BaseProcessManager):
         pass
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id: Identifier(identifier=True)
 
 
-class PartitionedOrderProjector(BaseProjector):
+class PartitionedOrderProjector(
+    Projector,
+    projector_for=OrderSummary,
+    aggregates=[Order],
+    sequential_by="order_id",
+):
     @on(OrderPlaced)
     def on_placed(self, event):
         pass
 
 
-class PlainOrderProjector(BaseProjector):
+class PlainOrderProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
     @on(OrderPlaced)
     def on_placed(self, event):
         pass
@@ -86,23 +94,18 @@ class PlainOrderProjector(BaseProjector):
 def _build_ir():
     domain = Domain(name="IRSeq")
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
-    domain.register(PlaceOrder, part_of=Order)
+    domain.register(OrderPlaced)
+    domain.register(PlaceOrder)
     # The process manager partitions the order category on order_id, so the
     # event handler on that category must use the same key. The command handler
     # is on a separate command category and can use a different key.
-    domain.register(PartitionedOrderHandler, part_of=Order, sequential_by="order_id")
-    domain.register(PlainOrderHandler, part_of=Order)
-    domain.register(OrderCommandHandler, part_of=Order, sequential_by="client_id")
-    domain.register(OrderPM, sequential_by=True)
+    domain.register(PartitionedOrderHandler)
+    domain.register(PlainOrderHandler)
+    domain.register(OrderCommandHandler)
+    domain.register(OrderPM)
     domain.register(OrderSummary)
-    domain.register(
-        PartitionedOrderProjector,
-        projector_for=OrderSummary,
-        aggregates=[Order],
-        sequential_by="order_id",
-    )
-    domain.register(PlainOrderProjector, projector_for=OrderSummary, aggregates=[Order])
+    domain.register(PartitionedOrderProjector)
+    domain.register(PlainOrderProjector)
     with domain.domain_context():
         domain.init(traverse=False)
         ir = IRBuilder(domain).build()

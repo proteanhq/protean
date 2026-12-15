@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 from jsonschema import validate
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import field
 from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
@@ -15,7 +15,7 @@ from protean.utils import fqn
 SKU = r"[A-Z]{3}-\d{3}"
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     count: int = field(less_than=10)
     unit_price: Decimal = field(greater_than=Decimal(0))
     weight: float = field(greater_than=0.5)

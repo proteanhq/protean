@@ -1,5 +1,4 @@
-from protean import Domain, handle
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Domain, Event, Projection, Projector, handle
 from protean.fields import Identifier
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
@@ -8,46 +7,96 @@ from tests.ir.diagnostics._helpers import (
 )
 
 
+class Order(Aggregate):
+    name = String(max_length=50)
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id = Identifier(identifier=True)
+
+
+class OrderView(Projection):
+    order_id = Identifier(identifier=True)
+
+
+class OrderViewProjector(
+    Projector,
+    projector_for=OrderView,
+    aggregates=[Order],
+):
+    @handle(OrderPlaced)
+    def on_placed(self, event):
+        pass
+
+
+class InternalTracker(Aggregate):
+    name = String(max_length=50)
+
+
+class TrackerFired(Event, part_of=InternalTracker):
+    tracker_id = Identifier(identifier=True)
+
+
+class OrderViewProjectorWithOnTracker(
+    Projector,
+    projector_for=OrderView,
+    aggregates=[Order],
+):
+    @handle(TrackerFired)
+    def on_tracker(self, event):
+        pass
+
+
+class Payment(Aggregate):
+    name = String(max_length=50)
+
+
+class PaymentReceived(Event, part_of=Payment):
+    payment_id = Identifier(identifier=True)
+
+
+class OrderViewProjectorWithOnPayment(
+    Projector,
+    projector_for=OrderView,
+    aggregates=[Order],
+):
+    @handle(PaymentReceived)
+    def on_payment(self, event):
+        pass
+
+
 class TestProjectorHandlesOrphanedEvent:
     def test_orphaned_event_flagged(self):
         domain = Domain(name="Orphan", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(OrderPlaced)
 
-        @domain.event(part_of=Order)
-        class OrderPlaced:
-            order_id = Identifier(identifier=True)
+            domain.register(OrderView)
 
-        @domain.projection
-        class OrderView:
-            order_id = Identifier(identifier=True)
+            domain.register(OrderViewProjector)
 
-        @domain.projector(projector_for=OrderView, aggregates=[Order])
-        class OrderViewProjector:
-            @handle(OrderPlaced)
-            def on_placed(self, event):
-                pass
+            domain.init(traverse=False)
 
-        domain.init(traverse=False)
+            # The ``@handle`` decorator requires a registered event class, so a live
+            # domain cannot wire a projector to an unregistered event. After a rename
+            # or a removal, an older or hand-edited source can still put a stale
+            # ``__type__`` in materialized IR.
+            method = next(iter(OrderViewProjector._handlers[OrderPlaced.__type__]))
+            OrderViewProjector._handlers["Orphan.RemovedEvent.v1"] = {method}
 
-        # The ``@handle`` decorator requires a registered event class, so a live
-        # domain cannot wire a projector to an unregistered event. After a rename
-        # or a removal, an older or hand-edited source can still put a stale
-        # ``__type__`` in materialized IR.
-        method = next(iter(OrderViewProjector._handlers[OrderPlaced.__type__]))
-        OrderViewProjector._handlers["Orphan.RemovedEvent.v1"] = {method}
+            ir = IRBuilder(domain).build()
 
-        ir = IRBuilder(domain).build()
-
-        findings = _findings(ir, "PROJECTOR_HANDLES_ORPHANED_EVENT")
-        assert len(findings) > 0
-        finding = findings[0]
-        assert "OrderViewProjector" in finding["element"]
-        assert finding["level"] == "warning"
-        assert "RemovedEvent" in finding["message"]
-        assert not any("OrderPlaced" in f["message"] for f in findings)
+            findings = _findings(ir, "PROJECTOR_HANDLES_ORPHANED_EVENT")
+            assert len(findings) > 0
+            finding = findings[0]
+            assert "OrderViewProjector" in finding["element"]
+            assert finding["level"] == "warning"
+            assert "RemovedEvent" in finding["message"]
+            assert not any("OrderPlaced" in f["message"] for f in findings)
+        finally:
+            domain.close()
 
     def test_internal_aggregate_event_not_flagged(self):
         """The events of an ``internal`` aggregate are registered and dispatched.
@@ -56,62 +105,41 @@ class TestProjectorHandlesOrphanedEvent:
         including events outside clusters.
         """
         domain = Domain(name="InternalEvt", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(TrackerFired)
 
-        class InternalTracker(BaseAggregate):
-            name = String(max_length=50)
+            domain.register(InternalTracker, internal=True)
 
-        @domain.event(part_of=InternalTracker)
-        class TrackerFired:
-            tracker_id = Identifier(identifier=True)
+            domain.register(OrderView)
 
-        domain.register(InternalTracker, internal=True)
+            domain.register(OrderViewProjectorWithOnTracker)
 
-        @domain.projection
-        class OrderView:
-            order_id = Identifier(identifier=True)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        @domain.projector(projector_for=OrderView, aggregates=[Order])
-        class OrderViewProjector:
-            @handle(TrackerFired)
-            def on_tracker(self, event):
-                pass
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        assert _findings(ir, "PROJECTOR_HANDLES_ORPHANED_EVENT") == []
+            assert _findings(ir, "PROJECTOR_HANDLES_ORPHANED_EVENT") == []
+        finally:
+            domain.close()
 
     def test_cross_aggregate_registered_event_not_flagged(self):
         """A projector may handle events from other aggregates, so the rule looks up registered types across all clusters."""
         domain = Domain(name="CrossAgg", root_path=".")
+        try:
+            domain.register(Order)
 
-        @domain.aggregate
-        class Order:
-            name = String(max_length=50)
+            domain.register(Payment)
 
-        @domain.aggregate
-        class Payment:
-            name = String(max_length=50)
+            domain.register(PaymentReceived)
 
-        @domain.event(part_of=Payment)
-        class PaymentReceived:
-            payment_id = Identifier(identifier=True)
+            domain.register(OrderView)
 
-        @domain.projection
-        class OrderView:
-            order_id = Identifier(identifier=True)
+            domain.register(OrderViewProjectorWithOnPayment)
 
-        @domain.projector(projector_for=OrderView, aggregates=[Order])
-        class OrderViewProjector:
-            @handle(PaymentReceived)
-            def on_payment(self, event):
-                pass
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        assert _findings(ir, "PROJECTOR_HANDLES_ORPHANED_EVENT") == []
+            assert _findings(ir, "PROJECTOR_HANDLES_ORPHANED_EVENT") == []
+        finally:
+            domain.close()

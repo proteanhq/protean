@@ -1,5 +1,8 @@
 import pytest
 
+from protean import Aggregate, Command, Domain, Event
+from protean.exceptions import IncorrectUsageError
+from protean.fields.simple import Identifier, String
 from protean.ir.builder import IRBuilder
 
 from .elements import build_command_event_test_domain
@@ -126,110 +129,72 @@ class TestFactEvent:
         pytest.fail("No fact event found")
 
 
+class Order(Aggregate):
+    name = String(max_length=100)
+
+
+class OrderPlacedWithVersionOption(Event, part_of=Order, version=3):
+    order_id = Identifier(required=True)
+
+
+class PlaceOrderWithVersionOption(Command, part_of=Order, version=2):
+    customer_name = String(max_length=100, required=True)
+
+
+class OrderPlacedWithDefaultVersion(Event, part_of=Order):
+    order_id = Identifier(required=True)
+
+
+class OrderPlacedWithZeroVersion(Event, part_of=Order, version=0):
+    order_id = Identifier(required=True)
+
+
+class OrderPlacedWithVersionOptionAndAttribute(Event, part_of=Order, version=2):
+    __version__ = 3
+    order_id = Identifier(required=True)
+
+
+def _version_of(message: type, section: str) -> int:
+    domain = Domain(name="VersionTest", root_path=".")
+    try:
+        domain.register(Order)
+        domain.register(message)
+
+        domain.init(traverse=False)
+        ir = IRBuilder(domain).build()
+    finally:
+        domain.close()
+
+    for cluster in ir["clusters"].values():
+        for element in cluster[section].values():
+            if element["name"] == message.__name__:
+                return element["__version__"]
+    pytest.fail(f"{message.__name__} not found")
+
+
 @pytest.mark.no_test_domain
 class TestVersionOption:
     def test_event_version_via_option(self):
-        from protean import Domain
-        from protean.fields.simple import Identifier, String
-        from protean.ir.builder import IRBuilder
-
-        domain = Domain(name="VersionTest", root_path=".")
-
-        @domain.event(part_of="Order", version=3)
-        class OrderPlaced:
-            order_id = Identifier(required=True)
-
-        @domain.aggregate
-        class Order:
-            name = String(max_length=100)
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        for cluster in ir["clusters"].values():
-            for evt in cluster["events"].values():
-                if evt["name"] == "OrderPlaced":
-                    assert evt["__version__"] == 3
-                    return
-        pytest.fail("OrderPlaced not found")
+        assert _version_of(OrderPlacedWithVersionOption, "events") == 3
 
     def test_command_version_via_option(self):
-        from protean import Domain
-        from protean.fields.simple import String
-        from protean.ir.builder import IRBuilder
-
-        domain = Domain(name="VersionTest", root_path=".")
-
-        @domain.command(part_of="Order", version=2)
-        class PlaceOrder:
-            customer_name = String(max_length=100, required=True)
-
-        @domain.aggregate
-        class Order:
-            name = String(max_length=100)
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        for cluster in ir["clusters"].values():
-            for cmd in cluster["commands"].values():
-                if cmd["name"] == "PlaceOrder":
-                    assert cmd["__version__"] == 2
-                    return
-        pytest.fail("PlaceOrder not found")
+        assert _version_of(PlaceOrderWithVersionOption, "commands") == 2
 
     def test_version_option_default_is_1(self):
-        from protean import Domain
-        from protean.fields.simple import Identifier, String
-        from protean.ir.builder import IRBuilder
-
-        domain = Domain(name="VersionTest", root_path=".")
-
-        @domain.event(part_of="Order")
-        class OrderPlaced:
-            order_id = Identifier(required=True)
-
-        @domain.aggregate
-        class Order:
-            name = String(max_length=100)
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        for cluster in ir["clusters"].values():
-            for evt in cluster["events"].values():
-                if evt["name"] == "OrderPlaced":
-                    assert evt["__version__"] == 1
-                    return
-        pytest.fail("OrderPlaced not found")
+        assert _version_of(OrderPlacedWithDefaultVersion, "events") == 1
 
     def test_version_option_rejects_non_positive(self):
-        import pytest as _pytest
-
-        from protean import Domain
-        from protean.exceptions import IncorrectUsageError
-        from protean.fields.simple import Identifier
-
         domain = Domain(name="VersionTest", root_path=".")
-
-        with _pytest.raises(IncorrectUsageError, match="positive integer"):
-
-            @domain.event(part_of="Order", version=0)
-            class OrderPlaced:
-                order_id = Identifier(required=True)
+        try:
+            with pytest.raises(IncorrectUsageError, match="positive integer"):
+                domain.register(OrderPlacedWithZeroVersion)
+        finally:
+            domain.close()
 
     def test_version_option_conflicts_with_class_version(self):
-        import pytest as _pytest
-
-        from protean import Domain
-        from protean.exceptions import IncorrectUsageError
-        from protean.fields.simple import Identifier
-
         domain = Domain(name="VersionTest", root_path=".")
-
-        with _pytest.raises(IncorrectUsageError, match="both"):
-
-            @domain.event(part_of="Order", version=2)
-            class OrderPlaced:
-                __version__ = 3
-                order_id = Identifier(required=True)
+        try:
+            with pytest.raises(IncorrectUsageError, match="both"):
+                domain.register(OrderPlacedWithVersionOptionAndAttribute)
+        finally:
+            domain.close()

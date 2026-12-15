@@ -1,33 +1,44 @@
 import pytest
 from jsonschema import ValidationError, validate
 
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Event, Upcaster
 from protean.domain import Domain
 from protean.fields import String
 from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
 
 
+class Order(Aggregate, event_sourced=True):
+    name = String()
+
+
+class OrderPlaced(Event, part_of=Order):
+    __version__ = 2
+    name = String()
+
+
+class UpcastOrderPlacedV1ToV2(
+    Upcaster,
+    event_type=OrderPlaced,
+    from_version=1,
+    to_version=2,
+):
+    def upcast(self, data):
+        return data
+
+
 @pytest.fixture
 def ir():
     domain = Domain(name="UpcasterSchema", root_path=".")
+    try:
+        domain.register(Order)
+        domain.register(OrderPlaced)
+        domain.register(UpcastOrderPlacedV1ToV2)
 
-    @domain.aggregate(event_sourced=True)
-    class Order:
-        name = String()
-
-    @domain.event(part_of=Order)
-    class OrderPlaced:
-        __version__ = 2
-        name = String()
-
-    @domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-    class UpcastOrderPlacedV1ToV2(BaseUpcaster):
-        def upcast(self, data):
-            return data
-
-    domain.init(traverse=False)
-    return IRBuilder(domain).build()
+        domain.init(traverse=False)
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
 
 
 @pytest.mark.no_test_domain

@@ -6,8 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Domain
 from protean.fields import Identifier
 from protean.ir.analysis import ElementIndex, MethodRole, SourceProvider
 from protean.ir.builder import IRBuilder
@@ -68,23 +67,19 @@ class Wrapped:
 @pytest.fixture
 def domain():
     domain = Domain(name="Behavioral", root_path=PACKAGE_ROOT)
-    domain.register(elements.Wallet, event_sourced=True)
-    domain.register(elements.WalletOpened, part_of=elements.Wallet)
-    domain.register(elements.FundsDeposited, part_of=elements.Wallet)
-    domain.register(elements.OpenWallet, part_of=elements.Wallet)
-    domain.register(elements.CloseWallet, part_of=elements.Wallet)
+    domain.register(elements.Wallet)
+    domain.register(elements.WalletOpened)
+    domain.register(elements.FundsDeposited)
+    domain.register(elements.OpenWallet)
+    domain.register(elements.CloseWallet)
     domain.register(elements.Purse)
-    domain.register(elements.WalletRepository, part_of=elements.Purse)
-    domain.register(elements.WalletEventSourcedRepository, part_of=elements.Wallet)
-    domain.register(elements.WalletCommandHandler, part_of=elements.Wallet)
-    domain.register(elements.WalletEventHandler, part_of=elements.Wallet)
+    domain.register(elements.WalletRepository)
+    domain.register(elements.WalletEventSourcedRepository)
+    domain.register(elements.WalletCommandHandler)
+    domain.register(elements.WalletEventHandler)
     domain.register(elements.WalletProcessManager)
     domain.register(elements.WalletView)
-    domain.register(
-        elements.WalletProjector,
-        projector_for=elements.WalletView,
-        aggregates=[elements.Wallet],
-    )
+    domain.register(elements.WalletProjector)
     domain.init(traverse=False)
     yield domain
     domain.close()
@@ -487,7 +482,7 @@ class TestRebuiltElements:
 class TestFailOpen:
     def test_element_without_source_is_skipped_without_error(self):
         ghost = type(
-            "Ghost", (BaseAggregate,), {"__module__": "protean_no_such_module_xyz"}
+            "Ghost", (Aggregate,), {"__module__": "protean_no_such_module_xyz"}
         )
         domain = Domain(name="GhostDomain", root_path=PACKAGE_ROOT)
         try:
@@ -773,15 +768,15 @@ class TestCachingAndDeterminism:
         # build. An element registered after the build starts is not part of that build.
         partial = Domain(name="Snapshot", root_path=PACKAGE_ROOT)
         try:
-            partial.register(elements.Wallet, event_sourced=True)
-            partial.register(elements.WalletOpened, part_of=elements.Wallet)
-            partial.register(elements.FundsDeposited, part_of=elements.Wallet)
+            partial.register(elements.Wallet)
+            partial.register(elements.WalletOpened)
+            partial.register(elements.FundsDeposited)
             partial.register(elements.Purse)
             partial.init(traverse=False)
             index = ElementIndex(partial)
             assert index.role_of(elements.Wallet, "rename") is not None
 
-            partial.register(elements.WalletRepository, part_of=elements.Purse)
+            partial.register(elements.WalletRepository)
 
             assert index.roles(elements.WalletRepository) == {}
             assert ElementIndex(partial).roles(elements.WalletRepository) == {

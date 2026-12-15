@@ -1,8 +1,21 @@
 """Shared builders and fixtures for the diagnostics tests."""
 
-from protean import Domain, handle
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Entity,
+    Event,
+    ProcessManager,
+    Projection,
+    Projector,
+    QueryHandler,
+    Subscriber,
+    ValueObject,
+    handle,
+)
 from protean.core.aggregate import apply
-from protean.core.process_manager import BaseProcessManager
 from protean.fields import Identifier, List, Reference
 from protean.fields.simple import Float, String
 from protean.ir.builder import IRBuilder
@@ -53,20 +66,16 @@ def build_diagnostics_test_domain() -> Domain:
     """Build a domain with unhandled events and unused commands."""
     domain = Domain(name="DiagTest", root_path=".")
 
-    @domain.event(part_of="Order")
-    class OrderPlaced:
+    class OrderPlaced(Event, part_of="Order", domain=domain):
         order_id = Identifier(identifier=True)
 
-    @domain.event(part_of="Order")
-    class OrderCancelled:
+    class OrderCancelled(Event, part_of="Order", domain=domain):
         order_id = Identifier(identifier=True)
 
-    @domain.command(part_of="Order")
-    class PlaceOrder:
+    class PlaceOrder(Command, part_of="Order", domain=domain):
         customer_name = String(required=True)
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate, domain=domain):
         customer_name = String(max_length=100, required=True)
         total = Float(min_value=0.0)
 
@@ -78,8 +87,7 @@ def _build_domain_with_rules(rules: list[str]) -> Domain:
     domain = Domain(name="CustomRuleTest", root_path=".")
     domain.config["lint"] = {"rules": rules}
 
-    @domain.aggregate
-    class Widget:
+    class Widget(Aggregate, domain=domain):
         label = String(max_length=50)
 
     domain.init(traverse=False)
@@ -90,16 +98,19 @@ def build_all_categories_domain() -> Domain:
     """Build a domain that emits at least one diagnostic in each built-in category."""
     domain = Domain(name="AllCategories", root_path=".")
 
-    @domain.aggregate(deprecated={"since": "0.15", "removal": "1.0"})
-    class Order:  # deprecation + handler_completeness (no command handler)
+    class Order(
+        Aggregate, deprecated={"since": "0.15", "removal": "1.0"}, domain=domain
+    ):  # deprecation + handler_completeness (no command handler)
         name = String(max_length=100)
 
-    @domain.event(part_of=Order)
-    class OrderNudged:  # aggregate_design (EVENT_WITHOUT_DATA) + UNHANDLED_EVENT
+    class OrderNudged(
+        Event, part_of=Order, domain=domain
+    ):  # aggregate_design (EVENT_WITHOUT_DATA) + UNHANDLED_EVENT
         pass
 
-    @domain.event(part_of=Order)
-    class OrderPlaced:  # versioning (UPCASTER_GAP) + UNHANDLED_EVENT
+    class OrderPlaced(
+        Event, part_of=Order, domain=domain
+    ):  # versioning (UPCASTER_GAP) + UNHANDLED_EVENT
         __version__ = 2
         name = String()
 
@@ -115,21 +126,19 @@ def _build_aggregate_design_domain() -> Domain:
     """
     domain = Domain(name="AggregateDesign", root_path=".")
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate, domain=domain):
         total = Float()
 
-    @domain.aggregate
-    class Customer:
+    class Customer(Aggregate, domain=domain):
         name = String()
         order = Reference(Order)  # CROSS_AGGREGATE_REFERENCE
 
-    @domain.aggregate(event_sourced=True)
-    class Ledger:  # ES_AGGREGATE_NO_EVENTS — no events declared
+    class Ledger(
+        Aggregate, event_sourced=True, domain=domain
+    ):  # ES_AGGREGATE_NO_EVENTS — no events declared
         balance = Float()
 
-    @domain.value_object(part_of=Order)
-    class ShippingLabel:
+    class ShippingLabel(ValueObject, part_of=Order, domain=domain):
         carrier = String()
         tags = List()  # VALUE_OBJECT_MUTABLE_FIELD
 
@@ -150,32 +159,31 @@ def _build_completeness_domain() -> Domain:
     domain = Domain(name="EnrichCompleteness", root_path=".")
     domain.config["lint"] = {"aggregate_size_limit": 1, "handler_breadth_limit": 1}
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate, domain=domain):
         legacy = String(max_length=10, deprecated="0.15")  # DEPRECATED_FIELD
 
-    @domain.entity(part_of=Order)
-    class LineItem:  # two entities > size limit 1 → AGGREGATE_TOO_LARGE
+    class LineItem(
+        Entity, part_of=Order, domain=domain
+    ):  # two entities > size limit 1 → AGGREGATE_TOO_LARGE
         sku = String(max_length=10)
 
-    @domain.entity(part_of=Order)
-    class Discount:
+    class Discount(Entity, part_of=Order, domain=domain):
         code = String(max_length=10)
 
-    @domain.command(part_of=Order)
-    class PlaceOrder:
+    class PlaceOrder(Command, part_of=Order, domain=domain):
         name = String(required=True)
 
-    @domain.command(part_of=Order)
-    class CancelOrder:
+    class CancelOrder(Command, part_of=Order, domain=domain):
         name = String(required=True)
 
-    @domain.command(part_of=Order)
-    class ArchiveOrder:  # no handler → UNUSED_COMMAND
+    class ArchiveOrder(
+        Command, part_of=Order, domain=domain
+    ):  # no handler → UNUSED_COMMAND
         name = String(required=True)
 
-    @domain.command_handler(part_of=Order)
-    class OrderHandler:  # handles 2 > breadth limit 1 → HANDLER_TOO_BROAD
+    class OrderHandler(
+        CommandHandler, part_of=Order, domain=domain
+    ):  # handles 2 > breadth limit 1 → HANDLER_TOO_BROAD
         @handle(PlaceOrder)
         def place(self, command):
             pass
@@ -184,12 +192,14 @@ def _build_completeness_domain() -> Domain:
         def cancel(self, command):
             pass
 
-    @domain.event(part_of=Order, published=True)
-    class OrderShipped:  # published, no external broker → PUBLISHED_NO_EXTERNAL_BROKER
+    class OrderShipped(
+        Event, part_of=Order, published=True, domain=domain
+    ):  # published, no external broker → PUBLISHED_NO_EXTERNAL_BROKER
         order_id = Identifier(required=True)
 
-    @domain.projection
-    class OrderView:  # no projector → PROJECTION_WITHOUT_PROJECTOR
+    class OrderView(
+        Projection, domain=domain
+    ):  # no projector → PROJECTION_WITHOUT_PROJECTOR
         order_id = Identifier(identifier=True)
 
     domain.init(traverse=False)
@@ -200,16 +210,13 @@ def _build_es_domain() -> Domain:
     """Build a domain that emits ES_EVENT_MISSING_APPLY."""
     domain = Domain(name="EnrichEs", root_path=".")
 
-    @domain.event(part_of="Wallet")
-    class WalletCreated:
+    class WalletCreated(Event, part_of="Wallet", domain=domain):
         wallet_id = Identifier(identifier=True)
 
-    @domain.event(part_of="Wallet")
-    class FundsAdded:
+    class FundsAdded(Event, part_of="Wallet", domain=domain):
         amount = Float(required=True)
 
-    @domain.aggregate(event_sourced=True)
-    class Wallet:
+    class Wallet(Aggregate, event_sourced=True, domain=domain):
         balance = Float(default=0.0)
 
         @apply
@@ -228,32 +235,26 @@ def _build_flow_fitness_domain() -> Domain:
     """
     domain = Domain(name="EnrichFlowFitness", root_path=".")
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate, domain=domain):
         name = String(max_length=50)
 
-    @domain.event(part_of=Order)
-    class OrderPlaced:
+    class OrderPlaced(Event, part_of=Order, domain=domain):
         order_id = Identifier(identifier=True)
 
-    @domain.projection
-    class OrderView:
+    class OrderView(Projection, domain=domain):
         order_id = Identifier(identifier=True)
 
-    @domain.projector(projector_for=OrderView, aggregates=[Order])
-    class OrderViewProjector:
+    class OrderViewProjector(
+        Projector, projector_for=OrderView, aggregates=[Order], domain=domain
+    ):
         @handle(OrderPlaced)
         def on_placed(self, event):
             pass
 
-    @domain.query_handler(part_of=OrderView)  # no query → QUERY_HANDLER_WITHOUT_QUERY
-    class OrderViewQueryHandler:
+    class OrderViewQueryHandler(QueryHandler, part_of=OrderView, domain=domain):
         pass
 
-    @domain.process_manager(
-        stream_categories=["order"]
-    )  # no end → PROCESS_MANAGER_UNCLOSED
-    class OrderSaga:
+    class OrderSaga(ProcessManager, stream_categories=["order"], domain=domain):
         order_id = Identifier()
 
         @handle(OrderPlaced, start=True, correlate="order_id")
@@ -304,13 +305,11 @@ def _all_builtin_diagnostics() -> list[dict]:
     # Two aggregates that reference each other emit CIRCULAR_CLUSTER_DEPENDENCY.
     cycle_domain = Domain(name="EnrichCycle", root_path=".")
 
-    @cycle_domain.aggregate
-    class CycleOrder:
+    class CycleOrder(Aggregate, domain=cycle_domain):
         name = String(max_length=10)
         customer = Reference("CycleCustomer")
 
-    @cycle_domain.aggregate
-    class CycleCustomer:
+    class CycleCustomer(Aggregate, domain=cycle_domain):
         name = String(max_length=10)
         order = Reference("CycleOrder")
 
@@ -338,8 +337,9 @@ def _all_builtin_diagnostics() -> list[dict]:
     # after ``init``. SUBSCRIBER_NO_STREAMS guards that materialized-IR state.
     sub_domain = Domain(name="EnrichSubscriber", root_path=".")
 
-    @sub_domain.subscriber(broker="default", stream="payments")
-    class PaymentSubscriber:
+    class PaymentSubscriber(
+        Subscriber, broker="default", stream="payments", domain=sub_domain
+    ):
         def __call__(self, payload):
             pass
 
@@ -353,24 +353,19 @@ def _all_builtin_diagnostics() -> list[dict]:
     # guards.
     xc_domain = Domain(name="EnrichCrossCluster", root_path=".")
 
-    @xc_domain.aggregate
-    class Order:
+    class Order(Aggregate, domain=xc_domain):
         name = String(max_length=50)
 
-    @xc_domain.aggregate
-    class Shipment:
+    class Shipment(Aggregate, domain=xc_domain):
         name = String(max_length=50)
 
-    @xc_domain.command(part_of=Order)
-    class PlaceOrder:
+    class PlaceOrder(Command, part_of=Order, domain=xc_domain):
         order_id = Identifier(identifier=True)
 
-    @xc_domain.command(part_of=Shipment)
-    class DispatchShipment:
+    class DispatchShipment(Command, part_of=Shipment, domain=xc_domain):
         shipment_id = Identifier(identifier=True)
 
-    @xc_domain.command_handler(part_of=Order)
-    class OrderCommandHandler:
+    class OrderCommandHandler(CommandHandler, part_of=Order, domain=xc_domain):
         @handle(PlaceOrder)
         def place(self, command):
             pass
@@ -383,16 +378,19 @@ def _all_builtin_diagnostics() -> list[dict]:
     # One domain emits all three info-level naming codes.
     naming_domain = Domain(name="EnrichNaming", root_path=".")
 
-    @naming_domain.event(part_of="OrderProcessing")
-    class OrderShipping:  # gerund → EVENT_NOT_PAST_TENSE
+    class OrderShipping(
+        Event, part_of="OrderProcessing", domain=naming_domain
+    ):  # gerund → EVENT_NOT_PAST_TENSE
         order_id = Identifier(identifier=True)
 
-    @naming_domain.command(part_of="OrderProcessing")
-    class OrderCommand:  # non-imperative → COMMAND_NOT_IMPERATIVE
+    class OrderCommand(
+        Command, part_of="OrderProcessing", domain=naming_domain
+    ):  # non-imperative → COMMAND_NOT_IMPERATIVE
         order_id = Identifier(identifier=True)
 
-    @naming_domain.aggregate
-    class OrderProcessing:  # gerund → AGGREGATE_NOT_NOUN
+    class OrderProcessing(
+        Aggregate, domain=naming_domain
+    ):  # gerund → AGGREGATE_NOT_NOUN
         name = String(max_length=50)
 
     naming_domain.init(traverse=False)
@@ -415,24 +413,19 @@ def _build_five_finding_domain(suppressions: dict | None = None) -> Domain:
     """
     domain = Domain(name="AllowList", root_path=".")
 
-    @domain.aggregate
-    class OrderA:
+    class OrderA(Aggregate, domain=domain):
         name = String(max_length=50)
 
-    @domain.aggregate
-    class OrderB:
+    class OrderB(Aggregate, domain=domain):
         name = String(max_length=50)
 
-    @domain.aggregate
-    class OrderC:
+    class OrderC(Aggregate, domain=domain):
         name = String(max_length=50)
 
-    @domain.aggregate
-    class OrderD:
+    class OrderD(Aggregate, domain=domain):
         name = String(max_length=50)
 
-    @domain.aggregate
-    class OrderE:
+    class OrderE(Aggregate, domain=domain):
         name = String(max_length=50)
 
     if suppressions is not None:
@@ -469,24 +462,23 @@ def _build_adapter_call_domain(
 def _build_handler_io_domain(name: str, *handlers: type) -> Domain:
     domain = Domain(name=name, root_path=".")
     domain.register(handler_io_domain.IoOrder)
-    domain.register(handler_io_domain.IoPlaced, part_of=handler_io_domain.IoOrder)
+    domain.register(handler_io_domain.IoPlaced)
     for cls in handlers:
-        # A process manager is not `part_of` an aggregate; it correlates across
-        # several, so it takes no such option.
-        if issubclass(cls, BaseProcessManager):
-            domain.register(cls)
-        else:
-            domain.register(cls, part_of=handler_io_domain.IoOrder)
+        domain.register(cls)
     domain.init(traverse=False)
     return domain
 
 
-def _build_infra_domain(name: str, lint: dict | None = None, **register_kwargs):
+def _build_infra_domain(
+    name: str,
+    lint: dict | None = None,
+    order: type = infra_import_domain.InfraOrder,
+):
     domain = Domain(name=name, root_path=".")
     if lint is not None:
         domain.config["lint"] = lint
     domain.register(infra_import_domain.Money)
-    domain.register(infra_import_domain.InfraOrder, **register_kwargs)
+    domain.register(order)
     domain.init(traverse=False)
     return domain
 

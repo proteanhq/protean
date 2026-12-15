@@ -5,7 +5,18 @@ from typing import Any
 import jsonschema
 import pytest
 
-from protean import Domain, handle
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Projector,
+    handle,
+)
 from protean.fields import Identifier, String
 from protean.ir import SCHEMA_PATH, load_schema
 from protean.ir.builder import IRBuilder
@@ -33,42 +44,44 @@ def _build_domain(
     if sub_profile is not None:
         options["subscription_profile"] = sub_profile
 
-    @domain.aggregate
-    class Ledger:
+    class Ledger(Aggregate, domain=domain):
         name = String(max_length=50)
 
-    @domain.event(part_of=Ledger)
-    class LedgerOpened:
+    class LedgerOpened(Event, part_of=Ledger, domain=domain):
         ledger_id = Identifier(required=True)
 
-    @domain.command(part_of=Ledger)
-    class OpenLedger:
+    class OpenLedger(Command, part_of=Ledger, domain=domain):
         ledger_id = Identifier(required=True)
 
-    @domain.event_handler(part_of=Ledger, **options)
-    class LedgerEventHandler:
+    class LedgerEventHandler(EventHandler, domain=domain, part_of=Ledger, **options):
         @handle(LedgerOpened)
         def on_opened(self, event: LedgerOpened) -> None:
             pass
 
-    @domain.command_handler(part_of=Ledger, **options)
-    class LedgerCommandHandler:
+    class LedgerCommandHandler(
+        CommandHandler, domain=domain, part_of=Ledger, **options
+    ):
         @handle(OpenLedger)
         def open(self, command: OpenLedger) -> None:
             pass
 
-    @domain.projection
-    class LedgerView:
+    class LedgerView(Projection, domain=domain):
         ledger_id = Identifier(identifier=True)
 
-    @domain.projector(projector_for=LedgerView, aggregates=[Ledger], **options)
-    class LedgerViewProjector:
+    class LedgerViewProjector(
+        Projector,
+        domain=domain,
+        projector_for=LedgerView,
+        aggregates=[Ledger],
+        **options,
+    ):
         @handle(LedgerOpened)
         def on_opened(self, event: LedgerOpened) -> None:
             pass
 
-    @domain.process_manager(stream_categories=["ledger"], **options)
-    class LedgerFlow:
+    class LedgerFlow(
+        ProcessManager, domain=domain, stream_categories=["ledger"], **options
+    ):
         ledger_id = Identifier()
 
         @handle(LedgerOpened, start=True, correlate="ledger_id")

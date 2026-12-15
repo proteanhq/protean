@@ -5,8 +5,8 @@ import jsonschema
 import pytest
 from typer.testing import CliRunner
 
+from protean import Aggregate
 from protean.cli import app
-from protean.core.aggregate import BaseAggregate
 from protean.domain import Domain
 from protean.fields import Date, DateTime, String
 from protean.ir import SCHEMA_PATH
@@ -16,7 +16,7 @@ from protean.ir.diff import diff_ir
 pytestmark = pytest.mark.no_test_domain
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String(max_length=50)
     created_at: DateTime(auto_now_add=True)
     updated_at: DateTime(auto_now=True)
