@@ -269,7 +269,7 @@ def test_build_prunes_a_dropped_skill_with_a_subdirectory(tmp_path: Path) -> Non
     assert not skill_dir.exists()
 
 
-def test_build_prunes_a_dropped_skill_nested_several_levels(tmp_path: Path) -> None:
+def test_write_prunes_a_dropped_skill_nested_several_levels(tmp_path: Path) -> None:
     write_plugin(tmp_path, PACK_VERSION)
     skill_dir = tmp_path / PLUGIN_SKILLS_ROOT / "ghost"
     nested = skill_dir / "references" / "sub"
@@ -291,10 +291,12 @@ def test_build_keeps_a_dropped_skill_directory_that_holds_a_bytecode_cache(
     cache.mkdir(parents=True)
     (cache / "x.cpython-314.pyc").write_bytes(b"\x00")
     (skill_dir / SKILL_FILE).write_text("stale skill\n", encoding="utf-8")
+    (skill_dir / "references").mkdir()
 
     write_plugin(tmp_path, PACK_VERSION)
 
     assert not (skill_dir / SKILL_FILE).exists()
+    assert not (skill_dir / "references").exists()
     assert (cache / "x.cpython-314.pyc").is_file()
 
 

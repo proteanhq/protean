@@ -168,8 +168,9 @@ protean dx build-plugin           # write (or regenerate) the committed tree
 protean dx build-plugin --check   # exit non-zero when the tree has drifted; write nothing
 ```
 
-Without `--check`, `build-plugin` writes the tree to match its render exactly.
-It prunes any file a removed skill left behind. `--check` is the drift guard:
+Without `--check`, `build-plugin` writes the tree to match its render.
+It prunes any file a removed skill left behind, except files under a
+`__pycache__` directory. `--check` is the drift guard:
 it re-renders in memory, compares byte for byte against the committed tree,
 writes nothing, and exits `1` when a file is missing, stale, or orphaned. The
 framework version in `plugin.json` moves with a release (through a
