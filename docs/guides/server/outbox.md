@@ -55,9 +55,12 @@ tables:
 $ protean db setup --domain=my_domain
 ```
 
-If you're adding the outbox to an existing application, run
-`protean db setup` again. It creates the missing outbox table and leaves the
-existing tables untouched.
+If you're adding the outbox to an existing application, set
+`default_subscription_type = "stream"` first, then run `protean db setup`
+again. It creates every missing table, the outbox table included, and leaves
+the existing tables untouched. With the outbox off, it creates no outbox table
+and raises no error. On a database under schema migrations, run
+`protean db migrate` and `protean db upgrade` instead.
 
 The server refuses to start when a managed provider's outbox table is
 missing. It raises a `ConfigurationError` that names the provider:
@@ -68,9 +71,9 @@ ConfigurationError: Outbox table not found for provider 'default'. Run
 upgrade' on a database under migrations.
 ```
 
-On a database under schema migrations, run `protean db migrate` and
-`protean db upgrade` instead. The outbox table is part of the provider's tables
-when the outbox is enabled, so the migration creates it; see
+On a database under schema migrations, the outbox table is part of the
+provider's tables when the outbox is enabled, so `protean db migrate` and
+`protean db upgrade` create it. See
 [Run Schema Migrations](../compose-a-domain/schema-migrations.md).
 
 Multiple database providers produce one outbox per provider. Each provider owns
@@ -126,8 +129,10 @@ DEBUG: Outbox batch: 1/1 processed
 
 If no batch processing logs appear, check that:
 
-- The outbox table exists. Run `protean db setup` again to create it. The
-  command leaves existing tables untouched.
+- The outbox table exists. With `default_subscription_type = "stream"` set,
+  run `protean db setup` again to create it, or `protean db migrate` and
+  `protean db upgrade` on a database under schema migrations. `protean db setup`
+  creates every missing table and leaves existing tables untouched.
 - A broker is configured and reachable.
 - The aggregate that raised the event was persisted through a
   repository (the outbox row is written in the same transaction as the

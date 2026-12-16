@@ -23,8 +23,8 @@ To change tables with migrations from the dev box to production, follow
 ## `protean db setup`
 
 Creates all database artifacts (tables, indexes, constraints) for every
-configured provider. This includes tables for aggregates, entities, projections,
-and outbox (if enabled). With the `sql` event store, it also creates the
+managed provider. This includes tables for aggregates, entities, projections,
+and outbox (if enabled). It skips a provider that sets `managed = false`. With the `sql` event store, it also creates the
 store's `messages` and `snapshots` tables.
 
 ```bash

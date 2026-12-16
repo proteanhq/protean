@@ -55,6 +55,23 @@ class TestEngineOutboxTableOnSqlite:
         assert "outbox" in table_names
         assert "record" in table_names
 
+    def test_setup_database_twice_keeps_rows_and_the_outbox_table(self, domain):
+        domain.setup_database()
+        domain.repository_for(Record).add(Record(name="kept"))
+
+        domain.setup_database()
+
+        engine = provider_adapter(domain, "default")._engine
+        assert "outbox" in sa.inspect(engine).get_table_names()
+        records = domain.repository_for(Record).query.all().items
+        assert [record.name for record in records] == ["kept"]
+
+    def test_the_migration_metadata_holds_the_outbox_table(self, domain):
+        tables = provider_adapter(domain, "default").metadata.tables
+
+        assert "outbox" in tables
+        assert "record" in tables
+
     def test_engine_starts_once_the_outbox_table_exists(self, domain):
         domain.setup_database()
 
@@ -81,4 +98,29 @@ def test_engine_skips_the_check_when_the_outbox_is_off(tmp_path):
 
             assert engine._outbox_processors == {}
         finally:
+            domain.close()
+
+
+@pytest.mark.sqlite
+@pytest.mark.no_test_domain
+def test_setup_database_creates_no_outbox_table_when_the_outbox_is_off(tmp_path):
+    domain = Domain(name="Test")
+    domain.config["databases"]["default"] = {
+        "provider": "sqlite",
+        "database_uri": f"sqlite:///{tmp_path / 'test.db'}",
+    }
+    domain.config["server"]["default_subscription_type"] = "event_store"
+    domain.register(Record)
+    domain.init(traverse=False)
+
+    with domain.domain_context():
+        try:
+            domain.setup_database()
+
+            engine = provider_adapter(domain, "default")._engine
+            table_names = sa.inspect(engine).get_table_names()
+            assert "record" in table_names
+            assert "outbox" not in table_names
+        finally:
+            domain.drop_database()
             domain.close()

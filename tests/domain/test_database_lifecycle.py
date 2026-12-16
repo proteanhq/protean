@@ -114,19 +114,6 @@ class TestSetupOutboxRemoved:
     def test_infrastructure_manager_has_no_setup_outbox(self):
         assert not hasattr(InfrastructureManager, "setup_outbox")
 
-    @pytest.mark.no_test_domain
-    def test_setup_database_with_outbox_is_idempotent(self):
-        domain = Domain(name="Test")
-        domain.config["server"]["default_subscription_type"] = "stream"
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            domain.setup_database()
-            domain.setup_database()
-
-            outbox_repo = domain._get_outbox_repo("default")
-            assert outbox_repo._dao.has_table() is True
-
 
 class TestOutboxInitialization:
     @pytest.mark.no_test_domain
