@@ -69,8 +69,9 @@ These rules apply once a domain holds its folder:
   `IncorrectUsageError`. It names the domain through `domain=`, a parent class,
   or a class it passes as `part_of`, `projector_for` or `event_type`. A parent
   class or a linked class declared with `domain=` names that domain. One that a
-  domain registered with `register()` names that domain, unless
-  it is a value object or an event. The message names both domains.
+  live domain registered with `register()` names that domain, unless
+  it is a value object or an event. The message names both domains. A class
+  that a domain registered passes no domain on, so this check only refuses.
 - `init()` raises `IncorrectUsageError` for a class in the folder that another
   live domain registered with `register()`.
 - After `init()`, a class statement in the folder raises `IncorrectUsageError`.
@@ -116,8 +117,7 @@ A class belongs to one live domain at a time. Close domain `Shop` first.
 
 `register()` and the folder traversal both raise it.
 A shared value object is exempt: each live domain whose elements name it in a
-field registers it. A value object registered with a `part_of` option is not
-exempt.
+field registers it. A value object declared with `part_of` is not exempt.
 
 `domain.close()` releases every class the domain holds. Each class gets back the
 options, fields and field states it had before registration. A shared value

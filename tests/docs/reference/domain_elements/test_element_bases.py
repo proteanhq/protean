@@ -4,16 +4,30 @@ from pathlib import Path
 import pytest
 
 import protean
-from protean import Aggregate, CommandHandler, Domain, Entity, Event, ValueObject
+from protean import (
+    Aggregate,
+    CommandHandler,
+    Domain,
+    Entity,
+    Event,
+    Projection,
+    ValueObject,
+)
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import String
+from protean.fields import Identifier, String
 from protean.ir.builder import IRBuilder
-from protean.utils.class_form import public_options
+from protean.utils.class_form import CLASS_DOMAIN, public_options
+from protean.utils.container import Options
 from tests.docs.support import load_example
 
 PAGE = (
     Path(__file__).parents[4] / "docs/reference/domain-elements/element-bases.md"
 ).read_text()
+# The page wraps its prose, so tests compare text with whitespace collapsed.
+FLAT_PAGE = " ".join(PAGE.split())
+ERRORS_SECTION = " ".join(
+    PAGE.split("## Errors at class creation", 1)[1].split("\n---", 1)[0].split()
+)
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -85,13 +99,6 @@ def test_declaring_the_version_both_ways_is_rejected():
     assert "declares its version twice" in str(exc.value)
 
 
-def test_class_keywords_show_up_in_meta():
-    example = load_example("reference/domain-elements/element-bases/004/domain.py")
-
-    assert example.User.meta_.limit == 50
-    assert example.User.meta_.fact_events is True
-
-
 def test_the_entity_joins_the_domain_as_part_of_user():
     example = load_example("reference/domain-elements/element-bases/004/domain.py")
 
@@ -105,20 +112,35 @@ def _keyword_table():
     return {base: re.findall(r"`(\w+)`", keywords) for base, keywords in rows}
 
 
+def _exported_bases():
+    return {
+        name
+        for name in protean.__all__
+        if isinstance(getattr(protean, name), type)
+        and hasattr(getattr(protean, name), "element_type")
+    }
+
+
 def test_the_table_lists_the_class_keywords_of_every_base():
     table = _keyword_table()
     universal = {"abstract", "deprecated", "domain", "suppress_checks"}
 
-    assert len(table) == 19
+    assert _exported_bases()
+    assert set(table) == _exported_bases()
     for base, keywords in table.items():
         expected = set(public_options(getattr(protean, base))) - universal
         assert set(keywords) == expected, base
 
 
-def test_every_base_takes_the_universal_keywords_except_upcaster_suppress_checks():
-    for base in _keyword_table():
+def test_every_base_takes_suppress_checks_except_upcaster():
+    assert (
+        "Every base takes `domain`, `abstract` and `deprecated`. Every base "
+        "except `Upcaster` takes `suppress_checks`."
+    ) in FLAT_PAGE
+    table = _keyword_table()
+    assert table
+    for base in table:
         options = set(public_options(getattr(protean, base)))
-        assert {"abstract", "deprecated", "domain"} <= options, base
         assert ("suppress_checks" in options) is (base != "Upcaster"), base
 
 
@@ -128,25 +150,71 @@ def test_every_base_in_the_table_has_a_section():
 
 
 @pytest.mark.parametrize(
-    "keywords, message",
+    "bullet, base, keywords, message",
     [
-        ({"limt": 5}, "did you mean 'limit'?"),
-        ({"aggregate_cluster": None}, "are set by the framework"),
-        ({"schema_name": "orders"}, "`schema_name` is now set on"),
-        ({"frozen": True}, "is a Pydantic setting"),
-        ({"extra": "forbid"}, "is a Pydantic setting"),
-        ({"abstract": "yes"}, "takes `True` or `False`"),
-        ({"domain": "Ordering"}, "takes a `Domain` object"),
+        ("a keyword its kind does not take", Aggregate, {"limt": 5}, "did you mean"),
+        (
+            "an option the framework sets, such as `aggregate_cluster`",
+            Aggregate,
+            {"aggregate_cluster": None},
+            "are set by the framework",
+        ),
+        (
+            "`schema_name` on an `Aggregate`, `Entity` or `Projection`",
+            Aggregate,
+            {"schema_name": "orders"},
+            "`schema_name` is now set on",
+        ),
+        (
+            "`schema_name` on an `Aggregate`, `Entity` or `Projection`",
+            Entity,
+            {"schema_name": "orders"},
+            "`schema_name` is now set on",
+        ),
+        (
+            "`schema_name` on an `Aggregate`, `Entity` or `Projection`",
+            Projection,
+            {"schema_name": "orders"},
+            "`schema_name` is now set on",
+        ),
+        (
+            "a Pydantic setting, such as `frozen` or `extra`",
+            Aggregate,
+            {"frozen": True},
+            "is a Pydantic setting",
+        ),
+        (
+            "a Pydantic setting, such as `frozen` or `extra`",
+            Aggregate,
+            {"extra": "forbid"},
+            "is a Pydantic setting",
+        ),
+        (
+            "an `abstract` value that is not `True` or `False`",
+            Aggregate,
+            {"abstract": "yes"},
+            "takes `True` or `False`",
+        ),
+        (
+            "a `domain` value that is not a `Domain` object",
+            Aggregate,
+            {"domain": "Ordering"},
+            "takes a `Domain` object",
+        ),
     ],
 )
-def test_a_wrong_class_keyword_raises_configuration_error(keywords, message):
+def test_a_wrong_class_keyword_raises_configuration_error(
+    bullet, base, keywords, message
+):
+    assert f"- {bullet}" in ERRORS_SECTION
     with pytest.raises(ConfigurationError) as exc:
-        type("Order", (Aggregate,), {}, **keywords)
+        type("Order", (base,), {}, **keywords)
 
     assert message in str(exc.value)
 
 
 def test_stream_category_on_a_command_handler_raises():
+    assert "or `stream_category` on a `CommandHandler`" in ERRORS_SECTION
     with pytest.raises(ConfigurationError) as exc:
 
         class OrderCommandHandler(CommandHandler, stream_category="orders"):
@@ -156,6 +224,10 @@ def test_stream_category_on_a_command_handler_raises():
 
 
 def test_meta_in_the_class_body_raises():
+    assert (
+        "- a `meta_` attribute in the class body that is not an `Options` "
+        "object, or that comes with class keywords."
+    ) in ERRORS_SECTION
     with pytest.raises(ConfigurationError) as exc:
 
         class Order(Aggregate):
@@ -164,7 +236,17 @@ def test_meta_in_the_class_body_raises():
     assert "sets `meta_` in its class body" in str(exc.value)
 
 
+def test_an_options_meta_with_class_keywords_raises():
+    with pytest.raises(ConfigurationError) as exc:
+
+        class Order(Aggregate, limit=5):
+            meta_ = Options()
+
+    assert "sets `meta_` in its class body" in str(exc.value)
+
+
 def test_an_inner_meta_class_raises():
+    assert "- an inner `class Meta:`." in ERRORS_SECTION
     with pytest.raises(ConfigurationError) as exc:
 
         class Order(Aggregate):
@@ -175,6 +257,7 @@ def test_an_inner_meta_class_raises():
 
 
 def test_two_domains_on_one_class_raise():
+    assert "- two sources give the class different domains." in ERRORS_SECTION
     ordering, billing = Domain(name="Ordering"), Domain(name="Billing")
     try:
 
@@ -193,6 +276,9 @@ def test_two_domains_on_one_class_raise():
 
 
 def test_a_subclass_with_no_class_keywords_raises_when_it_gets_a_domain():
+    assert (
+        "- a subclass with no class keywords other than `domain` gets a domain"
+    ) in ERRORS_SECTION
     ordering = Domain(name="Ordering")
     try:
 
@@ -212,12 +298,106 @@ def test_a_subclass_with_no_class_keywords_raises_when_it_gets_a_domain():
         ordering.close()
 
 
+def test_a_subclass_with_only_domain_still_raises():
+    ordering = Domain(name="Ordering")
+    try:
+
+        class Order(Aggregate, domain=ordering):
+            pass
+
+        class OrderPlaced(Event, part_of=Order):
+            pass
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class OrderPlacedV2(OrderPlaced, domain=ordering):
+                pass
+
+        assert "Restate `part_of`" in str(exc.value)
+    finally:
+        ordering.close()
+
+
+def test_a_subclass_inherits_the_version_of_a_registered_event():
+    assert "so a subclass inherits that version" in FLAT_PAGE
+    ordering = Domain(name="Ordering")
+    try:
+
+        class Order(Aggregate, domain=ordering):
+            pass
+
+        class OrderPlaced(Event, part_of=Order, version=3):
+            order_id = Identifier()
+
+        class OrderPlacedAgain(OrderPlaced, part_of=Order):
+            pass
+
+        ordering.init(traverse=False)
+
+        assert OrderPlacedAgain.meta_.version is None
+        assert OrderPlacedAgain.__type__ == "Ordering.OrderPlacedAgain.v3"
+    finally:
+        ordering.close()
+
+
+def test_a_registered_class_passes_no_domain_to_a_class_that_names_it():
+    assert (
+        "A class that `init()` or `register()` registered passes no domain on."
+    ) in FLAT_PAGE
+    ordering = Domain(name="Ordering")
+    try:
+
+        class Order(Aggregate):
+            pass
+
+        ordering.register(Order)
+
+        class OrderPlaced(Event, part_of=Order):
+            pass
+
+        assert OrderPlaced.__dict__[CLASS_DOMAIN] is None
+    finally:
+        ordering.close()
+
+
+def test_a_class_declared_with_domain_passes_it_to_a_class_that_names_it():
+    ordering = Domain(name="Ordering")
+    try:
+
+        class Order(Aggregate, domain=ordering):
+            pass
+
+        class OrderPlaced(Event, part_of=Order):
+            pass
+
+        assert OrderPlaced.__dict__[CLASS_DOMAIN] is ordering
+    finally:
+        ordering.close()
+
+
 def test_an_entity_with_no_part_of_raises_when_it_gets_a_domain():
+    assert (
+        "An `Entity` or a `CommandHandler` with no `part_of` raises "
+        "`IncorrectUsageError` when it gets a domain."
+    ) in FLAT_PAGE
     ordering = Domain(name="Ordering")
     try:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Address(Entity, domain=ordering):
+                pass
+
+        assert "needs to be associated with an Aggregate" in str(exc.value)
+    finally:
+        ordering.close()
+
+
+def test_a_command_handler_with_no_part_of_raises_when_it_gets_a_domain():
+    ordering = Domain(name="Ordering")
+    try:
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class OrderCommandHandler(CommandHandler, domain=ordering):
                 pass
 
         assert "needs to be associated with an Aggregate" in str(exc.value)

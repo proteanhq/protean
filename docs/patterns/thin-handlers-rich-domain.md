@@ -293,9 +293,10 @@ class TestRefund:
 
 ### Testing with Thin Handlers (Easy)
 
-The `test_domain` fixture comes from a `conftest.py` next to the tests. It
-initializes the domain and opens a domain context, so the aggregate can raise
-events:
+The fixtures come from a `conftest.py` next to the tests. A session fixture
+sets up the application's domain with `DomainFixture`. The `test_domain`
+fixture opens a domain context for each test, so the aggregate can raise
+events, and resets the data stores afterwards:
 
 ```python
 # fragment

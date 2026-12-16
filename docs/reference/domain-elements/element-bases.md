@@ -10,9 +10,9 @@ set the element's options:
 --8<-- "reference/domain-elements/element-bases/001/domain.py:options"
 ```
 
-All options are accessible at runtime via `element.meta_`. Each section below
-links to the API reference of the element's base class, which describes each
-option.
+All options are accessible at runtime via `element.meta_`. Each section below,
+except `EventSourcedRepository`, links to the API reference of the element's
+base class, which describes each option.
 
 ---
 
@@ -102,7 +102,12 @@ A class registers in a domain in one of these ways:
 3. **A class it names:** a class takes the domain of its base class, and of
    each class that `part_of`, `projector_for` or `event_type` names. A class
    named as a string passes no domain. A base class or a named class passes its
-   domain on only when it has one itself.
+   domain on only when its own class statement got one, by `domain=` or by
+   this rule. A class that `init()` or `register()` registered passes no domain
+   on. The [folder rules](../../guides/compose-a-domain/register-elements.md#by-folder)
+   still refuse a class in a domain's folder whose base class or named class
+   another live domain registered, unless that class is a value object or an
+   event.
 4. **`domain.register(cls)`:** registers a class declared outside the domain's
    folder, such as a class in a library's tests. Pass `register()` the class
    alone, and keep its options on the class statement.
@@ -117,10 +122,13 @@ a base class or a class it names raises `IncorrectUsageError` when its
 statement runs in the domain's folder after `domain.init()`, because `init()`
 has already assigned the folder's classes. Declare element classes at module level.
 
-A subclass takes no class keywords from its base classes. A subclass of an
-event declared with `part_of=Order` restates `part_of`. A subclass with no class
-keywords raises `IncorrectUsageError` when its base class names `part_of`,
-`projector_for` or `event_type` and the subclass gets a domain.
+A subclass's `meta_` takes no class keywords from its base classes. A subclass
+of an event declared with `part_of=Order` restates `part_of`. A subclass whose
+only class keyword is `domain`, or that has none, raises `IncorrectUsageError`
+when its base class names `part_of`, `projector_for` or `event_type` and the
+subclass gets a domain. One exception: registration sets `__version__` on an
+event or command class declared with `version=`, so a subclass inherits that
+version, and its type string ends in the same `.v<N>`.
 
 ---
 
@@ -146,8 +154,8 @@ A class statement raises `ConfigurationError` for these keywords and attributes:
 A class statement raises `IncorrectUsageError` when:
 
 - two sources give the class different domains.
-- a subclass with no class keywords gets a domain, and its base class names
-  `part_of`, `projector_for` or `event_type`.
+- a subclass with no class keywords other than `domain` gets a domain, and
+  its base class names `part_of`, `projector_for` or `event_type`.
 - it declares a concrete class that gets no domain from `domain=`, a base
   class or a class it names, and it runs in the domain's folder after
   `domain.init()`.

@@ -44,7 +44,7 @@ For configuration options, see
 
 ### [Register Elements](./register-elements.md)
 
-Register domain elements with decorators or manual registration.
+Declare domain elements as class statements, and register them by folder or with `register()`.
 
 ### [Initialize Domain](./initialize-domain.md)
 

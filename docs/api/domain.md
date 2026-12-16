@@ -16,21 +16,7 @@ See [Compose a Domain](../guides/compose-a-domain/index.md) for a practical guid
         - has_outbox
         - camel_case_name
         - normalized_name
-        - aggregate
-        - entity
-        - value_object
-        - command
-        - event
-        - command_handler
-        - event_handler
-        - application_service
-        - domain_service
-        - repository
-        - projection
-        - projector
-        - subscriber
-        - process_manager
-        - upcaster
-        - database_model
+        - register
+        - close
         - process
       filters: []

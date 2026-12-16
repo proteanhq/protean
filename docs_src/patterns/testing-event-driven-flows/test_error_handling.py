@@ -43,12 +43,16 @@ class FailingShipmentHandler(EventHandler, part_of=Shipment):
 
 @pytest.fixture
 def failures_ctx():
-    fixture = DomainFixture(failures)
-    fixture.setup()
-    FailingShipmentHandler.errors_captured.clear()
-    with fixture.domain_context():
-        yield
-    fixture.teardown()
+    for cls in (Shipment, ShipmentDispatched, FailingShipmentHandler):
+        failures.register(cls)
+    try:
+        # The domain claims no folder, so it leaves the application's domain alone.
+        failures.init(traverse=False)
+        FailingShipmentHandler.errors_captured.clear()
+        with DomainFixture(failures).domain_context():
+            yield
+    finally:
+        failures.close()
 
 
 @pytest.mark.usefixtures("failures_ctx")

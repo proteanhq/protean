@@ -1,5 +1,6 @@
 import pytest
 
+from protean.utils.class_form import CLASS_DOMAIN
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -26,6 +27,9 @@ def test_class_keywords_set_the_stream_category():
 def test_domain_keyword_registers_the_aggregate_with_options():
     example = load_example("guides/compose-a-domain/014/domain.py")
 
+    # Only `domain=` gives the class statement its domain. Folder traversal at
+    # `init()` registers the class without one.
+    assert example.User.__dict__[CLASS_DOMAIN] is example.domain
     assert example.domain.registry.elements == {"aggregates": [example.User]}
     assert example.User.meta_.stream_category == (
         f"{example.domain.normalized_name}::account"

@@ -236,8 +236,8 @@ class `part_of`, the registration raises when the aggregate is already event
 sourced. `domain.init()` checks every registered repository again, which covers a
 string `part_of` and a repository registered before its aggregate.
 
-**Fix.** Subclass `EventSourcedRepository` and register it with
-`domain.register(<Repository>, part_of=<Aggregate>)`.
+**Fix.** Declare the repository as a subclass of `EventSourcedRepository`:
+`class <Repository>(EventSourcedRepository, part_of=<Aggregate>)`.
 
 ### USAGE_UNKNOWN_ELEMENT_TYPE { #usage-unknown-element-type }
 

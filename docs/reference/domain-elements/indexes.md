@@ -13,11 +13,12 @@ indexes.)
 --8<-- "reference/domain-elements/indexes/001/domain.py:aggregate"
 ```
 
-For the design rationale, see the decision record on class keywords
-([ADR-0014](../../adr/0014-aggregate-metadata-decorator-params-over-meta-class.md)).
-It explains why indexes are class keywords instead of a `class Meta:`
-block. It also explains why portable indexes go on the aggregate while
-storage-specific tuning goes on the model.
+[ADR-0014](../../adr/0014-aggregate-metadata-decorator-params-over-meta-class.md)
+records why indexes are element options instead of a `class Meta:` block, and
+why portable indexes go on the aggregate while storage-specific tuning goes on
+the model.
+[ADR-0051](../../adr/0051-declare-an-element-with-a-class-statement.md)
+records why element options are class keywords.
 
 ---
 

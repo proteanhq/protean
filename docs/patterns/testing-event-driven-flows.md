@@ -233,11 +233,12 @@ back to sync afterwards:
 
 ### Testing error handling paths
 
-Level 3 is essential for testing `handle_error()` overrides. A decorator
-registers a handler on its domain when the module is imported, and pytest
-imports every test module before it runs any test. So a handler that fails on
-purpose goes on a small domain of its own, built in its test module. The shared
-domain never registers the failing handler:
+Level 3 is essential for testing `handle_error()` overrides. A handler that
+fails on purpose stays out of the application's domain. Its test module
+declares the handler and the classes it needs at module level, outside the
+application's folder. A fixture registers them in a small domain of its own
+with `register(cls)`, and initialises that domain with `init(traverse=False)`,
+so the domain claims no folder. The fixture closes the domain after each test:
 
 ```python
 # fragment

@@ -207,7 +207,7 @@ The command reads the subscriptions the domain registers: event handlers,
 command handlers, projectors and process managers. Only a subscription whose
 type is `event_store` counts. A `stream` subscription reads a Redis stream, so
 it limits nothing. With `server.default_subscription_type = "stream"`, a handler
-counts only when its `Meta` or `server.subscriptions` entry sets the
+counts only when its class keywords or `server.subscriptions` entry sets the
 `event_store` type or a profile that uses it, such as `projection`. A `position-*` stream that no
 registered subscription writes limits nothing either.
 

@@ -338,9 +338,9 @@ A decorator applied to methods within an application service to mark them as use
 
 The process of assembling a domain by registering its elements (aggregates,
 entities, value objects, commands, events, handlers, and services) into the
-`Domain` registry. In Protean, elements are auto-discovered from specified
-modules or manually registered, then wired together during domain
-initialization.
+`Domain` registry. In Protean, `domain.init()` registers each element class
+in the domain's folder, `register()` adds a class declared elsewhere, and
+initialization wires them together.
 
 [Learn more →](guides/compose-a-domain/index.md) | **See also**: [Domain](#domain)
 

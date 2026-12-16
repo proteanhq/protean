@@ -83,7 +83,9 @@ optional field also gets a sort index with an `_nl` suffix, as for any
 aggregate.
 See the [Indexes reference](../reference/domain-elements/indexes.md) for the
 full option set. See [ADR-0014](../adr/0014-aggregate-metadata-decorator-params-over-meta-class.md)
-for why you declare indexes as class keywords.
+for why indexes are element options, and
+[ADR-0051](../adr/0051-declare-an-element-with-a-class-statement.md) for why
+element options are class keywords.
 
 ## Applying the Pattern
 

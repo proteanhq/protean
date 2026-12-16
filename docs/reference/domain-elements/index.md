@@ -1,7 +1,7 @@
 # Domain Elements
 
 Reference documentation for the core properties shared by all Protean domain
-elements, decorators, the object model, and identity configuration.
+elements, the element bases, the object model, and identity configuration.
 
 For guides on defining domain elements, see
 [Model Your Domain](../../guides/domain-definition/index.md).

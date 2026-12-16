@@ -13,10 +13,12 @@ class Customer(Aggregate):
 def domain():
     domain = Domain(name="Library")
     domain.register(Customer)
-    domain.init(traverse=False)
-    with domain.domain_context():
-        yield domain
-    domain.close()
+    try:
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
 
 
 def test_a_customer_is_saved(domain):

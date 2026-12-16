@@ -28,7 +28,7 @@ that the guard exists and when it runs. It leaves out what the guard checks.
 
 **Declare, don't detect.** Some information the IR needs cannot be found by
 introspection, such as whether an event is published. The developer declares
-that information explicitly through `Meta` options, and the IR does not detect
+that information explicitly through class keywords, and the IR does not detect
 it by static analysis of Python source.
 
 **Aggregate-centric, flow-aware.**
@@ -906,7 +906,7 @@ diagnostics is still a valid document.
 - Python AST or source code
 - Element inheritance (Protean elements are flat, matched by `__type__`)
 - Aggregate business methods (not in framework metadata)
-- Custom Meta options (framework uses a predefined set only)
+- Custom class keywords (framework uses a predefined set only)
 
 ### Key Trade-offs
 
