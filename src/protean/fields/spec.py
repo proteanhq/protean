@@ -1425,7 +1425,8 @@ def _check_choice_types(owner: str, name: str, spec: FieldSpec) -> None:
     """Raise when a choice of the field, or of its item spec, has another type than the field.
 
     A status field takes the values of its Enum, of any type, and is skipped.
-    The item spec of a legacy ``List`` is checked under the field's name.
+    A spec passed as ``content_type``, such as the item spec of a legacy
+    ``List``, is checked under the field's name.
 
     Raises:
         IncorrectUsageError: The field's type is one that

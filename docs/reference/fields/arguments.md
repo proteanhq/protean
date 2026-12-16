@@ -234,8 +234,8 @@ names the field and the first such choice. The check refuses these declarations:
 | `day: date = field(choices=[datetime(2026, 1, 1)])` | the `datetime` value |
 | `level = String(choices=Priority)`, where `Priority` has the values 1 and 2 | `1`, an `int` |
 
-The check also runs on the field functions and on the item field of a `List`,
-such as `List(content_type=String(choices=Priority))`. It skips
+The check also runs on the field functions and on a field function passed as
+`content_type`, such as `List(content_type=String(choices=Priority))`. It skips
 [`Status`](./simple-fields.md#status), which takes the values of its Enum of any
 type.
 
