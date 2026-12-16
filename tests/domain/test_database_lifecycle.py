@@ -1,6 +1,7 @@
 import pytest
 
 from protean.domain import Domain
+from protean.domain.infrastructure import InfrastructureManager
 from protean.exceptions import ConfigurationError
 
 
@@ -106,34 +107,12 @@ class TestSetupDatabase:
             assert outbox_repo._dao is not None
 
 
-class TestSetupOutbox:
-    @pytest.mark.no_test_domain
-    def test_setup_outbox_when_enabled(self):
-        domain = Domain(name="Test")
-        domain.config["server"]["default_subscription_type"] = "stream"
-        domain.init(traverse=False)
+class TestSetupOutboxRemoved:
+    def test_domain_has_no_setup_outbox(self):
+        assert not hasattr(Domain, "setup_outbox")
 
-        with domain.domain_context():
-            domain.setup_outbox()
-
-    @pytest.mark.no_test_domain
-    def test_setup_outbox_raises_when_not_enabled(self):
-        domain = Domain(name="Test")
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            with pytest.raises(ConfigurationError, match="Outbox is not enabled"):
-                domain.setup_outbox()
-
-    @pytest.mark.no_test_domain
-    def test_setup_outbox_is_idempotent(self):
-        domain = Domain(name="Test")
-        domain.config["server"]["default_subscription_type"] = "stream"
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            domain.setup_outbox()
-            domain.setup_outbox()
+    def test_infrastructure_manager_has_no_setup_outbox(self):
+        assert not hasattr(InfrastructureManager, "setup_outbox")
 
 
 class TestOutboxInitialization:

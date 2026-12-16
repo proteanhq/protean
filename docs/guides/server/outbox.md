@@ -55,24 +55,25 @@ tables:
 $ protean db setup --domain=my_domain
 ```
 
-If you're adding the outbox to an existing application, create only the
-outbox table without touching the rest of the schema:
-
-```bash
-$ protean db setup-outbox --domain=my_domain
-```
+If you're adding the outbox to an existing application, set
+`default_subscription_type = "stream"` first, then run `protean db setup`
+again. It creates every missing table, the outbox table included, and leaves
+the existing tables untouched. With the outbox off, it creates no outbox table
+and raises no error. On a database under schema migrations, run
+`protean db migrate` and `protean db upgrade` instead.
 
 The server refuses to start when a managed provider's outbox table is
 missing. It raises a `ConfigurationError` that names the provider:
 
 ```
 ConfigurationError: Outbox table not found for provider 'default'. Run
-'protean db setup' or 'protean db setup-outbox' to create it.
+'protean db setup' to create it, or 'protean db migrate' and 'protean db
+upgrade' on a database under migrations.
 ```
 
-On a database under schema migrations, run `protean db migrate` and
-`protean db upgrade` instead. The outbox table is part of the provider's tables
-when the outbox is enabled, so the migration creates it; see
+On a database under schema migrations, the outbox table is part of the
+provider's tables when the outbox is enabled, so `protean db migrate` and
+`protean db upgrade` create it. See
 [Run Schema Migrations](../compose-a-domain/schema-migrations.md).
 
 Multiple database providers produce one outbox per provider. Each provider owns
@@ -128,7 +129,10 @@ DEBUG: Outbox batch: 1/1 processed
 
 If no batch processing logs appear, check that:
 
-- The outbox table exists (run `protean db setup-outbox` again, it's idempotent).
+- The outbox table exists. With `default_subscription_type = "stream"` set,
+  run `protean db setup` again to create it, or `protean db migrate` and
+  `protean db upgrade` on a database under schema migrations. `protean db setup`
+  creates every missing table and leaves existing tables untouched.
 - A broker is configured and reachable.
 - The aggregate that raised the event was persisted through a
   repository (the outbox row is written in the same transaction as the
@@ -452,6 +456,6 @@ Brokers](./external-event-dispatch.md).
 - [Publishing Events to External Brokers](../../patterns/publishing-events-to-external-brokers.md): When and why to use external dispatch.
 - [Subscription Types Reference](../../reference/server/subscription-types.md): How StreamSubscription consumes outbox-published messages.
 - [Dead Letter Queues](./dead-letter-queues.md): Recovery for consumer-side failures (outbox is publisher-side).
-- [`protean db setup-outbox` Reference](../../reference/cli/data/database.md#protean-db-setup-outbox): CLI details.
+- [`protean db setup` Reference](../../reference/cli/data/database.md#protean-db-setup): CLI details.
 - [`protean outbox reconcile` Reference](../../reference/cli/data/outbox.md): Crash-window recovery from the event store.
 - [ADR-0015: Event-Store Append as the Durable Anchor](../../adr/0015-event-store-append-as-durable-anchor.md): Why the append precedes the relational commit, and the reconciliation contract.

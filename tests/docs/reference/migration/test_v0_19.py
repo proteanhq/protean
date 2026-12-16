@@ -792,3 +792,18 @@ class TestTwoAnyMethodsSection:
 
         printed_message = " ".join(line.lstrip("# ") for line in printed.splitlines())
         assert printed_message == f"IncorrectUsageError: {exc.value}"
+
+
+class TestSetupOutboxRemoved:
+    HEADING = "## `protean db setup-outbox` and `Domain.setup_outbox()` are removed"
+
+    def test_the_page_names_every_replacement(self):
+        section = _section(self.HEADING)
+
+        for replacement in (
+            "protean db setup",
+            "domain.setup_database()",
+            "protean db migrate",
+            "protean db upgrade",
+        ):
+            assert f"`{replacement}`" in section

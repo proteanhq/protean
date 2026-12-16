@@ -356,11 +356,12 @@ outbox.external_brokers but not found in domain broker configuration
 
 When the outbox is on, every managed database provider needs its outbox table.
 The server checks for it at startup and stops when it is missing. Starting the
-server before running `protean db setup` or `protean db setup-outbox` gives:
+server before running `protean db setup` gives:
 
 ```
 ConfigurationError: Outbox table not found for provider 'default'. Run
-'protean db setup' or 'protean db setup-outbox' to create it.
+'protean db setup' to create it, or 'protean db migrate' and 'protean db
+upgrade' on a database under migrations.
 ```
 
 ### Published Events Without External Brokers
