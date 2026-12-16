@@ -72,6 +72,13 @@ such as `String`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`,
 `ValidationError`. Association fields such as `HasMany` and `Reference` are not
 supported. When you leave out `content_type`, the list accepts items of any
 type.
+- **`max_length`**: The most items the list holds.
+- **`min_length`**: The fewest items the list holds.
+
+`List(content_type=String(), max_length=2)` refuses `["a", "b", "c"]` with a
+`ValidationError` keyed on the field. A required `List` with no `min_length`
+accepts an empty list. The `List` ignores the `max_length` of its item field,
+so `List(content_type=String(max_length=2))` accepts `["abcdef"]`.
 
 ```python hl_lines="9"
 --8<-- "guides/domain-definition/fields/container-fields/001/domain.py:full"
@@ -218,6 +225,10 @@ The check runs when you build the object and when you assign the field. A
 change made inside the stored dict or list, such as `user.payload["at"] =
 datetime.now()`, is not checked. On a SQL database, a save that writes the
 entity then raises `TransactionError`. Its message holds the `TypeError` that names the type.
+
+`Dict(max_length=1)` refuses a dict with two keys, and a list value with two
+items. `min_length` sets the fewest keys or items. Each count applies to the top
+level of the value only.
 
 `List(content_type=Dict())` holds a list of such dicts. Each dict follows the
 same rule, and so does each dict in a nested `List(content_type=List(...))`.

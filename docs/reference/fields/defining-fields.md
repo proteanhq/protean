@@ -55,9 +55,9 @@ or `float` field refuses `True` and `False`.
 A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so
 `name: str` accepts a value that `name: String(required=True)` refuses.
 
-`field()` sets the rules of a plain type, such as `max_length` and
-`min_value`. It takes no `choices`. Use a field function for a field that
-needs an option `field()` does not take.
+`field()` sets the rules of a plain type, such as `max_length`, `min_value`
+and `choices`. Use a field function for a field that needs an option `field()`
+does not take.
 
 A field is required unless it has a default:
 

@@ -344,8 +344,11 @@ Requires an Enum class as the first argument. Valid values are the Enum members'
 --8<-- "guides/domain-definition/fields/simple-fields/011/domain.py:status"
 ```
 
-Without `transitions`, `Status` behaves like `String(choices=Enum)`. It
-constrains values but does not enforce transition rules.
+Without `transitions`, `Status` accepts only the values of its Enum and
+enforces no transition rules. The values may be of any type, so an Enum with
+integer values builds a `Status` field. The same Enum raises
+`IncorrectUsageError` as the choices of a `String` field. See
+[`choices`](./arguments.md#choices).
 
 ### Enforcing transitions
 

@@ -6,9 +6,18 @@ from enum import Enum
 import pytest
 
 from protean import Aggregate, Domain, ValueObject
+from protean.exceptions import IncorrectUsageError
 from protean.fields import ValueObject as VOField
 from protean.fields.basic import ValueObjectList
-from protean.fields.simple import Date, DateTime, Decimal, Float, Integer, String
+from protean.fields.simple import (
+    Date,
+    DateTime,
+    Decimal,
+    Float,
+    Integer,
+    Status,
+    String,
+)
 from protean.ir.builder import IRBuilder
 
 from .elements import (
@@ -558,25 +567,35 @@ class TestChoicesKeepTheirType:
 
 @pytest.mark.no_test_domain
 class TestMixedTypeChoices:
-    def test_mixed_choices_sort_by_type_name_then_value(self):
-        choices = _choices_ir(code=String(choices=["a", 3, "b", 1]))["code"]["choices"]
+    def test_mixed_choices_fail_at_class_creation(self):
+        with pytest.raises(IncorrectUsageError, match="`code`.*choice 3,"):
+            _choices_ir(code=String(choices=["a", 3, "b", 1]))
+
+    def test_mixed_choices_fail_whatever_the_input_order(self):
+        with pytest.raises(IncorrectUsageError, match="`code`.*choice 1,"):
+            _choices_ir(code=String(choices=[1, "a"]))
+        with pytest.raises(IncorrectUsageError, match="`code`.*choice 1,"):
+            _choices_ir(code=String(choices=["a", 1]))
+
+    def test_float_choices_sort_by_value(self):
+        choices = _choices_ir(ratio=Float(choices=[1.0, 2.5, 0.5]))["ratio"]["choices"]
+        assert choices == [0.5, 1.0, 2.5]
+
+    def test_status_values_of_mixed_types_sort_by_type_name_then_value(self):
+        class Mixed(Enum):
+            B = "b"
+            THREE = 3
+            A = "a"
+            ONE = 1
+
+        choices = _choices_ir(state=Status(Mixed))["state"]["choices"]
         assert choices == [1, 3, "a", "b"]
 
-    def test_mixed_choices_sort_the_same_whatever_the_input_order(self):
-        first = _choices_ir(code=String(choices=[1, "a"]))["code"]["choices"]
-        second = _choices_ir(code=String(choices=["a", 1]))["code"]["choices"]
-        assert first == second == [1, "a"]
-
-    def test_ints_and_floats_sort_by_value(self):
-        choices = _choices_ir(ratio=Float(choices=[1, 2.5, 0.5]))["ratio"]["choices"]
-        assert choices == [0.5, 1, 2.5]
-
-    def test_equal_values_of_different_types_sort_by_type_name(self):
-        first = _choices_ir(flag=Integer(choices=[True, 1]))["flag"]
-        second = _choices_ir(flag=Integer(choices=[1, True]))["flag"]
-        assert first == second
-        assert first["type"] == "Integer"
-        assert [type(c) for c in first["choices"]] == [bool, int]
+    def test_a_bool_choice_on_an_integer_field_fails_at_class_creation(self):
+        with pytest.raises(IncorrectUsageError, match="`flag`.*choice True,"):
+            _choices_ir(flag=Integer(choices=[True, 1]))
+        with pytest.raises(IncorrectUsageError, match="`flag`.*choice True,"):
+            _choices_ir(flag=Integer(choices=[1, True]))
 
 
 @pytest.mark.no_test_domain
@@ -605,11 +624,9 @@ class TestChoicesInJsonForm:
         choices = _choices_ir(at=DateTime(choices=[offset, naive]))["at"]["choices"]
         assert choices == ["2020-01-01T09:30:00+00:00", "2020-01-01T09:30:00+00:00"]
 
-    def test_enum_members_in_a_list_are_written_as_their_values(self):
-        choices = _choices_ir(size=Integer(choices=[_EvenNumber.TEN, _EvenNumber.TWO]))[
-            "size"
-        ]["choices"]
-        assert choices == [2, 10]
+    def test_enum_members_in_a_list_fail_at_class_creation(self):
+        with pytest.raises(IncorrectUsageError, match="`size`.*_EvenNumber.TEN"):
+            _choices_ir(size=Integer(choices=[_EvenNumber.TEN, _EvenNumber.TWO]))
 
     def test_nan_choice_is_written_as_a_string(self):
         choices = _choices_ir(ratio=Float(choices=[1.0, float("nan"), 0.5]))["ratio"][
@@ -617,20 +634,21 @@ class TestChoicesInJsonForm:
         ]
         assert choices == [0.5, 1.0, "nan"]
 
-    def test_none_choice_is_written_as_a_string(self):
-        choices = _choices_ir(tag=String(choices=["b", None, "a"]))["tag"]["choices"]
-        assert choices == ["None", "a", "b"]
+    def test_a_none_choice_fails_at_class_creation(self):
+        with pytest.raises(IncorrectUsageError, match="`tag`.*choice None,"):
+            _choices_ir(tag=String(choices=["b", None, "a"]))
 
 
 @pytest.mark.no_test_domain
 class TestChoicesFieldType:
-    def test_float_field_with_an_integer_first_choice_is_a_float(self):
-        entry = _choices_ir(ratio=Float(choices=[1, 0.5]))["ratio"]
+    def test_float_field_with_a_whole_number_first_choice_is_a_float(self):
+        entry = _choices_ir(ratio=Float(choices=[1.0, 0.5]))["ratio"]
         assert entry["type"] == "Float"
+        assert [type(c) for c in entry["choices"]] == [float, float]
 
     def test_float_type_does_not_depend_on_the_choice_order(self):
-        first = _choices_ir(ratio=Float(choices=[1, 0.5]))["ratio"]
-        second = _choices_ir(ratio=Float(choices=[0.5, 1]))["ratio"]
+        first = _choices_ir(ratio=Float(choices=[1.0, 0.5]))["ratio"]
+        second = _choices_ir(ratio=Float(choices=[0.5, 1.0]))["ratio"]
         assert first == second
 
     def test_empty_literal_is_a_string(self):

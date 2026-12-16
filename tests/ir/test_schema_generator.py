@@ -398,11 +398,11 @@ class TestNumericChoicesSchema:
 
 
 class Gauge(Aggregate):
-    ratio = Float(choices=[1, 0.5], required=True)
+    ratio = Float(choices=[1.0, 0.5], required=True)
 
 
 @pytest.mark.no_test_domain
-class TestMixedNumericChoicesSchema:
+class TestWholeNumberFloatChoicesSchema:
     def test_enum_accepts_a_float_choice(self):
         domain = Domain(name="MixedNumericChoicesSchema", root_path=".")
         try:
@@ -411,7 +411,8 @@ class TestMixedNumericChoicesSchema:
             domain.init(traverse=False)
             element = _find_element(IRBuilder(domain).build(), "Gauge")
             prop = generate_element_schema(element)["properties"]["ratio"]
-            assert prop["enum"] == [0.5, 1]
+            assert prop["enum"] == [0.5, 1.0]
+            assert [type(v) for v in prop["enum"]] == [float, float]
             jsonschema.validate(0.5, prop)
         finally:
             domain.close()

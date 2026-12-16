@@ -338,6 +338,8 @@
         "required": { "type": "boolean" },
         "content_type": { "type": "string" },
         "default": {},
+        "max_length": { "type": "integer", "description": "The most items the list holds." },
+        "min_length": { "type": "integer", "description": "The fewest items the list holds." },
         "auto_generated": { "type": "boolean" }
       },
       "required": ["kind", "type"],
@@ -353,6 +355,8 @@
         "content_type": { "type": "string", "description": "Short name of the value type. Set only on a Dict field that declares a value type." },
         "target": { "type": "string", "minLength": 1, "description": "Fully qualified name of the value object the map's values hold. Set only when the value type is a value object." },
         "default": {},
+        "max_length": { "type": "integer", "description": "The most keys a dict value holds, or the most items a list value of a free-form field holds." },
+        "min_length": { "type": "integer", "description": "The fewest keys a dict value holds, or the fewest items a list value of a free-form field holds." },
         "auto_generated": { "type": "boolean" }
       },
       "required": ["kind", "type"],

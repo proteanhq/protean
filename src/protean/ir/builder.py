@@ -963,10 +963,11 @@ class IRBuilder:
 
     def _add_bounds(self, field: Any, entry: dict[str, Any]) -> None:
         """Add the sparse length, value, exclusive, precision and scale bounds, and the pattern."""
-        if field.max_length is not None:
-            entry["max_length"] = field.max_length
-        if field.min_length is not None:
-            entry["min_length"] = field.min_length
+        if self._takes_length_bounds(field, entry):
+            if field.max_length is not None:
+                entry["max_length"] = field.max_length
+            if field.min_length is not None:
+                entry["min_length"] = field.min_length
         if field.min_value is not None:
             entry["min_value"] = self._ir_bound(field.min_value, entry["type"])
         if field.max_value is not None:
@@ -1096,6 +1097,18 @@ class IRBuilder:
         defaults come back unchanged.
         """
         return field.as_dict(default)
+
+    def _takes_length_bounds(self, field: Any, entry: dict[str, Any]) -> bool:
+        """Return whether the entry carries the field's ``max_length`` and ``min_length``.
+
+        A set, or a bare ``list``, gets a ``String`` entry until the IR has a
+        type for it. Its count would read there as a limit on characters, so
+        the entry leaves it out.
+        """
+        if entry["kind"] in ("list", "dict"):
+            return True
+        base = self._unwrap_type(field._python_type)
+        return (typing.get_origin(base) or base) not in (list, set, dict)
 
     @staticmethod
     def _unwrap_type(python_type: type | None) -> type | None:
