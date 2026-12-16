@@ -19,7 +19,6 @@ from structlog.testing import capture_logs
 from structlog.typing import EventDict
 
 from protean import Domain
-from protean.utils import class_form
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_SRC = REPO_ROOT / "docs_src"
@@ -144,13 +143,6 @@ def close_examples(modules: dict[str, types.ModuleType]) -> None:
         domain.close()
     for name in modules:
         sys.modules.pop(name, None)
-    # The framework keeps each class with no domain as a candidate for the next
-    # domain that claims its folder, until the class is collected. A class of a
-    # removed module can outlive it, held by a cache such as FastAPI's, and the
-    # next load of the example would register it beside its new copy.
-    for cls in class_form.folder_candidates():
-        if cls.__module__ in modules:
-            del class_form._folder_candidates[cls]
 
 
 @contextmanager

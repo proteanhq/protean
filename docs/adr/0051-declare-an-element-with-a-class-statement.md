@@ -120,12 +120,22 @@ registry maps it.
       the error names that domain.
     - A second domain on a folder that another domain holds raises at its
       `init()`, and the error names the first domain.
+    - `init()` leaves out a class whose module file was loaded again after the
+      class was created, as `importlib.reload()` does, and emits one
+      `RuntimeWarning` that names the modules. `init()` raises when the domain
+      still holds a class of the earlier load, or when a module in the folder
+      that was not reloaded refers to such a class or to the earlier domain
+      object. The message says what to reload.
+    - `init()` never imports the file that created the domain, because that
+      file has already run.
 
     Django, outside the four reference frameworks, uses the same rule: it
     assigns a model to the installed application whose package holds its
     module. A `domain=` that overrides the folder would give a class two
     sources for its domain. With the folder rule, an element module no longer
-    imports the domain object.
+    imports the domain object. Django also warns when a model's module is loaded
+    again. A module that was not reloaded can keep the old classes, and Protean
+    raises for one that does.
 
 4. **A class outside every domain's folder gets its domain from `domain=`, its
    base class or its `part_of` class, or from `domain.register(cls)`.**
@@ -412,6 +422,12 @@ registry maps it.
   16 the check reaches only test classes. A test process imports every test
   module before the first test, so one test domain's `init()` would raise for
   another module's class that waits for `register(cls)`.
+- **Raise for every module file loaded twice.** Rejected: after
+  `domain.close()` and a reload of every module, the folder holds one complete
+  set of classes, and a notebook user would restart the process after each edit.
+- **Leave out every class that a closed domain held.** Rejected: a new domain
+  that claims the folder of a closed one finds its modules already imported, so
+  it would register no class and raise nothing.
 - **Remove `register()` from the public surface.** Rejected: a test domain and
   a domain started with `init(traverse=False)` need a way to register a class
   with no domain.

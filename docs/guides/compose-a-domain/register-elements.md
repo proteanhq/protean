@@ -144,6 +144,40 @@ first, the holding domain's `init()` raises it.
 A test suite that builds a domain for each test closes that domain after the
 test. The next test's domain can then register the same module-level classes.
 
+## Reloading a domain's modules
+
+Reloading domain modules in one process is not advised. Restart the process to
+load an edited file. In a notebook, where a restart is costly, close the domain
+and reload every module of the domain, each module after the ones it imports:
+
+```python
+# fragment
+domain.close()
+for name in ("shop.domain", "shop.product", "shop.model"):
+    importlib.reload(sys.modules[name])
+
+domain = sys.modules["shop.domain"].domain
+domain.init()
+```
+
+`init()` leaves out the classes of the earlier load and emits a
+`RuntimeWarning`. The warning names the reloaded modules, and each class that
+the latest load no longer has. `init()` raises `IncorrectUsageError` when a
+module in the folder was not reloaded and still refers to an old class:
+
+```text
+`ProductModel` refers to `Product` from an earlier load of `shop.product`.
+Reload `shop.model` too, or restart the process.
+```
+
+It raises too when such a module holds the old domain object, or when the domain
+that calls `init()` holds an old class.
+
+`init()` does not detect one file that two module names load at the same time,
+such as `shop.product` and `product`. The classes of both loads register. It
+also does not detect a function that uses an old class when its module was
+reloaded before the module it imports.
+
 ## Explicit registration
 
 You can also choose to register elements manually.

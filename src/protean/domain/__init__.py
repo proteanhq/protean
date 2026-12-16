@@ -297,7 +297,12 @@ class Domain:
             self.root_path = root_path
 
         caller_frame = inspect.stack()[1]
-        self.name = name if name else caller_frame.frame.f_globals["__name__"]
+        # This file already ran, also when ``sys.modules`` holds no module from
+        # it, as after IPython's ``%run`` or ``runpy.run_path()``.
+        self._created_in: str = os.path.realpath(caller_frame.filename)
+        caller_module = caller_frame.frame.f_globals["__name__"]
+        self._created_by = folders.record_module_load(caller_module)
+        self.name = name if name else caller_module
 
         self._domain_registry = _DomainRegistry()
 
@@ -650,6 +655,10 @@ class Domain:
         ``init`` that raises while it imports the folder's modules, registers
         their classes or checks the classes it created.
 
+        When a module file in the folder was loaded again, ``init`` leaves out
+        the classes of the earlier load and emits one ``RuntimeWarning`` that
+        names their modules.
+
         Args:
             traverse: Import every module in the domain file's folder and its
                 subfolders, so their elements register. With ``False``, the
@@ -668,7 +677,9 @@ class Domain:
                 mapped. After ``close()``, ``init`` registers the domain's
                 classes again, and raises when another live domain now holds
                 one of them, or when another live domain mapped one of its
-                events under another type string.
+                events under another type string. It also raises when the
+                domain, or a module in its folder that was not reloaded, still
+                holds a class or a domain from an earlier load.
             ConfigurationError: When an imported module creates a concrete
                 element class with no domain outside the domain's root folder.
                 A value object with no ``part_of``, a mapped external event, an
@@ -948,9 +959,15 @@ class Domain:
             imported.alias(full_file_path, _file_module_name(filename, module_name))
 
         for full_file_path, directory, filename, module_name in modules:
-            if not imported.holds(full_file_path):
+            if not imported.holds(full_file_path) and not self._was_created_in(
+                full_file_path
+            ):
                 _load_domain_module(directory, filename, module_name)
                 logger.debug(f"Loaded {filename}")
+
+    def _was_created_in(self, file_path: str) -> bool:
+        """Return whether code in ``file_path`` created this domain."""
+        return self._created_in == os.path.realpath(file_path)
 
     def _is_domain_file(self, file_path: str) -> bool:
         """Return whether a frame on the call stack runs code from ``file_path``.
@@ -3245,7 +3262,7 @@ class _ImportedFiles:
     """The resolved file of each module in ``sys.modules``."""
 
     def __init__(self) -> None:
-        self._files: dict[str, ModuleType] = {}
+        self._files: dict[Path | None, ModuleType] = {}
         self._names: set[str] = set()
 
     def holds(self, file: str) -> bool:
@@ -3267,8 +3284,8 @@ class _ImportedFiles:
             self._names.add(name)
             module_file = getattr(module, "__file__", None)
             if isinstance(module_file, str):
-                self._files.setdefault(os.path.realpath(module_file), module)
-        return self._files.get(os.path.realpath(file))
+                self._files.setdefault(folders.real_file(module_file), module)
+        return self._files.get(folders.real_file(file))
 
 
 def _file_module_name(filename: str, module_name: str) -> str:

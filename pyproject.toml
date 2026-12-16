@@ -407,6 +407,8 @@ filterwarnings = [
     "ignore::sqlalchemy.exc.SAWarning",
     "ignore:Working outside of domain context",
     "ignore:.*was never awaited:RuntimeWarning",
+    # A test that writes or loads a domain's files again gets this on purpose.
+    "ignore:.*left out classes from an earlier load:RuntimeWarning",
 ]
 python_files = [
     "test_*.py",
