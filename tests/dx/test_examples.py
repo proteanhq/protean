@@ -118,6 +118,7 @@ def test_every_example_builds_and_initializes(tmp_path):
     assert report["failures"] == [], (
         "examples failed to build and initialize:\n" + "\n".join(report["failures"])
     )
+    assert report["open"] == []
     assert returncode == 0
 
 
@@ -143,7 +144,7 @@ def test_the_runner_runs_each_asset_once(tmp_path):
 
     report, returncode = _run_examples(skills_root, tmp_path)
 
-    assert (report, returncode) == ({"count": 1, "failures": []}, 0)
+    assert (report, returncode) == ({"count": 1, "failures": [], "open": []}, 0)
     assert (path.parent / "runs.log").read_text(encoding="utf-8") == "run\n"
 
 
@@ -167,6 +168,7 @@ def test_only_the_projection_error_cases_may_register_no_element(tmp_path):
                 "domain registers no elements"
             )
         ],
+        "open": [],
     }
     assert returncode == 1
 

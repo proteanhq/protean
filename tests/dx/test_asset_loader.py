@@ -63,10 +63,13 @@ def test_a_failed_load_leaves_no_module_or_domain(tmp_path):
     shutil.copyfile(LOADER_ASSETS / "broken.py", path)
     before = set(sys.modules)
 
-    with pytest.raises(RuntimeError, match="broken asset"):
+    with pytest.raises(RuntimeError, match="broken asset") as info:
         load_asset(path, tmp_path)
 
     assert set(sys.modules) - before == set()
+    domain = info.value.args[1]
+    assert isinstance(domain, Domain)
+    assert domain._closed
 
 
 @pytest.mark.parametrize(

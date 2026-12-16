@@ -1,8 +1,9 @@
 """Load every skill asset under ``argv[1]`` and check that its domains register elements.
 
 Each asset's own ``init()`` runs as it loads, and the script calls no ``init()``
-after it. The script writes its report to ``argv[2]``, because the framework's
-start-up logging on stderr would corrupt a report on a stream. It loads every
+after it. The script closes each asset's domains, and its report lists the
+assets whose domains stayed open. It writes the report to ``argv[2]``, because
+the framework's start-up logging on stderr would corrupt a report on a stream. It loads every
 example before it exits, so one run names every broken example.
 """
 
@@ -46,8 +47,10 @@ def load(path, skills_root):
     return module
 
 
-def check_example(module, path):
+def check_example(module, path, checked):
+    """Check the domains *module* binds, close them, and add them to *checked*."""
     domains = [v for v in vars(module).values() if Domain in type(v).__mro__]
+    checked.extend((path, domain) for domain in domains)
     try:
         if not domains:
             raise RuntimeError("example defines no Domain")
@@ -66,14 +69,20 @@ def check_example(module, path):
 def main(skills_root, report_path):
     assets = discover(skills_root)
     failures = []
+    checked = []
     for path in assets:
         try:
-            check_example(load(path, skills_root), path)
+            check_example(load(path, skills_root), path, checked)
         except Exception as exc:  # report the failure, then keep going
             failures.append(
                 f"{path.relative_to(skills_root)}: {type(exc).__name__}: {exc}"
             )
-    report_path.write_text(json.dumps({"count": len(assets), "failures": failures}))
+    still_open = sorted(
+        {str(path.relative_to(skills_root)) for path, d in checked if not d._closed}
+    )
+    report_path.write_text(
+        json.dumps({"count": len(assets), "failures": failures, "open": still_open})
+    )
     sys.exit(1 if failures else 0)
 
 

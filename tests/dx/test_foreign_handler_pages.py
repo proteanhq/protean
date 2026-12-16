@@ -50,9 +50,10 @@ DOCS_PAGES = tuple(
 )
 
 FENCE = re.compile(r"^([ \t]*)```[^\n]*\n(.*?)^\1```", re.MULTILINE | re.DOTALL)
-# Matches the decorator form and the class form, ``class X(EventHandler, ...):``.
+# Matches the decorator form and the class form, ``class X(EventHandler, ...):``,
+# with the class body on the same line or the next.
 EVENT_HANDLER = re.compile(
-    r"(?:event_handler\(|\(\s*EventHandler\s*,)(.*?)\):?[ \t]*(?:#[^\n]*)?\n", re.DOTALL
+    r"(?:event_handler\(|\(\s*EventHandler\s*,)(.*?)\)(?::[^\n]*)?\n", re.DOTALL
 )
 HANDLE = re.compile(r"@handle\((.*?)\)")
 CODE = "EVENT_HANDLER_FOREIGN_EVENT"
