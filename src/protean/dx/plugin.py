@@ -193,6 +193,9 @@ def write_plugin(root: Path, version: str) -> None:
 def _prune_empty_dirs(root: Path) -> None:
     if not root.is_dir():
         return
-    for dirpath, dirnames, filenames in os.walk(root, topdown=False):
-        if not dirnames and not filenames:
-            Path(dirpath).rmdir()
+    # The walk lists a parent's subdirectories before it removes them, so the
+    # emptiness check reads the directory as it is at visit time.
+    for dirpath, _, _ in os.walk(root, topdown=False):
+        directory = Path(dirpath)
+        if not any(directory.iterdir()):
+            directory.rmdir()
