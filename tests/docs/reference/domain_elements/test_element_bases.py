@@ -1,4 +1,5 @@
 import re
+import types
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,11 @@ from protean import (
     Domain,
     Entity,
     Event,
+    ProcessManager,
     Projection,
+    Projector,
+    Subscriber,
+    Upcaster,
     ValueObject,
 )
 from protean.exceptions import ConfigurationError, IncorrectUsageError
@@ -377,8 +382,10 @@ def test_a_class_declared_with_domain_passes_it_to_a_class_that_names_it():
 
 def test_an_entity_with_no_part_of_raises_when_it_gets_a_domain():
     assert (
-        "An `Entity` or a `CommandHandler` with no `part_of` raises "
-        "`IncorrectUsageError` when it gets a domain."
+        "A class that gets a domain raises `IncorrectUsageError` when it lacks "
+        "the link its kind needs, such as `part_of` on an `Entity` or a "
+        "`CommandHandler`, `projector_for` on a `Projector`, `stream` on a "
+        "`Subscriber` or `event_type` on an `Upcaster`."
     ) in FLAT_PAGE
     ordering = Domain(name="Ordering")
     try:
@@ -431,3 +438,43 @@ def test_deprecated_without_since_raises():
         assert "must include a 'since' key" in str(exc.value)
     finally:
         ordering.close()
+
+
+@pytest.mark.parametrize(
+    "base, message",
+    [
+        (Projector, "needs to be associated with a Projection"),
+        (Subscriber, "needs to be associated with a stream"),
+        (Upcaster, "must specify `event_type`"),
+    ],
+)
+def test_a_class_with_no_link_raises_when_it_gets_a_domain(base, message):
+    ordering = Domain(name="Ordering")
+    try:
+        with pytest.raises(IncorrectUsageError) as exc:
+            types.new_class("Linkless", (base,), {"domain": ordering})
+
+        assert message in str(exc.value)
+    finally:
+        ordering.close()
+
+
+@pytest.mark.parametrize("base", [Aggregate, ValueObject, ProcessManager])
+def test_a_class_that_needs_no_link_registers_with_only_a_domain(base):
+    ordering = Domain(name="Ordering")
+    try:
+        cls = types.new_class("Linkless", (base,), {"domain": ordering})
+
+        assert cls.__dict__[CLASS_DOMAIN] is ordering
+    finally:
+        ordering.close()
+
+
+def test_event_sourced_is_stored_as_is_event_sourced():
+    assert "stored as `meta_.is_event_sourced`" in FLAT_PAGE
+
+    class Ledger(Aggregate, event_sourced=True):
+        pass
+
+    assert Ledger.meta_.is_event_sourced is True
+    assert "event_sourced" not in Ledger.meta_

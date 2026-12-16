@@ -27,8 +27,8 @@ def test_class_keywords_set_the_stream_category():
 def test_domain_keyword_registers_the_aggregate_with_options():
     example = load_example("guides/compose-a-domain/014/domain.py")
 
-    # Only `domain=` gives the class statement its domain. Folder traversal at
-    # `init()` registers the class without one.
+    # Here the class statement gets its domain from `domain=`. Folder traversal
+    # at `init()` registers the class without one.
     assert example.User.__dict__[CLASS_DOMAIN] is example.domain
     assert example.domain.registry.elements == {"aggregates": [example.User]}
     assert example.User.meta_.stream_category == (

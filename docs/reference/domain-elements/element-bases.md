@@ -10,7 +10,8 @@ set the element's options:
 --8<-- "reference/domain-elements/element-bases/001/domain.py:options"
 ```
 
-All options are accessible at runtime via `element.meta_`. Each section below,
+All options are accessible at runtime via `element.meta_`. The
+`event_sourced` keyword is stored as `meta_.is_event_sourced`. Each section below,
 except `EventSourcedRepository`, links to the API reference of the element's
 base class, which describes each option.
 
@@ -160,8 +161,11 @@ A class statement raises `IncorrectUsageError` when:
   class or a class it names, and it runs in the domain's folder after
   `domain.init()`.
 
-An `Entity` or a `CommandHandler` with no `part_of` raises
-`IncorrectUsageError` when it gets a domain.
+A class that gets a domain raises `IncorrectUsageError` when it lacks the
+link its kind needs, such as `part_of` on an `Entity` or a `CommandHandler`,
+`projector_for` on a `Projector`, `stream` on a `Subscriber` or `event_type` on
+an `Upcaster`. An `Aggregate`, a `ValueObject` and a `ProcessManager` need no
+link.
 
 mypy and pyright report an unknown class keyword, and a keyword value of the
 wrong type, on handlers, services, repositories, database models, subscribers

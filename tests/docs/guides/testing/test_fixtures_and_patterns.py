@@ -73,7 +73,8 @@ def test_the_library_tests_register_module_level_classes_in_a_per_test_domain():
     ],
 )
 def test_library_path_tests_initialise_their_domain_without_traversal(path):
-    # A domain that registers its classes with `register()` claims no folder.
+    # `init(traverse=False)` claims no folder, so the per-test domain leaves the
+    # folder to the application's domain.
     tree = ast.parse((DOCS_SRC / path).read_text())
     init_calls = [
         node
