@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import gc
 import logging
-import sys
 import warnings
 from pathlib import Path
 from types import ModuleType
@@ -60,12 +58,9 @@ def claim_and_assign(domain: Domain) -> None:
             try:
                 domain._traverse()
             finally:
-                _collect_failed_classes(domain)
                 # A retry after a failed ``init()`` imports no module twice, so
                 # the classes the failed traversal created are checked again.
-                domain._unchecked_classes.extend(
-                    cls for ref in created if (cls := ref()) is not None
-                )
+                domain._unchecked_classes.extend(created)
         _assign(domain)
         check_created_classes(domain, domain._unchecked_classes)
     except Exception:
@@ -135,26 +130,6 @@ def _current_classes(domain: Domain) -> list[type]:
     if left_out:
         _warn_left_out(domain, left_out, current)
     return [cls for cls in candidates if cls not in old]
-
-
-def _collect_failed_classes(domain: Domain) -> None:
-    """Free the classes in the folder whose class statement raised.
-
-    Such a class stays alive in a reference cycle until the next collection,
-    and the records hold their classes weakly.
-    """
-    if any(_statement_raised(cls) for cls in folders.classes_in_folder(domain)):
-        gc.collect()
-
-
-def _statement_raised(cls: type) -> bool:
-    """Return whether *cls* is a module-level class that its module never bound."""
-    if "<locals>" in cls.__qualname__:
-        return False
-    found: object = sys.modules.get(cls.__module__)
-    for part in cls.__qualname__.split("."):
-        found = getattr(found, part, None)
-    return found is not cls
 
 
 def _refuse_old_classes_held(domain: Domain, old: set[type]) -> None:

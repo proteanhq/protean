@@ -9,4 +9,6 @@ try:
         order = Reference("Order")
 
 except IncorrectUsageError as exc:
+    # The kept exception holds the half-built class through its traceback.
+    saved = exc
     error = exc.args[0]

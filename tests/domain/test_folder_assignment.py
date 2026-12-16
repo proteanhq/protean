@@ -247,6 +247,29 @@ class TestAssignment:
         assert "Remove order (Reference)" in views.error
         assert _records(shop) == {trees.module("fa_shop.order").Order}
 
+    def test_a_class_no_module_name_binds_is_registered(self, trees):
+        trees.copy("unbound")
+        shop = trees.domain("fa_shop", "Shop")
+
+        shop.init()
+
+        customer = trees.module("fa_shop.built").built[0]
+        assert customer.__name__ == "Customer"
+        assert _records(shop) == {customer}
+
+    def test_a_second_class_statement_of_a_name_replaces_the_first(self, trees, caplog):
+        caplog.set_level(logging.WARNING, logger="protean.domain.registry")
+        trees.copy("replaced")
+        shop = trees.domain("fa_shop", "Shop")
+
+        shop.init()
+
+        assert _records(shop) == {trees.module("fa_shop.order").Order}
+        assert any(
+            "Replacing Element `fa_shop.order.Order`" in r.getMessage()
+            for r in caplog.records
+        )
+
     @pytest.mark.parametrize(
         "config", ["domain.toml", ".domain.toml", "pyproject.toml"]
     )
