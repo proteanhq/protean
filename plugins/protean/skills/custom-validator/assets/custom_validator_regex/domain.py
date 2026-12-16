@@ -3,8 +3,9 @@
 Usage:
     product = Product(
         sku="PRD-1234",
+        name="Blue Widget",
         color_code="#FF5733",
-        warehouse_postal_code="10001",
+        warehouse_postal_code=PostalCode(code="10001"),
     )
 """
 

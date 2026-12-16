@@ -1,4 +1,4 @@
-"""Repeat the same address fields on Customer and Order, before extraction.
+"""Repeat the same address fields on Customer and ShippingOrder, before extraction.
 
 Customer formats the address by hand. ShippingOrder would need its own copy of that
 code. extract_vo_address_after/domain.py shows the extraction.

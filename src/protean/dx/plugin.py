@@ -119,7 +119,7 @@ def _iter_pack_files(root: Traversable) -> Iterator[tuple[str, bytes]]:
 
 
 def _ships(path: str) -> bool:
-    """Return whether the plugin carries the pack file at ``path``, relative to the skills folder."""
+    """Return whether the plugin carries the pack file at ``path``."""
     return path.rsplit("/", 1)[-1] != _PACKAGE_MARKER or fnmatch.fnmatchcase(
         path, _SCAFFOLD_FILES
     )

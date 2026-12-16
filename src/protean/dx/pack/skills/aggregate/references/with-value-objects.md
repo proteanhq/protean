@@ -71,7 +71,7 @@ Creating instances needs an initialized domain and an active domain context.
 When persisted, value object attributes are flattened into the parent:
 
 ```python
-# For shipping_address = ValueObject(Address) on Order,
+# For shipping_address = ValueObjectField(Address) on Order,
 # the database/storage holds:
 # - shipping_address_street
 # - shipping_address_city
@@ -149,7 +149,7 @@ class Phone(ValueObject):
 class Contact(Aggregate):
     name: String(required=True)
     primary_phone = ValueObjectField(Phone)
-    # For several phones, use List(content_type=ValueObject(Phone)),
+    # For several phones, use List(content_type=ValueObjectField(Phone)),
     # or an entity when each phone needs an identity
 ```
 
