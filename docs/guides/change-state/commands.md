@@ -30,10 +30,10 @@ option, as seen in the example above. You can use a class reference or a string
 forward reference (`part_of="Article"`) when the aggregate is defined later in
 the same module.
 
-### Decorator options
+### Class keywords
 
-The [`BaseCommand`][protean.core.command.BaseCommand] reference lists each
-option the decorator accepts.
+The [`Command`](../../reference/domain-elements/element-bases.md#command)
+reference lists each class keyword it accepts.
 [Read legacy payloads leniently](../evolving-events.md#read-legacy-payloads-leniently)
 covers `lenient`.
 

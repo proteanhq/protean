@@ -62,10 +62,10 @@ To organize code by domain concept, you resolve three cross-cutting tensions:
 
 The framework carries layer metadata. The folder structure doesn't need to.
 
-When Protean sees `@CommandHandler`, it knows that's application layer.
-When it sees `@Aggregate`, it knows that's domain model. Protean's
-decorators carry this information so the folder structure doesn't have to
-repeat it.
+When a class declares `CommandHandler` as its base, Protean knows that's
+application layer. When a class declares `Aggregate` as its base, Protean
+knows that's domain model. The class statement carries this information so
+the folder structure doesn't have to repeat it.
 
 Infrastructure concerns that are truly external (API endpoints,
 configuration) live as top-level files within the bounded context, visible
@@ -97,17 +97,16 @@ the domain grows.
 
 ## How Protean Supports It
 
-Protean's decorator system is the enabler. Every element declares its
-architectural role through its decorator (`@domain.aggregate`,
-`@domain.command_handler`, `@domain.projection`, `@domain.repository`). As a
-result, the framework holds the architectural metadata that traditional
-codebases encode through folder structure. This frees you to organize by domain
-concept instead.
+Protean's class statement is the enabler. Every element declares its
+architectural role through the base it declares (`Aggregate`,
+`CommandHandler`, `Projection`, `Repository`). As a result, the framework
+holds the architectural metadata that traditional codebases encode through
+folder structure. This frees you to organize by domain concept instead.
 
 Protean's auto-discovery scans all Python files in the domain's `root_path`
 recursively. The scan does not depend on *where* you place files. It discovers
-elements by their decorators. This means structural decisions are purely for
-developer ergonomics, not framework requirements.
+elements by their class statements. This means structural decisions are purely
+for developer ergonomics, not framework requirements.
 
 The `protean new` command scaffolds projects that follow these principles
 from day one: aggregates as top-level folders, projections at the domain
@@ -302,8 +301,8 @@ src/identity/
 ```
 
 To understand customer address management, you open three folders. The folder
-names describe the framework's layers. Protean's decorators already carry this
-layer information. The structure doesn't need to repeat it.
+names describe the framework's layers. The class statement already carries
+this layer information. The structure doesn't need to repeat it.
 
 ### Grab-bag files
 

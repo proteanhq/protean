@@ -248,7 +248,7 @@ tracking and no retry.
 
 You can opt in at three places:
 
-- **Projectors**: `@domain.projector(idempotent=True)` on a relational
+- **Projectors**: `class X(Projector, idempotent=True)` on a relational
   provider records `(message_id, handler)` in the same transaction as the
   read-model write, so a redelivered message does not run the handler method
   again ([ADR-0017](../adr/0017-consume-side-idempotency-for-projectors.md)). On the
@@ -256,7 +256,7 @@ You can opt in at three places:
   covers redelivery one after another and does not cover concurrent delivery.
   Markers are pruned after a retention window (7 days by default), and a
   redelivery after that is applied again.
-- **Subscribers**: `@domain.subscriber(idempotent=True)` records
+- **Subscribers**: `class X(Subscriber, idempotent=True)` records
   `(message_id, handler)` in the database named by its `database` option, in
   the same unit of work as the subscriber's writes. The message id is the
   payload's `metadata.headers.id`, and a payload without it, or with one over

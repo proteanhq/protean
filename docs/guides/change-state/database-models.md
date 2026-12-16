@@ -28,7 +28,7 @@ model is sufficient.
 
 ## Defining a custom model
 
-Subclass `BaseDatabaseModel` and register it with `part_of`:
+Declare a class on the `DatabaseModel` base with `part_of`:
 
 ```python
 --8<-- "guides/change-state/database-models/001/domain.py:import"
@@ -54,10 +54,10 @@ mapping for each field the model leaves out:
 
 ---
 
-## Registration options
+## Class keywords
 
-The [`BaseDatabaseModel`][protean.core.database_model.BaseDatabaseModel]
-reference lists each option the decorator accepts.
+The [`DatabaseModel`](../../reference/domain-elements/element-bases.md#database-model)
+reference lists each class keyword it accepts.
 [Multi-database deployment](#multi-database-deployment) covers `database_type`.
 
 ```python

@@ -118,7 +118,7 @@ object provided by `SQLAlchemy`.
 
 ### Model
 
-**Base Class**: `protean.core.database_model.BaseDatabaseModel`
+**Base Class**: `protean.DatabaseModel`
 
 The Model represents the domain entities that are persisted in the database.
 It defines the structure of the data, including fields, relationships, and

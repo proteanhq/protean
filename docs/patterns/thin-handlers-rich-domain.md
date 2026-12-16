@@ -6,8 +6,7 @@ A developer writes a command handler for processing refunds:
 
 ```python
 # fragment
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
 
     @handle(RequestRefund)
     def request_refund(self, command: RequestRefund):
@@ -274,11 +273,7 @@ testable**.
 class TestRefund:
 
     def test_refund_eligibility(self, test_domain):
-        # Must set up: command, handler, repository, UoW
-        test_domain.register(Order)
-        test_domain.register(OrderCommandHandler)
-        test_domain.init(traverse=False)
-
+        # Runs the command, the handler, the repository and the UoW
         with test_domain.domain_context():
             # Create and persist an order
             repo = test_domain.repository_for(Order)

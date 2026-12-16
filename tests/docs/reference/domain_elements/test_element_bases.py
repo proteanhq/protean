@@ -1,0 +1,253 @@
+import re
+from pathlib import Path
+
+import pytest
+
+import protean
+from protean import Aggregate, CommandHandler, Domain, Entity, Event, ValueObject
+from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.fields import String
+from protean.ir.builder import IRBuilder
+from protean.utils.class_form import public_options
+from tests.docs.support import load_example
+
+PAGE = (
+    Path(__file__).parents[4] / "docs/reference/domain-elements/element-bases.md"
+).read_text()
+
+pytestmark = pytest.mark.no_test_domain
+
+
+def test_the_options_example_sets_limit_and_fact_events():
+    example = load_example("reference/domain-elements/element-bases/001/domain.py")
+
+    assert example.User.meta_.limit == 50
+    assert example.User.meta_.fact_events is True
+
+
+def test_options_left_out_keep_their_defaults():
+    example = load_example("reference/domain-elements/element-bases/001/domain.py")
+
+    assert example.User.meta_.abstract is False
+    assert example.User.meta_.database == "default"
+    assert example.User.meta_.schema_name == "user"
+    assert example.User.meta_.suppress_checks == ()
+
+
+def _codes_for(domain, element_name):
+    ir = IRBuilder(domain).build()
+    return {
+        diagnostic["code"]
+        for diagnostic in ir["diagnostics"]
+        if diagnostic["element"].endswith(f".{element_name}")
+    }
+
+
+def test_suppress_checks_silences_the_named_code_on_that_element():
+    example = load_example("reference/domain-elements/element-bases/002/domain.py")
+
+    class Invoice(Aggregate): ...
+
+    example.domain.register(Invoice)
+
+    example.domain.init()
+
+    assert example.Order.meta_.suppress_checks == ("AGGREGATE_NO_INVARIANTS",)
+    # The same empty aggregate without the option still gets the diagnostic.
+    assert "AGGREGATE_NO_INVARIANTS" in _codes_for(example.domain, "Invoice")
+    order_codes = _codes_for(example.domain, "Order")
+    assert "AGGREGATE_NO_INVARIANTS" not in order_codes
+    # Only the named code is silenced.
+    assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" in order_codes
+
+
+def test_both_version_forms_give_version_two():
+    example = load_example("reference/domain-elements/element-bases/003/domain.py")
+
+    assert example.OrderPlaced.meta_.part_of is example.Order
+    assert example.OrderPlaced.__version__ == 2
+    assert example.OrderShipped.__version__ == 2
+    assert example.OrderPlaced.__type__ == "Ordering.OrderPlaced.v2"
+    assert example.OrderShipped.__type__ == "Ordering.OrderShipped.v2"
+
+
+def test_declaring_the_version_both_ways_is_rejected():
+    example = load_example("reference/domain-elements/element-bases/003/domain.py")
+
+    with pytest.raises(IncorrectUsageError) as exc:
+
+        class OrderCancelled(Event, part_of=example.Order, version=2):
+            __version__ = 2
+            order_id = String()
+
+        example.domain.register(OrderCancelled)
+
+    assert "declares its version twice" in str(exc.value)
+
+
+def test_class_keywords_show_up_in_meta():
+    example = load_example("reference/domain-elements/element-bases/004/domain.py")
+
+    assert example.User.meta_.limit == 50
+    assert example.User.meta_.fact_events is True
+
+
+def test_the_entity_joins_the_domain_as_part_of_user():
+    example = load_example("reference/domain-elements/element-bases/004/domain.py")
+
+    entities = [record.cls for record in example.domain.registry.entities.values()]
+    assert entities == [example.Address]
+    assert example.Address.meta_.part_of is example.User
+
+
+def _keyword_table():
+    rows = re.findall(r"^\| \[`(\w+)`\]\(#[\w-]+\) \| (.+) \|$", PAGE, re.MULTILINE)
+    return {base: re.findall(r"`(\w+)`", keywords) for base, keywords in rows}
+
+
+def test_the_table_lists_the_class_keywords_of_every_base():
+    table = _keyword_table()
+    universal = {"abstract", "deprecated", "domain", "suppress_checks"}
+
+    assert len(table) == 19
+    for base, keywords in table.items():
+        expected = set(public_options(getattr(protean, base))) - universal
+        assert set(keywords) == expected, base
+
+
+def test_every_base_takes_the_universal_keywords_except_upcaster_suppress_checks():
+    for base in _keyword_table():
+        options = set(public_options(getattr(protean, base)))
+        assert {"abstract", "deprecated", "domain"} <= options, base
+        assert ("suppress_checks" in options) is (base != "Upcaster"), base
+
+
+def test_every_base_in_the_table_has_a_section():
+    for base in _keyword_table():
+        assert f"### `{base}` {{ #" in PAGE, base
+
+
+@pytest.mark.parametrize(
+    "keywords, message",
+    [
+        ({"limt": 5}, "did you mean 'limit'?"),
+        ({"aggregate_cluster": None}, "are set by the framework"),
+        ({"schema_name": "orders"}, "`schema_name` is now set on"),
+        ({"frozen": True}, "is a Pydantic setting"),
+        ({"extra": "forbid"}, "is a Pydantic setting"),
+        ({"abstract": "yes"}, "takes `True` or `False`"),
+        ({"domain": "Ordering"}, "takes a `Domain` object"),
+    ],
+)
+def test_a_wrong_class_keyword_raises_configuration_error(keywords, message):
+    with pytest.raises(ConfigurationError) as exc:
+        type("Order", (Aggregate,), {}, **keywords)
+
+    assert message in str(exc.value)
+
+
+def test_stream_category_on_a_command_handler_raises():
+    with pytest.raises(ConfigurationError) as exc:
+
+        class OrderCommandHandler(CommandHandler, stream_category="orders"):
+            pass
+
+    assert "are set by the framework" in str(exc.value)
+
+
+def test_meta_in_the_class_body_raises():
+    with pytest.raises(ConfigurationError) as exc:
+
+        class Order(Aggregate):
+            meta_ = None
+
+    assert "sets `meta_` in its class body" in str(exc.value)
+
+
+def test_an_inner_meta_class_raises():
+    with pytest.raises(ConfigurationError) as exc:
+
+        class Order(Aggregate):
+            class Meta:
+                abstract = True
+
+    assert "declares an inner `class Meta:`" in str(exc.value)
+
+
+def test_two_domains_on_one_class_raise():
+    ordering, billing = Domain(name="Ordering"), Domain(name="Billing")
+    try:
+
+        class Order(Aggregate, domain=ordering):
+            pass
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Address(ValueObject, part_of=Order, domain=billing):
+                pass
+
+        assert "An element belongs to one domain" in str(exc.value)
+    finally:
+        ordering.close()
+        billing.close()
+
+
+def test_a_subclass_with_no_class_keywords_raises_when_it_gets_a_domain():
+    ordering = Domain(name="Ordering")
+    try:
+
+        class Order(Aggregate, domain=ordering):
+            pass
+
+        class OrderPlaced(Event, part_of=Order):
+            pass
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class OrderPlacedV2(OrderPlaced):
+                pass
+
+        assert "Restate `part_of`" in str(exc.value)
+    finally:
+        ordering.close()
+
+
+def test_an_entity_with_no_part_of_raises_when_it_gets_a_domain():
+    ordering = Domain(name="Ordering")
+    try:
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Address(Entity, domain=ordering):
+                pass
+
+        assert "needs to be associated with an Aggregate" in str(exc.value)
+    finally:
+        ordering.close()
+
+
+def test_an_abstract_class_gets_no_id_and_refuses_register():
+    class Base(Aggregate, abstract=True):
+        name = String()
+
+    assert "id" not in Base.__container_fields__
+    ordering = Domain(name="Ordering")
+    try:
+        with pytest.raises(IncorrectUsageError) as exc:
+            ordering.register(Base)
+
+        assert "is abstract" in str(exc.value)
+    finally:
+        ordering.close()
+
+
+def test_deprecated_without_since_raises():
+    ordering = Domain(name="Ordering")
+    try:
+        with pytest.raises(ConfigurationError) as exc:
+
+            class Order(Aggregate, domain=ordering, deprecated={"removal": "0.22"}):
+                pass
+
+        assert "must include a 'since' key" in str(exc.value)
+    finally:
+        ordering.close()

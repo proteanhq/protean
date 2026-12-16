@@ -147,7 +147,7 @@ baseline against the current schema to clear it.
 | `elements` | Flat index by element type for O(1) lookup | Derived from all sections |
 | `diagnostics` | Builder warnings and errors | Informational, IR is valid regardless |
 | `enrichers` | Registered aggregate, command and event enrichers | `Domain.register_*_enricher()` |
-| `upcasters` | Registered upcaster edges, by event class name | `@domain.upcaster` |
+| `upcasters` | Registered upcaster edges, by event class name | the `Upcaster` class statement |
 | `value_objects` | Value objects that no cluster places | Registered value objects outside every cluster, except abstract and internal ones |
 
 ### Top-Level Metadata

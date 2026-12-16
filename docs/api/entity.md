@@ -1,4 +1,4 @@
-# BaseEntity
+# Entity
 
 Base class for entities, domain objects with unique identity that live within
 an aggregate. Entities are always accessed through their parent aggregate and
@@ -8,7 +8,7 @@ See [Entities guide](../guides/domain-definition/entities.md) for practical
 usage and [Entities concept](../concepts/building-blocks/entities.md) for
 design rationale.
 
-::: protean.core.entity.BaseEntity
+::: protean.Entity
     options:
       show_root_heading: false
       inherited_members: false

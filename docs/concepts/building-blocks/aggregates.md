@@ -106,7 +106,7 @@ aggregate cluster are kept together in the same persistence store.
 
 The object graph under an aggregate is loaded eagerly. By default, queries
 return up to **100** associated entities per collection (configurable via the
-`limit` option on the aggregate or entity decorator). If you expect a
+`limit` class keyword on the `Aggregate` or `Entity` base). If you expect a
 collection to routinely exceed this limit, rethink your aggregate boundary. One
 approach is to split the aggregate into multiple aggregates, or to promote the
 underlying entity to an aggregate by itself. You can also set `limit=None` to

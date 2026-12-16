@@ -17,7 +17,7 @@ Traditional DDD calls the root entity of an aggregate the **Aggregate Root**,
 because it composes and manages a cluster of objects. In Protean, the terms
 ***Aggregate*** and ***Aggregate Root*** are synonymous.
 
-Aggregates are defined with the `Domain.aggregate` decorator:
+Aggregates are declared as a subclass of `Aggregate`:
 
 ```python hl_lines="8"
 --8<-- "guides/domain-definition/001/domain.py:full"
@@ -26,9 +26,8 @@ Aggregates are defined with the `Domain.aggregate` decorator:
 In the example above, `Post` is defined as an Aggregate with two fields,
 `name` and `created_on`, and registered with the `publishing` domain.
 
-Read more about
-[`Domain.aggregate`](../../reference/domain-elements/element-decorators.md#domainaggregate)
-in [element decorators](../../reference/domain-elements/element-decorators.md).
+The [element bases](../../reference/domain-elements/element-bases.md#aggregate)
+reference lists the class keywords of `Aggregate`.
 
 ## Fields
 
@@ -131,8 +130,8 @@ class:
 
 ## Configuration
 
-The [`BaseAggregate`][protean.core.aggregate.BaseAggregate] reference lists
-each option the decorator accepts.
+The [`Aggregate`](../../reference/domain-elements/element-bases.md#aggregate)
+reference lists each option the class statement accepts.
 [Removing a field from an event-sourced aggregate](../../reference/migration/v0-18.md#removing-a-field-from-an-event-sourced-aggregate-needs-reserved)
 covers `reserved`.
 

@@ -9,8 +9,7 @@ database-first design often store all of it in one shared table:
 
 ```python
 # fragment
-@domain.aggregate
-class MasterData:
+class MasterData(Aggregate):
     master_id: Auto(identifier=True)
     category: String(required=True)      # "CURRENCY", "ORDER_STATUS", "COUNTRY"
     code: String(required=True)          # "USD", "SHIPPED", "IN"
@@ -127,16 +126,16 @@ machinery.
 
 ### Custom repositories for "all of a kind"
 
-A `@domain.repository` method expresses the "give me the whole set" and "give me
-the `code → value` map" queries once, in one place, instead of scattering
-`filter(...)` calls across consumers.
+A method on `class CurrencyRepository(Repository, part_of=Currency):` expresses
+the "give me the whole set" and "give me the `code → value` map" queries once,
+in one place, instead of scattering `filter(...)` calls across consumers.
 
 ### Cache-backed projections for app-wide reads
 
 Reference data is read constantly and written rarely, which makes it an ideal
-projection. A cache-backed projection (`@domain.projection(cache="catalog")`)
-keeps lookups off the write model and out of the hot path, refreshed by a
-projector when the underlying aggregate changes.
+projection. A cache-backed projection (`class CurrencyOption(Projection,
+cache="catalog"):`) keeps lookups off the write model and out of the hot path,
+refreshed by a projector when the underlying aggregate changes.
 
 ---
 
@@ -263,25 +262,23 @@ the domain model.
 ```python
 # fragment
 # Anti-pattern: the storage shape becomes a domain concept
-@domain.aggregate
-class MasterData:
+class MasterData(Aggregate):
     master_id: Auto(identifier=True)
     category: String()
     code: String()
     label: String()
 ```
 
-This is the One True Lookup Table, declared as an aggregate with
-`@domain.aggregate`. `MasterData` is not a concept anyone in the business talks
-about; `Currency` and `Country` are. Model the concepts, not the table.
+This is the One True Lookup Table, declared as `class MasterData(Aggregate):`.
+`MasterData` is not a concept anyone in the business talks about; `Currency`
+and `Country` are. Model the concepts, not the table.
 
 ### The discriminator as a domain field
 
 ```python
 # fragment
 # Anti-pattern: leaking the storage discriminator into the model
-@domain.aggregate
-class Currency:
+class Currency(Aggregate):
     code: String(identifier=True)
     category: String(default="CURRENCY")   # why does a Currency know this?
 ```
@@ -368,5 +365,5 @@ an aggregate keyed by its natural code when it is editable.
 
     **Guides:**
 
-    - [Database Models](../guides/change-state/database-models.md): Custom `@domain.database_model` mappings and `schema_name`.
+    - [Database Models](../guides/change-state/database-models.md): Custom `DatabaseModel` mappings and `schema_name`.
     - [Repositories](../guides/change-state/repositories.md): Custom repository methods for retrieving collections.

@@ -56,14 +56,14 @@ evolve together.
 
 ## How Protean Keeps Them Aligned
 
-Protean's decorator-driven design makes domain elements explicit in code. An aggregate is declared with `@domain.aggregate`, a command with `@domain.command`, an event with `@domain.event`. These decorators name the elements in the [ubiquitous language](./ubiquitous-language.md) and make them visible in the codebase. When a domain expert asks "where is the Order aggregate?" a developer can point to a class with that exact name and role.
+Protean's class-based design makes domain elements explicit in code. An aggregate is declared as `class Order(Aggregate)`, a command as `class PlaceOrder(Command)`, an event as `class OrderPlaced(Event)`. These class statements name the elements in the [ubiquitous language](./ubiquitous-language.md) and make them visible in the codebase. When a domain expert asks "where is the Order aggregate?" a developer can point to a class with that exact name and role.
 
 In-memory adapters enable immediate validation of domain logic without infrastructure dependencies. The analysis model can be expressed as working code and tested against real scenarios the same day it is discussed. With this short feedback loop, you find misunderstandings early, before you add infrastructure code around the domain logic.
 
 When the analysis model evolves (a concept is renamed, split, or restructured)
 the code is refactored to match. Because domain elements are explicitly
-declared, the refactoring is mechanical: rename the class, update the
-decorator, adjust the references. The cost of keeping the models aligned stays
+declared, the refactoring is mechanical: rename the class, update the class
+keywords, adjust the references. The cost of keeping the models aligned stays
 low throughout the life of the project.
 
 ## 100% Testable

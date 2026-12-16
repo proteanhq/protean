@@ -18,8 +18,7 @@ of each customer:
 fulfillment = Domain(__file__, "Fulfillment")
 
 
-@fulfillment.subscriber(stream="customer_events")
-class CustomerEventSubscriber(BaseSubscriber):
+class CustomerEventSubscriber(Subscriber, stream="customer_events"):
 
     def __call__(self, payload: dict) -> None:
         event_type = payload["metadata"]["headers"]["type"]
@@ -212,8 +211,7 @@ snapshots, each mapping the payload to its own local model.
 ```python
 # fragment
 # Anti-pattern: external domain handles every internal event type
-@fulfillment.subscriber(stream="customer_events")
-class CustomerEventSubscriber(BaseSubscriber):
+class CustomerEventSubscriber(Subscriber, stream="customer_events"):
 
     def __call__(self, payload: dict) -> None:
         event_type = payload["metadata"]["headers"]["type"]
@@ -247,8 +245,7 @@ handler, full state on every change.
 ```python
 # fragment
 # Anti-pattern: internal handler reacting to fact events
-@customers.event_handler(part_of=Customer)
-class CustomerInternalHandler(BaseEventHandler):
+class CustomerInternalHandler(EventHandler, part_of=Customer):
 
     @handle("Customers.CustomerFact.v1")
     def on_customer_changed(self, message: Message):
@@ -283,8 +280,7 @@ external state transfer.
 ```python
 # fragment
 # Anti-pattern: fact_events=True but no delta events raised
-@customers.aggregate(fact_events=True)
-class Customer:
+class Customer(Aggregate, fact_events=True):
     customer_id: Auto(identifier=True)
     first_name: String(required=True)
     last_name: String(required=True)
@@ -323,7 +319,7 @@ The two mechanisms serve different audiences.
 | New field in producer | May require new event type | Automatically included in snapshot |
 | Taxonomy coupling | High (consumer tracks every event type) | None (one event type) |
 | Initialization | Must handle creation event + all deltas | First fact event bootstraps full state |
-| Protean mechanism | `self.raise_(...)` in aggregate methods | `fact_events=True` on aggregate decorator |
+| Protean mechanism | `self.raise_(...)` in aggregate methods | `fact_events=True` class keyword on the aggregate |
 | Stream separation | Aggregate's primary event stream | Separate fact event stream (`-fact-`) |
 
 Use fact events as the integration contract between bounded contexts. External

@@ -110,8 +110,7 @@ without needing to understand the field-level mechanics.
 
 ```python
 # fragment
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Auto(identifier=True)
     customer_id: Identifier(required=True)
     items = HasMany(OrderItem)
@@ -123,8 +122,7 @@ class Order:
     cancellation_reason: String()
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
 
     @handle(ShipOrder)
     def ship_order(self, command: ShipOrder):

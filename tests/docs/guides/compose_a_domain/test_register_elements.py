@@ -5,7 +5,7 @@ from tests.docs.support import load_example
 pytestmark = pytest.mark.no_test_domain
 
 
-def test_decorator_registers_the_aggregate():
+def test_the_class_statement_registers_the_aggregate():
     example = load_example("guides/compose-a-domain/002/domain.py")
 
     assert example.domain.registry.elements == {"aggregates": [example.User]}
@@ -14,7 +14,7 @@ def test_decorator_registers_the_aggregate():
     )
 
 
-def test_decorator_options_set_the_stream_category():
+def test_class_keywords_set_the_stream_category():
     example = load_example("guides/compose-a-domain/015/domain.py")
 
     assert example.domain.registry.elements == {"aggregates": [example.User]}
@@ -23,7 +23,7 @@ def test_decorator_options_set_the_stream_category():
     )
 
 
-def test_manual_registration_registers_the_aggregate_with_options():
+def test_domain_keyword_registers_the_aggregate_with_options():
     example = load_example("guides/compose-a-domain/014/domain.py")
 
     assert example.domain.registry.elements == {"aggregates": [example.User]}

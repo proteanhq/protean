@@ -84,7 +84,7 @@ in detail.
 - [Inspecting the IR](./guides/compose-a-domain/inspecting-the-ir.md): Generate and explore the domain's Intermediate Representation.
 - [Schema Generation](./guides/compose-a-domain/schema-generation.md): Generate JSON Schema files for domain elements.
 - [Domain Constructor](./reference/domain-elements/domain-constructor.md): `Domain()` parameters: root_path, name, config, identity_function.
-- [Element Decorators](./reference/domain-elements/element-decorators.md): Decorators that construct and register domain elements.
+- [Element Bases](./reference/domain-elements/element-bases.md): The base class of each element kind and its class keywords.
 - [Object Model](./reference/domain-elements/object-model.md): Common structure and traits shared by all domain elements.
 
 ### Define Domain Elements
@@ -236,18 +236,18 @@ Auto-generated documentation from source code docstrings.
 
 - [API Reference Overview](./api/index.md): Landing page for the Python API reference.
 - [Domain](./api/domain.md): The central registry class.
-- [BaseAggregate](./api/aggregate.md): Aggregate root entity base class.
-- [BaseEntity](./api/entity.md): Entity base class.
-- [BaseValueObject](./api/value-object.md): Immutable value object base class.
-- [Messages](./api/messages.md): BaseCommand and BaseEvent.
-- [Handlers](./api/handlers.md): BaseCommandHandler and BaseEventHandler.
-- [Services](./api/services.md): BaseApplicationService and BaseDomainService.
-- [BaseRepository](./api/repository.md): Repository base class.
+- [Aggregate](./api/aggregate.md): Aggregate root entity base class.
+- [Entity](./api/entity.md): Entity base class.
+- [ValueObject](./api/value-object.md): Immutable value object base class.
+- [Messages](./api/messages.md): Command, Event and Query.
+- [Handlers](./api/handlers.md): CommandHandler, EventHandler and QueryHandler.
+- [Services](./api/services.md): ApplicationService and DomainService.
+- [Repository](./api/repository.md): Repository base class.
 - [UnitOfWork](./api/unit-of-work.md): Transaction boundary.
 - [QuerySet](./api/queryset.md): Chainable query builder.
-- [BaseDatabaseModel](./api/database-model.md): Database model base class.
-- [Read Models](./api/read-models.md): BaseProjection and BaseProjector.
-- [Event Processing](./api/event-processing.md): BaseSubscriber, BaseProcessManager, and BaseUpcaster.
+- [DatabaseModel](./api/database-model.md): Database model base class.
+- [Read Models](./api/read-models.md): Projection and Projector.
+- [Event Processing](./api/event-processing.md): Subscriber, ProcessManager and Upcaster.
 - [Fields](./api/fields/index.md): All field types and FieldSpec.
 - [Ports](./api/ports/index.md): Adapter interface contracts.
 - [Testing DSL](./api/testing.md): Fluent test helpers for event-sourced aggregates.

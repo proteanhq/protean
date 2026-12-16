@@ -289,7 +289,10 @@ runs in place of the parent method, under its own stage.
 
 ```python
 # fragment
-class Order(BaseAggregate):
+from protean import Aggregate
+
+
+class Order(Aggregate):
     total: Float()
 
     @invariant.post

@@ -186,9 +186,7 @@ Under this import, Python stores each annotation as a string. Protean evaluates
 each string against the class's module and the class body. A string that names
 a class declared later in the module does not evaluate yet. A name local to
 the function that declares the class does not evaluate either. For a bare
-annotation on a class that subclasses a base class, Pydantic resolves the name
-later. On a decorated class, Pydantic raises `PydanticUserError` for a
-function-local name. For a `field()` call, Protean raises `IncorrectUsageError`
+annotation, Pydantic resolves the name later. For a `field()` call, Protean raises `IncorrectUsageError`
 and names the field.
 
 An association field such as `ValueObject(...)`, `HasOne(...)` or

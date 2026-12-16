@@ -326,7 +326,7 @@ nav:
     - Domain Elements:
       - reference/domain-elements/index.md
       - reference/domain-elements/domain-constructor.md
-      - reference/domain-elements/element-decorators.md
+      - reference/domain-elements/element-bases.md
       - reference/domain-elements/object-model.md
       - reference/domain-elements/identity.md
       - reference/domain-elements/indexes.md

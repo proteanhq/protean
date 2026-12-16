@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from protean import Aggregate, Command, DatabaseModel, Event, Projection
+from protean import Aggregate, Command, DatabaseModel, Event, EventHandler, Projection
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.core.entity import invariant
 from protean.domain import Domain
@@ -785,7 +785,9 @@ class TestTwoAnyMethodsSection:
             name: String()
 
         domain.register(Order)
-        exec(code, {"domain": domain, "Order": Order, "handle": handle})
+        namespace = {"EventHandler": EventHandler, "Order": Order, "handle": handle}
+        exec(code, namespace)
+        domain.register(namespace["AuditHandler"])
 
         with pytest.raises(IncorrectUsageError) as exc:
             domain.init(traverse=False)

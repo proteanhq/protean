@@ -21,8 +21,8 @@ A projection is a class that subclasses `Projection`.
 
 ### Configuration Options
 
-The [`BaseProjection`][protean.core.projection.BaseProjection] reference lists
-each option the decorator accepts.
+The [`Projection`](../../reference/domain-elements/element-bases.md#projection)
+reference lists each class keyword it accepts.
 [Storage Options](#storage-options) covers `database` and `cache`.
 [Indexes on projections](../domain-definition/indexes.md#indexes-on-projections)
 covers `indexes`.
@@ -30,8 +30,8 @@ covers `indexes`.
 !!! warning "Default `limit=100` caps query results"
     All projection queries are capped at `limit` results by default. If your
     projection has more than 100 records and you query without an explicit
-    `.limit()`, only the first 100 are returned. Override this on the decorator
-    or use `.limit(n)` in queries:
+    `.limit()`, only the first 100 are returned. Override this with the
+    `limit` class keyword or use `.limit(n)` in queries:
 
     ```python
     --8<-- "guides/consume-state/projections/001/domain.py:limit"
@@ -45,13 +45,11 @@ simultaneously:
 ```python
 # fragment
 # Database storage (default)
-@domain.projection(database="postgres")
-class ProductInventory:
+class ProductInventory(Projection, database="postgres"):
     ...
 
 # Cache storage
-@domain.projection(cache="redis")
-class ProductInventory:
+class ProductInventory(Projection, cache="redis"):
     ...
 ```
 

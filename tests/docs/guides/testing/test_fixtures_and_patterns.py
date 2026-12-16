@@ -52,3 +52,12 @@ def test_the_manual_cleanup_resets_data_between_tests():
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert outcome_counts(result) == {"passed": 4}
+
+
+def test_the_library_tests_register_module_level_classes_in_a_per_test_domain():
+    result = run_example_tests(
+        "guides/testing/fixtures-and-patterns/library/test_library.py"
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert outcome_counts(result) == {"passed": 2}

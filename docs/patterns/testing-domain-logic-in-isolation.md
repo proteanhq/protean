@@ -9,13 +9,6 @@ A developer writes tests for an order placement feature:
 class TestPlaceOrder:
 
     def test_place_order(self, test_domain):
-        test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
-        test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(OrderCommandHandler, part_of=Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.init(traverse=False)
-
         with test_domain.domain_context():
             command = PlaceOrder(
                 order_id="ord-123",
@@ -33,9 +26,9 @@ class TestPlaceOrder:
 
 This test works, but it tests the entire pipeline: command deserialization,
 handler dispatch, repository operations, and aggregate behavior, all in one
-test. When it fails, which part broke? The test doesn't tell you. It requires
-registering multiple domain elements, initializing the domain, and managing a
-domain context. It's slow relative to a unit test and tests more than it
+test. When it fails, which part broke? The test doesn't tell you. It needs an
+initialized domain with every element of the flow, a domain context and a
+repository. It's slow relative to a unit test and tests more than it
 intends to.
 
 The deeper problem: when tests can only exercise business logic through the

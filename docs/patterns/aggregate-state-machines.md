@@ -13,18 +13,17 @@ from protean.fields import Auto, Float, Identifier, String
 
 from protean import handle
 from protean import current_domain
+from protean import Aggregate, CommandHandler
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id = Auto(identifier=True)
     customer_id = Identifier(required=True)
     status = String(default="draft")
     total = Float(default=0.0)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
 
     @handle(PayOrder)
     def pay_order(self, command: PayOrder):
@@ -254,8 +253,7 @@ def ship(self, tracking_number: str) -> None:
 ```python
 # fragment
 # Anti-pattern: status accepts any string
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     status = String(default="draft")  # No choices constraint
 ```
 

@@ -53,7 +53,7 @@ often a 100×+ difference.
 
 ## How Protean Supports It
 
-Indexes are declared with the `indexes=` decorator option, using portable
+Indexes are declared with the `indexes=` class keyword, using portable
 `Index` objects:
 
 ```python
@@ -83,7 +83,7 @@ optional field also gets a sort index with an `_nl` suffix, as for any
 aggregate.
 See the [Indexes reference](../reference/domain-elements/indexes.md) for the
 full option set. See [ADR-0014](../adr/0014-aggregate-metadata-decorator-params-over-meta-class.md)
-for why you declare indexes on the decorator.
+for why you declare indexes as class keywords.
 
 ## Applying the Pattern
 
@@ -158,10 +158,10 @@ aggregate with an `Index.from_sql` entry raises `IncorrectUsageError`.
 | Question | Answer |
 |----------|--------|
 | What do I index? | The non-primary-key query paths the aggregate actually has. |
-| Where do I declare it? | On the aggregate, via `@domain.aggregate(indexes=[...])`. |
+| Where do I declare it? | On the aggregate, via the `indexes=[...]` class keyword (`class X(Aggregate, indexes=[...])`). |
 | How do I back a filter + sort? | A composite `Index` with `desc=` matching the sort. |
 | How do I keep a hot-set index small? | A partial index with `where=Q(...)`. |
-| What about GIN/BRIN/expression indexes? | `Index.from_sql(dialect, ddl)` on the database model, via `@domain.database_model(indexes=[...])`. |
+| What about GIN/BRIN/expression indexes? | `Index.from_sql(dialect, ddl)` on the database model, via the `indexes=[...]` class keyword (`class X(DatabaseModel, indexes=[...])`). |
 | How do I apply them? | `protean db setup` for new tables, a [schema migration](../guides/compose-a-domain/schema-migrations.md) for existing ones, or render with `protean schema render --indexes`. |
 
 ---

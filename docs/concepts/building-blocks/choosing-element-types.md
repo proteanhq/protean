@@ -133,8 +133,7 @@ One of the most critical decisions in Domain-Driven Design is choosing the right
 ```python
 # fragment
 # ❌ Bad: Aggregate trying to manage too much
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     # ... order fields ...
     customer_details = HasOne(Customer)      # Should reference by ID
     inventory_items = HasMany(InventoryItem) # Wrong aggregate boundary

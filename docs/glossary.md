@@ -28,7 +28,7 @@ A conceptual artifact that bridges the gap between the real-world domain and the
 
 ### Aggregate
 
-A cluster of domain objects treated as a single unit for the purpose of data changes. Every aggregate has a root entity (the *aggregate root*) that controls access to its internals and enforces business rules, guaranteeing consistency within its boundary.  In Protean, aggregates are defined with the `@domain.aggregate` decorator.
+A cluster of domain objects treated as a single unit for the purpose of data changes. Every aggregate has a root entity (the *aggregate root*) that controls access to its internals and enforces business rules, guaranteeing consistency within its boundary.  In Protean, aggregates are declared as a subclass of `Aggregate`.
 
 [Learn more →](guides/domain-definition/aggregates.md) | **See also**: [Aggregate Root](#aggregate-root), [Entity](#entity), [Invariant](#invariant), [Transaction Boundary](#transaction-boundary)
 
@@ -37,7 +37,7 @@ A cluster of domain objects treated as a single unit for the purpose of data cha
 The root entity of an aggregate. The single entry point through which all
 external interactions with the aggregate occur. The aggregate root is
 responsible for enforcing invariants and ensuring consistency of the entire
-cluster. In Protean, the class decorated with `@domain.aggregate` serves as the
+cluster. In Protean, the class declared on the `Aggregate` base serves as the
 aggregate root.
 
 [Learn more →](concepts/building-blocks/aggregates.md) | **See also**: [Aggregate](#aggregate), [Entity](#entity)
@@ -65,7 +65,7 @@ The representation of core business logic and rules expressed through aggregates
 
 ### Entity
 
-An object defined primarily by its identity rather than its attributes. Two entities with the same attribute values are still distinct if they have different identities. Entities are mutable and can evolve over time. In Protean, entities are defined with the `@domain.entity` decorator and exist within an aggregate boundary.
+An object defined primarily by its identity rather than its attributes. Two entities with the same attribute values are still distinct if they have different identities. Entities are mutable and can evolve over time. In Protean, entities are declared as a subclass of `Entity` and exist within an aggregate boundary.
 
 [Learn more →](guides/domain-definition/entities.md) | **See also**: [Aggregate](#aggregate), [Identity](#identity), [Value Object](#value-object)
 
@@ -80,7 +80,7 @@ A shared vocabulary developed collaboratively by domain experts and developers, 
 An immutable object that represents a descriptive aspect of the domain with no
 conceptual identity. Value objects are defined entirely by their attributes,
 two value objects with the same attributes are considered equal. In Protean,
-value objects are defined with the `@domain.value_object` decorator.
+value objects are declared as a subclass of `ValueObject`.
 
 [Learn more →](guides/domain-definition/value-objects.md) | **See also**: [Entity](#entity), [Field](#field)
 
@@ -201,7 +201,7 @@ A decorator used on methods within event-sourced aggregates to mutate aggregate 
 
 ### `event_sourced` Option
 
-An aggregate decorator option (`@domain.aggregate(event_sourced=True)`) that switches the aggregate's persistence model from current-state storage to event sourcing. When enabled, the aggregate's state is derived entirely from replaying its event stream rather than loading a snapshot from a database table. The old `is_event_sourced` spelling was removed in v0.19.0 and raises `ConfigurationError`.
+A class keyword (`class Account(Aggregate, event_sourced=True)`) that switches the aggregate's persistence model from current-state storage to event sourcing. When enabled, the aggregate's state is derived entirely from replaying its event stream rather than loading a snapshot from a database table. The old `is_event_sourced` spelling was removed in v0.19.0 and raises `ConfigurationError`.
 
 [Learn more →](guides/pathways/event-sourcing.md) | **See also**: [Event Sourcing](#event-sourcing), [`@apply` Decorator](#apply-decorator)
 
@@ -211,25 +211,25 @@ An aggregate decorator option (`@domain.aggregate(event_sourced=True)`) that swi
 
 ### Command
 
-An immutable message expressing the intent to perform a specific action or change the system's state. Commands are named using imperative verbs (e.g., `PlaceOrder`, `CancelReservation`) and carry the data needed to perform the requested action. In Protean, commands are defined with the `@domain.command` decorator.
+An immutable message expressing the intent to perform a specific action or change the system's state. Commands are named using imperative verbs (e.g., `PlaceOrder`, `CancelReservation`) and carry the data needed to perform the requested action. In Protean, commands are declared as a subclass of `Command`.
 
 [Learn more →](guides/change-state/commands.md) | **See also**: [Command Handler](#command-handler), [Domain Event](#domain-event)
 
 ### Command Handler
 
-A component responsible for processing a command by executing the corresponding business logic on an aggregate. Each command handler is connected to a single aggregate and orchestrates the state change in response to a command. In Protean, command handlers are defined with the `@domain.command_handler` decorator.
+A component responsible for processing a command by executing the corresponding business logic on an aggregate. Each command handler is connected to a single aggregate and orchestrates the state change in response to a command. In Protean, command handlers are declared as a subclass of `CommandHandler`.
 
 [Learn more →](guides/change-state/command-handlers.md) | **See also**: [Command](#command), [Aggregate](#aggregate)
 
 ### Domain Event
 
-An immutable record of something significant that happened in the domain. Events are named in past tense (e.g., `OrderPlaced`, `PaymentProcessed`) and capture the relevant data about the state change. Domain events are the primary mechanism for communication between aggregates and bounded contexts. In Protean, events are defined with the `@domain.event` decorator.
+An immutable record of something significant that happened in the domain. Events are named in past tense (e.g., `OrderPlaced`, `PaymentProcessed`) and capture the relevant data about the state change. Domain events are the primary mechanism for communication between aggregates and bounded contexts. In Protean, events are declared as a subclass of `Event`.
 
 [Learn more →](guides/domain-definition/events.md) | **See also**: [Event Handler](#event-handler), [Fact Event](#fact-event), [Delta Event](#delta-event)
 
 ### Domain Service
 
-A stateless component that encapsulates domain logic which does not naturally belong to any single aggregate, entity, or value object. Domain services typically coordinate operations that span multiple aggregates or implement complex business rules. In Protean, domain services are defined with the `@domain.domain_service` decorator.
+A stateless component that encapsulates domain logic which does not naturally belong to any single aggregate, entity, or value object. Domain services typically coordinate operations that span multiple aggregates or implement complex business rules. In Protean, domain services are declared as a subclass of `DomainService`.
 
 [Learn more →](guides/domain-behavior/domain-services.md) | **See also**: [Aggregate](#aggregate), [Application Service](#application-service)
 
@@ -239,7 +239,7 @@ A component that reacts to domain events by executing follow-up business logic.
 Event handlers enable decoupled, reactive behavior. They listen for specific
 events and perform actions such as updating other aggregates, sending
 notifications, or triggering external processes. In Protean, event handlers are
-defined with the `@domain.event_handler` decorator.
+declared as a subclass of `EventHandler`.
 
 [Learn more →](guides/consume-state/event-handlers.md) | **See also**: [Domain Event](#domain-event), [Subscriber](#subscriber)
 
@@ -256,20 +256,19 @@ spanning multiple aggregates. Process managers correlate events from different
 streams to the same running instance, maintain their own event-sourced state,
 and issue commands to drive other aggregates forward. They have a defined
 lifecycle, starting with an initiating event and completing when the process
-reaches a terminal state. In Protean, process managers are defined with the `@domain.process_manager`
-decorator.
+reaches a terminal state. In Protean, process managers are declared as a subclass of `ProcessManager`.
 
 [Learn more →](guides/consume-state/process-managers.md) | **See also**: [Event Handler](#event-handler), [Command](#command), [Domain Event](#domain-event)
 
 ### Projection
 
-A read-optimized, denormalized view of data constructed by processing one or more event streams. Projections are the primary mechanism for building read models in CQRS, tailored to specific query needs. In Protean, projections are defined with the `@domain.projection` decorator.
+A read-optimized, denormalized view of data constructed by processing one or more event streams. Projections are the primary mechanism for building read models in CQRS, tailored to specific query needs. In Protean, projections are declared as a subclass of `Projection`.
 
 [Learn more →](guides/consume-state/projections.md) | **See also**: [Projector](#projector), [Read Model](#read-model)
 
 ### Subscriber
 
-A component that consumes messages from external message brokers or other systems outside the domain boundary. Subscribers bridge the gap between external messaging infrastructure and the domain's internal event handling. In Protean, subscribers are defined with the `@domain.subscriber` decorator.
+A component that consumes messages from external message brokers or other systems outside the domain boundary. Subscribers bridge the gap between external messaging infrastructure and the domain's internal event handling. In Protean, subscribers are declared as a subclass of `Subscriber`.
 
 [Learn more →](guides/consume-state/subscribers.md) | **See also**: [Broker](#broker), [Event Handler](#event-handler)
 
@@ -325,7 +324,7 @@ The process of ensuring data conforms to defined constraints and business rules.
 
 ### Application Service
 
-A service that orchestrates a specific business use case by coordinating between the domain model and infrastructure. Application services receive commands, load aggregates from repositories, invoke domain logic, and persist the results. In Protean, application services are defined with the `@domain.application_service` decorator.
+A service that orchestrates a specific business use case by coordinating between the domain model and infrastructure. Application services receive commands, load aggregates from repositories, invoke domain logic, and persist the results. In Protean, application services are declared as a subclass of `ApplicationService`.
 
 [Learn more →](guides/change-state/application-services.md) | **See also**: [Command Handler](#command-handler), [Domain Service](#domain-service), [Repository](#repository)
 
@@ -347,19 +346,19 @@ initialization.
 
 ### Custom Repository
 
-A repository with user-defined methods that go beyond standard CRUD operations, tailored to specific aggregate access patterns. Custom repositories allow encapsulating complex queries and domain-specific data access logic while maintaining the abstraction boundary. In Protean, custom repositories are defined with the `@domain.repository` decorator.
+A repository with user-defined methods that go beyond standard CRUD operations, tailored to specific aggregate access patterns. Custom repositories allow encapsulating complex queries and domain-specific data access logic while maintaining the abstraction boundary. In Protean, custom repositories are declared as a subclass of `Repository`.
 
 [Learn more →](guides/change-state/retrieve-aggregates.md) | **See also**: [Repository](#repository), [Data Access Object (DAO)](#data-access-object-dao)
 
 ### Database Model
 
-A persistence-technology-specific data schema that maps domain elements to their storage representation. Database models translate between domain objects and the underlying storage format (relational tables, document structures, etc.). In Protean, database models are defined with the `@domain.database_model` decorator.
+A persistence-technology-specific data schema that maps domain elements to their storage representation. Database models translate between domain objects and the underlying storage format (relational tables, document structures, etc.). In Protean, database models are declared as a subclass of `DatabaseModel`.
 
 [Learn more →](guides/change-state/persist-aggregates.md) | **See also**: [Repository](#repository), [Provider](#provider)
 
 ### Projector
 
-A specialized handler responsible for keeping projections up to date by listening to domain events and applying the corresponding changes to projection data. Projectors work exclusively with projections, translating domain events into read model updates. In Protean, projectors are defined with the `@domain.projector` decorator.
+A specialized handler responsible for keeping projections up to date by listening to domain events and applying the corresponding changes to projection data. Projectors work exclusively with projections, translating domain events into read model updates. In Protean, projectors are declared as a subclass of `Projector`.
 
 [Learn more →](guides/consume-state/projections.md) | **See also**: [Projection](#projection), [Event Handler](#event-handler)
 

@@ -236,8 +236,8 @@ idempotent subscriber's `database` (see
 
 ## Configuration Options
 
-The [`BaseEventHandler`][protean.core.event_handler.BaseEventHandler]
-reference lists each option the decorator accepts.
+The [`EventHandler`](../../reference/domain-elements/element-bases.md#event-handler)
+reference lists each class keyword it accepts.
 [Transient-failure retries](#transient-failure-retries) covers `retries`,
 `backoff` and `retry_exceptions`,
 [Subscription Options](#subscription-options) covers `subscription_type`,

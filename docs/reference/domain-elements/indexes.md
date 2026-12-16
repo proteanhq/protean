@@ -3,9 +3,9 @@
 !!! abstract "Applies to: DDD · CQRS · Event Sourcing"
 
 `Index` declarations tell the persistence layer which indexes to create for an
-aggregate, entity, or projection. They are passed as the `indexes=` option on
-the `@domain.aggregate` / `@domain.entity` / `@domain.projection` decorators and
-are honored by every database adapter that can support them. (Projections, as
+aggregate, entity, or projection. They are passed as the `indexes=` class
+keyword on an `Aggregate`, `Entity`, or `Projection` subclass and are honored
+by every database adapter that can support them. (Projections, as
 read-optimized query models, are an especially natural place to declare
 indexes.)
 
@@ -13,11 +13,11 @@ indexes.)
 --8<-- "reference/domain-elements/indexes/001/domain.py:aggregate"
 ```
 
-For the design rationale, see the decision record on decorator parameters
+For the design rationale, see the decision record on class keywords
 ([ADR-0014](../../adr/0014-aggregate-metadata-decorator-params-over-meta-class.md)).
-It explains why indexes are decorator parameters instead of a `class Meta:`
-block, and why portable indexes go on the aggregate while storage-specific
-tuning goes on the model.
+It explains why indexes are class keywords instead of a `class Meta:`
+block. It also explains why portable indexes go on the aggregate while
+storage-specific tuning goes on the model.
 
 ---
 
@@ -193,7 +193,7 @@ generated columns that `null_sort_indexes` adds. See
 
 ## Related
 
-- [Element Decorators](element-decorators.md): The `indexes=` option in context.
+- [Element Bases](element-bases.md): The `indexes=` class keyword in context.
 - [Declaring Indexes](../../guides/domain-definition/indexes.md): The how-to guide.
 - [Index Aggregates for Query Paths](../../patterns/index-aggregates-for-query-paths.md): When and what to index.
 - [ADR-0014](../../adr/0014-aggregate-metadata-decorator-params-over-meta-class.md): Design rationale.

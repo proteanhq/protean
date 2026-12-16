@@ -215,8 +215,7 @@ again:
 
 ```python
 # fragment
-@domain.event(part_of=AuditEntry)
-class EntryRecorded:
+class EntryRecorded(Event, part_of=AuditEntry):
     entry_id: Integer()
     message: String()
 

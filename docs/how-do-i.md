@@ -125,9 +125,9 @@ need by what you're trying to accomplish.
 | Look up all identity configuration options      | [Identity Reference](./reference/domain-elements/identity.md) |
 | Understand stream categories                    | [Stream Categories](./concepts/async-processing/stream-categories.md) |
 | Activate a domain for use                       | [Activate Domain](./guides/compose-a-domain/activate-domain.md) |
-| Understand element decorators                   | [Element Decorators](./reference/domain-elements/element-decorators.md) |
+| Understand element bases and class keywords     | [Element Bases](./reference/domain-elements/element-bases.md) |
 | Decide when to compose vs. initialize           | [When to Compose](./guides/compose-a-domain/when-to-compose.md) |
-| Understand the object model and Meta options    | [Object Model](./reference/domain-elements/object-model.md) |
+| Understand the object model and element options | [Object Model](./reference/domain-elements/object-model.md) |
 
 ## Integrate with FastAPI
 

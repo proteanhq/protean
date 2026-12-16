@@ -8,12 +8,12 @@ domain events. Together, projections and projectors form the read side of CQRS.
 
 ---
 
-::: protean.core.projection.BaseProjection
+::: protean.Projection
     options:
       inherited_members: false
 
 ---
 
-::: protean.core.projector.BaseProjector
+::: protean.Projector
     options:
       inherited_members: false

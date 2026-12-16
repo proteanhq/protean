@@ -126,8 +126,8 @@ layers, applied in this order.
 
 ### Element-level: `suppress_checks`
 
-Silence specific codes for a single element with the `suppress_checks` option on
-its decorator. This is the right tool when a violation is a deliberate,
+Silence specific codes for a single element with the `suppress_checks` class
+keyword. This is the right tool when a violation is a deliberate,
 documented exception for that element:
 
 ```python
@@ -135,8 +135,9 @@ documented exception for that element:
 ```
 
 `suppress_checks` accepts a list of rule codes (a bare string is treated as a
-single code). It is available on every domain element decorator, aggregates,
-entities, value objects, events, commands, handlers, projections, and so on.
+single code). It is available on every domain element's class statement,
+aggregates, entities, value objects, events, commands, handlers, projections,
+and so on.
 
 ### Config-level: `[lint].suppressions`
 

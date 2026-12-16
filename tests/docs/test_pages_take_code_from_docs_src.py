@@ -219,7 +219,7 @@ PAGES = (
     "reference/compatibility/index.md",
     "reference/configuration/index.md",
     "reference/domain-elements/domain-constructor.md",
-    "reference/domain-elements/element-decorators.md",
+    "reference/domain-elements/element-bases.md",
     "reference/domain-elements/identity.md",
     "reference/domain-elements/indexes.md",
     "reference/domain-elements/object-model.md",

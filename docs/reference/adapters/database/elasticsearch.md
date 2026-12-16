@@ -152,8 +152,8 @@ Model (see below).
 
 ## Custom Elasticsearch Model
 
-Supply a custom `@domain.database_model` when you need ES-specific field tuning
-(analyzers, multi-fields, normalizers, etc.). User-defined fields take
+Declare a custom model as a subclass of `DatabaseModel` when you need ES-specific
+field tuning (analyzers, multi-fields, normalizers, etc.). User-defined fields take
 precedence; unmapped attributes are filled in automatically from the aggregate.
 This example needs a running Elasticsearch server:
 

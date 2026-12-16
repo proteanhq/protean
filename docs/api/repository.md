@@ -1,4 +1,4 @@
-# BaseRepository
+# Repository
 
 Base class for repositories, the persistence abstraction for aggregates.
 Repositories provide a collection-oriented interface (`add`, `get`, `all`) to
@@ -9,7 +9,7 @@ See [Repositories guide](../guides/change-state/repositories.md) for practical
 usage and [Repositories concept](../concepts/building-blocks/repositories.md)
 for design rationale.
 
-::: protean.core.repository.BaseRepository
+::: protean.Repository
     options:
       show_root_heading: false
       inherited_members: false

@@ -68,9 +68,9 @@ sequenceDiagram
 
 | CQRS Element | Event Sourcing Change |
 |--------------|-----------------------|
-| `@domain.aggregate` | Add `event_sourced=True` option |
+| `class X(Aggregate):` | Add `event_sourced=True` class keyword |
 | Aggregate methods | Use `@apply` decorator for event application |
-| `@domain.repository` | Replace with a `BaseEventSourcedRepository` subclass registered with `domain.register(<Repository>, part_of=<Aggregate>)` |
+| `class X(Repository, part_of=Y):` | Replace with a subclass of `EventSourcedRepository`, with `part_of=<Aggregate>` as a class keyword |
 | Persistence Store | Replace with **Event Store** (e.g., Message DB) |
 | Everything else | Commands, Command Handlers, Projections, Projectors, unchanged |
 

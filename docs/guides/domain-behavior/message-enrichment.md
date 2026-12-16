@@ -50,7 +50,7 @@ appended to `aggregate._events`. This means:
 
 ```python
 # fragment
-def enricher(event: BaseEvent, aggregate: BaseAggregate) -> dict[str, Any]:
+def enricher(event: Event, aggregate: Aggregate) -> dict[str, Any]:
     """Return key-value pairs to merge into metadata.extensions."""
 ```
 
@@ -84,7 +84,7 @@ receive only the command (no aggregate):
 
 ```python
 # fragment
-def enricher(command: BaseCommand) -> dict[str, Any]:
+def enricher(command: Command) -> dict[str, Any]:
     """Return key-value pairs to merge into metadata.extensions."""
 ```
 

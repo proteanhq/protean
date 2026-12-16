@@ -26,7 +26,7 @@ An event is a class that subclasses `Event`:
 ```
 
 Events are always connected to an Aggregate class, specified with the
-`part_of` param in the decorator. An exception to this rule is when the
+`part_of` class keyword. An exception to this rule is when the
 Event class has been marked _Abstract_.
 
 ### Abstract Events
@@ -382,8 +382,8 @@ You can set the version with the `__version__` class attribute:
 --8<-- "guides/domain-definition/events/007/domain.py:event"
 ```
 
-Equivalently, pass `version=` to the decorator, keeping the version alongside the
-other options rather than inside the class body:
+Equivalently, pass `version=` as a class keyword, keeping the version alongside
+the other options rather than inside the class body:
 
 ```python hl_lines="1"
 --8<-- "guides/domain-definition/events/008/domain.py:event"
@@ -394,7 +394,7 @@ raises an `IncorrectUsageError`. Commands accept the same `version=` option.
 
 When event schemas evolve, you can add defaulted fields, rename a field in
 place with [`renamed_from`](../../reference/fields/arguments.md#renamed_from),
-retire an event with the `deprecated` and `superseded_by` decorator options,
+retire an event with the `deprecated` and `superseded_by` class keywords,
 and register **upcasters** that transform old payloads to the current schema
 during deserialization. See the
 [Evolving Events Over Time](../evolving-events.md) guide for the end-to-end
@@ -445,7 +445,7 @@ schemas evolve over time. Instead, they rely on the owning service to compute
 and produce a fully detailed fact event.
 
 Fact events are generated automatically by the framework with the
-`fact_events=True` option in the `domain.aggregate` decorator. The
+`fact_events=True` class keyword on the `Aggregate` base. The
 generated event class is named `<AggregateName>FactEvent` and is written
 to a dedicated stream: `<stream_category>-fact-<aggregate_id>`. This
 separation lets internal consumers subscribe to granular delta events while
