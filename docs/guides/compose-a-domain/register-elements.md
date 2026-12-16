@@ -3,7 +3,7 @@
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
 Each domain element is a class statement on the base class of its kind.
-`domain.init()` registers the class in the domain.
+`domain.init()` registers each class in the domain's folder.
 
 ## With a class statement
 
@@ -114,8 +114,7 @@ that a live domain holds, `register()` raises `IncorrectUsageError`:
 A class belongs to one live domain at a time. Close domain `Shop` first.
 ```
 
-A class statement with `domain=`, `register()` and the folder traversal all
-raise it.
+`register()` and the folder traversal both raise it.
 A shared value object is exempt: each live domain whose elements name it in a
 field registers it. A value object registered with a `part_of` option is not
 exempt.
@@ -180,7 +179,7 @@ reloaded before the module it imports.
 A class statement with `domain=` registers the class when Python runs it. Use
 `domain=` for a class outside the domain's folder:
 
-```python hl_lines="9"
+```python hl_lines="8"
 --8<-- "guides/compose-a-domain/014/domain.py:full"
 ```
 

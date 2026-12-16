@@ -27,15 +27,11 @@ An Entity is a class that subclasses `Entity`:
 --8<-- "guides/domain-definition/007/domain.py:full"
 ```
 
-An Entity has to be associated with an Aggregate. If `part_of` is not
-specified while defining the entity, you will see an `IncorrectUsageError`:
+An Entity has to be associated with an Aggregate. When `domain.init()`
+registers an entity declared with no `part_of`, it raises
+`IncorrectUsageError`:
 
-```pycon
->>> class Comment(Entity):
-...     content = String(max_length=500)
-...
-Traceback (most recent call last):
-  ...
+```text
 protean.exceptions.IncorrectUsageError: Entity `Comment` needs to be associated with an Aggregate
 ```
 

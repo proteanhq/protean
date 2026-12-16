@@ -64,9 +64,12 @@ assignment, fact-event generation) never enumerate upcasters.
 
 Registration flow:
 
-1. The `Upcaster` class statement calls `_register_element(DomainObjects.UPCASTER, ...)`,
-   which runs `upcaster_factory()` for validation and stores the class in the registry.
-2. During `domain.init()`, `_build_upcaster_chains()` reads the registered
+1. `domain.init()` registers each `Upcaster` class in the domain's folder. A
+   class statement with `domain=` registers its class when Python creates it.
+   Either path calls `_register_element(DomainObjects.UPCASTER, ...)`, which
+   runs `upcaster_factory()` for validation and stores the class in the
+   registry.
+2. Later in `domain.init()`, `_build_upcaster_chains()` reads the registered
    upcasters from the registry and builds the chain. The build fails fast: a
    malformed chain raises `ConfigurationError`, and so does an `event_type`
    string that names no registered event.
@@ -113,8 +116,8 @@ A class statement on the `Upcaster` base takes the `event_type`,
 --8<-- "concepts/internals/event-upcasting/001/domain.py:registration"
 ```
 
-Both class statements call `upcaster_factory()` for validation and store the
-result in the domain registry. Together the two upcasters above form the
+`domain.init()` registers both classes, and runs `upcaster_factory()` on each
+for validation. Together the two upcasters above form the
 chain `v1 → v2 → v3`.
 
 ## Chain Building

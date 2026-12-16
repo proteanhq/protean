@@ -38,8 +38,9 @@ Out[1]:
 ### `abstract`
 
 Every element kind takes the `abstract` class keyword. A class declared with
-`abstract=True` registers in no domain, gets no `id` field and cannot be
-instantiated. Use it as a base that subclasses share.
+`abstract=True` registers in no domain. Use it as a base that subclasses share.
+Creating an instance of an abstract aggregate, entity, value object, command,
+event, projection or process manager raises `NotSupportedError`.
 
 !!!note
     Field orders are preserved in container elements.

@@ -76,8 +76,6 @@ Suppress the narrowest thing that works: one code on one element. It applies to
 that element only, so it cannot quietly disable a rule across the domain the way
 a config-level suppression can. Use `suppress_checks` when a rule is wrong
 about *this* element, and leave the rule on when it is only inconvenient.
-`protean check` reports what is suppressed, so a suppression is a claim you are
-making in public.
 
 You set config-wide suppressions with the `[lint].suppressions` key
 in [configuration](../configuration/index.md).
@@ -87,8 +85,8 @@ in [configuration](../configuration/index.md).
 Marks the element deprecated, and the IR records it. The value is a `since`
 version string, such as `"0.20"`, or a dict with a `since` version and an
 optional `removal` version: `{"since": "0.20", "removal": "0.22"}`.
-Registration raises `ConfigurationError` when the dict has no `since`, or when
-a version is not a string.
+The class statement raises `ConfigurationError` when the dict has no `since`,
+or when a version is not a string.
 
 ---
 
@@ -114,9 +112,10 @@ A class registers in a domain in one of these ways:
 ```
 
 When two of these name different domains, the class statement raises
-`IncorrectUsageError`. A class statement in the domain's folder that runs after
-`domain.init()` raises `IncorrectUsageError`, because `init()` has already
-assigned the folder's classes. Declare element classes at module level.
+`IncorrectUsageError`. A concrete class that gets no domain from `domain=`,
+a base class or a class it names raises `IncorrectUsageError` when its
+statement runs in the domain's folder after `domain.init()`, because `init()`
+has already assigned the folder's classes. Declare element classes at module level.
 
 A subclass takes no class keywords from its base classes. A subclass of an
 event declared with `part_of=Order` restates `part_of`. A subclass with no class
@@ -138,7 +137,8 @@ A class statement raises `ConfigurationError` for these keywords and attributes:
   element's `DatabaseModel`.
 - a Pydantic setting, such as `frozen` or `extra`. For an immutable element,
   declare a `ValueObject`.
-- a `meta_` attribute in the class body. Protean sets `meta_`.
+- a `meta_` attribute in the class body that is not an `Options` object, or
+  that comes with class keywords. Protean sets `meta_`.
 - an inner `class Meta:`.
 - an `abstract` value that is not `True` or `False`.
 - a `domain` value that is not a `Domain` object.
@@ -148,7 +148,9 @@ A class statement raises `IncorrectUsageError` when:
 - two sources give the class different domains.
 - a subclass with no class keywords gets a domain, and its base class names
   `part_of`, `projector_for` or `event_type`.
-- it runs in the domain's folder after `domain.init()`.
+- it declares a concrete class that gets no domain from `domain=`, a base
+  class or a class it names, and it runs in the domain's folder after
+  `domain.init()`.
 
 An `Entity` or a `CommandHandler` with no `part_of` raises
 `IncorrectUsageError` when it gets a domain.

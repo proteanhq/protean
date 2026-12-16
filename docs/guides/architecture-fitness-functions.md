@@ -135,9 +135,8 @@ documented exception for that element:
 ```
 
 `suppress_checks` accepts a list of rule codes (a bare string is treated as a
-single code). It is available on every domain element's class statement,
-aggregates, entities, value objects, events, commands, handlers, projections,
-and so on.
+single code). Every element base except `Upcaster` takes it as a class
+keyword.
 
 ### Config-level: `[lint].suppressions`
 
