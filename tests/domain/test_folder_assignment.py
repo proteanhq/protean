@@ -4,6 +4,7 @@ Each test copies a package tree from ``tests/support/folder_trees`` into
 ``tmp_path`` and builds its domains on the copy.
 """
 
+import gc
 import importlib
 import importlib.util
 import logging
@@ -230,6 +231,21 @@ class TestAssignment:
             loaded = shop.repository_for(order_cls).get(order.id)
 
         assert [item.sku for item in loaded.items] == ["A1"]
+
+    def test_a_class_statement_that_raised_leaves_no_element(self, trees):
+        trees.copy("raised")
+        shop = trees.domain("fa_shop", "Shop")
+        # With collection off, the half-built class stays alive as it does
+        # between two collections.
+        gc.disable()
+        try:
+            shop.init()
+        finally:
+            gc.enable()
+
+        views = trees.module("fa_shop.views")
+        assert "Remove order (Reference)" in views.error
+        assert _records(shop) == {trees.module("fa_shop.order").Order}
 
     @pytest.mark.parametrize(
         "config", ["domain.toml", ".domain.toml", "pyproject.toml"]

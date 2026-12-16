@@ -100,9 +100,9 @@ _folder_candidates: "weakref.WeakKeyDictionary[type, None]" = (
     weakref.WeakKeyDictionary()
 )
 
-# One list per running traversal. Each list collects the candidates the
-# traversal creates.
-_collectors: list[list[type]] = []
+# One list per running traversal. Each list collects weak references to the
+# candidates the traversal creates, so a class whose statement raised can go.
+_collectors: "list[list[weakref.ref[type]]]" = []
 
 # The Elasticsearch ``Document`` metaclass passes no keywords to
 # ``__init_subclass__``, so the model metaclass hands them over in the namespace.
@@ -386,7 +386,7 @@ def _apply_folder_rules(
         )
     _folder_candidates[cls] = None
     for collected in _collectors:
-        collected.append(cls)
+        collected.append(weakref.ref(cls))
 
 
 def _refuse_two_domains(
@@ -485,9 +485,9 @@ def refuse_other_owners(cls: type, folder_domain: "Domain") -> None:
 
 
 @contextmanager
-def collect_created() -> Iterator[list[type]]:
-    """Collect the concrete classes with no domain created inside the block."""
-    collected: list[type] = []
+def collect_created() -> "Iterator[list[weakref.ref[type]]]":
+    """Collect weak references to the concrete classes with no domain created inside the block."""
+    collected: list[weakref.ref[type]] = []
     _collectors.append(collected)
     try:
         yield collected
