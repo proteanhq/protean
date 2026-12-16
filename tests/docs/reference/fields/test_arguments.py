@@ -203,3 +203,21 @@ def test_renamed_from_is_emitted_into_the_ir():
 
     assert events[0]["fields"]["customer_name"]["renamed_from"] == ["name"]
     assert events[0]["fields"]["total"]["renamed_from"] == ["amount", "sum"]
+
+
+def test_init_false_fields_start_with_their_default_and_none():
+    example = load_example("guides/domain-definition/fields/options/013/domain.py")
+
+    with example.domain.domain_context():
+        order = example.Order(customer="Alice")
+        assert order.status == example.OrderStatus.DRAFT
+        assert order.placed_at is None
+
+        order.place()
+
+    assert order.status == example.OrderStatus.PLACED
+    assert order.placed_at is not None
+    fields = example.Order.__protean_field_meta__
+    assert fields["status"].init is False
+    assert fields["placed_at"].init is False
+    assert fields["customer"].init is True

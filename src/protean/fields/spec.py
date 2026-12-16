@@ -161,6 +161,7 @@ class FieldSpec:
         pattern: For a string field: a regular expression the whole value must
             match. The check runs after ``sanitize``, and a ``None`` value skips
             it.
+        init: ``False`` marks a field that the class's own methods set.
 
     Raises:
         ValidationError: ``auto_now`` or ``auto_now_add`` is set on a field that is
@@ -221,6 +222,7 @@ class FieldSpec:
         greater_than: float | decimal.Decimal | None = None,
         less_than: float | decimal.Decimal | None = None,
         pattern: str | None = None,
+        init: bool = True,
     ) -> None:
         self.python_type = python_type
         self.field_kind = field_kind
@@ -244,6 +246,7 @@ class FieldSpec:
         self.greater_than = greater_than
         self.less_than = less_than
         self.pattern = pattern
+        self.init = init
         self.precision = precision
         self.scale = scale
         self.content_type = content_type
@@ -1037,6 +1040,7 @@ def field[T](
     description: str = "",
     deprecated: str | dict[str, Any] | None = None,
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
+    init: bool = True,
     transitions: Mapping[T, Sequence[T]] | None,
 ) -> T: ...  # pragma: no cover
 
@@ -1063,6 +1067,7 @@ def field(
     description: str = "",
     deprecated: str | dict[str, Any] | None = None,
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
+    init: bool = True,
 ) -> Any: ...  # pragma: no cover
 
 
@@ -1087,6 +1092,7 @@ def field(
     description: str = "",
     deprecated: str | dict[str, Any] | None = None,
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
+    init: bool = True,
     transitions: Mapping[Any, Sequence[Any]] | None = None,
 ) -> Any:
     """Declare the rules of a field whose annotation states its type.
@@ -1094,7 +1100,8 @@ def field(
     ``name: str = field()`` declares a required ``name``. The class that holds the
     declaration builds a ``FieldSpec`` from the annotation and these arguments.
     A field with no ``default`` and no ``default_factory`` is required, also when
-    its annotation accepts ``None``.
+    its annotation accepts ``None``. With ``init=False``, a field whose
+    annotation accepts ``None`` is optional. With no default, it starts as ``None``.
 
     Each rule keyword fits some annotated types, checked after ``| None`` is
     removed. ``max_length`` and ``min_length`` fit ``str``, ``list``, ``set``,
@@ -1151,6 +1158,10 @@ def field(
         deprecated: Marks the field as deprecated. Either a version string, or a
             dict with a ``since`` key and an optional ``removal`` key.
         renamed_from: An old name, or a list of old names, for the field.
+        init: ``False`` marks a field that the class's own methods set. Such
+            a field needs a ``default``, a ``default_factory`` or an
+            annotation that accepts ``None``, which then gives a new instance
+            ``None``.
         transitions: For an Enum field: a map from each state to the states it
             may change to, each named as a member of the Enum. An assignment
             the map does not allow raises ``ValidationError``. A state that is
@@ -1176,7 +1187,8 @@ def field(
             an Enum class, alone or with ``| None``, the map is not a mapping
             from each state to a list of states, or a state in the map is not
             a member of that Enum. ``transitions`` is set on a value object, a
-            command, an event or a query.
+            command, an event or a query. ``init`` is ``False`` and the field
+            has no ``default``, no ``default_factory`` and no ``| None``.
         ValidationError: When the class is created: a value bound is NaN,
             infinite or too large for the IR to write.
     """
@@ -1201,6 +1213,8 @@ def field(
         "description": description or None,
         "deprecated": deprecated,
         "renamed_from": renamed_from,
+        # ``None`` drops the keyword, so only ``init=False`` reaches the spec.
+        "init": None if init else False,
         "transitions": transitions,
     }
     options = {
@@ -1679,6 +1693,9 @@ def _spec_from_annotation(
     if default is None and accepts_none:
         # ``T | None = None`` is an optional field, the same spec as ``String()``.
         default = _UNSET
+        required = False
+    elif accepts_none and options and options.get("init") is False:
+        # The class's own methods set the field, so its value starts as ``None``.
         required = False
     else:
         required = default is _UNSET and default_factory is None
@@ -2232,6 +2249,26 @@ def _skip_type_check(
     return declared
 
 
+def _check_init_false(owner: str, name: str, spec: FieldSpec) -> None:
+    """Raise when an ``init=False`` field has no value to start with.
+
+    Raises:
+        IncorrectUsageError: ``spec.init`` is ``False``, and the field has no
+            default, no default factory and no ``| None``.
+    """
+    if (
+        not spec.init
+        and spec.required
+        and spec.default is _UNSET
+        and spec.default_factory is None
+    ):
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` has `init=False` and no default, so "
+            f"nothing can give it a value. Add a `default`, a `default_factory` "
+            f"or `| None`."
+        )
+
+
 def resolve_fieldspecs(cls: type) -> None:
     """Replace the field declarations on ``cls`` with Pydantic annotations.
 
@@ -2269,7 +2306,9 @@ def resolve_fieldspecs(cls: type) -> None:
             is not exactly the field's type. A field
             declared by its annotation, bare or with ``field()``, has a
             ``list``, ``dict`` or ``set`` default, a function or class as its
-            default, or a default that fails the field's validation.
+            default, or a default that fails the field's validation. A
+            ``field(init=False)`` declaration has no default, no default
+            factory and no ``| None``.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
@@ -2282,6 +2321,8 @@ def resolve_fieldspecs(cls: type) -> None:
         _check_counts(cls.__name__, name, spec)
         _check_choice_types(cls.__name__, name, spec)
     _check_defaults(cls, own_annots, evaluated, field_meta, reader)
+    for name, spec in field_meta.items():
+        _check_init_false(cls.__name__, name, spec)
 
     resolved_annots = dict(own_annots)
     for name, spec in field_meta.items():
