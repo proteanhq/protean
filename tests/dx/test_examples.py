@@ -16,6 +16,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -120,33 +121,19 @@ def test_every_example_builds_and_initializes(tmp_path):
     assert returncode == 0
 
 
-# An asset that writes a line to ``runs.log`` each time it runs, and declares
-# one aggregate unless ``EMPTY`` is set.
-COUNTED_ASSET = """
-from pathlib import Path
-
-from protean import Aggregate, Domain
-from protean.fields import String
-
-with (Path(__file__).parent / "runs.log").open("a") as log:
-    log.write("run\\n")
-
-domain = Domain(name="Counted")
-
-if not EMPTY:
-
-    class Thing(Aggregate):
-        name = String()
-
-domain.init()
-"""
+# Asset files that write a line to ``runs.log`` each time they run.
+LOADER_ASSETS = Path(__file__).parent / "loader_assets"
 
 
 def write_asset(skills_root: Path, case: str, *, empty: bool = False) -> Path:
-    """Write the counted asset to ``skill/assets/<case>/domain.py`` under ``skills_root``."""
+    """Copy a counted asset to ``skill/assets/<case>/domain.py`` under ``skills_root``.
+
+    With ``empty``, the asset declares no element.
+    """
     path = skills_root / "skill" / "assets" / case / "domain.py"
     path.parent.mkdir(parents=True)
-    path.write_text(f"EMPTY = {empty}\n" + COUNTED_ASSET, encoding="utf-8")
+    source = LOADER_ASSETS / ("counted_empty.py" if empty else "counted.py")
+    shutil.copyfile(source, path)
     return path
 
 

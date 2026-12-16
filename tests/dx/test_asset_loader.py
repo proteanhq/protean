@@ -1,12 +1,13 @@
 """Tests for the loader that runs the skill assets in the test process."""
 
+import shutil
 import sys
 
 import pytest
 
 from protean.domain import Domain
 from tests.dx.support import SKILLS_ROOT, close_added_assets, load_asset
-from tests.dx.test_examples import write_asset
+from tests.dx.test_examples import LOADER_ASSETS, write_asset
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -59,12 +60,7 @@ def test_an_asset_loads_in_two_tests_in_a_row(case):
 def test_a_failed_load_leaves_no_module_or_domain(tmp_path):
     path = tmp_path / "skill/assets/broken/domain.py"
     path.parent.mkdir(parents=True)
-    path.write_text(
-        "from protean import Domain\n"
-        "domain = Domain(name='Broken')\n"
-        "raise RuntimeError('broken asset')\n",
-        encoding="utf-8",
-    )
+    shutil.copyfile(LOADER_ASSETS / "broken.py", path)
     before = set(sys.modules)
 
     with pytest.raises(RuntimeError, match="broken asset"):

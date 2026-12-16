@@ -51,7 +51,7 @@ with domain.domain_context():
 
     # Convert to dictionary
     inventory.to_dict()
-    # {'product_id': '123', 'name': 'Laptop', 'price': 999.99, 'stock_quantity': 50, 'last_updated': None}
+    # {'product_id': '123', 'name': 'Laptop', 'price': '999.99', 'stock_quantity': 50, 'last_updated': None}
 
     # String representation
     str(inventory)

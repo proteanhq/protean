@@ -11,7 +11,8 @@
   mean" when a close name exists. An inner class named `Meta` raises, and the
   message names the class keywords.
 - Run `protean upgrade --check <path>` to list each old decorator form by file
-  and line with its fix. `protean upgrade <path>` rewrites each one.
+  and line with its fix. `protean upgrade <path>` rewrites the forms it can and
+  lists each form it leaves unchanged. Fix a listed form by hand.
 - Keep one aggregate per transaction. Cross-aggregate consistency is eventual,
   carried by events.
 - Put validation in the domain layer: field constraints, value-object invariants,

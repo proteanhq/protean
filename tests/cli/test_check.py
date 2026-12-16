@@ -23,6 +23,7 @@ from protean.cli.check import (
 )
 from protean.utils import fqn
 from tests.cli._envelope import assert_envelope
+from tests.dx.support import discover_assets
 
 runner = CliRunner()
 
@@ -1100,8 +1101,8 @@ class TestCheckSingleFileDomain:
 @pytest.mark.parametrize(
     "asset",
     [
-        "add-use-case/assets/use_case_basic.py",
-        "domain-service/assets/domain_service_callable.py",
+        "add-use-case/assets/use_case_basic/domain.py",
+        "domain-service/assets/domain_service_callable/domain.py",
     ],
 )
 def test_asset_check_matches_check_without_traversal(asset):
@@ -1122,10 +1123,7 @@ def test_asset_check_matches_check_without_traversal(asset):
 @pytest.mark.no_test_domain
 @pytest.mark.parametrize(
     "asset",
-    sorted(
-        str(path.relative_to(_SKILLS_ROOT))
-        for path in _SKILLS_ROOT.glob("*/assets/*.py")
-    ),
+    [str(path.relative_to(_SKILLS_ROOT)) for path in discover_assets(_SKILLS_ROOT)],
 )
 def test_check_on_every_asset_exits_without_a_traceback(asset):
     result = _check_in_child(

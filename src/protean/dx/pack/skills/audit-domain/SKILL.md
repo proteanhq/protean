@@ -330,9 +330,9 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 Would produce:
 
 ```
-CRITICAL: Transaction boundary violation: handler modifies both Order and Inventory (lines 12-14)
-HIGH: Logic leak: validation and calculation in handler, not aggregate (lines 5-9)
-HIGH: Missing events: Inventory update should be event-driven, not direct (lines 12-14)
+CRITICAL: Transaction boundary violation: handler modifies both Order and Inventory (lines 9-13)
+HIGH: Logic leak: validation and calculation in handler, not aggregate (lines 4-8)
+HIGH: Missing events: Inventory update should be event-driven, not direct (lines 11-13)
 MEDIUM: AGGREGATE_WITHOUT_COMMAND_HANDLER on Inventory (from check)
 LOW: AGGREGATE_NO_INVARIANTS on Order and Inventory (from check)
 ```

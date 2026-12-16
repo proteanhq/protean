@@ -1,4 +1,4 @@
-"""Issue tracker domain with each kind of testable element, for coverage analysis."""
+"""Issue tracker domain with each kind of testable element apart from child entities, for coverage analysis."""
 
 from protean import (
     Aggregate,

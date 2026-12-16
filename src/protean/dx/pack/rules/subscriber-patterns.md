@@ -11,7 +11,7 @@ Subscribers implement `__call__(self, payload: dict)`, not `@handle`. The payloa
 always a raw dict — subscribers are the anti-corruption layer (ACL) at the domain boundary:
 
 ```python
-class ExternalOrderSubscriber(Subscriber, channel="orders"):
+class ExternalOrderSubscriber(Subscriber, stream="orders"):
     def __call__(self, payload: dict) -> None:
         # Translate external format to domain command
         command = PlaceOrder(

@@ -172,7 +172,7 @@ Do not report missing tests for framework-guaranteed behavior:
 
 ## Complete examples
 
-- [Issue tracker domain](assets/coverage_domain_with_gaps/domain.py): Domain with all testable element categories
+- [Issue tracker domain](assets/coverage_domain_with_gaps/domain.py): Domain with every testable element category apart from entity management
 
 ## Detailed references
 

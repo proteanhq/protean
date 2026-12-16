@@ -1,4 +1,4 @@
-"""Store amount and currency as separate fields on the Order aggregate and its entity.
+"""Store amount and currency as separate fields on the Invoice aggregate and its entity.
 
 Invoice's methods do the money arithmetic on the bare fields.
 extract_vo_money_after/domain.py shows the extraction.

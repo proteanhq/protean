@@ -58,7 +58,7 @@ class OrderFulfillmentPM(
 
 ## Key rules
 
-1. **Requires `stream_categories` or `aggregates`**: PM must subscribe to at least one event stream: `class MyPM(ProcessManager, stream_categories=["domain::order", "domain::payment"])`. Alternatively, pass `aggregates=[Order, Payment]` and Protean infers the stream categories
+1. **Stream categories come from options or from the handled events**: Pass `stream_categories`, as in `class MyPM(ProcessManager, stream_categories=["domain::order", "domain::payment"])`, or pass `aggregates=[Order, Payment]` and Protean takes their stream categories. With neither option, `domain.init()` sets the stream categories of the aggregates that the handled events belong to
 2. **Use `@handle` with PM-specific parameters**: Each handler uses `@handle(EventClass, start=..., correlate=..., end=...)`. These three parameters control lifecycle and routing
 3. **Every handler must specify `correlate`**: Maps events to PM instances: `correlate="order_id"` (string) or `correlate={"order_id": "ext_order_ref"}` (dict when names differ)
 4. **At least one handler must have `start=True`**: The entry point that creates new PM instances. Protean enforces at least one; a PM with none fails at `domain.init()` with `IncorrectUsageError`. If a non-start event arrives with no existing PM, it is silently skipped
