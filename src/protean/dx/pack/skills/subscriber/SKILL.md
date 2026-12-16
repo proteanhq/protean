@@ -161,9 +161,9 @@ class MySubscriber(Subscriber):
 
 Instead: Always specify stream.
 
-A subscriber with no stream has nothing to consume, so it never registers:
-the `Subscriber` base class raises `IncorrectUsageError` at class definition time,
-with the message "Subscriber `MySubscriber` needs to be associated with a
+A subscriber with no stream has nothing to consume, so it never registers.
+The class statement succeeds, and `domain.init()` raises `IncorrectUsageError`
+when it registers the class, with the message "Subscriber `MySubscriber` needs to be associated with a
 stream". `check` reports the same problem as `SUBSCRIBER_NO_STREAMS`, which it
 can only see in materialized IR that was loaded or hand-edited after the
 stream was removed.
