@@ -1,26 +1,22 @@
-from protean import Domain, handle
+from protean import Aggregate, Domain, Event, EventHandler, handle
 from protean.fields import Identifier, String
 
 domain = Domain(name="Foreign")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     name = String()
 
 
-@domain.event(part_of=Order)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier()
 
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     sku = String()
 
 
-@domain.event_handler(part_of=Inventory)
-class InventoryHandler:
+class InventoryHandler(EventHandler, part_of=Inventory):
     @handle(OrderPlaced)
     def on_placed(self, event):
         pass

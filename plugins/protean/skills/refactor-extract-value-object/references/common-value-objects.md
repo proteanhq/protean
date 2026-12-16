@@ -8,8 +8,7 @@ Implementations of the value objects named in the SKILL.md detection tables.
 from decimal import Decimal as D
 
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount = Decimal(precision=19, scale=4, required=True)
     currency = String(max_length=3, default="USD")
 
@@ -36,8 +35,7 @@ class Money:
 ## Address
 
 ```python
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street = String(required=True, max_length=200)
     city = String(required=True, max_length=100)
     state = String(required=True, max_length=50)
@@ -53,13 +51,13 @@ class Address:
 Also look for `String` fields with an `_email` suffix or hand-written email checks.
 
 ```python
-@domain.value_object
-class Email:
+class Email(ValueObject):
     address = String(required=True, max_length=255)
 
     @invariant.post
     def must_be_valid_email(self):
         if self.address and "@" not in self.address:
+            from protean import ValueObject
             from protean.exceptions import ValidationError
             raise ValidationError({"address": ["Invalid email format"]})
 ```
@@ -67,14 +65,14 @@ class Email:
 ## DateRange
 
 ```python
-@domain.value_object
-class DateRange:
+class DateRange(ValueObject):
     start = Date(required=True)
     end = Date(required=True)
 
     @invariant.post
     def end_must_be_after_start(self):
         if self.start and self.end and self.end < self.start:
+            from protean import ValueObject
             from protean.exceptions import ValidationError
             raise ValidationError({"end": ["End date must be after start date"]})
 
@@ -86,14 +84,14 @@ class DateRange:
 ## Coordinates
 
 ```python
-@domain.value_object
-class Coordinates:
+class Coordinates(ValueObject):
     latitude = Float(required=True)
     longitude = Float(required=True)
 
     @invariant.post
     def must_be_valid_coordinates(self):
         if self.latitude is not None and not (-90 <= self.latitude <= 90):
+            from protean import ValueObject
             from protean.exceptions import ValidationError
             raise ValidationError({"latitude": ["Must be between -90 and 90"]})
         if self.longitude is not None and not (-180 <= self.longitude <= 180):
@@ -104,13 +102,13 @@ class Coordinates:
 ## Percentage
 
 ```python
-@domain.value_object
-class Percentage:
+class Percentage(ValueObject):
     value = Float(required=True)
 
     @invariant.post
     def must_be_in_range(self):
         if self.value is not None and not (0 <= self.value <= 100):
+            from protean import ValueObject
             from protean.exceptions import ValidationError
             raise ValidationError({"value": ["Must be between 0 and 100"]})
 

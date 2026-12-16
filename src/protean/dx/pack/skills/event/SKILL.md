@@ -20,16 +20,18 @@ An event records a change that has happened to one aggregate, so other parts of 
 
 ## Basic structure
 
-An event is defined using the `@domain.event(part_of="...")` decorator:
+An event is a class that subclasses `Event`, with `part_of` as a class keyword: `class MyEvent(Event, part_of="...")`.
 
 ```python
-from protean import Domain
+from protean import Aggregate, Domain, Event
 from protean.fields import String, DateTime
 
 domain = Domain()
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class Order(Aggregate):
+    customer_id: String(required=True)
+
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
@@ -56,8 +58,12 @@ class OrderPlaced:
 Delta events capture incremental changes to aggregate state. Most events are delta events.
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: String(required=True)
+
+class OrderPlaced(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4, required=True)
@@ -67,8 +73,9 @@ class OrderPlaced:
 Fact events contain complete aggregate state at a point in time (Event-carried State Transfer pattern). You do not write a fact event class. Turn them on with `fact_events=True`, and Protean generates an `<Aggregate>FactEvent` class from the aggregate's fields during `domain.init()`. For `Order`, the class is `OrderFactEvent`.
 
 ```python
-@domain.aggregate(fact_events=True)
-class Order:
+domain = Domain()
+
+class Order(Aggregate, fact_events=True):
     customer_id: String(required=True)
     status: String(default="draft")
 ```
@@ -76,7 +83,7 @@ class Order:
 The repository writes a fact event each time it saves a new or changed aggregate. Saving an unchanged aggregate writes none. The event goes to the `<stream_category>-fact-<id>` stream. Your code never raises it: the repository raises it on the aggregate as it saves, and the unit of work stores it on commit.
 
 ```python
-domain.init(traverse=False)
+domain.init()
 with domain.domain_context():
     order = Order(customer_id="CUST-123")
     domain.repository_for(Order).add(order)
@@ -94,18 +101,21 @@ with domain.domain_context():
 Events can contain value objects for complex immutable data:
 
 ```python
-@domain.value_object
-class Money:
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: String(required=True)
+
+class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
-    total = ValueObject(Money, required=True)
+    total = ValueObjectField(Money, required=True)
     placed_at: DateTime(required=True)
 ```
 
@@ -114,21 +124,28 @@ class OrderPlaced:
 Use `__version__` for schema evolution:
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: String(required=True)
+
+class Money(ValueObject):
+    amount: Decimal(precision=19, scale=4, required=True)
+    currency: String(max_length=3, default="USD")
+
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
 
 # Later, when schema evolves
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 2
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
-    total = ValueObject(Money)  # New field in v2
+    total = ValueObjectField(Money)  # New field in v2
 ```
 
 An event keeps its class name across versions, and the class always describes the current schema. When `__version__` goes up, register an upcaster that turns a stored payload of the old version into the new one. Protean chains the upcasters and applies them when it reads an old event.
@@ -140,12 +157,23 @@ Events are raised within aggregate methods using `self.raise_()`:
 ```python
 from datetime import datetime, timezone
 
-@domain.aggregate
-class Order:
+domain = Domain()
+
+class Money(ValueObject):
+    amount: Decimal(precision=19, scale=4, required=True)
+    currency: String(max_length=3, default="USD")
+
+class OrderPlaced(Event, part_of="Order"):
+    order_id: String(required=True, identifier=True)
+    customer_id: String(required=True)
+    total = ValueObjectField(Money)
+    placed_at: DateTime(required=True)
+
+class Order(Aggregate):
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
     status: String(default="draft")
-    total = ValueObject(Money)
+    total = ValueObjectField(Money)
 
     def place(self):
         if self.status != "draft":
@@ -171,8 +199,7 @@ This aggregate stores its state, so the method changes the state first and then 
 
 ```python
 # fragment
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_entity = HasOne(OrderEntity)  # Wrong! Events can't contain entities
 ```
 
@@ -181,8 +208,12 @@ class OrderPlaced:
 ### ❌ Including too much unnecessary data
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: String(required=True)
+
+class OrderPlaced(Event, part_of="Order"):
     # Including entire customer object when only ID is needed
     customer_name: String()
     customer_email: String()
@@ -193,8 +224,7 @@ class OrderPlaced:
 ✅ **Instead: Only necessary information**
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     customer_id: String(required=True)  # Just the ID
 ```
 
@@ -211,14 +241,19 @@ event.order_id = "789"  # Wrong! Events are immutable
 Assigning to a field of an event raises `IncorrectUsageError`. To record a different fact, raise a new event.
 
 ```python
+from protean import Aggregate, Domain, Event
 from protean.exceptions import IncorrectUsageError
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: String(required=True)
+
+class OrderPlaced(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
 
-domain.init(traverse=False)
+domain.init()
 with domain.domain_context():
     event = OrderPlaced(order_id="123", customer_id="456")
     try:
@@ -247,11 +282,11 @@ with domain.domain_context():
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
-- [Simple Delta Event](assets/event_simple.py): Basic event with minimal fields
-- [Event with Value Objects](assets/event_with_value_object.py): Events containing value objects
-- [Fact Event](assets/event_fact.py): Fact events generated with `fact_events=True`
-- [Event Versioning](assets/event_versioning.py): Schema evolution examples
-- [Raising Events](assets/raising_events.py): Complete example with aggregate raising events
+- [Simple Delta Event](assets/event_simple/domain.py): Basic event with minimal fields
+- [Event with Value Objects](assets/event_with_value_object/domain.py): Events containing value objects
+- [Fact Event](assets/event_fact/domain.py): Fact events generated with `fact_events=True`
+- [Event Versioning](assets/event_versioning/domain.py): Schema evolution examples
+- [Raising Events](assets/raising_events/domain.py): Complete example with aggregate raising events
 
 ### Related Skills
 - `aggregate`: Events are always part of aggregates

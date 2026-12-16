@@ -13,7 +13,7 @@ When an exception occurs in an event handler method:
 
 ## Code
 
-See [assets/event_handler_error_handling.py](../assets/event_handler_error_handling.py) for a complete example.
+See [assets/event_handler_error_handling/domain.py](../assets/event_handler_error_handling/domain.py) for a complete example.
 
 ## The handle_error Method
 
@@ -24,31 +24,26 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-@domain.aggregate
-class Shipment:
+class Shipment(Aggregate):
     order_id: Identifier(required=True)
     status: String(default="pending")
 
-@domain.event(part_of=Shipment)
-class ShipmentDispatched:
+class ShipmentDispatched(Event, part_of=Shipment):
     shipment_id: Identifier(required=True)
 
-@domain.aggregate
-class ShipmentLog:
+class ShipmentLog(Aggregate):
     log_id: Identifier(identifier=True)
     shipment_id: Identifier(required=True)
     message: Text(required=True)
 
-@domain.command(part_of=ShipmentLog)
-class RecordShipmentLog:
+class RecordShipmentLog(Command, part_of=ShipmentLog):
     log_id: Identifier(required=True)
     shipment_id: Identifier(required=True)
     message: Text(required=True)
 ```
 
 ```python
-@domain.event_handler(part_of=Shipment)
-class ShipmentNotifier:
+class ShipmentNotifier(EventHandler, part_of=Shipment):
     @handle(ShipmentDispatched)
     def on_shipment_dispatched(self, event: ShipmentDispatched):
         current_domain.process(

@@ -9,16 +9,13 @@ A message broker carries the event from one to the other.
 
 The examples below use the two domains from the
 [worked example](../SKILL.md#worked-example-sales-and-fulfilment). Sales owns
-`Order`, and `Order.place()` raises the `OrderPlaced` event defined below.
-Fulfilment owns `Shipment` and its command handler, shown at the end of this page,
-and the `CreateShipment` command its subscriber sends:
+`Order`, and `Order.place()` raises the `OrderPlaced` event defined below:
 
 ```python
 sales = Domain(name="Sales")
 
 
-@sales.aggregate
-class Order:
+class Order(Aggregate):
     customer_id = String(required=True, max_length=50)
     address = String(required=True, max_length=200)
     status = String(default="placed", max_length=20)
@@ -32,15 +29,6 @@ class Order:
                 address=self.address,
             )
         )
-
-
-fulfilment = Domain(name="Fulfilment")
-
-
-@fulfilment.command(part_of="Shipment")
-class CreateShipment:
-    order_id = Identifier(required=True)
-    address = String(required=True)
 ```
 
 ## The moves
@@ -51,8 +39,7 @@ The context that owns the change raises a domain event and marks it published, s
 it is part of that context's published language:
 
 ```python
-@sales.event(part_of="Order", published=True)
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order", published=True):
     order_id = Identifier(required=True)
     customer_id = String(required=True)
     address = String(required=True)
@@ -75,6 +62,18 @@ sales.config["outbox"]["external_brokers"] = ["events"]
 ```
 
 ### 1b. The consuming context declares the same broker
+
+Fulfilment owns `Shipment` and its command handler, shown at the end of this
+page, and the `CreateShipment` command its subscriber sends:
+
+```python
+fulfilment = Domain(name="Fulfilment")
+
+
+class CreateShipment(Command, part_of="Shipment"):
+    order_id = Identifier(required=True)
+    address = String(required=True)
+```
 
 Broker names are local to a `Domain`. A second `Domain` does not see the first
 one's `events` entry, so the consumer declares its own and the subscriber binds
@@ -129,8 +128,7 @@ unpacked below are the whole contract fulfilment depends on:
 SALES_ORDER_PLACED = "Sales.OrderPlaced.v1"
 
 
-@fulfilment.subscriber(stream="sales::order", broker="events")
-class OrderPlacedSubscriber:
+class OrderPlacedSubscriber(Subscriber, stream="sales::order", broker="events"):
     def __call__(self, payload: dict) -> None:
         if payload["metadata"]["headers"]["type"] != SALES_ORDER_PLACED:
             return
@@ -157,8 +155,7 @@ The consuming aggregate holds the far side by its identifier, a plain
 `Identifier` field:
 
 ```python
-@fulfilment.aggregate
-class Shipment:
+class Shipment(Aggregate):
     order_id = Identifier(required=True)
     address = String(required=True, max_length=200)
     status = String(default="pending", max_length=20)
@@ -167,8 +164,7 @@ class Shipment:
 Fulfilment's own command handler opens the shipment the subscriber asked for:
 
 ```python
-@fulfilment.command_handler(part_of=Shipment)
-class ShipmentCommandHandler:
+class ShipmentCommandHandler(CommandHandler, part_of=Shipment):
     @handle(CreateShipment)
     def create_shipment(self, command):
         shipment = Shipment(order_id=command.order_id, address=command.address)

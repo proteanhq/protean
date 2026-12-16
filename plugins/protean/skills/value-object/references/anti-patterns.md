@@ -9,8 +9,7 @@ Each section shows a mistake made with value objects, then the correct form.
 **❌ Bad: Using primitives everywhere**
 ```python
 # fragment
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: String(required=True)
 
     # Flattened money
@@ -32,14 +31,12 @@ Validation and rules for the amount and the address get repeated wherever the fi
 from decimal import Decimal as D
 
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True, min_value=0)
 
 
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street: String(required=True, max_length=100)
     city: String(required=True, max_length=50)
     state: String(required=True, max_length=50)
@@ -47,11 +44,10 @@ class Address:
     country: String(required=True, max_length=50)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
-    total = ValueObject(Money, required=True)
-    shipping_address = ValueObject(Address, required=True)
+    total = ValueObjectField(Money, required=True)
+    shipping_address = ValueObjectField(Address, required=True)
 ```
 
 ## Attempting to Modify Immutable Objects
@@ -75,25 +71,8 @@ with pytest.raises(IncorrectUsageError):
 ```
 
 **✅ Good: Replacing entire value object**
-```python
-domain.init(traverse=False)
 
-with domain.domain_context():
-    order = Order(
-        customer_id="CUST-001",
-        total=Money(currency="USD", amount=D("100.00")),
-        shipping_address=Address(
-            street="123 Main St",
-            city="Boston",
-            state="MA",
-            postal_code="02101",
-            country="USA",
-        ),
-    )
-
-    # Create new instance and replace
-    order.total = Money(currency="USD", amount=D("200.00"))
-```
+The [end of this page](#a-runnable-example) has a runnable example. It declares its own `Money`, `Address` and `Order`, then replaces an `Order`'s `total` with a new `Money` instance.
 
 A value object method that returns a new instance works the same way: `order.total = order.total.multiply(D("0.9"))`. See [Anemic Value Objects](#anemic-value-objects) for such a method.
 
@@ -102,8 +81,7 @@ A value object method that returns a new instance works the same way: `order.tot
 **❌ Bad: Modifying self in methods**
 ```python
 # fragment
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
@@ -115,8 +93,7 @@ class Money:
 
 **✅ Good: Methods return new instances**
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
@@ -135,8 +112,7 @@ class Money:
 **❌ Bad: Adding ID fields**
 ```python
 # fragment
-@domain.value_object
-class Address:
+class Address(ValueObject):
     id: Auto(identifier=True)  # Error! Value objects can't have identity
     street: String(required=True)
     city: String(required=True)
@@ -145,16 +121,14 @@ class Address:
 **❌ Bad: Marking fields as identifier**
 ```python
 # fragment
-@domain.value_object
-class Email:
+class Email(ValueObject):
     address: String(identifier=True)  # Error!
 ```
 
 **❌ Bad: Marking fields as unique**
 ```python
 # fragment
-@domain.value_object
-class PhoneNumber:
+class PhoneNumber(ValueObject):
     number: String(unique=True)  # Error!
 ```
 
@@ -162,8 +136,7 @@ Registering any of these raises `IncorrectUsageError`. A value object is identif
 
 **✅ Good: If you need identity, use an Entity**
 ```python
-@domain.entity(part_of="Customer")
-class ContactMethod:
+class ContactMethod(Entity, part_of="Customer"):
     # Entities can have identity
     contact_id: String(identifier=True)
     email: String(required=True)
@@ -177,17 +150,15 @@ class ContactMethod:
 **❌ Bad: Just data, no behavior**
 ```python
 # fragment
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
     # No methods!
 
 
 # Business logic scattered across aggregates
-@domain.aggregate
-class Order:
-    total = ValueObject(Money)
+class Order(Aggregate):
+    total = ValueObjectField(Money)
 
     def calculate_discount(self, percentage: D) -> Money:
         # Logic that should be in Money
@@ -200,8 +171,7 @@ class Order:
 
 **✅ Good: Value objects with behavior**
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
@@ -220,9 +190,8 @@ class Money:
         )
 
 
-@domain.aggregate
-class Order:
-    total = ValueObject(Money)
+class Order(Aggregate):
+    total = ValueObjectField(Money)
 
     def calculate_discount(self, percentage: D) -> Money:
         # Use value object's behavior
@@ -236,8 +205,7 @@ class Order:
 **❌ Bad: Referencing entities**
 ```python
 # fragment
-@domain.value_object
-class OrderSummary:
+class OrderSummary(ValueObject):
     order_id: String()  # Reference to Order entity
     customer_id: String()  # Reference to Customer entity
     total: Decimal(precision=19, scale=4)
@@ -249,19 +217,17 @@ The value object now depends on the lifecycle of the entities it names. In the v
 
 **✅ Good: Self-contained value objects**
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     # Self-contained, no entity references
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     # Aggregate contains VOs and entity references
     order_id: String(identifier=True)
     customer_id: Identifier(required=True)  # Another aggregate, held by id
-    total = ValueObject(Money)
+    total = ValueObjectField(Money)
 ```
 
 ## Missing Validation
@@ -271,8 +237,7 @@ class Order:
 **❌ Bad: Accepting invalid values**
 ```python
 # fragment
-@domain.value_object
-class Email:
+class Email(ValueObject):
     address: String(max_length=254)
     # No validation!
 
@@ -283,12 +248,12 @@ email = Email(address="")  # Should fail!
 
 **✅ Good: Validation built-in**
 ```python
+from protean import ValueObject
 from protean.exceptions import ValidationError
 from protean.fields.validators import RegexValidator
 
 
-@domain.value_object
-class Email:
+class Email(ValueObject):
     address: String(
         max_length=254,
         required=True,
@@ -309,8 +274,7 @@ except ValidationError as exc:
 **❌ Bad: Using VO when identity matters**
 ```python
 # fragment
-@domain.value_object
-class Customer:
+class Customer(ValueObject):
     name: String()
     email: String()
     # Customers have identity! Should be entity/aggregate
@@ -323,11 +287,10 @@ class Customer:
 
 **✅ Good: Use aggregate or entity**
 ```python
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     customer_id: String(identifier=True)
     name: String()
-    email = ValueObject(Email)  # Email is VO, Customer is aggregate
+    email = ValueObjectField(Email)  # Email is VO, Customer is aggregate
 ```
 
 ### Anti-Pattern: Entity Should Be Value Object
@@ -335,8 +298,7 @@ class Customer:
 **❌ Bad: Using entity when no identity needed**
 ```python
 # fragment
-@domain.entity(part_of="Order")
-class Money:
+class Money(Entity, part_of="Order"):
     id: Auto()  # Money doesn't need identity!
     currency: String()
     amount: Decimal(precision=19, scale=4)
@@ -350,8 +312,7 @@ class Money:
 
 **✅ Good: Use value object**
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 ```
@@ -363,45 +324,38 @@ class Money:
 **❌ Bad: Excessive nesting**
 ```python
 # fragment
-@domain.value_object
-class Unit:
+class Unit(ValueObject):
     number: String()
 
 
-@domain.value_object
-class Floor:
-    unit = ValueObject(Unit)
+class Floor(ValueObject):
+    unit = ValueObjectField(Unit)
 
 
-@domain.value_object
-class Building:
-    floor = ValueObject(Floor)
+class Building(ValueObject):
+    floor = ValueObjectField(Floor)
 
 
-@domain.value_object
-class Street:
-    building = ValueObject(Building)
+class Street(ValueObject):
+    building = ValueObjectField(Building)
 
 
-@domain.value_object
-class Address:
-    street = ValueObject(Street)  # 5 levels deep!
+class Address(ValueObject):
+    street = ValueObjectField(Street)  # 5 levels deep!
 ```
 
 Every level adds a constructor call or a nested dict when you build the address, and code that reads the unit number reaches through five attributes.
 
 **✅ Good: Reasonable nesting (2-3 levels max)**
 ```python
-@domain.value_object
-class StreetAddress:
+class StreetAddress(ValueObject):
     street_number: String(required=True)
     street_name: String(required=True)
     unit: String()  # Flattened
 
 
-@domain.value_object
-class Address:
-    street_address = ValueObject(StreetAddress)
+class Address(ValueObject):
+    street_address = ValueObjectField(StreetAddress)
     city: String(required=True)
     state: String(required=True)
     postal_code: String(required=True)
@@ -414,8 +368,7 @@ class Address:
 **❌ Bad: Duplicating VO behavior in aggregate**
 ```python
 # fragment
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     line_items = HasMany("LineItem")
 
     def calculate_total(self) -> D:
@@ -431,19 +384,17 @@ class Order:
 This example uses the `Money` class with `multiply` and `add` from [Anemic Value Objects](#anemic-value-objects).
 
 ```python
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: String(required=True)
     quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObject(Money, required=True)
+    unit_price = ValueObjectField(Money, required=True)
 
     @property
     def line_total(self) -> Money:
         return self.unit_price.multiply(self.quantity)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     line_items = HasMany(LineItem)
 
     def calculate_total(self) -> Money:
@@ -465,8 +416,7 @@ class Order:
 **❌ Bad: Vague errors**
 ```python
 # fragment
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
@@ -477,8 +427,7 @@ class Money:
 
 **✅ Good: Clear, specific errors**
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
@@ -488,6 +437,56 @@ class Money:
                 f"Cannot add different currencies: "
                 f"{self.currency} and {other.currency}"
             )
+```
+
+## A runnable example
+
+This page declares `Money`, `Address` and `Order` more than once, each time with a different shape, to illustrate one anti-pattern at a time. The example below declares its own domain and its own classes, so it needs no class from elsewhere on the page. It shows the fix for [Attempting to Modify Immutable Objects](#attempting-to-modify-immutable-objects): initialize the domain, then replace an `Order`'s `total` with a new `Money` instance.
+
+```python
+from decimal import Decimal as D
+
+from protean import Aggregate, Domain, ValueObject
+
+domain = Domain()
+
+
+class Money(ValueObject):
+    currency: String(max_length=3, required=True)
+    amount: Decimal(precision=19, scale=4, required=True, min_value=0)
+
+
+class Address(ValueObject):
+    street: String(required=True, max_length=100)
+    city: String(required=True, max_length=50)
+    state: String(required=True, max_length=50)
+    postal_code: String(required=True, max_length=20)
+    country: String(required=True, max_length=50)
+
+
+class Order(Aggregate):
+    customer_id: Identifier(required=True)
+    total = ValueObjectField(Money, required=True)
+    shipping_address = ValueObjectField(Address, required=True)
+
+
+domain.init()
+
+with domain.domain_context():
+    order = Order(
+        customer_id="CUST-001",
+        total=Money(currency="USD", amount=D("100.00")),
+        shipping_address=Address(
+            street="123 Main St",
+            city="Boston",
+            state="MA",
+            postal_code="02101",
+            country="USA",
+        ),
+    )
+
+    # Create new instance and replace
+    order.total = Money(currency="USD", amount=D("200.00"))
 ```
 
 ## Related

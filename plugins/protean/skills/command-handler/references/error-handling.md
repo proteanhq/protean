@@ -13,7 +13,7 @@ When an exception occurs in a command handler method:
 
 ## Code
 
-See [assets/command_handler_error_handling.py](../assets/command_handler_error_handling.py) for a complete example.
+See [assets/command_handler_error_handling/domain.py](../assets/command_handler_error_handling/domain.py) for a complete example.
 
 ## The handle_error Method
 
@@ -22,13 +22,12 @@ The default `handle_error` implementation (from `HandlerMixin`) does nothing. Ov
 ```python
 import logging
 
-from protean import handle
+from protean import Aggregate, Command, CommandHandler, handle
 from protean.fields import Decimal, Identifier, String
 
 logger = logging.getLogger(__name__)
 
-@domain.aggregate
-class Payment:
+class Payment(Aggregate):
     payment_id: Identifier(identifier=True)
     amount: Decimal(precision=19, scale=4, required=True)
     status: String(default="pending")
@@ -38,13 +37,11 @@ class Payment:
             raise ValueError("Transfer amount must be positive")
         self.status = "completed"
 
-@domain.command(part_of="Payment")
-class TransferFunds:
+class TransferFunds(Command, part_of="Payment"):
     payment_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
-@domain.command_handler(part_of=Payment)
-class PaymentCommandHandler:
+class PaymentCommandHandler(CommandHandler, part_of=Payment):
     @handle(TransferFunds)
     def handle_transfer(self, command: TransferFunds):
         payment = Payment(payment_id=command.payment_id, amount=command.amount)
@@ -76,7 +73,7 @@ def handle_error(cls, exc: Exception, message) -> None:
 - **Synchronous processing** (`domain.process(cmd, asynchronous=False)`): Exceptions propagate directly to the caller, and `handle_error` is NOT called. The caller catches the exception.
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     try:

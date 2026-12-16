@@ -16,7 +16,11 @@ from protean.domain import Domain
 
 
 def check(label, path, name, ir_failures):
-    """Return the codes ``Domain.check`` finds in the asset at ``path``."""
+    """Return the codes ``Domain.check`` finds in the asset at ``path``.
+
+    Raises:
+        RuntimeError: The asset defines no ``Domain``, or more than one.
+    """
     # A file-backed module that stays in ``sys.modules`` while it is
     # checked: rules that read an element's source resolve its module
     # with ``find_spec``, which finds nothing once the module is gone.
@@ -27,24 +31,28 @@ def check(label, path, name, ir_failures):
     spec.loader.exec_module(module)
     namespace = vars(module)
     domains = {id(v): v for v in namespace.values() if isinstance(v, Domain)}
-    if not domains:
-        raise RuntimeError("asset defines no Domain")
+    # A folder belongs to one domain, so an asset folder holds one.
+    if len(domains) != 1:
+        raise RuntimeError(f"asset defines {len(domains)} Domains, not one")
+    [domain] = domains.values()
+    try:
+        report = domain.check()
+    finally:
+        domain.close()
     found = set()
-    for domain in domains.values():
-        report = domain.check(traverse=False)
-        for entry in report["errors"]:
-            if entry["element"] == "to_ir":
-                found.add("IR_BUILD_FAILED")
-                ir_failures[label] = entry["message"].removeprefix(
-                    "Could not build the IR: "
-                )
-            else:
-                found.add(entry["code"])
-        found.update(
-            entry["code"]
-            for entry in report["diagnostics"]
-            if entry.get("level") in ("warning", "error")
-        )
+    for entry in report["errors"]:
+        if entry["element"] == "to_ir":
+            found.add("IR_BUILD_FAILED")
+            ir_failures[label] = entry["message"].removeprefix(
+                "Could not build the IR: "
+            )
+        else:
+            found.add(entry["code"])
+    found.update(
+        entry["code"]
+        for entry in report["diagnostics"]
+        if entry.get("level") in ("warning", "error")
+    )
     return sorted(found)
 
 

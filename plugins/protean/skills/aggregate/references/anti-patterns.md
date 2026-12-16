@@ -8,8 +8,7 @@
 
 ```python
 # fragment
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     status: String(default="draft")
     total: Decimal(precision=19, scale=4, default=0)
@@ -30,11 +29,10 @@ def place_order(order_id: str):
 ```python
 from decimal import Decimal as D
 
-from protean import current_domain
+from protean import Aggregate, Entity, current_domain
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     status: String(default="draft")
     line_items = HasMany("LineItem")
@@ -51,8 +49,7 @@ class Order:
         self.status = "placed"
 
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True, min_value=1)
     unit_price: Decimal(precision=19, scale=4, required=True)
@@ -85,8 +82,7 @@ The example below is the second kind. It declares three entity types, so it stay
 
 ```python
 # fragment
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     name: String(required=True)
     orders = HasMany("Order")  # Could be thousands!
     support_tickets = HasMany("SupportTicket")  # Hundreds more
@@ -99,22 +95,19 @@ class Customer:
 
 ```python
 # Customer aggregate - just core identity data
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     name: String(required=True)
     email: String(required=True)
     status: String(default="active")
 
 # Order is its own aggregate
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)  # Held by id, not contained
     status: String(default="draft")
     line_items = HasMany("LineItem")  # Limited items per order
 
 # Support ticket is its own aggregate
-@domain.aggregate
-class SupportTicket:
+class SupportTicket(Aggregate):
     customer_id: Identifier(required=True)  # Held by id
     subject: String(required=True)
     status: String(default="open")
@@ -143,7 +136,18 @@ line_items.add(line_item)  # Wrong!
 ✅ **Good:**
 
 ```python
-domain.init(traverse=False)
+domain = Domain(name="DirectEntityAccess")
+
+class Order(Aggregate):
+    customer_id: Identifier(required=True)
+    line_items = HasMany("LineItem")
+
+class LineItem(Entity, part_of="Order"):
+    product_id: Identifier(required=True)
+    quantity: Integer(required=True, min_value=1)
+    unit_price: Decimal(precision=19, scale=4, required=True)
+
+domain.init()
 
 with domain.domain_context():
     repository = current_domain.repository_for(Order)
@@ -173,15 +177,18 @@ with domain.domain_context():
 ❌ **Bad:**
 
 ```python
-@domain.aggregate
-class Account:
+from decimal import Decimal as D
+
+domain = Domain(name="MissingInvariants")
+
+class Account(Aggregate):
     balance: Decimal(precision=19, scale=4, default=0)
     overdraft_limit: Decimal(precision=19, scale=4, default=0)
 
     def withdraw(self, amount):
         self.balance -= amount  # No validation!
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     # Allows invalid state
@@ -192,10 +199,12 @@ with domain.domain_context():
 ✅ **Good:**
 
 ```python
+domain = Domain(name="MissingInvariantsGood")
+
+from protean import Aggregate
 from protean.exceptions import ValidationError
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     balance: Decimal(precision=19, scale=4, default=0)
     overdraft_limit: Decimal(precision=19, scale=4, default=0)
 
@@ -241,16 +250,16 @@ def transfer_funds(from_account_id: str, to_account_id: str, amount):
 ✅ **Good:**
 
 ```python
+domain = Domain(name="TransactionBoundaries")
+
 # Use eventual consistency with events
-@domain.event(part_of="Account")
-class FundsWithdrawn:
+class FundsWithdrawn(Event, part_of="Account"):
     account_id: Identifier(required=True)
     to_account_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
     transfer_id: Identifier(required=True)
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     balance: Decimal(precision=19, scale=4, default=0)
 
     def withdraw(self, amount):
@@ -268,8 +277,7 @@ class Account:
             transfer_id=transfer_id
         ))
 
-@domain.event_handler(part_of="Account")
-class FundsWithdrawnHandler:
+class FundsWithdrawnHandler(EventHandler, part_of="Account"):
     @handle(FundsWithdrawn)
     def complete_transfer(self, event: FundsWithdrawn):
         # Runs in its own transaction, after the withdrawal is committed
@@ -290,29 +298,29 @@ For a flow with several steps across aggregates, use a process manager ([process
 ❌ **Bad:**
 
 ```python
-@domain.entity(part_of="Order")
-class Address:
+domain = Domain(name="EntityVsValueObjectBad")
+
+class Address(Entity, part_of="Order"):
     street: String(required=True)
     city: String(required=True)
     # Address has an ID but doesn't need one
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     shipping_address = HasOne(Address)  # Overkill
 ```
 
 ✅ **Good:**
 
 ```python
-@domain.value_object
-class Address:
+domain = Domain(name="EntityVsValueObjectGood")
+
+class Address(ValueObject):
     street: String(required=True)
     city: String(required=True)
     # No identity, immutable
 
-@domain.aggregate
-class Order:
-    shipping_address = ValueObject(Address)  # Simpler
+class Order(Aggregate):
+    shipping_address = ValueObjectField(Address)  # Simpler
 ```
 
 A value object's fields are stored in the parent's record, with no table of their own. If a concept is defined by its attributes and not by an identity, make it a value object.
@@ -335,8 +343,11 @@ order.line_items.append(OrderLine(sku="SKU-1"))
 ✅ **Good:**
 
 ```python
-@domain.aggregate
-class Order:
+from decimal import Decimal as D
+
+domain = Domain(name="ExposingCollections")
+
+class Order(Aggregate):
     line_items = HasMany("OrderLine")
 
     @invariant.post
@@ -345,8 +356,7 @@ class Order:
             raise ValidationError({"line_items": ["Cannot exceed 50 items"]})
 
 
-@domain.entity(part_of="Order")
-class OrderLine:
+class OrderLine(Entity, part_of="Order"):
     sku: String(required=True)
     quantity: Integer(default=1, min_value=1)
     unit_price: Decimal(precision=19, scale=4, default=0)
@@ -356,7 +366,7 @@ class OrderLine:
         return self.quantity * self.unit_price
 
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     order = Order()
@@ -375,8 +385,7 @@ with domain.domain_context():
 
 ```python
 # fragment
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
 
     def validate_order(self):
@@ -389,15 +398,30 @@ class Order:
 ✅ **Good:**
 
 ```python
-@domain.aggregate
-class Customer:
+from decimal import Decimal as D
+
+domain = Domain(name="CrossAggregateDependency")
+
+class Order(Aggregate):
+    customer_id: Identifier(required=True)
+    line_items = HasMany("OrderLine")
+
+class OrderLine(Entity, part_of="Order"):
+    sku: String(required=True)
+    quantity: Integer(default=1, min_value=1)
+    unit_price: Decimal(precision=19, scale=4, default=0)
+
+    @property
+    def subtotal(self) -> D:
+        return self.quantity * self.unit_price
+
+class Customer(Aggregate):
     name: String(required=True)
     credit_limit: Decimal(precision=19, scale=4, default=0)
 
 
 # Use a domain service for logic that spans two aggregates
-@domain.domain_service(part_of=[Order, Customer])
-class OrderCreditCheck:
+class OrderCreditCheck(DomainService, part_of=[Order, Customer]):
     def __init__(self, order, customer):
         super().__init__(order, customer)
         self.order = order
@@ -422,8 +446,20 @@ When the second step can happen later, in its own transaction, use an event inst
 ❌ **Bad:**
 
 ```python
-@domain.aggregate
-class Order:
+from decimal import Decimal as D
+
+domain = Domain(name="StoringCalculatedValuesBad")
+
+class OrderLine(Entity, part_of="Order"):
+    sku: String(required=True)
+    quantity: Integer(default=1, min_value=1)
+    unit_price: Decimal(precision=19, scale=4, default=0)
+
+    @property
+    def subtotal(self) -> D:
+        return self.quantity * self.unit_price
+
+class Order(Aggregate):
     line_items = HasMany("OrderLine")
     total: Decimal(precision=19, scale=4, default=0)  # Stored!
 
@@ -436,8 +472,20 @@ class Order:
 ✅ **Good:**
 
 ```python
-@domain.aggregate
-class Order:
+from decimal import Decimal as D
+
+domain = Domain(name="StoringCalculatedValuesGood")
+
+class OrderLine(Entity, part_of="Order"):
+    sku: String(required=True)
+    quantity: Integer(default=1, min_value=1)
+    unit_price: Decimal(precision=19, scale=4, default=0)
+
+    @property
+    def subtotal(self) -> D:
+        return self.quantity * self.unit_price
+
+class Order(Aggregate):
     line_items = HasMany("OrderLine")
 
     @property
@@ -461,8 +509,7 @@ class Order:
 
 ```python
 # fragment
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     # Identity
     name: String(required=True)
     email: String(required=True)
@@ -472,7 +519,7 @@ class Customer:
 
     # Billing
     credit_cards = HasMany("CreditCard")
-    billing_address = ValueObject(Address)
+    billing_address = ValueObjectField(Address)
 
     # Loyalty
     loyalty_points: Integer(default=0)
@@ -487,31 +534,28 @@ class Customer:
 ✅ **Good:**
 
 ```python
+domain = Domain(name="GodAggregates")
+
 # Identity bounded context
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     name: String(required=True)
     email: String(required=True)
     status: String(default="active")
 
 # Ordering bounded context
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)  # Held by id
 
 # Billing bounded context
-@domain.aggregate
-class BillingAccount:
+class BillingAccount(Aggregate):
     customer_id: Identifier(required=True)  # Held by id
     credit_cards = HasMany("CreditCard")
 
-@domain.entity(part_of="BillingAccount")
-class CreditCard:
+class CreditCard(Entity, part_of="BillingAccount"):
     last_four: String(max_length=4)
 
 # Loyalty bounded context
-@domain.aggregate
-class LoyaltyAccount:
+class LoyaltyAccount(Aggregate):
     customer_id: Identifier(required=True)  # Held by id
     points: Integer(default=0)
     tier: String(default="bronze")

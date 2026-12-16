@@ -11,8 +11,7 @@ Common use cases: reducing inventory when an order ships, initiating payment whe
 ### The Event (on source aggregate)
 
 ```python
-@domain.event(part_of="Order")
-class OrderShipped:
+class OrderShipped(Event, part_of="Order"):
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
@@ -21,8 +20,7 @@ class OrderShipped:
 ### The Source Aggregate Method
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     def ship(self):
         if self.status != "pending":
             raise ValueError(...)
@@ -37,8 +35,7 @@ class Order:
 ### The Command (on target aggregate)
 
 ```python
-@domain.command(part_of="Inventory")
-class ReduceStock:
+class ReduceStock(Command, part_of="Inventory"):
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
@@ -47,8 +44,7 @@ class ReduceStock:
 ### The Target Aggregate
 
 ```python
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: Identifier(required=True)
     in_stock: Integer(required=True)
     applied_order_ids: List(content_type=String)
@@ -65,8 +61,7 @@ class Inventory:
 ### The Target's Command Handler
 
 ```python
-@domain.command_handler(part_of=Inventory)
-class InventoryCommandHandler:
+class InventoryCommandHandler(CommandHandler, part_of=Inventory):
     @handle(ReduceStock)
     def reduce_stock(self, command: ReduceStock):
         repo = current_domain.repository_for(Inventory)
@@ -82,8 +77,7 @@ It uses `repo.find_by()` to look up inventory by product_id, since the command d
 ### The Cross-Aggregate Event Handler
 
 ```python
-@domain.event_handler(part_of=Order)
-class InventorySyncHandler:
+class InventorySyncHandler(EventHandler, part_of=Order):
     @handle(OrderShipped)
     def on_order_shipped(self, event: OrderShipped):
         current_domain.process(
@@ -104,8 +98,11 @@ This is the shape `check` reports as `EVENT_HANDLER_FOREIGN_EVENT`. Do not write
 ```python
 # fragment
 # Wrong: an Inventory handler that reacts to Order's event
-@domain.event_handler(part_of=Inventory, stream_category=Order.meta_.stream_category)
-class ManageInventory:
+class ManageInventory(
+    EventHandler,
+    part_of=Inventory,
+    stream_category=Order.meta_.stream_category,
+):
     @handle(OrderShipped)
     def on_order_shipped(self, event: OrderShipped):
         repo = domain.repository_for(Inventory)

@@ -42,6 +42,8 @@ Use for single-field data type rules. These are the simplest and most common val
 from decimal import Decimal as D
 from enum import Enum
 
+from protean import Aggregate
+
 from protean.fields import Decimal, Integer, String
 
 class OrderStatus(Enum):
@@ -49,8 +51,7 @@ class OrderStatus(Enum):
     PLACED = "PLACED"
     SHIPPED = "SHIPPED"
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     # Required field
     customer_id: String(required=True)
 
@@ -79,12 +80,11 @@ class Order:
 Use for domain concept rules that span multiple fields of a value object. Value objects only support `@invariant.post` (they are immutable, so there are no pre-conditions).
 
 ```python
-from protean import invariant
+from protean import ValueObject, invariant
 from protean.exceptions import ValidationError
 from protean.fields import Date, Decimal, String
 
-@domain.value_object
-class DateRange:
+class DateRange(ValueObject):
     start_date: Date(required=True)
     end_date: Date(required=True)
 
@@ -96,8 +96,7 @@ class DateRange:
                 {"date_range": ["End date must be after start date"]}
             )
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, required=True)
 
@@ -126,21 +125,19 @@ Money fields are `Decimal`, so the total compares exactly. With `Float` fields, 
 ```python
 from decimal import Decimal as D
 
-from protean import invariant
+from protean import Aggregate, Entity, invariant
 from protean.exceptions import ValidationError
 from protean.fields import Decimal, HasMany, Integer, String
 
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: String(required=True)
     quantity: Integer(required=True)
     price: Decimal(precision=19, scale=4, required=True)
     subtotal: Decimal(precision=19, scale=4, required=True)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     status: String(default="draft")
     items = HasMany("LineItem")
     total_amount: Decimal(precision=19, scale=4, default=D("0"))
@@ -206,19 +203,17 @@ event, query, projection or process manager, state it as a field option such as 
 Use for authorization, context-dependent rules, and checks that need external data not available inside the aggregate.
 
 ```python
-from protean import current_domain, handle
+from protean import Command, CommandHandler, current_domain, handle
 from protean.exceptions import ValidationError
 from protean.fields import Identifier, String
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     order_id: Identifier(required=True)
     requested_by_role: String(required=True)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
 
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
@@ -258,7 +253,7 @@ from decimal import Decimal as D
 
 from protean import atomic_change
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     order = Order(
@@ -294,11 +289,11 @@ with domain.domain_context():
 
 ## Complete examples
 
-- [Layer 1: Field constraints](assets/validation_layer1_field_constraints.py)
-- [Layer 2: Value object invariants](assets/validation_layer2_vo_invariants.py)
-- [Layer 3: Aggregate invariants](assets/validation_layer3_aggregate_invariants.py)
-- [Layer 4: Handler guards](assets/validation_layer4_handler_guards.py)
-- [All layers combined](assets/validation_all_layers.py)
+- [Layer 1: Field constraints](assets/validation_layer1_field_constraints/domain.py)
+- [Layer 2: Value object invariants](assets/validation_layer2_vo_invariants/domain.py)
+- [Layer 3: Aggregate invariants](assets/validation_layer3_aggregate_invariants/domain.py)
+- [Layer 4: Handler guards](assets/validation_layer4_handler_guards/domain.py)
+- [All layers combined](assets/validation_all_layers/domain.py)
 
 ## Detailed references
 

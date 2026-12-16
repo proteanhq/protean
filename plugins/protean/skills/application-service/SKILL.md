@@ -14,13 +14,12 @@ metadata:
 ## Basic structure
 
 ```python
-from protean import Domain, current_domain, use_case
+from protean import Aggregate, ApplicationService, Domain, current_domain, use_case
 from protean.fields import Identifier, String
 
 domain = Domain()
 
-@domain.aggregate
-class User:
+class User(Aggregate):
     email: String(required=True)
     name: String()
     status: String(default="INACTIVE")
@@ -28,8 +27,7 @@ class User:
     def activate(self):
         self.status = "ACTIVE"
 
-@domain.application_service(part_of=User)
-class UserServices:
+class UserServices(ApplicationService, part_of=User):
     @use_case
     def register_user(self, email: str, name: str) -> Identifier:
         user = User(email=email, name=name)
@@ -43,9 +41,34 @@ class UserServices:
         current_domain.repository_for(User).add(user)
 ```
 
+## Error handling
+
+Exceptions propagate directly to the caller. The UnitOfWork auto-rolls back. The caller, here an API handler, maps them to responses:
+
+```python
+from protean.exceptions import ValidationError
+
+domain.init()
+
+def register_user_endpoint(email: str, name: str):
+    with domain.domain_context():
+        try:
+            user_id = UserServices().register_user(email=email, name=name)
+        except ValidationError as exc:
+            return 400, exc.messages
+    # Other exceptions reach the web framework, which returns a 500
+    return 201, {"id": user_id}
+
+status, body = register_user_endpoint(email="john@example.com", name="John")
+assert status == 201
+
+status, body = register_user_endpoint(email=None, name="John")
+assert status == 400
+```
+
 ## Key rules
 
-1. **part_of is required**: Every application service must be associated with exactly one aggregate: `@domain.application_service(part_of=User)`. A string reference (`part_of="User"`) also works and resolves at `init`
+1. **part_of is required**: Every application service must be associated with exactly one aggregate: `class MyService(ApplicationService, part_of=User)`. A string reference (`part_of="User"`) also works and resolves at `init`
 2. **Use @use_case decorator**: Mark each use case method with `@use_case` to get automatic UnitOfWork wrapping. Import from `protean`: `from protean import use_case`
 3. **Implicit UnitOfWork**: Each `@use_case` method runs within a UnitOfWork automatically. On a provider with transactions (the SQL databases), a Unit of Work is one real database transaction: on success, changes are committed; on exception, everything is rolled back. On the in-memory provider, a rollback discards the changes the Unit of Work has not committed. On Elasticsearch, commit and rollback are not atomic, and a rollback does not undo writes already sent. The events an aggregate raises inside a use case are committed with the aggregate's changes, in the same Unit of Work
 4. **Direct invocation inside a domain context**: Instantiate and call directly, after `domain.init()` and inside `with domain.domain_context():`. A use case called with no active domain context raises `ConfigurationError`. NOT dispatched via `domain.process()`
@@ -59,8 +82,9 @@ class UserServices:
 ## Quick example: Multiple use cases
 
 ```python
-@domain.aggregate
-class Account:
+domain = Domain(name="MultipleUseCases")
+
+class Account(Aggregate):
     email: String(required=True)
     status: String(default="INACTIVE")
 
@@ -70,8 +94,7 @@ class Account:
     def deactivate(self):
         self.status = "INACTIVE"
 
-@domain.application_service(part_of=Account)
-class AccountServices:
+class AccountServices(ApplicationService, part_of=Account):
     @use_case
     def create_account(self, email: str) -> Identifier:
         account = Account(email=email)
@@ -94,7 +117,7 @@ class AccountServices:
 ## Invocation pattern
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 # Direct instantiation and call (NOT domain.process())
 with domain.domain_context():
@@ -115,8 +138,9 @@ Only `@use_case`-decorated methods get UoW treatment. Regular helper methods do 
 from protean.exceptions import ValidationError
 from protean.fields import List
 
-@domain.aggregate
-class Order:
+domain = Domain(name="UseCaseDecorator")
+
+class Order(Aggregate):
     items: List(content_type=String)
 
     @classmethod
@@ -125,8 +149,7 @@ class Order:
             raise ValidationError({"items": ["Order must have items"]})
         return cls(items=items)
 
-@domain.application_service(part_of=Order)
-class OrderServices:
+class OrderServices(ApplicationService, part_of=Order):
     @use_case
     def place_order(self, items: list) -> Identifier:
         # Runs inside UnitOfWork
@@ -137,27 +160,6 @@ class OrderServices:
     def _clean_items(self, items: list) -> list:
         # Regular helper - NO UnitOfWork wrapping
         return [item.strip() for item in items if item.strip()]
-```
-
-## Error handling
-
-Exceptions propagate directly to the caller. The UnitOfWork auto-rolls back. The caller, here an API handler, maps them to responses:
-
-```python
-def register_user_endpoint(email: str, name: str):
-    with domain.domain_context():
-        try:
-            user_id = UserServices().register_user(email=email, name=name)
-        except ValidationError as exc:
-            return 400, exc.messages
-    # Other exceptions reach the web framework, which returns a 500
-    return 201, {"id": user_id}
-
-status, body = register_user_endpoint(email="john@example.com", name="John")
-assert status == 201
-
-status, body = register_user_endpoint(email=None, name="John")
-assert status == 400
 ```
 
 ## Application services vs. command handlers
@@ -250,11 +252,11 @@ Instead: Change one account in the use case. The account raises an event (for ex
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete examples
-- [Simple Service](assets/application_service_simple.py): Basic service with one use case
-- [Multiple Use Cases](assets/application_service_multiple_use_cases.py): Service with multiple @use_case methods
-- [With Events](assets/application_service_with_events.py): Aggregate raises events during service operations
-- [Return Values](assets/application_service_return_values.py): Patterns for synchronous return values
-- [Error Handling](assets/application_service_error_handling.py): Exception propagation and rollback
+- [Simple Service](assets/application_service_simple/domain.py): Basic service with one use case
+- [Multiple Use Cases](assets/application_service_multiple_use_cases/domain.py): Service with multiple @use_case methods
+- [With Events](assets/application_service_with_events/domain.py): Aggregate raises events during service operations
+- [Return Values](assets/application_service_return_values/domain.py): Patterns for synchronous return values
+- [Error Handling](assets/application_service_error_handling/domain.py): Exception propagation and rollback
 
 ### Related skills
 - `aggregate`: Application services orchestrate aggregates

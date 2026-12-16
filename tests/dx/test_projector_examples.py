@@ -5,13 +5,11 @@ catches exceptions. A projector can subscribe to a bare ``"user"`` where the
 category is ``<domain>::user``. Such a projector initializes cleanly, raises
 nothing and never receives an event. The tests use synchronous event
 processing. The event reaches the projector through its stream subscription, so
-a wrong category leaves the projection record missing. Each asset runs under its own
-``run_name`` so the domains' registrations stay in separate namespaces.
+a wrong category leaves the projection record missing.
 """
 
 from __future__ import annotations
 
-import runpy
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +17,7 @@ import pytest
 
 from protean import dx
 from protean.domain import Domain
+from tests.dx.support import load_asset
 
 # The tests build their domains from package data and skip the autouse
 # ``test_domain`` fixture.
@@ -34,21 +33,18 @@ if not PACK_ROOT.is_dir():
     )
 
 
-def _load(relative: str, run_name: str) -> tuple[dict[str, Any], Domain]:
-    """Run one asset and return its namespace and its initialized domain."""
-    namespace = runpy.run_path(str(SKILLS_ROOT / relative), run_name=run_name)
+def _load(relative: str) -> tuple[dict[str, Any], Domain]:
+    """Load one asset and return its namespace and its initialized domain."""
+    namespace = vars(load_asset(SKILLS_ROOT / relative))
     domains = [value for value in namespace.values() if isinstance(value, Domain)]
     assert len(domains) == 1, f"{relative} must define exactly one Domain"
     domain = domains[0]
     assert domain.config["event_processing"] == "sync"
-    domain.init(traverse=False)
     return namespace, domain
 
 
 def test_single_aggregate_projector_creates_the_record():
-    ns, domain = _load(
-        "projector/assets/projector_single_aggregate.py", "projector_single_example"
-    )
+    ns, domain = _load("projector/assets/projector_single_aggregate/domain.py")
     Product, ProductInventory = ns["Product"], ns["ProductInventory"]
 
     with domain.domain_context():
@@ -61,9 +57,7 @@ def test_single_aggregate_projector_creates_the_record():
 
 
 def test_cross_aggregate_projector_creates_then_updates_the_record():
-    ns, domain = _load(
-        "projector/assets/projector_cross_aggregate.py", "projector_cross_example"
-    )
+    ns, domain = _load("projector/assets/projector_cross_aggregate/domain.py")
     User, Transaction, Balances = ns["User"], ns["Transaction"], ns["Balances"]
 
     with domain.domain_context():
@@ -82,9 +76,7 @@ def test_cross_aggregate_projector_creates_then_updates_the_record():
 
 
 def test_multiple_events_projector_creates_then_updates_the_record():
-    ns, domain = _load(
-        "projector/assets/projector_multiple_events.py", "projector_events_example"
-    )
+    ns, domain = _load("projector/assets/projector_multiple_events/domain.py")
     Product, ProductInventory = ns["Product"], ns["ProductInventory"]
 
     with domain.domain_context():
@@ -101,10 +93,7 @@ def test_multiple_events_projector_creates_then_updates_the_record():
 
 
 def test_both_projectors_receive_the_same_events():
-    ns, domain = _load(
-        "projector/assets/projector_multiple_projectors.py",
-        "projector_projectors_example",
-    )
+    ns, domain = _load("projector/assets/projector_multiple_projectors/domain.py")
     Product = ns["Product"]
     ProductInventory, ProductCatalog = ns["ProductInventory"], ns["ProductCatalog"]
 
@@ -124,9 +113,7 @@ def test_both_projectors_receive_the_same_events():
 
 
 def test_error_handling_projector_creates_the_record():
-    ns, domain = _load(
-        "projector/assets/projector_error_handling.py", "projector_errors_example"
-    )
+    ns, domain = _load("projector/assets/projector_error_handling/domain.py")
     Shipment, ShipmentStatus = ns["Shipment"], ns["ShipmentStatus"]
 
     with domain.domain_context():

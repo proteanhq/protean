@@ -9,8 +9,6 @@ saved.
 
 from __future__ import annotations
 
-import itertools
-import runpy
 from collections import Counter
 from collections.abc import Callable
 from decimal import Decimal
@@ -23,6 +21,7 @@ from protean import dx
 from protean.domain import Domain
 from protean.exceptions import ValidationError
 from protean.utils.sync_dispatch import dispatch_events_sync
+from tests.dx.support import load_asset
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -36,17 +35,15 @@ if not PACK_ROOT.is_dir():
     )
 
 Namespace = dict[str, Any]
-_run_names = itertools.count()
 
 
 def _load(asset: str, event_processing: str = "sync") -> tuple[Namespace, Domain]:
-    ns = runpy.run_path(
-        str(ASSETS / asset), run_name=f"_one_aggregate_{next(_run_names)}_"
-    )
+    ns = vars(load_asset(ASSETS / asset))
     domain = ns["domain"]
+    # The unit of work reads these settings when it commits, so they apply
+    # after the asset's own ``init()``.
     domain.config["event_processing"] = event_processing
     domain.config["command_processing"] = "sync"
-    domain.init(traverse=False)
     return ns, domain
 
 
@@ -121,21 +118,21 @@ PRIMARY_STEPS: dict[
     str,
     tuple[Callable[[Namespace, Domain], None], str, str, dict[str, Any], Counter[str]],
 ] = {
-    "domain_service_flow_basic.py": (
+    "domain_service_flow_basic/domain.py": (
         _transfer,
         "FundsDebited",
         "Account",
         {"account_id": "B-1", "owner": "Bob"},
         Counter({"Account": 2}),
     ),
-    "domain_service_flow_in_handler.py": (
+    "domain_service_flow_in_handler/domain.py": (
         _enroll,
         "StudentEnrolled",
         "Student",
         {"student_id": "S-1", "name": "Ann"},
         Counter({"Course": 2}),
     ),
-    "domain_service_flow_invariants.py": (
+    "domain_service_flow_invariants/domain.py": (
         _reserve,
         "RoomReserved",
         "Requester",
@@ -180,7 +177,7 @@ def _open_accounts(ns: Namespace, domain: Domain) -> None:
 
 @pytest.mark.parametrize("amount", [0.0, -5.0])
 def test_a_transfer_amount_that_is_not_positive_is_rejected(amount: float) -> None:
-    ns, domain = _load("domain_service_flow_basic.py")
+    ns, domain = _load("domain_service_flow_basic/domain.py")
     with domain.domain_context():
         _open_accounts(ns, domain)
 
@@ -196,7 +193,7 @@ def test_a_transfer_amount_that_is_not_positive_is_rejected(amount: float) -> No
 
 
 def test_a_nan_transfer_amount_is_rejected_by_the_command_field() -> None:
-    ns, domain = _load("domain_service_flow_basic.py")
+    ns, domain = _load("domain_service_flow_basic/domain.py")
     with domain.domain_context():
         _open_accounts(ns, domain)
 
@@ -211,7 +208,7 @@ def test_a_nan_transfer_amount_is_rejected_by_the_command_field() -> None:
 
 @pytest.mark.parametrize("repeat_amount", [40.0, 10.0])
 def test_a_repeated_transfer_id_moves_no_money(repeat_amount: float) -> None:
-    ns, domain = _load("domain_service_flow_basic.py")
+    ns, domain = _load("domain_service_flow_basic/domain.py")
     with domain.domain_context():
         _open_accounts(ns, domain)
         for amount in (40.0, repeat_amount):
@@ -228,7 +225,7 @@ def test_a_repeated_transfer_id_moves_no_money(repeat_amount: float) -> None:
 
 
 def test_a_transfer_id_reused_in_the_other_direction_moves_no_money() -> None:
-    ns, domain = _load("domain_service_flow_basic.py")
+    ns, domain = _load("domain_service_flow_basic/domain.py")
     with domain.domain_context():
         _open_accounts(ns, domain)
         domain.process(
@@ -246,7 +243,7 @@ def test_a_transfer_id_reused_in_the_other_direction_moves_no_money() -> None:
 
 
 def test_a_repeated_enrollment_takes_no_second_seat() -> None:
-    ns, domain = _load("domain_service_flow_in_handler.py")
+    ns, domain = _load("domain_service_flow_in_handler/domain.py")
     with domain.domain_context():
         domain.repository_for(ns["Course"]).add(
             ns["Course"](course_id="C-1", title="Algebra", capacity=30)
@@ -262,7 +259,7 @@ def test_a_repeated_enrollment_takes_no_second_seat() -> None:
 
 
 def test_a_late_enrollment_event_does_not_undo_a_later_one() -> None:
-    ns, domain = _load("domain_service_flow_in_handler.py")
+    ns, domain = _load("domain_service_flow_in_handler/domain.py")
     with domain.domain_context():
         for course_id in ("C-1", "C-2"):
             domain.repository_for(ns["Course"]).add(
@@ -305,7 +302,7 @@ def _requester(ns: Namespace, domain: Domain) -> None:
 
 
 def test_the_reservation_limit_blocks_a_fourth_active_reservation() -> None:
-    ns, domain = _load("domain_service_flow_invariants.py")
+    ns, domain = _load("domain_service_flow_invariants/domain.py")
     with domain.domain_context():
         _requester(ns, domain)
         _reserve_rooms(ns, domain, range(1, 4))
@@ -316,7 +313,7 @@ def test_the_reservation_limit_blocks_a_fourth_active_reservation() -> None:
 
 
 def test_releasing_a_room_frees_a_reservation_under_the_limit() -> None:
-    ns, domain = _load("domain_service_flow_invariants.py")
+    ns, domain = _load("domain_service_flow_invariants/domain.py")
     with domain.domain_context():
         _requester(ns, domain)
         _reserve_rooms(ns, domain, range(1, 4))
@@ -334,7 +331,7 @@ def test_releasing_a_room_frees_a_reservation_under_the_limit() -> None:
 
 
 def test_a_release_recorded_before_its_reservation_still_counts() -> None:
-    ns, domain = _load("domain_service_flow_invariants.py")
+    ns, domain = _load("domain_service_flow_invariants/domain.py")
     with domain.domain_context():
         requester = ns["Requester"](requester_id="P-1", name="Ann")
         requester.record_release("RES-1")
@@ -345,7 +342,7 @@ def test_a_release_recorded_before_its_reservation_still_counts() -> None:
 
 @pytest.mark.parametrize("released", [False, True])
 def test_a_reused_reservation_id_cannot_hold_a_second_room(released: bool) -> None:
-    ns, domain = _load("domain_service_flow_invariants.py")
+    ns, domain = _load("domain_service_flow_invariants/domain.py")
     with domain.domain_context():
         _requester(ns, domain)
         _reserve_rooms(ns, domain, range(1, 2))

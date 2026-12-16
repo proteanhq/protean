@@ -4,20 +4,19 @@ A callable domain service implements `__call__` for a single business operation,
 
 ## Code
 
-The complete implementation is in [assets/domain_service_callable.py](../assets/domain_service_callable.py).
+The complete implementation is in [assets/domain_service_callable/domain.py](../assets/domain_service_callable/domain.py).
 
 A condensed version, with the aggregates it works on. The service reads the inventory to check stock and changes only the order. `Order.confirm()` raises `OrderConfirmed` with the items, and the inventory reserves stock later, when an event handler issues it a command:
 
 ```python
+from protean import Aggregate, DomainService, Entity, Event
 from protean.exceptions import ValidationError
 
-@domain.event(part_of="Order")
-class OrderConfirmed:
+class OrderConfirmed(Event, part_of="Order"):
     order_id: Identifier(required=True)
     items = List(content_type=Dict)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     items = HasMany("OrderItem")
     status: String(default="PENDING")
@@ -34,18 +33,15 @@ class Order:
             )
         )
 
-@domain.entity(part_of=Order)
-class OrderItem:
+class OrderItem(Entity, part_of=Order):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: Identifier(required=True)
     quantity: Integer(default=0)
 
-@domain.domain_service(part_of=[Order, Inventory])
-class place_order:
+class place_order(DomainService, part_of=[Order, Inventory]):
     def __init__(self, order, inventories):
         super().__init__(order, inventories)
         self.order = order
@@ -70,8 +66,10 @@ class place_order:
 
 ## Invocation
 
+The one-line call `place_order(order, [inventory1, inventory2])()` is equivalent to building the service and calling it in two steps: `service = place_order(order, [inventory1, inventory2])`, then `service()`, which triggers the `pre` invariants, runs `__call__`, then triggers the `post` invariants.
+
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     order = Order(
@@ -84,18 +82,11 @@ with domain.domain_context():
     inventory1 = Inventory(product_id="PROD-1", quantity=10)
     inventory2 = Inventory(product_id="PROD-2", quantity=10)
 
-    place_order(order, [inventory1, inventory2])()
+    service = place_order(order, [inventory1, inventory2])
+    service()  # triggers pre invariants, runs __call__, triggers post invariants
 
     assert order.status == "CONFIRMED"
     assert inventory1.quantity == 10  # read by the service, not changed
-```
-
-The one-line call is equivalent to:
-
-```python
-with domain.domain_context():
-    service = place_order(order, [inventory1, inventory2])
-    service()  # triggers pre invariants, runs __call__, triggers post invariants
 ```
 
 The command handler that calls the service persists only the order. The `add-domain-service-flow` skill shows the event handler and the inventory command that reserve the stock.

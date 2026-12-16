@@ -4,15 +4,13 @@ The examples on this page read from an `OrderSummary` projection through a
 `SearchOrders` query:
 
 ```python
-@domain.projection
-class OrderSummary:
+class OrderSummary(Projection):
     order_id: Identifier(identifier=True)
     status: String(max_length=20)
     total: Decimal(precision=19, scale=4, default=0)
 
 
-@domain.query(part_of="OrderSummary")
-class SearchOrders:
+class SearchOrders(Query, part_of="OrderSummary"):
     status: String()
     min_total: Decimal(precision=19, scale=4, default=0)
 ```
@@ -25,8 +23,7 @@ aggregate.
 ```python
 # fragment
 # WRONG: querying the write model
-@domain.query(part_of="Order")
-class GetOrderById:
+class GetOrderById(Query, part_of="Order"):
     order_id: Identifier(required=True)
 ```
 
@@ -46,8 +43,7 @@ repositories, run filters, or compute results. That is the query handler's job.
 ```python
 # fragment
 # WRONG: query does the work
-@domain.query(part_of="OrderSummary")
-class GetOrderById:
+class GetOrderById(Query, part_of="OrderSummary"):
     order_id: Identifier(required=True)
 
     def execute(self):  # No! Logic belongs in the handler
@@ -66,7 +62,6 @@ from class SearchOrders`.
 ```python
 # fragment
 # WRONG
-@domain.query(part_of="OrderSummary")
-class SearchOrders:
+class SearchOrders(Query, part_of="OrderSummary"):
     lines = HasMany("OrderLine")
 ```

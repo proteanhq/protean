@@ -3,7 +3,7 @@
 The example runner in ``tests/dx/test_examples.py`` skips each ``__main__`` demo
 block, so it never runs the code that builds and reads these value objects.
 These tests run that code for the examples that use them. Each test loads its
-example by path, initialises the example's domain and runs inside its context.
+example by path and runs inside the context of the example's domain.
 
 ``tests/dx/test_examples.py`` runs this file in a child interpreter, so the
 example domains stay out of the test process.
@@ -11,7 +11,9 @@ example domains stay out of the test process.
 
 from __future__ import annotations
 
-import runpy
+import importlib.util
+import re
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from decimal import Decimal
@@ -27,17 +29,45 @@ from protean.exceptions import ObjectNotFoundError, ValidationError
 SKILLS_ROOT = Path(str(dx.pack_files())) / dx.SKILLS_DIR
 
 
+def load_asset(path: Path) -> tuple[str, dict[str, Any]]:
+    """Run the asset file at ``path`` as a module, and return its name and names."""
+    # The test runs from a copy outside this repository, so it cannot import
+    # the loader in ``tests/dx/support.py``.
+    relative = path.relative_to(SKILLS_ROOT).as_posix().removesuffix(".py")
+    name = "dx_asset_" + re.sub(r"[^0-9A-Za-z_]", "_", relative)
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    # The module enters sys.modules first, so the traversal of the asset's
+    # own init() finds the file there and does not run it again.
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return name, vars(module)
+
+
 @contextmanager
-def example(asset: str) -> Iterator[dict[str, Any]]:
-    namespace = runpy.run_path(str(SKILLS_ROOT / asset), run_name="_dx_runtime_check_")
+def example(asset: str, *, init: bool = False) -> Iterator[dict[str, Any]]:
+    """Load ``asset`` and yield its names inside the context of its domain.
+
+    An example calls its own ``init()``. A scaffold's domain file calls none,
+    as the project's tests initialise it, so pass ``init=True`` for one.
+    """
+    name, namespace = load_asset(SKILLS_ROOT / asset)
     domain = next(value for value in namespace.values() if isinstance(value, Domain))
-    domain.init(traverse=False)
-    with domain.domain_context():
-        yield namespace
+    try:
+        if init:
+            domain.init()
+        with domain.domain_context():
+            yield namespace
+    finally:
+        # A live domain keeps its folder, so the next load of the same asset
+        # would raise.
+        domain.close()
+        sys.modules.pop(name, None)
 
 
 def test_customer_holds_its_contact_info() -> None:
-    with example("add-field/assets/add_simple_field.py") as names:
+    with example("add-field/assets/add_simple_field/domain.py") as names:
         contact_info = names["ContactInfo"]
         customer = names["Customer"](
             customer_id="CUST-1",
@@ -50,11 +80,11 @@ def test_customer_holds_its_contact_info() -> None:
         assert customer.contact.phone == "555-0100"
 
 
-SCAFFOLD_ORDER = "generate-test-scaffold/assets/scaffold_aggregate_unit.py"
+SCAFFOLD_ORDER = "generate-test-scaffold/assets/scaffold_aggregate_unit/myapp/domain.py"
 
 
 def test_scaffold_order_prices_a_line_item_in_money() -> None:
-    with example(SCAFFOLD_ORDER) as names:
+    with example(SCAFFOLD_ORDER, init=True) as names:
         money = names["Money"]
         order = names["Order"].create(customer_id="CUST-1")
 
@@ -66,7 +96,7 @@ def test_scaffold_order_prices_a_line_item_in_money() -> None:
 
 
 def test_scaffold_order_totals_its_line_items() -> None:
-    with example(SCAFFOLD_ORDER) as names:
+    with example(SCAFFOLD_ORDER, init=True) as names:
         order = names["Order"].create(customer_id="CUST-1")
         order.add_item("P1", quantity=2, unit_price=10.0)
         order.add_item("P2", quantity=1, unit_price=5.5)
@@ -75,13 +105,13 @@ def test_scaffold_order_totals_its_line_items() -> None:
 
 
 def test_scaffold_money_adds() -> None:
-    with example(SCAFFOLD_ORDER) as names:
+    with example(SCAFFOLD_ORDER, init=True) as names:
         money = names["Money"]
 
         assert money(amount=1.0).add(money(amount=2.0)) == money(amount=3.0)
 
 
-ES_ORDER = "event-sourced-aggregate/assets/es_aggregate_with_entities.py"
+ES_ORDER = "event-sourced-aggregate/assets/es_aggregate_with_entities/domain.py"
 ES_ITEMS = [
     {"product_id": "P1", "quantity": 2, "unit_price": 25.0},
     {"product_id": "P2", "quantity": 1, "unit_price": 75.0},
@@ -117,7 +147,7 @@ def test_event_sourced_order_rebuilds_money_on_replay() -> None:
         assert replayed.total == 125.0
 
 
-INVOICE = "add-field/assets/add_association_fields.py"
+INVOICE = "add-field/assets/add_association_fields/domain.py"
 
 
 @contextmanager
@@ -163,7 +193,7 @@ def test_invoice_removes_a_line_by_id() -> None:
         assert invoice.line_items == []
 
 
-INVARIANTS = "aggregate/assets/aggregate_with_invariants.py"
+INVARIANTS = "aggregate/assets/aggregate_with_invariants/domain.py"
 
 
 def test_failed_withdrawal_leaves_the_balance_unchanged() -> None:

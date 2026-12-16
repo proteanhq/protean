@@ -4,16 +4,15 @@ A "create" command builds a new aggregate from the command data. An "update" com
 
 ## Code
 
-See [assets/command_handler_multiple_commands.py](../assets/command_handler_multiple_commands.py) for a handler that both creates and loads aggregates, and [assets/command_handler_create_aggregate.py](../assets/command_handler_create_aggregate.py) for the create pattern in detail.
+See [assets/command_handler_multiple_commands/domain.py](../assets/command_handler_multiple_commands/domain.py) for a handler that both creates and loads aggregates, and [assets/command_handler_create_aggregate/domain.py](../assets/command_handler_create_aggregate/domain.py) for the create pattern in detail.
 
 The examples on this page use these elements:
 
 ```python
-from protean import handle
+from protean import Aggregate, Command, handle
 from protean.fields import Identifier, String
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     account_id: Identifier(identifier=True)
     email: String(required=True)
     name: String()
@@ -22,29 +21,24 @@ class Account:
     def activate(self):
         self.status = "active"
 
-@domain.command(part_of="Account")
-class RegisterAccount:
+class RegisterAccount(Command, part_of="Account"):
     account_id: Identifier(required=True)
     email: String(required=True)
     name: String()
 
-@domain.command(part_of="Account")
-class ActivateAccount:
+class ActivateAccount(Command, part_of="Account"):
     account_id: Identifier(required=True)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     shipping_address: String()
 
-@domain.aggregate
-class Shipment:
+class Shipment(Aggregate):
     shipment_id: Identifier(identifier=True)
     order_id: Identifier(required=True)
     address: String()
 
-@domain.command(part_of="Shipment")
-class FulfillOrder:
+class FulfillOrder(Command, part_of="Shipment"):
     shipment_id: Identifier(required=True)
     order_id: Identifier(required=True)
 ```
@@ -52,8 +46,7 @@ class FulfillOrder:
 ## Creating a New Aggregate
 
 ```python
-@domain.command_handler(part_of=Account)
-class AccountRegistrationHandler:
+class AccountRegistrationHandler(CommandHandler, part_of=Account):
     @handle(RegisterAccount)
     def handle_register(self, command: RegisterAccount):
         account = Account(
@@ -67,8 +60,7 @@ class AccountRegistrationHandler:
 ## Loading an Existing Aggregate
 
 ```python
-@domain.command_handler(part_of=Account)
-class AccountActivationHandler:
+class AccountActivationHandler(CommandHandler, part_of=Account):
     @handle(ActivateAccount)
     def handle_activate(self, command: ActivateAccount):
         account = domain.repository_for(Account).get(command.account_id)
@@ -83,8 +75,7 @@ Both handlers belong to `Account`. One handler class with two `@handle` methods 
 A handler can load other aggregates to read them, and persists only one aggregate root (SKILL.md rule 7). Here the handler reads the `Order` and persists the `Shipment`:
 
 ```python
-@domain.command_handler(part_of=Shipment)
-class ShipmentCommandHandler:
+class ShipmentCommandHandler(CommandHandler, part_of=Shipment):
     @handle(FulfillOrder)
     def handle_fulfill(self, command: FulfillOrder):
         # Load the order (for reading)
@@ -105,7 +96,7 @@ class ShipmentCommandHandler:
 Access the repository via `domain.repository_for(AggregateClass)`. Outside a handler, initialize the domain first and work inside a domain context:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     # Get a repository for the aggregate

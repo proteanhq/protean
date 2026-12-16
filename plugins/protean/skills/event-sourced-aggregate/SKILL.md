@@ -19,23 +19,20 @@ metadata:
 An event-sourced aggregate stores events instead of current state. State is reconstructed by replaying events through `@apply` methods. Business methods validate and call `raise_()`, which automatically invokes the matching `@apply` handler to mutate state:
 
 ```python
-from protean import Domain
+from protean import Aggregate, Domain, Event
 from protean.core.aggregate import apply
 from protean.fields import String, Identifier
 
 domain = Domain()
 
-@domain.event(part_of="Account")
-class AccountOpened:
+class AccountOpened(Event, part_of="Account"):
     account_id: Identifier(required=True)
     owner_name: String(required=True)
 
-@domain.event(part_of="Account")
-class AccountClosed:
+class AccountClosed(Event, part_of="Account"):
     account_id: Identifier(required=True)
 
-@domain.aggregate(event_sourced=True)
-class Account:
+class Account(Aggregate, event_sourced=True):
     account_id: Identifier(identifier=True)
     owner_name: String(required=True)
     status: String(default="ACTIVE")
@@ -66,20 +63,20 @@ class Account:
 
 ## Key rules
 
-1. **Enable with `event_sourced=True`**: Pass to the `@domain.aggregate` decorator
+1. **Enable with `event_sourced=True`**: Pass it as a class keyword: `class Account(Aggregate, event_sourced=True)`
 2. **`@apply` is the single source of truth for state mutations**: `raise_()` automatically invokes the matching `@apply` handler to mutate state. Business methods should validate preconditions and call `raise_()`. They never mutate state directly
 3. **Every event must have a corresponding `@apply` handler**: When `raise_()` is called, it looks up and invokes the `@apply` handler for that event type. A missing handler raises `IncorrectUsageError`
 4. **`@apply` runs on both live and replay paths**: The same `@apply` handler runs when `raise_()` is called during normal operations AND when replaying events from the event store. This guarantees identical state regardless of path
 5. **Each `@apply` method handles exactly one event type**: Use a type annotation on the event parameter: `def opened(self, event: AccountOpened)`
 6. **Use factory classmethods for creation**: Create instance, raise initial event, return instance. This ensures the creation event is always the first event in the aggregate's stream
 7. **Import `apply` from `protean.core.aggregate`**: `from protean import apply` also works and is the same decorator; this skill uses the `protean.core.aggregate` path throughout
-8. **Events must be registered with `part_of`**: Associate each event with its aggregate: `@domain.event(part_of="Account")`
+8. **Events must be registered with `part_of`**: Associate each event with its aggregate: `class AccountOpened(Event, part_of="Account")`
 9. **Version auto-increments with each event**: Each raised domain event increments `_version`, which drives optimistic concurrency control. Fact-event snapshots (rule 11) do not increment `_version`
 10. **ES repository is selected automatically**: `domain.repository_for(Account)` returns an event-sourced repository when the aggregate has `event_sourced=True`
-11. **Fact events auto-generate state snapshots**: Use `@domain.aggregate(event_sourced=True, fact_events=True)` to auto-publish complete state after each persist
+11. **Fact events auto-generate state snapshots**: Use `class Account(Aggregate, event_sourced=True, fact_events=True)` to auto-publish complete state after each persist
 12. **First event's `@apply` must set ALL fields**: `from_events()` creates a blank aggregate and applies all events through `@apply`, so the first event's handler must establish all state including identity
 13. **A failed handler writes no events**: Events added to the repository inside a command handler or a `with UnitOfWork():` block reach the event store only when the unit of work commits. If the handler raises after `repo.add(account)`, the unit of work rolls back and none of the new events reach the account's stream. A new account's stream stays empty; an existing account's stream keeps the events it already had. The `account` object in memory is not reset: it still holds the raised events in `_events` and the state its `@apply` handlers set. Do not reuse it.
-14. **`reserved=[...]` names removed fields**: `@domain.aggregate(event_sourced=True, reserved=["nickname"])` marks `nickname` as a field that once existed. Declaring a live field with a reserved name fails at registration with `IncorrectUsageError`, message "Field(s) ['nickname'] on aggregate \`Account\` reuse a reserved name; a reserved name can never be declared again as a field". During replay (`from_events()` or `repo.get()`), an `@apply` handler for an old event can still run `self.nickname = event.nickname`. The assignment is dropped without an error, and the rebuilt aggregate has no `nickname` attribute. The same assignment on the live `raise_()` path raises a Pydantic `pydantic_core.ValidationError`, not `protean.exceptions.ValidationError`.
+14. **`reserved=[...]` names removed fields**: `class Account(Aggregate, event_sourced=True, reserved=["nickname"])` marks `nickname` as a field that once existed. Declaring a live field with a reserved name fails at registration with `IncorrectUsageError`, message "Field(s) ['nickname'] on aggregate \`Account\` reuse a reserved name; a reserved name can never be declared again as a field". During replay (`from_events()` or `repo.get()`), an `@apply` handler for an old event can still run `self.nickname = event.nickname`. The assignment is dropped without an error, and the rebuilt aggregate has no `nickname` attribute. The same assignment on the live `raise_()` path raises a Pydantic `pydantic_core.ValidationError`, not `protean.exceptions.ValidationError`.
 
 ## The @apply pattern
 
@@ -103,14 +100,14 @@ An `@apply` handler changes a `HasMany` collection with the aggregate's `add_<fi
 Always use a factory classmethod to create new event-sourced aggregates. Here `User.register()` is the factory:
 
 ```python
-@domain.event(part_of="User")
-class UserRegistered:
+domain = Domain()
+
+class UserRegistered(Event, part_of="User"):
     user_id: Identifier(required=True)
     name: String(required=True)
     email: String(required=True)
 
-@domain.aggregate(event_sourced=True)
-class User:
+class User(Aggregate, event_sourced=True):
     user_id: Identifier(identifier=True)
     name: String(required=True)
     email: String(required=True)
@@ -126,11 +123,6 @@ class User:
         self.user_id = event.user_id
         self.name = event.name
         self.email = event.email
-
-# Usage
-domain.init(traverse=False)
-with domain.domain_context():
-    user = User.register(user_id="U-001", name="Alice", email="alice@example.com")
 ```
 
 ### Alternative: `_create_new()` for lean creation
@@ -149,25 +141,19 @@ With `_create_new()`, the `@apply` handler for `UserRegistered` must set ALL fie
 
 ## State reconstruction
 
-Event-sourced aggregates can be reconstructed from their event history:
+Event-sourced aggregates can be reconstructed from their event history. `User.from_events()` creates a blank aggregate via `_create_for_reconstitution()`, then applies all events sequentially through their `@apply` methods. The first event's `@apply` handler must set all fields, including identity. The repository reconstructs the aggregate the same way on load: `repo.add()` writes the raised events to the event store, and `repo.get()` reads them back and replays them to rebuild the aggregate.
 
 ```python
+domain.init()
 with domain.domain_context():
+    user = User.register(user_id="U-001", name="Alice", email="alice@example.com")
+
     events = user._events  # the events raised so far
 
     # Build aggregate from events
     rebuilt = User.from_events(events)
     assert rebuilt.email == user.email
 
-# Internally:
-# 1. Creates a blank aggregate via _create_for_reconstitution()
-# 2. Applies ALL events sequentially through their @apply methods
-# 3. The first event's @apply handler must set ALL fields including identity
-```
-
-The repository handles this automatically when loading:
-```python
-with domain.domain_context():
     repo = domain.repository_for(User)
     repo.add(user)  # Writes the raised events to the event store
     user = repo.get(user.user_id)  # Reconstructs from event store
@@ -175,14 +161,17 @@ with domain.domain_context():
 
 ## Event-sourced repository
 
-`repository_for()` returns an event-sourced repository, which persists events instead of state ([State reconstruction](#state-reconstruction) shows `add()` and `get()`). For custom queries, define an explicit ES repository by subclassing `BaseEventSourcedRepository` and registering it against the aggregate:
+`repository_for()` returns an event-sourced repository, which persists events instead of state ([State reconstruction](#state-reconstruction) shows `add()` and `get()`). For custom queries, define an explicit ES repository by subclassing `EventSourcedRepository` with `part_of` set to the aggregate:
 ```python
-from protean.core.event_sourced_repository import BaseEventSourcedRepository
+domain = Domain()
 
-class AccountRepository(BaseEventSourcedRepository):
+from protean import EventSourcedRepository
+
+class Account(Aggregate, event_sourced=True):
+    account_id: Identifier(identifier=True)
+
+class AccountRepository(EventSourcedRepository, part_of=Account):
     pass  # Default behavior handles add/get
-
-domain.register(AccountRepository, part_of=Account)
 ```
 
 See [Event-Sourced Repository](references/event-sourced-repository.md) for details.
@@ -192,8 +181,9 @@ See [Event-Sourced Repository](references/event-sourced-repository.md) for detai
 Enable fact events to auto-generate state snapshots after each persist:
 
 ```python
-@domain.aggregate(event_sourced=True, fact_events=True)
-class Product:
+domain = Domain()
+
+class Product(Aggregate, event_sourced=True, fact_events=True):
     name: String(required=True)
     price: Decimal(precision=19, scale=4, required=True)
     ...
@@ -222,11 +212,11 @@ Choose event sourcing when an aggregate meets **2 or more** of these criteria:
 
 You can mix patterns per-aggregate within the same domain:
 ```python
-@domain.aggregate                              # Standard: state stored directly
-class Product: ...
+domain = Domain()
 
-@domain.aggregate(event_sourced=True)       # Event sourced: state from events
-class Order: ...
+class Product(Aggregate): ...
+
+class Order(Aggregate, event_sourced=True): ...
 ```
 
 ## Common mistakes
@@ -269,7 +259,7 @@ Always `raise_()` an event in the factory classmethod.
 
 ### Using standard repository with ES aggregate
 
-`repository_for()` returns the event-sourced repository automatically for an ES aggregate. For custom query methods, subclass `BaseEventSourcedRepository` and register it, and `repository_for()` returns an instance of that subclass. A standard `@domain.repository` registered for an ES aggregate raises `IncorrectUsageError`.
+`repository_for()` returns the event-sourced repository automatically for an ES aggregate. For custom query methods, subclass `EventSourcedRepository` with `part_of` set to the aggregate, and `repository_for()` returns an instance of that subclass. A standard `Repository` subclass with `part_of` set to an ES aggregate raises `IncorrectUsageError`.
 
 See [Anti-patterns](references/anti-patterns.md) for more.
 
@@ -282,10 +272,10 @@ See [Anti-patterns](references/anti-patterns.md) for more.
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
-- [Basic ES Aggregate](assets/es_aggregate_basic.py): User lifecycle with registration, activation, deactivation
-- [ES Aggregate with Entities](assets/es_aggregate_with_entities.py): Order with line items and value objects
-- [ES Aggregate Command Flow](assets/es_aggregate_command_flow.py): Full command → handler → aggregate → event flow
-- [ES Aggregate with Fact Events](assets/es_aggregate_fact_events.py): Auto-generated state snapshots and mixed patterns
+- [Basic ES Aggregate](assets/es_aggregate_basic/domain.py): User lifecycle with registration, activation, deactivation
+- [ES Aggregate with Entities](assets/es_aggregate_with_entities/domain.py): Order with line items and value objects
+- [ES Aggregate Command Flow](assets/es_aggregate_command_flow/domain.py): Full command → handler → aggregate → event flow
+- [ES Aggregate with Fact Events](assets/es_aggregate_fact_events/domain.py): Auto-generated state snapshots and mixed patterns
 
 ### Related Skills
 - `aggregate`: Base aggregate structure, fields, invariants, associations

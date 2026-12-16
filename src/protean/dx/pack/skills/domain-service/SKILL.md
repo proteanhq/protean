@@ -25,20 +25,18 @@ Domain services are **stateless orchestrators** for complex business logic that 
 The examples on this page use these aggregates. `Order.confirm()` raises `OrderConfirmed` with the items, so the inventory side can reserve stock when it handles the event. `Order.cancel()` does the same with `OrderCancelled`, so the inventory side can release the stock.
 
 ```python
+from protean import Aggregate, Entity, Event
 from protean.exceptions import ValidationError
 
-@domain.event(part_of="Order")
-class OrderConfirmed:
+class OrderConfirmed(Event, part_of="Order"):
     order_id: Identifier(required=True)
     items = List(content_type=Dict)
 
-@domain.event(part_of="Order")
-class OrderCancelled:
+class OrderCancelled(Event, part_of="Order"):
     order_id: Identifier(required=True)
     items = List(content_type=Dict)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     payment_id: Identifier()
     items = HasMany("OrderItem")
@@ -58,14 +56,12 @@ class Order:
             for item in self.items
         ]
 
-@domain.entity(part_of=Order)
-class OrderItem:
+class OrderItem(Entity, part_of=Order):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
     price: Decimal(precision=19, scale=4, default=0)
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: Identifier(required=True)
     quantity: Integer(default=0)
 
@@ -78,7 +74,7 @@ class Inventory:
 
 `Inventory.reserve_stock()` and `release_stock()` are called by the inventory's own command handler, never by the domain service. An event handler in the order's cluster reacts to `OrderConfirmed` or `OrderCancelled` and issues a command to the inventory. The `add-domain-service-flow` skill builds that whole flow, and the `event-handler` skill's cross-aggregate reference shows the event handler.
 
-A domain service is registered with the aggregate classes it works on, `@domain.domain_service(part_of=[Order, Inventory])`. The three flavors below differ in how you call it.
+A domain service declares the aggregate classes it works on as a class keyword: `class MyService(DomainService, part_of=[Order, Inventory])`. The three flavors below differ in how you call it.
 
 ## Three flavors
 
@@ -87,8 +83,7 @@ A domain service is registered with the aggregate classes it works on, `@domain.
 Best for a single business operation. Instantiate and call:
 
 ```python
-@domain.domain_service(part_of=[Order, Inventory])
-class place_order:
+class place_order(DomainService, part_of=[Order, Inventory]):
     def __init__(self, order, inventories):
         super().__init__(order, inventories)
         self.order = order
@@ -116,8 +111,7 @@ class place_order:
 Best for multiple related operations on the same aggregates. A pre invariant runs before every public method, so a check that applies to one operation only goes in a `_` helper that the operation calls:
 
 ```python
-@domain.domain_service(part_of=[Order, Inventory])
-class OrderFulfillmentService:
+class OrderFulfillmentService(DomainService, part_of=[Order, Inventory]):
     def __init__(self, order, inventories):
         super().__init__(order, inventories)
         self.order = order
@@ -150,8 +144,7 @@ class OrderFulfillmentService:
 Best for a stateless, functional style with no invariants. Protean does not run the service's `@invariant.pre` or `@invariant.post` methods around a class method, so a class-method service should not declare any. Protean still wraps a public class method, and treats its first argument as the service instance. It runs the first argument's own invariants around the call, so that argument must be an aggregate: a list there raises `AttributeError`. A call on an instance raises `TypeError`, because the instance is passed as one argument too many. Validate inside the method, and call it on the class:
 
 ```python
-@domain.domain_service(part_of=[Order, Inventory])
-class StockReservationService:
+class StockReservationService(DomainService, part_of=[Order, Inventory]):
     @classmethod
     def place_order(cls, order, inventories):
         stock = {i.product_id: i.quantity for i in inventories}
@@ -172,8 +165,8 @@ class StockReservationService:
 ## Key rules
 
 1. **Must associate with 2+ aggregates**: `part_of=[Agg1, Agg2]` is required. A domain service with fewer than two aggregates raises `IncorrectUsageError`. Pass the aggregate classes, not their names as strings.
-2. **Use `@domain.domain_service` decorator**: Or register with `domain.register(MyService, part_of=[Agg1, Agg2])`.
-3. **`super().__init__()` stores the aggregates**: `BaseDomainService.__init__` saves the aggregates it receives on `self._aggregates`, and does nothing else. Call it when your code reads `self._aggregates`. Protean wires invariants when it registers the service, so a service whose `__init__` leaves the call out still runs its invariants.
+2. **Subclass `DomainService`**: `class MyService(DomainService, part_of=[Agg1, Agg2])`.
+3. **`super().__init__()` stores the aggregates**: `DomainService.__init__` saves the aggregates it receives on `self._aggregates`, and does nothing else. Call it when your code reads `self._aggregates`. Protean wires invariants when it registers the service, so a service whose `__init__` leaves the call out still runs its invariants.
 4. **Stateless between calls**: Domain services hold no state between invocations. State comes from aggregates passed in.
 5. **Don't persist**: Domain services change the primary aggregate but never call repositories. The calling layer handles persistence.
 6. **Invariants span aggregates**: Use `@invariant.pre` and `@invariant.post` for validations that involve multiple aggregates.
@@ -193,8 +186,7 @@ class StockReservationService:
 Domain services support `@invariant.pre` and `@invariant.post` decorators for cross-aggregate validation:
 
 ```python
-@domain.domain_service(part_of=[Order, Inventory])
-class PlaceOrderService:
+class PlaceOrderService(DomainService, part_of=[Order, Inventory]):
     def __init__(self, order, inventories):
         super().__init__(order, inventories)
         self.order = order
@@ -228,7 +220,7 @@ class PlaceOrderService:
 Calling the services:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     order = Order(
@@ -275,8 +267,7 @@ with domain.domain_context():
 ```python
 # fragment
 # Wrong - raises IncorrectUsageError
-@domain.domain_service(part_of=[Order])
-class OrderService:
+class OrderService(DomainService, part_of=[Order]):
     ...
 ```
 
@@ -329,10 +320,10 @@ def _calculate_total(self):
 - [Invariants](references/invariants.md): Pre/post validation across aggregates
 
 ### Complete examples
-- [Callable class example](assets/domain_service_callable.py): Order placement as callable
-- [Instance methods example](assets/domain_service_instance_methods.py): Order placement with named methods
-- [Class methods example](assets/domain_service_class_methods.py): Order placement with class methods
-- [With invariants example](assets/domain_service_with_invariants.py): Full pre/post invariant validation
+- [Callable class example](assets/domain_service_callable/domain.py): Order placement as callable
+- [Instance methods example](assets/domain_service_instance_methods/domain.py): Order placement with named methods
+- [Class methods example](assets/domain_service_class_methods/domain.py): Order placement with class methods
+- [With invariants example](assets/domain_service_with_invariants/domain.py): Full pre/post invariant validation
 
 ### Related skills
 - `aggregate`: Domain aggregates that domain services orchestrate

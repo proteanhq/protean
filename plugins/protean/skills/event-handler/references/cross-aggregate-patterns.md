@@ -8,19 +8,16 @@ Patterns 2 and 3 use these elements, shortened from the skill's assets:
 
 ```python
 # Pattern 2
-@domain.aggregate
-class Payment:
+class Payment(Aggregate):
     customer_id: Identifier(required=True)
     plan_name: String(required=True)
 
-@domain.event(part_of=Payment)
-class PaymentConfirmed:
+class PaymentConfirmed(Event, part_of=Payment):
     payment_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     plan_name: String(required=True)
 
-@domain.aggregate
-class Subscription:
+class Subscription(Aggregate):
     customer_id: Identifier(required=True)
     plan_name: String(required=True)
     status: String(default="inactive")
@@ -31,25 +28,21 @@ class Subscription:
         self.status = "active"
         self.applied_payment_ids = [*self.applied_payment_ids, payment_id]
 
-@domain.command(part_of=Subscription)
-class ActivateSubscription:
+class ActivateSubscription(Command, part_of=Subscription):
     payment_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     plan_name: String(required=True)
 
 # Pattern 3
-@domain.aggregate
-class Task:
+class Task(Aggregate):
     title: String(required=True)
     assignee_id: Identifier()
 
-@domain.event(part_of=Task)
-class TaskAssigned:
+class TaskAssigned(Event, part_of=Task):
     task_id: Identifier(required=True)
     assignee_id: Identifier(required=True)
 
-@domain.aggregate
-class TeamMember:
+class TeamMember(Aggregate):
     member_id: Identifier(identifier=True)
     assigned_count: Integer(default=0)
     applied_change_ids: List(content_type=String)
@@ -58,8 +51,7 @@ class TeamMember:
         self.assigned_count += 1
         self.applied_change_ids = [*self.applied_change_ids, change_id]
 
-@domain.command(part_of=TeamMember)
-class RecordAssignment:
+class RecordAssignment(Command, part_of=TeamMember):
     member_id: Identifier(required=True)
     change_id: Identifier(required=True)
 ```
@@ -69,7 +61,7 @@ class RecordAssignment:
 Source aggregate changes state → target aggregate updates its state. `OrderShipped`
 reduces `Inventory` stock. The code is in SKILL.md, under "Building a
 cross-aggregate handler", and in
-[assets/cross_sync_order_inventory.py](../assets/cross_sync_order_inventory.py).
+[assets/cross_sync_order_inventory/domain.py](../assets/cross_sync_order_inventory/domain.py).
 
 ## Pattern 2: Lifecycle trigger
 
@@ -77,8 +69,7 @@ Source aggregate reaches a lifecycle point → target aggregate is created or ac
 
 ```python
 # Payment confirmed → Subscription activated
-@domain.event_handler(part_of=Payment)
-class SubscriptionSyncHandler:
+class SubscriptionSyncHandler(EventHandler, part_of=Payment):
     @handle(PaymentConfirmed)
     def on_payment_confirmed(self, event):
         current_domain.process(
@@ -89,8 +80,7 @@ class SubscriptionSyncHandler:
             )
         )
 
-@domain.command_handler(part_of=Subscription)
-class SubscriptionCommandHandler:
+class SubscriptionCommandHandler(CommandHandler, part_of=Subscription):
     @handle(ActivateSubscription)
     def activate_subscription(self, command):
         repo = current_domain.repository_for(Subscription)
@@ -110,8 +100,7 @@ Source aggregate events increment/decrement counters on target aggregate.
 
 ```python
 # Task assigned/completed/unassigned → TeamMember workload updated
-@domain.event_handler(part_of=Task)
-class WorkloadSyncHandler:
+class WorkloadSyncHandler(EventHandler, part_of=Task):
     @handle(TaskAssigned)
     def on_assigned(self, event):
         current_domain.process(
@@ -121,8 +110,7 @@ class WorkloadSyncHandler:
             )
         )
 
-@domain.command_handler(part_of=TeamMember)
-class TeamMemberCommandHandler:
+class TeamMemberCommandHandler(CommandHandler, part_of=TeamMember):
     @handle(RecordAssignment)
     def record_assignment(self, command):
         repo = current_domain.repository_for(TeamMember)

@@ -5,10 +5,10 @@ Application services execute synchronously and always return values directly to 
 The examples on this page use this aggregate and service. Each pattern below is one of its methods:
 
 ```python
+from protean import Aggregate, ApplicationService
 from protean.fields import Identifier, String
 
-@domain.aggregate
-class User:
+class User(Aggregate):
     email: String(required=True)
     name: String()
     status: String(default="INACTIVE")
@@ -20,8 +20,7 @@ class User:
     def activate(self):
         self.status = "ACTIVE"
 
-@domain.application_service(part_of=User)
-class UserServices:
+class UserServices(ApplicationService, part_of=User):
     @use_case
     def register_user(self, email: str, name: str) -> Identifier:
         user = User.register(email, name)
@@ -52,7 +51,7 @@ Return IDs or simple data where you can. The controller shapes the HTTP response
 The caller gets each value back as soon as the method returns. Call the service inside a domain context:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     svc = UserServices()
@@ -62,4 +61,4 @@ with domain.domain_context():
     assert user.status == "ACTIVE"
 ```
 
-See [Return Values Example](../assets/application_service_return_values.py) for a complete runnable example.
+See [Return Values Example](../assets/application_service_return_values/domain.py) for a complete runnable example.

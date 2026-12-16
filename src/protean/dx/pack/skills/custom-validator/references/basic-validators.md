@@ -4,7 +4,7 @@ Two format validators built from scratch, `PhoneValidator` and `UrlValidator`. S
 
 ## Code
 
-The complete implementation is in [assets/custom_validator_basic.py](../assets/custom_validator_basic.py).
+The complete implementation is in [assets/custom_validator_basic/domain.py](../assets/custom_validator_basic/domain.py).
 
 ## Walkthrough
 
@@ -50,8 +50,7 @@ for invalid in ["1-555-123-4567", "+1234"]:
 Attach it to a field with the `validators` parameter:
 
 ```python
-@domain.value_object
-class Phone:
+class Phone(ValueObject):
     number: String(required=True, max_length=30, validators=[PhoneValidator()])
 ```
 

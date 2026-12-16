@@ -27,33 +27,29 @@ project they live in your own modules, for example `myapp/domain.py` and
 ```python
 from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
-from protean import current_domain
+from protean import Aggregate, Command, CommandHandler, current_domain
 from protean.integrations.fastapi import (
     DomainContextMiddleware,
     register_exception_handlers,
 )
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id = Identifier(identifier=True)
     customer_id = String(required=True, max_length=50)
     status = String(default="placed")
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(required=True)
     customer_id = String(required=True, max_length=50)
 
 
-@domain.command(part_of=Order)
-class CancelOrder:
+class CancelOrder(Command, part_of=Order):
     order_id = Identifier(required=True)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> str:
         order = Order(order_id=command.order_id, customer_id=command.customer_id)

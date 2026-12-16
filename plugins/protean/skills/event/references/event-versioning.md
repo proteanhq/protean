@@ -2,45 +2,39 @@
 
 Event versioning lets an event's schema change while existing consumers keep working. Events stay in the event store for good, so a consumer can meet an old version and a new one side by side.
 
-The complete implementation is in [assets/event_versioning.py](../assets/event_versioning.py).
+The complete implementation is in [assets/event_versioning/domain.py](../assets/event_versioning/domain.py).
 
 ## Basic Versioning
 
 The examples on this page use these aggregates and value objects:
 
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
 
 
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street: String(required=True)
     city: String(required=True)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: String()
 
 
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     name: String()
 
 
-@domain.aggregate
-class User:
+class User(Aggregate):
     email: String()
 ```
 
 `__version__` defaults to `1`. Declare it from the start, so the version is visible in the class when the schema changes:
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1  # Always version from the beginning
 
     order_id: String(required=True, identifier=True)
@@ -63,8 +57,7 @@ Some changes don't require a new version:
 
 **Adding optional fields:**
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
@@ -76,8 +69,7 @@ class OrderPlaced:
 
 **Adding default values:**
 ```python
-@domain.event(part_of="Product")
-class ProductCreated:
+class ProductCreated(Event, part_of="Product"):
     __version__ = 1
 
     product_id: String(required=True, identifier=True)
@@ -93,28 +85,25 @@ Breaking changes require incrementing the version:
 **Adding required fields:**
 ```python
 # v1 - original
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
 
 # v2 - added required field
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 2
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
-    total = ValueObject(Money, required=True)  # New required field
+    total = ValueObjectField(Money, required=True)  # New required field
 ```
 
 **Removing fields:**
 ```python
 # v1 - original
-@domain.event(part_of="User")
-class UserRegistered:
+class UserRegistered(Event, part_of="User"):
     __version__ = 1
 
     user_id: String(required=True, identifier=True)
@@ -122,8 +111,7 @@ class UserRegistered:
     email: String(required=True)
 
 # v2 - removed username field
-@domain.event(part_of="User")
-class UserRegistered:
+class UserRegistered(Event, part_of="User"):
     __version__ = 2
 
     user_id: String(required=True, identifier=True)
@@ -134,20 +122,18 @@ class UserRegistered:
 **Changing field types:**
 ```python
 # v1 - original
-@domain.event(part_of="Product")
-class PriceChanged:
+class PriceChanged(Event, part_of="Product"):
     __version__ = 1
 
     product_id: String(required=True, identifier=True)
     new_price: Decimal(precision=19, scale=4, required=True)  # Simple float
 
 # v2 - changed to value object
-@domain.event(part_of="Product")
-class PriceChanged:
+class PriceChanged(Event, part_of="Product"):
     __version__ = 2
 
     product_id: String(required=True, identifier=True)
-    new_price = ValueObject(Money, required=True)  # Now a value object
+    new_price = ValueObjectField(Money, required=True)  # Now a value object
 ```
 
 ## Version Migration Patterns
@@ -158,20 +144,18 @@ When the change records a different business fact, add a new event type with its
 
 ```python
 # The existing event keeps its name and its version
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
 
 # A different fact gets its own event
-@domain.event(part_of="Order")
-class OrderPriced:
+class OrderPriced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
-    total = ValueObject(Money, required=True)
+    total = ValueObjectField(Money, required=True)
     items: List()
 ```
 
@@ -182,20 +166,23 @@ Do not put a version number in a class name, such as `OrderPlacedV2`. The framew
 Transform old event versions to new format when reading:
 
 ```python
-from protean.core.upcaster import BaseUpcaster
+from protean import Event, Upcaster
 
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 2
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
-    total = ValueObject(Money, required=True)
+    total = ValueObjectField(Money, required=True)
 
 
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcastOrderPlacedV1ToV2(BaseUpcaster):
+class UpcastOrderPlacedV1ToV2(
+    Upcaster,
+    event_type=OrderPlaced,
+    from_version=1,
+    to_version=2,
+):
     def upcast(self, data: dict) -> dict:
         data["total"] = {"amount": 0.0, "currency": "USD"}  # v1 had no total
         return data
@@ -208,8 +195,7 @@ class UpcastOrderPlacedV1ToV2(BaseUpcaster):
 Use flexible fields for evolving data:
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
@@ -224,8 +210,7 @@ class OrderPlaced:
 ### 1. Document Version Changes
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     """Order placement event.
 
     Version History:
@@ -237,7 +222,7 @@ class OrderPlaced:
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
-    total = ValueObject(Money, required=True)
+    total = ValueObjectField(Money, required=True)
     items: List()
 ```
 
@@ -251,17 +236,20 @@ Test that the current version builds and that the upcaster turns an old payload 
 from decimal import Decimal as D
 
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 2
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
-    total = ValueObject(Money, required=True)
+    total = ValueObjectField(Money, required=True)
 
 
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcastOrderPlacedV1ToV2(BaseUpcaster):
+class UpcastOrderPlacedV1ToV2(
+    Upcaster,
+    event_type=OrderPlaced,
+    from_version=1,
+    to_version=2,
+):
     def upcast(self, data: dict) -> dict:
         data["total"] = {"amount": 0.0, "currency": "USD"}
         return data
@@ -285,7 +273,7 @@ def test_v1_payload_upcasts_to_v2():
     assert event.total.amount == D("0.00")
 
 
-domain.init(traverse=False)
+domain.init()
 with domain.domain_context():
     test_v2_event_carries_its_version()
     test_v1_payload_upcasts_to_v2()
@@ -296,26 +284,32 @@ with domain.domain_context():
 ### Scenario 1: Splitting into Multiple Events
 
 ```python
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: String()
+
+class Address(ValueObject):
+    street: String(required=True)
+    city: String(required=True)
+
 # v1 - monolithic event
-@domain.event(part_of="Order")
-class OrderUpdated:
+class OrderUpdated(Event, part_of="Order"):
     __version__ = 1
     order_id: String(required=True, identifier=True)
     update_type: String(required=True)  # "status", "address", "payment"
     new_value: String()
 
 # v2 - split into focused events
-@domain.event(part_of="Order")
-class OrderStatusChanged:
+class OrderStatusChanged(Event, part_of="Order"):
     __version__ = 1
     order_id: String(required=True, identifier=True)
     new_status: String(required=True)
 
-@domain.event(part_of="Order")
-class OrderAddressChanged:
+class OrderAddressChanged(Event, part_of="Order"):
     __version__ = 1
     order_id: String(required=True, identifier=True)
-    new_address = ValueObject(Address, required=True)
+    new_address = ValueObjectField(Address, required=True)
 ```
 
 ## Related

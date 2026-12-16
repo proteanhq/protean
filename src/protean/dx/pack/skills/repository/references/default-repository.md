@@ -2,7 +2,7 @@
 
 ## Code
 
-The complete implementation is in [assets/repository_default.py](../assets/repository_default.py).
+The complete implementation is in [assets/repository_default/domain.py](../assets/repository_default/domain.py).
 
 ## How It Works
 
@@ -11,8 +11,7 @@ The complete implementation is in [assets/repository_default.py](../assets/repos
 The examples on this page use this aggregate:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     customer_id: Identifier(required=True)
     status: String(max_length=20, default="draft")
@@ -23,34 +22,14 @@ class Order:
         self.status = "placed"
 ```
 
-Ask the domain for the repository, inside a domain context:
-
-```python
-domain.init(traverse=False)
-
-with domain.domain_context():
-    repo = domain.repository_for(Order)
-```
+Call `domain.repository_for(Order)` inside a domain context to get the repository.
 
 Protean resolves this by:
 1. Checking if a custom repository is registered for `Order`
-2. If not, dynamically creating an `OrderRepository` class inheriting from `BaseRepository`
+2. If not, creating an `OrderRepository` class that subclasses `Repository`
 3. Connecting it to the appropriate database provider
 
 ### The `add()` Method
-
-```python
-from decimal import Decimal as D
-
-with domain.domain_context():
-    repo = domain.repository_for(Order)
-
-    order = Order(order_id="ORD-001", customer_id="CUST-123")
-    repo.add(order)  # Creates the record
-
-    order.place(total_amount=D("99.99"))
-    repo.add(order)  # Updates the record (same method)
-```
 
 The `add()` method:
 - Checks if the aggregate is new or already persisted (via internal state tracking)
@@ -61,15 +40,29 @@ The `add()` method:
 
 ### The `get()` Method
 
-```python
-with domain.domain_context():
-    order = domain.repository_for(Order).get("ORD-001")
-```
-
 The `get()` method:
 - Looks up the aggregate by its identifier field
 - Returns the full aggregate with all child entities loaded
 - Raises `ObjectNotFoundError` if no record matches
+
+### Putting it together
+
+```python
+from decimal import Decimal as D
+
+domain.init()
+
+with domain.domain_context():
+    repo = domain.repository_for(Order)
+
+    order = Order(order_id="ORD-001", customer_id="CUST-123")
+    repo.add(order)  # Creates the record
+
+    order.place(total_amount=D("99.99"))
+    repo.add(order)  # Updates the record (same method)
+
+    order = domain.repository_for(Order).get("ORD-001")
+```
 
 ## Related
 - [Custom Queries](./custom-queries.md): When the default isn't enough

@@ -29,21 +29,19 @@ A projector keeps one projection up to date: it listens to domain events and wri
 ## Basic structure
 
 ```python
-from protean import Domain
+from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
 from protean.fields import Identifier, Integer, String
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
 
-@domain.event(part_of="Product")
-class ProductAdded:
+class ProductAdded(Event, part_of="Product"):
     product_id: Identifier(required=True)
     name: String(required=True)
     stock_quantity: Integer(required=True)
 
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     name: String(required=True)
     stock_quantity: Integer(default=0)
 
@@ -55,14 +53,16 @@ class Product:
         ))
         return product
 
-@domain.projection
-class ProductInventory:
+class ProductInventory(Projection):
     product_id: Identifier(identifier=True, required=True)
     name: String(required=True)
     stock_quantity: Integer(default=0)
 
-@domain.projector(projector_for=ProductInventory, aggregates=[Product])
-class ProductInventoryProjector:
+class ProductInventoryProjector(
+    Projector,
+    projector_for=ProductInventory,
+    aggregates=[Product],
+):
     @on(ProductAdded)
     def on_product_added(self, event: ProductAdded):
         repo = domain.repository_for(ProductInventory)
@@ -76,7 +76,7 @@ class ProductInventoryProjector:
 
 ## Key rules
 
-1. **projector_for required**: Projector must be associated with a projection: `@domain.projector(projector_for=MyProjection, ...)`
+1. **projector_for required**: Projector must be associated with a projection: `class MyProjector(Projector, projector_for=MyProjection, ...)`
 2. **aggregates or stream_categories required**: Must specify event source: `aggregates=[Product]` or `stream_categories=[Product.meta_.stream_category]`. A stream category is domain-qualified (`<domain>::<aggregate>`, such as `inventory::product`). A bare `"product"` gets the domain prefix, but it keeps its value when the aggregate is renamed or sets its own category. Derive it from the aggregate
 3. **Use @on decorator**: Each handler method is decorated with `@on(EventClass)`, imported with `from protean.core.projector import on` (not from protean directly)
 4. **Handler methods take self and event**: Signature: `def method_name(self, event: EventClass)`
@@ -107,13 +107,15 @@ class ProductInventoryProjector:
 ## Quick example: Multiple events in one projector
 
 ```python
-@domain.event(part_of="Product")
-class StockAdjusted:
+class StockAdjusted(Event, part_of="Product"):
     product_id: Identifier(required=True)
     new_stock_quantity: Integer(required=True)
 
-@domain.projector(projector_for=ProductInventory, aggregates=[Product])
-class ProductInventoryProjector:
+class ProductInventoryProjector(
+    Projector,
+    projector_for=ProductInventory,
+    aggregates=[Product],
+):
     @on(ProductAdded)
     def on_product_added(self, event: ProductAdded):
         repo = domain.repository_for(ProductInventory)
@@ -134,38 +136,34 @@ class ProductInventoryProjector:
 ## Quick example: Cross-aggregate projector
 
 ```python
+from protean import Aggregate, Event, Projection, Projector
 from protean.fields import Decimal
 
-@domain.aggregate
-class User:
+class User(Aggregate):
     name: String(required=True)
 
-@domain.aggregate
-class Transaction:
+class Transaction(Aggregate):
     user_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
-@domain.event(part_of=User)
-class Registered:
+class Registered(Event, part_of=User):
     user_id: Identifier(required=True)
     name: String(required=True)
 
-@domain.event(part_of=Transaction)
-class Transacted:
+class Transacted(Event, part_of=Transaction):
     user_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
-@domain.projection
-class Balances:
+class Balances(Projection):
     user_id: Identifier(identifier=True, required=True)
     name: String()
     balance: Decimal(precision=19, scale=4, default=0)
 
-@domain.projector(
+class TransactionProjector(
+    Projector,
     projector_for=Balances,
     aggregates=[User, Transaction],
-)
-class TransactionProjector:
+):
     @on(Registered)
     def on_registered(self, event: Registered):
         balance = Balances(user_id=event.user_id, name=event.name, balance=0)
@@ -183,20 +181,25 @@ A redelivered `Transacted` adds the amount twice here, and a redelivered `Regist
 ## Quick example: Multiple projectors for same event
 
 ```python
-@domain.projection
-class ProductCatalog:
+class ProductCatalog(Projection):
     product_id: Identifier(identifier=True, required=True)
     name: String(required=True)
 
-@domain.projector(projector_for=ProductInventory, aggregates=[Product])
-class ProductInventoryProjector:
+class ProductInventoryProjector(
+    Projector,
+    projector_for=ProductInventory,
+    aggregates=[Product],
+):
     @on(ProductAdded)
     def on_product_added(self, event: ProductAdded):
         # Populate detailed inventory projection
         ...
 
-@domain.projector(projector_for=ProductCatalog, aggregates=[Product])
-class ProductCatalogProjector:
+class ProductCatalogProjector(
+    Projector,
+    projector_for=ProductCatalog,
+    aggregates=[Product],
+):
     @on(ProductAdded)
     def on_product_added(self, event: ProductAdded):
         # Populate simplified catalog projection
@@ -206,19 +209,18 @@ class ProductCatalogProjector:
 ## Quick example: Using stream_categories
 
 ```python
-@domain.projection
-class SystemMetrics:
+class SystemMetrics(Projection):
     metric: String(identifier=True)
     count: Integer(default=0)
 
-@domain.projector(
+class SystemMetricsProjector(
+    Projector,
     projector_for=SystemMetrics,
     stream_categories=[
         User.meta_.stream_category,         # "<domain>::user"
         Transaction.meta_.stream_category,  # "<domain>::transaction"
     ],
-)
-class SystemMetricsProjector:
+):
     @on(Registered)
     def on_registered(self, event):
         ...
@@ -231,10 +233,9 @@ Read the category from `meta_.stream_category` after the aggregate is registered
 ### Using @handle instead of @on
 
 ```python
-from protean import handle  # Wrong import for projectors
+from protean import Projector, handle  # Wrong import for projectors
 
-@domain.projector(projector_for=ProductInventory, aggregates=[Product])
-class MyProjector:
+class MyProjector(Projector, projector_for=ProductInventory, aggregates=[Product]):
     @handle(ProductAdded)  # Works but not idiomatic
     def on_product_added(self, event):
         ...
@@ -246,8 +247,7 @@ Instead: Use `@on` from `protean.core.projector`. It is an alias for `@handle` a
 
 ```python
 # fragment
-@domain.projector(projector_for=ProductInventory, aggregates=[Product])
-class MyProjector:
+class MyProjector(Projector, projector_for=ProductInventory, aggregates=[Product]):
     @on(ProductRenamed)  # Wrong! ProductRenamed was renamed/removed
     def on_product_renamed(self, event):
         ...
@@ -265,12 +265,11 @@ event, or remove the handler for the orphaned type.
 class MyProjection:  # Wrong! Not registered with domain
     product_id: Identifier(identifier=True)
 
-@domain.projector(projector_for=MyProjection, aggregates=[Product])
-class MyProjector:
+class MyProjector(Projector, projector_for=MyProjection, aggregates=[Product]):
     pass
 ```
 
-Instead: Register projection with `@domain.projection` decorator
+Instead: Declare the projection as a `Projection` subclass
 
 ## Detailed references
 
@@ -282,11 +281,11 @@ Instead: Register projection with `@domain.projection` decorator
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
-- [Single-Aggregate Projector](assets/projector_single_aggregate.py): Basic projector with one aggregate
-- [Multiple Events Projector](assets/projector_multiple_events.py): Projector handling create and update events
-- [Cross-Aggregate Projector](assets/projector_cross_aggregate.py): Projector combining data from multiple aggregates
-- [Multiple Projectors](assets/projector_multiple_projectors.py): Two projectors maintaining different projections
-- [Error Handling](assets/projector_error_handling.py): Error handling with handle_error classmethod
+- [Single-Aggregate Projector](assets/projector_single_aggregate/domain.py): Basic projector with one aggregate
+- [Multiple Events Projector](assets/projector_multiple_events/domain.py): Projector handling create and update events
+- [Cross-Aggregate Projector](assets/projector_cross_aggregate/domain.py): Projector combining data from multiple aggregates
+- [Multiple Projectors](assets/projector_multiple_projectors/domain.py): Two projectors maintaining different projections
+- [Error Handling](assets/projector_error_handling/domain.py): Error handling with handle_error classmethod
 
 ### Related Skills
 - `event`: Events are the input to projectors

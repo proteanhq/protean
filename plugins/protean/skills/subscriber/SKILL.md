@@ -20,7 +20,7 @@ A subscriber consumes messages that another system publishes on a broker stream,
 
 | Aspect | Event Handler | Subscriber |
 |--------|--------------|------------|
-| **Decorator** | `@domain.event_handler` | `@domain.subscriber` |
+| **Base class** | `EventHandler` | `Subscriber` |
 | **Message source** | Internal event store | External message broker |
 | **Association** | `part_of` an aggregate or `stream_category` | `stream` on a broker |
 | **Payload type** | Typed domain event objects | Raw `dict` payloads |
@@ -31,14 +31,13 @@ A subscriber consumes messages that another system publishes on a broker stream,
 ## Basic structure
 
 ```python
-from protean import Domain
+from protean import Aggregate, Domain, Subscriber
 from protean.fields import Decimal, Identifier, String
 
 domain = Domain()
 domain.config["message_processing"] = "sync"
 
-@domain.aggregate
-class Payment:
+class Payment(Aggregate):
     order_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
     status: String(default="PENDING")
@@ -46,8 +45,7 @@ class Payment:
     def confirm(self):
         self.status = "CONFIRMED"
 
-@domain.subscriber(stream="payment_gateway")
-class PaymentConfirmationSubscriber:
+class PaymentConfirmationSubscriber(Subscriber, stream="payment_gateway"):
     def __call__(self, payload: dict) -> None:
         order_id = payload["order_id"]
         repo = domain.repository_for(Payment)
@@ -58,10 +56,10 @@ class PaymentConfirmationSubscriber:
 
 ## Key rules
 
-1. **stream is required**: Every subscriber must specify a stream: `@domain.subscriber(stream="payment_gateway")`
+1. **stream is required**: Every subscriber must specify a stream: `class MySubscriber(Subscriber, stream="payment_gateway")`
 2. **Implement __call__**: Subscribers receive messages via `__call__(self, payload: dict)`, not `@handle`
 3. **Payload is always a raw dict**: External broker messages arrive as plain Python dicts, not typed events
-4. **broker defaults to "default"**: Optionally specify broker: `@domain.subscriber(stream="...", broker="my_broker")`
+4. **broker defaults to "default"**: Optionally specify broker: `class MySubscriber(Subscriber, stream="...", broker="my_broker")`
 5. **Use message_processing for sync mode**: `domain.config["message_processing"] = "sync"` (NOT `event_processing`)
 6. **No return values**: Subscribers follow fire-and-forget, return values are discarded
 7. **One subscriber per stream**: Each subscriber class handles all messages on its stream
@@ -80,8 +78,7 @@ class PaymentConfirmationSubscriber:
 ## Quick example: Multiple subscribers
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     status: String(max_length=20, default="PENDING")
     tracking_number: String(max_length=50)
 
@@ -92,16 +89,14 @@ class Order:
         self.status = "SHIPPED"
         self.tracking_number = tracking_number
 
-@domain.subscriber(stream="payment_gateway")
-class PaymentWebhookSubscriber:
+class PaymentWebhookSubscriber(Subscriber, stream="payment_gateway"):
     def __call__(self, payload: dict) -> None:
         if payload["status"] == "SUCCESS":
             order = domain.repository_for(Order).get(payload["order_id"])
             order.mark_paid()
             domain.repository_for(Order).add(order)
 
-@domain.subscriber(stream="shipping_updates", broker="default")
-class ShippingUpdateSubscriber:
+class ShippingUpdateSubscriber(Subscriber, stream="shipping_updates", broker="default"):
     def __call__(self, payload: dict) -> None:
         order = domain.repository_for(Order).get(payload["order_id"])
         order.mark_shipped(payload["tracking_number"])
@@ -111,19 +106,16 @@ class ShippingUpdateSubscriber:
 ## Quick example: Anti-corruption layer
 
 ```python
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     name: String(required=True)
     email: String(required=True)
 
-@domain.command(part_of="Customer")
-class RegisterCustomer:
+class RegisterCustomer(Command, part_of="Customer"):
     customer_id: Identifier(required=True)
     name: String(required=True)
     email: String(required=True)
 
-@domain.subscriber(stream="erp_user_events")
-class ERPUserSubscriber:
+class ERPUserSubscriber(Subscriber, stream="erp_user_events"):
     """Translates external ERP format into domain commands."""
 
     def __call__(self, payload: dict) -> None:
@@ -146,8 +138,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-@domain.subscriber(stream="inventory_updates")
-class InventorySubscriber:
+class InventorySubscriber(Subscriber, stream="inventory_updates"):
     def __call__(self, payload: dict) -> None:
         # ... processing logic ...
         pass
@@ -163,8 +154,7 @@ class InventorySubscriber:
 
 ```python
 # fragment
-@domain.subscriber  # Wrong! Missing stream
-class MySubscriber:
+class MySubscriber(Subscriber):
     def __call__(self, payload: dict) -> None:
         pass
 ```
@@ -172,7 +162,7 @@ class MySubscriber:
 Instead: Always specify stream.
 
 A subscriber with no stream has nothing to consume, so it never registers:
-`@domain.subscriber` raises `IncorrectUsageError` at class definition time,
+the `Subscriber` base class raises `IncorrectUsageError` at class definition time,
 with the message "Subscriber `MySubscriber` needs to be associated with a
 stream". `check` reports the same problem as `SUBSCRIBER_NO_STREAMS`, which it
 can only see in materialized IR that was loaded or hand-edited after the
@@ -182,8 +172,7 @@ stream was removed.
 
 ```python
 # fragment
-@domain.subscriber(stream="payments", idempotent=True)  # Wrong with an event-sourced Account
-class PaymentReceivedSubscriber:
+class PaymentReceivedSubscriber(Subscriber, stream="payments", idempotent=True):
     def __call__(self, payload: dict) -> None:
         current_domain.process(Deposit(account_id=payload["account_id"]), asynchronous=False)
 ```
@@ -206,11 +195,11 @@ message's id as the command's `idempotency_key`.
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
-- [Simple Subscriber](assets/subscriber_simple.py): Basic payment confirmation subscriber
-- [Domain Interaction](assets/subscriber_domain_interaction.py): Subscriber updating aggregates through repositories
-- [Multiple Streams](assets/subscriber_multiple_streams.py): Multiple subscribers on different streams
-- [Error Handling](assets/subscriber_error_handling.py): Custom handle_error classmethod
-- [Anti-corruption Layer](assets/subscriber_anti_corruption.py): Translating external events to domain commands
+- [Simple Subscriber](assets/subscriber_simple/domain.py): Basic payment confirmation subscriber
+- [Domain Interaction](assets/subscriber_domain_interaction/domain.py): Subscriber updating aggregates through repositories
+- [Multiple Streams](assets/subscriber_multiple_streams/domain.py): Multiple subscribers on different streams
+- [Error Handling](assets/subscriber_error_handling/domain.py): Custom handle_error classmethod
+- [Anti-corruption Layer](assets/subscriber_anti_corruption/domain.py): Translating external events to domain commands
 
 ### Related Skills
 - `event-handler`: Compare/contrast: event handlers consume internal domain events, subscribers consume external broker messages

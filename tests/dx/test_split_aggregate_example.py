@@ -2,14 +2,12 @@
 
 ``test_examples.py`` only initializes each asset. These tests also run the
 after asset's event-driven hop. Both assets define ``Order``
-aggregates and entities with the same names. Each asset runs under its own
-``run_name``, which gives its registrations a separate namespace. The runner
-works like the ones in ``test_examples.py`` and ``test_saga_flow_example.py``.
+aggregates and entities with the same names. Each asset loads as its own
+module, which gives its registrations a separate namespace.
 """
 
 from __future__ import annotations
 
-import runpy
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +16,7 @@ import pytest
 from protean import dx
 from protean.domain import Domain
 from protean.ir.builder import IRBuilder
+from tests.dx.support import load_asset, module_name_for
 
 # The tests build their domains from package data and skip the autouse
 # ``test_domain`` fixture and its setup cost.
@@ -36,18 +35,16 @@ if not PACK_ROOT.is_dir():
     )
 
 
-def _load(asset_name: str, run_name: str) -> tuple[dict[str, Any], Domain]:
-    """Run one asset and return its namespace and its initialized domain."""
-    namespace = runpy.run_path(str(ASSETS_DIR / asset_name), run_name=run_name)
+def _load(asset_name: str) -> tuple[dict[str, Any], Domain]:
+    """Load one asset and return its namespace and its initialized domain."""
+    namespace = vars(load_asset(ASSETS_DIR / asset_name))
     domains = [value for value in namespace.values() if isinstance(value, Domain)]
     assert len(domains) == 1, f"{asset_name} must define exactly one Domain"
-    domain = domains[0]
-    domain.init(traverse=False)
-    return namespace, domain
+    return namespace, domains[0]
 
 
-def _build_ir(asset_name: str, run_name: str) -> dict:
-    _, domain = _load(asset_name, run_name)
+def _build_ir(asset_name: str) -> dict:
+    _, domain = _load(asset_name)
     return IRBuilder(domain).build()
 
 
@@ -64,14 +61,17 @@ def _warnings(ir: dict) -> list[tuple[str, str]]:
 
 
 def test_before_asset_reports_aggregate_too_large():
-    ir = _build_ir("split_order_before.py", "_split_before_")
+    ir = _build_ir("split_order_before/domain.py")
 
     findings = _findings(ir, "AGGREGATE_TOO_LARGE")
     assert len(findings) > 0, "the before asset must report AGGREGATE_TOO_LARGE"
     finding = findings[0]
-    # Pin the full FQN, run_name prefix included, so a cross-contaminated Order
+    # Pin the full FQN, module name included, so a cross-contaminated Order
     # from the after asset cannot satisfy this.
-    assert finding["element"] == "_split_before_.Order"
+    assert (
+        finding["element"]
+        == f"{module_name_for(ASSETS_DIR / 'split_order_before/domain.py')}.Order"
+    )
     assert finding["level"] == "info"
     # The skill teaches this count: six entities over a limit of five. A before
     # asset with five entities or fewer fails here.
@@ -82,13 +82,13 @@ def test_before_asset_reports_no_warnings():
     # The before asset shows one problem in ``check``. A warning of its own would
     # hide which finding the lesson is about. Two such warnings are an unhandled
     # command and an aggregate that no command reaches.
-    ir = _build_ir("split_order_before.py", "_split_before_warnings_")
+    ir = _build_ir("split_order_before/domain.py")
 
     assert _warnings(ir) == []
 
 
 def test_after_asset_clears_aggregate_too_large():
-    ir = _build_ir("split_order_after.py", "_split_after_")
+    ir = _build_ir("split_order_after/domain.py")
 
     assert _findings(ir, "AGGREGATE_TOO_LARGE") == [], (
         "the after asset splits Order into two aggregates of three entities "
@@ -97,7 +97,7 @@ def test_after_asset_clears_aggregate_too_large():
 
 
 def test_after_asset_clears_cross_aggregate_reference():
-    ir = _build_ir("split_order_after.py", "_split_after_xref_")
+    ir = _build_ir("split_order_after/domain.py")
 
     assert _findings(ir, "CROSS_AGGREGATE_REFERENCE") == [], (
         "the after asset links Shipment to Order by an Identifier field, not a "
@@ -113,7 +113,7 @@ def test_after_asset_reports_no_warnings():
     # handler (``EVENT_HANDLER_FOREIGN_EVENT``) and a command name that
     # ``COMMAND_NOT_IMPERATIVE`` flags. The event handler avoids
     # ``EVENT_HANDLER_FOREIGN_EVENT`` because it is part of Order's cluster.
-    ir = _build_ir("split_order_after.py", "_split_after_warnings_")
+    ir = _build_ir("split_order_after/domain.py")
 
     assert ir["diagnostics"] == []
 
@@ -122,7 +122,7 @@ def test_after_asset_opens_the_shipment_by_identity():
     # A domain event drives the cross-aggregate link. Placing an order raises
     # OrderPlaced. The event handler then issues StartShipment. Shipment's command
     # handler starts a shipment with the order's id.
-    namespace, domain = _load("split_order_after.py", "_split_after_run_")
+    namespace, domain = _load("split_order_after/domain.py")
 
     with domain.domain_context():
         domain.process(
@@ -144,7 +144,7 @@ def test_after_asset_survives_a_redelivered_event():
     # redelivered ``OrderPlaced`` at some point. ``order_id`` is ``Shipment``'s
     # own identity. The command handler does nothing for a shipment that is
     # already open, so the asset opens no second shipment for the same order.
-    namespace, domain = _load("split_order_after.py", "_split_after_redeliver_")
+    namespace, domain = _load("split_order_after/domain.py")
 
     with domain.domain_context():
         domain.process(

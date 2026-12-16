@@ -35,10 +35,10 @@ Domain unit tests are the **majority** of your test suite. They test the most im
 
 ### Skip (framework guarantees)
 
-- VO construction, equality, immutability: guaranteed by `@domain.value_object`
-- Command/event immutability: guaranteed by decorators
+- VO construction, equality, immutability: guaranteed by the `ValueObject` base class
+- Command/event immutability: guaranteed by the base classes
 - Field-level validation (`required`, `max_length`, `min_value`, `choices`): Protean Layer 1
-- Element registration in `domain.registry`: guaranteed if decorator is used
+- Element registration in `domain.registry`: guaranteed for each class the domain registers at `init()`
 - `meta_.part_of` associations, `meta_.stream_category`: framework wiring
 - Command `.payload` dict access: framework feature
 
@@ -165,7 +165,7 @@ import pytest
 
 from protean.integrations.pytest import DomainFixture
 
-from myapp import domain
+from myapp.domain import domain
 
 
 @pytest.fixture(scope="session")
@@ -197,7 +197,7 @@ import pytest
 
 from protean.exceptions import ValidationError
 
-from myapp.ordering import Order, OrderPlaced
+from myapp.domain import Order, OrderPlaced
 ```
 
 ## Test class organization
@@ -217,14 +217,13 @@ from myapp.ordering import Order, OrderPlaced
 
 ## Complete examples
 
-Each asset is a pytest module: the domain first, then its tests below the `# --- Tests ---` line. Each asset defines its own `domain = Domain()`, so do not copy a whole asset into a project's test suite. The Step 7 conftest sets up the project's domain, not the asset's, and the asset's tests would fail.
+Each asset is a small project. `myapp/domain.py` holds the domain and its elements, and `myapp/__init__.py` is empty. `tests/` holds the Step 7 conftest, the same in each asset, and one test module, which imports the elements it tests from `myapp.domain` and declares no element class.
 
-To use an asset in a project, copy only the part below `# --- Tests ---` into `tests/test_<name>.py`. Import the elements it uses from the project, for example `from myapp import domain, Order, OrderPlaced`. The Step 7 conftest then sets up the domain.
+To use an asset in a project, copy its test module into the project's `tests/` folder. Change the imports to the project's package, for example `from myapp.domain import domain, Order, OrderPlaced`. The Step 7 conftest then sets up the domain.
 
-- [Scaffold conftest](assets/conftest.py): runs the assets exactly as written, in a folder of their own. Each test module there must define `domain`, so do not use this conftest as a project's root conftest. Use the Step 7 conftest there.
-- [Aggregate unit tests](assets/scaffold_aggregate_unit.py): Order with entities, value objects, invariants
-- [Command flow tests](assets/scaffold_command_flow.py): User registration with handler and API (the API test needs `fastapi` and `httpx`)
-- [Event-driven flow tests](assets/scaffold_event_driven_flow.py): Cross-aggregate Order → Inventory sync, where an event handler in Order's cluster issues a command to Inventory, and a repeated command reserves stock once
+- [Aggregate unit tests](assets/scaffold_aggregate_unit/tests/test_aggregate_unit.py): Order with entities, value objects, invariants ([domain](assets/scaffold_aggregate_unit/myapp/domain.py), [conftest](assets/scaffold_aggregate_unit/tests/conftest.py))
+- [Command flow tests](assets/scaffold_command_flow/tests/test_command_flow.py): User registration with handler and API (the API test needs `fastapi` and `httpx`) ([domain](assets/scaffold_command_flow/myapp/domain.py), [conftest](assets/scaffold_command_flow/tests/conftest.py))
+- [Event-driven flow tests](assets/scaffold_event_driven_flow/tests/test_event_driven_flow.py): Cross-aggregate Order → Inventory sync, where an event handler in Order's cluster issues a command to Inventory, and a repeated command reserves stock once ([domain](assets/scaffold_event_driven_flow/myapp/domain.py), [conftest](assets/scaffold_event_driven_flow/tests/conftest.py))
 
 ## Detailed references
 

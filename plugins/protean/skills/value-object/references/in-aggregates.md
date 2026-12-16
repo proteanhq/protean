@@ -4,7 +4,7 @@ An aggregate holds a value object through a `ValueObject` field, builds new valu
 
 ## Code
 
-The complete implementation is in [assets/value_object_in_aggregate.py](../assets/value_object_in_aggregate.py).
+The complete implementation is in [assets/value_object_in_aggregate/domain.py](../assets/value_object_in_aggregate/domain.py).
 
 ## Walkthrough
 
@@ -13,11 +13,12 @@ The complete implementation is in [assets/value_object_in_aggregate.py](../asset
 ```python
 from decimal import Decimal as D
 
+from protean import Aggregate, ValueObject
+
 from protean.exceptions import IncorrectUsageError
 
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, default="USD")
     amount: Decimal(precision=19, scale=4, default=0)
 
@@ -35,11 +36,10 @@ class Money:
         return Money(currency=self.currency, amount=self.amount * factor)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     """Order aggregate with Money value object."""
     order_number: String(required=True, identifier=True)
-    total_amount = ValueObject(Money, required=True)
+    total_amount = ValueObjectField(Money, required=True)
     status: String(default="pending")
 ```
 
@@ -50,8 +50,7 @@ The rest of this page reuses this `Money` class.
 An aggregate can hold several value objects, and the same value object type more than once, such as an `Order` with both `shipping_address = ValueObject(Address)` and `billing_address = ValueObject(Address)`. The rest of this page reuses this `Address`:
 
 ```python
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street: String(required=True, max_length=100)
     city: String(required=True, max_length=50)
     state: String(required=True, max_length=50)
@@ -62,21 +61,19 @@ class Address:
 ### Value Objects in Aggregate Methods
 
 ```python
-@domain.entity(part_of="Order")
-class OrderLine:
+class OrderLine(Entity, part_of="Order"):
     product_id: String(required=True)
     quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObject(Money, required=True)
+    unit_price = ValueObjectField(Money, required=True)
 
     @property
     def line_total(self) -> Money:
         return self.unit_price.multiply(self.quantity)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     line_items = HasMany(OrderLine)
-    total_amount = ValueObject(Money, required=True)
+    total_amount = ValueObjectField(Money, required=True)
     status: String(default="pending")
 
     def calculate_total(self) -> Money:
@@ -108,9 +105,8 @@ class Order:
 ### Replacing Value Objects (Immutability)
 
 ```python
-@domain.aggregate
-class Order:
-    shipping_address = ValueObject(Address, required=True)
+class Order(Aggregate):
+    shipping_address = ValueObjectField(Address, required=True)
     status: String(default="pending")
 
     def update_shipping_address(self, new_address: Address):
@@ -138,12 +134,11 @@ The examples below reuse the `Money` and `Address` value objects defined above.
 The `Order` that the rest of this page builds and tests, with the `OrderLine` entity from above:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_number: String(required=True, identifier=True)
     customer_id: Identifier(required=True)  # Customer is another aggregate
-    shipping_address = ValueObject(Address, required=True)
-    total_amount = ValueObject(Money, required=True)
+    shipping_address = ValueObjectField(Address, required=True)
+    total_amount = ValueObjectField(Money, required=True)
     line_items = HasMany(OrderLine)
 
     def calculate_total(self) -> Money:
@@ -158,13 +153,11 @@ class Order:
 ### Customer with Contact Information
 
 ```python
-@domain.value_object
-class Email:
+class Email(ValueObject):
     address: String(max_length=254, required=True)
 
 
-@domain.value_object
-class PhoneNumber:
+class PhoneNumber(ValueObject):
     country_code: String(max_length=5, required=True)
     number: String(max_length=15, required=True)
 
@@ -173,16 +166,15 @@ class PhoneNumber:
         return f"{self.country_code}{self.number}"
 
 
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     customer_id: String(required=True, identifier=True)
     name: String(required=True, max_length=100)
 
     # Multiple value objects for different purposes
-    email = ValueObject(Email, required=True)
-    phone = ValueObject(PhoneNumber)
-    shipping_address = ValueObject(Address, required=True)
-    billing_address = ValueObject(Address)
+    email = ValueObjectField(Email, required=True)
+    phone = ValueObjectField(PhoneNumber)
+    shipping_address = ValueObjectField(Address, required=True)
+    billing_address = ValueObjectField(Address)
 
     def update_email(self, new_email: Email):
         """Update customer email with validation."""
@@ -197,8 +189,7 @@ class Customer:
 ### Product with Dimensions and Price
 
 ```python
-@domain.value_object
-class Dimensions:
+class Dimensions(ValueObject):
     length: Float(required=True, min_value=0)
     width: Float(required=True, min_value=0)
     height: Float(required=True, min_value=0)
@@ -209,15 +200,14 @@ class Dimensions:
         return self.length * self.width * self.height
 
 
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     sku: String(required=True, max_length=50, identifier=True)
     name: String(required=True, max_length=200)
     description: String(max_length=2000)
 
     # Value objects for complex attributes
-    price = ValueObject(Money, required=True)
-    dimensions = ValueObject(Dimensions)
+    price = ValueObjectField(Money, required=True)
+    dimensions = ValueObjectField(Dimensions)
 
     def calculate_shipping_cost(self) -> Money:
         """Calculate shipping based on dimensions."""
@@ -240,11 +230,10 @@ class Product:
 ### Account with Balance and Transactions
 
 ```python
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     account_number: String(required=True, identifier=True)
     account_type: String(required=True)
-    balance = ValueObject(Money, required=True)
+    balance = ValueObjectField(Money, required=True)
 
     def deposit(self, amount: Money):
         """Add funds to account."""
@@ -266,46 +255,7 @@ class Account:
 
 ## Initialization Patterns
 
-Creating an aggregate needs an initialized domain and an active domain context.
-
-### Initialize with Complete Value Objects
-
-```python
-domain.init(traverse=False)
-
-with domain.domain_context():
-    order = Order(
-        order_number="ORD-001",
-        customer_id="CUST-123",
-        shipping_address=Address(
-            street="123 Main St",
-            city="Boston",
-            state="MA",
-            postal_code="02101",
-            country="USA"
-        ),
-        total_amount=Money(currency="USD", amount=D("100.00"))
-    )
-```
-
-### Initialize with Attributes
-
-```python
-with domain.domain_context():
-    order = Order(
-        order_number="ORD-002",
-        customer_id="CUST-456",
-        shipping_address_street="456 Oak Ave",
-        shipping_address_city="New York",
-        shipping_address_state="NY",
-        shipping_address_postal_code="10001",
-        shipping_address_country="USA",
-        total_amount_currency="USD",
-        total_amount_amount=D("200.00")
-    )
-```
-
-Both approaches produce identical aggregates. Flattened attributes work one level deep: `shipping_address_city` sets `city` on the `shipping_address` value object. If a value object holds another value object, pass the inner one as an object.
+Creating an aggregate needs an initialized domain and an active domain context. Protean accepts a value object as a whole, or as flattened attributes one level deep: `shipping_address_city` sets `city` on the `shipping_address` value object. The [example at the end of this page](#a-runnable-example) builds the same `Order` both ways. If a value object holds another value object, pass the inner one as an object.
 
 ## Testing Aggregates with Value Objects
 
@@ -361,19 +311,52 @@ def test_cannot_modify_value_object():
 
 These tests run inside a domain context, which the test setup provides.
 
+## A runnable example
+
+Every class on this page is declared above. Initialize the domain. Then build the same `Order` two ways, with complete value objects and with flattened attributes.
+
+```python
+domain.init()
+
+with domain.domain_context():
+    order = Order(
+        order_number="ORD-001",
+        customer_id="CUST-123",
+        shipping_address=Address(
+            street="123 Main St",
+            city="Boston",
+            state="MA",
+            postal_code="02101",
+            country="USA"
+        ),
+        total_amount=Money(currency="USD", amount=D("100.00"))
+    )
+
+    order_from_attributes = Order(
+        order_number="ORD-002",
+        customer_id="CUST-456",
+        shipping_address_street="456 Oak Ave",
+        shipping_address_city="New York",
+        shipping_address_state="NY",
+        shipping_address_postal_code="10001",
+        shipping_address_country="USA",
+        total_amount_currency="USD",
+        total_amount_amount=D("200.00")
+    )
+```
+
 ## Common Mistakes
 
 **Missing required value objects** ❌
 ```python
 # fragment
 # If VO is required, don't allow None
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     # Bad: Optional when it should be required
-    total_amount = ValueObject(Money)
+    total_amount = ValueObjectField(Money)
 
     # Good: Explicitly required
-    total_amount = ValueObject(Money, required=True)
+    total_amount = ValueObjectField(Money, required=True)
 ```
 
 ## Related

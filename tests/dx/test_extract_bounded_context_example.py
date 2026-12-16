@@ -16,15 +16,13 @@ dispatches through the ``OutboxProcessor``. The flow test runs
 Protean's external ``OutboxProcessor`` over the same outbox row. The hand relay
 has to publish the same stream and envelope.
 
-Each asset runs under its own ``run_name``, because both assets define
-same-named events and aggregates. The runner mirrors ``test_examples.py`` and
-``test_saga_flow_example.py``.
+Each domain file loads as its own module, because the assets define
+same-named events and aggregates. ``app.py`` loads the two after domains.
 """
 
 from __future__ import annotations
 
 import asyncio
-import runpy
 from pathlib import Path
 
 import pytest
@@ -34,6 +32,7 @@ from protean.domain import Domain
 from protean.ir.builder import IRBuilder
 from protean.server.engine import Engine
 from protean.utils.eventing import Message
+from tests.dx.support import load_asset
 
 # The tests build their domains from package data, so they skip the autouse
 # ``test_domain`` fixture and its setup cost.
@@ -56,17 +55,9 @@ if not PACK_ROOT.is_dir():
     )
 
 
-def _run_asset(asset_name: str, run_name: str) -> dict:
-    return runpy.run_path(str(ASSETS_DIR / asset_name), run_name=run_name)
-
-
-def _domains(asset_name: str, run_name: str) -> list[Domain]:
-    """Run one asset and return the initialized domains it defines, in order."""
-    namespace = _run_asset(asset_name, run_name)
-    domains = [value for value in namespace.values() if isinstance(value, Domain)]
-    for domain in domains:
-        domain.init(traverse=False)
-    return domains
+def _app():
+    """Load ``app.py``, which loads and initializes the sales and fulfilment domains."""
+    return load_asset(ASSETS_DIR / "extract_bounded_context_after" / "app.py")
 
 
 def _findings(ir: dict, code: str) -> list[dict]:
@@ -110,22 +101,24 @@ def _capture_relay(domain: Domain, relay) -> list[tuple]:
 
 
 def test_before_asset_reports_circular_cluster_dependency():
-    domains = _domains("extract_bounded_context_before.py", "_ebc_before_")
+    module = load_asset(ASSETS_DIR / "extract_bounded_context_before" / "domain.py")
+    domains = [value for value in vars(module).values() if isinstance(value, Domain)]
     assert len(domains) == 1, "the before asset is one Domain holding both contexts"
     ir = IRBuilder(domains[0]).build()
 
     findings = _findings(ir, CIRCULAR)
     elements = sorted(d["element"] for d in findings)
-    # Both FQNs carry the run_name prefix, so a cluster from an after run
-    # cannot satisfy this.
-    assert elements == ["_ebc_before_.Order", "_ebc_before_.Shipment"]
+    # Both FQNs carry the before module's name, so a cluster from an after
+    # domain cannot satisfy this.
+    assert elements == [f"{module.__name__}.Order", f"{module.__name__}.Shipment"]
     for finding in findings:
         assert finding["level"] == "warning"
 
 
 def test_after_asset_clears_the_targeted_codes_on_both_domains():
-    domains = _domains("extract_bounded_context_after.py", "_ebc_after_")
-    assert len(domains) == 2, "the after asset splits the context into two Domains"
+    app = _app()
+    domains = [app.sales, app.fulfilment]
+    assert [domain.name for domain in domains] == ["Sales", "Fulfilment"]
 
     for domain in domains:
         ir = IRBuilder(domain).build()
@@ -145,16 +138,14 @@ def test_after_flow_creates_a_shipment_from_the_sales_event():
     # cannot fail on a broken extraction. This test runs the
     # subscriber and the event wiring the skill teaches, through the asset's
     # own relay.
-    namespace = _run_asset("extract_bounded_context_after.py", "_ebc_flow_")
-    sales = namespace["sales"]
-    fulfilment = namespace["fulfilment"]
-    Order = namespace["Order"]
-    PlaceOrder = namespace["PlaceOrder"]
-    Shipment = namespace["Shipment"]
-    OrderPlaced = namespace["OrderPlaced"]
-    relay_last_order_event = namespace["relay_last_order_event"]
-    sales.init(traverse=False)
-    fulfilment.init(traverse=False)
+    app = _app()
+    sales = app.sales
+    fulfilment = app.fulfilment
+    Order = app.sales_module.Order
+    PlaceOrder = app.sales_module.PlaceOrder
+    OrderPlaced = app.sales_module.OrderPlaced
+    Shipment = app.fulfilment_module.Shipment
+    relay_last_order_event = app.relay_last_order_event
 
     assert sales.has_outbox, (
         "the sales domain must have the outbox on, or a deployed domain would "
@@ -173,7 +164,7 @@ def test_after_flow_creates_a_shipment_from_the_sales_event():
 
     # The consumer names the message type as a string instead of importing the
     # producer's class, so the test pins that string to the type sales emits.
-    assert namespace["SALES_ORDER_PLACED"] == OrderPlaced.__type__
+    assert OrderPlaced.__type__ == app.fulfilment_module.SALES_ORDER_PLACED
 
     with sales.domain_context():
         sales.process(PlaceOrder(customer_id="CUST-1", address="1 Market St"))

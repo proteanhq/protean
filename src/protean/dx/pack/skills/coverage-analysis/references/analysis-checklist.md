@@ -4,16 +4,16 @@ The per-step checklist behind the coverage-analysis process: what to record for 
 
 ## Code
 
-Complete example domain in [assets/coverage_domain_with_gaps.py](../assets/coverage_domain_with_gaps.py).
+Complete example domain in [assets/coverage_domain_with_gaps/domain.py](../assets/coverage_domain_with_gaps/domain.py).
 
 ## Step 1: Identify all domain files
 
 - Locate files containing `domain = Domain(...)` or importing from a domain module
-- List all classes decorated with `@domain.aggregate`, `@domain.entity`, `@domain.value_object`, `@domain.event`, `@domain.command`, `@domain.command_handler`, `@domain.event_handler`
+- List all classes that subclass `Aggregate`, `Entity`, `ValueObject`, `Event`, `Command`, `CommandHandler`, `EventHandler`
 
 ## Step 2: Catalog each aggregate
 
-For each `@domain.aggregate` class, record:
+For each `Aggregate` subclass, record:
 
 ### Factory methods
 - `@classmethod` methods that call `cls(...)`
@@ -42,18 +42,18 @@ For each `@domain.aggregate` class, record:
 
 ## Step 3: Catalog value objects
 
-For each `@domain.value_object` class:
+For each `ValueObject` subclass:
 - List all non-dunder, non-property instance methods (user operations)
 - Note any `raise ValueError` patterns (business rules)
 
 ## Step 4: Catalog handlers
 
 ### Command handlers
-- For each `@domain.command_handler`, list `@handle(CommandClass)` methods
+- For each `CommandHandler` subclass, list `@handle(CommandClass)` methods
 - Note what the handler does: creates aggregate? loads and mutates? validates?
 
 ### Event handlers
-- For each `@domain.event_handler`, list `@handle(EventClass)` methods
+- For each `EventHandler` subclass, list `@handle(EventClass)` methods
 - Note which aggregate's events it handles (its `part_of`)
 - Note the side effect: the command it issues and what changes in the target aggregate
 - Note the guard in the target's command handler that makes a repeated command a no-op (events are delivered at least once)

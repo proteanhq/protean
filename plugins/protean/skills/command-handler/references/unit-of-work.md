@@ -12,11 +12,10 @@ These decisions record this behavior:
 The examples on this page use these elements:
 
 ```python
-from protean import handle
+from protean import Aggregate, Command, handle
 from protean.fields import Identifier, String
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     product_id: Identifier()
     status: String(default="draft")
@@ -24,8 +23,7 @@ class Order:
     def place(self):
         self.status = "placed"
 
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     product_id: Identifier()
 ```
@@ -49,8 +47,7 @@ class handle:
 The handler below runs its body inside one such `with UnitOfWork():` block:
 
 ```python
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle_place_order(self, command: PlaceOrder):
         order = Order(order_id=command.order_id, product_id=command.product_id)
@@ -87,8 +84,7 @@ Keep the body safe to re-run. Do not call an external system after the first rep
 If an exception occurs within the handler method, the Unit of Work rolls back, and no partial changes are persisted:
 
 ```python
-@domain.command(part_of="Order")
-class PlaceOrderIfInStock:
+class PlaceOrderIfInStock(Command, part_of="Order"):
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
 
@@ -96,8 +92,7 @@ def validate_inventory(product_id):
     if product_id == "OUT-OF-STOCK":
         raise ValueError(f"No stock for {product_id}")
 
-@domain.command_handler(part_of=Order)
-class StockCheckedOrderHandler:
+class StockCheckedOrderHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrderIfInStock)
     def handle_place_order(self, command: PlaceOrderIfInStock):
         order = Order(order_id=command.order_id, product_id=command.product_id)
@@ -106,7 +101,7 @@ class StockCheckedOrderHandler:
         # If this line raises, the order addition above is rolled back
         validate_inventory(command.product_id)
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     try:

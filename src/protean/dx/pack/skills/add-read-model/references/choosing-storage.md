@@ -5,8 +5,7 @@ Projections can be stored in a database (provider) or a cache.
 ## Database-backed (default)
 
 ```python
-@domain.projection
-class ProductListing:
+class ProductListing(Projection):
     product_id: Identifier(identifier=True)
     name: String(max_length=200)
     price: Decimal(precision=19, scale=4)
@@ -24,8 +23,7 @@ By default, projections use the `"default"` database provider. This is the most 
 ### Explicit provider
 
 ```python
-@domain.projection(database="postgres")
-class ProductReport:
+class ProductReport(Projection, database="postgres"):
     product_id: Identifier(identifier=True)
     name: String(max_length=200)
 ```
@@ -33,8 +31,7 @@ class ProductReport:
 ## Cache-backed
 
 ```python
-@domain.projection(cache="redis")
-class ActiveSession:
+class ActiveSession(Projection, cache="redis"):
     session_id: Identifier(identifier=True)
     user_id: Identifier()
     email: String()
@@ -70,5 +67,5 @@ When both `database` and `cache` are specified, `cache` takes precedence.
 
 Protean derives the table or collection name from the class name and stores it
 on the projection's `meta_.schema_name`. A database model sets a different table
-name with `@domain.database_model(part_of=<Projection>, schema_name=...)`. The
+name with `class MyModel(DatabaseModel, part_of=<Projection>, schema_name=...)`. The
 projection's `meta_.schema_name` keeps the derived name.

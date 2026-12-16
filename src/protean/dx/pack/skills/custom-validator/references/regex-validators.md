@@ -4,7 +4,7 @@ When a validation rule can be written as one regular expression, use Protean's b
 
 ## Code
 
-The complete implementation is in [assets/custom_validator_regex.py](../assets/custom_validator_regex.py).
+The complete implementation is in [assets/custom_validator_regex/domain.py](../assets/custom_validator_regex/domain.py).
 
 ## RegexValidator API
 

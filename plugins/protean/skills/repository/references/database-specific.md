@@ -6,15 +6,14 @@ By default, a repository works with all databases (`database_type="ALL"`). A rep
 
 ## Code
 
-The complete implementation is in [assets/repository_with_database.py](../assets/repository_with_database.py).
+The complete implementation is in [assets/repository_with_database/domain.py](../assets/repository_with_database/domain.py).
 
 ## How Database Selection Works
 
 The examples on this page use this aggregate. The repositories filter on `report_type` and `total_value`, so it declares an index led by each:
 
 ```python
-@domain.aggregate(indexes=[Index("report_type"), Index("total_value")])
-class Report:
+class Report(Aggregate, indexes=[Index("report_type"), Index("total_value")]):
     report_id: Identifier(identifier=True)
     title: String(required=True, max_length=200)
     report_type: String(required=True, max_length=50)
@@ -34,14 +33,12 @@ When `domain.repository_for(Report)` is called:
 One aggregate can have a generic and a database-specific repository:
 
 ```python
-@domain.repository(part_of=Report)  # database_type="ALL" (default)
-class ReportRepository:
+class ReportRepository(Repository, part_of=Report):
     """Generic repository: used for SQLite, in-memory, etc."""
     def find_by_type(self, report_type):
         return self.query.filter(report_type=report_type).all()
 
-@domain.repository(part_of=Report, database_type="postgresql")
-class PostgresReportRepository:
+class PostgresReportRepository(Repository, part_of=Report, database_type="postgresql"):
     """PostgreSQL-specific: used when connected to PostgreSQL."""
     def find_by_type(self, report_type):
         return self.query.filter(report_type=report_type).all()
@@ -68,8 +65,7 @@ database_uri = "sqlite:///analytics.db"
 The aggregate's `database` option determines which database it connects to:
 
 ```python
-@domain.aggregate(database="analytics")
-class AnalyticsReport:
+class AnalyticsReport(Aggregate, database="analytics"):
     """Uses the 'analytics' SQLite database."""
     report_id: Identifier(identifier=True)
     # ...

@@ -4,7 +4,7 @@ When a single field needs to satisfy multiple rules (format, business logic, den
 
 ## Code
 
-The complete implementation is in [assets/custom_validator_composition.py](../assets/custom_validator_composition.py).
+The complete implementation is in [assets/custom_validator_composition/domain.py](../assets/custom_validator_composition/domain.py).
 
 ## How Composition Works
 
@@ -56,8 +56,7 @@ consecutive_validator = NoConsecutiveSpecialCharsValidator()
 Then list them on the field in the order they should run:
 
 ```python
-@domain.aggregate
-class UserAccount:
+class UserAccount(Aggregate):
     username: String(
         required=True,
         validators=[
@@ -115,7 +114,7 @@ code: String(validators=coupon_validators)
 `"spam__bot"` breaks two rules: it contains a blocked word, and it has two underscores in a row. The profanity validator comes first in the list, so only its error is raised:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     try:

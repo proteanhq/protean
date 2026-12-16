@@ -10,10 +10,10 @@ In DDD, repositories serve as the boundary between the domain model and the pers
 
 ## Code
 
-The complete implementation is in [assets/repository_custom.py](../assets/repository_custom.py).
+The complete implementation is in [assets/repository_custom/domain.py](../assets/repository_custom/domain.py).
 
 Key highlights:
-- Custom repository defined with `@domain.repository(part_of=Aggregate)`
+- Custom repository declared as `class MyRepo(Repository, part_of=Aggregate)`
 - Query methods use the public helpers `self.query`, `self.find_by()`, `self.find()`, and `self.exists()`
 - `self.query.filter()` for building queries
 - Methods return domain objects, not raw database records
@@ -27,10 +27,10 @@ Inside a custom repository, `self.query` returns a `QuerySet` for fluent filteri
 The examples on this page use these aggregates. Each field a query method filters on has an index led by it, and no index covers a `Text` field, so `check` reports no `UNINDEXED_FILTER_PATH` or `UNBOUNDED_INDEXED_STRING`:
 
 ```python
-@domain.aggregate(
-    indexes=[Index("category"), Index("is_active"), Index("price")]
-)
-class Product:
+class Product(
+    Aggregate,
+    indexes=[Index("category"), Index("is_active"), Index("price")],
+):
     product_id: Identifier(identifier=True)
     name: String(required=True, max_length=200)
     category: String(required=True, max_length=50)
@@ -38,14 +38,12 @@ class Product:
     is_active: Boolean(default=True)
 
 
-@domain.aggregate(indexes=[Index("email", unique=True)])
-class User:
+class User(Aggregate, indexes=[Index("email", unique=True)]):
     user_id: Identifier(identifier=True)
     email: String(required=True, max_length=254)
 
 
-@domain.aggregate
-class Report:
+class Report(Aggregate):
     report_id: Identifier(identifier=True)
     report_type: String(max_length=50)
     total_value: Decimal(precision=19, scale=4, default=0)
@@ -54,8 +52,7 @@ class Report:
 A custom repository filters through `self.query`:
 
 ```python
-@domain.repository(part_of=Product)
-class ProductRepository:
+class ProductRepository(Repository, part_of=Product):
     def find_by_category(self, category):
         return self.query.filter(category=category).all()
 ```
@@ -108,30 +105,12 @@ def find_by_email(self, email):
 
 `find_by()` raises `ObjectNotFoundError` if no record matches and `TooManyObjectsError` if multiple records match.
 
-## Custom Repositories Still Have Base Methods
-
-Both kinds of method work on the same repository object:
-
-```python
-domain.init(traverse=False)
-
-with domain.domain_context():
-    product = Product(
-        product_id="PROD-001", name="Dune", category="books", price=9.99
-    )
-    repo = domain.repository_for(Product)
-    repo.add(product)              # Inherited from BaseRepository
-    repo.get("PROD-001")           # Inherited from BaseRepository
-    repo.find_by_category("books") # Custom method
-```
-
 ## Raw Queries
 
 For a database-specific filter that still returns whole aggregates, use `self.query.raw()`. It hydrates every row it gets back into a full aggregate, so the query has to select whole rows. Name the table that the aggregate's database model sets with `schema_name`. With no model, the table is the underscored class name (`report` for `Report`):
 
 ```python
-@domain.repository(part_of=Report)
-class ReportRepository:
+class ReportRepository(Repository, part_of=Report):
     def find_high_value(self):
         """Use a raw query for a filter the query interface cannot express."""
         return self.query.raw(
@@ -142,15 +121,31 @@ class ReportRepository:
 A result that cannot become an aggregate, such as an aggregation or a two-column summary, needs the provider-level `raw()` instead. It hands back the rows as the database returned them. Look the provider up through the aggregate's own `meta_.database`, so the query runs against the database the repository is wired to:
 
 ```python
-from protean import current_domain
+from protean import Repository, current_domain
 
-@domain.repository(part_of=Report)
-class ReportRepository:
+class ReportRepository(Repository, part_of=Report):
     def find_summary_stats(self):
         """Aggregate in the database and read the rows back as they come."""
         return current_domain.databases[Report.meta_.database].raw(
             "SELECT report_type, SUM(total_value) FROM report GROUP BY report_type"
         )
+```
+
+## Custom Repositories Still Have Base Methods
+
+Both kinds of method work on the same repository object:
+
+```python
+domain.init()
+
+with domain.domain_context():
+    product = Product(
+        product_id="PROD-001", name="Dune", category="books", price=9.99
+    )
+    repo = domain.repository_for(Product)
+    repo.add(product)              # Inherited from Repository
+    repo.get("PROD-001")           # Inherited from Repository
+    repo.find_by_category("books") # Custom method
 ```
 
 ## Related

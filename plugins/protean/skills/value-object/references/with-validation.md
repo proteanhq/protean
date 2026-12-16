@@ -4,7 +4,7 @@ A field validator checks one field's value when the value object is built, and r
 
 ## Code
 
-The complete implementation is in [assets/value_object_with_validation.py](../assets/value_object_with_validation.py). Its `EmailValidator` runs more checks than the shorter one below. Among them, an address must have exactly one `@`, a local part of at most 64 characters, domain labels of at most 63 characters that start and end with a letter or digit, and no spaces or unprintable characters.
+The complete implementation is in [assets/value_object_with_validation/domain.py](../assets/value_object_with_validation/domain.py). Its `EmailValidator` runs more checks than the shorter one below. Among them, an address must have exactly one `@`, a local part of at most 64 characters, domain labels of at most 63 characters that start and end with a letter or digit, and no spaces or unprintable characters.
 
 ## Walkthrough
 
@@ -34,8 +34,7 @@ The validator is a callable class. The constructor takes its configuration, such
 ### The Value Object
 
 ```python
-@domain.value_object
-class Email:
+class Email(ValueObject):
     address: String(
         max_length=254,
         required=True,
@@ -52,11 +51,11 @@ An aggregate that holds `email = ValueObject(Email)` gets the check with no vali
 Use built-in field validators for simple cases:
 
 ```python
+from protean import ValueObject
 from protean.fields.validators import RegexValidator
 
 
-@domain.value_object
-class PhoneNumber:
+class PhoneNumber(ValueObject):
     number: String(
         max_length=20,
         required=True,
@@ -76,8 +75,7 @@ def validate_not_negative(value):
     if value < 0:
         raise ValidationError("Value must not be negative")
 
-@domain.value_object
-class Price:
+class Price(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True, validators=[validate_not_negative])
 ```
 
@@ -97,8 +95,7 @@ class RangeValidator:
                 f"Value must be between {self.min_val} and {self.max_val}"
             )
 
-@domain.value_object
-class Temperature:
+class Temperature(ValueObject):
     celsius: Float(
         required=True,
         validators=[RangeValidator(-273.15, 5000)]
@@ -116,8 +113,7 @@ class URLValidator:
             raise ValidationError("URL must start with http:// or https://")
         # Additional URL validation...
 
-@domain.value_object
-class WebURL:
+class WebURL(ValueObject):
     url: String(max_length=2048, validators=[URLValidator()])
 ```
 
@@ -133,8 +129,7 @@ POSTAL_CODE_PATTERNS = {
 }
 
 
-@domain.value_object
-class PostalCode:
+class PostalCode(ValueObject):
     code: String(max_length=10, required=True)
     country: String(max_length=2, required=True, choices=list(POSTAL_CODE_PATTERNS))
 

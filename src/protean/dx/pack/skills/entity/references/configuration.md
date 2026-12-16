@@ -1,6 +1,6 @@
 # Entity Configuration
 
-Entities are configured through options passed to the `@domain.entity` decorator.
+You configure an entity with class keywords on its class statement: `class LineItem(Entity, part_of="Order")`.
 
 ## Configuration Options
 
@@ -13,24 +13,22 @@ Associates the entity with an aggregate. This is the only required configuration
 ```python
 from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
 
-from protean import Domain, Entity
+from protean import Aggregate, Domain, Entity
 from protean.fields import Decimal, HasMany, Identifier, Integer, String, Text
 
 domain = Domain()
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     line_items = HasMany("LineItem")
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
 ```
 
 ### Sharing fields through a base class
 
-To share fields and behavior, declare a base class with `abstract=True` and decorate only the concrete subclasses. An abstract entity needs no `part_of`, gets no table and adds no `id` field. Keep association fields (`HasMany`, `HasOne`) on the concrete entities: the same association inherited by two entities fails `domain.init()` with `ConfigurationError`.
+To share fields and behavior, declare a base class with `abstract=True`. Each concrete subclass is an entity. An abstract entity needs no `part_of`, gets no table and adds no `id` field. Keep association fields (`HasMany`, `HasOne`) on the concrete entities: the same association inherited by two entities fails `domain.init()` with `ConfigurationError`.
 
 ```python
 class BaseLineItem(Entity, abstract=True):
@@ -43,15 +41,13 @@ class BaseLineItem(Entity, abstract=True):
         return self.quantity * self.unit_price
 
 
-@domain.entity(part_of="Order")
-class ProductLineItem(BaseLineItem):
+class ProductLineItem(BaseLineItem, part_of="Order"):
     """Concrete line item for products."""
     product_id: Identifier(required=True)
     product_name: String(required=True, max_length=200)
 
 
-@domain.entity(part_of="Order")
-class ServiceLineItem(BaseLineItem):
+class ServiceLineItem(BaseLineItem, part_of="Order"):
     """Concrete line item for services."""
     service_id: Identifier(required=True)
     service_description: Text(required=True)
@@ -60,7 +56,7 @@ class ServiceLineItem(BaseLineItem):
 `ProductLineItem` and `ServiceLineItem` each get `quantity`, `unit_price`, and `subtotal` from the base class, plus their own `id` field.
 
 **Important notes:**
-- Declare the base with a class statement and `abstract=True`. A decorated base without `abstract=True` becomes a real entity with its own table.
+- Declare the base with a class statement and `abstract=True`. A base without `abstract=True` becomes a real entity with its own table.
 - The base class must subclass `Entity`. A plain mixin class does not contribute fields.
 
 ### `auto_add_id_field`
@@ -69,14 +65,12 @@ Controls automatic ID field generation.
 
 ```python
 # Default: auto_add_id_field=True
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: String(required=True)
     # Automatically gets 'id' field
 
 # Disable auto ID generation
-@domain.entity(part_of="Order", auto_add_id_field=False)
-class LineItem:
+class LineItem(Entity, part_of="Order", auto_add_id_field=False):
     # Must provide your own identifier
     line_number: Integer(required=True, identifier=True)
     product_id: String(required=True)
@@ -92,7 +86,7 @@ class LineItem:
 `LineItem.meta_.schema_name` holds the snake-case version of
 the class name (`line_item`). Protean builds a database model for every
 entity. To set the table or collection name yourself, register your own model
-against the entity with `@domain.database_model`.
+against the entity with `class LineItemModel(DatabaseModel, part_of=LineItem)`.
 
 Declare only the columns you want to control. Protean fills in the rest of the
 entity's fields, including the foreign key back to the aggregate, and
@@ -100,58 +94,55 @@ entity's fields, including the foreign key back to the aggregate, and
 
 ```python
 import sqlalchemy as sa
-from protean.core.database_model import BaseDatabaseModel
+from protean import DatabaseModel, Entity
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
     unit_price: Decimal(precision=19, scale=4, required=True)
 
-@domain.database_model(part_of=LineItem, schema_name="order_items")
-class LineItemModel(BaseDatabaseModel):
+class LineItemModel(DatabaseModel, part_of=LineItem, schema_name="order_items"):
     product_id = sa.Column(sa.Text)
 ```
 
 **Important:**
-- Register the model with `@domain.database_model(part_of=<Entity>)`.
+- Declare the model with `class <Name>(DatabaseModel, part_of=<Entity>)`.
 - Every column must match a field declared on the entity. A column for anything
   else is rejected at registration with `IncorrectUsageError`.
 - Custom models are provider-specific (a SQLAlchemy model won't work with
   Elasticsearch).
 
-## Configure through the decorator
+## Configure through class keywords
 
-Pass every option to `@domain.entity`. An inner `class Meta:` on an entity raises `ConfigurationError`:
+Pass every option as a class keyword. An inner `class Meta:` on an entity raises `ConfigurationError`:
 
 ```python
 # fragment
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
 
     class Meta:  # Raises ConfigurationError
         limit = 50
 ```
 
-Write it as `@domain.entity(part_of="Order", limit=50)` instead.
+Write it as `class LineItem(Entity, part_of="Order", limit=50)` instead.
 
 ## Testing Configuration
 
 Read the applied options from the entity's `meta_`, and its fields with `declared_fields`:
 
 ```python
+from protean import Entity
 from protean.utils.reflection import declared_fields
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 
 
 def test_entity_configuration():
     """Test that entity configuration is applied correctly."""
-    domain.init(traverse=False)
+    domain.init()
 
     # Verify configuration
     assert LineItem.meta_.schema_name == "line_item"

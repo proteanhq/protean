@@ -1,28 +1,24 @@
-from protean import Domain, handle
+from protean import Aggregate, Command, CommandHandler, Domain, handle
 from protean.fields import Identifier, String
 
 domain = Domain(name="Duplicate")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     name = String()
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier()
 
 
-@domain.command_handler(part_of=Order)
-class FirstHandler:
+class FirstHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command):
         pass
 
 
-@domain.command_handler(part_of=Order)
-class SecondHandler:
+class SecondHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command):
         pass

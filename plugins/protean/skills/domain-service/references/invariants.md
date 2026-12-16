@@ -4,20 +4,19 @@ Domain service invariants enforce cross-aggregate business rules that span multi
 
 ## Code
 
-The complete implementation is in [assets/domain_service_with_invariants.py](../assets/domain_service_with_invariants.py).
+The complete implementation is in [assets/domain_service_with_invariants/domain.py](../assets/domain_service_with_invariants/domain.py).
 
 A condensed version, with two pre invariants, and the aggregates it works on. The service reads the inventory and changes only the order. The inventory reserves stock later, when an event handler reacts to `OrderConfirmed` and issues it a command:
 
 ```python
+from protean import Aggregate, DomainService, Entity, Event
 from protean.exceptions import ValidationError
 
-@domain.event(part_of="Order")
-class OrderConfirmed:
+class OrderConfirmed(Event, part_of="Order"):
     order_id: Identifier(required=True)
     items = List(content_type=Dict)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     payment_id: Identifier()
     items = HasMany("OrderItem")
@@ -35,19 +34,16 @@ class Order:
             )
         )
 
-@domain.entity(part_of=Order)
-class OrderItem:
+class OrderItem(Entity, part_of=Order):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
     price: Decimal(precision=19, scale=4, default=0)
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: Identifier(required=True)
     quantity: Integer(default=0)
 
-@domain.domain_service(part_of=[Order, Inventory])
-class OrderPlacementService:
+class OrderPlacementService(DomainService, part_of=[Order, Inventory]):
     def __init__(self, order, inventories):
         super().__init__(order, inventories)
         self.order = order
@@ -100,7 +96,7 @@ def order_should_be_confirmed(self):
 Multiple invariant failures are collected and raised as a single `ValidationError`:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     # No payment method, and not enough stock: both pre invariants fail

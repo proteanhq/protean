@@ -1,6 +1,6 @@
 """Run the fenced ``python`` blocks in every DX-pack skill's Markdown.
 
-``tests/dx/test_examples.py`` runs the ``assets/*.py`` files. The runner in
+``tests/dx/test_examples.py`` runs the asset files. The runner in
 ``tests/support/snippets.py`` sets how the blocks of one file run.
 
 A block whose first line is ``# fragment`` does not run. The marker is for a
@@ -89,41 +89,8 @@ def discover_files(skills_root: Path) -> list[Path]:
 
 
 # Files with a block that fails today, relative to the skills root. Fix the
-# file, then delete its entry. The extract-bounded-context pages declare two
-# domains in one folder. The other pages pass a value object class to
-# ``ValueObject(...)``, which names the base class once the runner seeds
-# ``protean.__all__`` after ``protean.fields``.
-ALLOWLIST: frozenset[str] = frozenset(
-    {
-        "add-field/SKILL.md",
-        "add-field/references/common-mistakes.md",
-        "aggregate/references/anti-patterns.md",
-        "aggregate/references/with-value-objects.md",
-        "audit-domain/references/anti-patterns.md",
-        "command/SKILL.md",
-        "command/references/anti-patterns.md",
-        "command/references/with-value-objects.md",
-        "event/SKILL.md",
-        "event/references/anti-patterns.md",
-        "event/references/event-versioning.md",
-        "event/references/fact-events.md",
-        "event/references/raising-events.md",
-        "event/references/with-value-objects.md",
-        "extract-bounded-context/SKILL.md",
-        "extract-bounded-context/references/event-integration.md",
-        "projection/references/field-type-restrictions.md",
-        "refactor-extract-value-object/SKILL.md",
-        "refactor-extract-value-object/references/migration-guide.md",
-        "refactor-move-logic-to-aggregate/SKILL.md",
-        "value-object/SKILL.md",
-        "value-object/references/anti-patterns.md",
-        "value-object/references/equality-and-immutability.md",
-        "value-object/references/in-aggregates.md",
-        "value-object/references/in-entities.md",
-        "value-object/references/nested-value-objects.md",
-        "value-object/references/with-methods.md",
-    }
-)
+# file, then delete its entry.
+ALLOWLIST: frozenset[str] = frozenset()
 
 
 def test_snippet_discovery_is_not_vacuous():
@@ -289,8 +256,8 @@ def test_the_prelude_provides_domain_protean_names_and_fields(tmp_path):
 def test_a_forward_reference_resolved_by_a_later_block_passes(tmp_path):
     root = _skill(
         tmp_path,
-        "@domain.event(part_of='Order')\nclass OrderPlaced:\n    order_id = Identifier()",
-        "@domain.aggregate\nclass Order:\n    name = String()",
+        "class OrderPlaced(Event, part_of='Order'):\n    order_id = Identifier()",
+        "class Order(Aggregate):\n    name = String()",
     )
     assert _run(root, tmp_path)[0]["failure"] is None
 
@@ -298,7 +265,7 @@ def test_a_forward_reference_resolved_by_a_later_block_passes(tmp_path):
 def test_an_unresolved_part_of_fails_at_the_init_step(tmp_path):
     root = _skill(
         tmp_path,
-        "@domain.event(part_of='Order')\nclass OrderPlaced:\n    order_id = Identifier()",
+        "class OrderPlaced(Event, part_of='Order'):\n    order_id = Identifier()",
     )
     results = _run(root, tmp_path)
     failure = results[0]["failure"]
@@ -311,22 +278,25 @@ def test_a_domain_the_blocks_declare_is_initialized_too(tmp_path):
     root = _skill(
         tmp_path,
         "other = Domain(name='Other')\n"
-        "@other.event(part_of='Missing')\nclass Happened:\n    x = String()",
+        "class Happened(Event, part_of='Missing'):\n    x = String()",
     )
     assert _run(root, tmp_path)[0]["failure"].startswith("init: ConfigurationError")
 
 
 _UPCASTER_PRELUDE = (
     "from protean.core.upcaster import BaseUpcaster\n"
-    "@domain.aggregate\nclass Order:\n    name = String()\n"
-    "@domain.event(part_of=Order)\nclass OrderPlaced:\n"
+    "class Order(Aggregate):\n    name = String()\n"
+    "class OrderPlaced(Event, part_of=Order):\n"
     "    __version__ = 2\n    order_id = Identifier()\n"
-    "@domain.event(part_of=Order)\nclass OrderShipped:\n"
+    "class OrderShipped(Event, part_of=Order):\n"
     "    __version__ = 2\n    order_id = Identifier()"
 )
 
 
 def _upcaster(event: str) -> str:
+    # The decorator registers each class it decorates. A second class statement
+    # under the same name replaces the first in the module before init() runs,
+    # so the class form cannot show a reused name.
     return (
         f"@domain.upcaster(event_type={event}, from_version=1, to_version=2)\n"
         "class UpcastV1ToV2(BaseUpcaster):\n"
@@ -342,7 +312,7 @@ def test_an_upcaster_name_reused_for_another_edge_fails_at_that_block(tmp_path):
         _upcaster("OrderShipped"),
     )
     failure = _run(root, tmp_path)[0]["failure"]
-    assert failure.startswith("line 26: DuplicateElement: ")
+    assert failure.startswith("line 23: DuplicateElement: ")
     assert "UpcastV1ToV2 replaces an upcaster of the same name" in failure
     assert "for OrderPlaced v1 to v2" in failure
 
@@ -478,7 +448,7 @@ def test_a_dataclass_with_a_string_annotation_runs(tmp_path):
 def test_a_domain_the_namespace_no_longer_holds_is_initialized(tmp_path, rebind):
     root = _skill(
         tmp_path,
-        "@domain.event(part_of='Order')\nclass OrderPlaced:\n    order_id = Identifier()",
+        "class OrderPlaced(Event, part_of='Order'):\n    order_id = Identifier()",
         rebind,
     )
     assert _run(root, tmp_path)[0]["failure"].startswith("init: ConfigurationError")

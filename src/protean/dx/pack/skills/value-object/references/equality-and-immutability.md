@@ -12,11 +12,12 @@ numeric value (see [Decimal Amounts Compare by Value](#decimal-amounts-compare-b
 ```python
 from decimal import Decimal as D
 
+from protean import ValueObject
+
 from protean.exceptions import IncorrectUsageError
 
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
@@ -36,42 +37,28 @@ assert m1 != m3
 This is fundamentally different from entities, where identity matters:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     items = HasMany("LineItem")
 
 
-@domain.entity(part_of=Order)
-class LineItem:
+class LineItem(Entity, part_of=Order):
     product_id: String(required=True)
     quantity: Integer(required=True)
-
-
-domain.init(traverse=False)
-
-with domain.domain_context():
-    # Two entities with same attributes but different IDs
-    item1 = LineItem(product_id="PROD-1", quantity=5)
-    item2 = LineItem(product_id="PROD-1", quantity=5)
-
-    # They are NOT equal (different identities)
-    assert item1 != item2
 ```
+
+The [example at the end of this page](#a-runnable-example) initializes the domain and shows that two `LineItem` entities with the same attributes but different identities are not equal.
 
 ### All Attributes Matter
 
 Every attribute must match for two value objects to be equal:
 
 ```python
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street: String(required=True)
     city: String(required=True)
     state: String(required=True)
     postal_code: String(required=True)
 
-# A class registered after init() builds only after the next init()
-domain.init(traverse=False)
 
 addr1 = Address(
     street="123 Main St",
@@ -111,19 +98,15 @@ serialized form matters.
 Equality cascades through nested value objects:
 
 ```python
-@domain.value_object
-class Coordinates:
+class Coordinates(ValueObject):
     latitude: Float(required=True)
     longitude: Float(required=True)
 
 
-@domain.value_object
-class Location:
+class Location(ValueObject):
     name: String(required=True)
-    coordinates = ValueObject(Coordinates)
+    coordinates = ValueObjectField(Coordinates)
 
-# A class registered after init() builds only after the next init()
-domain.init(traverse=False)
 
 loc1 = Location(
     name="Office",
@@ -164,24 +147,11 @@ assert cache[Address(street="123 Main St", city="Boston", state="MA", postal_cod
 When value objects are embedded in aggregates, replace them entirely:
 
 ```python
-@domain.aggregate
-class Account:
-    balance = ValueObject(Money)
-
-domain.init(traverse=False)
-
-with domain.domain_context():
-    account = Account(balance=Money(currency="USD", amount=D("1000.00")))
-
-    # Cannot modify VO attribute
-    # account.balance.amount = D("1500.00")  # Raises IncorrectUsageError
-
-    # Replace entire VO
-    account.balance = Money(currency="USD", amount=D("1500.00"))
-
-    # Or pass the VO's fields flattened, one level deep (only at creation)
-    account = Account(balance_currency="USD", balance_amount=D("1000.00"))
+class Account(Aggregate):
+    balance = ValueObjectField(Money)
 ```
+
+The [example at the end of this page](#a-runnable-example) replaces an `Account`'s `balance` with a new `Money` instance. It also shows the flattened form Protean accepts at creation.
 
 ## No Identity
 
@@ -194,8 +164,7 @@ import pytest
 
 with pytest.raises(IncorrectUsageError):
 
-    @domain.value_object
-    class Address:
+    class Address(ValueObject):
         id: Auto(identifier=True)  # Value objects cannot have identity fields
         street: String()
 ```
@@ -224,10 +193,9 @@ assert len(addresses) == 1
 ### In Comparisons
 
 ```python
-@domain.aggregate
-class Order:
-    shipping_address = ValueObject(Address)
-    billing_address = ValueObject(Address)
+class Order(Aggregate):
+    shipping_address = ValueObjectField(Address)
+    billing_address = ValueObjectField(Address)
 
     def uses_same_address_for_billing(self) -> bool:
         # Equality comparison
@@ -283,6 +251,33 @@ m2 = Money(currency="USD", amount=D("100.00"))
 if m1 is not m2:  # True, but misleading
     # They're EQUAL even though not same object
     assert m1 == m2  # True!
+```
+
+## A runnable example
+
+Initialize the domain. Then run the `LineItem` identity check and the `Account` balance replacement together:
+
+```python
+domain.init()
+
+with domain.domain_context():
+    # Two entities with same attributes but different IDs
+    item1 = LineItem(product_id="PROD-1", quantity=5)
+    item2 = LineItem(product_id="PROD-1", quantity=5)
+
+    # They are NOT equal (different identities)
+    assert item1 != item2
+
+    account = Account(balance=Money(currency="USD", amount=D("1000.00")))
+
+    # Cannot modify VO attribute
+    # account.balance.amount = D("1500.00")  # Raises IncorrectUsageError
+
+    # Replace entire VO
+    account.balance = Money(currency="USD", amount=D("1500.00"))
+
+    # Or pass the VO's fields flattened, one level deep (only at creation)
+    account = Account(balance_currency="USD", balance_amount=D("1000.00"))
 ```
 
 ## Related

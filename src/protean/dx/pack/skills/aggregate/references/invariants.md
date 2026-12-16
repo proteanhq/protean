@@ -4,7 +4,7 @@ Invariants are business rules that must always hold true for an aggregate. Prote
 
 ## Code
 
-The complete implementation is in [assets/aggregate_with_invariants.py](../assets/aggregate_with_invariants.py).
+The complete implementation is in [assets/aggregate_with_invariants/domain.py](../assets/aggregate_with_invariants/domain.py).
 
 ## Types of Invariants
 
@@ -16,11 +16,12 @@ rejects the change, so the field keeps its old value:
 ```python
 from decimal import Decimal as D
 
+from protean import Aggregate
+
 from protean.exceptions import ValidationError
 
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     balance: Decimal(precision=19, scale=4, default=0)
     status: String(max_length=20, default="active")
 
@@ -43,8 +44,7 @@ validates a method argument, so it stays in the method. The balance limit is a
 rule on the aggregate's state, so it is an invariant:
 
 ```python
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     account_number: String(required=True, identifier=True)
     balance: Decimal(precision=19, scale=4, default=0)
     overdraft_limit: Decimal(precision=19, scale=4, default=0)
@@ -99,8 +99,7 @@ raise ValidationError({"_entity": ["Balance cannot be below overdraft limit"]})
 ### Multiple Invariants
 
 ```python
-@domain.aggregate
-class Warehouse:
+class Warehouse(Aggregate):
     current_stock: Float(default=0.0)
     reserved_stock: Float(default=0.0)
     max_capacity: Float(required=True)
@@ -135,14 +134,12 @@ event-sourced aggregate.
 ### Combining Pre and Post Invariants
 
 ```python
-@domain.entity(part_of="Order")
-class OrderLine:
+class OrderLine(Entity, part_of="Order"):
     sku: String(required=True)
     quantity: Integer(default=1, min_value=1)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     status: String(default="draft")
     line_items = HasMany("OrderLine")
 
@@ -166,57 +163,6 @@ class Order:
         # Pre-check: must be draft
         self.status = "placed"
         # Post-check: must have items
-```
-
-## When Invariants Are Checked
-
-Protean checks invariants at these points:
-
-1. **At the end of `__init__`**: post-invariants run once the new instance is
-   built. Pre-invariants do not run here.
-2. **On every field assignment**: pre-invariants run before the new value is
-   set, and post-invariants run after it. A method that changes state is checked
-   at each assignment it makes. A change to a child entity (adding, removing, or
-   setting a field on it) checks the invariants on the aggregate root as well.
-3. **At the end of an `atomic_change` block**: `with atomic_change(account):`
-   (`from protean import atomic_change`) runs the pre-invariants once at the
-   start and defers the post-invariants to the end of the block. Use it when
-   several fields must change together and are invalid in between.
-
-`repository.add()` does not check invariants again. A broken rule raises at the
-assignment that breaks it, before the aggregate reaches the repository.
-
-```python
-from protean import atomic_change
-
-domain.init(traverse=False)
-
-with domain.domain_context():
-    # Checked at the end of __init__
-    try:
-        Account(account_number="ACC-1", balance="-500.00", overdraft_limit="100.00")
-    except ValidationError as exc:
-        print(exc.messages)  # {'_entity': [...]}
-
-    # Checked on the assignment inside withdraw()
-    account = Account(account_number="ACC-2", balance="1000.00", overdraft_limit="100.00")
-    try:
-        account.withdraw(D("1200.00"))
-    except ValidationError as exc:
-        print(exc.messages)
-
-    # Checked on a direct field change
-    account = Account(account_number="ACC-3", balance="500.00", overdraft_limit="100.00")
-    try:
-        account.balance = D("-200.00")  # Raises here, not when the account is persisted
-    except ValidationError as exc:
-        print(exc.messages)
-
-    # Deferred to the end of the block
-    account = Account(account_number="ACC-4", balance="500.00", overdraft_limit="100.00")
-    with atomic_change(account):
-        account.balance = D("-800.00")  # Invalid for now, not checked yet
-        account.overdraft_limit = D("1000.00")  # Valid again when the block ends
 ```
 
 ## Common Patterns
@@ -255,6 +201,57 @@ def test_account_overdraft_invariant():
         account.withdraw(D("200.00"))
     assert "INVARIANT_POST_FAILED" in exc.value.codes
     assert "_entity" in exc.value.messages
+```
+
+## When Invariants Are Checked
+
+Protean checks invariants at these points:
+
+1. **At the end of `__init__`**: post-invariants run once the new instance is
+   built. Pre-invariants do not run here.
+2. **On every field assignment**: pre-invariants run before the new value is
+   set, and post-invariants run after it. A method that changes state is checked
+   at each assignment it makes. A change to a child entity (adding, removing, or
+   setting a field on it) checks the invariants on the aggregate root as well.
+3. **At the end of an `atomic_change` block**: `with atomic_change(account):`
+   (`from protean import atomic_change`) runs the pre-invariants once at the
+   start and defers the post-invariants to the end of the block. Use it when
+   several fields must change together and are invalid in between.
+
+`repository.add()` does not check invariants again. A broken rule raises at the
+assignment that breaks it, before the aggregate reaches the repository.
+
+```python
+from protean import atomic_change
+
+domain.init()
+
+with domain.domain_context():
+    # Checked at the end of __init__
+    try:
+        Account(account_number="ACC-1", balance="-500.00", overdraft_limit="100.00")
+    except ValidationError as exc:
+        print(exc.messages)  # {'_entity': [...]}
+
+    # Checked on the assignment inside withdraw()
+    account = Account(account_number="ACC-2", balance="1000.00", overdraft_limit="100.00")
+    try:
+        account.withdraw(D("1200.00"))
+    except ValidationError as exc:
+        print(exc.messages)
+
+    # Checked on a direct field change
+    account = Account(account_number="ACC-3", balance="500.00", overdraft_limit="100.00")
+    try:
+        account.balance = D("-200.00")  # Raises here, not when the account is persisted
+    except ValidationError as exc:
+        print(exc.messages)
+
+    # Deferred to the end of the block
+    account = Account(account_number="ACC-4", balance="500.00", overdraft_limit="100.00")
+    with atomic_change(account):
+        account.balance = D("-800.00")  # Invalid for now, not checked yet
+        account.overdraft_limit = D("1000.00")  # Valid again when the block ends
 ```
 
 ## Related

@@ -21,16 +21,15 @@ An aggregate is the unit a repository loads and saves, and the place a domain's 
 
 ## Basic structure
 
-An aggregate is defined using the `@domain.aggregate` decorator:
+An aggregate is a class that subclasses `Aggregate`:
 
 ```python
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import String, Date, Integer
 
 domain = Domain()
 
-@domain.aggregate
-class Post:
+class Post(Aggregate):
     title: String(required=True, max_length=200)
     content: String(max_length=5000)
     status: String(max_length=20, default="draft")
@@ -58,6 +57,8 @@ class Post:
 ```python
 from datetime import datetime, timezone
 
+from protean import Aggregate
+
 from protean.fields import String, Integer, Float, Decimal, Boolean, Date, DateTime, Text
 
 
@@ -65,8 +66,7 @@ def utc_now():
     return datetime.now(timezone.utc)
 
 
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     name: String(required=True, max_length=200, min_length=3)
     description: Text()
     price: Decimal(precision=19, scale=4, required=True, min_value=0.01)  # Field-level validation
@@ -98,15 +98,14 @@ class Product:
 One-to-one relationship with an entity:
 
 ```python
+from protean import Aggregate, Entity
 from protean.fields import HasOne
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     shipping_info = HasOne("ShippingInfo")
 
-@domain.entity(part_of="Order")
-class ShippingInfo:
+class ShippingInfo(Entity, part_of="Order"):
     address: String(required=True, max_length=500)
     city: String(required=True, max_length=100)
 ```
@@ -118,15 +117,14 @@ class ShippingInfo:
 One-to-many relationship with entities:
 
 ```python
+from protean import Aggregate, Entity
 from protean.fields import HasMany
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     line_items = HasMany("LineItem")
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
     unit_price: Decimal(precision=19, scale=4, required=True)
@@ -150,44 +148,17 @@ Protean gives each entity a reference to its aggregate: `item.order` and `item.o
 For complex immutable data types:
 
 ```python
-from protean.fields import ValueObject
+from protean import Aggregate, ValueObject
+from protean.fields import ValueObject as ValueObjectField
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     line_items = HasMany("LineItem")
-    total = ValueObject(Money)
-```
-
-## Initialization
-
-Create aggregate instances by passing field values as keyword arguments. Instances need an initialized domain and an active domain context:
-
-```python
-domain.init(traverse=False)
-
-with domain.domain_context():
-    # Simple aggregate
-    post = Post(
-        title="Getting Started with Protean",
-        content="Protean is a DDD framework...",
-        status="draft"
-    )
-
-    # With entities (using auto-generated add_line_items() helper)
-    order = Order(customer_id="C123")
-    order.add_line_items(LineItem(product_id="P1", quantity=2, unit_price="50.00"))
-
-    # With value objects
-    order = Order(
-        customer_id="C123",
-        total=Money(amount="100.00", currency="USD")
-    )
+    total = ValueObjectField(Money)
 ```
 
 ## State mutations
@@ -195,8 +166,7 @@ with domain.domain_context():
 Define methods on the aggregate to change state:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     status: String(max_length=20, default="draft")
     line_items = HasMany("LineItem")
@@ -224,8 +194,7 @@ class Order:
         self.status = "cancelled"
 
 
-@domain.entity(part_of=Order)
-class LineItem:
+class LineItem(Entity, part_of=Order):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
     unit_price: Decimal(precision=19, scale=4, required=True)
@@ -243,11 +212,10 @@ Use `@invariant.pre` (checked before changes) and `@invariant.post` (checked aft
 An invariant raises `ValidationError` with a dict that maps the field at fault to a list of messages: `ValidationError({"status": ["..."]})`. A rule that compares fields, such as a balance against an overdraft limit, uses the key `_entity`. Protean catches only `ValidationError` from an invariant and attaches the code `INVARIANT_PRE_FAILED` or `INVARIANT_POST_FAILED` (a `code=` argument on the decorator replaces it). A `ValueError` or a custom exception gets no code, and a plain-string `ValidationError("...")` fails with a `TypeError`.
 
 ```python
-from protean import invariant
+from protean import Aggregate, invariant
 from protean.exceptions import ValidationError
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     balance: Decimal(precision=19, scale=4, default=0)
     overdraft_limit: Decimal(precision=19, scale=4, default=0)
     status: String(default="active")
@@ -301,13 +269,11 @@ from datetime import datetime, timezone
 def utc_now():
     return datetime.now(timezone.utc)
 
-@domain.aggregate(abstract=True)
-class TimeStamped:
+class TimeStamped(Aggregate, abstract=True):
     """Abstract base with timestamp fields."""
     created_at: DateTime(default=utc_now)
     updated_at: DateTime(default=utc_now)
 
-@domain.aggregate
 class User(TimeStamped):
     """Concrete aggregate inheriting timestamps."""
     email: String(required=True, max_length=255)
@@ -318,19 +284,19 @@ An abstract base gives each subclass an `id` field. When the subclasses declare 
 
 ## Configuration options
 
-Pass options to the decorator:
+Pass options as class keywords:
 
 ```python
-@domain.aggregate(
-    auto_add_id_field=False,    # Control automatic ID field
-    database="default",         # Database name from the domain config's `databases` section
-    stream_category="order"     # Event sourcing stream category
-)
-class ArchivedOrder:
+class ArchivedOrder(
+    Aggregate,
+    auto_add_id_field=False,
+    database="default",
+    stream_category="order",
+):
     order_number: String(identifier=True, max_length=20)
 ```
 
-`abstract=True` marks a base aggregate that cannot be instantiated (see [Inheritance](#inheritance)). An inner `class Meta:` on the aggregate raises `ConfigurationError`. Pass every option to the decorator.
+`abstract=True` marks a base aggregate that cannot be instantiated (see [Inheritance](#inheritance)). An inner `class Meta:` on the aggregate raises `ConfigurationError`. Pass every option as a class keyword.
 
 See [Configuration Reference](references/configuration.md) for detailed documentation.
 
@@ -341,7 +307,7 @@ Aggregates are persisted using repositories:
 ```python
 from protean import current_domain
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     repo = current_domain.repository_for(Order)
@@ -365,10 +331,57 @@ with domain.domain_context():
 
 Repositories have no `save()` or `remove()` method. `add()` both inserts and updates. Model removal as a state change, such as `cancel()` above.
 
+## Initialization
+
+Create aggregate instances by passing field values as keyword arguments. Instances need an initialized domain and an active domain context:
+
+```python
+domain = Domain(name="Initialization")
+
+class Post(Aggregate):
+    title: String(required=True, max_length=200)
+    content: String(max_length=5000)
+    status: String(max_length=20, default="draft")
+
+class LineItem(Entity, part_of="Order"):
+    product_id: Identifier(required=True)
+    quantity: Integer(required=True)
+    unit_price: Decimal(precision=19, scale=4, required=True)
+
+class Money(ValueObject):
+    amount: Decimal(precision=19, scale=4, required=True)
+    currency: String(max_length=3, default="USD")
+
+class Order(Aggregate):
+    customer_id: Identifier(required=True)
+    line_items = HasMany(LineItem)
+    total = ValueObjectField(Money)
+
+domain.init()
+
+with domain.domain_context():
+    # Simple aggregate
+    post = Post(
+        title="Getting Started with Protean",
+        content="Protean is a DDD framework...",
+        status="draft"
+    )
+
+    # With entities (using auto-generated add_line_items() helper)
+    order = Order(customer_id="C123")
+    order.add_line_items(LineItem(product_id="P1", quantity=2, unit_price="50.00"))
+
+    # With value objects
+    order = Order(
+        customer_id="C123",
+        total=Money(amount="100.00", currency="USD")
+    )
+```
+
 ## Quick example
 
 ```python
-from protean import Domain, invariant
+from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
 from protean.fields import Decimal, HasMany, Identifier, Integer, String
 
@@ -376,8 +389,7 @@ from decimal import Decimal as D
 
 domain = Domain()
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: String(required=True, max_length=50)
     quantity: Integer(required=True, min_value=1)
     unit_price: Decimal(precision=19, scale=4, required=True)
@@ -386,8 +398,7 @@ class LineItem:
     def subtotal(self) -> D:
         return self.quantity * self.unit_price
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     status: String(max_length=20, default="draft")
     line_items = HasMany(LineItem)
@@ -407,7 +418,7 @@ class Order:
         self.status = "placed"
 
 # Usage
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     order = Order(customer_id="CUST-12345")
@@ -425,10 +436,13 @@ with domain.domain_context():
 ### ❌ Anemic aggregates (only data, no behavior)
 
 ```python
-@domain.aggregate
-class Order:
+domain = Domain(name="Anemic")
+
+class Order(Aggregate):
     status: String(default="draft")
     # No methods! Business logic scattered elsewhere
+
+domain.init()
 ```
 
 ✅ **Instead**: Encapsulate behavior in aggregate methods.
@@ -455,11 +469,11 @@ See [Anti-patterns](references/anti-patterns.md) for additional mistakes: oversi
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
-- [Simple Aggregate](assets/aggregate_simple.py): Basic aggregate with fields
-- [Aggregate with Entities](assets/aggregate_with_entity.py): HasOne and HasMany relationships
-- [Aggregate with Value Objects](assets/aggregate_with_value_object.py): Money, Address examples
-- [Aggregate with Invariants](assets/aggregate_with_invariants.py): Business rule enforcement
-- [Aggregate Inheritance](assets/aggregate_inheritance.py): Abstract bases and inheritance
+- [Simple Aggregate](assets/aggregate_simple/domain.py): Basic aggregate with fields
+- [Aggregate with Entities](assets/aggregate_with_entity/domain.py): HasOne and HasMany relationships
+- [Aggregate with Value Objects](assets/aggregate_with_value_object/domain.py): Money, Address examples
+- [Aggregate with Invariants](assets/aggregate_with_invariants/domain.py): Business rule enforcement
+- [Aggregate Inheritance](assets/aggregate_inheritance/domain.py): Abstract bases and inheritance
 
 ### Related Skills
 - `entity`: Entities within aggregates

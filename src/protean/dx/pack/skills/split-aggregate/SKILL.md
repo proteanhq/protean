@@ -15,8 +15,8 @@ metadata:
 
 > **Illustrative, guided refactoring.** This is a before→after walkthrough.
 > Recognize the smell, pick the seam yourself, and apply the change by hand; the
-> framework does not transform the code for you. The `split_order_before.py`
-> asset is the oversized starting point; `split_order_after.py` is the target.
+> framework does not transform the code for you. The `split_order_before/domain.py`
+> asset is the oversized starting point; `split_order_after/domain.py` is the target.
 
 An aggregate should hold one consistency boundary. When it grows a second
 concern, with its own entities and its own lifecycle, the cluster gets large and
@@ -26,7 +26,7 @@ the signal to split.
 
 ## Before: one aggregate, two concerns
 
-[split_order_before.py](assets/split_order_before.py) is an `Order` that carries
+[split_order_before/domain.py](assets/split_order_before/domain.py) is an `Order` that carries
 both the order concern (items, discounts, gift wraps) and the fulfilment concern
 (packages, tracking events, delivery attempts). Six child entities in one
 cluster, over the default limit of five, so `check` reports it:
@@ -50,7 +50,7 @@ full.
 
 ## After: two aggregates, linked by identity and an event
 
-[split_order_after.py](assets/split_order_after.py) extracts the fulfilment
+[split_order_after/domain.py](assets/split_order_after/domain.py) extracts the fulfilment
 concern into a `Shipment` aggregate. Each cluster now holds three entities, under
 the limit, so `AGGREGATE_TOO_LARGE` is gone.
 
@@ -62,11 +62,11 @@ that nothing goes out for delivery before it is packed spans two of the moved
 entities, which is why they share one aggregate:
 
 ```python
+from protean import Aggregate, Entity
 from protean.exceptions import ValidationError
 
 
-@domain.aggregate
-class Shipment:
+class Shipment(Aggregate):
     order_id: Identifier(identifier=True)   # identity link back to Order
     status: String(default="pending")
 
@@ -90,19 +90,16 @@ class Shipment:
             )
 
 
-@domain.entity(part_of="Shipment")
-class Package:
+class Package(Entity, part_of="Shipment"):
     weight_kg: Float(required=True, min_value=0.0)
 
 
-@domain.entity(part_of="Shipment")
-class TrackingEvent:
+class TrackingEvent(Entity, part_of="Shipment"):
     status: String(required=True, max_length=50)
     note: String(max_length=200)
 
 
-@domain.entity(part_of="Shipment")
-class DeliveryAttempt:
+class DeliveryAttempt(Entity, part_of="Shipment"):
     attempted_at: DateTime()
     outcome: String(required=True, max_length=50)
 ```
@@ -147,15 +144,13 @@ gift wraps. It raises `OrderPlaced`, and `StartShipment` is a command on
 from decimal import Decimal as D
 
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     total: Decimal(precision=19, scale=4, required=True)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     total: Decimal(precision=19, scale=4, default=0)
     status: String(default="draft")
@@ -178,34 +173,29 @@ class Order:
             raise ValidationError({"total": ["Order total cannot be negative"]})
 
 
-@domain.entity(part_of="Order")
-class OrderItem:
+class OrderItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True, min_value=1)
     unit_price: Decimal(precision=19, scale=4, required=True, min_value=0)
 
 
-@domain.entity(part_of="Order")
-class Discount:
+class Discount(Entity, part_of="Order"):
     code: String(required=True, max_length=50)
     amount: Decimal(precision=19, scale=4, required=True, min_value=0)
 
 
-@domain.entity(part_of="Order")
-class GiftWrap:
+class GiftWrap(Entity, part_of="Order"):
     style: String(required=True, max_length=50)
 
 
-@domain.command(part_of="Shipment")
-class StartShipment:
+class StartShipment(Command, part_of="Shipment"):
     order_id: Identifier(required=True)
 ```
 
 The event handler in `Order`'s cluster issues the command:
 
 ```python
-@domain.event_handler(part_of=Order)
-class ShipmentInitiation:
+class ShipmentInitiation(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced) -> None:
         current_domain.process(StartShipment(order_id=event.order_id))
@@ -217,11 +207,11 @@ repeat. `OrderPlaced` can arrive twice, which reissues `StartShipment`, so
 already open:
 
 ```python
+from protean import CommandHandler
 from protean.exceptions import ObjectNotFoundError
 
 
-@domain.command_handler(part_of=Shipment)
-class ShipmentCommandHandler:
+class ShipmentCommandHandler(CommandHandler, part_of=Shipment):
     @handle(StartShipment)
     def start_shipment(self, command: StartShipment) -> None:
         repository = current_domain.repository_for(Shipment)

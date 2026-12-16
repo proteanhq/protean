@@ -7,11 +7,9 @@ correct order.
 
 from __future__ import annotations
 
-import runpy
 import subprocess
 import sys
 from decimal import Decimal as D
-from itertools import count
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +18,7 @@ import pytest
 from protean import dx
 from protean.exceptions import ValidationError
 from protean.utils.reflection import fields
+from tests.dx.support import load_asset
 
 # Each asset builds its own Domain; these tests never use the test domain.
 pytestmark = pytest.mark.no_test_domain
@@ -27,10 +26,10 @@ pytestmark = pytest.mark.no_test_domain
 PACK_ROOT = Path(str(dx.pack_files()))
 ASSETS = PACK_ROOT / dx.SKILLS_DIR / "add-validation" / "assets"
 
-LAYER1 = "validation_layer1_field_constraints.py"
-LAYER2 = "validation_layer2_vo_invariants.py"
-LAYER3 = "validation_layer3_aggregate_invariants.py"
-ALL_LAYERS = "validation_all_layers.py"
+LAYER1 = "validation_layer1_field_constraints/domain.py"
+LAYER2 = "validation_layer2_vo_invariants/domain.py"
+LAYER3 = "validation_layer3_aggregate_invariants/domain.py"
+ALL_LAYERS = "validation_all_layers/domain.py"
 
 if not PACK_ROOT.is_dir():
     pytest.skip(
@@ -39,20 +38,13 @@ if not PACK_ROOT.is_dir():
         allow_module_level=True,
     )
 
-_run_names = count()
-
 
 def _load(asset: str) -> dict[str, Any]:
-    # A unique run name keeps two loads of one file apart and skips the
-    # asset's ``__main__`` demo block.
-    return runpy.run_path(
-        str(ASSETS / asset), run_name=f"add_validation_asset_{next(_run_names)}"
-    )
+    return vars(load_asset(ASSETS / asset))
 
 
 def _ir_field(asset: str, cls_name: str, field_name: str) -> dict[str, Any]:
     domain = _load(asset)["domain"]
-    domain.init(traverse=False)
     found = [
         element["fields"][field_name]
         for cluster in domain.to_ir()["clusters"].values()
@@ -96,7 +88,6 @@ def test_salary_minimum_is_a_decimal():
 def test_salary_below_the_minimum_is_rejected():
     ns = _load(LAYER1)
     domain = ns["domain"]
-    domain.init(traverse=False)
     with domain.domain_context():
         with pytest.raises(ValidationError) as exc:
             ns["Employee"](
@@ -138,7 +129,6 @@ def _order(ns: dict[str, Any], total: D) -> Any:
 def test_order_total_compares_exactly():
     ns = _load(LAYER3)
     domain = ns["domain"]
-    domain.init(traverse=False)
     with domain.domain_context():
         order = _order(ns, D("0.3"))
 
@@ -148,7 +138,6 @@ def test_order_total_compares_exactly():
 def test_order_total_mismatch_is_still_rejected():
     ns = _load(LAYER3)
     domain = ns["domain"]
-    domain.init(traverse=False)
     with domain.domain_context():
         with pytest.raises(ValidationError) as exc:
             _order(ns, D("0.4"))
@@ -191,7 +180,7 @@ def test_order_total_mismatch_is_still_rejected():
     ],
 )
 def test_demo_runs_as_a_script(asset, expected_labels):
-    # validation_all_layers.py logs a traceback on stderr for its expected
+    # validation_all_layers/domain.py logs a traceback on stderr for its expected
     # unauthorized case, so only the return code and stdout are checked.
     result = subprocess.run(
         [sys.executable, asset],

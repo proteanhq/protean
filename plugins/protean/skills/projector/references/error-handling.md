@@ -9,31 +9,33 @@ The example uses this aggregate, event, and projection:
 ```python
 import logging
 
+from protean import Aggregate, Event, Projection
+
 from protean.core.projector import on
 
 logger = logging.getLogger(__name__)
 
-@domain.event(part_of="Product")
-class ProductAdded:
+class ProductAdded(Event, part_of="Product"):
     product_id: Identifier(required=True)
     name: String(required=True)
     stock_quantity: Integer(required=True)
 
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     name: String(required=True)
     stock_quantity: Integer(default=0)
 
-@domain.projection
-class ProductInventory:
+class ProductInventory(Projection):
     product_id: Identifier(identifier=True, required=True)
     name: String(required=True)
     stock_quantity: Integer(default=0)
 ```
 
 ```python
-@domain.projector(projector_for=ProductInventory, aggregates=[Product])
-class ProductInventoryProjector:
+class ProductInventoryProjector(
+    Projector,
+    projector_for=ProductInventory,
+    aggregates=[Product],
+):
     @on(ProductAdded)
     def on_product_added(self, event: ProductAdded):
         repo = domain.repository_for(ProductInventory)
@@ -96,7 +98,7 @@ def on_stock_adjusted(self, event: StockAdjusted):
 
 ## Complete example
 
-See [projector_error_handling.py](../assets/projector_error_handling.py) for a complete, runnable example.
+See [projector_error_handling/domain.py](../assets/projector_error_handling/domain.py) for a complete, runnable example.
 
 ## Related
 

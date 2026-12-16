@@ -56,16 +56,14 @@ when you add them up.
 be reusable:
 
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount = Decimal(required=True, precision=19, scale=4)
     currency = String(required=True, max_length=3)
 
 
-@domain.aggregate
-class Invoice:
+class Invoice(Aggregate):
     number = String(required=True, max_length=20)
-    total = ValueObject(Money)  # amount and currency always travel together
+    total = ValueObjectField(Money)  # amount and currency always travel together
 ```
 
 **Rule of thumb**: If you see two fields that always travel together (amount + currency,
@@ -147,10 +145,9 @@ If a repository filters on a field, add an index led by that field so the query 
 force a full table scan:
 
 ```python
-from protean import Index
+from protean import Aggregate, Index
 
-@domain.aggregate(indexes=[Index("email")])
-class User:
+class User(Aggregate, indexes=[Index("email")]):
     email = String(required=True, max_length=254)
     name = String(max_length=100)
 ```
@@ -198,10 +195,10 @@ See [references/common-mistakes.md](references/common-mistakes.md) for detailed 
 
 ## Complete examples
 
-- [Simple fields](assets/add_simple_field.py): Adding basic fields to an aggregate
-- [Custom validator](assets/add_field_with_custom_validator.py): Field with custom validation
-- [Association fields](assets/add_association_fields.py): HasOne, HasMany, and an `Identifier` link to another aggregate
-- [ValueObject field](assets/add_value_object_field.py): Embedding a value object
+- [Simple fields](assets/add_simple_field/domain.py): Adding basic fields to an aggregate
+- [Custom validator](assets/add_field_with_custom_validator/domain.py): Field with custom validation
+- [Association fields](assets/add_association_fields/domain.py): HasOne, HasMany, and an `Identifier` link to another aggregate
+- [ValueObject field](assets/add_value_object_field/domain.py): Embedding a value object
 
 ## Detailed references
 

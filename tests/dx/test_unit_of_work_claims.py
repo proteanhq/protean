@@ -5,7 +5,16 @@ from pathlib import Path
 
 import pytest
 
-from protean import Domain, dx, handle, use_case
+from protean import (
+    Aggregate,
+    ApplicationService,
+    Command,
+    CommandHandler,
+    Domain,
+    dx,
+    handle,
+    use_case,
+)
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.fields import Identifier, String
@@ -106,24 +115,26 @@ def _domain():
     domain = Domain(name="UnitOfWorkClaims")
     runs: list[UnitOfWork] = []
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         name = String()
 
-    @domain.command(part_of=Order)
-    class PlaceOrder:
+    domain.register(Order)
+
+    class PlaceOrder(Command, part_of=Order):
         order_id = Identifier()
 
-    @domain.command_handler(part_of=Order)
-    class OrderCommandHandler:
+    domain.register(PlaceOrder)
+
+    class OrderCommandHandler(CommandHandler, part_of=Order):
         @handle(PlaceOrder)
         def place(self, command):
             runs.append(current_uow._get_current_object())
             domain.repository_for(Order).add(Order(name="placed"))
             raise ExpectedVersionError("another writer saved the order first")
 
-    @domain.application_service(part_of=Order)
-    class OrderServices:
+    domain.register(OrderCommandHandler)
+
+    class OrderServices(ApplicationService, part_of=Order):
         @use_case
         def place_via_handler(self):
             domain.process(PlaceOrder(order_id="o-1"), asynchronous=False)
@@ -132,6 +143,8 @@ def _domain():
         def conflict(self):
             runs.append(current_uow._get_current_object())
             raise ExpectedVersionError("another writer saved the order first")
+
+    domain.register(OrderServices)
 
     domain.init(traverse=False)
     return domain, Order, PlaceOrder, OrderServices, runs

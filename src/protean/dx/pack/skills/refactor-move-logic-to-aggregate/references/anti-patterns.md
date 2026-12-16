@@ -4,19 +4,16 @@ The "Good" examples on this page run together. They use these events and this
 command:
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)
 
 
-@domain.event(part_of="Ticket")
-class TicketAssigned:
+class TicketAssigned(Event, part_of="Ticket"):
     ticket_id = Identifier(required=True)
     assignee_id = String(required=True)
 
 
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     customer_id = String(required=True)
 ```
 
@@ -33,8 +30,7 @@ class Order:
 
 ```python
 # Good: aggregate doesn't know about persistence
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id = String(required=True)
     status = String(default="DRAFT")
 
@@ -58,8 +54,7 @@ class Ticket:
 
 ```python
 # Good: business operations that capture intent
-@domain.aggregate
-class Ticket:
+class Ticket(Aggregate):
     status = String(default="OPEN")
     assignee_id = String()
 
@@ -86,8 +81,7 @@ def place_order(self, command):
 
 ```python
 # Good: event raised inside aggregate method
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command):
         order = Order(customer_id=command.customer_id)
@@ -109,11 +103,11 @@ def title_must_not_be_empty(self):
 
 ```python
 # Good: invariant for cross-field business rules
+from protean import Aggregate
 from protean.exceptions import ValidationError
 
 
-@domain.aggregate
-class Task:
+class Task(Aggregate):
     title = String(required=True)
     status = String(default="OPEN")
     assignee_id = String()

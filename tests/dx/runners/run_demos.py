@@ -47,7 +47,7 @@ def run_demo(path):
     raised, finished = set(), set()
     module.__dict__.update(__demo_raised__=raised, __demo_finished__=finished)
     before = len(served)
-    # The demo runs as the __main__ module, as it does under runpy.
+    # The demo runs as the __main__ module, as it does under `python <file>`.
     saved_main = sys.modules["__main__"]
     sys.modules["__main__"] = module
     try:

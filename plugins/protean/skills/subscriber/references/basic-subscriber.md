@@ -7,8 +7,7 @@ A subscriber that listens to a single external broker stream and performs a sing
 ### The Aggregate
 
 ```python
-@domain.aggregate
-class Payment:
+class Payment(Aggregate):
     order_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
     status: String(choices=["PENDING", "CONFIRMED", "FAILED"], default="PENDING")
@@ -20,8 +19,7 @@ class Payment:
 ### The Subscriber
 
 ```python
-@domain.subscriber(stream="payment_gateway")
-class PaymentConfirmationSubscriber:
+class PaymentConfirmationSubscriber(Subscriber, stream="payment_gateway"):
     def __call__(self, payload: dict) -> None:
         order_id = payload["order_id"]
         repo = domain.repository_for(Payment)
@@ -34,7 +32,7 @@ class PaymentConfirmationSubscriber:
 
 ```python
 domain.config["message_processing"] = "sync"
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     # Create prerequisite data

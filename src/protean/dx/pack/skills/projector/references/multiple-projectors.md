@@ -9,35 +9,35 @@ Several projectors can handle the same events, each populating its own projectio
 Each projector listens to the same aggregate's events but updates a different projection. The example uses this aggregate, event, and two projections:
 
 ```python
+from protean import Aggregate, Event, Projection
 from protean.core.projector import on
 
-@domain.event(part_of="Product")
-class ProductAdded:
+class ProductAdded(Event, part_of="Product"):
     product_id: Identifier(required=True)
     name: String(required=True)
     stock_quantity: Integer(required=True)
 
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     name: String(required=True)
     stock_quantity: Integer(default=0)
 
-@domain.projection
-class ProductInventory:
+class ProductInventory(Projection):
     product_id: Identifier(identifier=True, required=True)
     name: String(required=True)
     stock_quantity: Integer(default=0)
 
-@domain.projection
-class ProductCatalog:
+class ProductCatalog(Projection):
     product_id: Identifier(identifier=True, required=True)
     name: String(required=True)
     in_stock: String(choices=["YES", "NO"])
 ```
 
 ```python
-@domain.projector(projector_for=ProductInventory, aggregates=[Product])
-class ProductInventoryProjector:
+class ProductInventoryProjector(
+    Projector,
+    projector_for=ProductInventory,
+    aggregates=[Product],
+):
     @on(ProductAdded)
     def on_product_added(self, event: ProductAdded):
         # Creates detailed inventory record
@@ -48,8 +48,11 @@ class ProductInventoryProjector:
         )
         domain.repository_for(ProductInventory).add(inventory)
 
-@domain.projector(projector_for=ProductCatalog, aggregates=[Product])
-class ProductCatalogProjector:
+class ProductCatalogProjector(
+    Projector,
+    projector_for=ProductCatalog,
+    aggregates=[Product],
+):
     @on(ProductAdded)
     def on_product_added(self, event: ProductAdded):
         # Creates simplified catalog entry
@@ -75,7 +78,7 @@ The event store delivers each event to every projector that listens to its strea
 
 ## Complete example
 
-See [projector_multiple_projectors.py](../assets/projector_multiple_projectors.py) for a complete, runnable example showing two projectors maintaining different projections from the same events.
+See [projector_multiple_projectors/domain.py](../assets/projector_multiple_projectors/domain.py) for a complete, runnable example showing two projectors maintaining different projections from the same events.
 
 ## Related
 

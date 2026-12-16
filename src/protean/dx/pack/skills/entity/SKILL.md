@@ -15,21 +15,19 @@ An entity is an object with its own identity that lives inside an aggregate and 
 
 ## Basic structure
 
-An entity is defined using the `@domain.entity` decorator and must specify which aggregate it belongs to:
+An entity is a class that subclasses `Entity`. It names the aggregate it belongs to as a class keyword:
 
 ```python
-from protean import Domain
+from protean import Aggregate, Domain, Entity
 from protean.fields import Decimal, HasMany, Identifier, Integer
 
 domain = Domain()
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     line_items = HasMany("LineItem")
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True, min_value=1)
     unit_price: Decimal(precision=19, scale=4, required=True)
@@ -53,15 +51,16 @@ class LineItem:
 ### Simple entity
 
 ```python
-from protean.fields import String
+from protean import Aggregate, Domain, Entity
+from protean.fields import HasMany, String
 
-@domain.aggregate
-class Post:
+domain = Domain()
+
+class Post(Aggregate):
     title: String(required=True, max_length=200)
     comments = HasMany("Comment")
 
-@domain.entity(part_of="Post")
-class Comment:
+class Comment(Entity, part_of="Post"):
     content: String(required=True, max_length=500)
     author: String(required=True, max_length=100)
     # Automatically gets: id field
@@ -74,8 +73,12 @@ class Comment:
 **Use a string reference to the aggregate** for `part_of` to avoid circular dependencies. A nested entity names its parent entity instead (see [Nested entities](references/nested-entities.md)):
 
 ```python
-@domain.entity(part_of="Order")
-class LineItem:
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: Identifier(required=True)
+
+class LineItem(Entity, part_of="Order"):
     product_id: String(required=True)
     quantity: Integer(required=True)
 ```
@@ -89,13 +92,13 @@ class LineItem:
 One-to-one relationship with another entity:
 
 ```python
-@domain.aggregate
-class Order:
+domain = Domain()
+
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     shipping_info = HasOne("ShippingInfo")
 
-@domain.entity(part_of="Order")
-class ShippingInfo:
+class ShippingInfo(Entity, part_of="Order"):
     address: String(required=True, max_length=500)
     city: String(required=True, max_length=100)
 ```
@@ -107,14 +110,17 @@ class ShippingInfo:
 One-to-many relationship with other entities:
 
 ```python
-@domain.aggregate
-class Order:
+domain = Domain()
+
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     shipping_info = HasOne("ShippingInfo")
     line_items = HasMany("LineItem")
 
-@domain.entity(part_of="Order")
-class LineItem:
+class ShippingInfo(Entity, part_of="Order"):
+    address: String(required=True, max_length=500)
+
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 ```
@@ -130,35 +136,41 @@ class LineItem:
 
 ### Automatic reference fields
 
-Entities automatically get a reference field to their parent aggregate. A `LineItem` that is part of `Order` gets `item.order`, which returns the `Order` object, and `item.order_id`, which holds the order's id. [Accessing entities](#accessing-entities) shows both in use.
+Entities automatically get a reference field to their parent aggregate. A `LineItem` that is part of `Order` gets `item.order`, which returns the `Order` object, and `item.order_id`, which holds the order's id. [Adding, accessing, updating and removing entities](#adding-accessing-updating-and-removing-entities) shows both in use.
 
 ## Configuration options
 
 ### Sharing fields through a base class
 
-To share fields between entities, declare a base class with `abstract=True` and decorate only the concrete subclasses. Keep association fields (`HasMany`, `HasOne`) on the concrete entities, because two entities that inherit the same association fail `domain.init()`:
+To share fields between entities, declare a base class with `abstract=True`. Each concrete subclass is an entity. Keep association fields (`HasMany`, `HasOne`) on the concrete entities, because two entities that inherit the same association fail `domain.init()`:
 
 ```python
-from protean import Entity
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: Identifier(required=True)
 
 class BaseLineItem(Entity, abstract=True):
     quantity: Integer(required=True)
 
-@domain.entity(part_of="Order")
-class ProductLineItem(BaseLineItem):
+class ProductLineItem(BaseLineItem, part_of="Order"):
     product_id: Identifier(required=True)
     # Inherits quantity from BaseLineItem
 ```
 
-The abstract base is not registered with the domain, so it gets no table, no association and no `id` field. A decorated base without `abstract=True` becomes a real entity of its own.
+The abstract base is not registered with the domain, so it gets no table, no association and no `id` field. A base without `abstract=True` becomes a real entity of its own.
 
 ### `auto_add_id_field`
 
 Control automatic ID field generation:
 
 ```python
-@domain.entity(part_of="Order", auto_add_id_field=False)
-class LineItem:
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: Identifier(required=True)
+
+class LineItem(Entity, part_of="Order", auto_add_id_field=False):
     # You must provide your own identifier field
     line_number: Integer(required=True, identifier=True)
     product_id: Identifier(required=True)
@@ -166,24 +178,24 @@ class LineItem:
 
 ## Working with entities
 
-Creating instances needs an initialized domain and an active domain context, so the examples call `domain.init(traverse=False)` once and wrap their code in `with domain.domain_context():`. They use the auto-generated `add_line_items()` and `remove_line_items()` helpers, on this model:
+Creating instances needs an initialized domain and an active domain context, so the examples call `domain.init()` once and wrap their code in `with domain.domain_context():`. They use the auto-generated `add_line_items()` and `remove_line_items()` helpers, on this model:
 
 ```python
-@domain.aggregate
-class Order:
+domain = Domain()
+
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     line_items = HasMany("LineItem")
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 ```
 
-### Adding entities to aggregate
+### Adding, accessing, updating and removing entities
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     order = Order(customer_id="C123")
@@ -201,42 +213,28 @@ with domain.domain_context():
 
     domain.repository_for(Order).add(order)
     order_id = order.id
-```
 
-### Accessing entities
-
-```python
-with domain.domain_context():
     # Access via aggregate
     order = domain.repository_for(Order).get(order_id)
     line_items = order.line_items  # List of LineItem entities
 
     # Iterate over entities
-    for item in order.line_items:
-        print(f"Product: {item.product_id}, Qty: {item.quantity}")
+    for line_item in order.line_items:
+        print(f"Product: {line_item.product_id}, Qty: {line_item.quantity}")
 
     # Access the parent from an entity
     parent_order = item.order  # Returns the Order object
     parent_id = item.order_id  # Returns the order's ID
-```
 
-### Updating entities
-
-```python
-with domain.domain_context():
     # Update through aggregate
     order = domain.repository_for(Order).get(order_id)
     order.line_items[0].quantity = 5  # Update entity
     domain.repository_for(Order).add(order)  # Save aggregate
-```
 
-### Removing entities
-
-```python
-with domain.domain_context():
+    # Remove through aggregate
     order = domain.repository_for(Order).get(order_id)
-    item = order.line_items[0]
-    order.remove_line_items(item)  # Uses auto-generated remove_line_items() helper
+    item_to_remove = order.line_items[0]
+    order.remove_line_items(item_to_remove)  # Uses auto-generated remove_line_items() helper
     domain.repository_for(Order).add(order)  # Save aggregate
 ```
 
@@ -249,8 +247,12 @@ Entities can have methods and computed properties:
 ```python
 from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
 
-@domain.entity(part_of="Order")
-class LineItem:
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: Identifier(required=True)
+
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True, min_value=1)
     unit_price: Decimal(precision=19, scale=4, required=True)
@@ -276,8 +278,12 @@ Entities support three levels of validation (use in this order):
 **Important**: Always define data type validations at the field level using built-in parameters. Never validate these manually in methods.
 
 ```python
-@domain.entity(part_of="Order")
-class LineItem:
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: Identifier(required=True)
+
+class LineItem(Entity, part_of="Order"):
     product_id: String(required=True, max_length=50, min_length=3)
     quantity: Integer(required=True, min_value=1, max_value=1000)
     unit_price: Decimal(precision=19, scale=4, required=True, min_value=0.01)
@@ -293,11 +299,18 @@ class LineItem:
 **2. Business rules as invariants**: For cross-field validations and domain logic, one business rule per invariant.
 
 ```python
-from protean import invariant
-from protean.exceptions import ValidationError
+from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
 
-@domain.entity(part_of="Order")
-class LineItem:
+from protean import Aggregate, Domain, Entity, invariant
+from protean.exceptions import ValidationError
+from protean.fields import Decimal, Float, Identifier, Integer, String
+
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: Identifier(required=True)
+
+class LineItem(Entity, part_of="Order"):
     product_id: String(required=True, max_length=50)
     quantity: Integer(required=True, min_value=1)
     unit_price: Decimal(precision=19, scale=4, required=True, min_value=0.01)
@@ -352,26 +365,24 @@ comments = domain.repository_for(Comment).filter(author="John")
 ❌ **Entity containing another entity without relationship**
 ```python
 # fragment
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     note = Comment()  # Wrong: Use HasOne relationship
 ```
 
 ✅ **Use proper association fields**:
 ```python
-@domain.aggregate
-class Order:
+domain = Domain()
+
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     line_items = HasMany("LineItem")
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
     notes = HasMany("LineItemNote")
 
-@domain.entity(part_of=LineItem)
-class LineItemNote:
+class LineItemNote(Entity, part_of=LineItem):
     content: String(max_length=500)
 ```
 
@@ -382,19 +393,18 @@ A nested entity is `part_of` its parent entity, not the aggregate. Pass the pare
 ❌ **Using entity as aggregate root**
 ```python
 # fragment
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: String(required=True)
 
 # Don't persist entities directly
 domain.repository_for(LineItem).add(item)  # Wrong!
 ```
 
-✅ **Persist through aggregate**: Add the entity to its aggregate, as in [Adding entities to aggregate](#adding-entities-to-aggregate), and persist the aggregate.
+✅ **Persist through aggregate**: Add the entity to its aggregate, as in [Adding, accessing, updating and removing entities](#adding-accessing-updating-and-removing-entities), and persist the aggregate.
 
 ## Examples
 
-- [Simple entity](assets/entity_simple.py): a minimal entity inside an aggregate
+- [Simple entity](assets/entity_simple/domain.py): a minimal entity inside an aggregate
 
 ## Detailed references
 

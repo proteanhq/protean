@@ -8,6 +8,7 @@ release, as it moves the version in ``server.json``.
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 from collections.abc import Iterator
@@ -45,8 +46,11 @@ PLUGIN_MANIFEST_PATH = f"{PLUGIN_ROOT}/.claude-plugin/plugin.json"
 PLUGIN_SKILLS_ROOT = f"{PLUGIN_ROOT}/skills"
 PLUGIN_REFERENCES_ROOT = f"{PLUGIN_ROOT}/{REFERENCES_DIR}"
 
-# The pack carries this marker so it ships as package data. No skill uses it.
+# The pack carries this marker so it ships as package data. The plugin drops it,
+# apart from the ones in a test scaffold, where it marks the project package
+# ``myapp`` that the generate-test-scaffold skill teaches.
 _PACKAGE_MARKER = "__init__.py"
+_SCAFFOLD_FILES = "generate-test-scaffold/assets/scaffold_*/*"
 
 # Python writes this cache beside a pack asset that someone imports by hand. It is
 # local build output, so the render and the scan of the committed tree skip it.
@@ -110,8 +114,15 @@ def _iter_pack_files(root: Traversable) -> Iterator[tuple[str, bytes]]:
                 continue
             for relative, data in _iter_pack_files(child):
                 yield f"{child.name}/{relative}", data
-        elif child.name != _PACKAGE_MARKER:
+        else:
             yield child.name, child.read_bytes()
+
+
+def _ships(path: str) -> bool:
+    """Return whether the plugin carries the pack file at ``path``, relative to the skills folder."""
+    return path.rsplit("/", 1)[-1] != _PACKAGE_MARKER or fnmatch.fnmatchcase(
+        path, _SCAFFOLD_FILES
+    )
 
 
 def render_plugin_files(version: str) -> dict[str, bytes]:
@@ -129,9 +140,11 @@ def render_plugin_files(version: str) -> dict[str, bytes]:
     skills_root = root / SKILLS_DIR
     for name in iter_skills():
         for relative, data in _iter_pack_files(skills_root / name):
-            files[f"{PLUGIN_SKILLS_ROOT}/{name}/{relative}"] = data
+            if _ships(f"{name}/{relative}"):
+                files[f"{PLUGIN_SKILLS_ROOT}/{name}/{relative}"] = data
     for relative, data in _iter_pack_files(root / REFERENCES_DIR):
-        files[f"{PLUGIN_REFERENCES_ROOT}/{relative}"] = data
+        if _ships(f"{REFERENCES_DIR}/{relative}"):
+            files[f"{PLUGIN_REFERENCES_ROOT}/{relative}"] = data
     return files
 
 

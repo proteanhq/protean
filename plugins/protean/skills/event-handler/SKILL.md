@@ -20,18 +20,16 @@ An event handler runs side effects when an aggregate raises an event: it updates
 ## Basic structure
 
 ```python
-from protean import Domain, handle
+from protean import Aggregate, Domain, Event, EventHandler, handle
 from protean.fields import Identifier, String
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: Identifier(required=True)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     status: String(default="draft")
     confirmation_number: String()
@@ -40,8 +38,7 @@ class Order:
         self.status = "placed"
         self.raise_(OrderPlaced(order_id=self.order_id))
 
-@domain.event_handler(part_of=Order)
-class OrderEventHandler:
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         repo = domain.repository_for(Order)
@@ -52,7 +49,7 @@ class OrderEventHandler:
 
 ## Key rules
 
-1. **part_of or stream_category required**: Handler must be associated with an aggregate or stream: `@domain.event_handler(part_of=Order)`
+1. **part_of or stream_category required**: Handler must be associated with an aggregate or stream: `class MyHandler(EventHandler, part_of=Order)`
 2. **Use @handle decorator**: Each handler method is decorated with `@handle(EventClass)` or `@handle("$any")`
 3. **Handler methods take self and event**: Signature: `def method_name(self, event: EventClass)`
 4. **No return values**: Event handlers do NOT return values (CQRS pattern, fire-and-forget)
@@ -84,28 +81,23 @@ class OrderEventHandler:
 The example uses these elements:
 
 ```python
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     name: String(required=True)
     status: String(default="active")
 
-@domain.event(part_of=Account)
-class AccountRegistered:
+class AccountRegistered(Event, part_of=Account):
     account_id: Identifier(required=True)
     name: String(required=True)
 
-@domain.event(part_of=Account)
-class AccountSuspended:
+class AccountSuspended(Event, part_of=Account):
     account_id: Identifier(required=True)
     reason: String(required=True)
 
-@domain.aggregate
-class Notification:
+class Notification(Aggregate):
     notification_id: Identifier(identifier=True)
     message: String(required=True)
 
-@domain.command(part_of=Notification)
-class SendNotification:
+class SendNotification(Command, part_of=Notification):
     notification_id: Identifier(required=True)
     message: String(required=True)
 ```
@@ -117,8 +109,7 @@ which stays the same when the event is delivered again. See the caveat in
 "Making the receiving end safe to repeat" below.
 
 ```python
-@domain.event_handler(part_of=Account)
-class AccountNotifier:
+class AccountNotifier(EventHandler, part_of=Account):
     @handle(AccountRegistered)
     def on_registered(self, event: AccountRegistered):
         current_domain.process(
@@ -145,19 +136,21 @@ class AccountNotifier:
 `TaskAuditor` records every event on `Task`'s stream as an `AuditLog` entry. The entry takes the event's id as its identity, so a redelivered event finds its entry and adds nothing:
 
 ```python
+from protean import Aggregate, EventHandler
 from protean.exceptions import ObjectNotFoundError
 
-@domain.aggregate
-class Task:
+class Task(Aggregate):
     title: String(required=True)
 
-@domain.aggregate
-class AuditLog:
+class AuditLog(Aggregate):
     entry_id: Identifier(identifier=True)
     event_type: String(required=True)
 
-@domain.event_handler(part_of=AuditLog, stream_category=Task.meta_.stream_category)
-class TaskAuditor:
+class TaskAuditor(
+    EventHandler,
+    part_of=AuditLog,
+    stream_category=Task.meta_.stream_category,
+):
     @handle("$any")
     def on_any_event(self, event):
         repository = domain.repository_for(AuditLog)
@@ -183,16 +176,13 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-@domain.aggregate
-class Shipment:
+class Shipment(Aggregate):
     order_id: Identifier(required=True)
 
-@domain.event(part_of=Shipment)
-class ShipmentDispatched:
+class ShipmentDispatched(Event, part_of=Shipment):
     shipment_id: Identifier(required=True)
 
-@domain.event_handler(part_of=Shipment)
-class ShipmentNotifier:
+class ShipmentNotifier(EventHandler, part_of=Shipment):
     @handle(ShipmentDispatched)
     def on_dispatched(self, event):
         logger.info("Shipment %s dispatched", event.shipment_id)
@@ -267,7 +257,7 @@ Task.assign_to()  → TaskAssigned     → WorkloadSyncHandler (part_of=Task)   
 ### Building a cross-aggregate handler
 
 The full runnable version, including the `ShipOrder` command and `Order`'s
-command handler, is [cross_sync_order_inventory.py](assets/cross_sync_order_inventory.py).
+command handler, is [cross_sync_order_inventory/domain.py](assets/cross_sync_order_inventory/domain.py).
 A `ShipOrder` command ships the order, `Order` raises `OrderShipped`,
 `InventorySyncHandler` in `Order`'s cluster issues `ReduceStock`, and
 `InventoryCommandHandler` reduces the stock unless it has already applied that
@@ -278,15 +268,13 @@ order. The block starts a new domain, because its `Order` is not the one from
 domain = Domain()
 
 # 1. Event on source aggregate
-@domain.event(part_of="Order")
-class OrderShipped:
+class OrderShipped(Event, part_of="Order"):
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 
 # 2. Source aggregate raises event (Order's command handler calls ship())
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
     status: String(default="placed")
@@ -300,15 +288,13 @@ class Order:
         ))
 
 # 3. Command to the target aggregate carries the order id from the event
-@domain.command(part_of="Inventory")
-class ReduceStock:
+class ReduceStock(Command, part_of="Inventory"):
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 
 # 4. Target aggregate records which orders it has applied
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: Identifier(required=True)
     stock_level: Integer(required=True)
     applied_order_ids: List(content_type=String)
@@ -318,8 +304,7 @@ class Inventory:
         self.applied_order_ids = [*self.applied_order_ids, order_id]
 
 # 5. Target's command handler does the write, and skips an order it has applied
-@domain.command_handler(part_of=Inventory)
-class InventoryCommandHandler:
+class InventoryCommandHandler(CommandHandler, part_of=Inventory):
     @handle(ReduceStock)
     def reduce_stock(self, command: ReduceStock):
         repo = current_domain.repository_for(Inventory)
@@ -330,8 +315,7 @@ class InventoryCommandHandler:
         repo.add(inventory)
 
 # 6. Event handler in the source's cluster hands off with the command
-@domain.event_handler(part_of=Order)
-class InventorySyncHandler:
+class InventorySyncHandler(EventHandler, part_of=Order):
     @handle(OrderShipped)
     def on_order_shipped(self, event: OrderShipped):
         current_domain.process(ReduceStock(
@@ -348,8 +332,11 @@ class InventorySyncHandler:
 ```python
 # fragment
 # Wrong! check reports EVENT_HANDLER_FOREIGN_EVENT
-@domain.event_handler(part_of=Inventory, stream_category=Order.meta_.stream_category)
-class InventorySyncHandler:
+class InventorySyncHandler(
+    EventHandler,
+    part_of=Inventory,
+    stream_category=Order.meta_.stream_category,
+):
     @handle(OrderShipped)
     def on_order_shipped(self, event: OrderShipped):
         inventory = domain.repository_for(Inventory).find_by(product_id=event.product_id)
@@ -410,14 +397,14 @@ Instead: Keep business logic in the aggregate (an `order.confirm()` method), han
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
-- [Same-Aggregate Handler](assets/event_handler_same_aggregate.py): Handler for its own aggregate's events
-- [Cross-Aggregate Handler](assets/event_handler_cross_aggregate.py): Order's handler sends Inventory a command when an order ships
-- [Order-Inventory Sync](assets/cross_sync_order_inventory.py): OrderShipped reduces Inventory stock
-- [Payment-Subscription Sync](assets/cross_sync_payment_subscription.py): PaymentConfirmed activates Subscription
-- [Multi-Event Sync](assets/cross_sync_multi_event.py): Multiple events from one source trigger different target updates
-- [Multiple Events](assets/event_handler_multiple_events.py): Handler with multiple @handle methods
-- [Error Handling](assets/event_handler_error_handling.py): Custom handle_error classmethod
-- [Catch-All Handler](assets/event_handler_any_event.py): @handle("$any") for all events
+- [Same-Aggregate Handler](assets/event_handler_same_aggregate/domain.py): Handler for its own aggregate's events
+- [Cross-Aggregate Handler](assets/event_handler_cross_aggregate/domain.py): Order's handler sends Inventory a command when an order ships
+- [Order-Inventory Sync](assets/cross_sync_order_inventory/domain.py): OrderShipped reduces Inventory stock
+- [Payment-Subscription Sync](assets/cross_sync_payment_subscription/domain.py): PaymentConfirmed activates Subscription
+- [Multi-Event Sync](assets/cross_sync_multi_event/domain.py): Multiple events from one source trigger different target updates
+- [Multiple Events](assets/event_handler_multiple_events/domain.py): Handler with multiple @handle methods
+- [Error Handling](assets/event_handler_error_handling/domain.py): Custom handle_error classmethod
+- [Catch-All Handler](assets/event_handler_any_event/domain.py): @handle("$any") for all events
 
 ### Related Skills
 - [event](../event/SKILL.md): Events are the input to event handlers

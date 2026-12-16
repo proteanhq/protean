@@ -27,6 +27,7 @@ user_input: String(sanitize=True)  # Opt-in: the default is off
 For complex single-field validations, create custom validators:
 
 ```python
+from protean import Aggregate
 from protean.exceptions import ValidationError
 
 class EmailDomainValidator:
@@ -41,8 +42,7 @@ class EmailDomainValidator:
             raise ValidationError(self.message)
 
 
-@domain.aggregate
-class Employee:
+class Employee(Aggregate):
     email: String(
         required=True,
         max_length=254,
@@ -57,10 +57,10 @@ class Employee:
 
 **Multiple validators** run in the order you list them:
 ```python
+from protean import Aggregate
 from protean.fields.validators import RegexValidator
 
-@domain.aggregate
-class Contractor:
+class Contractor(Aggregate):
     email: String(
         required=True,
         max_length=254,
@@ -71,7 +71,7 @@ class Contractor:
     )
 ```
 
-See [../assets/add_field_with_custom_validator.py](../assets/add_field_with_custom_validator.py) for complete example.
+See [../assets/add_field_with_custom_validator/domain.py](../assets/add_field_with_custom_validator/domain.py) for complete example.
 
 ## Invariants (Business Rules)
 
@@ -82,11 +82,10 @@ Use invariants for cross-field rules and state-dependent rules.
 Post invariants check state AFTER changes:
 
 ```python
-from protean import invariant
+from protean import Aggregate, invariant
 from protean.exceptions import ValidationError
 
-@domain.aggregate
-class DateRange:
+class DateRange(Aggregate):
     start_date: Date(required=True)
     end_date: Date(required=True)
 
@@ -115,8 +114,7 @@ Pre invariants check state BEFORE changes (not during initialization):
 ```python
 from decimal import Decimal as D
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     balance: Decimal(precision=19, scale=4, default=0)
     status: String(default="active")
 
@@ -172,8 +170,7 @@ def balance_rules(self):
 ### Example 1: Method Parameter Validation
 
 ```python
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     balance: Decimal(precision=19, scale=4, default=0, min_value=0)  # Field constraint
 
     def withdraw(self, amount: D):
@@ -193,8 +190,7 @@ class Account:
 ### Pattern 1: Price Validation
 
 ```python
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     # Field-level: positive price
     price: Decimal(required=True, precision=19, scale=4, min_value=0.01)
     # A Decimal too, because it feeds money arithmetic
@@ -214,8 +210,7 @@ class Product:
 ### Pattern 2: Conditional Validation
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     status: String(choices=["draft", "placed", "shipped", "delivered"])
     tracking_number: String()
     delivery_date: Date()
@@ -240,5 +235,5 @@ class Order:
 ## See Also
 
 - [Field Types Guide](field-types.md): Available field types
-- [Complete validator example](../assets/add_field_with_custom_validator.py)
+- [Complete validator example](../assets/add_field_with_custom_validator/domain.py)
 - [Protean documentation on validators](https://docs.proteanhq.com/reference/fields/arguments/#validators)

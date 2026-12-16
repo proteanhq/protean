@@ -2,17 +2,14 @@
 
 ## Passing options
 
-Pass every option as a keyword argument to the decorator:
+Pass every option as a class keyword:
 
 ```python
-@domain.aggregate(
-    database="default"
-)
-class Order:
+class Order(Aggregate, database="default"):
     ...
 ```
 
-An inner `class Meta:` on the aggregate raises `ConfigurationError`. Use the decorator options.
+An inner `class Meta:` on the aggregate raises `ConfigurationError`. Use class keywords.
 
 ## Configuration Options
 
@@ -26,6 +23,8 @@ Marks an aggregate as abstract. Abstract aggregates cannot be instantiated and m
 ```python
 from datetime import datetime, timezone
 
+from protean import Aggregate
+
 from protean.exceptions import NotSupportedError
 
 
@@ -33,16 +32,16 @@ def utc_now():
     return datetime.now(timezone.utc)
 
 
-@domain.aggregate(abstract=True)
-class TimeStamped:
+domain = Domain(name="Abstract")
+
+class TimeStamped(Aggregate, abstract=True):
     created_at: DateTime(default=utc_now)
     updated_at: DateTime(default=utc_now)
 
-@domain.aggregate
 class User(TimeStamped):
     name: String(required=True)
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     user = User(name="John")  # OK
@@ -53,7 +52,7 @@ with domain.domain_context():
         print("Abstract aggregates cannot be instantiated")
 ```
 
-**Related:** See [assets/aggregate_inheritance.py](../assets/aggregate_inheritance.py) for examples.
+**Related:** See [assets/aggregate_inheritance/domain.py](../assets/aggregate_inheritance/domain.py) for examples.
 
 ---
 
@@ -65,15 +64,15 @@ with domain.domain_context():
 Controls whether Protean automatically adds an `id` field as the identifier.
 
 ```python
+domain = Domain(name="AutoId")
+
 # Default behavior - auto-generated id field
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
 # Has: id: Auto()
 
 # Custom identifier
-@domain.aggregate(auto_add_id_field=False)
-class Product:
+class Product(Aggregate, auto_add_id_field=False):
     sku: String(required=True, identifier=True)
     name: String(required=True)
 # No auto id field
@@ -81,7 +80,7 @@ class Product:
 
 Use it for a natural identifier such as a SKU, an email or an account number. If set to `False`, declare your own field with `identifier=True`. Without one the aggregate has no identity field at all, and nothing raises at registration.
 
-**Related:** See [assets/aggregate_inheritance.py](../assets/aggregate_inheritance.py) for abstract base without ID.
+**Related:** See [assets/aggregate_inheritance/domain.py](../assets/aggregate_inheritance/domain.py) for abstract base without ID.
 
 ---
 
@@ -108,14 +107,14 @@ database_uri = "http://localhost:9200"
 ```
 
 ```python
+domain = Domain(name="Database")
+
 # Use a specific database
-@domain.aggregate(database="orders_db")
-class Order:
+class Order(Aggregate, database="orders_db"):
     ...
 
 # Another aggregate uses different database
-@domain.aggregate(database="analytics_db")
-class OrderReport:
+class OrderReport(Aggregate, database="analytics_db"):
     ...
 ```
 
@@ -129,27 +128,27 @@ At least one provider named `"default"` must be configured.
 
 `Order.meta_.schema_name` holds the snake-case version of
 the class name (`order`). To set the table or collection name yourself,
-register a database model against the aggregate with `@domain.database_model`.
+declare a database model against the aggregate as `class Name(DatabaseModel, part_of=Aggregate)`.
 
 Declare only the columns you want to control. Protean fills in the rest of the
 aggregate's fields, and `schema_name` on the database model sets the table name.
 
 ```python
 from sqlalchemy import Column, Text
-from protean.core.database_model import BaseDatabaseModel
+from protean import Aggregate, DatabaseModel
 
-@domain.aggregate
-class User:
+domain = Domain(name="DatabaseModel")
+
+class User(Aggregate):
     email: String(required=True, max_length=255)
     full_name: String(required=True, max_length=200)
 
-@domain.database_model(part_of=User, schema_name="users")
-class CustomUserModel(BaseDatabaseModel):
+class CustomUserModel(DatabaseModel, part_of=User, schema_name="users"):
     email = Column(Text, unique=True)
 ```
 
 **Important:**
-- Register the model with `@domain.database_model(part_of=<Aggregate>)`.
+- Declare the model as `class Name(DatabaseModel, part_of=<Aggregate>)`.
 - Every column must match a field declared on the aggregate. A column for
   anything else is rejected at registration with `IncorrectUsageError`.
 - Custom models are provider-specific (a SQLAlchemy model won't work with
@@ -165,26 +164,24 @@ class CustomUserModel(BaseDatabaseModel):
 Names the stream the aggregate's events and commands are written to. The event store, the handlers and the subscriptions all find the aggregate's messages by it. Protean prefixes the value with the domain name at registration, so in a domain named `test` the aggregate below has the category `test::order`.
 
 ```python
+domain = Domain(name="StreamCategory")
+
 # Default: stream category is "<domain>::order"
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     ...
 
 # Custom: stream category is "<domain>::customer_orders"
-@domain.aggregate(stream_category="customer_orders")
-class Order:
+class Order(Aggregate, stream_category="customer_orders"):
     ...
 ```
 
 **Event sourcing:**
 
 ```python
+domain = Domain(name="EventSourced")
+
 # Event-sourced aggregate
-@domain.aggregate(
-    event_sourced=True,
-    stream_category="order"
-)
-class Order:
+class Order(Aggregate, event_sourced=True, stream_category="order"):
     ...
 
 # In a domain named `test`:
@@ -201,14 +198,22 @@ class Order:
 ### Abstract Base with No ID
 
 ```python
-@domain.aggregate(abstract=True, auto_add_id_field=False)
-class AuditedEntity:
+from datetime import datetime, timezone
+
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
+domain = Domain(name="AuditedEntity")
+
+class AuditedEntity(Aggregate, abstract=True, auto_add_id_field=False):
     created_at: DateTime(default=utc_now)
     created_by: String(max_length=100)
 ```
 
 ## Related
 
-- [Aggregate Inheritance](../assets/aggregate_inheritance.py)
+- [Aggregate Inheritance](../assets/aggregate_inheritance/domain.py)
 - [Stream Categories](https://docs.proteanhq.com/concepts/async-processing/stream-categories/)
 - [Database Providers](https://docs.proteanhq.com/reference/adapters/database/)

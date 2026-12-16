@@ -48,8 +48,7 @@ If you find yourself:
 **Wrong:**
 ```python
 # fragment
-@domain.event_handler(part_of=Order)
-class OrderWorkflow:
+class OrderWorkflow(EventHandler, part_of=Order):
     # Stateless handler trying to do stateful work
     @handle(OrderPlaced)
     def start_payment(self, event):

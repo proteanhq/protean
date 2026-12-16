@@ -11,8 +11,7 @@ Domain services encapsulate business logic that spans multiple aggregates. Logic
 a single aggregate belongs in the aggregate itself:
 
 ```python
-@domain.domain_service(part_of=[Order, Inventory])
-class OrderFulfillmentService:
+class OrderFulfillmentService(DomainService, part_of=[Order, Inventory]):
     def __init__(self, order, inventory):
         super().__init__(order, inventory)
         self.order = order
@@ -28,7 +27,7 @@ the event issues a command to the other aggregate.
 
 ## `super().__init__()` Stores the Aggregates
 
-`BaseDomainService.__init__` saves the aggregates it receives on
+`DomainService.__init__` saves the aggregates it receives on
 `self._aggregates` and does nothing else. Call `super().__init__(order, inventory)`
 when your code reads `self._aggregates`. Protean wires invariants when it
 registers the service, so leaving the call out does not turn them off.
@@ -42,8 +41,7 @@ invariant again, which calls the helper again, until Python's recursion limit
 stops the call. Start helper names with `_` so they are not wrapped:
 
 ```python
-@domain.domain_service(part_of=[Order, Inventory])
-class PricingService:
+class PricingService(DomainService, part_of=[Order, Inventory]):
     def calculate_final_price(self):
         base = self._get_base_price()
         discount = self._apply_bulk_discount()

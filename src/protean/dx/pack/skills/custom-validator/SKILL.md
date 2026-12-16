@@ -38,8 +38,7 @@ class PhoneValidator:
 Attach to a field with the `validators` parameter:
 
 ```python
-@domain.value_object
-class Phone:
+class Phone(ValueObject):
     number: String(required=True, max_length=20, validators=[PhoneValidator()])
 ```
 
@@ -82,10 +81,10 @@ These are applied automatically. You don't need to add them to `validators=[]`.
 For pattern-based validation, use Protean's built-in `RegexValidator`:
 
 ```python
+from protean import ValueObject
 from protean.fields.validators import RegexValidator
 
-@domain.value_object
-class ProductCode:
+class ProductCode(ValueObject):
     code: String(
         required=True,
         max_length=10,
@@ -142,8 +141,7 @@ class ReservedWordValidator:
             raise ValidationError(f"'{value}' is reserved and cannot be used")
 
 
-@domain.value_object
-class Username:
+class Username(ValueObject):
     value: String(
         required=True,
         min_length=3,
@@ -164,10 +162,10 @@ class Username:
 
 ## Complete examples
 
-- [Basic validators (phone, URL)](assets/custom_validator_basic.py)
-- [RegexValidator usage](assets/custom_validator_regex.py)
-- [Parameterized validators](assets/custom_validator_parameterized.py)
-- [Composing multiple validators](assets/custom_validator_composition.py)
+- [Basic validators (phone, URL)](assets/custom_validator_basic/domain.py)
+- [RegexValidator usage](assets/custom_validator_regex/domain.py)
+- [Parameterized validators](assets/custom_validator_parameterized/domain.py)
+- [Composing multiple validators](assets/custom_validator_composition/domain.py)
 
 ## Detailed references
 

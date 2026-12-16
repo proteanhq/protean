@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import itertools
-import runpy
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -10,6 +8,7 @@ import pytest
 
 from protean import dx
 from protean.exceptions import ValidationError
+from tests.dx.support import load_asset
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -22,22 +21,20 @@ if not PACK_ROOT.is_dir():
         allow_module_level=True,
     )
 
-_run_names = itertools.count()
-
 Place = Callable[[dict[str, Any], Any, list[Any]], Any]
 
 # Each entry calls the asset's service the way the asset's docstring shows.
 ASSETS_AND_CALLS: dict[str, Place] = {
-    "domain_service_callable.py": lambda ns, order, stock: ns["place_order"](
+    "domain_service_callable/domain.py": lambda ns, order, stock: ns["place_order"](
         order, stock
     )(),
-    "domain_service_instance_methods.py": lambda ns, order, stock: ns[
+    "domain_service_instance_methods/domain.py": lambda ns, order, stock: ns[
         "OrderPlacementService"
     ](order, stock).place_order(),
-    "domain_service_class_methods.py": lambda ns, order, stock: ns[
+    "domain_service_class_methods/domain.py": lambda ns, order, stock: ns[
         "OrderPlacementService"
     ].place_order(order, stock),
-    "domain_service_with_invariants.py": lambda ns, order, stock: ns[
+    "domain_service_with_invariants/domain.py": lambda ns, order, stock: ns[
         "OrderPlacementService"
     ](order, stock)(),
 }
@@ -45,11 +42,8 @@ ASSETS_AND_CALLS: dict[str, Place] = {
 
 @pytest.fixture(params=sorted(ASSETS_AND_CALLS))
 def asset(request) -> Any:
-    ns = runpy.run_path(
-        str(ASSETS / request.param), run_name=f"_order_asset_{next(_run_names)}_"
-    )
+    ns = vars(load_asset(ASSETS / request.param))
     domain = ns["domain"]
-    domain.init(traverse=False)
     with domain.domain_context():
         yield ns, ASSETS_AND_CALLS[request.param]
 

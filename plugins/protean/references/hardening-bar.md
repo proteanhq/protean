@@ -20,7 +20,7 @@ the following hold.
   initializes against the installed framework. `tests/dx/test_examples.py` runs
   all of them, so a broken example fails the test run.
   Assets that show a problem on purpose (`*_before.py`,
-  `saga_before_unclosed.py`, `audit_sample_codebase.py`) are exempt from the next
+  `saga_before_unclosed/domain.py`, `audit_sample_codebase/domain.py`) are exempt from the next
   check. `tests/dx/test_asset_diagnostics.py` runs `check` on every other asset
   and fails on any validation error, any warning or error outside the four
   completeness codes, or a domain whose IR does not build, unless the asset and

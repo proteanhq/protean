@@ -11,8 +11,7 @@ For event-sourced aggregates (`event_sourced=True`), all state mutations happen 
 `@apply` handlers — never in business methods directly:
 
 ```python
-@domain.aggregate(event_sourced=True)
-class Order:
+class Order(Aggregate, event_sourced=True):
     def place(self, items):
         # Validate and raise — do NOT mutate state here
         if not items:

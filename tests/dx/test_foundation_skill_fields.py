@@ -138,24 +138,21 @@ def _string_or_name(node: ast.expr) -> str | None:
     return None
 
 
-def _decorator_part_of(cls: ast.ClassDef) -> tuple[str | None, str | None]:
-    """Return the element kind (``entity``, ``aggregate``, ...) and its ``part_of``."""
-    for decorator in cls.decorator_list:
-        if isinstance(decorator, ast.Attribute):
-            return decorator.attr, None
-        if isinstance(decorator, ast.Call) and isinstance(
-            decorator.func, ast.Attribute
-        ):
-            part_of = next(
-                (
-                    _string_or_name(k.value)
-                    for k in decorator.keywords
-                    if k.arg == "part_of"
-                ),
-                None,
-            )
-            return decorator.func.attr, part_of
-    return None, None
+def _element_part_of(cls: ast.ClassDef) -> tuple[str | None, str | None]:
+    """Return the element kind (``entity``, ``aggregate``, ...) and its ``part_of``.
+
+    ``class LineItem(Entity, part_of=Order)`` gives ``("entity", "Order")``.
+    """
+    part_of = next(
+        (_string_or_name(k.value) for k in cls.keywords if k.arg == "part_of"),
+        None,
+    )
+    for base in cls.bases:
+        if isinstance(base, ast.Name):
+            return base.id.lower(), part_of
+        if isinstance(base, ast.Attribute):
+            return base.attr.lower(), part_of
+    return None, part_of
 
 
 def _reference_calls(
@@ -163,7 +160,7 @@ def _reference_calls(
 ) -> Iterator[tuple[ast.ClassDef, str | None, str | None, ast.Call]]:
     """Yield each ``Reference(...)`` call with its class, element kind and ``part_of``."""
     for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
-        kind, part_of = _decorator_part_of(cls)
+        kind, part_of = _element_part_of(cls)
         for node in ast.walk(cls):
             if isinstance(node, ast.Call) and _callee(node) == "Reference":
                 yield cls, kind, part_of, node
@@ -241,14 +238,13 @@ def test_a_float_that_is_not_money_is_not_reported(tmp_path):
 def test_a_reference_to_another_aggregate_is_reported(tmp_path):
     root = _skill_page(
         tmp_path,
-        '@domain.entity(part_of="Order")\n'
-        "class LineItem:\n"
+        'class LineItem(Entity, part_of="Order"):\n'
         '    customer = Reference("Customer")',
     )
     seen, problems = reference_problems(root)
     assert seen == 1
     expected = (
-        f"{root}/aggregate/SKILL.md:2 (+2): entity LineItem (part_of=Order) "
+        f"{root}/aggregate/SKILL.md:2 (+1): entity LineItem (part_of=Order) "
         "references Customer"
     )
     assert problems == [expected]
@@ -256,7 +252,7 @@ def test_a_reference_to_another_aggregate_is_reported(tmp_path):
 
 def test_a_reference_on_an_aggregate_is_reported(tmp_path):
     root = _skill_page(
-        tmp_path, "@domain.aggregate\nclass Order:\n    customer = Reference(Customer)"
+        tmp_path, "class Order(Aggregate):\n    customer = Reference(Customer)"
     )
     seen, problems = reference_problems(root)
     assert seen == 1 and len(problems) == 1
@@ -265,7 +261,7 @@ def test_a_reference_on_an_aggregate_is_reported(tmp_path):
 def test_a_reference_to_the_entitys_parent_is_accepted(tmp_path):
     root = _skill_page(
         tmp_path,
-        "@domain.entity(part_of=Order)\nclass LineItem:\n    order = Reference(Order)",
+        "class LineItem(Entity, part_of=Order):\n    order = Reference(Order)",
     )
     assert reference_problems(root) == (1, [])
 
@@ -273,6 +269,6 @@ def test_a_reference_to_the_entitys_parent_is_accepted(tmp_path):
 def test_a_fragment_reference_is_skipped(tmp_path):
     root = _skill_page(
         tmp_path,
-        "# fragment\n@domain.aggregate\nclass Order:\n    customer = Reference(Customer)",
+        "# fragment\nclass Order(Aggregate):\n    customer = Reference(Customer)",
     )
     assert reference_problems(root) == (0, [])

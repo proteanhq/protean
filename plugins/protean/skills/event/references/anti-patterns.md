@@ -5,24 +5,20 @@ The examples share this setup. It defines the aggregates the events belong to an
 ```python
 from datetime import datetime, timezone
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
     status: String(default="draft")
-    total = ValueObject(Money)
+    total = ValueObjectField(Money)
 
-@domain.aggregate
-class Payment:
+class Payment(Aggregate):
     payment_id: String(required=True, identifier=True)
 
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     product_id: String(required=True, identifier=True)
 ```
 
@@ -31,28 +27,27 @@ class Product:
 ### ❌ Wrong
 
 ```python
-@domain.event(part_of="Order")
-class PlaceOrder:  # Imperative verb - this is a COMMAND, not an event!
+class PlaceOrder(
+    Event,
+    part_of="Order",
+):  # Imperative verb - this is a COMMAND, not an event!
     order_id: String(required=True)
 ```
 
 ```python
-@domain.event(part_of="Payment")
-class ProcessPayment:  # Wrong - sounds like an instruction
+class ProcessPayment(Event, part_of="Payment"):  # Wrong - sounds like an instruction
     payment_id: String(required=True)
 ```
 
 ### ✅ Correct
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:  # Past-tense - describes what happened
+class OrderPlaced(Event, part_of="Order"):  # Past-tense - describes what happened
     order_id: String(required=True, identifier=True)
 ```
 
 ```python
-@domain.event(part_of="Payment")
-class PaymentProcessed:  # Past-tense - this already occurred
+class PaymentProcessed(Event, part_of="Payment"):  # Past-tense - this already occurred
     payment_id: String(required=True, identifier=True)
 ```
 
@@ -64,16 +59,14 @@ class PaymentProcessed:  # Past-tense - this already occurred
 
 ```python
 # fragment
-@domain.event  # Missing part_of parameter!
-class OrderPlaced:
+class OrderPlaced(Event):
     order_id: String(required=True)
 ```
 
 ### ✅ Correct
 
 ```python
-@domain.event(part_of="Order")  # Always specify which aggregate
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
 ```
 
@@ -85,13 +78,11 @@ class OrderPlaced:
 
 ```python
 # fragment
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: String(required=True)
     quantity: Integer(required=True)
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: String(required=True)
     items = HasMany(LineItem)  # Wrong! Can't include entities
 ```
@@ -99,8 +90,7 @@ class OrderPlaced:
 ### ✅ Correct
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
     items: List()  # Serialize entity data as dictionaries or simple values
     # Or use value objects instead of entities
@@ -113,8 +103,7 @@ class OrderPlaced:
 ### ❌ Wrong
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     # Missing __version__ attribute
     order_id: String(required=True)
     customer_id: String(required=True)
@@ -123,8 +112,7 @@ class OrderPlaced:
 ### ✅ Correct
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1  # Always include version from the start
 
     order_id: String(required=True, identifier=True)
@@ -138,8 +126,7 @@ class OrderPlaced:
 ### ❌ Wrong
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     status: String(default="draft")
 
     def place(self):
@@ -155,8 +142,7 @@ class Order:
 ### ✅ Correct
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
     status: String(default="draft")
@@ -182,8 +168,7 @@ This rule is for aggregates that store their state. An event-sourced aggregate w
 ### ❌ Wrong
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     def place(self):
         if self.status != "draft":
             # Wrong: Raising event for failure
@@ -200,8 +185,7 @@ class Order:
 ### ✅ Correct
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     def place(self):
         if self.status != "draft":
             # Just raise exception - no event for failures
@@ -223,8 +207,7 @@ class Order:
 ### ❌ Wrong
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     def get_total(self):
         # Wrong: Raising event in query method
         self.raise_(OrderTotalQueried(order_id=self.order_id))
@@ -234,8 +217,7 @@ class Order:
 ### ✅ Correct
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     def get_total(self):
         # Query methods don't raise events - no state change
         return self.total
@@ -248,8 +230,7 @@ class Order:
 ### ❌ Wrong
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     # Missing identifier=True on order_id
@@ -260,8 +241,7 @@ class OrderPlaced:
 ### ✅ Correct
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)  # Mark as identifier
@@ -275,8 +255,7 @@ class OrderPlaced:
 ### ❌ Wrong
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
@@ -287,8 +266,7 @@ class OrderPlaced:
 ### ✅ Correct
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
@@ -303,16 +281,14 @@ class OrderPlaced:
 ### ❌ Wrong
 
 ```python
-@domain.event(part_of="Order")
-class OrderUpdated:  # Too generic - what was updated?
+class OrderUpdated(Event, part_of="Order"):  # Too generic - what was updated?
     order_id: String(required=True)
     field_name: String()
     new_value: String()
 ```
 
 ```python
-@domain.event(part_of="Product")
-class StateChanged:  # What state? How did it change?
+class StateChanged(Event, part_of="Product"):  # What state? How did it change?
     product_id: String(required=True)
     new_state: String()
 ```
@@ -320,14 +296,12 @@ class StateChanged:  # What state? How did it change?
 ### ✅ Correct
 
 ```python
-@domain.event(part_of="Order")
-class OrderShipped:  # Specific - we know exactly what happened
+class OrderShipped(Event, part_of="Order"):  # Specific - we know exactly what happened
     order_id: String(required=True, identifier=True)
     shipped_at: DateTime(required=True)
     tracking_number: String(required=True)
 
-@domain.event(part_of="Order")
-class OrderCancelled:  # Specific state transition
+class OrderCancelled(Event, part_of="Order"):  # Specific state transition
     order_id: String(required=True, identifier=True)
     cancelled_at: DateTime(required=True)
     reason: String(required=True)
@@ -340,8 +314,7 @@ class OrderCancelled:  # Specific state transition
 ### ❌ Wrong
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String()  # Should be required!
@@ -351,8 +324,7 @@ class OrderPlaced:
 ### ✅ Correct
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)

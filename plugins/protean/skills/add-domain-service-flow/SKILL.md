@@ -23,13 +23,13 @@ Do NOT use one for:
 
 ## What this creates
 
-| Component | Purpose | Decorator |
+| Component | Purpose | Class statement |
 |-----------|---------|-----------|
-| Domain service | Cross-aggregate validation + the change to the primary aggregate | `@domain.domain_service(part_of=[Agg1, Agg2])` |
+| Domain service | Cross-aggregate validation + the change to the primary aggregate | `class MyService(DomainService, part_of=[Agg1, Agg2])` |
 | Pre/post invariants | Validate conditions across aggregates | `@invariant.pre` / `@invariant.post` on service |
-| Command handler | Load aggregates → run service → persist the primary aggregate | `@domain.command_handler(part_of=Agg1)` |
-| Event handler | React to the primary aggregate's event and issue a command to the other aggregate | `@domain.event_handler(part_of=Agg1)` |
-| Command handler | Apply the change to the other aggregate, once | `@domain.command_handler(part_of=Agg2)` |
+| Command handler | Load aggregates → run service → persist the primary aggregate | `class MyHandler(CommandHandler, part_of=Agg1)` |
+| Event handler | React to the primary aggregate's event and issue a command to the other aggregate | `class MyHandler(EventHandler, part_of=Agg1)` |
+| Command handler | Apply the change to the other aggregate, once | `class MyHandler(CommandHandler, part_of=Agg2)` |
 
 ## One aggregate per transaction
 
@@ -57,15 +57,13 @@ Before building a domain service flow:
 The examples on this page use these aggregates, commands, and events:
 
 ```python
-@domain.event(part_of="Order")
-class OrderConfirmed:
+class OrderConfirmed(Event, part_of="Order"):
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
     status: String(default="pending")
@@ -81,8 +79,7 @@ class Order:
         )
 
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: Identifier(required=True)
     available: Integer(default=0)
     reserved_order_ids: List(content_type=String)
@@ -96,13 +93,11 @@ class Inventory:
         self.reserved_order_ids = [*self.reserved_order_ids, order_id]
 
 
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
 
 
-@domain.command(part_of="Inventory")
-class ReserveStock:
+class ReserveStock(Command, part_of="Inventory"):
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
@@ -113,8 +108,7 @@ class ReserveStock:
 Use the callable pattern: `__init__` accepts aggregates, `__call__` executes the logic.
 
 ```python
-@domain.domain_service(part_of=[Order, Inventory])
-class PlaceOrderService:
+class PlaceOrderService(DomainService, part_of=[Order, Inventory]):
     def __init__(self, order, inventory):
         self.order = order
         self.inventory = inventory
@@ -153,8 +147,7 @@ Invariants run around **every public method** of the service, including `__call_
 The command handler loads the aggregates, runs the service, and persists the primary aggregate.
 
 ```python
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle_place_order(self, command):
         order_repo = current_domain.repository_for(Order)
@@ -177,8 +170,7 @@ class OrderCommandHandler:
 An event handler in the Order's cluster reacts to `OrderConfirmed` and issues a command that belongs to Inventory. Inventory's command handler applies the change and skips an order it has already applied, because an event can be delivered more than once.
 
 ```python
-@domain.event_handler(part_of=Order)
-class ReserveConfirmedStock:
+class ReserveConfirmedStock(EventHandler, part_of=Order):
     @handle(OrderConfirmed)
     def on_order_confirmed(self, event):
         current_domain.process(
@@ -190,8 +182,7 @@ class ReserveConfirmedStock:
         )
 
 
-@domain.command_handler(part_of=Inventory)
-class InventoryCommandHandler:
+class InventoryCommandHandler(CommandHandler, part_of=Inventory):
     @handle(ReserveStock)
     def reserve_stock(self, command):
         repo = current_domain.repository_for(Inventory)
@@ -214,7 +205,7 @@ This is the cross-aggregate pattern from the [event-handler](../event-handler/SK
 ## The callable pattern
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     order = Order(product_id="SKU-1", quantity=2)
@@ -272,8 +263,7 @@ Instead: change and persist only the primary aggregate, and change the other one
 ```python
 # fragment
 # Wrong! Only one aggregate is involved
-@domain.domain_service(part_of=[Order])
-class CancelOrderService:
+class CancelOrderService(DomainService, part_of=[Order]):
     ...
 ```
 
@@ -284,8 +274,7 @@ Instead: put single-aggregate logic on the aggregate itself; reach for a domain 
 ```python
 # fragment
 # Wrong! stock_for() is public, so it is wrapped with the invariants
-@domain.domain_service(part_of=[Order, Inventory])
-class PlaceOrderService:
+class PlaceOrderService(DomainService, part_of=[Order, Inventory]):
     def stock_for(self, product_id):
         return self.inventory.available
 
@@ -299,9 +288,9 @@ The call to `stock_for()` runs the pre-invariants again, which call `stock_for()
 
 ## Complete examples
 
-- [Basic domain service](assets/domain_service_flow_basic.py): Fund transfer between two accounts: debit the source, credit the destination through an event, and apply each transfer id once on each side
-- [Domain service in handler](assets/domain_service_flow_in_handler.py): Course enrollment wired through a command handler, with the Student updated through an event
-- [Domain service with invariants](assets/domain_service_flow_invariants.py): Pre and post invariants for cross-aggregate validation, and a reservation limit that can be exceeded until the Requester catches up
+- [Basic domain service](assets/domain_service_flow_basic/domain.py): Fund transfer between two accounts: debit the source, credit the destination through an event, and apply each transfer id once on each side
+- [Domain service in handler](assets/domain_service_flow_in_handler/domain.py): Course enrollment wired through a command handler, with the Student updated through an event
+- [Domain service with invariants](assets/domain_service_flow_invariants/domain.py): Pre and post invariants for cross-aggregate validation, and a reservation limit that can be exceeded until the Requester catches up
 
 ## Detailed references
 

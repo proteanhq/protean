@@ -7,14 +7,12 @@ An aggregate that raises different events from different lifecycle methods, with
 ### Multiple Events on One Aggregate
 
 ```python
-@domain.event(part_of="Shipment")
-class ShipmentDispatched:
+class ShipmentDispatched(Event, part_of="Shipment"):
     shipment_id: Identifier(required=True)
     order_id: Identifier(required=True)
     carrier: String(required=True)
 
-@domain.event(part_of="Shipment")
-class ShipmentDelivered:
+class ShipmentDelivered(Event, part_of="Shipment"):
     shipment_id: Identifier(required=True)
     order_id: Identifier(required=True)
     delivered_at: DateTime(required=True)
@@ -23,8 +21,7 @@ class ShipmentDelivered:
 The `Shipment` aggregate raises these events from its lifecycle methods:
 
 ```python
-@domain.aggregate
-class Shipment:
+class Shipment(Aggregate):
     shipment_id: Identifier(identifier=True)
     order_id: Identifier(required=True)
     carrier: String(required=True)
@@ -57,8 +54,7 @@ class Shipment:
 ### Same-Aggregate Handler with Multiple @handle Methods
 
 ```python
-@domain.event_handler(part_of=Shipment)
-class ShipmentEventHandler:
+class ShipmentEventHandler(EventHandler, part_of=Shipment):
     @handle(ShipmentDispatched)
     def on_dispatched(self, event):
         # Generate tracking info
@@ -75,8 +71,7 @@ class ShipmentEventHandler:
 The notification handler belongs to a separate `Notification` aggregate:
 
 ```python
-@domain.aggregate
-class Notification:
+class Notification(Aggregate):
     recipient: String(required=True)
     message: String(required=True)
     notification_type: String(required=True)
@@ -84,14 +79,12 @@ class Notification:
 
 ```python
 # Handler 1: Same-aggregate (tracking)
-@domain.event_handler(part_of=Shipment)
-class ShipmentEventHandler:
+class ShipmentEventHandler(EventHandler, part_of=Shipment):
     @handle(ShipmentDispatched)
     def on_dispatched(self, event): ...
 
 # Handler 2: Cross-aggregate (notifications), still in Shipment's cluster
-@domain.event_handler(part_of=Shipment)
-class ShipmentNotifier:
+class ShipmentNotifier(EventHandler, part_of=Shipment):
     @handle(ShipmentDispatched)
     def on_dispatched(self, event):
         current_domain.process(

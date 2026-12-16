@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from protean import dx
+from tests.dx.support import discover_assets
 from tests.support.lifespan import empty_with_blocks, lifespan_yields
 from tests.support.snippets import extract_blocks
 
@@ -51,7 +52,8 @@ def runnable_sources(skill: str) -> list[tuple[str, str]]:
                 sources.append((label, block.source))
     sources.extend(
         (str(path.relative_to(SKILLS_ROOT)), path.read_text(encoding="utf-8"))
-        for path in sorted(root.glob("assets/*.py"))
+        for path in discover_assets(SKILLS_ROOT)
+        if path.is_relative_to(root)
     )
     return sources
 
@@ -66,13 +68,12 @@ def parsed_classes(skill: str) -> list[tuple[str, ast.ClassDef]]:
     return classes
 
 
-def decorator_names(node: ast.ClassDef) -> list[str]:
-    """Return ``"domain.event"`` style names for the class's decorators."""
-    names = []
-    for decorator in node.decorator_list:
-        target = decorator.func if isinstance(decorator, ast.Call) else decorator
-        names.append(ast.unparse(target))
-    return names
+def base_names(node: ast.ClassDef) -> list[str]:
+    return [ast.unparse(base) for base in node.bases]
+
+
+def keyword_names(node: ast.ClassDef) -> set[str]:
+    return {keyword.arg for keyword in node.keywords if keyword.arg}
 
 
 def init_methods_that_raise_events(classes) -> list[str]:
@@ -120,7 +121,7 @@ def test_no_event_class_carries_a_version_in_its_name():
     events = [
         (label, node.name)
         for label, node in parsed_classes("event")
-        if "domain.event" in decorator_names(node)
+        if "Event" in base_names(node)
     ]
     assert events
     versioned = [
@@ -130,19 +131,20 @@ def test_no_event_class_carries_a_version_in_its_name():
 
 
 @pytest.mark.parametrize("skill", ["event", "upcaster"])
-def test_every_runnable_upcaster_is_registered(skill):
+def test_every_runnable_upcaster_names_the_event_and_versions_it_converts(skill):
     upcasters = [
         (label, node)
         for label, node in parsed_classes(skill)
-        if any(ast.unparse(base) == "BaseUpcaster" for base in node.bases)
+        if {"Upcaster", "BaseUpcaster"} & set(base_names(node))
     ]
     assert upcasters
-    unregistered = [
+    incomplete = [
         f"{label}: {node.name}"
         for label, node in upcasters
-        if "domain.upcaster" not in decorator_names(node)
+        if "Upcaster" not in base_names(node)
+        or not {"event_type", "from_version", "to_version"} <= keyword_names(node)
     ]
-    assert unregistered == []
+    assert incomplete == []
 
 
 def test_the_event_skill_shows_generated_fact_events():

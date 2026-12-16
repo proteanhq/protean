@@ -18,35 +18,31 @@ A process manager coordinates a business process that spans several aggregates. 
 ## Basic structure
 
 ```python
-from protean import Domain, handle
+from protean import Aggregate, Domain, Event, ProcessManager, handle
 from protean.fields import Decimal, Identifier, String
 
 domain = Domain(__file__, "ecommerce")
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     total: Decimal(precision=19, scale=4, required=True)
 
-@domain.event(part_of="Payment")
-class PaymentConfirmed:
+class PaymentConfirmed(Event, part_of="Payment"):
     payment_id: Identifier(required=True)
     order_id: Identifier(required=True)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     total: Decimal(precision=19, scale=4, required=True)
 
-@domain.aggregate
-class Payment:
+class Payment(Aggregate):
     order_id: Identifier(required=True)
 
-@domain.process_manager(
-    stream_categories=["ecommerce::order", "ecommerce::payment"]
-)
-class OrderFulfillmentPM:
+class OrderFulfillmentPM(
+    ProcessManager,
+    stream_categories=["ecommerce::order", "ecommerce::payment"],
+):
     order_id: Identifier()
     status: String(default="new")
 
@@ -62,7 +58,7 @@ class OrderFulfillmentPM:
 
 ## Key rules
 
-1. **Requires `stream_categories` or `aggregates`**: PM must subscribe to at least one event stream: `@domain.process_manager(stream_categories=["domain::order", "domain::payment"])`. Alternatively, pass `aggregates=[Order, Payment]` and Protean infers the stream categories
+1. **Requires `stream_categories` or `aggregates`**: PM must subscribe to at least one event stream: `class MyPM(ProcessManager, stream_categories=["domain::order", "domain::payment"])`. Alternatively, pass `aggregates=[Order, Payment]` and Protean infers the stream categories
 2. **Use `@handle` with PM-specific parameters**: Each handler uses `@handle(EventClass, start=..., correlate=..., end=...)`. These three parameters control lifecycle and routing
 3. **Every handler must specify `correlate`**: Maps events to PM instances: `correlate="order_id"` (string) or `correlate={"order_id": "ext_order_ref"}` (dict when names differ)
 4. **At least one handler must have `start=True`**: The entry point that creates new PM instances. Protean enforces at least one; a PM with none fails at `domain.init()` with `IncorrectUsageError`. If a non-start event arrives with no existing PM, it is silently skipped
@@ -92,20 +88,16 @@ class OrderFulfillmentPM:
 When PM field names differ from event field names, use a dictionary:
 
 ```python
-@domain.aggregate
-class Invoice:
+class Invoice(Aggregate):
     ext_order_ref: Identifier(required=True)
 
-@domain.event(part_of=Invoice)
-class ExternalPaymentReceived:
+class ExternalPaymentReceived(Event, part_of=Invoice):
     ext_order_ref: Identifier(required=True)
 
-@domain.event(part_of=Invoice)
-class ReconciliationCompleted:
+class ReconciliationCompleted(Event, part_of=Invoice):
     ext_order_ref: Identifier(required=True)
 
-@domain.process_manager(aggregates=[Invoice])
-class PaymentReconciliationPM:
+class PaymentReconciliationPM(ProcessManager, aggregates=[Invoice]):
     order_id: Identifier()
     status: String(default="pending")
 
@@ -171,20 +163,16 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     email: String(required=True)
 
-@domain.event(part_of=Account)
-class AccountCreated:
+class AccountCreated(Event, part_of=Account):
     account_id: Identifier(required=True)
 
-@domain.event(part_of=Account)
-class EmailVerified:
+class EmailVerified(Event, part_of=Account):
     account_id: Identifier(required=True)
 
-@domain.process_manager(aggregates=[Account])
-class OnboardingPM:
+class OnboardingPM(ProcessManager, aggregates=[Account]):
     account_id: Identifier()
     status: String(default="new")
 
@@ -223,7 +211,7 @@ Instead: Keep business logic in aggregates. PM only coordinates.
 
 ### Missing terminal state
 
-A PM without `end=True` or `mark_as_complete()` on any handler never finishes, and its stream keeps growing (Key rule 9). The `PROCESS_MANAGER_UNCLOSED` diagnostic reads the decorator flag only. It never inspects `mark_as_complete()` calls, so a PM that completes that way alone is still reported. Mark the terminating handler `end=True` to clear it, or pass `suppress_checks=("PROCESS_MANAGER_UNCLOSED",)` to `@domain.process_manager` when completion is genuinely decided at runtime.
+A PM without `end=True` or `mark_as_complete()` on any handler never finishes, and its stream keeps growing (Key rule 9). The `PROCESS_MANAGER_UNCLOSED` diagnostic reads the `@handle(..., end=True)` flag only. It never inspects `mark_as_complete()` calls, so a PM that completes that way alone is still reported. Mark the terminating handler `end=True` to clear it, or pass `suppress_checks=("PROCESS_MANAGER_UNCLOSED",)` as a class keyword when completion is genuinely decided at runtime.
 
 ### Correlation matches by value
 
@@ -238,10 +226,10 @@ Each handler's `correlate` is resolved independently, by `getattr(event, field_n
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
-- [Basic PM (Order Fulfillment)](assets/pm_basic.py): Full lifecycle with string correlation
-- [Dictionary Correlation](assets/pm_dict_correlation.py): Mapping different field names
-- [Command Issuance](assets/pm_command_issuance.py): Issuing commands via current_domain.process()
-- [Error Handling](assets/pm_error_handling.py): Custom handle_error classmethod
+- [Basic PM (Order Fulfillment)](assets/pm_basic/domain.py): Full lifecycle with string correlation
+- [Dictionary Correlation](assets/pm_dict_correlation/domain.py): Mapping different field names
+- [Command Issuance](assets/pm_command_issuance/domain.py): Issuing commands via current_domain.process()
+- [Error Handling](assets/pm_error_handling/domain.py): Custom handle_error classmethod
 
 ### Related Skills
 - `event-handler`: Stateless event handlers (contrast with stateful PM)

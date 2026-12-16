@@ -20,15 +20,14 @@ Every method decorated with `@use_case` is automatically enclosed in a `UnitOfWo
 [Unit of Work](unit-of-work.md) covers what commit and rollback mean on each provider.
 
 ```python
+from protean import Aggregate, ApplicationService
 from protean.fields import Identifier, String
 
-@domain.aggregate
-class User:
+class User(Aggregate):
     email: String(required=True)
     name: String()
 
-@domain.application_service(part_of=User)
-class UserServices:
+class UserServices(ApplicationService, part_of=User):
     @use_case
     def register_user(self, email: str, name: str) -> Identifier:
         # Everything inside here runs within a UnitOfWork
@@ -75,24 +74,22 @@ The `_use_case` attribute on the wrapper marks it as a use case method. The wrap
 ## Example: Mixed Methods
 
 ```python
-from protean.fields import Integer, List, ValueObject
+from protean import Aggregate, ApplicationService, ValueObject
+from protean.fields import Integer, List, ValueObject as ValueObjectField
 
-@domain.value_object
-class LineItem:
+class LineItem(ValueObject):
     sku: String(required=True)
     quantity: Integer(default=1)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
-    items: List(content_type=ValueObject(LineItem))
+    items: List(content_type=ValueObjectField(LineItem))
 
     @classmethod
     def place(cls, customer_id, items):
         return cls(customer_id=customer_id, items=items)
 
-@domain.application_service(part_of=Order)
-class OrderServices:
+class OrderServices(ApplicationService, part_of=Order):
     @use_case
     def place_order(self, customer_id: str, items: list) -> Identifier:
         # Wrapped in UnitOfWork
@@ -109,7 +106,7 @@ class OrderServices:
 Call it inside a domain context:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     order_id = OrderServices().place_order(
@@ -120,4 +117,4 @@ with domain.domain_context():
     assert [item.sku for item in order.items] == ["BOOK-1"]
 ```
 
-See [Simple Service](../assets/application_service_simple.py) for a complete runnable example.
+See [Simple Service](../assets/application_service_simple/domain.py) for a complete runnable example.

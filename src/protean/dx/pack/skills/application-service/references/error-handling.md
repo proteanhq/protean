@@ -12,11 +12,11 @@ When an exception occurs inside a `@use_case` method:
 On providers with transactions, and on the in-memory provider, the rollback leaves no partial state. Elasticsearch is the exception: [Unit of Work](unit-of-work.md) covers what a rollback undoes on each provider.
 
 ```python
+from protean import Aggregate, ApplicationService
 from protean.exceptions import ValidationError
 from protean.fields import Identifier, String
 
-@domain.aggregate
-class User:
+class User(Aggregate):
     email: String(required=True)
     name: String(required=True)
 
@@ -24,8 +24,7 @@ class User:
     def register(cls, email, name):
         return cls(email=email, name=name)  # Raises ValidationError on bad input
 
-@domain.application_service(part_of=User)
-class UserServices:
+class UserServices(ApplicationService, part_of=User):
     @use_case
     def register_user(self, email: str, name: str) -> Identifier:
         user = User.register(email, name)  # May raise ValidationError
@@ -38,7 +37,7 @@ class UserServices:
 Catch exceptions in the API layer (controller), and let the use case raise them. A use case needs an initialized domain and an active domain context, so the controller opens one:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 # In the API layer
 def register_user_endpoint(email: str, name: str):
@@ -60,4 +59,4 @@ Raise domain errors from the aggregate, as `User.register` does here. Logging fa
 
 `@use_case` runs the method once. If a save hits a version conflict (`ExpectedVersionError`, raised when another writer changed the aggregate first), the Unit of Work rolls back and the exception reaches the caller. A caller that wants a retry calls the use case again, which loads the aggregate fresh. [Unit of Work](unit-of-work.md) compares this with the retries `@handle` makes.
 
-See [Error Handling Example](../assets/application_service_error_handling.py) for a complete runnable example.
+See [Error Handling Example](../assets/application_service_error_handling/domain.py) for a complete runnable example.

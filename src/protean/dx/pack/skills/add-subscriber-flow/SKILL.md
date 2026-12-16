@@ -16,13 +16,13 @@ A subscriber flow bridges external systems with your domain. It consumes raw mes
 
 ## What this creates
 
-| Component | Purpose | Decorator |
+| Component | Purpose | Class statement |
 |-----------|---------|-----------|
-| Subscriber | Consume external broker messages | `@domain.subscriber(stream=...)` |
+| Subscriber | Consume external broker messages | `class MySubscriber(Subscriber, stream=...)` |
 | Anti-corruption translation | Convert external format to domain language | Methods on subscriber |
-| Command (optional) | Domain-native command from external data | `@domain.command(part_of=...)` |
-| Command Handler (optional) | Process the translated command | `@domain.command_handler(part_of=...)` |
-| Aggregate | Domain entity being updated | `@domain.aggregate` |
+| Command (optional) | Domain-native command from external data | `class MyCommand(Command, part_of=...)` |
+| Command Handler (optional) | Process the translated command | `class MyHandler(CommandHandler, part_of=...)` |
+| Aggregate | Domain entity being updated | `class MyAggregate(Aggregate)` |
 
 ## Information to gather
 
@@ -41,8 +41,7 @@ Before building a subscriber flow, understand:
 A subscriber listens to a named broker stream. It implements `__call__` with a `payload: dict` parameter.
 
 ```python
-@domain.subscriber(stream="payment_gateway")
-class PaymentSubscriber:
+class PaymentSubscriber(Subscriber, stream="payment_gateway"):
     def __call__(self, payload: dict) -> None:
         # payload is always a raw dict from the external broker
         event_type = payload.get("type")
@@ -87,8 +86,7 @@ def _handle_payment_confirmed(self, data: dict) -> None:
 For complex flows where the domain action warrants a full command flow:
 
 ```python
-@domain.subscriber(stream="erp_events")
-class ERPSubscriber:
+class ERPSubscriber(Subscriber, stream="erp_events"):
     def __call__(self, payload: dict) -> None:
         if payload["type"] == "user.created":
             command = RegisterCustomer(
@@ -103,16 +101,14 @@ class ERPSubscriber:
 For simpler flows where the subscriber can directly update the aggregate:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     status: String(default="PENDING")
 
     def mark_paid(self) -> None:
         self.status = "PAID"
 
 
-@domain.subscriber(stream="payment_gateway")
-class PaymentSubscriber:
+class PaymentSubscriber(Subscriber, stream="payment_gateway"):
     def __call__(self, payload: dict) -> None:
         if payload["status"] == "SUCCESS":
             order = domain.repository_for(Order).get(payload["order_id"])
@@ -133,7 +129,7 @@ In tests, use the broker to simulate external messages. Initialize the domain
 first, and publish inside a domain context:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     domain.repository_for(Order).add(Order(id="ORD-001"))
@@ -212,9 +208,9 @@ Instead: set `domain.config["message_processing"] = "sync"` (and `command_proces
 
 ## Complete examples
 
-- [Subscriber with command dispatch](assets/subscriber_with_command.py): Full ACL: external event → command → handler → aggregate
-- [Subscriber with direct update](assets/subscriber_direct_update.py): Simple: external webhook → aggregate update
-- [Subscriber with event routing](assets/subscriber_event_routing.py): Multiple external event types routed to different handlers
+- [Subscriber with command dispatch](assets/subscriber_with_command/domain.py): Full ACL: external event → command → handler → aggregate
+- [Subscriber with direct update](assets/subscriber_direct_update/domain.py): Simple: external webhook → aggregate update
+- [Subscriber with event routing](assets/subscriber_event_routing/domain.py): Multiple external event types routed to different handlers
 
 ## Detailed references
 

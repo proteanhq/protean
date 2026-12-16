@@ -17,7 +17,6 @@ raise out of the scan.
 from __future__ import annotations
 
 import ast
-import runpy
 import textwrap
 from collections.abc import Iterator
 from pathlib import Path
@@ -28,6 +27,7 @@ import pytest
 from protean import dx
 from protean.domain import Domain
 from protean.exceptions import ValidationError
+from tests.dx.support import load_asset
 
 from .test_skill_snippets import extract_blocks
 
@@ -35,9 +35,15 @@ pytestmark = pytest.mark.no_test_domain
 
 PACK_ROOT = Path(str(dx.pack_files()))
 SKILLS_ROOT = PACK_ROOT / dx.SKILLS_DIR
-INVARIANT_ASSET = SKILLS_ROOT / "aggregate" / "assets" / "aggregate_with_invariants.py"
+INVARIANT_ASSET = (
+    SKILLS_ROOT / "aggregate" / "assets" / "aggregate_with_invariants" / "domain.py"
+)
 VALUE_OBJECT_ASSET = (
-    SKILLS_ROOT / "value-object" / "assets" / "value_object_with_invariants.py"
+    SKILLS_ROOT
+    / "value-object"
+    / "assets"
+    / "value_object_with_invariants"
+    / "domain.py"
 )
 
 if not PACK_ROOT.is_dir():
@@ -135,7 +141,9 @@ def _sources() -> Iterator[tuple[str, int, str]]:
         label = path.relative_to(PACK_ROOT).as_posix()
         for block in extract_blocks(path.read_text(encoding="utf-8")):
             yield label, block.line, block.source
-    for path in sorted(SKILLS_ROOT.glob("*/assets/*.py")):
+    # Every Python file of every asset folder, so the scan also reads the
+    # scaffolds and the relay module that run as no example.
+    for path in sorted(SKILLS_ROOT.glob("*/assets/**/*.py")):
         yield path.relative_to(PACK_ROOT).as_posix(), 1, path.read_text("utf-8")
 
 
@@ -246,12 +254,10 @@ def test_an_unparseable_block_without_an_invariant_is_skipped():
 
 
 def _load(path: Path) -> Iterator[dict[str, Any]]:
-    namespace = runpy.run_path(str(path), run_name="_dx_invariant_asset")
+    namespace = vars(load_asset(path))
     domains = [value for value in namespace.values() if isinstance(value, Domain)]
     assert len(domains) == 1
-    domain = domains[0]
-    domain.init(traverse=False)
-    with domain.domain_context():
+    with domains[0].domain_context():
         yield namespace
 
 

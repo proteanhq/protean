@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import ast
 import re
-import runpy
 import uuid
 from pathlib import Path
 
@@ -26,6 +25,7 @@ from protean.integrations.fastapi import (
     DomainContextMiddleware,
     register_exception_handlers,
 )
+from tests.dx.support import discover_assets, load_asset
 from tests.support.snippets import extract_blocks
 
 # This builds its own domain from package data; it never touches the autouse
@@ -34,8 +34,8 @@ pytestmark = pytest.mark.no_test_domain
 
 PACK_ROOT = Path(str(dx.pack_files()))
 SKILL_DIR = PACK_ROOT / dx.SKILLS_DIR / "api-endpoint"
-ASSET = SKILL_DIR / "assets" / "api_endpoint_complete_router.py"
-PATH_PARAMS_ASSET = SKILL_DIR / "assets" / "api_endpoint_path_params.py"
+ASSET = SKILL_DIR / "assets" / "api_endpoint_complete_router/domain.py"
+PATH_PARAMS_ASSET = SKILL_DIR / "assets" / "api_endpoint_path_params/domain.py"
 FASTAPI_GUIDE = Path(__file__).parents[2] / "docs" / "guides" / "fastapi" / "index.md"
 
 # The asset is executed by path, so the pack must be unpacked on disk. CI
@@ -48,27 +48,24 @@ if not PACK_ROOT.is_dir():
 
 
 def _load(asset: Path) -> tuple[dict, Domain]:
-    namespace = runpy.run_path(str(asset), run_name=asset.stem)
+    namespace = vars(load_asset(asset))
     domains = [value for value in namespace.values() if isinstance(value, Domain)]
-    assert len(domains) == 1, f"{asset.name} must define exactly one Domain"
-    domain = domains[0]
-    domain.init(traverse=False)
-    return namespace, domain
+    assert len(domains) == 1, f"{asset.parent.name} must define exactly one Domain"
+    return namespace, domains[0]
 
 
 def _unique(prefix: str) -> str:
-    # The module-scoped client keeps its store between tests, so each test
-    # uses fresh ids and still passes when it is run again.
+    # Each test uses fresh ids, so it still passes when it is run again.
     return f"{prefix}-{uuid.uuid4().hex[:8]}"
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def client() -> TestClient:
     namespace, domain = _load(ASSET)
     return TestClient(namespace["create_app"](domain))
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def path_params_client() -> TestClient:
     namespace, domain = _load(PATH_PARAMS_ASSET)
     app = FastAPI()
@@ -233,7 +230,8 @@ def _async_endpoints_calling_process(source: str) -> list[str]:
 def _skill_sources() -> list[tuple[str, str]]:
     sources = [
         (str(path.relative_to(SKILL_DIR)), path.read_text(encoding="utf-8"))
-        for path in sorted((SKILL_DIR / "assets").glob("*.py"))
+        for path in discover_assets()
+        if path.is_relative_to(SKILL_DIR)
     ]
     pages = [SKILL_DIR / "SKILL.md", *sorted((SKILL_DIR / "references").glob("*.md"))]
     for page in pages:

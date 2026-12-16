@@ -63,8 +63,7 @@ Aggregate is a data bag: no methods, no invariants:
 ```python
 # fragment
 # RED FLAG: only fields, no behavior
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id = String(required=True)
     total = Decimal(precision=19, scale=4, default=0)
     status = String(default="DRAFT")
@@ -102,27 +101,23 @@ The order's methods use a `Money` value object, a `LineItem` entity and an
 `OrderPlaced` event. The handler in Step 4 takes a `PlaceOrder` command:
 
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount = Decimal(precision=19, scale=4, required=True)
     currency = String(max_length=3, default="USD")
 
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id = String(required=True)
     quantity = Integer(required=True, min_value=1)
-    unit_price = ValueObject(Money, required=True)
+    unit_price = ValueObjectField(Money, required=True)
 
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)
     total = Decimal(precision=19, scale=4, required=True)
 
 
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     customer_id = String(required=True)
     items = List(content_type=Dict)
 ```
@@ -139,14 +134,15 @@ Move validation from handlers into `@invariant.post`. With the methods from Step
 ```python
 from decimal import Decimal as D
 
+from protean import Aggregate
+
 from protean.exceptions import ValidationError
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id = String(required=True)
     items = HasMany(LineItem)
-    total = ValueObject(Money)
+    total = ValueObjectField(Money)
     status = String(default="DRAFT")
 
     def place(self, items: list[dict]) -> None:
@@ -177,21 +173,6 @@ class Order:
             raise ValidationError({"total": ["Exceeds maximum order amount"]})
 ```
 
-Placing an order with one line sets the total from that line:
-
-```python
-domain.init(traverse=False)
-
-with domain.domain_context():
-    order = Order(customer_id="CUST-001")
-    order.place(
-        items=[
-            {"product_id": "P-1", "quantity": 2, "unit_price": Money(amount=D("10.00"))}
-        ]
-    )
-    assert order.total.amount == D("20.00")
-```
-
 Do not skip this step. An aggregate that ends the refactor with rich methods but no
 `@invariant.pre` or `@invariant.post` is still reported as `AGGREGATE_NO_INVARIANTS`: the
 logic moved off the handler, but the consistency boundary enforces nothing. The rules you
@@ -202,8 +183,7 @@ deleted from the handler in Step 1 are the invariants to declare here.
 The handler becomes load → call → persist:
 
 ```python
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> None:
         order = Order(customer_id=command.customer_id)
@@ -240,6 +220,21 @@ def test_order_must_have_items_when_placed():
         order.place(items=[])  # Invariant fires
 ```
 
+Placing an order with one line sets the total from that line:
+
+```python
+domain.init()
+
+with domain.domain_context():
+    order = Order(customer_id="CUST-001")
+    order.place(
+        items=[
+            {"product_id": "P-1", "quantity": 2, "unit_price": Money(amount=D("10.00"))}
+        ]
+    )
+    assert order.total.amount == D("20.00")
+```
+
 ## Common mistakes
 
 1. **Moving persistence into the aggregate**: `repository.add()` stays in the handler.
@@ -256,7 +251,7 @@ def test_order_must_have_items_when_placed():
 
 ## Examples
 
-- Ticket: [before](assets/move_logic_ticket_before.py) and [after](assets/move_logic_ticket_after.py)
+- Ticket: [before](assets/move_logic_ticket_before/domain.py) and [after](assets/move_logic_ticket_after/domain.py)
 
 ## Detailed references
 

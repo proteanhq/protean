@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from protean import dx
+from tests.dx.support import discover_assets
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -49,7 +50,7 @@ def _demo_block(path: Path) -> str | None:
 def _discover_demos() -> dict[str, bool]:
     """Map each asset with a demo block to whether the demo serves an app."""
     demos = {}
-    for path in sorted(SKILLS_ROOT.glob("*/assets/*.py")):
+    for path in discover_assets(SKILLS_ROOT):
         block = _demo_block(path)
         if block is not None:
             demos[str(path.relative_to(SKILLS_ROOT))] = "uvicorn.run(" in block
@@ -100,7 +101,7 @@ def test_every_asset_with_a_main_guard_is_discovered():
     # comment. This test catches the demo that discovery dropped.
     guarded = sorted(
         str(path.relative_to(SKILLS_ROOT))
-        for path in SKILLS_ROOT.glob("*/assets/*.py")
+        for path in discover_assets(SKILLS_ROOT)
         if '__name__ == "__main__"' in path.read_text(encoding="utf-8")
     )
     assert guarded == sorted(DEMOS)

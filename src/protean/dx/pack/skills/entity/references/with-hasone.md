@@ -4,21 +4,20 @@ A `HasOne` field links an aggregate or entity to exactly one child entity in the
 
 ## Code
 
-The complete implementation is in [assets/entity_with_hasone.py](../assets/entity_with_hasone.py).
+The complete implementation is in [assets/entity_with_hasone/domain.py](../assets/entity_with_hasone/domain.py).
 
 ## Walkthrough
 
 ### The Aggregate
 
 ```python
-from protean import Domain
+from protean import Aggregate, Domain, Entity
 from protean.exceptions import ValidationError
 from protean.fields import HasMany, HasOne, Identifier, Integer, String
 
 domain = Domain()
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     status: String(max_length=20, default="pending")
     line_items = HasMany("LineItem")
@@ -44,8 +43,7 @@ class Order:
         self.status = "shipped"
 
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True, min_value=1)
 ```
@@ -53,8 +51,7 @@ class LineItem:
 ### The HasOne Entity
 
 ```python
-@domain.entity(part_of="Order")
-class ShippingInfo:
+class ShippingInfo(Entity, part_of="Order"):
     address: String(required=True, max_length=500)
     city: String(required=True, max_length=100)
     state: String(max_length=50)
@@ -77,8 +74,10 @@ class ShippingInfo:
 
 Creating instances needs an initialized domain and an active domain context:
 
+A `HasOne` field has no `add_*` helper. You set it by assignment. A HasOne field is optional: it is `None` until you assign an entity. Check for `None` before using it, as `Order.is_shippable` does above. You can't make a HasOne required at the field level. Enforce it in the aggregate method that needs it, as `Order.place()` does above.
+
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     # Create the aggregate
@@ -95,49 +94,25 @@ with domain.domain_context():
 
     # Set the HasOne relationship
     order.shipping_info = shipping
-```
 
-A `HasOne` field has no `add_*` helper. You set it by assignment.
-
-### Accessing HasOne Relationships
-
-```python
-with domain.domain_context():
     # Access the related entity
     if order.shipping_info:
         print(f"Shipping to: {order.shipping_info.city}")
         print(f"Address: {order.shipping_info.full_address}")
         # Address: 123 Main Street, San Francisco, CA, 94102, USA
-```
 
-## Common Patterns
-
-### Optional HasOne
-
-A HasOne field is optional: it is `None` until you assign an entity. Check for `None` before using it, as `Order.is_shippable` does above:
-
-```python
-with domain.domain_context():
+    # Optional HasOne: None until you assign an entity
     draft = Order(customer_id="CUST-67890")
     assert draft.shipping_info is None
     assert draft.is_shippable is False
-```
 
-### Required HasOne (via validation)
-
-You can't make a HasOne required at the field level. Enforce it in the aggregate method that needs it, as `Order.place()` does above:
-
-```python
-with domain.domain_context():
+    # Required HasOne, enforced in the aggregate method
     try:
         draft.place()
     except ValidationError as exc:
         print(exc.messages["shipping_info"])  # ['Shipping info is required to place the order']
-```
 
-## Testing
 
-```python
 def test_hasone_relationship():
     with domain.domain_context():
         order = Order(customer_id="C123")

@@ -20,8 +20,7 @@
 These changes are safe and require no upcaster, with one exception. Protean numbers an event's Protobuf fields in sorted name order. An added field that sorts before an existing field moves the numbers after it, and `protean ir diff` reports that as breaking (`field_number_changed`) until you bump `__version__` and register an upcaster, which may return the payload unchanged. The examples use an `Order` aggregate:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     currency = String()
 ```
 
@@ -29,14 +28,12 @@ class Order:
 
 ```python
 # Before
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)
     amount = Decimal(precision=19, scale=4, required=True)
 
 # After: just add with default
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)
     amount = Decimal(precision=19, scale=4, required=True)
     promo_code = String(default=None)       # Safe: old events get None

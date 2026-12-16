@@ -1,8 +1,8 @@
 # Handler Test Patterns
 
 Patterns for testing command handler and event handler orchestration. Handler tests are integration tests: they check that a handler passes command or event data to the right aggregate method and persists the result. Complete examples:
-- [assets/scaffold_command_flow.py](../assets/scaffold_command_flow.py): User registration with handler and API
-- [assets/scaffold_event_driven_flow.py](../assets/scaffold_event_driven_flow.py): Cross-aggregate event handling
+- [assets/scaffold_command_flow/](../assets/scaffold_command_flow/tests/test_command_flow.py): User registration with handler and API
+- [assets/scaffold_event_driven_flow/](../assets/scaffold_event_driven_flow/tests/test_event_driven_flow.py): Cross-aggregate event handling
 
 ## Testing command handler orchestration
 

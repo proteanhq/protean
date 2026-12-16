@@ -12,8 +12,7 @@ A cross-aggregate read model combines data from two or more aggregates into a si
 Each aggregate raises its own events, and one projector listens to all of them. Start with the two aggregates, their events and the projection:
 
 ```python
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     name: String(required=True)
 
     @classmethod
@@ -22,8 +21,7 @@ class Customer:
         customer.raise_(CustomerRegistered(customer_id=customer.id, name=name))
         return customer
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     total_amount: Decimal(precision=19, scale=4, required=True)
 
@@ -35,19 +33,16 @@ class Order:
         ))
         return order
 
-@domain.event(part_of=Customer)
-class CustomerRegistered:
+class CustomerRegistered(Event, part_of=Customer):
     customer_id: Identifier(required=True)
     name: String(required=True)
 
-@domain.event(part_of=Order)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     total_amount: Decimal(precision=19, scale=4, required=True)
 
-@domain.projection
-class CustomerOrderSummary:
+class CustomerOrderSummary(Projection):
     customer_id: Identifier(identifier=True)
     customer_name: String(max_length=100)
     order_count: Integer(default=0)
@@ -57,13 +52,14 @@ class CustomerOrderSummary:
 The projector listens to both aggregates:
 
 ```python
+from protean import Projector
 from protean.core.projector import on
 
-@domain.projector(
+class CustomerOrderSummaryProjector(
+    Projector,
     projector_for=CustomerOrderSummary,
     aggregates=[Customer, Order],
-)
-class CustomerOrderSummaryProjector:
+):
     @on(CustomerRegistered)
     def on_customer_registered(self, event):
         # Initialize the projection record from Customer data
@@ -120,10 +116,12 @@ The `aggregates` parameter lists every contributing aggregate class, as above. A
 
 ```python
 # fragment
-@domain.projector(
+class MyProjector(
+    Projector,
     projector_for=MyProjection,
     stream_categories=[Customer.meta_.stream_category, Order.meta_.stream_category],
-)
+):
+    ...
 ```
 
 ## Reading the model back
@@ -133,20 +131,18 @@ A query handler reads through `domain.view_for`, as in SKILL.md Step 6:
 ```python
 from decimal import Decimal as D
 
-from protean import current_domain, read
+from protean import Query, QueryHandler, current_domain, read
 
-@domain.query(part_of=CustomerOrderSummary)
-class GetCustomerOrderSummary:
+class GetCustomerOrderSummary(Query, part_of=CustomerOrderSummary):
     customer_id: Identifier(required=True)
 
-@domain.query_handler(part_of=CustomerOrderSummary)
-class CustomerOrderSummaryQueryHandler:
+class CustomerOrderSummaryQueryHandler(QueryHandler, part_of=CustomerOrderSummary):
     @read(GetCustomerOrderSummary)
     def get_summary(self, query: GetCustomerOrderSummary):
         return current_domain.view_for(CustomerOrderSummary).get(query.customer_id)
 
 domain.config["event_processing"] = "sync"  # run the projector right away
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     customer = Customer.register(name="Ada")
@@ -165,4 +161,4 @@ with domain.domain_context():
 
 ## Complete example
 
-See [read_model_cross_aggregate.py](../assets/read_model_cross_aggregate.py) for a complete runnable example combining Customer and Order data into a CustomerOrderSummary projection.
+See [read_model_cross_aggregate/domain.py](../assets/read_model_cross_aggregate/domain.py) for a complete runnable example combining Customer and Order data into a CustomerOrderSummary projection.

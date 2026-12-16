@@ -1,7 +1,7 @@
 """Check the handler skills' option tables against the options each handler accepts.
 
-``@domain.command_handler`` and ``@domain.event_handler`` reject an option that
-the handler class does not list in ``_default_options``. The command-handler and
+A ``CommandHandler`` or ``EventHandler`` class statement rejects a class keyword
+that the handler class does not list in ``_default_options``. The command-handler and
 event-handler skills each carry a table of those options with their defaults, so
 a new option or a changed default fails here until the table changes. The
 projector skill's table is checked for its option names.
@@ -14,10 +14,7 @@ from typing import Any
 
 import pytest
 
-from protean import dx
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projector import BaseProjector
+from protean import CommandHandler, EventHandler, Projector, dx
 from protean.utils.container import DerivedDefault
 
 pytestmark = pytest.mark.no_test_domain
@@ -105,8 +102,8 @@ def table_problems(
 @pytest.mark.parametrize(
     "skill, handler_cls",
     [
-        ("command-handler", BaseCommandHandler),
-        ("event-handler", BaseEventHandler),
+        ("command-handler", CommandHandler),
+        ("event-handler", EventHandler),
     ],
 )
 def test_option_table_matches_the_handler_class(skill, handler_cls):
@@ -133,12 +130,12 @@ def test_projector_skill_lists_the_projector_options():
     names = [cells[0] for cells in map(_cells, lines) if cells][2:]
 
     assert names, "projector option table has no rows"
-    assert set(names) == {name for name, _ in BaseProjector._default_options}
+    assert set(names) == {name for name, _ in Projector._default_options}
 
 
 def test_command_and_event_handler_options_differ_where_documented():
-    command_options = {name for name, _ in BaseCommandHandler._default_options}
-    event_options = {name for name, _ in BaseEventHandler._default_options}
+    command_options = {name for name, _ in CommandHandler._default_options}
+    event_options = {name for name, _ in EventHandler._default_options}
 
     assert command_options - event_options == {"timeout"}
     assert event_options - command_options == {"source_stream"}

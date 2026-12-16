@@ -21,11 +21,11 @@ A read model is the query side of CQRS. It consists of three parts working toget
 
 ## What this creates
 
-| Component | Purpose | Decorator |
+| Component | Purpose | Class statement |
 |-----------|---------|-----------|
-| Projection | Flat, queryable data structure | `@domain.projection` |
-| Projector | Event-to-projection mapper | `@domain.projector(projector_for=..., aggregates=[...])` |
-| Events | Carry state changes from aggregates | `@domain.event(part_of=...)` |
+| Projection | Flat, queryable data structure | `class MyProjection(Projection)` |
+| Projector | Event-to-projection mapper | `class MyProjector(Projector, projector_for=..., aggregates=[...])` |
+| Events | Carry state changes from aggregates | `class MyEvent(Event, part_of=...)` |
 | Aggregate factory methods | Raise events on state changes | `raise_()` in aggregate methods |
 
 ## Information to gather
@@ -45,10 +45,10 @@ Before building a read model, understand:
 Create a flat data structure that holds what the query returns.
 
 ```python
+from protean import Projection
 from protean.fields import Decimal, Identifier, Integer, String
 
-@domain.projection
-class ProductListing:
+class ProductListing(Projection):
     product_id: Identifier(identifier=True, required=True)
     name: String(max_length=200, required=True)
     price: Decimal(precision=19, scale=4)
@@ -62,22 +62,20 @@ Every field here is written by the Step 4 projector. Declare a field only once a
 - A `ValueObject` field is stored as flattened columns (`address_city`, ...)
 - Exactly one field with `identifier=True`
 - Flatten nested data into basic fields
-- Use `@domain.projection` decorator
+- Use the `Projection` base class
 
 ### Step 2: Define the events
 
 Events carry the data needed to populate the projection. Define them with `part_of` pointing to their source aggregate.
 
 ```python
-@domain.event(part_of="Product")
-class ProductAdded:
+class ProductAdded(Event, part_of="Product"):
     product_id: Identifier(required=True)
     name: String(required=True)
     price: Decimal(precision=19, scale=4, required=True)
     stock_quantity: Integer(required=True)
 
-@domain.event(part_of="Product")
-class ProductPriceChanged:
+class ProductPriceChanged(Event, part_of="Product"):
     product_id: Identifier(required=True)
     new_price: Decimal(precision=19, scale=4, required=True)
 ```
@@ -87,8 +85,7 @@ class ProductPriceChanged:
 Use factory methods or domain methods to raise events when state changes.
 
 ```python
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     name: String(required=True)
     price: Decimal(precision=19, scale=4, required=True)
     stock_quantity: Integer(default=0)
@@ -117,10 +114,14 @@ class Product:
 The projector listens to events and updates the projection. Use `@on` decorator from `protean.core.projector`.
 
 ```python
+from protean import Projector
 from protean.core.projector import on
 
-@domain.projector(projector_for=ProductListing, aggregates=[Product])
-class ProductListingProjector:
+class ProductListingProjector(
+    Projector,
+    projector_for=ProductListing,
+    aggregates=[Product],
+):
     @on(ProductAdded)
     def on_product_added(self, event: ProductAdded):
         repo = domain.repository_for(ProductListing)
@@ -153,19 +154,17 @@ In production, events are processed asynchronously. For testing and development,
 Answer reads with a query and a query handler (see [query](../query/SKILL.md) and [query-handler](../query-handler/SKILL.md)). The handler reads through `view_for`, which is read-only.
 
 ```python
-from protean import current_domain, read
+from protean import Query, QueryHandler, current_domain, read
 
-@domain.query(part_of=ProductListing)
-class GetProductListing:
+class GetProductListing(Query, part_of=ProductListing):
     product_id: Identifier(required=True)
 
-@domain.query_handler(part_of=ProductListing)
-class ProductListingQueryHandler:
+class ProductListingQueryHandler(QueryHandler, part_of=ProductListing):
     @read(GetProductListing)
     def get_listing(self, query: GetProductListing):
         return current_domain.view_for(ProductListing).get(query.product_id)
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     product = Product.create(name="Desk Lamp", price=39.0, stock_quantity=5)
@@ -193,36 +192,33 @@ Calling `domain.view_for(ProductListing)` directly works too, for example in a t
 When combining data from multiple aggregates, the projector listens to events from all contributing aggregates:
 
 ```python
-@domain.aggregate
-class User:
+domain = Domain(name="CrossAggregate")
+
+class User(Aggregate):
     name: String(required=True)
 
-@domain.aggregate
-class Transaction:
+class Transaction(Aggregate):
     user_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
-@domain.event(part_of=User)
-class UserRegistered:
+class UserRegistered(Event, part_of=User):
     user_id: Identifier(required=True)
     name: String(required=True)
 
-@domain.event(part_of=Transaction)
-class TransactionCompleted:
+class TransactionCompleted(Event, part_of=Transaction):
     user_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
-@domain.projection
-class UserBalance:
+class UserBalance(Projection):
     user_id: Identifier(identifier=True)
     name: String()
     balance: Decimal(precision=19, scale=4, default=0)
 
-@domain.projector(
+class UserBalanceProjector(
+    Projector,
     projector_for=UserBalance,
     aggregates=[User, Transaction],
-)
-class UserBalanceProjector:
+):
     @on(UserRegistered)
     def on_user_registered(self, event):
         balance = UserBalance(user_id=event.user_id, name=event.name, balance=0.0)
@@ -243,9 +239,9 @@ An event can be delivered more than once. As written, this projector adds the am
 
 | Storage | Option | Best for |
 |---------|--------|----------|
-| **Database** | `@domain.projection` (default) | Durable data, complex queries, reporting |
-| **Database (specific)** | `@domain.projection(database="postgres")` | Explicit provider selection |
-| **Cache** | `@domain.projection(cache="redis")` | Fast reads, session data, ephemeral views |
+| **Database** | `class MyProjection(Projection)` (default) | Durable data, complex queries, reporting |
+| **Database (specific)** | `class MyProjection(Projection, database="postgres")` | Explicit provider selection |
+| **Cache** | `class MyProjection(Projection, cache="redis")` | Fast reads, session data, ephemeral views |
 
 ## Common mistakes
 
@@ -254,8 +250,7 @@ An event can be delivered more than once. As written, this projector adds the am
 ```python
 # fragment
 # Wrong! Projections are flat: no references or associations
-@domain.projection
-class ProductListing:
+class ProductListing(Projection):
     product_id: Identifier(identifier=True)
     category = Reference(Category)   # No
     reviews = HasMany("Review")      # No
@@ -301,15 +296,26 @@ Instead: query the projection (`domain.repository_for(ProductListing)` or `view_
 ### A projection field no projector writes
 
 ```python
-@domain.projection
-class ProductListing:
+domain = Domain(name="UnsourcedField")
+
+class Product(Aggregate):
+    name: String(required=True)
+
+class ProductAdded(Event, part_of="Product"):
+    product_id: Identifier(required=True)
+    name: String(required=True)
+
+class ProductListing(Projection):
     product_id: Identifier(identifier=True)
     name: String()
     last_updated: DateTime()
 
 # Wrong! The projector writes product_id and name but never last_updated
-@domain.projector(projector_for=ProductListing, aggregates=[Product])
-class ProductListingProjector:
+class ProductListingProjector(
+    Projector,
+    projector_for=ProductListing,
+    aggregates=[Product],
+):
     @on(ProductAdded)
     def on_added(self, event):
         repo = domain.repository_for(ProductListing)
@@ -336,9 +342,9 @@ Instead: set `domain.config["event_processing"] = "sync"` in tests so projectors
 
 ## Complete examples
 
-- [Single-aggregate read model](assets/read_model_single_aggregate.py): Product → ProductListing with create and update events
-- [Cross-aggregate read model](assets/read_model_cross_aggregate.py): User + Order → CustomerOrderSummary combining data from two aggregates
-- [Read model with multiple events](assets/read_model_multiple_events.py): Inventory tracking with stock adjustments, reservations, and releases
+- [Single-aggregate read model](assets/read_model_single_aggregate/domain.py): Product → ProductListing with create and update events
+- [Cross-aggregate read model](assets/read_model_cross_aggregate/domain.py): User + Order → CustomerOrderSummary combining data from two aggregates
+- [Read model with multiple events](assets/read_model_multiple_events/domain.py): Inventory tracking with stock adjustments, reservations, and releases
 
 ## Detailed references
 

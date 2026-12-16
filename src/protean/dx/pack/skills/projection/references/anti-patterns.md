@@ -5,8 +5,7 @@
 ```python
 # fragment
 # Wrong! No identifier field
-@domain.projection
-class UserView:
+class UserView(Projection):
     name: String()
     email: String()
 ```
@@ -14,8 +13,7 @@ class UserView:
 **Fix**: Add one field with `identifier=True`:
 
 ```python
-@domain.projection
-class UserView:
+class UserView(Projection):
     user_id: Identifier(identifier=True)
     name: String()
     email: String()
@@ -28,8 +26,7 @@ Error: `` "Projection `UserView` needs to have at least one identifier" ``
 ```python
 # fragment
 # Wrong! Nothing populates this projection
-@domain.projection
-class OrderSummary:
+class OrderSummary(Projection):
     order_id: Identifier(identifier=True)
     status: String()
 ```
@@ -37,28 +34,25 @@ class OrderSummary:
 **Fix**: Add a projector that handles the aggregate's events and writes the projection:
 
 ```python
+from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_email: String()
 
 
-@domain.event(part_of=Order)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
     customer_email: String()
 
 
-@domain.projection
-class OrderSummary:
+class OrderSummary(Projection):
     order_id: Identifier(identifier=True)
     status: String()
 
 
-@domain.projector(projector_for=OrderSummary, aggregates=[Order])
-class OrderSummaryProjector:
+class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
     @on(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         repo = current_domain.repository_for(OrderSummary)
@@ -68,8 +62,7 @@ class OrderSummaryProjector:
 When a subscriber fills the projection from an external stream, mark it `externally_populated=True` instead of adding a projector:
 
 ```python
-@domain.projection(externally_populated=True)
-class PartnerOrderSummary:
+class PartnerOrderSummary(Projection, externally_populated=True):
     order_id: Identifier(identifier=True)
     status: String()
 ```
@@ -81,8 +74,7 @@ class PartnerOrderSummary:
 ```python
 # fragment
 # Wrong! Projections are read-only data containers
-@domain.projection
-class OrderView:
+class OrderView(Projection):
     order_id: Identifier(identifier=True)
     total: Decimal(precision=19, scale=4)
 
@@ -93,8 +85,7 @@ class OrderView:
 **Fix**: Keep the logic in the aggregate. A projection holds data fields, plus an optional factory classmethod for derived defaults:
 
 ```python
-@domain.projection
-class OrderView:
+class OrderView(Projection):
     order_id: Identifier(identifier=True)
     total: Decimal(precision=19, scale=4)  # Already includes discount, applied by aggregate
     discount_applied: Decimal(precision=19, scale=4)  # Track the discount for display purposes
@@ -105,8 +96,7 @@ class OrderView:
 ```python
 # fragment
 # Wrong! Don't use projections as write models
-@domain.projection
-class Product:
+class Product(Projection):
     product_id: Identifier(identifier=True)
     name: String()
     stock: Integer()
@@ -122,8 +112,7 @@ def place_order(product_id, quantity):
 
 ```python
 # Write side: use aggregate
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     name: String()
     stock: Integer()
 
@@ -132,8 +121,7 @@ class Product:
         self.raise_(StockReduced(...))
 
 # Read side: projection populated by projector
-@domain.projection
-class ProductView:
+class ProductView(Projection):
     product_id: Identifier(identifier=True)
     name: String()
     stock: Integer()
@@ -152,14 +140,12 @@ inventory.product_id = "PROD-002"  # Wrong! Raises InvalidOperationError
 ## 6. Projection field no projector writes
 
 ```python
-@domain.projection
-class OrderSummary:
+class OrderSummary(Projection):
     order_id: Identifier(identifier=True)
     status: String()
     customer_email: String()   # No projector method ever writes this
 
-@domain.projector(projector_for=OrderSummary, aggregates=[Order])
-class OrderSummaryProjector:
+class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
     @on(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         repo = current_domain.repository_for(OrderSummary)
@@ -197,7 +183,7 @@ view = current_domain.view_for(Order)
 **Fix**: Call the accessor with a projection, or use the accessor that matches the element's type:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     current_domain.repository_for(OrderSummary).add(

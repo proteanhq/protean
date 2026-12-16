@@ -1,6 +1,6 @@
 ---
 name: upcaster
-description: "Define a Protean event upcaster: a class that transforms old event payloads to match the current schema version, enabling event schema evolution without breaking stored events. Upcasters extend BaseUpcaster, implement an upcast(data) method, and are registered with @domain.upcaster(event_type=EventClass, from_version=1, to_version=2). The framework automatically chains individual upcasters and applies them lazily during deserialization. Use when the user asks to 'create an upcaster', 'handle event schema migration', 'evolve an event schema', 'add a field to an existing event', 'rename a field in an event', 'migrate old events', 'transform stored events', 'handle event versioning', or when they need to change an event's schema while keeping old stored events compatible."
+description: "Define a Protean event upcaster: a class that transforms old event payloads to match the current schema version, enabling event schema evolution without breaking stored events. An upcaster subclasses Upcaster with the class keywords event_type=EventClass, from_version=1 and to_version=2, and implements an upcast(data) method. The framework automatically chains individual upcasters and applies them lazily during deserialization. Use when the user asks to 'create an upcaster', 'handle event schema migration', 'evolve an event schema', 'add a field to an existing event', 'rename a field in an event', 'migrate old events', 'transform stored events', 'handle event versioning', or when they need to change an event's schema while keeping old stored events compatible."
 license: Apache-2.0
 compatibility: Requires Python 3.12+, protean framework
 metadata:
@@ -15,24 +15,21 @@ metadata:
 
 ## Basic structure
 
-An upcaster transforms old event payloads to the current schema during deserialization. Define one by extending `BaseUpcaster` and implementing `upcast()`:
+An upcaster transforms old event payloads to the current schema during deserialization. Define one by subclassing `Upcaster` and implementing `upcast()`:
 
 ```python
-from protean import Domain
-from protean.core.upcaster import BaseUpcaster
+from protean import Domain, Event, Upcaster
 from protean.fields import Decimal, Identifier, String
 
 domain = Domain()
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 2
     order_id = Identifier(required=True)
     amount = Decimal(precision=19, scale=4, required=True)
     currency = String(required=True)
 
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcastV1ToV2(BaseUpcaster):
+class UpcastV1ToV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
         data["currency"] = "USD"
         return data
@@ -40,8 +37,8 @@ class UpcastV1ToV2(BaseUpcaster):
 
 ## Key rules
 
-1. **Extend `BaseUpcaster`**: Import from `protean.core.upcaster`
-2. **Register with `@domain.upcaster(event_type=..., from_version=..., to_version=...)`**: All three options are required
+1. **Subclass `Upcaster`**: Import it from `protean`
+2. **Pass `event_type`, `from_version` and `to_version` as class keywords**: `class UpcastV1ToV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2)`. All three options are required
 3. **Implement `upcast(self, data: dict) -> dict`**: Receives the raw event payload dict, returns the transformed dict
 4. **`event_type` is always the CURRENT event class**: Not the old version. The upcaster knows which event it targets by its current definition
 5. **Bump `__version__` on the event class**: Set `__version__ = 2` on the event when you add an upcaster targeting v2. Default version is `1`
@@ -59,8 +56,7 @@ Basic structure shows adding a required field with a default value.
 ### Renaming a field
 
 ```python
-@domain.upcaster(event_type=OrderPlaced, from_version=2, to_version=3)
-class UpcastV2ToV3(BaseUpcaster):
+class UpcastV2ToV3(Upcaster, event_type=OrderPlaced, from_version=2, to_version=3):
     def upcast(self, data: dict) -> dict:
         data["total_amount"] = data.pop("amount")
         return data
@@ -69,8 +65,7 @@ class UpcastV2ToV3(BaseUpcaster):
 ### Removing an obsolete field
 
 ```python
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcastV1ToV2(BaseUpcaster):
+class UpcastV1ToV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
         data.pop("legacy_code", None)
         return data
@@ -79,8 +74,7 @@ class UpcastV1ToV2(BaseUpcaster):
 ### Computing a derived field
 
 ```python
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcastV1ToV2(BaseUpcaster):
+class UpcastV1ToV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
         data["line_item_count"] = len(data.get("items", []))
         return data
@@ -91,21 +85,23 @@ class UpcastV1ToV2(BaseUpcaster):
 This example evolves a `CustomerRegistered` event whose v2 stores the address as one nested value:
 
 ```python
-@domain.event(part_of="Customer")
-class CustomerRegistered:
+class CustomerRegistered(Event, part_of="Customer"):
     __version__ = 2
     customer_id = Identifier(required=True)
     address = Dict()
 
 
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     name = String()
 ```
 
 ```python
-@domain.upcaster(event_type=CustomerRegistered, from_version=1, to_version=2)
-class UpcastCustomerRegisteredV1ToV2(BaseUpcaster):
+class UpcastCustomerRegisteredV1ToV2(
+    Upcaster,
+    event_type=CustomerRegistered,
+    from_version=1,
+    to_version=2,
+):
     def upcast(self, data: dict) -> dict:
         data["address"] = {
             "street": data.pop("street", ""),
@@ -120,23 +116,20 @@ class UpcastCustomerRegisteredV1ToV2(BaseUpcaster):
 When an event evolves through multiple versions, register one upcaster per step. The framework chains them automatically:
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 3
     order_id = Identifier(required=True)
     total_amount = Decimal(precision=19, scale=4, required=True)
     currency = String(required=True)
 
 # v1 → v2: add currency
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcastV1ToV2(BaseUpcaster):
+class UpcastV1ToV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
         data["currency"] = "USD"
         return data
 
 # v2 → v3: rename amount → total_amount
-@domain.upcaster(event_type=OrderPlaced, from_version=2, to_version=3)
-class UpcastV2ToV3(BaseUpcaster):
+class UpcastV2ToV3(Upcaster, event_type=OrderPlaced, from_version=2, to_version=3):
     def upcast(self, data: dict) -> dict:
         data["total_amount"] = data.pop("amount")
         return data
@@ -149,8 +142,7 @@ A stored v1 event passes through both: v1→v2→v3. A stored v2 event passes th
 Upcasting is especially valuable for ES aggregates because every reconstruction replays all events. With upcasters, `@apply` handlers only handle the current schema:
 
 ```python
-@domain.aggregate(event_sourced=True)
-class Order:
+class Order(Aggregate, event_sourced=True):
     order_id = Identifier(identifier=True)
     total_amount = Decimal(precision=19, scale=4)
     currency = String()
@@ -173,8 +165,7 @@ def record_revenue(amount, currency):
 ```
 
 ```python
-@domain.event_handler(part_of=Order)
-class OrderRevenueHandler:
+class OrderRevenueHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         # Always receives current schema, even for historical replays
@@ -188,8 +179,7 @@ class OrderRevenueHandler:
 ```python
 # fragment
 # WRONG: if v2 existed in production, you need v1→v2 AND v2→v3
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=3)
-class SkipV2(BaseUpcaster): ...
+class SkipV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=3): ...
 ```
 
 Instead: register one upcaster per step, as in [Multi-step chains](#multi-step-chains). A stored version with no upcaster path is what `check` reports as `UPCASTER_GAP` (Key rule 9).
@@ -199,7 +189,7 @@ Instead: register one upcaster per step, as in [Multi-step chains](#multi-step-c
 ```python
 # fragment
 # WRONG: upcasting runs on the deserialization path and must stay fast
-class SlowUpcaster(BaseUpcaster):
+class SlowUpcaster(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
         customer = db.query(Customer, data["customer_id"])  # NO! No I/O
         data["currency"] = customer.currency
@@ -213,7 +203,7 @@ Instead: transform the dict only, with defaults for values the old payload lacks
 ```python
 # fragment
 # WRONG: event_type must be the CURRENT event class
-@domain.upcaster(event_type=OrderPlacedV1, from_version=1, to_version=2)
+class UpcastV1ToV2(Upcaster, event_type=OrderPlacedV1, from_version=1, to_version=2): ...
 ```
 
 Instead: point `event_type` at the current class (Key rule 4).
@@ -223,14 +213,17 @@ Instead: point `event_type` at the current class (Key rule 4).
 ```python
 # fragment
 # WRONG: event still at default v1, but upcaster targets v2
-@domain.event(part_of="Order")
-class OrderShipped:
+class OrderShipped(Event, part_of="Order"):
     # __version__ not set: defaults to `1`
     order_id = Identifier(required=True)
     carrier = String(required=True)
 
-@domain.upcaster(event_type=OrderShipped, from_version=1, to_version=2)
-class UpcastOrderShippedV1ToV2(BaseUpcaster): ...
+class UpcastOrderShippedV1ToV2(
+    Upcaster,
+    event_type=OrderShipped,
+    from_version=1,
+    to_version=2,
+): ...
 ```
 
 Instead: set `__version__` on the event to the chain's final version, here `__version__ = 2`.
@@ -245,10 +238,10 @@ See [Anti-patterns](references/anti-patterns.md) for more.
 - [When to Upcast](references/when-to-upcast.md): Decision guide: upcasting vs. new event type vs. no action
 
 ### Complete Examples
-- [Basic Upcasters](assets/upcaster_basic.py): Add field, rename field, remove field, compute derived field
-- [Multi-Step Chain](assets/upcaster_multi_step_chain.py): Event evolving through 4 versions with automatic chaining
-- [With ES Aggregate](assets/upcaster_with_es_aggregate.py): Clean @apply handlers with transparent upcasting
-- [With Event Handler](assets/upcaster_with_event_handler.py): Event handler and projector receiving upcast events
+- [Basic Upcasters](assets/upcaster_basic/domain.py): Add field, rename field, remove field, compute derived field
+- [Multi-Step Chain](assets/upcaster_multi_step_chain/domain.py): Event evolving through 4 versions with automatic chaining
+- [With ES Aggregate](assets/upcaster_with_es_aggregate/domain.py): Clean @apply handlers with transparent upcasting
+- [With Event Handler](assets/upcaster_with_event_handler/domain.py): Event handler and projector receiving upcast events
 
 ### Related Skills
 - `event`: Event definition, `__version__`, naming conventions

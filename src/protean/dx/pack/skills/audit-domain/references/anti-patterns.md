@@ -25,15 +25,13 @@ def place_order(self, command):
 ```
 
 ```python
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     customer_id = Identifier(required=True)
     items = List(content_type=Dict())
 
 
 # Good: handler orchestrates, aggregate owns logic
-@domain.command_handler(part_of="Order")
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of="Order"):
     @handle(PlaceOrder)
     def place_order(self, command):
         order = Order(customer_id=command.customer_id)
@@ -58,24 +56,21 @@ class Order:
 ```
 
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount = Decimal(required=True, precision=19, scale=4)
     currency = String(max_length=3, default="USD")
 
 
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street = String(required=True)
     city = String(required=True)
     zip_code = String(required=True)
 
 
 # Good: value objects
-@domain.aggregate
-class Order:
-    total = ValueObject(Money)
-    shipping_address = ValueObject(Address)
+class Order(Aggregate):
+    total = ValueObjectField(Money)
+    shipping_address = ValueObjectField(Address)
 ```
 
 ### The "Anemic Aggregate"
@@ -85,8 +80,7 @@ Aggregate is just a data container with no behavior:
 ```python
 # fragment
 # Bad: anemic: no methods, no invariants
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id = String(required=True)
     status = String(default="DRAFT")
     total = Decimal(precision=19, scale=4, default=0)
@@ -94,11 +88,10 @@ class Order:
 
 ```python
 # Good: rich: has behavior and rules
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id = String(required=True)
     status = String(default="DRAFT")
-    total = ValueObject(Money)
+    total = ValueObjectField(Money)
 
     def place(self, items):
         # Business logic lives here
@@ -133,8 +126,7 @@ def place_order(self, command):
 The fix keeps each handler to one aggregate. Order's own event handler reacts to `OrderPlaced` and sends a command, and Inventory's command handler changes Inventory. Events are delivered at least once, so the command carries the order id and Inventory's handler returns without changes for an order it has already reserved stock for:
 
 ```python
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     available = Integer(default=0)
     reserved = Integer(default=0)
     reserved_order_ids = List(content_type=String)
@@ -145,23 +137,20 @@ class Inventory:
         self.reserved_order_ids = [*self.reserved_order_ids, order_id]
 
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)
     product_id = Identifier(required=True)
     quantity = Integer(required=True)
 
 
-@domain.command(part_of="Inventory")
-class ReserveStock:
+class ReserveStock(Command, part_of="Inventory"):
     order_id = Identifier(required=True)
     product_id = Identifier(required=True)
     quantity = Integer(required=True)
 
 
 # Good: events for cross-aggregate coordination
-@domain.command_handler(part_of="Order")
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of="Order"):
     @handle(PlaceOrder)
     def place_order(self, command):
         order = Order.create(...)  # Raises OrderPlaced event
@@ -170,8 +159,7 @@ class OrderCommandHandler:
 
 
 # Order's event handler reacts and hands off with a command
-@domain.event_handler(part_of="Order")
-class OrderEventHandler:
+class OrderEventHandler(EventHandler, part_of="Order"):
     @handle(OrderPlaced)
     def reserve_inventory(self, event):
         current_domain.process(
@@ -183,8 +171,7 @@ class OrderEventHandler:
         )
 
 
-@domain.command_handler(part_of="Inventory")
-class InventoryCommandHandler:
+class InventoryCommandHandler(CommandHandler, part_of="Inventory"):
     @handle(ReserveStock)
     def reserve_stock(self, command):
         repo = current_domain.repository_for(Inventory)
@@ -202,8 +189,7 @@ One aggregate doing everything. Detection is SKILL.md category 4: `check` report
 ```python
 # fragment
 # Bad: Order handles ordering, shipping, payment, and notifications
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     # 20+ fields
     # 15+ methods
     # Mix of ordering, shipping, payment logic
@@ -211,14 +197,11 @@ class Order:
 
 ```python
 # Good: separate aggregates per bounded context
-@domain.aggregate
-class Order: ...      # Ordering only
+class Order(Aggregate): ...      # Ordering only
 
-@domain.aggregate
-class Shipment: ...   # Fulfillment only
+class Shipment(Aggregate): ...   # Fulfillment only
 
-@domain.aggregate
-class Payment: ...    # Payments only
+class Payment(Aggregate): ...    # Payments only
 ```
 
 ### Missing Events
@@ -237,19 +220,16 @@ def complete_order(order_id):
 ```
 
 ```python
-@domain.command(part_of="Order")
-class CompleteOrder:
+class CompleteOrder(Command, part_of="Order"):
     order_id = Identifier(required=True)
 
 
-@domain.event(part_of="Order")
-class OrderCompleted:
+class OrderCompleted(Event, part_of="Order"):
     order_id = Identifier(required=True)
 
 
 # Good: event-driven
-@domain.command_handler(part_of="Order")
-class CompleteOrderHandler:
+class CompleteOrderHandler(CommandHandler, part_of="Order"):
     @handle(CompleteOrder)
     def complete_order(self, command):
         repo = current_domain.repository_for(Order)
@@ -259,14 +239,12 @@ class CompleteOrderHandler:
 
 
 # Separate handlers react
-@domain.event_handler(part_of="Order")
-class OrderConfirmations:
+class OrderConfirmations(EventHandler, part_of="Order"):
     @handle(OrderCompleted)
     def send_confirmation(self, event): ...
 
 
-@domain.event_handler(part_of="Order")
-class OrderAnalytics:
+class OrderAnalytics(EventHandler, part_of="Order"):
     @handle(OrderCompleted)
     def update_analytics(self, event): ...
 ```
@@ -302,8 +280,7 @@ def quantity_must_be_positive(self):  # Validation #3 (duplicate)
 
 ```python
 # Good: validate once, at the right layer
-@domain.aggregate
-class OrderLine:
+class OrderLine(Aggregate):
     # Field constraint handles basic validation
     quantity = Integer(required=True, min_value=1)
 

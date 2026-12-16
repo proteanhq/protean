@@ -2,15 +2,14 @@
 
 An event can carry value objects for structured, immutable data such as `Money` or `Address`. The same value object classes serve the aggregate and its events.
 
-The complete implementation is in [assets/event_with_value_object.py](../assets/event_with_value_object.py).
+The complete implementation is in [assets/event_with_value_object/domain.py](../assets/event_with_value_object/domain.py).
 
 ## Common Value Objects in Events
 
 The events on this page belong to these aggregates. `Order` is defined in [Creating Events with Value Objects](#creating-events-with-value-objects).
 
 ```python
-@domain.aggregate
-class User:
+class User(Aggregate):
     email: String()
 ```
 
@@ -19,8 +18,7 @@ class User:
 The most common value object in business events:
 
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
 
@@ -29,13 +27,12 @@ class Money:
             raise ValueError("Cannot add different currencies")
         return Money(amount=self.amount + other.amount, currency=self.currency)
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
-    total = ValueObject(Money, required=True)
+    total = ValueObjectField(Money, required=True)
     placed_at: DateTime(required=True)
 ```
 
@@ -44,21 +41,19 @@ class OrderPlaced:
 For shipping, billing, and location information:
 
 ```python
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street: String(required=True, max_length=200)
     city: String(required=True, max_length=100)
     state: String(max_length=50)
     postal_code: String(required=True, max_length=20)
     country: String(required=True, max_length=50)
 
-@domain.event(part_of="Order")
-class OrderShipped:
+class OrderShipped(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
     shipped_at: DateTime(required=True)
-    shipping_address = ValueObject(Address, required=True)
+    shipping_address = ValueObjectField(Address, required=True)
     tracking_number: String(required=True)
 ```
 
@@ -67,17 +62,16 @@ class OrderShipped:
 Events can contain multiple value objects:
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
 
     # Multiple value objects
-    total = ValueObject(Money, required=True)
-    shipping_address = ValueObject(Address, required=True)
-    billing_address = ValueObject(Address)
+    total = ValueObjectField(Money, required=True)
+    shipping_address = ValueObjectField(Address, required=True)
+    billing_address = ValueObjectField(Address)
 
     placed_at: DateTime(required=True)
 ```
@@ -87,12 +81,11 @@ class OrderPlaced:
 Value objects can contain other value objects:
 
 ```python
-@domain.value_object
-class PriceBreakdown:
-    subtotal = ValueObject(Money, required=True)
-    tax = ValueObject(Money, required=True)
-    shipping = ValueObject(Money, required=True)
-    discount = ValueObject(Money)
+class PriceBreakdown(ValueObject):
+    subtotal = ValueObjectField(Money, required=True)
+    tax = ValueObjectField(Money, required=True)
+    shipping = ValueObjectField(Money, required=True)
+    discount = ValueObjectField(Money)
 
     @property
     def total(self) -> Money:
@@ -107,13 +100,12 @@ class PriceBreakdown:
             )
         return result
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
-    pricing = ValueObject(PriceBreakdown, required=True)
+    pricing = ValueObjectField(PriceBreakdown, required=True)
     placed_at: DateTime(required=True)
 ```
 
@@ -136,17 +128,15 @@ Use simple fields when:
 
 ```python
 # Good: Simple field for single value
-@domain.event(part_of="User")
-class UserEmailChanged:
+class UserEmailChanged(Event, part_of="User"):
     user_id: String(required=True, identifier=True)
     new_email: String(required=True)  # Just a string
     changed_at: DateTime(required=True)
 
 # Good: Value object for complex concept
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
-    total = ValueObject(Money, required=True)  # Complex: amount + currency
+    total = ValueObjectField(Money, required=True)  # Complex: amount + currency
     placed_at: DateTime(required=True)
 ```
 
@@ -157,23 +147,21 @@ When raising events, instantiate value objects:
 ```python
 from datetime import datetime, timezone
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
-    total = ValueObject(Money, required=True)
-    shipping_address = ValueObject(Address, required=True)
+    total = ValueObjectField(Money, required=True)
+    shipping_address = ValueObjectField(Address, required=True)
     placed_at: DateTime(required=True)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
     status: String(default="draft")
-    total = ValueObject(Money)
-    shipping_address = ValueObject(Address)
+    total = ValueObjectField(Money)
+    shipping_address = ValueObjectField(Address)
 
     def place(self):
         self.status = "placed"
@@ -188,7 +176,7 @@ class Order:
         ))
 
 # Usage
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     order = Order(

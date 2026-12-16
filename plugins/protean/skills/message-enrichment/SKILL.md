@@ -73,7 +73,7 @@ event._metadata.extensions     # after event enrichment
 ## Quick example: tenant + audit context
 
 ```python
-from protean import Domain, g
+from protean import Aggregate, Domain, g
 
 domain = Domain()
 
@@ -91,8 +91,7 @@ def event_audit(event, aggregate):
         "aggregate_type": type(aggregate).__name__,
     }
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: String(required=True)
     created_by: String()
     updated_by: String()
@@ -106,7 +105,7 @@ def stamp_audit(aggregate):
     if aggregate.created_by is None:  # set once, on create
         aggregate.created_by = user
 
-domain.init(traverse=False)
+domain.init()
 
 # Put the acting user on the context so the aggregate enricher can read it
 with domain.domain_context(current_user="alice"):
@@ -138,8 +137,8 @@ Registering anything that is not callable raises `IncorrectUsageError` with code
 
 ### Complete examples
 
-- [Command Enricher](assets/command_enricher_basic.py): Enrich commands with request context
-- [Event Enricher](assets/event_enricher_basic.py): Enrich events with tenant + aggregate context
+- [Command Enricher](assets/command_enricher_basic/domain.py): Enrich commands with request context
+- [Event Enricher](assets/event_enricher_basic/domain.py): Enrich events with tenant + aggregate context
 
 ### Related skills
 

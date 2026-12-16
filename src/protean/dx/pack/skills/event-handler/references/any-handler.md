@@ -8,7 +8,7 @@ The `$any` handler is a fallback. It runs for an event that has no specific `@ha
 
 ## Code
 
-The complete implementation is in [assets/event_handler_any_event.py](../assets/event_handler_any_event.py).
+The complete implementation is in [assets/event_handler_any_event/domain.py](../assets/event_handler_any_event/domain.py).
 
 ## How It Works
 
@@ -19,21 +19,20 @@ The examples on this page use these elements:
 ```python
 import logging
 
+from protean import Aggregate, Event
+
 from protean.exceptions import ObjectNotFoundError
 
 logger = logging.getLogger(__name__)
 
-@domain.aggregate
-class Task:
+class Task(Aggregate):
     title: String(required=True)
 
-@domain.event(part_of=Task)
-class TaskCreated:
+class TaskCreated(Event, part_of=Task):
     task_id: Identifier(required=True)
     title: String(required=True)
 
-@domain.aggregate
-class AuditLog:
+class AuditLog(Aggregate):
     entry_id: Identifier(identifier=True)
     event_type: String(required=True)
     details: String()
@@ -42,8 +41,11 @@ class AuditLog:
 Events are delivered at least once, so the same event can arrive again. `AuditLog` takes the audited event's id as its identity, and the handler returns when an entry with that id exists:
 
 ```python
-@domain.event_handler(part_of=AuditLog, stream_category=Task.meta_.stream_category)
-class TaskAuditor:
+class TaskAuditor(
+    EventHandler,
+    part_of=AuditLog,
+    stream_category=Task.meta_.stream_category,
+):
     @handle("$any")
     def on_any_task_event(self, event):
         repository = domain.repository_for(AuditLog)
@@ -82,8 +84,7 @@ class MyHandler:
 A handler that names a specific event belongs to the cluster that owns that event, here Task (a handler in another cluster that names `TaskCreated` is what `check` reports as `EVENT_HANDLER_FOREIGN_EVENT`):
 
 ```python
-@domain.event_handler(part_of=Task)
-class TaskActivityHandler:
+class TaskActivityHandler(EventHandler, part_of=Task):
     @handle(TaskCreated)
     def on_task_created(self, event: TaskCreated):
         # This handles TaskCreated events specifically

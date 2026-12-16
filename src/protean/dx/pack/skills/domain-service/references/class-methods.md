@@ -4,7 +4,7 @@ A domain service with class methods takes a stateless, functional approach. Each
 
 ## Code
 
-The complete implementation is in [assets/domain_service_class_methods.py](../assets/domain_service_class_methods.py).
+The complete implementation is in [assets/domain_service_class_methods/domain.py](../assets/domain_service_class_methods/domain.py).
 
 ## Walkthrough
 
@@ -13,15 +13,14 @@ The complete implementation is in [assets/domain_service_class_methods.py](../as
 The service works on these aggregates. `Order.confirm()` raises `OrderConfirmed` with the items, so the inventory can reserve stock later, when an event handler issues it a command:
 
 ```python
+from protean import Aggregate, Entity, Event
 from protean.exceptions import ValidationError
 
-@domain.event(part_of="Order")
-class OrderConfirmed:
+class OrderConfirmed(Event, part_of="Order"):
     order_id: Identifier(required=True)
     items = List(content_type=Dict)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     items = HasMany("OrderItem")
     status: String(default="PENDING")
@@ -38,20 +37,17 @@ class Order:
             )
         )
 
-@domain.entity(part_of=Order)
-class OrderItem:
+class OrderItem(Entity, part_of=Order):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: Identifier(required=True)
     quantity: Integer(default=0)
 ```
 
 ```python
-@domain.domain_service(part_of=[Order, Inventory])
-class OrderPlacementService:
+class OrderPlacementService(DomainService, part_of=[Order, Inventory]):
     @classmethod
     def place_order(cls, order, inventories):
         # Inline validation: read the inventory, change only the order
@@ -75,7 +71,7 @@ class OrderPlacementService:
 A class method usually returns the changed aggregate, since there is no instance state to inspect:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     order = Order(

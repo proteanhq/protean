@@ -55,16 +55,14 @@ def place_order(self, command):
 Import `handle` from `protean` and use it to wire handler methods to commands or events:
 
 ```python
-from protean import handle
+from protean import CommandHandler, EventHandler, handle
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command):
         ...
 
-@domain.event_handler(part_of=Order)
-class OrderEventsHandler:
+class OrderEventsHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event):
         ...
@@ -73,10 +71,14 @@ class OrderEventsHandler:
 Projectors use `@on` (alias for `@handle`) imported from `protean.core.projector`:
 
 ```python
+from protean import Projector
 from protean.core.projector import on
 
-@domain.projector(projector_for=OrderSummary, stream_categories=[Order.meta_.stream_category])
-class OrderSummaryProjector:
+class OrderSummaryProjector(
+    Projector,
+    projector_for=OrderSummary,
+    stream_categories=[Order.meta_.stream_category],
+):
     @on(OrderPlaced)
     def on_order_placed(self, event):
         ...
@@ -114,8 +116,7 @@ Handlers can override `handle_error` as a classmethod for custom error recovery 
 asynchronous processing:
 
 ```python
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command):
         ...

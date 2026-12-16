@@ -12,17 +12,19 @@ When you pass `aggregates=[Product]`, Protean derives the stream category from `
 
 ```python
 # fragment
-@domain.projector(
+class ProductInventoryProjector(
+    Projector,
     projector_for=ProductInventory,
     stream_categories=[Product.meta_.stream_category],
-)
+):
+    ...
 ```
 
 Prefer `aggregates` unless you need to name the streams yourself.
 
 ## Complete example
 
-See [projector_single_aggregate.py](../assets/projector_single_aggregate.py) for a complete, runnable example.
+See [projector_single_aggregate/domain.py](../assets/projector_single_aggregate/domain.py) for a complete, runnable example.
 
 ## Related
 

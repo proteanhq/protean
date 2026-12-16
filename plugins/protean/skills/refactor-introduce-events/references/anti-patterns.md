@@ -6,16 +6,14 @@ The examples use an `Order` and an `Inventory` aggregate, and the `ReserveStock`
 command that `Inventory` handles:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id = String(required=True)
     product_id = String(required=True)
     quantity = Integer(required=True, min_value=1)
     status = String(default="DRAFT")
 
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id = String(required=True, identifier=True)
     available = Integer(default=0)
     reserved_order_ids = List(content_type=String)
@@ -27,8 +25,7 @@ class Inventory:
         self.reserved_order_ids = [*self.reserved_order_ids, order_id]
 
 
-@domain.command(part_of="Inventory")
-class ReserveStock:
+class ReserveStock(Command, part_of="Inventory"):
     order_id = Identifier(required=True)
     product_id = String(required=True)
     quantity = Integer(required=True, min_value=1)
@@ -39,16 +36,14 @@ class ReserveStock:
 ```python
 # fragment
 # Bad: imperative name: this is a command, not an event
-@domain.event(part_of="Order")
-class ReserveInventory:
+class ReserveInventory(Event, part_of="Order"):
     product_id = String()
     quantity = Integer()
 ```
 
 ```python
 # Good: past tense: describes what happened
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)
     product_id = String()
     quantity = Integer()
@@ -63,8 +58,11 @@ The consumer decides what to do in response to the event.
 # fragment
 # Bad: Inventory's cluster handles Order's event. `check` reports this as
 # EVENT_HANDLER_FOREIGN_EVENT.
-@domain.event_handler(part_of=Inventory, stream_category=Order.meta_.stream_category)
-class OrderEventsHandler:
+class OrderEventsHandler(
+    EventHandler,
+    part_of=Inventory,
+    stream_category=Order.meta_.stream_category,
+):
     @handle(OrderPlaced)
     def reserve(self, event):
         inventory = current_domain.repository_for(Inventory).get(event.product_id)
@@ -77,8 +75,7 @@ cluster that owns the event, and hand off to the target aggregate with a command
 
 ```python
 # Good: the handler sits in Order's cluster and issues a command to Inventory
-@domain.event_handler(part_of=Order)
-class InventoryReservation:
+class InventoryReservation(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event):
         current_domain.process(

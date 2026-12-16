@@ -42,15 +42,16 @@ def bare_categories(text: str) -> list[tuple[int, str]]:
 
 def test_a_bare_literal_is_reported_and_a_qualified_or_derived_one_is_not():
     text = (
-        '@domain.projector(stream_categories=["shop::user"])\n'
-        "@domain.projector(\n"
+        'class A(Projector, stream_categories=["shop::user"]): ...\n'
+        "class B(\n"
+        "    Projector,\n"
         "    stream_categories=[\n"
         "        User.meta_.stream_category,\n"
         '        "transaction",\n'
         "    ],\n"
-        ")\n"
+        "): ...\n"
     )
-    assert bare_categories(text) == [(3, "transaction")]
+    assert bare_categories(text) == [(4, "transaction")]
 
 
 def _pages() -> list[Path]:

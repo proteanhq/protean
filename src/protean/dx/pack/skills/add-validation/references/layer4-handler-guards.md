@@ -7,7 +7,7 @@ Handler guards enforce context-dependent rules that cannot be expressed as field
 ```python
 from datetime import datetime
 
-from protean import current_domain, handle
+from protean import Aggregate, Command, CommandHandler, current_domain, handle
 from protean.exceptions import ValidationError
 from protean.fields import Identifier, String
 
@@ -18,22 +18,19 @@ def is_business_hours() -> bool:
     return 9 <= datetime.now().hour < 17
 
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     status: String(default="open")
 
     def close(self):
         self.status = "closed"
 
 
-@domain.command(part_of=Account)
-class CloseAccount:
+class CloseAccount(Command, part_of=Account):
     account_id: Identifier(required=True)
     requested_by_role: String(required=True)
 
 
-@domain.command_handler(part_of=Account)
-class AccountCommandHandler:
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(CloseAccount)
     def close_account(self, command: CloseAccount):
         # Guard 1: Authorization

@@ -4,31 +4,27 @@ An event handler that reacts to one aggregate's event and changes a different ag
 
 ## Code
 
-The complete implementation is in [assets/event_handler_cross_aggregate.py](../assets/event_handler_cross_aggregate.py).
+The complete implementation is in [assets/event_handler_cross_aggregate/domain.py](../assets/event_handler_cross_aggregate/domain.py).
 
 ## Walkthrough
 
 The examples on this page use these elements, a shortened version of the asset:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     book_id: Identifier(required=True)
     quantity: Integer(required=True)
     status: String(default="PENDING")
 
-@domain.event(part_of=Order)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
 
-@domain.event(part_of=Order)
-class OrderShipped:
+class OrderShipped(Event, part_of=Order):
     order_id: Identifier(required=True)
     book_id: Identifier(required=True)
     quantity: Integer(required=True)
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     book_id: Identifier(required=True)
     in_stock: Integer(required=True)
     applied_order_ids: List(content_type=String)
@@ -37,24 +33,20 @@ class Inventory:
         self.in_stock -= quantity
         self.applied_order_ids = [*self.applied_order_ids, order_id]
 
-@domain.command(part_of=Inventory)
-class ReserveStock:
+class ReserveStock(Command, part_of=Inventory):
     order_id: Identifier(required=True)
 
-@domain.aggregate
-class Notification:
+class Notification(Aggregate):
     order_id: Identifier(required=True)
 
-@domain.command(part_of=Notification)
-class SendConfirmation:
+class SendConfirmation(Command, part_of=Notification):
     order_id: Identifier(required=True)
 ```
 
 ### The Event Handler
 
 ```python
-@domain.event_handler(part_of=Order)
-class ManageInventory:
+class ManageInventory(EventHandler, part_of=Order):
     @handle(OrderShipped)
     def reduce_stock_level(self, event: OrderShipped):
         current_domain.process(
@@ -69,8 +61,7 @@ class ManageInventory:
 ### The Command
 
 ```python
-@domain.command(part_of="Inventory")
-class ReduceStock:
+class ReduceStock(Command, part_of="Inventory"):
     order_id: Identifier(required=True)
     book_id: Identifier(required=True)
     quantity: Integer(required=True)
@@ -81,8 +72,7 @@ The command carries everything Inventory needs, so its handler does not load the
 ### The Command Handler
 
 ```python
-@domain.command_handler(part_of=Inventory)
-class InventoryCommandHandler:
+class InventoryCommandHandler(CommandHandler, part_of=Inventory):
     @handle(ReduceStock)
     def reduce_stock(self, command: ReduceStock):
         repo = current_domain.repository_for(Inventory)
@@ -108,14 +98,12 @@ If you know the aggregate's identity, use `repo.get(id)`.
 Unlike commands (one handler per command), multiple event handlers can react to the same event. Each one sits in the cluster that owns the event and issues its own command:
 
 ```python
-@domain.event_handler(part_of=Order)
-class ReserveInventory:
+class ReserveInventory(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def reserve_stock(self, event):
         current_domain.process(ReserveStock(order_id=event.order_id))
 
-@domain.event_handler(part_of=Order)
-class OrderNotifier:
+class OrderNotifier(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def send_confirmation(self, event):
         current_domain.process(SendConfirmation(order_id=event.order_id))

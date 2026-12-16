@@ -5,10 +5,9 @@
 **Wrong:**
 ```python
 # fragment
-from protean import handle
+from protean import Subscriber, handle
 
-@domain.subscriber(stream="payment_gateway")
-class PaymentSubscriber:
+class PaymentSubscriber(Subscriber, stream="payment_gateway"):
     @handle(PaymentReceived)  # Wrong! Subscribers don't use @handle
     def on_payment(self, event):
         pass
@@ -16,8 +15,7 @@ class PaymentSubscriber:
 
 **Correct:**
 ```python
-@domain.subscriber(stream="payment_gateway")
-class PaymentSubscriber:
+class PaymentSubscriber(Subscriber, stream="payment_gateway"):
     def __call__(self, payload: dict) -> None:  # Single entry point
         pass
 ```
@@ -27,16 +25,14 @@ class PaymentSubscriber:
 **Wrong:**
 ```python
 # fragment
-@domain.subscriber(stream="payment_gateway")
-class PaymentSubscriber:
+class PaymentSubscriber(Subscriber, stream="payment_gateway"):
     def __call__(self, event: PaymentConfirmed) -> None:  # Wrong type!
         order_id = event.order_id  # Will fail - payload is a dict
 ```
 
 **Correct:**
 ```python
-@domain.subscriber(stream="payment_gateway")
-class PaymentSubscriber:
+class PaymentSubscriber(Subscriber, stream="payment_gateway"):
     def __call__(self, payload: dict) -> None:  # Always dict
         order_id = payload["order_id"]  # Access as dict
 ```
@@ -60,14 +56,13 @@ domain.config["message_processing"] = "sync"  # Correct for subscribers
 ```python
 # fragment
 # Wrong: subscribing to internal event streams
-@domain.subscriber(stream="order")
-class OrderSubscriber:
+class OrderSubscriber(Subscriber, stream="order"):
     def __call__(self, payload: dict) -> None:
         # This should be an event handler, not a subscriber!
         pass
 ```
 
-**Correct approach:** Use an event handler, `@domain.event_handler(part_of=Order)`, for internal events, and a subscriber for external broker messages.
+**Correct approach:** Use an event handler, `class MyHandler(EventHandler, part_of=Order)`, for internal events, and a subscriber for external broker messages.
 
 ## 5. Business Logic in the Subscriber
 
@@ -77,8 +72,7 @@ The examples in this section use this aggregate:
 from decimal import Decimal as D
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     total_amount: Decimal(precision=19, scale=4, default=0)
     amount_paid: Decimal(precision=19, scale=4, default=0)
     status: String(max_length=20, default="PENDING")
@@ -93,8 +87,7 @@ class Order:
 
 **Wrong:**
 ```python
-@domain.subscriber(stream="payment_gateway")
-class PaymentSubscriber:
+class PaymentSubscriber(Subscriber, stream="payment_gateway"):
     def __call__(self, payload: dict) -> None:
         order = domain.repository_for(Order).get(payload["order_id"])
         # Business logic leaking into subscriber!
@@ -108,8 +101,7 @@ class PaymentSubscriber:
 **Correct:** Keep business logic in the aggregate. Subscriber only orchestrates.
 
 ```python
-@domain.subscriber(stream="payment_gateway")
-class PaymentSubscriber:
+class PaymentSubscriber(Subscriber, stream="payment_gateway"):
     def __call__(self, payload: dict) -> None:
         order = domain.repository_for(Order).get(payload["order_id"])
         order.process_payment(payload["amount"])  # Logic in aggregate
@@ -121,21 +113,18 @@ class PaymentSubscriber:
 The examples in this section use this aggregate and command:
 
 ```python
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     name: String(required=True)
     email: String(required=True)
 
-@domain.command(part_of="Customer")
-class RegisterCustomer:
+class RegisterCustomer(Command, part_of="Customer"):
     name: String(required=True)
     email: String(required=True)
 ```
 
 **Wrong:**
 ```python
-@domain.subscriber(stream="erp_events")
-class ERPSubscriber:
+class ERPSubscriber(Subscriber, stream="erp_events"):
     def __call__(self, payload: dict) -> None:
         # Passing external field names directly into domain!
         customer = Customer(
@@ -147,8 +136,7 @@ class ERPSubscriber:
 **Correct:** Translate external schemas at the subscriber boundary.
 
 ```python
-@domain.subscriber(stream="erp_events")
-class ERPSubscriber:
+class ERPSubscriber(Subscriber, stream="erp_events"):
     def __call__(self, payload: dict) -> None:
         # Translate at the boundary
         name = f"{payload['firstName']} {payload['lastName']}"

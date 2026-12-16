@@ -19,10 +19,10 @@ globs: "**/*.py"
   when it is in scope. A string works there too and resolves at `init`:
   ```python
   # Good
-  @domain.event(part_of="Order")
+  class OrderPlaced(Event, part_of="Order"): ...
 
   # Bad — causes circular import issues
-  @domain.event(part_of=Order)
+  class OrderPlaced(Event, part_of=Order): ...
   ```
 
 ## Fields

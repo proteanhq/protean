@@ -11,23 +11,20 @@ from protean.core.aggregate import apply
 The examples on this page use this `User` aggregate:
 
 ```python
+from protean import Aggregate, Event
 from protean.fields import Identifier, String
 
-@domain.event(part_of="User")
-class UserRegistered:
+class UserRegistered(Event, part_of="User"):
     user_id: Identifier(required=True)
     name: String(required=True)
 
-@domain.event(part_of="User")
-class UserActivated:
+class UserActivated(Event, part_of="User"):
     user_id: Identifier(required=True)
 
-@domain.event(part_of="User")
-class UserArchived:
+class UserArchived(Event, part_of="User"):
     user_id: Identifier(required=True)
 
-@domain.aggregate(event_sourced=True)
-class User:
+class User(Aggregate, event_sourced=True):
     user_id: Identifier(identifier=True)
     name: String(required=True)
     status: String(default="PENDING")
@@ -91,20 +88,12 @@ def activated(self, command: ActivateUser):  # IncorrectUsageError
 
 ## Projection Maps
 
-When the aggregate is registered (the moment `@domain.aggregate` decorates the class), Protean scans all `@apply` methods and builds two class-level maps:
+When the class statement registers the aggregate, Protean scans all `@apply` methods and builds two class-level maps:
 
 1. **`_projections`**: Maps event fully-qualified name (FQN) to the set of `@apply` methods that handle it
 2. **`_events_cls_map`**: Maps event FQN to the Event class itself
 
-These maps are used during event replay to find the correct handler for each event.
-
-```python
-from protean.utils import fqn
-
-# Once the aggregate is registered, the aggregate class has:
-User._projections[fqn(UserActivated)]  # → {User.activated}
-User._events_cls_map[fqn(UserActivated)]  # → UserActivated
-```
+These maps are used during event replay to find the correct handler for each event. `domain.init()` builds them, so the example in [Missing Handler Error](#missing-handler-error) reads them after that call.
 
 ## Event Application Flow
 
@@ -133,26 +122,6 @@ User.from_events(event_list)
     → increments _version
 ```
 
-## Missing Handler Error
-
-If an event is applied but no `@apply` method is registered for it, an `IncorrectUsageError` is raised:
-
-```python
-from protean.exceptions import IncorrectUsageError
-
-domain.init(traverse=False)
-
-with domain.domain_context():
-    user = User.from_events([UserRegistered(user_id="U-001", name="Alice")])
-
-    # User has no @apply method for UserArchived:
-    try:
-        user._apply(UserArchived(user_id="U-001"))
-    except IncorrectUsageError as exc:
-        print(exc)
-        # → No @apply handler registered for event `...UserArchived` in `User`
-```
-
 ## Naming Conventions
 
 `@apply` method names should describe the state that results from the event:
@@ -174,4 +143,29 @@ When the `@apply` method doesn't need data from the event, use `_` as the parame
 @apply
 def activated(self, _: UserActivated):
     self.status = "ACTIVE"  # No event data needed
+```
+
+## Missing Handler Error
+
+If an event is applied but no `@apply` method is registered for it, an `IncorrectUsageError` is raised:
+
+```python
+from protean.exceptions import IncorrectUsageError
+from protean.utils import fqn
+
+domain.init()
+
+# Once domain.init() builds the maps, the aggregate class has:
+print(User._projections[fqn(UserActivated)])  # → {User.activated}
+print(User._events_cls_map[fqn(UserActivated)])  # → UserActivated
+
+with domain.domain_context():
+    user = User.from_events([UserRegistered(user_id="U-001", name="Alice")])
+
+    # User has no @apply method for UserArchived:
+    try:
+        user._apply(UserArchived(user_id="U-001"))
+    except IncorrectUsageError as exc:
+        print(exc)
+        # → No @apply handler registered for event `...UserArchived` in `User`
 ```

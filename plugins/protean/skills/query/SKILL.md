@@ -15,27 +15,25 @@ A query is an immutable DTO that carries a **read intent**: the parameters neede
 
 ## Basic structure
 
-A query is defined with `@domain.query(part_of="<Projection>")`:
+A query is a class that subclasses `Query`, with `part_of` as a class keyword: `class MyQuery(Query, part_of="<Projection>")`.
 
 ```python
-from protean import Domain
+from protean import Domain, Projection, Query
 from protean.fields import Identifier, String
 
 domain = Domain()
 
-@domain.projection
-class OrderSummary:
+class OrderSummary(Projection):
     order_id: Identifier(identifier=True)
     customer_name: String(max_length=100)
 
-@domain.query(part_of="OrderSummary")
-class GetOrderById:
+class GetOrderById(Query, part_of="OrderSummary"):
     order_id: Identifier(required=True)
 ```
 
 ## Key rules
 
-1. **Queries are associated with a projection**: Specify `part_of` with the projection (read model) the query targets, not an aggregate: `@domain.query(part_of="OrderSummary")`
+1. **Queries are associated with a projection**: Specify `part_of` with the projection (read model) the query targets, not an aggregate: `class MyQuery(Query, part_of="OrderSummary")`
 2. **Queries carry read intent**: They describe what to fetch, named for the result: `GetOrderById`, `SearchOrders`, `ListActiveUsers` (not imperative like commands)
 3. **Queries are immutable**: Setting a field after construction raises `IncorrectUsageError`; create a new instance instead
 4. **Validated at construction**: Missing/invalid fields raise `ValidationError` immediately, before dispatch
@@ -64,25 +62,22 @@ from protean.fields import (
 ## Quick example
 
 ```python
-from protean import Domain, current_domain, read
+from protean import Domain, Projection, Query, QueryHandler, current_domain, read
 from protean.fields import Identifier, Integer, String
 
 domain = Domain()
 
-@domain.projection
-class OrderSummary:
+class OrderSummary(Projection):
     order_id: Identifier(identifier=True)
     customer_name: String(max_length=100)
     status: String(max_length=20)
 
-@domain.query(part_of="OrderSummary")
-class SearchOrders:
+class SearchOrders(Query, part_of="OrderSummary"):
     status: String()
     page: Integer(default=1, min_value=1)
     page_size: Integer(default=20, min_value=1)
 
-@domain.query_handler(part_of="OrderSummary")
-class OrderSummaryQueryHandler:
+class OrderSummaryQueryHandler(QueryHandler, part_of="OrderSummary"):
     @read(SearchOrders)
     def search(self, query: SearchOrders):
         view = current_domain.view_for(OrderSummary)
@@ -95,7 +90,7 @@ class OrderSummaryQueryHandler:
             .items
         )
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     repo = domain.repository_for(OrderSummary)
@@ -118,8 +113,8 @@ with domain.domain_context():
 
 ### Complete examples
 
-- [Simple Query](assets/query_simple.py): Queries against a projection
-- [Query Validation](assets/query_validation.py): Field validation and immutability
+- [Simple Query](assets/query_simple/domain.py): Queries against a projection
+- [Query Validation](assets/query_validation/domain.py): Field validation and immutability
 
 ### Related skills
 

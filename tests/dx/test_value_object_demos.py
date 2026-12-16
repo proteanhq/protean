@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from protean import dx
+from tests.dx.support import discover_assets
 
 # The tests run child processes and read package data, and never touch a Domain.
 pytestmark = pytest.mark.no_test_domain
@@ -24,13 +25,13 @@ SKILLS_ROOT = PACK_ROOT / dx.SKILLS_DIR
 VALUE_OBJECT_ASSETS = SKILLS_ROOT / "value-object" / "assets"
 
 DEMOS = [
-    "value_object_in_aggregate.py",
-    "value_object_in_entity.py",
-    "value_object_nested.py",
-    "value_object_simple.py",
-    "value_object_with_invariants.py",
-    "value_object_with_methods.py",
-    "value_object_with_validation.py",
+    "value_object_in_aggregate/domain.py",
+    "value_object_in_entity/domain.py",
+    "value_object_nested/domain.py",
+    "value_object_simple/domain.py",
+    "value_object_with_invariants/domain.py",
+    "value_object_with_methods/domain.py",
+    "value_object_with_validation/domain.py",
 ]
 
 if not PACK_ROOT.is_dir():
@@ -42,7 +43,11 @@ if not PACK_ROOT.is_dir():
 
 
 def test_demo_list_matches_the_assets_on_disk():
-    on_disk = sorted(p.name for p in VALUE_OBJECT_ASSETS.glob("value_object_*.py"))
+    on_disk = [
+        path.relative_to(VALUE_OBJECT_ASSETS).as_posix()
+        for path in discover_assets()
+        if path.is_relative_to(VALUE_OBJECT_ASSETS)
+    ]
     assert on_disk == DEMOS
 
 

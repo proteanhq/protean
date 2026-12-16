@@ -13,15 +13,14 @@ Common use cases:
 
 ## Code
 
-The complete implementation is in [assets/event_handler_same_aggregate.py](../assets/event_handler_same_aggregate.py).
+The complete implementation is in [assets/event_handler_same_aggregate/domain.py](../assets/event_handler_same_aggregate/domain.py).
 
 ## Walkthrough
 
 ### The Event
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4, required=True)
@@ -30,8 +29,7 @@ class OrderPlaced:
 ### The Aggregate
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4)
@@ -48,8 +46,7 @@ The aggregate raises the event inside its business method via `self.raise_()`.
 ### The Event Handler
 
 ```python
-@domain.event_handler(part_of=Order)
-class OrderEventHandler:
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         repo = domain.repository_for(Order)

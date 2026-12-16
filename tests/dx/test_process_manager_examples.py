@@ -2,13 +2,11 @@
 
 ``test_asset_diagnostics.py`` holds only findings at warning level and above.
 ``Domain.check`` reports this diagnostic for a flow that calls
-``mark_as_complete()`` without an ``end=True`` handler. Each asset runs under its
-own ``run_name`` so the domains' registrations stay in separate namespaces.
+``mark_as_complete()`` without an ``end=True`` handler.
 """
 
 from __future__ import annotations
 
-import runpy
 from pathlib import Path
 
 import pytest
@@ -17,6 +15,7 @@ from protean import dx
 from protean.domain import Domain
 from protean.ir.builder import IRBuilder
 from protean.ir.diagnostics import DiagnosticCode
+from tests.dx.support import discover_assets, load_asset
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -29,9 +28,9 @@ if not PACK_ROOT.is_dir():
         allow_module_level=True,
     )
 
-ASSETS = sorted(
-    path.name for path in ASSETS_DIR.glob("*.py") if path.name != "__init__.py"
-)
+ASSETS = [
+    path.parent.name for path in discover_assets() if path.is_relative_to(ASSETS_DIR)
+]
 
 
 def test_the_asset_list_is_not_empty():
@@ -40,14 +39,12 @@ def test_the_asset_list_is_not_empty():
 
 @pytest.mark.parametrize("asset", ASSETS)
 def test_asset_reports_no_unclosed_process_manager(asset):
-    namespace = runpy.run_path(
-        str(ASSETS_DIR / asset), run_name=f"pm_example_{asset[:-3]}"
-    )
+    namespace = vars(load_asset(ASSETS_DIR / asset / "domain.py"))
     domains = [value for value in namespace.values() if isinstance(value, Domain)]
     assert len(domains) == 1, f"{asset} must define exactly one Domain"
     domain = domains[0]
 
-    report = domain.check(traverse=False)
+    report = domain.check()
 
     # ``check`` leaves ``diagnostics`` empty when validation fails or the IR
     # does not build, so prove both before reading the diagnostics.

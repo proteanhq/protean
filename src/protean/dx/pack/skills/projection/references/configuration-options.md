@@ -2,7 +2,7 @@
 
 ## Overview
 
-Pass options to the `@domain.projection` decorator or to `domain.register()`.
+Pass options as class keywords: `class MyProjection(Projection, database="postgres")`.
 
 ## Storage options
 
@@ -11,8 +11,7 @@ Pass options to the `@domain.projection` decorator or to `domain.register()`.
 By default, projections use the `"default"` database provider:
 
 ```python
-@domain.projection  # Uses database="default"
-class ProductInventory:
+class ProductInventory(Projection):
     product_id: Identifier(identifier=True)
     name: String(required=True)
 ```
@@ -21,8 +20,7 @@ Specify a custom provider:
 
 ```python
 # fragment
-@domain.projection(database="postgres")
-class ProductInventory:
+class ProductInventory(Projection, database="postgres"):
     product_id: Identifier(identifier=True)
     name: String(required=True)
 ```
@@ -33,8 +31,7 @@ Use a cache instead of a database:
 
 ```python
 # fragment
-@domain.projection(cache="redis")
-class ActiveSession:
+class ActiveSession(Projection, cache="redis"):
     session_id: Identifier(identifier=True)
     user_id: Identifier(required=True)
 ```
@@ -43,11 +40,11 @@ class ActiveSession:
 
 ### No database or cache
 
-Registering with both set to `None` raises `NotSupportedError`, message "MyProjection projection needs to have either a database or a cache provider":
+Declaring both as `None` raises `NotSupportedError`, message "MyProjection projection needs to have either a database or a cache provider":
 
 ```python
 # fragment
-domain.register(MyProjection, database=None, cache=None)
+class MyProjection(Projection, database=None, cache=None): ...
 ```
 
 ## Schema options
@@ -60,17 +57,20 @@ and is **not inherited** by subclasses: each subclass gets its own derived
 name.
 
 Protean builds a database model for every projection. To set the table or
-collection name yourself, register your own model with
-`@domain.database_model(part_of=..., schema_name=...)`. Declare only the
+collection name yourself, declare your own model with
+`class MyModel(DatabaseModel, part_of=..., schema_name=...)`. Declare only the
 columns you want to control; Protean fills in the rest of the projection's
 fields.
 
 ```python
 from sqlalchemy import Column, Text
-from protean.core.database_model import BaseDatabaseModel
+from protean import DatabaseModel
 
-@domain.database_model(part_of=ProductInventory, schema_name="inventory")
-class CustomInventoryModel(BaseDatabaseModel):
+class CustomInventoryModel(
+    DatabaseModel,
+    part_of=ProductInventory,
+    schema_name="inventory",
+):
     name = Column(Text)
 ```
 
@@ -81,16 +81,13 @@ class CustomInventoryModel(BaseDatabaseModel):
 Default query result limit, `100` unless set:
 
 ```python
-@domain.projection(limit=50)          # Limit to 50 results
-class UserSummary:
+class UserSummary(Projection, limit=50):
     user_id: Identifier(identifier=True)
 
-@domain.projection(limit=None)        # No limit (unlimited)
-class FullReport:
+class FullReport(Projection, limit=None):
     report_id: Identifier(identifier=True)
 
-@domain.projection(limit=-1)          # Negative values treated as None (unlimited)
-class AnotherReport:
+class AnotherReport(Projection, limit=-1):
     report_id: Identifier(identifier=True)
 ```
 
@@ -99,8 +96,7 @@ class AnotherReport:
 Default ordering for query results:
 
 ```python
-@domain.projection(order_by=("last_name",))
-class UserDirectory:
+class UserDirectory(Projection, order_by=("last_name",)):
     user_id: Identifier(identifier=True)
     first_name: String(max_length=50)
     last_name: String(max_length=50)
@@ -115,8 +111,7 @@ Order_by can be overridden in subclasses.
 Set it to `True` when a subscriber or event handler fills the projection, for example from another domain's messages. `check` then skips `PROJECTION_WITHOUT_PROJECTOR` and `UNSOURCED_PROJECTION_FIELD` for the projection.
 
 ```python
-@domain.projection(externally_populated=True)
-class ExchangeRate:
+class ExchangeRate(Projection, externally_populated=True):
     currency_code: Identifier(identifier=True)
     rate: Float()
 ```
@@ -128,24 +123,22 @@ The option changes only what `check` reports. Storage and querying work the same
 An abstract projection is a base class that is not registered as a concrete projection:
 
 ```python
-@domain.projection(abstract=True)
-class BaseView:
+class BaseView(Projection, abstract=True):
     age: Integer(default=5)
     # No identifier field required for abstract projections
 
-@domain.projection
 class ConcreteView(BaseView):
     view_id: Identifier(identifier=True)
     name: String()
 ```
 
-A subclass of an abstract projection needs its own `@domain.projection` decorator (or `domain.register()` call). Registration turns it into a concrete projection. It inherits the base's fields, so `ConcreteView` has `age`, `view_id` and `name`.
+A subclass of an abstract projection is a concrete projection unless it sets `abstract=True` itself. It inherits the base's fields, so `ConcreteView` has `age`, `view_id` and `name`.
 
 Instantiating an abstract projection raises `NotSupportedError` ("BaseView class has been marked abstract and cannot be instantiated").
 
 ## Complete example
 
-See [projection_with_options.py](../assets/projection_with_options.py) for a complete, runnable example.
+See [projection_with_options/domain.py](../assets/projection_with_options/domain.py) for a complete, runnable example.
 
 ## Related
 
