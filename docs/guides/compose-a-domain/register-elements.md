@@ -68,12 +68,12 @@ These rules apply once a domain holds its folder:
 - A class in the folder that names another domain raises
   `IncorrectUsageError`. It names the domain through `domain=`, a parent class,
   or a class it passes as `part_of`, `projector_for` or `event_type`. A parent
-  class or a linked class declared with `domain=` names that domain. One that a
-  live domain registered with `register()` names that domain, unless
-  it is a value object or an event. The message names both domains. A class
+  class or a linked class declared with `domain=` names that domain. One that
+  another live domain holds names that domain, unless it is a value object or
+  an event. The message names both domains. A class
   that a domain registered passes no domain on, so this check only refuses.
 - `init()` raises `IncorrectUsageError` for a class in the folder that another
-  live domain registered with `register()`.
+  live domain registered, unless it is a value object with no `part_of`.
 - After `init()`, a class statement in the folder raises `IncorrectUsageError`.
   This covers a class inside a function and a class in a module that first
   loads after `init()`. An abstract class and a class that names the folder's
