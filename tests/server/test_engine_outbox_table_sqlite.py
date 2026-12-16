@@ -1,11 +1,13 @@
 """The engine checks a real SQLite file for its outbox table at startup."""
 
 import pytest
+import sqlalchemy as sa
 
 from protean import Aggregate, Engine
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import String
+from tests.shared import provider_adapter
 
 
 class Record(Aggregate):
@@ -38,11 +40,23 @@ class TestEngineOutboxTableOnSqlite:
 
         assert str(exc.value) == (
             "Outbox table not found for provider 'default'. "
-            "Run 'protean db setup' or 'protean db setup-outbox' to create it."
+            "Run 'protean db setup' to create it, or 'protean db migrate' and "
+            "'protean db upgrade' on a database under migrations."
         )
+        assert "setup-outbox" not in str(exc.value)
+
+    def test_setup_database_creates_the_outbox_table(self, domain):
+        engine = provider_adapter(domain, "default")._engine
+        assert "outbox" not in sa.inspect(engine).get_table_names()
+
+        domain.setup_database()
+
+        table_names = sa.inspect(engine).get_table_names()
+        assert "outbox" in table_names
+        assert "record" in table_names
 
     def test_engine_starts_once_the_outbox_table_exists(self, domain):
-        domain.setup_outbox()
+        domain.setup_database()
 
         engine = Engine(domain, test_mode=True)
 

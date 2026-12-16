@@ -163,9 +163,9 @@ class TestOutboxInitializationSkipsUnmanaged:
             assert "secondary" in domain._outbox_repos
 
 
-class TestSetupOutboxSkipsUnmanaged:
+class TestSetupDatabaseWithOutboxSkipsUnmanaged:
     @pytest.mark.no_test_domain
-    def test_setup_outbox_skips_unmanaged_provider(self):
+    def test_setup_database_skips_unmanaged_provider(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
         domain.config["databases"]["unmanaged"] = {
@@ -175,10 +175,16 @@ class TestSetupOutboxSkipsUnmanaged:
         domain.init(traverse=False)
 
         with domain.domain_context():
+            managed = provider_adapter(domain, "default")
             unmanaged = provider_adapter(domain, "unmanaged")
-            with patch.object(unmanaged, "create_schema") as mock_create:
-                domain.setup_outbox()
-                mock_create.assert_not_called()
+            with (
+                patch.object(managed, "create_schema") as mock_managed_create,
+                patch.object(unmanaged, "create_schema") as mock_unmanaged_create,
+            ):
+                domain.setup_database()
+
+                mock_managed_create.assert_called_once()
+                mock_unmanaged_create.assert_not_called()
 
 
 class TestMixedManagedUnmanaged:

@@ -7,7 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from protean.cli import app
-from protean.exceptions import ConfigurationError, NoDomainException
+from protean.exceptions import NoDomainException
 from tests.shared import change_working_directory_to
 
 runner = CliRunner()
@@ -171,53 +171,13 @@ class TestDbTruncate:
             assert "Error loading Protean domain" in result.output
 
 
-class TestDbSetupOutbox:
-    @pytest.fixture(autouse=True)
-    def reset_path(self):
-        original_path = sys.path[:]
-        cwd = Path.cwd()
-
-        yield
-
-        sys.path[:] = original_path
-        os.chdir(cwd)
-
-    def test_creates_outbox_tables(self):
-        change_working_directory_to("test7")
-
-        mock_domain = MagicMock()
-        mock_domain.has_outbox = True
-
-        with patch("protean.cli._helpers.derive_domain", return_value=mock_domain):
-            result = runner.invoke(
-                app, ["db", "setup-outbox", "--domain", "publishing7.py"]
-            )
-            assert result.exit_code == 0
-            assert "Outbox tables created successfully" in result.output
-            mock_domain.setup_outbox.assert_called_once()
-
-    def test_with_invalid_domain(self):
-        with patch(
-            "protean.cli._helpers.derive_domain",
-            side_effect=NoDomainException("Not found"),
-        ):
-            result = runner.invoke(
-                app, ["db", "setup-outbox", "--domain", "invalid.py"]
-            )
-            assert result.exit_code != 0
-            assert "Error loading Protean domain" in result.output
-
-    def test_when_outbox_not_enabled(self):
-        change_working_directory_to("test7")
-
-        mock_domain = MagicMock()
-        mock_domain.setup_outbox.side_effect = ConfigurationError(
-            "Outbox is not enabled."
+class TestDbSetupOutboxRemoved:
+    def test_setup_outbox_is_no_longer_a_command(self):
+        result = runner.invoke(
+            app, ["db", "setup-outbox", "--domain", "publishing7.py"]
         )
 
-        with patch("protean.cli._helpers.derive_domain", return_value=mock_domain):
-            result = runner.invoke(
-                app, ["db", "setup-outbox", "--domain", "publishing7.py"]
-            )
-            assert result.exit_code != 0
-            assert "Error" in result.output
+        assert result.exit_code != 0
+        output = result.output.replace("\n", "")
+        assert "No such command" in output
+        assert "setup-outbox" in output

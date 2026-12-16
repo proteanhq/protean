@@ -3069,10 +3069,6 @@ class Domain:
         """Create the tables of aggregates, entities, projections and the outbox."""
         self._infrastructure.setup_database()
 
-    def setup_outbox(self) -> None:
-        """Create the outbox tables only."""
-        self._infrastructure.setup_outbox()
-
     def truncate_database(self) -> None:
         """Delete all rows from every table without dropping the tables."""
         self._infrastructure.truncate_database()

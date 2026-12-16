@@ -27,7 +27,6 @@ follow the standard today.
 | [`protean db setup`](data/database.md)       | Create all database tables         |
 | [`protean db drop`](data/database.md)        | Drop all database tables           |
 | [`protean db truncate`](data/database.md)    | Delete all data, preserve schema   |
-| [`protean db setup-outbox`](data/database.md)| Create only outbox tables          |
 | [`protean db init`](data/database.md)        | Create a migrations folder         |
 | [`protean db migrate`](data/database.md)     | Write a migration for model changes |
 | [`protean db upgrade`](data/database.md)     | Apply migrations to the database   |

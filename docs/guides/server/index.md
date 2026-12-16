@@ -33,9 +33,6 @@ Before starting the server, ensure your database tables are created:
 # Create all tables (aggregates, entities, projections, outbox)
 protean db setup --domain=my_domain
 
-# Create only outbox tables (useful when migrating to stream subscriptions)
-protean db setup-outbox --domain=my_domain
-
 # Create the migrations folder of the default provider
 protean db init --domain=my_domain
 

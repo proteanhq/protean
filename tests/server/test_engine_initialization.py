@@ -102,10 +102,13 @@ class TestEngineOutboxValidation:
                     ConfigurationError,
                     match=(
                         r"Outbox table not found for provider 'default'\. "
-                        r"Run 'protean db setup' or 'protean db setup-outbox'"
+                        r"Run 'protean db setup' to create it, or "
+                        r"'protean db migrate' and 'protean db upgrade'"
                     ),
-                ):
+                ) as exc:
                     Engine(domain, test_mode=True)
+
+                assert "setup-outbox" not in str(exc.value)
 
     @pytest.mark.no_test_domain
     def test_engine_lets_a_table_probe_error_reach_the_caller(self):

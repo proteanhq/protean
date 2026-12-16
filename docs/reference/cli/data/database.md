@@ -14,7 +14,6 @@ To change tables with migrations from the dev box to production, follow
 | `protean db setup` | Create all database tables | No |
 | `protean db drop` | Drop all database tables | Yes |
 | `protean db truncate` | Delete all rows, preserve schema | Yes |
-| `protean db setup-outbox` | Create only outbox tables | No |
 | `protean db init` | Create the migrations folder for one provider | No |
 | `protean db migrate` | Write a migration for the model's changes | No |
 | `protean db upgrade` | Apply migrations to the database | No |
@@ -83,26 +82,6 @@ protean db truncate --domain=my_domain --yes
 |--------|-------------|---------|
 | `--domain` | Domain module path | `.` (current directory) |
 | `--yes`, `-y` | Skip confirmation prompt | `False` |
-
-## `protean db setup-outbox`
-
-Creates only the outbox tables. Use this command when you migrate an existing
-domain from event-store subscriptions to stream subscriptions. In that case the
-main database tables already exist, but the outbox table does not.
-
-```bash
-protean db setup-outbox --domain=my_domain
-```
-
-This command requires that the outbox is enabled in your configuration
-(`default_subscription_type = "stream"`). If the outbox is not enabled, the
-command exits with an error.
-
-**Options**
-
-| Option | Description | Default |
-|--------|-------------|---------|
-| `--domain` | Domain module path | `.` (current directory) |
 
 ## `protean db init`
 
@@ -418,9 +397,12 @@ protean db truncate --domain=my_package.domain --yes
 # [server]
 # default_subscription_type = "stream"
 
-# Create only the outbox table (other tables already exist)
-protean db setup-outbox --domain=my_package.domain
+# Create the outbox table, along with any other missing table
+protean db setup --domain=my_package.domain
 ```
+
+On a database under migrations, run `protean db migrate` and then
+`protean db upgrade` in place of `protean db setup`.
 
 ### Full Reset
 

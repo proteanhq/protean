@@ -1084,7 +1084,8 @@ def _check_outbox_repo(
     if not outbox_repo._dao.has_table():
         raise ConfigurationError(
             f"Outbox table not found for provider '{provider_name}'. "
-            "Run 'protean db setup' or 'protean db setup-outbox' to create it."
+            "Run 'protean db setup' to create it, or 'protean db migrate' and "
+            "'protean db upgrade' on a database under migrations."
         )
     if provider_name in outbox_providers:
         return

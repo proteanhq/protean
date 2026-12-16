@@ -182,26 +182,6 @@ class InfrastructureManager:
             return None
         return store
 
-    def setup_outbox(self) -> None:
-        """Create only outbox tables.
-
-        Use it to move from event-store to stream subscriptions when the
-        aggregate tables already exist.
-
-        Raises:
-            ConfigurationError: The outbox is not enabled.
-        """
-        if not self._domain.has_outbox:
-            raise ConfigurationError(
-                "Outbox is not enabled. Set "
-                "'server.default_subscription_type = \"stream\"' "
-                "in your domain configuration."
-            )
-        for provider in self._domain.databases.values():
-            if not provider._managed:
-                continue
-            provider._create_schema()
-
     def truncate_database(self) -> None:
         """Delete all rows from every table without dropping the tables.
 
