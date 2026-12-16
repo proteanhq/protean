@@ -44,7 +44,7 @@ class AuditLog(Aggregate):
 **Wrong:**
 ```python
 # fragment
-class OrderEventHandler(EventHandler):
+class OrderEventHandler(EventHandler):  # Missing both part_of and stream_category!
     @handle(OrderPlaced)
     def handle(self, event):
         pass
@@ -144,7 +144,7 @@ The Unit of Work does not stop this. On a provider with transactions, such as th
 **Wrong:**
 ```python
 # fragment
-class TaskAuditor(EventHandler, part_of=AuditLog, stream_category="task"):
+class TaskAuditor(EventHandler, part_of=AuditLog, stream_category="task"):  # Breaks when Task's category changes
     @handle("$any")
     def on_any_task_event(self, event): ...
 ```

@@ -9,7 +9,7 @@ See [assets/command_handler_multiple_commands/domain.py](../assets/command_handl
 The examples on this page use these elements:
 
 ```python
-from protean import Aggregate, Command, handle
+from protean import Aggregate, Command, CommandHandler, handle
 from protean.fields import Identifier, String
 
 class Account(Aggregate):

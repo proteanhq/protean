@@ -20,7 +20,7 @@ An event handler runs side effects when an aggregate raises an event: it updates
 ## Basic structure
 
 ```python
-from protean import Aggregate, Domain, Event, EventHandler, handle
+from protean import Aggregate, Command, Domain, Event, EventHandler, handle
 from protean.fields import Identifier, String
 
 domain = Domain()

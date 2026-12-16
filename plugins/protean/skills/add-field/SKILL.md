@@ -56,6 +56,8 @@ when you add them up.
 be reusable:
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 class Money(ValueObject):
     amount = Decimal(required=True, precision=19, scale=4)
     currency = String(required=True, max_length=3)
@@ -145,7 +147,7 @@ If a repository filters on a field, add an index led by that field so the query 
 force a full table scan:
 
 ```python
-from protean import Aggregate, Index
+from protean import Aggregate, Index, ValueObject
 
 class User(Aggregate, indexes=[Index("email")]):
     email = String(required=True, max_length=254)

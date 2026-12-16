@@ -1,6 +1,6 @@
 # Value Objects in Aggregates
 
-An aggregate holds a value object through a `ValueObject` field, builds new value objects in its methods, and replaces a value object whole to change it.
+An aggregate holds a value object through a `ValueObjectField` field, builds new value objects in its methods, and replaces a value object whole to change it.
 
 ## Code
 
@@ -13,9 +13,10 @@ The complete implementation is in [assets/value_object_in_aggregate/domain.py](.
 ```python
 from decimal import Decimal as D
 
-from protean import Aggregate, ValueObject
+from protean import Aggregate, Entity, ValueObject
 
 from protean.exceptions import IncorrectUsageError
+from protean.fields import ValueObject as ValueObjectField
 
 
 class Money(ValueObject):
@@ -47,7 +48,7 @@ The rest of this page reuses this `Money` class.
 
 ### Multiple Value Objects
 
-An aggregate can hold several value objects, and the same value object type more than once, such as an `Order` with both `shipping_address = ValueObject(Address)` and `billing_address = ValueObject(Address)`. The rest of this page reuses this `Address`:
+An aggregate can hold several value objects, and the same value object type more than once, such as an `Order` with both `shipping_address = ValueObjectField(Address)` and `billing_address = ValueObjectField(Address)`. The rest of this page reuses this `Address`:
 
 ```python
 class Address(ValueObject):

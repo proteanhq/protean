@@ -105,6 +105,8 @@ class Money(Entity, part_of="Order"):
 ✅ **Correct: Use value object for data without identity**
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 domain = Domain()
 
 class Order(Aggregate):

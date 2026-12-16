@@ -31,7 +31,7 @@ A subscriber consumes messages that another system publishes on a broker stream,
 ## Basic structure
 
 ```python
-from protean import Aggregate, Domain, Subscriber
+from protean import Aggregate, Command, Domain, Subscriber
 from protean.fields import Decimal, Identifier, String
 
 domain = Domain()
@@ -154,7 +154,7 @@ class InventorySubscriber(Subscriber, stream="inventory_updates"):
 
 ```python
 # fragment
-class MySubscriber(Subscriber):
+class MySubscriber(Subscriber):  # Wrong! Missing stream
     def __call__(self, payload: dict) -> None:
         pass
 ```
@@ -172,7 +172,7 @@ stream was removed.
 
 ```python
 # fragment
-class PaymentReceivedSubscriber(Subscriber, stream="payments", idempotent=True):
+class PaymentReceivedSubscriber(Subscriber, stream="payments", idempotent=True):  # Wrong with an event-sourced Account
     def __call__(self, payload: dict) -> None:
         current_domain.process(Deposit(account_id=payload["account_id"]), asynchronous=False)
 ```

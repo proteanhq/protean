@@ -38,6 +38,8 @@ Error: `"Projections can only contain basic field types and ValueObjects. Remove
 
 ### Before (aggregate with complex types)
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 class Customer(Aggregate):
     name: String()
     email: String()

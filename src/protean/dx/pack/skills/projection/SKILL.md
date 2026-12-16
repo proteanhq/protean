@@ -90,7 +90,7 @@ Projections support these basic field types:
 | `DateTime` | `from protean.fields import DateTime` | `created_at: DateTime()` |
 | `Date` | `from protean.fields import Date` | `birth_date: Date()` |
 
-Projections also accept `ValueObject` fields (`from protean.fields import ValueObject`, e.g. `shipping_address = ValueObject(Address)`). A value object is stored as flattened shadow fields (`shipping_address_street`, `shipping_address_city`, ...) and each attribute is queryable on its own.
+Projections also accept `ValueObject` fields (`from protean.fields import ValueObject as ValueObjectField`, e.g. `shipping_address = ValueObjectField(Address)`). A value object is stored as flattened shadow fields (`shipping_address_street`, `shipping_address_city`, ...) and each attribute is queryable on its own.
 
 ## Quick example: Database-backed projection
 

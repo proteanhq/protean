@@ -33,7 +33,7 @@ When `domain.repository_for(Report)` is called:
 One aggregate can have a generic and a database-specific repository:
 
 ```python
-class ReportRepository(Repository, part_of=Report):
+class ReportRepository(Repository, part_of=Report):  # database_type="ALL" (default)
     """Generic repository: used for SQLite, in-memory, etc."""
     def find_by_type(self, report_type):
         return self.query.filter(report_type=report_type).all()

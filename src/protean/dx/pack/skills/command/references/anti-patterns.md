@@ -223,7 +223,7 @@ class ShipOrder(Command, part_of="Order"):  # Specific action
 class AbstractEntityCommand(Command, abstract=True):
     entity_id: Identifier(required=True)
 
-class CreateProduct(Command):
+class CreateProduct(AbstractEntityCommand):  # Missing part_of! Not abstract, so needs aggregate
     name: String(required=True)
 ```
 
@@ -233,7 +233,7 @@ class CreateProduct(Command):
 class AbstractEntityCommand(Command, abstract=True):
     entity_id: Identifier(required=True)
 
-class CreateProduct(Command, part_of="Product"):
+class CreateProduct(AbstractEntityCommand, part_of="Product"):  # Concrete commands need part_of
     name: String(required=True)
 ```
 

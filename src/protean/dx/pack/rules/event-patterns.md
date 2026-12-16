@@ -24,6 +24,8 @@ Commands and events carry only data — no behavior, no entities, no aggregates,
 or `HasMany` associations. Use simple fields and value objects only:
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 # Good — simple fields and value objects
 class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)

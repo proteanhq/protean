@@ -40,6 +40,8 @@ class Address(ValueObject):
 ### Using Value Objects in Aggregates
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 class Order(Aggregate):
     customer_id: Identifier(required=True)
     lines = HasMany("OrderLine")

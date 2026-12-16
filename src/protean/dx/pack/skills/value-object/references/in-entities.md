@@ -13,9 +13,10 @@ The complete implementation is in [assets/value_object_in_entity/domain.py](../a
 ```python
 from decimal import Decimal as D
 
-from protean import Entity, ValueObject
+from protean import Aggregate, Entity, ValueObject
 
 from protean.exceptions import IncorrectUsageError
+from protean.fields import ValueObject as ValueObjectField
 
 
 class Money(ValueObject):

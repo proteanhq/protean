@@ -74,7 +74,7 @@ class OrderFulfillmentPM(
 
 | Option | Purpose | Required |
 |--------|---------|----------|
-| `stream_categories` | List of stream categories to subscribe to | Yes (unless `aggregates` provided) |
+| `stream_categories` | List of stream categories to subscribe to | No (`domain.init()` takes them from `aggregates` or from the handled events) |
 | `aggregates` | List of aggregate classes (categories inferred) | Alternative to `stream_categories` |
 | `stream_category` | Stream name the PM's own transition events are written to; derived from the class name if unset | No |
 | `subscription_type` | `"stream"` or `"event_store"` | No |

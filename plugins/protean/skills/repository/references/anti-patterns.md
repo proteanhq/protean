@@ -36,7 +36,7 @@ class LineItem(Entity, part_of="Order"):
     item_id: Identifier(identifier=True)
     product_id: String(required=True)
 
-class LineItemRepository(Repository, part_of=LineItem):
+class LineItemRepository(Repository, part_of=LineItem):  # Wrong! LineItem is an entity, not an aggregate
     pass
 ```
 
@@ -75,7 +75,7 @@ def handle_place_order(self, command):
 
 ```python
 # fragment
-class OrderRepository(Repository):
+class OrderRepository(Repository):  # Missing part_of!
     pass
 ```
 

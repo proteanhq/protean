@@ -3,7 +3,7 @@
 The examples on this page use this aggregate, event, and projection:
 
 ```python
-from protean import Aggregate, Event, Projection
+from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
 
 class ProductAdded(Event, part_of="Product"):

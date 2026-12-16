@@ -12,33 +12,16 @@ class ProductInventory(Projection):
     stock_quantity: Integer(default=0)
 ```
 
-### Creating a projection record
+## Repository operations
 
-Build a `ProductInventory` and add it through its repository.
+The block below runs each operation in turn, against the domain declared above:
 
-### Updating a projection record
-
-Get the record, change a field, and add it again. `add()` handles both create and update.
-
-### Deleting a projection record
-
-Repositories have no `remove()` method. Delete projection records with a query. `delete()` returns the number of records it deleted. `delete()` removes only the records the query returns, and a query returns at most the projection's `limit` (100 by default). To remove every match of a broader filter, such as every product out of stock, lift the limit first.
-
-## Querying projections
-
-### Get by identifier
-
-Add a record, then get it back by its identifier field.
-
-### Query with the repository
-
-`find_by()` filters on one field. `query.all()` returns every record.
-
-## Projection state tracking
-
-Projections track their persistence state via the `state_` attribute. A new, unpersisted projection has `state_.is_new`; after `add()`, it has `state_.is_persisted`.
-
-The actions above run in sequence, against the domain declared above:
+- **Create:** build a `ProductInventory` and add it through its repository.
+- **Update:** get the record, change a field, and add it again. `add()` handles both create and update.
+- **Delete:** repositories have no `remove()` method. Delete projection records with a query. `delete()` returns the number of records it deleted. It removes only the records the query returns, and a query returns at most the projection's `limit` (100 by default). To remove every match of a broader filter, such as every product out of stock, lift the limit first.
+- **Get by identifier:** add a record, then get it back by its identifier field.
+- **Query:** `find_by()` filters on one field. `query.all()` returns every record.
+- **State tracking:** projections track their persistence state in the `state_` attribute. A new, unpersisted projection has `state_.is_new`. After `add()`, it has `state_.is_persisted`.
 
 ```python
 domain.init()

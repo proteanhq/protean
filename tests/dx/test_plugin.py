@@ -175,6 +175,8 @@ def test_ships_keeps_only_the_scaffold_package_markers() -> None:
     assert _ships("generate-test-scaffold/assets/scaffold_x/myapp/__init__.py")
     assert _ships("aggregate/assets/aggregate_basic/domain.py")
     assert not _ships("generate-test-scaffold/assets/__init__.py")
+    assert not _ships("generate-test-scaffold/assets/scaffold_x/__init__.py")
+    assert not _ships("generate-test-scaffold/assets/scaffold_x/tests/__init__.py")
     assert not _ships("aggregate/assets/__init__.py")
     assert not _ships("references/__init__.py")
 

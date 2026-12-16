@@ -70,7 +70,7 @@ class OrderPlaced(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
 ```
 
-**Why it matters:** Protean writes an event to its aggregate's stream. Decorating an event with neither `part_of` nor `stream_category` raises `IncorrectUsageError` at once: ``Event `OrderPlaced` needs to be associated with an aggregate or a stream``.
+**Why it matters:** Protean writes an event to its aggregate's stream. An event class with neither `part_of` nor `stream_category` passes its class statement, and `domain.init()` raises `IncorrectUsageError`: ``Event `OrderPlaced` needs to be associated with an aggregate or a stream``.
 
 ## 3. Including Entities in Events
 

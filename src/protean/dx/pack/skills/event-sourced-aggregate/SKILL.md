@@ -165,7 +165,7 @@ with domain.domain_context():
 ```python
 domain = Domain()
 
-from protean import EventSourcedRepository
+from protean import Aggregate, EventSourcedRepository
 
 class Account(Aggregate, event_sourced=True):
     account_id: Identifier(identifier=True)
@@ -214,9 +214,9 @@ You can mix patterns per-aggregate within the same domain:
 ```python
 domain = Domain()
 
-class Product(Aggregate): ...
+class Product(Aggregate): ...  # Standard: state stored directly
 
-class Order(Aggregate, event_sourced=True): ...
+class Order(Aggregate, event_sourced=True): ...  # Event sourced: state from events
 ```
 
 ## Common mistakes

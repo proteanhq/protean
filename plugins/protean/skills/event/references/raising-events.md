@@ -21,6 +21,8 @@ class Money(ValueObject):
 Most state changes raise a single event:
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
     order_id: String(required=True, identifier=True)
@@ -259,7 +261,7 @@ class Order(Aggregate):
 Events are automatically persisted when the aggregate is saved:
 
 ```python
-from protean import current_domain
+from protean import Aggregate, Event, ValueObject, current_domain
 
 domain.init()
 

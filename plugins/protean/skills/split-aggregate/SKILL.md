@@ -62,7 +62,7 @@ that nothing goes out for delivery before it is packed spans two of the moved
 entities, which is why they share one aggregate:
 
 ```python
-from protean import Aggregate, Entity
+from protean import Aggregate, Command, Entity, Event, EventHandler
 from protean.exceptions import ValidationError
 
 

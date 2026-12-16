@@ -16,7 +16,7 @@ rejects the change, so the field keeps its old value:
 ```python
 from decimal import Decimal as D
 
-from protean import Aggregate
+from protean import Aggregate, Entity
 
 from protean.exceptions import ValidationError
 

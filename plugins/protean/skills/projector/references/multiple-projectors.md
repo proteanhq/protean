@@ -9,7 +9,7 @@ Several projectors can handle the same events, each populating its own projectio
 Each projector listens to the same aggregate's events but updates a different projection. The example uses this aggregate, event, and two projections:
 
 ```python
-from protean import Aggregate, Event, Projection
+from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
 
 class ProductAdded(Event, part_of="Product"):

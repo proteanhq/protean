@@ -121,7 +121,7 @@ class ReportRepository(Repository, part_of=Report):
 A result that cannot become an aggregate, such as an aggregation or a two-column summary, needs the provider-level `raw()` instead. It hands back the rows as the database returned them. Look the provider up through the aggregate's own `meta_.database`, so the query runs against the database the repository is wired to:
 
 ```python
-from protean import Repository, current_domain
+from protean import Aggregate, Repository, current_domain
 
 class ReportRepository(Repository, part_of=Report):
     def find_summary_stats(self):

@@ -21,8 +21,8 @@ metadata:
 
 > **Illustrative, guided refactoring.** This is a before→after walkthrough, not an
 > automated transform: recognize the smell and apply the change yourself, adapting to the
-> code at hand. The `extract_vo_*_before.py` assets are the intentional starting point
-> (primitive obsession); the `*_after.py` assets show the target.
+> code at hand. The `extract_vo_*_before/domain.py` assets are the intentional starting point
+> (primitive obsession); the `*_after/domain.py` assets show the target.
 
 Identify primitive field groups or single fields representing domain concepts, extract them
 into value objects, and update all references.

@@ -156,7 +156,17 @@ def evaluate(report: dict, allowlist: frozenset[tuple[str, str]]) -> list[str]:
 
 def test_asset_discovery_is_not_vacuous():
     assets = discover_assets(SKILLS_ROOT)
-    every = discover_examples(SKILLS_ROOT)
+    # A walk apart from the glob in ``discover_examples``, so a broken glob
+    # shows up as a count mismatch.
+    every = [
+        path
+        for path in SKILLS_ROOT.rglob("domain.py")
+        if path.relative_to(SKILLS_ROOT).parts[1] == "assets"
+        and not (
+            path.relative_to(SKILLS_ROOT).parts[0] == "generate-test-scaffold"
+            and path.relative_to(SKILLS_ROOT).parts[2].startswith("scaffold_")
+        )
+    ]
     exempt = [path for path in every if is_exempt(path)]
     assert assets, "discovered no assets under the DX pack"
     assert len(assets) == len(every) - len(exempt)

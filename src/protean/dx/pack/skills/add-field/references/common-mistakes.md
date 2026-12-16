@@ -61,6 +61,8 @@ class Order(Aggregate):
 
 **Good**:
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 class Money(ValueObject):
     amount: Decimal(required=True, precision=19, scale=4)
     currency: String(max_length=3, default="USD")
@@ -176,7 +178,7 @@ class Product(Aggregate):
 
 **Good**:
 ```python
-from protean import Aggregate
+from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import ValidationError
 
 class Product(Aggregate):
@@ -204,14 +206,14 @@ class Product(Aggregate):
 **Bad**:
 ```python
 # fragment
-class LineItem(Entity):
+class LineItem(Entity):  # ERROR! Missing part_of
     product_id: String(required=True)
     quantity: Integer(required=True)
 ```
 
 **Good**:
 ```python
-class LineItem(Entity, part_of="Order"):
+class LineItem(Entity, part_of="Order"):  # Correct!
     product_id: String(required=True)
     quantity: Integer(required=True)
 ```

@@ -56,7 +56,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from protean import current_domain
+from protean import Aggregate, Command, CommandHandler, current_domain
 
 
 @asynccontextmanager

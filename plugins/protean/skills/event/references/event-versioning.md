@@ -84,6 +84,8 @@ Breaking changes require incrementing the version:
 
 **Adding required fields:**
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 # v1 - original
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
@@ -166,7 +168,7 @@ Do not put a version number in a class name, such as `OrderPlacedV2`. The framew
 Transform old event versions to new format when reading:
 
 ```python
-from protean import Event, Upcaster
+from protean import Aggregate, Event, Upcaster, ValueObject
 
 
 class OrderPlaced(Event, part_of="Order"):

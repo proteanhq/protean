@@ -288,7 +288,7 @@ Prioritize fixes by:
 A domain with these elements:
 
 ```python
-from protean import Aggregate, Command
+from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import ValidationError
 
 

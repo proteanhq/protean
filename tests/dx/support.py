@@ -53,7 +53,8 @@ def load_asset(path: Path, skills_root: Path = SKILLS_ROOT) -> types.ModuleType:
     again. Its ``__name__`` is never ``"__main__"``, so the demo block does not
     run. The loader calls no ``init()``. The autouse fixture in
     ``tests/dx/conftest.py`` closes the asset's domains and removes its modules
-    after the test.
+    after the test. Load each path once per test: a second load fails at the
+    asset's ``init()``, because the first load's domain still holds the folder.
 
     Raises:
         FileNotFoundError: No file lies at ``path``.

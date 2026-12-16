@@ -11,7 +11,7 @@ Pass options as class keywords: `class MyProjection(Projection, database="postgr
 By default, projections use the `"default"` database provider:
 
 ```python
-class ProductInventory(Projection):
+class ProductInventory(Projection):  # Uses database="default"
     product_id: Identifier(identifier=True)
     name: String(required=True)
 ```
@@ -64,7 +64,7 @@ fields.
 
 ```python
 from sqlalchemy import Column, Text
-from protean import DatabaseModel
+from protean import DatabaseModel, Projection
 
 class CustomInventoryModel(
     DatabaseModel,
@@ -81,13 +81,13 @@ class CustomInventoryModel(
 Default query result limit, `100` unless set:
 
 ```python
-class UserSummary(Projection, limit=50):
+class UserSummary(Projection, limit=50):  # Limit to 50 results
     user_id: Identifier(identifier=True)
 
-class FullReport(Projection, limit=None):
+class FullReport(Projection, limit=None):  # No limit (unlimited)
     report_id: Identifier(identifier=True)
 
-class AnotherReport(Projection, limit=-1):
+class AnotherReport(Projection, limit=-1):  # Negative values treated as None (unlimited)
     report_id: Identifier(identifier=True)
 ```
 

@@ -22,6 +22,8 @@ class Money(ValueObject):
 Don't remove the old fields yet. Add the new field in parallel:
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 class Order(Aggregate):
     # Old fields (keep temporarily)
     total_amount = Decimal(precision=19, scale=4, default=D(0))
@@ -74,7 +76,7 @@ class Order(Aggregate):
 If events carry the old field names, you need an upcaster:
 
 ```python
-from protean import Event, Upcaster
+from protean import Aggregate, Event, Upcaster, ValueObject
 
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 2

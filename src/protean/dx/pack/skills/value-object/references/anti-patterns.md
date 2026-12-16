@@ -29,6 +29,7 @@ Validation and rules for the amount and the address get repeated wherever the fi
 **✅ Good: Using value objects**
 ```python
 from decimal import Decimal as D
+from protean.fields import ValueObject as ValueObjectField
 
 
 class Money(ValueObject):
@@ -248,7 +249,7 @@ email = Email(address="")  # Should fail!
 
 **✅ Good: Validation built-in**
 ```python
-from protean import ValueObject
+from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import ValidationError
 from protean.fields.validators import RegexValidator
 

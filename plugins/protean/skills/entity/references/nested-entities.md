@@ -14,7 +14,7 @@ The complete implementation is in [assets/entity_nested/domain.py](../assets/ent
 from datetime import UTC, datetime
 from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
 
-from protean import Aggregate, Domain, invariant
+from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
 from protean.fields import DateTime, Decimal, HasMany, Identifier, Integer, String, Text
 

@@ -18,7 +18,7 @@ metadata:
 An upcaster transforms old event payloads to the current schema during deserialization. Define one by subclassing `Upcaster` and implementing `upcast()`:
 
 ```python
-from protean import Domain, Event, Upcaster
+from protean import Aggregate, Domain, Event, EventHandler, Upcaster
 from protean.fields import Decimal, Identifier, String
 
 domain = Domain()

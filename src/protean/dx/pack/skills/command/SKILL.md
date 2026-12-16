@@ -150,6 +150,8 @@ class PlaceOrder(Command, part_of="Order"):
 Instead: Only fields and value objects
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 domain = Domain()
 
 class Order(Aggregate):

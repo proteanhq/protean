@@ -7,7 +7,7 @@ A cross-aggregate projector listens to events from more than one aggregate and c
 The examples on this page use two aggregates:
 
 ```python
-from protean import Aggregate
+from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
 
 class User(Aggregate):

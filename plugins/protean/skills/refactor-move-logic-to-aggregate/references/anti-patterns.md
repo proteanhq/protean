@@ -103,7 +103,7 @@ def title_must_not_be_empty(self):
 
 ```python
 # Good: invariant for cross-field business rules
-from protean import Aggregate
+from protean import Aggregate, Command, CommandHandler, Event
 from protean.exceptions import ValidationError
 
 

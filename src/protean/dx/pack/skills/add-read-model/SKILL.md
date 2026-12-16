@@ -45,7 +45,7 @@ Before building a read model, understand:
 Create a flat data structure that holds what the query returns.
 
 ```python
-from protean import Projection
+from protean import Aggregate, Event, Projection
 from protean.fields import Decimal, Identifier, Integer, String
 
 class ProductListing(Projection):

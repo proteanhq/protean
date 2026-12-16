@@ -5,7 +5,7 @@
 The examples on this page use a standard `Product` aggregate and an event-sourced `Account` aggregate:
 
 ```python
-from protean import Aggregate, Event
+from protean import Aggregate, Command, CommandHandler, Event
 from protean.core.aggregate import apply
 from protean.fields import Decimal, Identifier, String
 

@@ -19,7 +19,11 @@ the following hold.
 - **Runnable examples.** Each example is a `domain.py` in its own folder under
   `assets/`. Every example builds a real domain and initializes against the
   installed framework. `tests/dx/test_examples.py` runs all of them, so a broken
-  example fails the test run.
+  example fails the test run. Two kinds of file under `assets/` are no example.
+  The test scaffolds of `generate-test-scaffold` are pytest projects, and
+  `tests/dx/test_scaffold_tests_pass.py` runs them. The relay module `app.py` of
+  `extract_bounded_context_after` drives its two domains, and
+  `tests/dx/test_extract_bounded_context_example.py` runs it.
   Assets that show a problem on purpose are exempt from the next check: each
   `domain.py` in a folder whose name ends in `_before`, and
   `saga_before_unclosed/domain.py`, `audit_sample_codebase/domain.py` and

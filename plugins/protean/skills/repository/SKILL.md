@@ -157,7 +157,7 @@ items = self.query.filter(status="open").all(with_total=False).items
 ```python
 # fragment
 # Wrong! Never persist entities directly
-class LineItemRepository(Repository, part_of=LineItem):
+class LineItemRepository(Repository, part_of=LineItem):  # LineItem is an entity, not an aggregate
     pass
 ```
 

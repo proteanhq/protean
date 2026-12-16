@@ -200,6 +200,8 @@ class Weight(ValueObject):
 ### In Entity Methods
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 class LineItem(Entity, part_of="Order"):
     product_id: String(required=True)
     quantity: Integer(required=True, min_value=1)

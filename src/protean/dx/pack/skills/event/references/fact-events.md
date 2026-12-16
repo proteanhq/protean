@@ -11,6 +11,8 @@ The complete implementation is in [assets/event_fact/domain.py](../assets/event_
 A fact event carries every field of the aggregate. You do not declare the event class. Set `fact_events=True` on the aggregate, and Protean generates an `<Aggregate>FactEvent` class from the aggregate's fields during `domain.init()`. For `Customer`, the class is `CustomerFactEvent`.
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")

@@ -4,7 +4,8 @@
 domain. Each scaffold is a small project: the package ``myapp`` holds the
 domain in ``myapp/domain.py``, and ``tests/`` holds the tests and the conftest
 of SKILL.md Step 7. One run copies each scaffold into an empty directory and
-runs its ``tests/`` folder there, the way a user copies it into a project. That
+runs its ``tests/`` folder there with ``python -m pytest``, which puts that
+directory on ``sys.path`` so ``myapp`` imports, as an installed package does. That
 directory has no ``pyproject.toml``, no ``domain.toml`` and none of this
 repository's ``conftest.py`` files, so the child runs under default
 configuration. The protean pytest plugin still loads through its entry point,
@@ -202,7 +203,8 @@ def test_scaffold_tests_import_from_the_package_and_declare_no_element(scaffold)
     classes = [node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
     assert classes, f"{module.name} groups no tests in a class"
     for node in classes:
-        assert node.name.startswith("Test") and not node.bases, node.name
+        assert node.name.startswith("Test"), node.name
+        assert not node.bases and not node.decorator_list, node.name
 
 
 @pytest.mark.parametrize("scaffold", SCAFFOLDS, ids=lambda path: path.name)

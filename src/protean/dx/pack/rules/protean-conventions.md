@@ -53,4 +53,4 @@ globs: "**/*.py"
 ## Domain Context
 
 - Always wrap domain operations in `domain.domain_context()`
-- Use `domain.init(traverse=False)` in tests when registering elements manually
+- In tests, import elements from the project package and set up the domain with `DomainFixture` from `protean.integrations.pytest`. A test module declares no element classes

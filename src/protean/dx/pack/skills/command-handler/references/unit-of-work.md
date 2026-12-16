@@ -12,7 +12,7 @@ These decisions record this behavior:
 The examples on this page use these elements:
 
 ```python
-from protean import Aggregate, Command, handle
+from protean import Aggregate, Command, CommandHandler, handle
 from protean.fields import Identifier, String
 
 class Order(Aggregate):

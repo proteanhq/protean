@@ -50,7 +50,7 @@ PLUGIN_REFERENCES_ROOT = f"{PLUGIN_ROOT}/{REFERENCES_DIR}"
 # apart from the ones in a test scaffold, where it marks the project package
 # ``myapp`` that the generate-test-scaffold skill teaches.
 _PACKAGE_MARKER = "__init__.py"
-_SCAFFOLD_FILES = "generate-test-scaffold/assets/scaffold_*/*"
+_SCAFFOLD_FILES = "generate-test-scaffold/assets/scaffold_*/myapp/__init__.py"
 
 # Python writes this cache beside a pack asset that someone imports by hand. It is
 # local build output, so the render and the scan of the committed tree skip it.

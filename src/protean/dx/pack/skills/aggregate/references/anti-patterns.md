@@ -312,6 +312,8 @@ class Order(Aggregate):
 ✅ **Good:**
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 domain = Domain(name="EntityVsValueObjectGood")
 
 class Address(ValueObject):

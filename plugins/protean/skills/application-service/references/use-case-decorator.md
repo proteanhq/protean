@@ -76,6 +76,7 @@ The `_use_case` attribute on the wrapper marks it as a use case method. The wrap
 ```python
 from protean import Aggregate, ApplicationService, ValueObject
 from protean.fields import Integer, List, ValueObject as ValueObjectField
+from protean.fields import ValueObject as ValueObjectField
 
 class LineItem(ValueObject):
     sku: String(required=True)

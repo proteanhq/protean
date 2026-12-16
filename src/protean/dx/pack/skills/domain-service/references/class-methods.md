@@ -13,7 +13,7 @@ The complete implementation is in [assets/domain_service_class_methods/domain.py
 The service works on these aggregates. `Order.confirm()` raises `OrderConfirmed` with the items, so the inventory can reserve stock later, when an event handler issues it a command:
 
 ```python
-from protean import Aggregate, Entity, Event
+from protean import Aggregate, DomainService, Entity, Event
 from protean.exceptions import ValidationError
 
 class OrderConfirmed(Event, part_of="Order"):

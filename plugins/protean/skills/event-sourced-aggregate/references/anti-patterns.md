@@ -104,7 +104,7 @@ Set every field in the first event's handler, as `account_opened` does in the `A
 
 ### The Problem
 
-A standard `Repository` subclass registered for an event-sourced aggregate raises `IncorrectUsageError`. It raises when `domain.register()` runs with `part_of` naming a class that is already event sourced, and `domain.init()` checks every registered repository again. A state-based repository is the wrong persistence model for an ES aggregate.
+A standard `Repository` subclass registered for an event-sourced aggregate raises `IncorrectUsageError`. The class statement passes, and `domain.init()` raises when it registers the repository. A state-based repository is the wrong persistence model for an ES aggregate.
 
 ```python
 # fragment

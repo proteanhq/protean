@@ -19,7 +19,7 @@ The examples on this page use these elements:
 ```python
 import logging
 
-from protean import Aggregate, Event
+from protean import Aggregate, Event, EventHandler
 
 from protean.exceptions import ObjectNotFoundError
 

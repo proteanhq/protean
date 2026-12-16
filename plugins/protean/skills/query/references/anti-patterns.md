@@ -55,8 +55,8 @@ Keep the query a pure DTO; dispatch it to a handler with `domain.dispatch()`.
 ## Associations and rich types
 
 Queries take basic fields and value objects only. An association
-(`HasOne`/`HasMany`/`Reference`) raises `IncorrectUsageError` when the class is
-decorated: `Queries can only contain basic field types. Remove lines (HasMany)
+(`HasOne`/`HasMany`/`Reference`) raises `IncorrectUsageError` when the class
+statement runs: `Queries can only contain basic field types. Remove lines (HasMany)
 from class SearchOrders`.
 
 ```python

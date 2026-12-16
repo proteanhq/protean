@@ -26,7 +26,7 @@ class OrderSummary(Projection):
 Projectors use the `@on` decorator imported from `protean.core.projector`:
 
 ```python
-from protean import Projector
+from protean import Projection, Projector
 from protean.core.projector import on
 
 class OrderSummaryProjector(

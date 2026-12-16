@@ -42,7 +42,7 @@ class Email(ValueObject):
     )
 ```
 
-An aggregate that holds `email = ValueObject(Email)` gets the check with no validation code of its own.
+An aggregate that holds `email = ValueObjectField(Email)` gets the check with no validation code of its own.
 
 ## Validation Patterns
 

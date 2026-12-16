@@ -5,7 +5,7 @@ The examples on this page use these elements:
 ```python
 from datetime import datetime, timezone
 
-from protean import Aggregate, Command, Event, handle
+from protean import Aggregate, Command, CommandHandler, Event, handle
 from protean.fields import DateTime, Identifier, Integer, String
 
 class Order(Aggregate):
@@ -44,7 +44,7 @@ class PlaceOrder(Command, part_of="Order"):
 **Wrong:**
 ```python
 # fragment
-class OrderCommandHandler(CommandHandler):
+class OrderCommandHandler(CommandHandler):  # Missing part_of!
     @handle(PlaceOrder)
     def handle(self, command):
         pass
@@ -194,7 +194,7 @@ Protean raises `IncorrectUsageError: Method 'handle' in Command Handler 'OrderCo
 **Wrong:**
 ```python
 # fragment
-class PlaceOrder(Command):
+class PlaceOrder(Command):  # Missing part_of!
     order_id: Identifier(required=True)
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

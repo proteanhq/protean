@@ -21,8 +21,8 @@ metadata:
 
 > **Illustrative, guided refactoring.** This is a before→after walkthrough, not an
 > automated transform: recognize the smell and apply the change yourself, adapting to the
-> code at hand. The `introduce_events_*_before.py` asset is the intentional starting point
-> (cross-aggregate coupling); the `*_after.py` asset shows the event-driven target.
+> code at hand. The `introduce_events_*_before/domain.py` asset is the intentional starting point
+> (cross-aggregate coupling); the `*_after/domain.py` asset shows the event-driven target.
 
 Replace direct cross-aggregate calls with domain events and event handlers, establishing
 proper transaction boundaries and enabling eventual consistency.

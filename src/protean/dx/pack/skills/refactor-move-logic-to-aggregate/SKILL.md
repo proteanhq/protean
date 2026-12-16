@@ -21,8 +21,8 @@ metadata:
 
 > **Illustrative, guided refactoring.** This is a before→after walkthrough, not an
 > automated transform: recognize the smell and apply the change yourself, adapting to the
-> code at hand. The `move_logic_*_before.py` asset is the intentional starting point
-> (anemic aggregate / fat handler); the `*_after.py` asset shows the rich-aggregate target.
+> code at hand. The `move_logic_*_before/domain.py` asset is the intentional starting point
+> (anemic aggregate / fat handler); the `*_after/domain.py` asset shows the rich-aggregate target.
 
 Identify business logic that has leaked out of aggregates into handlers, services, or endpoints,
 and move it back into rich aggregate methods with proper invariants and events.

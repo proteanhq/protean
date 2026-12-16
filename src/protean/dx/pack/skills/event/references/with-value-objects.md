@@ -18,6 +18,8 @@ class User(Aggregate):
 The most common value object in business events:
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")

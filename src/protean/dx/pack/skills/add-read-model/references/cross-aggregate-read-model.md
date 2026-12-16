@@ -52,7 +52,7 @@ class CustomerOrderSummary(Projection):
 The projector listens to both aggregates:
 
 ```python
-from protean import Projector
+from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
 
 class CustomerOrderSummaryProjector(

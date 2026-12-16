@@ -25,7 +25,7 @@ Domain services are **stateless orchestrators** for complex business logic that 
 The examples on this page use these aggregates. `Order.confirm()` raises `OrderConfirmed` with the items, so the inventory side can reserve stock when it handles the event. `Order.cancel()` does the same with `OrderCancelled`, so the inventory side can release the stock.
 
 ```python
-from protean import Aggregate, Entity, Event
+from protean import Aggregate, DomainService, Entity, Event
 from protean.exceptions import ValidationError
 
 class OrderConfirmed(Event, part_of="Order"):

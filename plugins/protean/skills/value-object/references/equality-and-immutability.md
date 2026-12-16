@@ -157,7 +157,7 @@ The [example at the end of this page](#a-runnable-example) replaces an `Account`
 
 ### Value Objects Have No ID
 
-Marking a field as the identifier raises `IncorrectUsageError` when the class is registered:
+Marking a field as the identifier raises `IncorrectUsageError` when the class statement runs:
 
 ```python
 import pytest
@@ -173,7 +173,7 @@ A plain `Auto()` field without `identifier=True` is accepted. It is not an ident
 
 ### Value Objects Cannot Be Unique
 
-Marking a field `unique=True` raises `IncorrectUsageError` at registration in the same way: "Value Objects cannot contain fields marked 'unique'".
+Marking a field `unique=True` raises `IncorrectUsageError` when the class statement runs, in the same way: "Value Objects cannot contain fields marked 'unique'".
 
 ## Practical Implications
 

@@ -13,9 +13,10 @@ The complete implementation is in [assets/value_object_nested/domain.py](../asse
 ```python
 from decimal import Decimal as D
 
-from protean import ValueObject
+from protean import Aggregate, ValueObject
 
 from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.fields import ValueObject as ValueObjectField
 
 
 class Coordinates(ValueObject):

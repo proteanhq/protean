@@ -1,8 +1,8 @@
 """Build every DX-pack skill example and require it to initialize.
 
 The examples run in one child interpreter, which keeps their domains and
-registrations out of this test process. Each example runs under its own
-``run_name``, so their registrations cannot collide. The ``run_name`` is never
+registrations out of this test process. Each example loads under its own
+module name, so their registrations cannot collide. The module name is never
 ``"__main__"``, so the runner skips each demo block. Several demo blocks start
 a uvicorn server that never returns. ``test_example_demos.py`` runs the demo
 blocks.
@@ -56,12 +56,12 @@ def _independent_asset_count() -> int:
         if not assets_dir.is_dir():
             continue
         for folder, subfolders, files in os.walk(assets_dir):
-            # The test scaffolds are pytest projects, so the walk skips them.
-            subfolders[:] = [
-                name
-                for name in subfolders
-                if not (folder == str(assets_dir) and name.startswith("scaffold_"))
-            ]
+            # The test scaffolds of ``generate-test-scaffold`` are pytest
+            # projects, so the walk skips them.
+            if skill_dir.name == "generate-test-scaffold" and folder == str(assets_dir):
+                subfolders[:] = [
+                    name for name in subfolders if not name.startswith("scaffold_")
+                ]
             total += files.count("domain.py")
     return total
 

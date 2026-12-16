@@ -9,7 +9,7 @@ The example uses this aggregate, event, and projection:
 ```python
 import logging
 
-from protean import Aggregate, Event, Projection
+from protean import Aggregate, Event, Projection, Projector
 
 from protean.core.projector import on
 

@@ -13,7 +13,7 @@ The complete implementation is in [assets/entity_with_hasmany/domain.py](../asse
 ```python
 from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
 
-from protean import Aggregate, Domain
+from protean import Aggregate, Domain, Entity
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from protean.fields import Decimal, Float, HasMany, Identifier, Integer, String
 
@@ -91,9 +91,9 @@ class LineItem(Entity, part_of="Order"):
 
 ### Adding Entities to Collection
 
-Creating instances needs an initialized domain and an active domain context:
-
 The HasMany collection behaves like a Python list. `get_one_from_line_items()` and `filter_line_items()` take keyword arguments and match on equality only. For other comparisons, such as a price above 100, use a list comprehension.
+
+Creating instances needs an initialized domain and an active domain context:
 
 ```python
 domain.init()

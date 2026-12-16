@@ -139,7 +139,7 @@ class Money(ValueObject):
 Value objects only support `@invariant.post` (since they're immutable and created atomically). Invariants run automatically after initialization.
 
 ```python
-from protean import ValueObject, invariant
+from protean import Aggregate, Entity, ValueObject, invariant
 
 class DateRange(ValueObject):
     start_date: String(required=True)
@@ -178,6 +178,8 @@ class Price(ValueObject):
 ### In aggregates
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 class Account(Aggregate):
     balance = ValueObjectField(Balance, required=True)
     account_number: String(required=True, max_length=20)
@@ -334,7 +336,7 @@ with domain.domain_context():
 
 - **Trying to modify value objects**: VOs are immutable. Replace the entire VO instead: `account.balance = Balance(currency="USD", amount=D("200.00"))`
 - **Adding identity fields**: VOs cannot have fields marked `identifier=True` or `unique=True`; registering one raises `IncorrectUsageError`. A plain `Auto()` field is accepted, but it generates a new value per instance and breaks equality. Use Entity if you need identity.
-- **Using primitives instead of VOs**: Use `total = ValueObject(Money)` instead of separate `total_amount`/`total_currency` fields.
+- **Using primitives instead of VOs**: Use `total = ValueObjectField(Money)` instead of separate `total_amount`/`total_currency` fields.
 
 See [Anti-patterns](references/anti-patterns.md) for detailed examples of each mistake.
 

@@ -28,6 +28,8 @@ Extracting in one place but not another:
 
 ```python
 # fragment
+from protean.fields import ValueObject as ValueObjectField
+
 # Inconsistent: Money on aggregate but not on entity
 class Order(Aggregate):
     total = ValueObjectField(Money)  # Extracted

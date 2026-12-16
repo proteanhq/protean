@@ -591,6 +591,24 @@ def test_orphaned_asset_is_named(tmp_path):
     assert report.orphans == [f"{SKILLS_DIR}/alpha/{ASSETS_DIR}/orphan/domain.py"]
 
 
+@pytest.mark.parametrize(
+    "orphan", ["shop/sales/domain.py", "scaffold_x/tests/test_order.py"]
+)
+def test_orphaned_nested_asset_is_named(tmp_path, orphan):
+    root = _make_pack(tmp_path)
+    _add_skill(
+        root,
+        "alpha",
+        "See [example](assets/shop/domain.py).",
+        assets={"shop/domain.py": "x = 1\n", orphan: "x = 1\n"},
+    )
+
+    report = scan_pack(root)
+
+    assert report.dangling == []
+    assert report.orphans == [f"{SKILLS_DIR}/alpha/{ASSETS_DIR}/{orphan}"]
+
+
 def test_skill_missing_verify_link_is_named(tmp_path):
     root = _make_pack(tmp_path)
     _add_skill(root, "alpha", "A recipe with no verify link.", link_verify=False)

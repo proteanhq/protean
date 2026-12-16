@@ -101,6 +101,8 @@ with domain.domain_context():
 Events can contain value objects for complex immutable data:
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 domain = Domain()
 
 class Order(Aggregate):

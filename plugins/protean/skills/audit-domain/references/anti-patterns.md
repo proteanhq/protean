@@ -56,6 +56,8 @@ class Order:
 ```
 
 ```python
+from protean.fields import ValueObject as ValueObjectField
+
 class Money(ValueObject):
     amount = Decimal(required=True, precision=19, scale=4)
     currency = String(max_length=3, default="USD")
