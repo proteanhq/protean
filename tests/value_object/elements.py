@@ -1,13 +1,12 @@
 from enum import Enum
 
-from protean import invariant
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, Integer, String, ValueObject
+from protean.fields import Float, Identifier, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Email(BaseValueObject):
+class Email(ValueObject):
     """An email address, made of a local part and a domain part."""
 
     address: String(max_length=254, required=True)
@@ -29,8 +28,8 @@ class Email(BaseValueObject):
         )
 
 
-class User(BaseAggregate):
-    email = ValueObject(Email, required=True)
+class User(Aggregate):
+    email = ValueObjectField(Email, required=True)
     name: String(max_length=255)
 
 
@@ -46,7 +45,7 @@ class Currency(Enum):
     CAD = "CAD"
 
 
-class Balance(BaseValueObject):
+class Balance(ValueObject):
     """An amount of money in a currency named by its three-letter code."""
 
     currency: String(max_length=3, choices=Currency)
@@ -58,8 +57,8 @@ class Balance(BaseValueObject):
             raise ValidationError({"amount": ["cannot be less than 1 Trillion"]})
 
 
-class Account(BaseAggregate):
-    balance = ValueObject(Balance, required=True)
+class Account(Aggregate):
+    balance = ValueObjectField(Balance, required=True)
     kind: String(max_length=15, required=True)
 
 
@@ -68,7 +67,7 @@ class BuildingStatus(Enum):
     DONE = "DONE"
 
 
-class Building(BaseValueObject):
+class Building(ValueObject):
     name: String(max_length=50)
     floors: Integer()
     status: String(choices=BuildingStatus)
@@ -88,10 +87,10 @@ class Building(BaseValueObject):
             raise ValidationError({"status": ["should be DONE"]})
 
 
-class PolymorphicConnection(BaseValueObject):
+class PolymorphicConnection(ValueObject):
     connected_id: Identifier(referenced_as="connected_id")
     connected_type: String(referenced_as="connected_type", max_length=15)
 
 
-class PolymorphicOwner(BaseAggregate):
-    connector = ValueObject(PolymorphicConnection)
+class PolymorphicOwner(Aggregate):
+    connector = ValueObjectField(PolymorphicConnection)

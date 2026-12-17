@@ -32,8 +32,7 @@ import re
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import HasMany, HasOne, Integer, Reference, String
 from protean.infra.dao import DAO
@@ -42,43 +41,43 @@ from protean.utils.globals import current_domain
 from tests.shared import provider_adapter
 
 
-class Vault(BaseAggregate):
+class Vault(Aggregate):
     name: String(required=True)
     coins = HasMany("tests.repository.test_fk_insert_ordering.Coin")
 
 
-class Coin(BaseEntity):
+class Coin(Entity, part_of=Vault):
     denomination: Integer(default=1)
     vault = Reference("tests.repository.test_fk_insert_ordering.Vault")
 
 
-class Locker(BaseAggregate):
+class Locker(Aggregate):
     name: String(required=True)
     badge = HasOne("tests.repository.test_fk_insert_ordering.Badge")
 
 
-class Badge(BaseEntity):
+class Badge(Entity, part_of=Locker):
     code: String(required=True)
     locker = Reference("tests.repository.test_fk_insert_ordering.Locker")
 
 
-class Zone(BaseAggregate):
+class Zone(Aggregate):
     name: String(required=True)
     areas = HasMany("tests.repository.test_fk_insert_ordering.Area")
 
 
-class Area(BaseEntity):
+class Area(Entity, part_of=Zone):
     name: String(required=True)
     spots = HasMany("tests.repository.test_fk_insert_ordering.Spot")
     zone = Reference("tests.repository.test_fk_insert_ordering.Zone")
 
 
-class Spot(BaseEntity):
+class Spot(Entity, part_of=Area):
     label: String(required=True)
     area = Reference("tests.repository.test_fk_insert_ordering.Area")
 
 
-class Plain(BaseAggregate):
+class Plain(Aggregate):
     """Aggregate with no child associations."""
 
     name: String(required=True)
@@ -88,12 +87,12 @@ class Plain(BaseAggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Vault)
-    test_domain.register(Coin, part_of=Vault)
+    test_domain.register(Coin)
     test_domain.register(Locker)
-    test_domain.register(Badge, part_of=Locker)
+    test_domain.register(Badge)
     test_domain.register(Zone)
-    test_domain.register(Area, part_of=Zone)
-    test_domain.register(Spot, part_of=Area)
+    test_domain.register(Area)
+    test_domain.register(Spot)
     test_domain.register(Plain)
     test_domain.init(traverse=False)
 

@@ -5,20 +5,23 @@ The option stays on ``meta_`` with a default of ``False``.
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, Event
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 
 
-class User(BaseAggregate):
+class User(Aggregate, fact_events=True):
+    name: String()
+
+
+class SomeEvent(Event, part_of=User):
+    id: Identifier(identifier=True)
     name: String()
 
 
 class TestIsFactEventRejected:
     def test_register_event_with_is_fact_event_raises(self, test_domain):
-        class SomeEvent(BaseEvent):
+        class SomeEvent(Event):
             id: Identifier(identifier=True)
             name: String()
 
@@ -28,11 +31,10 @@ class TestIsFactEventRejected:
         assert "is_fact_event" in str(exc.value)
         assert "framework" in str(exc.value)
 
-    def test_event_decorator_with_is_fact_event_raises(self, test_domain):
+    def test_event_class_keyword_is_fact_event_raises(self):
         with pytest.raises(ConfigurationError) as exc:
 
-            @test_domain.event(part_of=User, is_fact_event=True)
-            class SomeEvent(BaseEvent):
+            class SomeEvent(Event, part_of=User, is_fact_event=True):
                 id: Identifier(identifier=True)
                 name: String()
 
@@ -41,13 +43,12 @@ class TestIsFactEventRejected:
         # marks the internal-option branch.
         assert "framework" in str(exc.value)
 
-    def test_register_command_with_is_fact_event_raises(self, test_domain):
-        class SomeCommand(BaseCommand):
-            id: Identifier(identifier=True)
-            name: String()
-
+    def test_command_class_keyword_is_fact_event_raises(self):
         with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(SomeCommand, part_of=User, is_fact_event=True)
+
+            class SomeCommand(Command, part_of=User, is_fact_event=True):
+                id: Identifier(identifier=True)
+                name: String()
 
         assert "is_fact_event" in str(exc.value)
         assert "framework" in str(exc.value)
@@ -55,17 +56,13 @@ class TestIsFactEventRejected:
 
 class TestIsFactEventDefaultPreserved:
     def test_normal_event_has_is_fact_event_false(self, test_domain):
-        class SomeEvent(BaseEvent):
-            id: Identifier(identifier=True)
-            name: String()
-
-        test_domain.register(SomeEvent, part_of=User)
+        test_domain.register(SomeEvent)
         test_domain.init(traverse=False)
 
         assert SomeEvent.meta_.is_fact_event is False
 
     def test_generated_fact_event_has_is_fact_event_true(self, test_domain):
-        test_domain.register(User, fact_events=True)
+        test_domain.register(User)
         test_domain.init(traverse=False)
 
         event_records = test_domain.registry._elements["EVENT"]

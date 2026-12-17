@@ -1,28 +1,27 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.fields import Identifier, String
 from protean.utils import _fully_qualified_name
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command):
     user_id: Identifier()
     email: String()
 
 
-def test_registering_an_command_handler_manually(test_domain):
-    class UserCommandHandler(BaseCommandHandler):
-        pass
+class UserCommandHandler(CommandHandler, part_of=User):
+    pass
 
+
+def test_registering_an_command_handler_manually(test_domain):
     try:
-        test_domain.register(UserCommandHandler, part_of=User)
+        test_domain.register(UserCommandHandler)
     except Exception:
         pytest.fail("Failed to register an Command Handler manually")
 
@@ -32,15 +31,14 @@ def test_registering_an_command_handler_manually(test_domain):
     )
 
 
-def test_registering_an_command_handler_via_annotation(test_domain):
+def test_registering_an_command_handler_with_class_keywords(test_domain):
+    """A handler that declares `part_of` as a class keyword registers without options."""
     try:
-
-        @test_domain.command_handler(part_of=User)
-        class UserCommandHandler(BaseCommandHandler):
-            pass
-
+        test_domain.register(UserCommandHandler)
     except Exception:
-        pytest.fail("Failed to register an Command Handler via annotation")
+        pytest.fail(
+            "Failed to register an Command Handler declared with class keywords"
+        )
 
     assert (
         _fully_qualified_name(UserCommandHandler)

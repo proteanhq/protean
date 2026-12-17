@@ -1,24 +1,57 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Command, Event, Upcaster
 from protean.fields import Identifier, String
 from protean.utils import fqn as get_fqn
 from protean.utils.eventing import Message
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     order_id = Identifier(identifier=True)
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier(identifier=True)
     customer_name = String(renamed_from=["name", "cust"])
 
 
+class PlacedWithAliasOfLiveField(Event, part_of=Order):
+    order_id = Identifier(identifier=True)
+    name = String()
+    customer_name = String(renamed_from="name")
+
+
+class PlacedWithSharedAlias(Event, part_of=Order):
+    order_id = Identifier(identifier=True)
+    first = String(renamed_from="old")
+    second = String(renamed_from="old")
+
+
+class PlaceOrder(Command, part_of=Order):
+    order_id = Identifier(identifier=True)
+    customer_name = String(renamed_from="name")
+
+
+class OrderPlacedV2(Event, part_of=Order):
+    __version__ = 2
+    order_id = Identifier(identifier=True)
+    customer_name = String(renamed_from="name")
+    currency = String(default="USD")
+
+
+class UpcastOrderPlaced(
+    Upcaster,
+    event_type=OrderPlacedV2,
+    from_version=1,
+    to_version=2,
+):
+    def upcast(self, data: dict) -> dict:
+        data["name"] = data["name"].title()
+        data.setdefault("currency", "EUR")
+        return data
+
+
 def _register(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
     test_domain.init(traverse=False)
 
 
@@ -118,39 +151,23 @@ class TestResolveFieldAliasesHelper:
 
 class TestRenameEdgeCases:
     def test_alias_matching_a_live_field_does_not_clobber(self, test_domain):
-        class Order(BaseAggregate):
-            order_id = Identifier(identifier=True)
-
-        class Placed(BaseEvent):
-            order_id = Identifier(identifier=True)
-            name = String()
-            customer_name = String(renamed_from="name")
-
         test_domain.register(Order)
-        test_domain.register(Placed, part_of=Order)
+        test_domain.register(PlacedWithAliasOfLiveField)
         test_domain.init(traverse=False)
 
         resolved = Message._resolve_field_aliases(
-            Placed, {"order_id": "o1", "name": "Alice"}
+            PlacedWithAliasOfLiveField, {"order_id": "o1", "name": "Alice"}
         )
         assert resolved["name"] == "Alice"
         assert "customer_name" not in resolved
 
     def test_two_fields_sharing_an_alias_does_not_crash(self, test_domain):
-        class Order(BaseAggregate):
-            order_id = Identifier(identifier=True)
-
-        class Placed(BaseEvent):
-            order_id = Identifier(identifier=True)
-            first = String(renamed_from="old")
-            second = String(renamed_from="old")
-
         test_domain.register(Order)
-        test_domain.register(Placed, part_of=Order)
+        test_domain.register(PlacedWithSharedAlias)
         test_domain.init(traverse=False)
 
         resolved = Message._resolve_field_aliases(
-            Placed, {"order_id": "o1", "old": "X"}
+            PlacedWithSharedAlias, {"order_id": "o1", "old": "X"}
         )
         assert resolved["first"] == "X"
         assert "old" not in resolved
@@ -160,16 +177,8 @@ class TestRenameEdgeCases:
 class TestCommandRename:
     def test_command_resolves_alias(self, test_domain):
         """Commands share the ``to_domain_object`` path with events."""
-
-        class Order(BaseAggregate):
-            order_id = Identifier(identifier=True)
-
-        class PlaceOrder(BaseCommand):
-            order_id = Identifier(identifier=True)
-            customer_name = String(renamed_from="name")
-
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
+        test_domain.register(PlaceOrder)
         test_domain.init(traverse=False)
 
         resolved = Message._resolve_field_aliases(
@@ -181,29 +190,9 @@ class TestCommandRename:
 class TestUpcasterAndRename:
     def test_upcaster_then_rename_compose(self, test_domain):
         # The upcaster runs before old keys resolve onto renamed fields.
-        class Order(BaseAggregate):
-            order_id = Identifier(identifier=True)
-
-        class OrderPlacedV2(BaseEvent):
-            __version__ = 2
-            order_id = Identifier(identifier=True)
-            customer_name = String(renamed_from="name")
-            currency = String(default="USD")
-
-        class UpcastOrderPlaced(BaseUpcaster):
-            def upcast(self, data: dict) -> dict:
-                data["name"] = data["name"].title()
-                data.setdefault("currency", "EUR")
-                return data
-
         test_domain.register(Order)
-        test_domain.register(OrderPlacedV2, part_of=Order)
-        test_domain.register(
-            UpcastOrderPlaced,
-            event_type=OrderPlacedV2,
-            from_version=1,
-            to_version=2,
-        )
+        test_domain.register(OrderPlacedV2)
+        test_domain.register(UpcastOrderPlaced)
         test_domain.init(traverse=False)
 
         # A v1 payload: old `name` key, no `currency`.

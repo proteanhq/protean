@@ -8,8 +8,8 @@ import inspect
 
 import pytest
 
+from protean import Repository
 from protean.core import repository
-from protean.core.repository import BaseRepository
 
 HELPERS = [
     "_save_root",
@@ -37,4 +37,4 @@ def test_helper_is_a_module_level_function(name):
 
 @pytest.mark.parametrize("name", HELPERS)
 def test_helper_is_not_an_attribute_of_base_repository(name):
-    assert not hasattr(BaseRepository, name)
+    assert not hasattr(Repository, name)

@@ -1,9 +1,8 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate, atomic_change
-from protean.core.entity import BaseEntity, invariant
-from protean.core.event import BaseEvent
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Entity, Event, ValueObject
+from protean.core.aggregate import atomic_change
+from protean.core.entity import invariant
 from protean.exceptions import ValidationError
 from protean.fields import (
     Dict,
@@ -14,20 +13,20 @@ from protean.fields import (
     List,
     Reference,
     String,
-    ValueObject,
 )
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount: Float()
     currency: String(max_length=3)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String(max_length=50)
     balance: Float(default=0.0)
     nickname: String(max_length=50)
-    limit = ValueObject(Money)
+    limit = ValueObjectField(Money)
 
     @invariant.pre
     def name_must_not_be_frozen(self):
@@ -57,11 +56,11 @@ class Account(BaseAggregate):
         self.balance -= amount
 
 
-class AccountRenamed(BaseEvent):
+class AccountRenamed(Event, part_of=Account):
     name: String(max_length=50)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     total: Float(default=0.0)
     items = HasMany("OrderItem")
     note = HasOne("OrderNote")
@@ -77,20 +76,20 @@ class Order(BaseAggregate):
             raise ValidationError({"_entity": ["Note cannot be blank"]})
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity, part_of=Order):
     quantity: Integer()
     price: Float()
 
 
-class OrderNote(BaseEntity):
+class OrderNote(Entity, part_of=Order):
     text: String(max_length=100)
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     name: String(max_length=50)
 
 
-class Invoice(BaseAggregate):
+class Invoice(Aggregate):
     amount: Float()
     customer = Reference(Customer)
 
@@ -105,8 +104,8 @@ class Invoice(BaseAggregate):
             raise ValidationError({"customer": ["Large invoices need a customer"]})
 
 
-class CreditLine(BaseAggregate):
-    limit = ValueObject(Money)
+class CreditLine(Aggregate):
+    limit = ValueObjectField(Money)
 
     @invariant.post
     def limit_is_required(self):
@@ -114,7 +113,7 @@ class CreditLine(BaseAggregate):
             raise ValidationError({"limit": ["Limit is required"]})
 
 
-class Basket(BaseAggregate):
+class Basket(Aggregate):
     lines = HasMany("BasketLine")
 
     @invariant.post
@@ -129,16 +128,16 @@ class Basket(BaseAggregate):
                 raise ValidationError({"_entity": ["Price cannot be negative"]})
 
 
-class BasketLine(BaseEntity):
-    price = ValueObject(Money)
+class BasketLine(Entity, part_of=Basket):
+    price = ValueObjectField(Money)
     tags = HasMany("LineTag")
 
 
-class LineTag(BaseEntity):
+class LineTag(Entity, part_of=BasketLine):
     label: String(max_length=20)
 
 
-class Score(BaseAggregate):
+class Score(Aggregate):
     points: Integer()
 
     @invariant.post
@@ -148,7 +147,7 @@ class Score(BaseAggregate):
             raise ValidationError({"points": ["Points cannot be negative"]})
 
 
-class Playlist(BaseAggregate):
+class Playlist(Aggregate):
     tags = List(content_type=String)
     settings = Dict()
 
@@ -162,16 +161,16 @@ class Playlist(BaseAggregate):
 def register_elements(test_domain):
     test_domain.register(Money)
     test_domain.register(Account)
-    test_domain.register(AccountRenamed, part_of=Account)
+    test_domain.register(AccountRenamed)
     test_domain.register(Order)
-    test_domain.register(OrderItem, part_of=Order)
-    test_domain.register(OrderNote, part_of=Order)
+    test_domain.register(OrderItem)
+    test_domain.register(OrderNote)
     test_domain.register(Customer)
     test_domain.register(Invoice)
     test_domain.register(CreditLine)
     test_domain.register(Basket)
-    test_domain.register(BasketLine, part_of=Basket)
-    test_domain.register(LineTag, part_of=BasketLine)
+    test_domain.register(BasketLine)
+    test_domain.register(LineTag)
     test_domain.register(Score)
     test_domain.register(Playlist)
     test_domain.init(traverse=False)

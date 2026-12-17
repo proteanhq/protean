@@ -6,8 +6,7 @@ A stored child that was replaced or removed is deleted once.
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.fields import Auto, HasOne, String
 
 from .child_entities import Comment, Post, PostMeta
@@ -16,8 +15,8 @@ from .child_entities import Comment, Post, PostMeta
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
-    test_domain.register(PostMeta, part_of=Post)
-    test_domain.register(Comment, part_of=Post)
+    test_domain.register(PostMeta)
+    test_domain.register(Comment)
     test_domain.init(traverse=False)
 
 
@@ -216,13 +215,13 @@ class TestRemovingAnEditedStoredHasManyChild:
         assert _stored_comments(test_domain, post) == []
 
 
-class Ticket(BaseAggregate):
+class Ticket(Aggregate):
     title: String(required=True)
 
     receipt = HasOne("Receipt")
 
 
-class Receipt(BaseEntity):
+class Receipt(Entity, part_of=Ticket):
     id = Auto(identifier=True, increment=True)
     note: String()
 
@@ -231,7 +230,7 @@ class TestAssigningAHasOneChildWithAnAutoIncrementIdentifier:
     @pytest.fixture(autouse=True)
     def register_ticket(self, test_domain):
         test_domain.register(Ticket)
-        test_domain.register(Receipt, part_of=Ticket)
+        test_domain.register(Receipt)
         test_domain.init(traverse=False)
 
     def test_the_save_stores_a_child_assigned_after_creation(self, test_domain):

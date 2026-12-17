@@ -4,20 +4,20 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
-from protean.fields import Boolean, Integer, String, ValueObject
+from protean import Aggregate, ValueObject
+from protean.fields import Boolean, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class StockLevels(BaseValueObject):
+class StockLevels(ValueObject):
     on_hand = Integer(default=0)
     reserved = Integer(default=0)
     available = Integer(default=0)
 
 
-class InventoryItem(BaseAggregate):
+class InventoryItem(Aggregate):
     sku = String()
-    levels = ValueObject(StockLevels)
+    levels = ValueObjectField(StockLevels)
 
 
 def test_all_default_vo_is_falsy_but_present():
@@ -100,23 +100,23 @@ class TestStandardRepositoryRoundTrip:
         assert reloaded.levels is None
 
 
-class Flag(BaseValueObject):
+class Flag(ValueObject):
     enabled = Boolean(default=False)
 
 
-class FeatureToggle(BaseAggregate):
+class FeatureToggle(Aggregate):
     name = String()
-    flag = ValueObject(Flag)
+    flag = ValueObjectField(Flag)
 
 
-class AllNoneVO(BaseValueObject):
+class AllNoneVO(ValueObject):
     note = String()
     label = String()
 
 
-class Tag(BaseAggregate):
+class Tag(Aggregate):
     name = String()
-    meta = ValueObject(AllNoneVO)
+    meta = ValueObjectField(AllNoneVO)
 
 
 # ``Flag`` is falsy, but its column holds ``False``, which is not NULL.

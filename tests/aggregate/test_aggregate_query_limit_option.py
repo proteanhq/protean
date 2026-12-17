@@ -1,10 +1,22 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Date
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
+    ordered_on: Date()
+
+
+class OrderWithLimit500(Aggregate, limit=500):
+    ordered_on: Date()
+
+
+class OrderWithLimitNone(Aggregate, limit=None):
+    ordered_on: Date()
+
+
+class OrderWithNegativeLimit(Aggregate, limit=-1):
     ordered_on: Date()
 
 
@@ -20,20 +32,20 @@ def test_entity_query_limit_is_100_by_default(test_domain):
 
 
 def test_entity_query_limit_can_be_explicitly_set_in_entity_config(test_domain):
-    test_domain.register(Order, limit=500)
+    test_domain.register(OrderWithLimit500)
 
-    assert Order.meta_.limit == 500
+    assert OrderWithLimit500.meta_.limit == 500
 
 
 def test_entity_query_limit_can_be_unlimited(test_domain):
-    test_domain.register(Order, limit=None)
+    test_domain.register(OrderWithLimitNone)
 
-    assert Order.meta_.limit is None
+    assert OrderWithLimitNone.meta_.limit is None
 
 
 def test_entity_query_limit_is_unlimited_when_limit_is_set_to_negative_value(
     test_domain,
 ):
-    test_domain.register(Order, limit=-1)
+    test_domain.register(OrderWithNegativeLimit)
 
-    assert Order.meta_.limit is None
+    assert OrderWithNegativeLimit.meta_.limit is None

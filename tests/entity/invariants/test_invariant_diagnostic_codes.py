@@ -2,8 +2,9 @@ import pickle
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, atomic_change
-from protean.core.entity import BaseEntity, invariant
+from protean import Aggregate, Entity
+from protean.core.aggregate import atomic_change
+from protean.core.entity import invariant
 from protean.exceptions import ValidationError
 from protean.fields import Boolean, Float, HasMany, Identifier, Integer, String
 from protean.ir.diagnostics import DiagnosticCode, resolve
@@ -12,7 +13,7 @@ POST = DiagnosticCode.INVARIANT_POST_FAILED.value
 PRE = DiagnosticCode.INVARIANT_PRE_FAILED.value
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_number: Identifier(identifier=True)
     balance: Float(default=0.0)
     status: String(choices=["ACTIVE", "FROZEN"], default="ACTIVE")
@@ -31,7 +32,7 @@ class Account(BaseAggregate):
         self.balance -= amount
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     total: Float(default=0.0)
     status: String(default="PENDING")
@@ -47,7 +48,7 @@ class Order(BaseAggregate):
             raise ValidationError({"status": ["Unknown status"]})
 
 
-class Widget(BaseAggregate):
+class Widget(Aggregate):
     widget_id: Identifier(identifier=True)
     a: Integer(default=0)
     b: Integer(default=0)
@@ -63,7 +64,7 @@ class Widget(BaseAggregate):
             raise ValidationError({"b": ["b must be >= 0"]})
 
 
-class Inventory(BaseAggregate):
+class Inventory(Aggregate):
     name: String(max_length=50)
     products = HasMany("Product")
 
@@ -73,7 +74,7 @@ class Inventory(BaseAggregate):
             raise ValidationError({"name": ["Name is reserved"]})
 
 
-class Product(BaseEntity):
+class Product(Entity, part_of=Inventory):
     name: String(max_length=50, required=True)
     price: Float(required=True)
 
@@ -83,12 +84,12 @@ class Product(BaseEntity):
             raise ValidationError({"price": ["Price must be positive"]})
 
 
-class Kit(BaseAggregate):
+class Kit(Aggregate):
     name: String(max_length=50)
     parts = HasMany("Part")
 
 
-class Part(BaseEntity):
+class Part(Entity, part_of=Kit):
     locked: Boolean(default=False)
 
     @invariant.pre(code="PART_LOCKED")
@@ -97,7 +98,7 @@ class Part(BaseEntity):
             raise ValidationError({"_entity": ["Part is locked"]})
 
 
-class Gadget(BaseAggregate):
+class Gadget(Aggregate):
     gadget_id: Identifier(identifier=True)
     value: Integer(default=0)
     status: String(choices=["ON", "OFF"], default="ON")
@@ -122,10 +123,10 @@ def register_elements(test_domain):
     test_domain.register(Order)
     test_domain.register(Widget)
     test_domain.register(Inventory)
-    test_domain.register(Product, part_of=Inventory)
+    test_domain.register(Product)
     test_domain.register(Gadget)
     test_domain.register(Kit)
-    test_domain.register(Part, part_of=Kit)
+    test_domain.register(Part)
     test_domain.init(traverse=False)
 
 

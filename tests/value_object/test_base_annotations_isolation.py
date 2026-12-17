@@ -11,8 +11,9 @@ from collections.abc import Iterator
 import pytest
 from pydantic._internal._model_construction import ModelMetaclass
 
-from protean.core.value_object import BaseValueObject
-from protean.fields import String, ValueObject
+from protean import ValueObject
+from protean.fields import String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import declared_fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -27,7 +28,7 @@ def metaclass_annotations_read() -> Iterator[None]:
         del ModelMetaclass.__annotations__
 
 
-class Coordinates(BaseValueObject):
+class Coordinates(ValueObject):
     latitude: float
     longitude: float
 
@@ -35,21 +36,21 @@ class Coordinates(BaseValueObject):
 @pytest.mark.usefixtures("metaclass_annotations_read")
 class TestBaseValueObjectAnnotationsStayClean:
     def test_assignment_style_nested_value_object_does_not_reach_the_base(self):
-        base_annotations = inspect.get_annotations(BaseValueObject)
+        base_annotations = inspect.get_annotations(ValueObject)
 
-        class Location(BaseValueObject):
+        class Location(ValueObject):
             city = String(max_length=50)
-            coordinates = ValueObject(Coordinates)
+            coordinates = ValueObjectField(Coordinates)
 
         assert "coordinates" in declared_fields(Location)
-        assert inspect.get_annotations(BaseValueObject) == base_annotations
+        assert inspect.get_annotations(ValueObject) == base_annotations
 
     def test_later_value_object_has_only_its_own_fields(self):
-        class Location(BaseValueObject):
+        class Location(ValueObject):
             city = String(max_length=50)
-            coordinates = ValueObject(Coordinates)
+            coordinates = ValueObjectField(Coordinates)
 
-        class Tag(BaseValueObject):
+        class Tag(ValueObject):
             label: String()
 
         assert set(declared_fields(Tag)) == {"label"}

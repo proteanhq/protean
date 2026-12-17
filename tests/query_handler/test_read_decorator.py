@@ -1,27 +1,25 @@
 import pytest
 
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
+from protean import Projection, Query, QueryHandler
 from protean.fields import Float, Identifier, String
 from protean.utils.mixins import read
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     customer_name = String(max_length=100)
     total_amount = Float()
 
 
-class GetOrdersByCustomer(BaseQuery):
+class GetOrdersByCustomer(Query, part_of=OrderSummary):
     customer_id = Identifier(required=True)
 
 
-class GetOrderById(BaseQuery):
+class GetOrderById(Query, part_of=OrderSummary):
     order_id = Identifier(required=True)
 
 
-class OrderSummaryQueryHandler(BaseQueryHandler):
+class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
     @read(GetOrdersByCustomer)
     def get_by_customer(self, query):
         return [{"order_id": "1", "customer_id": query.customer_id}]
@@ -34,9 +32,9 @@ class OrderSummaryQueryHandler(BaseQueryHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(OrderSummary)
-    test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-    test_domain.register(GetOrderById, part_of=OrderSummary)
-    test_domain.register(OrderSummaryQueryHandler, part_of=OrderSummary)
+    test_domain.register(GetOrdersByCustomer)
+    test_domain.register(GetOrderById)
+    test_domain.register(OrderSummaryQueryHandler)
     test_domain.init(traverse=False)
 
 

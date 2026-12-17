@@ -1,17 +1,17 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import String, ValueObject
+from protean.fields import String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Foo(BaseValueObject):
+class Foo(ValueObject):
     bar: String()
     qux: String()
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     unit_no: String()
     street_no: String(required=True)
     street_name: String(required=True)
@@ -20,11 +20,27 @@ class Address(BaseValueObject):
     zipcode: String(required=True)
 
 
-def test_that_a_vo_can_be_declared_optional(test_domain):
-    class Foobar(BaseAggregate):
-        baz: String(required=True)
-        foo = ValueObject(Foo)
+class Foobar(Aggregate):
+    baz: String(required=True)
+    foo = ValueObjectField(Foo)
 
+
+class FoobarWithRequiredFoo(Aggregate):
+    baz: String(required=True)
+    foo = ValueObjectField(Foo, required=True)
+
+
+class User(Aggregate):
+    name: String(required=True)
+    address = ValueObjectField(Address)
+
+
+class UserWithRequiredAddress(Aggregate):
+    name: String(required=True)
+    address = ValueObjectField(Address, required=True)
+
+
+def test_that_a_vo_can_be_declared_optional(test_domain):
     test_domain.register(Foobar)
 
     try:
@@ -34,21 +50,13 @@ def test_that_a_vo_can_be_declared_optional(test_domain):
 
 
 def test_that_a_vo_can_be_declared_mandatory(test_domain):
-    class Foobar(BaseAggregate):
-        baz: String(required=True)
-        foo = ValueObject(Foo, required=True)
-
-    test_domain.register(Foobar)
+    test_domain.register(FoobarWithRequiredFoo)
 
     with pytest.raises(ValidationError):
-        Foobar(baz="baz")
+        FoobarWithRequiredFoo(baz="baz")
 
 
 def test_that_a_vo_can_have_mandatory_fields_but_declared_optional(test_domain):
-    class User(BaseAggregate):
-        name: String(required=True)
-        address = ValueObject(Address)
-
     test_domain.register(User)
 
     try:
@@ -58,11 +66,7 @@ def test_that_a_vo_can_have_mandatory_fields_but_declared_optional(test_domain):
 
 
 def test_that_a_vo_can_have_mandatory_fields_and_can_be_declared_mandatory(test_domain):
-    class User(BaseAggregate):
-        name: String(required=True)
-        address = ValueObject(Address, required=True)
-
-    test_domain.register(User)
+    test_domain.register(UserWithRequiredAddress)
 
     with pytest.raises(ValidationError):
-        User(name="John Doe")
+        UserWithRequiredAddress(name="John Doe")

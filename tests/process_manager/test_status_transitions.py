@@ -5,9 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, ProcessManager
 from protean.exceptions import ValidationError
 from protean.fields import Identifier, field
 from protean.utils.mixins import handle
@@ -19,19 +17,19 @@ class OrderStatus(Enum):
     CONFIRMED = "CONFIRMED"
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer_id: Identifier()
 
 
-class OrderStarted(BaseEvent):
+class OrderStarted(Event, part_of=Order):
     order_id: Identifier()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier()
 
 
-class FulfillmentPM(BaseProcessManager):
+class FulfillmentPM(ProcessManager, stream_categories=["test::order"]):
     order_id: Identifier()
     status: OrderStatus = field(
         default=OrderStatus.DRAFT,
@@ -53,9 +51,9 @@ class FulfillmentPM(BaseProcessManager):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderStarted, part_of=Order)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(FulfillmentPM, stream_categories=["test::order"])
+    test_domain.register(OrderStarted)
+    test_domain.register(OrderPlaced)
+    test_domain.register(FulfillmentPM)
     test_domain.init(traverse=False)
 
 

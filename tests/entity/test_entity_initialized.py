@@ -1,16 +1,16 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity, invariant
+from protean import Aggregate, Entity
+from protean.core.entity import invariant
 from protean.exceptions import ValidationError
 from protean.fields import Float, Integer, String
 
 
-class Store(BaseAggregate):
+class Store(Aggregate):
     name: String(max_length=50)
 
 
-class Item(BaseEntity):
+class Item(Entity, part_of=Store):
     name: String(max_length=10, required=True)
     price: Float(required=True)
     quantity: Integer(default=0)
@@ -24,7 +24,7 @@ class Item(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Store)
-    test_domain.register(Item, part_of=Store)
+    test_domain.register(Item)
     test_domain.init(traverse=False)
 
 

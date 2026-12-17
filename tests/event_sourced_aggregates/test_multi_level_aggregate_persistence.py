@@ -1,68 +1,59 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.value_object import BaseValueObject
-from protean.fields import (
-    HasMany,
-    HasOne,
-    Identifier,
-    Integer,
-    List,
-    String,
-    ValueObject,
-)
+from protean import Aggregate, Entity, Event, ValueObject
+from protean.core.aggregate import apply
+from protean.fields import HasMany, HasOne, Identifier, Integer, List, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Department(BaseEntity):
+class Department(Entity, part_of="University"):
     name: String(max_length=50)
     dean = HasOne("Dean")
 
 
-class Dean(BaseEntity):
+class Dean(Entity, part_of=Department):
     name: String(max_length=50)
     age: Integer(min_value=21)
     office = HasOne("Office")
 
 
-class Office(BaseEntity):
+class Office(Entity, part_of=Dean):
     building: String(max_length=25)
     room: Integer(min_value=1)
 
 
-class OfficeVO(BaseValueObject):
+class OfficeVO(ValueObject):
     id: Identifier()
     building: String(max_length=25)
     room: Integer(min_value=1)
 
 
-class DeanVO(BaseValueObject):
+class DeanVO(ValueObject):
     id: Identifier()
     name: String(max_length=50)
     age: Integer(min_value=21)
-    office = ValueObject(OfficeVO)
+    office = ValueObjectField(OfficeVO)
 
 
-class DepartmentVO(BaseValueObject):
+class DepartmentVO(ValueObject):
     id: Identifier()
     name: String(max_length=50)
-    dean = ValueObject(DeanVO)
+    dean = ValueObjectField(DeanVO)
 
 
-class UniversityCreated(BaseEvent):
+class UniversityCreated(Event, part_of="University"):
     id: Identifier(identifier=True)
     _version: Integer()
     name: String(max_length=50)
-    departments: List(content_type=ValueObject(DepartmentVO))
+    departments: List(content_type=ValueObjectField(DepartmentVO))
 
 
-class NameChanged(BaseEvent):
+class NameChanged(Event, part_of="University"):
     id: Identifier(identifier=True)
     name: String(max_length=50)
 
 
-class University(BaseAggregate):
+class University(Aggregate, event_sourced=True):
     name: String(max_length=50)
     departments = HasMany(Department)
 
@@ -103,12 +94,12 @@ class University(BaseAggregate):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(University, event_sourced=True)
-    test_domain.register(Department, part_of=University)
-    test_domain.register(Dean, part_of=Department)
-    test_domain.register(Office, part_of=Dean)
-    test_domain.register(UniversityCreated, part_of=University)
-    test_domain.register(NameChanged, part_of=University)
+    test_domain.register(University)
+    test_domain.register(Department)
+    test_domain.register(Dean)
+    test_domain.register(Office)
+    test_domain.register(UniversityCreated)
+    test_domain.register(NameChanged)
     test_domain.init(traverse=False)
 
 

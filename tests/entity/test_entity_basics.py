@@ -4,12 +4,12 @@ from uuid import uuid4
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity, invariant
+from protean import Aggregate, Entity
+from protean.core.entity import invariant
 from protean.exceptions import NotSupportedError, ValidationError
 
 
-class Warehouse(BaseAggregate):
+class Warehouse(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -17,7 +17,7 @@ class Warehouse(BaseAggregate):
     name: Annotated[str, Field(max_length=50)]
 
 
-class Product(BaseEntity):
+class Product(Entity, part_of=Warehouse):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -32,7 +32,7 @@ class Product(BaseEntity):
             raise ValidationError({"price": ["Price must be positive"]})
 
 
-class StrictProduct(BaseEntity):
+class StrictProduct(Entity, part_of=Warehouse):
     """A product sold from a warehouse until it is discontinued."""
 
     id: str = Field(
@@ -57,15 +57,15 @@ class StrictProduct(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Warehouse)
-    test_domain.register(Product, part_of=Warehouse)
-    test_domain.register(StrictProduct, part_of=Warehouse)
+    test_domain.register(Product)
+    test_domain.register(StrictProduct)
     test_domain.init(traverse=False)
 
 
 class TestEntityStructure:
     def test_base_entity_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError) as exc:
-            BaseEntity()
+            Entity()
         assert "cannot be instantiated" in str(exc.value)
 
     def test_entity_has_container_fields(self):

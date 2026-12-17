@@ -1,9 +1,9 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import String, ValueObject
+from protean.fields import String
+from protean.fields import ValueObject as ValueObjectField
 
 
 class EmailValidator:
@@ -29,14 +29,14 @@ class EmailValidator:
             raise ValidationError(self.error)
 
 
-class Email(BaseValueObject):
+class Email(ValueObject):
     """An email address, made of a local part and a domain part."""
 
     address: String(max_length=254, required=True, validators=[EmailValidator()])
 
 
-class User(BaseAggregate):
-    email = ValueObject(Email)
+class User(Aggregate):
+    email = ValueObjectField(Email)
     name: String(max_length=30)
     timezone: String(max_length=30)
 

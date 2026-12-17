@@ -11,10 +11,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Event, Projection, Projector
+from protean.core.projector import on
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, ObjectNotFoundError
 from protean.fields import Identifier, Integer, String
@@ -34,31 +32,45 @@ from protean.utils.globals import current_domain
 from tests.shared import FrozenClock, provider_adapter
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     name = String()
 
 
-class ReviewApproved(BaseEvent):
+class ReviewApproved(Event, part_of=Product):
     product_id = Identifier()
 
 
-class ProductStats(BaseProjection):
+class ProductStats(Projection):
     product_id = Identifier(identifier=True)
     total_reviews = Integer(default=0)
 
 
-class RatingProjector(BaseProjector):
+def _count_review(event: ReviewApproved) -> None:
+    repo = current_domain.repository_for(ProductStats)
+    try:
+        stats = repo.get(event.product_id)
+    except ObjectNotFoundError:
+        stats = ProductStats(product_id=event.product_id, total_reviews=0)
+    stats.total_reviews += 1
+    repo.add(stats)
+
+
+class RatingProjector(Projector, projector_for=ProductStats, aggregates=[Product]):
     """Count the approved reviews of a product by adding one per event, which is not idempotent."""
 
     @on(ReviewApproved)
     def on_review_approved(self, event: ReviewApproved) -> None:
-        repo = current_domain.repository_for(ProductStats)
-        try:
-            stats = repo.get(event.product_id)
-        except ObjectNotFoundError:
-            stats = ProductStats(product_id=event.product_id, total_reviews=0)
-        stats.total_reviews += 1
-        repo.add(stats)
+        _count_review(event)
+
+
+class IdempotentRatingProjector(
+    Projector, projector_for=ProductStats, aggregates=[Product], idempotent=True
+):
+    """Count the approved reviews of a product, and skip a redelivered event."""
+
+    @on(ReviewApproved)
+    def on_review_approved(self, event: ReviewApproved) -> None:
+        _count_review(event)
 
 
 def _review_message(product_id: str, seq: int = 0) -> Message:
@@ -94,29 +106,24 @@ def _create_tables(test_domain):
     test_domain.setup_database()
 
 
-def _register(test_domain, *, idempotent: bool):
+def _register(test_domain, projector: type[Projector]):
     test_domain.register(Product)
-    test_domain.register(ReviewApproved, part_of=Product)
+    test_domain.register(ReviewApproved)
     test_domain.register(ProductStats)
-    test_domain.register(
-        RatingProjector,
-        projector_for=ProductStats,
-        aggregates=[Product],
-        idempotent=idempotent,
-    )
+    test_domain.register(projector)
     test_domain.init(traverse=False)
 
 
 def _assert_redelivery_skipped_after_cleanup_with_clock_ahead(test_domain):
-    _register(test_domain, idempotent=True)
+    _register(test_domain, IdempotentRatingProjector)
     _create_tables(test_domain)
     test_domain.clock = FrozenClock(datetime.now(UTC) + timedelta(days=8))
     product_id = str(uuid4())
     message = _review_message(product_id)
 
-    RatingProjector._handle(message)
+    IdempotentRatingProjector._handle(message)
     assert cleanup_processed_messages(test_domain) == 0
-    RatingProjector._handle(message)
+    IdempotentRatingProjector._handle(message)
 
     stats = current_domain.repository_for(ProductStats).get(product_id)
     assert stats.total_reviews == 1
@@ -124,7 +131,7 @@ def _assert_redelivery_skipped_after_cleanup_with_clock_ahead(test_domain):
 
 class TestConsumeIdempotency:
     def test_redelivery_double_applies_without_idempotency(self, test_domain):
-        _register(test_domain, idempotent=False)
+        _register(test_domain, RatingProjector)
         product_id = str(uuid4())
         message = _review_message(product_id)
 
@@ -135,50 +142,50 @@ class TestConsumeIdempotency:
         assert stats.total_reviews == 2
 
     def test_idempotent_projector_applies_once_on_redelivery(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         product_id = str(uuid4())
         message = _review_message(product_id)
 
-        RatingProjector._handle(message)
-        RatingProjector._handle(message)
+        IdempotentRatingProjector._handle(message)
+        IdempotentRatingProjector._handle(message)
 
         stats = current_domain.repository_for(ProductStats).get(product_id)
         assert stats.total_reviews == 1
 
     def test_distinct_messages_are_each_applied(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         product_id = str(uuid4())
 
-        RatingProjector._handle(_review_message(product_id, seq=0))
+        IdempotentRatingProjector._handle(_review_message(product_id, seq=0))
         # A new message id for the same product is a second review.
-        RatingProjector._handle(_review_message(product_id, seq=1))
+        IdempotentRatingProjector._handle(_review_message(product_id, seq=1))
 
         stats = current_domain.repository_for(ProductStats).get(product_id)
         assert stats.total_reviews == 2
 
     def test_marker_recorded_with_message_and_handler_key(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         product_id = str(uuid4())
-        RatingProjector._handle(_review_message(product_id))
+        IdempotentRatingProjector._handle(_review_message(product_id))
 
         repo = current_domain._get_processed_message_repo("default")
-        handler_id = fqn(RatingProjector.on_review_approved)
+        handler_id = fqn(IdempotentRatingProjector.on_review_approved)
         assert repo.is_processed(f"test::product-{product_id}-0", handler_id)
         # Deduplication is per handler, so another handler has not processed the message.
         assert not repo.is_processed(f"test::product-{product_id}-0", "other.Handler")
 
     def test_idempotency_is_off_by_default(self, test_domain):
-        _register(test_domain, idempotent=False)
+        _register(test_domain, RatingProjector)
         assert current_domain.has_idempotent_consumers is False
 
     def test_no_dedup_context_when_event_lacks_a_message_id(self, test_domain):
         from protean.utils.consume_idempotency import resolve_dispatch_context
 
-        _register(test_domain, idempotent=True)
-        projector = RatingProjector()
+        _register(test_domain, IdempotentRatingProjector)
+        projector = IdempotentRatingProjector()
         # A plain object stands in for an event with no ``_metadata``.
         context = resolve_dispatch_context(
-            projector, RatingProjector.on_review_approved, object()
+            projector, IdempotentRatingProjector.on_review_approved, object()
         )
         assert context is None
 
@@ -190,7 +197,7 @@ class TestConsumeIdempotency:
         # A cache-backed projection, or one on an unmanaged provider, has no
         # atomic idempotency marker. Its projector then skips deduplication
         # without an error. The skipped deduplication is a documented limit.
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         monkeypatch.setattr(
             Domain,
             "_get_processed_message_repo",
@@ -199,14 +206,14 @@ class TestConsumeIdempotency:
         product_id = str(uuid4())
         message = _review_message(product_id)
 
-        RatingProjector._handle(message)
-        RatingProjector._handle(message)
+        IdempotentRatingProjector._handle(message)
+        IdempotentRatingProjector._handle(message)
 
         stats = current_domain.repository_for(ProductStats).get(product_id)
         assert stats.total_reviews == 2
 
     def test_processed_message_repo_is_lazily_initialized(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         test_domain._infrastructure.processed_message_repos.clear()
         assert test_domain._get_processed_message_repo("default") is not None
 
@@ -216,7 +223,7 @@ class TestConsumeIdempotency:
         from protean.domain import infrastructure
 
         # The providers exist. The marker model does not exist yet.
-        _register(test_domain, idempotent=False)
+        _register(test_domain, RatingProjector)
 
         def _boom(*_args, **_kwargs):
             raise RuntimeError("boom")
@@ -226,7 +233,12 @@ class TestConsumeIdempotency:
             test_domain._infrastructure.initialize_processed_messages()
 
 
-class FlakyProjector(BaseProjector):
+class FlakyProjector(
+    Projector,
+    projector_for=ProductStats,
+    aggregates=[Product],
+    idempotent=True,
+):
     """Writes the read model, then crashes before commit on its first delivery."""
 
     _failed = {"done": False}
@@ -254,19 +266,19 @@ class TestConsumeIdempotencyRelational:
         FlakyProjector._failed["done"] = False
 
     def test_dedup_on_a_relational_provider(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         _create_tables(test_domain)
         product_id = str(uuid4())
         message = _review_message(product_id)
 
-        RatingProjector._handle(message)
-        RatingProjector._handle(message)
+        IdempotentRatingProjector._handle(message)
+        IdempotentRatingProjector._handle(message)
 
         stats = current_domain.repository_for(ProductStats).get(product_id)
         assert stats.total_reviews == 1
 
     def test_cleanup_prunes_old_markers_on_a_relational_provider(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         _create_tables(test_domain)
         repo = current_domain._get_processed_message_repo("default")
         _old_marker(repo, "old", hours_ago=200)
@@ -292,7 +304,7 @@ class TestConsumeIdempotencyRelational:
         if type(provider_adapter(test_domain)).__name__ == "MemoryDatabase":
             pytest.skip("unique index is enforced only by relational providers")
 
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         _create_tables(test_domain)
         repo = current_domain._get_processed_message_repo("default")
 
@@ -309,14 +321,9 @@ class TestConsumeIdempotencyRelational:
 
     def test_failed_delivery_rolls_back_marker_and_read_model(self, test_domain):
         test_domain.register(Product)
-        test_domain.register(ReviewApproved, part_of=Product)
+        test_domain.register(ReviewApproved)
         test_domain.register(ProductStats)
-        test_domain.register(
-            FlakyProjector,
-            projector_for=ProductStats,
-            aggregates=[Product],
-            idempotent=True,
-        )
+        test_domain.register(FlakyProjector)
         test_domain.init(traverse=False)
         _create_tables(test_domain)
 
@@ -354,7 +361,7 @@ def _old_marker(repo, message_id, handler="h", hours_ago=200):
 
 class TestMarkerCleanup:
     def test_cleanup_deletes_markers_older_than_retention(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         repo = current_domain._get_processed_message_repo("default")
         # 200 hours is past the 168-hour retention. ``mark()`` stamps the second
         # marker with the current time.
@@ -368,7 +375,7 @@ class TestMarkerCleanup:
         assert repo.is_processed("recent", "h")
 
     def test_cleanup_deletes_in_bounded_batches(self, test_domain, monkeypatch):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         repo = current_domain._get_processed_message_repo("default")
         for i in range(5):
             _old_marker(repo, f"m{i}", hours_ago=200)
@@ -391,7 +398,7 @@ class TestMarkerCleanup:
         assert calls == [2, 2, 2]
 
     def test_cleanup_helper_prunes_across_the_domain(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         repo = current_domain._get_processed_message_repo("default")
         _old_marker(repo, "old", hours_ago=200)
         repo.mark("recent", "h")
@@ -400,7 +407,7 @@ class TestMarkerCleanup:
         assert repo.is_processed("recent", "h")
 
     def test_cleanup_helper_uses_config_retention_default(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         repo = current_domain._get_processed_message_repo("default")
         # Older than the 168-hour default.
         _old_marker(repo, "old", hours_ago=200)
@@ -413,13 +420,13 @@ class TestMarkerCleanup:
         assert repo.is_processed("recent", "h")
 
     def test_cleanup_rejects_non_positive_batch_size(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         repo = current_domain._get_processed_message_repo("default")
         with pytest.raises(ValueError, match="batch_size"):
             repo.cleanup_old_markers(retention_hours=168, batch_size=0)
 
     def test_cleanup_rejects_negative_retention(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         repo = current_domain._get_processed_message_repo("default")
         with pytest.raises(ValueError, match="retention_hours"):
             repo.cleanup_old_markers(retention_hours=-1, batch_size=5000)
@@ -440,7 +447,7 @@ class TestMarkerAgeOnTheDomainClock:
     """``mark()`` and ``cleanup_old_markers`` measure age on the same clock."""
 
     def test_clock_ahead_of_real_time_keeps_a_fresh_marker(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         test_domain.clock = FrozenClock(datetime.now(UTC) + timedelta(days=8))
         repo = current_domain._get_processed_message_repo("default")
         repo.mark("m1", "h")
@@ -449,7 +456,7 @@ class TestMarkerAgeOnTheDomainClock:
         assert repo.is_processed("m1", "h")
 
     def test_retention_boundary_follows_the_domain_clock(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         clock = FrozenClock(T0)
         test_domain.clock = clock
         repo = current_domain._get_processed_message_repo("default")
@@ -464,7 +471,7 @@ class TestMarkerAgeOnTheDomainClock:
         assert not repo.is_processed("m1", "h")
 
     def test_mark_stamps_processed_at_from_the_domain_clock(self, test_domain):
-        _register(test_domain, idempotent=True)
+        _register(test_domain, IdempotentRatingProjector)
         test_domain.clock = FrozenClock(T0)
         repo = current_domain._get_processed_message_repo("default")
         repo.mark("m1", "h")

@@ -4,12 +4,12 @@ from uuid import uuid4
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity, invariant
+from protean import Aggregate, Entity
+from protean.core.entity import invariant
 from protean.exceptions import NotSupportedError, ValidationError
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -19,7 +19,7 @@ class Person(BaseAggregate):
     age: int = 21
 
 
-class Role(BaseAggregate):
+class Role(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -27,7 +27,7 @@ class Role(BaseAggregate):
     name: Annotated[str, Field(max_length=15)]
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -46,7 +46,7 @@ class Account(BaseAggregate):
             raise ValidationError({"_entity": ["Cannot modify a frozen account"]})
 
 
-class Item(BaseEntity):
+class Item(Entity, part_of=Account):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -65,14 +65,14 @@ def register_elements(test_domain):
     test_domain.register(Person)
     test_domain.register(Role)
     test_domain.register(Account)
-    test_domain.register(Item, part_of=Account)
+    test_domain.register(Item)
     test_domain.init(traverse=False)
 
 
 class TestAggregateStructure:
     def test_base_aggregate_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError) as exc:
-            BaseAggregate()
+            Aggregate()
         assert "cannot be instantiated" in str(exc.value)
 
     def test_aggregate_has_container_fields(self):

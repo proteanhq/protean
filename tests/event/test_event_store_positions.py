@@ -2,10 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply, handle
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler, apply, handle
 from protean.fields import String
 from protean.fields.basic import Identifier
 from protean.testing import drain
@@ -13,12 +10,12 @@ from protean.utils import Processing
 from protean.utils.eventing import Message
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     user_id: Identifier(identifier=True)
     email: String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     user_id: Identifier(identifier=True)
     email: String()
 
@@ -36,7 +33,7 @@ class User(BaseAggregate):
 seen_positions: list[tuple[int | None, int | None]] = []
 
 
-class PositionRecorder(BaseEventHandler):
+class PositionRecorder(EventHandler, part_of=User):
     @handle(Registered)
     def record(self, event: Registered) -> None:
         store_meta = event._metadata.event_store
@@ -48,9 +45,9 @@ def register_elements(test_domain):
     # Async processing keeps the handler out of the commit, so a test can
     # call it with the message read back from the store.
     test_domain.config["event_processing"] = Processing.ASYNC.value
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(PositionRecorder, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(PositionRecorder)
     test_domain.init(traverse=False)
     seen_positions.clear()
 

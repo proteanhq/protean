@@ -2,9 +2,7 @@
 
 import pytest
 
-from protean import Entity
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity, Event
 from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, HasOne, Integer, String
 from protean.ir.builder import IRBuilder
@@ -13,20 +11,77 @@ from protean.utils import fqn
 from protean.utils.class_form import public_options
 
 
-class Department(BaseAggregate):
+class Department(Aggregate):
     name: String(max_length=50)
     dean = HasOne("Dean")
 
 
-class Dean(BaseEntity):
+class Dean(Entity, part_of=Department):
     name: String(max_length=50)
     age: Integer(min_value=21)
+
+
+class Order(Aggregate, database="other"):
+    items = HasMany("Item")
+
+
+class Item(Entity, part_of=Order):
+    name: String()
+
+
+class OrderWithNotedItems(Aggregate, database="other"):
+    items = HasMany("NotedItem")
+
+
+class NotedItem(Entity, part_of=OrderWithNotedItems):
+    notes = HasMany("Note")
+
+
+class Note(Entity, part_of=NotedItem):
+    text: String()
+
+
+class First(Entity, part_of="Second"):
+    name: String()
+
+
+class Second(Entity, part_of=First):
+    name: String()
+
+
+class Orphan(Entity, part_of="Missing"):
+    name: String()
+
+
+class Placed(Event, part_of=Order):
+    name: String()
+
+
+class Named(Entity, abstract=True):
+    name: String()
+
+
+class Shelf(Aggregate):
+    label: String()
+    books = HasMany("Book")
+
+
+class Book(Named, Entity, part_of=Shelf):
+    pass
+
+
+class OrderWithoutItems(Aggregate, database="other"):
+    name: String()
+
+
+class ItemRegisteredAfterInit(Entity, part_of=OrderWithoutItems):
+    name: String()
 
 
 class TestEntityUsesTheAggregateDatabase:
     def test_entity_uses_the_default_database(self, test_domain):
         test_domain.register(Department)
-        test_domain.register(Dean, part_of=Department)
+        test_domain.register(Dean)
         test_domain.init(traverse=False)
 
         assert Department.meta_.database == "default"
@@ -35,13 +90,8 @@ class TestEntityUsesTheAggregateDatabase:
     def test_entity_under_an_aggregate_on_another_database(self, test_domain):
         test_domain.config["databases"]["other"] = {"provider": "memory"}
 
-        @test_domain.aggregate(database="other")
-        class Order:
-            items = HasMany("Item")
-
-        @test_domain.entity(part_of=Order)
-        class Item:
-            name: String()
+        test_domain.register(Order)
+        test_domain.register(Item)
 
         test_domain.init(traverse=False)
 
@@ -51,7 +101,7 @@ class TestEntityUsesTheAggregateDatabase:
     def test_a_second_init_follows_the_aggregate_database(self, test_domain):
         test_domain.config["databases"]["other"] = {"provider": "memory"}
         test_domain.register(Department)
-        test_domain.register(Dean, part_of=Department)
+        test_domain.register(Dean)
         test_domain.init(traverse=False)
 
         Department.meta_.database = "other"
@@ -61,7 +111,7 @@ class TestEntityUsesTheAggregateDatabase:
 
     def test_init_overwrites_a_database_set_on_the_entity(self, test_domain):
         test_domain.register(Department)
-        test_domain.register(Dean, part_of=Department)
+        test_domain.register(Dean)
         Dean.meta_.database = "stale"
 
         test_domain.init(traverse=False)
@@ -71,13 +121,8 @@ class TestEntityUsesTheAggregateDatabase:
     def test_repository_before_init_uses_the_aggregate_database(self, test_domain):
         test_domain.config["databases"]["other"] = {"provider": "memory"}
 
-        @test_domain.aggregate(database="other")
-        class Order:
-            items = HasMany("Item")
-
-        @test_domain.entity(part_of=Order)
-        class Item:
-            name: String()
+        test_domain.register(Order)
+        test_domain.register(Item)
 
         test_domain.databases._initialize()
         repository = test_domain.repository_for(Item)
@@ -87,17 +132,9 @@ class TestEntityUsesTheAggregateDatabase:
     def test_repository_before_init_walks_a_nested_entity_chain(self, test_domain):
         test_domain.config["databases"]["other"] = {"provider": "memory"}
 
-        @test_domain.aggregate(database="other")
-        class Order:
-            items = HasMany("Item")
-
-        @test_domain.entity(part_of=Order)
-        class Item:
-            notes = HasMany("Note")
-
-        @test_domain.entity(part_of=Item)
-        class Note:
-            text: String()
+        test_domain.register(OrderWithNotedItems)
+        test_domain.register(NotedItem)
+        test_domain.register(Note)
 
         test_domain.databases._initialize()
         repository = test_domain.repository_for(Note)
@@ -105,18 +142,16 @@ class TestEntityUsesTheAggregateDatabase:
         assert repository._provider.name == "other"
 
     def test_repository_before_init_refuses_a_part_of_loop(self, test_domain):
-        @test_domain.entity(part_of="Second")
-        class First:
-            name: String()
+        test_domain.register(First)
+        test_domain.register(Second)
 
-        @test_domain.entity(part_of=First)
-        class Second:
-            name: String()
-
+        original_part_of = First.meta_.part_of
         First.meta_.part_of = Second
-
-        with pytest.raises(ConfigurationError) as exc:
-            test_domain.repository_for(First)
+        try:
+            with pytest.raises(ConfigurationError) as exc:
+                test_domain.repository_for(First)
+        finally:
+            First.meta_.part_of = original_part_of
 
         assert exc.value.args[0] == (
             "The `part_of` chain of `First` loops back on itself; "
@@ -130,27 +165,17 @@ class TestProviderOwnsAnEntityBeforeInit:
         test_domain.config["databases"]["other"] = {"provider": "memory"}
         test_domain.databases._initialize()
 
-        @test_domain.aggregate(database="other")
-        class Order:
-            items = HasMany("Item")
-
-        @test_domain.entity(part_of=Order)
-        class Item:
-            name: String()
-
-        self.order_cls = Order
-        self.item_cls = Item
+        test_domain.register(Order)
+        test_domain.register(Item)
 
     def test_the_aggregate_provider_owns_the_entity(self, test_domain):
-        assert test_domain.databases["other"]._owns(self.item_cls) is True
+        assert test_domain.databases["other"]._owns(Item) is True
 
     def test_another_provider_does_not_own_the_entity(self, test_domain):
-        assert test_domain.databases["default"]._owns(self.item_cls) is False
+        assert test_domain.databases["default"]._owns(Item) is False
 
     def test_an_unresolved_part_of_is_refused(self, test_domain):
-        @test_domain.entity(part_of="Missing")
-        class Orphan:
-            name: String()
+        test_domain.register(Orphan)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.databases["default"]._owns(Orphan)
@@ -161,17 +186,13 @@ class TestProviderOwnsAnEntityBeforeInit:
         )
 
     def test_repository_before_init_refuses_an_unresolved_part_of(self, test_domain):
-        @test_domain.entity(part_of="Missing")
-        class Orphan:
-            name: String()
+        test_domain.register(Orphan)
 
         with pytest.raises(ConfigurationError, match="`Orphan` takes its database"):
             test_domain.repository_for(Orphan)
 
     def test_no_provider_owns_an_event(self, test_domain):
-        @test_domain.event(part_of=self.order_cls)
-        class Placed:
-            name: String()
+        test_domain.register(Placed)
 
         assert test_domain.databases["other"]._owns(Placed) is False
         assert test_domain.databases["default"]._owns(Placed) is False
@@ -203,9 +224,7 @@ class TestEntityRefusesTheDatabaseOption:
     def test_class_statement_refuses_the_keyword(self, test_domain, option):
         with pytest.raises(ConfigurationError) as exc:
 
-            class Item(
-                Entity, domain=test_domain, part_of=Department, **{option: "other"}
-            ):
+            class Item(Entity, part_of=Department, **{option: "other"}):
                 name: String()
 
         assert exc.value.args[0].startswith(
@@ -213,23 +232,13 @@ class TestEntityRefusesTheDatabaseOption:
         )
 
     def test_database_is_not_a_public_entity_option(self):
-        assert "database" not in public_options(BaseEntity)
+        assert "database" not in public_options(Entity)
 
 
 class TestAbstractEntity:
     def test_abstract_entity_has_no_database(self, test_domain):
-        @test_domain.entity(abstract=True)
-        class Named:
-            name: String()
-
-        @test_domain.aggregate
-        class Shelf:
-            label: String()
-            books = HasMany("Book")
-
-        @test_domain.entity(part_of=Shelf)
-        class Book(Named):
-            pass
+        test_domain.register(Shelf)
+        test_domain.register(Book)
 
         test_domain.init(traverse=False)
         ir = IRBuilder(test_domain).build()
@@ -240,10 +249,6 @@ class TestAbstractEntity:
         assert entities[fqn(Book)]["options"]["provider"] == "default"
 
     def test_abstract_entity_names_no_database(self, test_domain):
-        @test_domain.entity(abstract=True)
-        class Named:
-            name: String()
-
         assert element_database(Named) is None
 
 
@@ -251,13 +256,8 @@ class TestIRProvider:
     def test_entity_reports_the_aggregate_database(self, test_domain):
         test_domain.config["databases"]["other"] = {"provider": "memory"}
 
-        @test_domain.aggregate(database="other")
-        class Order:
-            items = HasMany("Item")
-
-        @test_domain.entity(part_of=Order)
-        class Item:
-            name: String()
+        test_domain.register(Order)
+        test_domain.register(Item)
 
         test_domain.init(traverse=False)
         ir = IRBuilder(test_domain).build()
@@ -268,17 +268,13 @@ class TestIRProvider:
     def test_entity_registered_after_init(self, test_domain):
         test_domain.config["databases"]["other"] = {"provider": "memory"}
 
-        @test_domain.aggregate(database="other")
-        class Order:
-            name: String()
+        test_domain.register(OrderWithoutItems)
 
         test_domain.init(traverse=False)
 
-        @test_domain.entity(part_of=Order)
-        class Item:
-            name: String()
+        test_domain.register(ItemRegisteredAfterInit)
 
         ir = IRBuilder(test_domain).build()
 
-        entities = ir["clusters"][fqn(Order)]["entities"]
-        assert entities[fqn(Item)]["options"]["provider"] == "other"
+        entities = ir["clusters"][fqn(OrderWithoutItems)]["entities"]
+        assert entities[fqn(ItemRegisteredAfterInit)]["options"]["provider"] == "other"

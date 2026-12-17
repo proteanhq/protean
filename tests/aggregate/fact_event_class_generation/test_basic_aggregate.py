@@ -1,18 +1,18 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate, element_to_fact_event
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import element_to_fact_event
 from protean.fields import String
 from protean.utils.reflection import declared_fields
 
 
-class University(BaseAggregate):
+class University(Aggregate, fact_events=True):
     name: String(max_length=50)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(University, fact_events=True)
+    test_domain.register(University)
     test_domain.init(traverse=False)
 
 
@@ -20,7 +20,7 @@ def test_fact_event_class_generation():
     event_cls = element_to_fact_event(University)
 
     assert event_cls.__name__ == "UniversityFactEvent"
-    assert issubclass(event_cls, BaseEvent)
+    assert issubclass(event_cls, Event)
     assert len(declared_fields(event_cls)) == 2
 
     assert all(

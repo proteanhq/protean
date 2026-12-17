@@ -4,10 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, Event, apply
 from protean.fields import String
 from protean.fields.basic import Identifier
 from protean.testing import given
@@ -22,15 +19,15 @@ from protean.utils.eventing import (
 from protean.utils.globals import g
 
 
-class UserLoggedIn(BaseEvent):
+class UserLoggedIn(Event, part_of="User"):
     user_id: Identifier(identifier=True)
 
 
-class Login(BaseCommand):
+class Login(Command, part_of="User"):
     user_id: Identifier(identifier=True)
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     id: Identifier(identifier=True)
     email: String()
     name: String()
@@ -43,11 +40,30 @@ class User(BaseAggregate):
         pass
 
 
+class UserLoggedOut(Event, part_of=User):
+    __version__ = 2
+    user_id: Identifier(identifier=True)
+
+
+class DummyEvent(Event, part_of=User):
+    user_id: Identifier(identifier=True)
+
+
+# The type string reads the class name, so the second version keeps the name
+# `DummyEvent`.
+DummyEventVersion2 = type(
+    "DummyEvent",
+    (Event,),
+    {"__version__": 2, "user_id": Identifier(identifier=True)},
+    part_of=User,
+)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(UserLoggedIn, part_of=User)
-    test_domain.register(Login, part_of=User)
+    test_domain.register(User)
+    test_domain.register(UserLoggedIn)
+    test_domain.register(Login)
     test_domain.init(traverse=False)
 
 
@@ -101,21 +117,14 @@ class TestMetadataVersion:
         assert event._metadata.domain.version == 1
 
     def test_overridden_version(self, test_domain):
-        class UserLoggedOut(BaseEvent):
-            __version__ = 2
-            user_id: Identifier(identifier=True)
-
-        test_domain.register(UserLoggedOut, part_of=User)
+        test_domain.register(UserLoggedOut)
         test_domain.init(traverse=False)
 
         event = UserLoggedOut(user_id=str(uuid4()))
         assert event._metadata.domain.version == 2
 
     def test_default_version_in_type_string(self, test_domain):
-        class DummyEvent(BaseEvent):
-            user_id: Identifier(identifier=True)
-
-        test_domain.register(DummyEvent, part_of=User)
+        test_domain.register(DummyEvent)
         test_domain.init(traverse=False)
 
         assert DummyEvent.__version__ == 1
@@ -125,16 +134,12 @@ class TestMetadataVersion:
         )
 
     def test_overridden_version_in_type_string(self, test_domain):
-        class DummyEvent(BaseEvent):
-            __version__ = 2
-            user_id: Identifier(identifier=True)
-
-        test_domain.register(DummyEvent, part_of=User)
+        test_domain.register(DummyEventVersion2)
         test_domain.init(traverse=False)
 
-        assert DummyEvent.__version__ == 2
+        assert DummyEventVersion2.__version__ == 2
         assert (
-            test_domain.registry.events[fqn(DummyEvent)].cls.__type__
+            test_domain.registry.events[fqn(DummyEventVersion2)].cls.__type__
             == "Test.DummyEvent.v2"
         )
 

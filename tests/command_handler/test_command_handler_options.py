@@ -1,26 +1,33 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command):
     user_id: Identifier()
     email: String()
 
 
-def test_part_of_is_mandatory(test_domain):
-    class UserCommandHandlers(BaseCommandHandler):
-        pass
+class UserCommandHandlers(CommandHandler):
+    pass
 
+
+class UserCommandHandlersWithPartOf(CommandHandler, part_of=User):
+    pass
+
+
+class UserCommandHandler(CommandHandler, part_of=User):
+    pass
+
+
+def test_part_of_is_mandatory(test_domain):
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.register(UserCommandHandlers)
 
@@ -30,40 +37,31 @@ def test_part_of_is_mandatory(test_domain):
     )
 
 
-def test_part_of_specified_as_a_meta_attribute(test_domain):
-    class UserCommandHandlers(BaseCommandHandler):
-        pass
-
-    test_domain.register(UserCommandHandlers, part_of=User)
-    assert UserCommandHandlers.meta_.part_of == User
+def test_part_of_specified_as_a_class_keyword(test_domain):
+    test_domain.register(UserCommandHandlersWithPartOf)
+    assert UserCommandHandlersWithPartOf.meta_.part_of == User
 
 
-def test_part_of_defined_via_annotation(
+def test_part_of_kept_on_registration(
     test_domain,
 ):
-    @test_domain.command_handler(part_of=User)
-    class UserCommandHandlers(BaseCommandHandler):
-        pass
+    """A `part_of` class keyword stays on the handler after `register()`."""
+    test_domain.register(UserCommandHandlersWithPartOf)
 
-    assert UserCommandHandlers.meta_.part_of == User
+    assert UserCommandHandlersWithPartOf.meta_.part_of == User
 
 
 class TestCommandHandlerStreamCategoryDerivation:
     def test_stream_category_derived_from_aggregate(self, test_domain):
         test_domain.register(User)
-
-        @test_domain.command_handler(part_of=User)
-        class UserCommandHandler(BaseCommandHandler):
-            pass
+        test_domain.register(UserCommandHandler)
 
         assert UserCommandHandler.meta_.stream_category == "test::user:command"
 
     def test_stream_category_derived_without_explicit_aggregate_registration(
         self, test_domain
     ):
-        @test_domain.command_handler(part_of=User)
-        class UserCommandHandler(BaseCommandHandler):
-            pass
+        test_domain.register(UserCommandHandler)
 
         assert (
             UserCommandHandler.meta_.stream_category

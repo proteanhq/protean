@@ -6,14 +6,14 @@ projection by pattern, so it needs `CacheCapabilities.PATTERN_MATCH`.
 
 import pytest
 
-from protean.core.projection import BaseProjection
+from protean import Projection
 from protean.exceptions import NotSupportedError, ObjectNotFoundError
 from protean.fields import Identifier, String
 from protean.infra.registry import caches as cache_registry
 from tests.cache.test_cache_service import KeyValueCache
 
 
-class Contact(BaseProjection):
+class Contact(Projection, cache="plain"):
     contact_id: Identifier(identifier=True)
     name: String(required=True)
 
@@ -25,7 +25,7 @@ def key_value_cache(test_domain):
     )
     try:
         test_domain.config["caches"]["plain"] = {"provider": "key_value_only"}
-        test_domain.register(Contact, cache="plain")
+        test_domain.register(Contact)
         test_domain.init(traverse=False)
         yield
     finally:

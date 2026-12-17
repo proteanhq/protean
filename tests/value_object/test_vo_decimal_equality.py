@@ -15,10 +15,8 @@ from pydantic import (
 )
 from pydantic import Field as PydanticField
 
-from protean.core.value_object import (
-    BaseValueObject,
-    _value_hashed_field_names,
-)
+from protean import ValueObject
+from protean.core.value_object import _value_hashed_field_names
 from protean.fields import (
     Boolean,
     Custom,
@@ -33,20 +31,20 @@ from protean.fields import (
     Status,
     String,
     Text,
-    ValueObject,
 )
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import FieldSpec
 
 
-class Price(BaseValueObject):
+class Price(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
 
 
-class Quantity(BaseValueObject):
+class Quantity(ValueObject):
     amount: Decimal()
 
 
-class OtherPrice(BaseValueObject):
+class OtherPrice(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
 
 
@@ -54,13 +52,13 @@ class DiscountedPrice(Price):
     pass
 
 
-class Inner(BaseValueObject):
+class Inner(ValueObject):
     amount: Decimal()
 
 
-class Outer(BaseValueObject):
+class Outer(ValueObject):
     label: String(max_length=20)
-    inner = ValueObject(Inner)
+    inner = ValueObjectField(Inner)
 
 
 @pytest.fixture(autouse=True)
@@ -171,10 +169,10 @@ def _custom(cls):
 
 def _single_field_vo(name, field):
     if isinstance(field, FieldSpec):
-        return type(name, (BaseValueObject,), {"value": field})
+        return type(name, (ValueObject,), {"value": field})
     # Otherwise the field is a raw annotation, such as
     # ``Annotated[T, PlainValidator(...)]``.
-    return type(name, (BaseValueObject,), {"__annotations__": {"value": field}})
+    return type(name, (ValueObject,), {"__annotations__": {"value": field}})
 
 
 class Level(enum.Enum):
@@ -195,12 +193,12 @@ def _keep_unhashable_decimal(value):
     return value if isinstance(value, D) else UnhashableDecimal(str(value))
 
 
-class Cash(BaseValueObject):
+class Cash(ValueObject):
     kind: Literal["cash"] = "cash"
     amount: Decimal()
 
 
-class Card(BaseValueObject):
+class Card(ValueObject):
     kind: Literal["card"] = "card"
     amount: Decimal()
 
@@ -268,7 +266,7 @@ HASH_SPACE = [
     ("dict", lambda: Dict(), {"a": 1.0}, {"a": 1}, True, False),
     (
         "nested-vo",
-        lambda: ValueObject(Inner),
+        lambda: ValueObjectField(Inner),
         Inner(amount=D("1.0")),
         Inner(amount=D(1)),
         True,
@@ -276,7 +274,7 @@ HASH_SPACE = [
     ),
     (
         "nested-vo-none",
-        lambda: ValueObject(Inner),
+        lambda: ValueObjectField(Inner),
         None,
         Inner(amount=D(1)),
         False,
@@ -517,7 +515,7 @@ def test_to_dict_keeps_the_given_scale():
     assert str(price.amount) == "9.9900"
 
 
-class _Validated(BaseValueObject):
+class _Validated(ValueObject):
     amount: Decimal()
 
     @model_validator(mode="after")
@@ -525,12 +523,12 @@ class _Validated(BaseValueObject):
         return self
 
 
-class _SharedInner(BaseValueObject):
-    first = ValueObject(Inner)
-    second = ValueObject(Inner)
+class _SharedInner(ValueObject):
+    first = ValueObjectField(Inner)
+    second = ValueObjectField(Inner)
 
 
-class _Linked(BaseValueObject):
+class _Linked(ValueObject):
     amount: Decimal()
     next: "_Linked | None" = None
 

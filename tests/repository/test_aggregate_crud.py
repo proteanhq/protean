@@ -4,8 +4,7 @@ from uuid import uuid4
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.repository import BaseRepository
+from protean import Aggregate, Repository
 from protean.exceptions import (
     ExpectedVersionError,
     ObjectNotFoundError,
@@ -13,7 +12,7 @@ from protean.exceptions import (
 )
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -23,14 +22,14 @@ class Person(BaseAggregate):
     age: int = 21
 
 
-class PersonRepository(BaseRepository):
+class PersonRepository(Repository, part_of=Person):
     pass
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
-    test_domain.register(PersonRepository, part_of=Person)
+    test_domain.register(PersonRepository)
     test_domain.init(traverse=False)
 
 

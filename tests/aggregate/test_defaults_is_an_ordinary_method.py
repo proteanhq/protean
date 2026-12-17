@@ -2,13 +2,11 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Projection, ValueObject
 from protean.fields import Identifier, String
 
 
-class Ticket(BaseAggregate):
+class Ticket(Aggregate):
     status: String(default="OPEN")
 
     def defaults(self):
@@ -16,7 +14,7 @@ class Ticket(BaseAggregate):
         self.status = "changed"
 
 
-class Label(BaseValueObject):
+class Label(ValueObject):
     text: String(default="plain")
 
     def defaults(self):
@@ -24,7 +22,7 @@ class Label(BaseValueObject):
         object.__setattr__(self, "text", "changed")
 
 
-class TicketView(BaseProjection):
+class TicketView(Projection):
     ticket_id: Identifier(identifier=True)
     status: String(default="OPEN")
 

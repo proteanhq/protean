@@ -1,32 +1,31 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate, element_to_fact_event
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
+from protean import Aggregate, Entity, Event
+from protean.core.aggregate import element_to_fact_event
 from protean.fields import HasOne, Integer, String, ValueObject
 from protean.utils.reflection import declared_fields
 
 
-class Department(BaseAggregate):
+class Department(Aggregate, fact_events=True):
     name: String(max_length=50)
     dean = HasOne("Dean")
     location = HasOne("Location")
 
 
-class Dean(BaseEntity):
+class Dean(Entity, part_of=Department):
     name: String(max_length=50)
     age: Integer(min_value=21)
 
 
-class Location(BaseEntity):
+class Location(Entity, part_of=Department):
     building: String(max_length=50)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Department, fact_events=True)
-    test_domain.register(Dean, part_of=Department)
-    test_domain.register(Location, part_of=Department)
+    test_domain.register(Department)
+    test_domain.register(Dean)
+    test_domain.register(Location)
     test_domain.init(traverse=False)
 
 
@@ -37,7 +36,7 @@ def event_cls():
 
 def test_fact_event_class_generation(event_cls):
     assert event_cls.__name__ == "DepartmentFactEvent"
-    assert issubclass(event_cls, BaseEvent)
+    assert issubclass(event_cls, Event)
     assert len(declared_fields(event_cls)) == 4
 
     assert all(

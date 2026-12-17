@@ -1,8 +1,6 @@
 import pytest
 
-from protean import invariant
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity, invariant
 from protean.exceptions import ValidationError
 from protean.fields import HasMany, HasOne, Integer, Reference, String
 from protean.fields.association import _loading_children_of
@@ -11,14 +9,14 @@ from protean.utils.query import Q
 seen_parents: list = []
 
 
-class Post(BaseAggregate):
+class Post(Aggregate):
     title = String(required=True)
     max_comment_length = Integer(default=10)
     comments = HasMany("Comment")
     summary = HasOne("Summary")
 
 
-class Comment(BaseEntity):
+class Comment(Entity, part_of=Post):
     text = String(required=True)
 
     @invariant.post
@@ -27,7 +25,7 @@ class Comment(BaseEntity):
             raise ValidationError({"text": ["too long for this post"]})
 
 
-class Summary(BaseEntity):
+class Summary(Entity, part_of=Post):
     text = String(required=True)
 
     @invariant.post
@@ -36,43 +34,43 @@ class Summary(BaseEntity):
             raise ValidationError({"text": ["summary too long for this post"]})
 
 
-class Board(BaseAggregate):
+class Board(Aggregate):
     name = String(required=True)
     pins = HasMany("Pin", via="parent_id")
 
 
-class Pin(BaseEntity):
+class Pin(Entity, part_of=Board):
     label = String(required=True)
     parent = Reference("Board")
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     sku = String(identifier=True, max_length=20)
     reviews = HasMany("Review", via="reviewed_sku")
     manual = HasOne("Manual", via="manual_sku")
 
 
-class Review(BaseEntity):
+class Review(Entity, part_of=Product):
     content = String(required=True)
     reviewed_sku = String()
 
 
-class Manual(BaseEntity):
+class Manual(Entity, part_of=Product):
     content = String(required=True)
     manual_sku = String()
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     number = String(required=True)
     lines = HasMany("Line")
 
 
-class Line(BaseEntity):
+class Line(Entity, part_of=Order):
     sku = String(required=True)
     parts = HasMany("Part")
 
 
-class Part(BaseEntity):
+class Part(Entity, part_of=Line):
     name = String(required=True)
 
     @invariant.post
@@ -83,16 +81,16 @@ class Part(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
-    test_domain.register(Comment, part_of=Post)
-    test_domain.register(Summary, part_of=Post)
+    test_domain.register(Comment)
+    test_domain.register(Summary)
     test_domain.register(Order)
-    test_domain.register(Line, part_of=Order)
-    test_domain.register(Part, part_of=Line)
+    test_domain.register(Line)
+    test_domain.register(Part)
     test_domain.register(Board)
-    test_domain.register(Pin, part_of=Board)
+    test_domain.register(Pin)
     test_domain.register(Product)
-    test_domain.register(Review, part_of=Product)
-    test_domain.register(Manual, part_of=Product)
+    test_domain.register(Review)
+    test_domain.register(Manual)
     test_domain.init(traverse=False)
 
 

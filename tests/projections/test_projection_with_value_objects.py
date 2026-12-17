@@ -1,9 +1,9 @@
 import pytest
 from pydantic import Field
 
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
-from protean.fields import Identifier, String, ValueObject
+from protean import Projection, ValueObject
+from protean.fields import Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import (
     _FIELDS,
     attributes,
@@ -11,29 +11,29 @@ from protean.utils.reflection import (
 )
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: str = ""
     city: str = ""
     zip_code: str = ""
 
 
-class CustomerView(BaseProjection):
+class CustomerView(Projection):
     customer_id: str = Field(json_schema_extra={"identifier": True})
     name: str = ""
-    billing_address = ValueObject(Address)
+    billing_address = ValueObjectField(Address)
 
 
-class CustomerViewAnnotation(BaseProjection):
+class CustomerViewAnnotation(Projection):
     customer_id: Identifier(identifier=True)
     name: String()
-    shipping_address: ValueObject(Address)
+    shipping_address: ValueObjectField(Address)
 
 
-class CustomerViewMultiVO(BaseProjection):
+class CustomerViewMultiVO(Projection):
     customer_id: str = Field(json_schema_extra={"identifier": True})
     name: str = ""
-    billing_address = ValueObject(Address)
-    shipping_address = ValueObject(Address)
+    billing_address = ValueObjectField(Address)
+    shipping_address = ValueObjectField(Address)
 
 
 @pytest.fixture(autouse=True)
@@ -49,7 +49,7 @@ class TestVOFieldsStructure:
     def test_vo_descriptor_in_container_fields(self):
         cf = getattr(CustomerView, _FIELDS, {})
         assert "billing_address" in cf
-        assert isinstance(cf["billing_address"], ValueObject)
+        assert isinstance(cf["billing_address"], ValueObjectField)
 
     def test_pydantic_fields_coexist_with_vo(self):
         cf = getattr(CustomerView, _FIELDS, {})
@@ -60,7 +60,7 @@ class TestVOFieldsStructure:
     def test_value_object_fields_utility(self):
         vof = value_object_fields(CustomerView)
         assert "billing_address" in vof
-        assert isinstance(vof["billing_address"], ValueObject)
+        assert isinstance(vof["billing_address"], ValueObjectField)
 
     def test_shadow_fields_in_attributes(self):
         attr = attributes(CustomerView)
@@ -71,7 +71,7 @@ class TestVOFieldsStructure:
     def test_annotation_style_vo_in_container_fields(self):
         cf = getattr(CustomerViewAnnotation, _FIELDS, {})
         assert "shipping_address" in cf
-        assert isinstance(cf["shipping_address"], ValueObject)
+        assert isinstance(cf["shipping_address"], ValueObjectField)
 
     def test_annotation_style_shadow_fields(self):
         attr = attributes(CustomerViewAnnotation)
@@ -83,8 +83,8 @@ class TestVOFieldsStructure:
         cf = getattr(CustomerViewMultiVO, _FIELDS, {})
         assert "billing_address" in cf
         assert "shipping_address" in cf
-        assert isinstance(cf["billing_address"], ValueObject)
-        assert isinstance(cf["shipping_address"], ValueObject)
+        assert isinstance(cf["billing_address"], ValueObjectField)
+        assert isinstance(cf["shipping_address"], ValueObjectField)
 
     def test_multiple_vo_shadow_fields_distinct(self):
         attr = attributes(CustomerViewMultiVO)

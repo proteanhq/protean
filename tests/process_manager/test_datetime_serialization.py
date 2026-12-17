@@ -9,29 +9,27 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, ProcessManager
 from protean.fields import Date, DateTime, Identifier, String
 from protean.utils.mixins import handle
 
 
-class Subscription(BaseAggregate):
+class Subscription(Aggregate):
     user_id: Identifier()
     plan: String()
 
 
-class SubscriptionCreated(BaseEvent):
+class SubscriptionCreated(Event, part_of=Subscription):
     subscription_id: Identifier()
     user_id: Identifier()
     plan: String()
 
 
-class SubscriptionActivated(BaseEvent):
+class SubscriptionActivated(Event, part_of=Subscription):
     subscription_id: Identifier()
 
 
-class SubscriptionPM(BaseProcessManager):
+class SubscriptionPM(ProcessManager, stream_categories=["test::subscription"]):
     subscription_id: Identifier()
     user_id: Identifier()
     plan: String(default="free")
@@ -55,12 +53,9 @@ class SubscriptionPM(BaseProcessManager):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Subscription)
-    test_domain.register(SubscriptionCreated, part_of=Subscription)
-    test_domain.register(SubscriptionActivated, part_of=Subscription)
-    test_domain.register(
-        SubscriptionPM,
-        stream_categories=["test::subscription"],
-    )
+    test_domain.register(SubscriptionCreated)
+    test_domain.register(SubscriptionActivated)
+    test_domain.register(SubscriptionPM)
     test_domain.init(traverse=False)
 
 

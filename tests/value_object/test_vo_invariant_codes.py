@@ -7,8 +7,8 @@ import pickle
 
 import pytest
 
+from protean import ValueObject
 from protean.core.entity import invariant
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import ValidationError
 from protean.fields import Float, String
 from protean.ir.diagnostics import DiagnosticCode, resolve
@@ -16,7 +16,7 @@ from protean.ir.diagnostics import DiagnosticCode, resolve
 VO_CODE = DiagnosticCode.VALUE_OBJECT_INVARIANT_FAILED.value
 
 
-class Balance(BaseValueObject):
+class Balance(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Float(required=True)
 
@@ -26,7 +26,7 @@ class Balance(BaseValueObject):
             raise ValidationError({"amount": ["Balance cannot be negative"]})
 
 
-class Email(BaseValueObject):
+class Email(ValueObject):
     address: String(required=True)
 
     @invariant.post(code="EMAIL_MALFORMED")
@@ -35,7 +35,7 @@ class Email(BaseValueObject):
             raise ValidationError({"address": ["Address is malformed"]})
 
 
-class Coordinate(BaseValueObject):
+class Coordinate(ValueObject):
     lat: Float(required=True)
     lng: Float(required=True)
 
@@ -50,7 +50,7 @@ class Coordinate(BaseValueObject):
             raise ValidationError({"lng": ["Longitude out of range"]})
 
 
-class Weight(BaseValueObject):
+class Weight(ValueObject):
     grams: Float(required=True)
 
     @invariant.post(code=DiagnosticCode.VALUE_OBJECT_INVARIANT_FAILED)

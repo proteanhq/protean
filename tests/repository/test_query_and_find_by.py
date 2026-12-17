@@ -8,14 +8,13 @@ from uuid import uuid4
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Repository
 from protean.core.queryset import QuerySet, ResultSet
-from protean.core.repository import BaseRepository
 from protean.exceptions import ObjectNotFoundError, TooManyObjectsError
 from protean.utils.query import Q
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -26,7 +25,7 @@ class Person(BaseAggregate):
     country: str = ""
 
 
-class PersonRepository(BaseRepository):
+class PersonRepository(Repository, part_of=Person):
     def adults(self) -> list:
         return self.query.filter(age__gte=18).all().items
 
@@ -40,7 +39,7 @@ class PersonRepository(BaseRepository):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
-    test_domain.register(PersonRepository, part_of=Person)
+    test_domain.register(PersonRepository)
     test_domain.init(traverse=False)
 
 

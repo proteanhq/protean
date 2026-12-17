@@ -1,23 +1,24 @@
 """Value objects that name ``Geo`` from another module without importing it."""
 
-from protean.core.value_object import BaseValueObject
-from protean.fields import String, ValueObject
+from protean import ValueObject
+from protean.fields import String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class DescriptorAddress(BaseValueObject):
+class DescriptorAddress(ValueObject):
     city = String()
-    geo = ValueObject("Geo")
+    geo = ValueObjectField("Geo")
 
 
-class AnnotatedAddress(BaseValueObject):
+class AnnotatedAddress(ValueObject):
     city = String()
     geo: "Geo | None" = None  # noqa: F821
 
 
-class RequiredAddress(BaseValueObject):
+class RequiredAddress(ValueObject):
     city = String()
-    geo = ValueObject("Geo", required=True)
+    geo = ValueObjectField("Geo", required=True)
 
 
-class RetryAddress(BaseValueObject):
-    geo = ValueObject("RetryGeo")
+class RetryAddress(ValueObject):
+    geo = ValueObjectField("RetryGeo")

@@ -3,27 +3,25 @@
 The result type exists only for type checkers.
 """
 
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
+from protean import Projection, Query, QueryHandler
 from protean.fields import Identifier, String
 from protean.utils.mixins import read
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     status = String(max_length=20)
 
 
-class GetTypedOrder(BaseQuery[OrderSummary]):
+class GetTypedOrder(Query[OrderSummary], part_of=OrderSummary):
     order_id = Identifier(required=True)
 
 
-class GetUntypedOrder(BaseQuery):
+class GetUntypedOrder(Query, part_of=OrderSummary):
     order_id = Identifier(required=True)
 
 
-class OrderSummaryQueryHandler(BaseQueryHandler):
+class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
     @read(GetTypedOrder)
     def get_typed(self, query):
         # Python ignores the declared result type at runtime. The domain author
@@ -37,9 +35,9 @@ class OrderSummaryQueryHandler(BaseQueryHandler):
 
 def _register(test_domain):
     test_domain.register(OrderSummary)
-    test_domain.register(GetTypedOrder, part_of=OrderSummary)
-    test_domain.register(GetUntypedOrder, part_of=OrderSummary)
-    test_domain.register(OrderSummaryQueryHandler, part_of=OrderSummary)
+    test_domain.register(GetTypedOrder)
+    test_domain.register(GetUntypedOrder)
+    test_domain.register(OrderSummaryQueryHandler)
     test_domain.init(traverse=False)
 
 

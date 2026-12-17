@@ -3,8 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import NotSupportedError, ValidationError
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import attributes, declared_fields
@@ -35,12 +34,12 @@ def register_elements(test_domain):
 class TestAggregateStructure:
     def test_that_base_aggregate_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError) as exc:
-            BaseAggregate()
+            Aggregate()
 
         assert str(exc.value) == "BaseAggregate cannot be instantiated"
 
     def test_aggregate_inheritance(self):
-        assert issubclass(Role, BaseEntity)
+        assert issubclass(Role, Entity)
 
     def test_successful_aggregate_registration(self, test_domain):
         test_domain.register(Role)

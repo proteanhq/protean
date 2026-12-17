@@ -1,22 +1,22 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate, element_to_fact_event
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import element_to_fact_event
 from protean.fields import String
 
 
-class University(BaseAggregate):
+class University(Aggregate, fact_events=True):
     name: String(max_length=50)
 
 
-class UniversityRegistered(BaseEvent):
+class UniversityRegistered(Event, part_of=University):
     name: String(max_length=50)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(University, fact_events=True)
-    test_domain.register(UniversityRegistered, part_of=University)
+    test_domain.register(University)
+    test_domain.register(UniversityRegistered)
     test_domain.init(traverse=False)
 
 
@@ -32,7 +32,7 @@ class TestIsFactEventMetaOption:
 
     def test_fact_event_is_subclass_of_base_event(self):
         fact_cls = element_to_fact_event(University)
-        assert issubclass(fact_cls, BaseEvent)
+        assert issubclass(fact_cls, Event)
 
     def test_fact_event_name_convention_preserved(self):
         # The `FactEvent` suffix stays for readability.

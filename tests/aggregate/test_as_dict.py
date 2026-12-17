@@ -1,32 +1,66 @@
 from datetime import UTC, datetime
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
-from protean.fields import (
-    DateTime,
-    HasMany,
-    HasOne,
-    Integer,
-    Reference,
-    String,
-    Text,
-    ValueObject,
-)
+from protean import Aggregate, Entity, ValueObject
+from protean.fields import DateTime, HasMany, HasOne, Integer, Reference, String, Text
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils import _utcnow_func
+
+
+class PostWithoutComments(Aggregate):
+    title: String(required=True, max_length=1000)
+    slug: String(required=True, max_length=1024)
+    content: Text(required=True)
+
+
+class PostWithPostedAt(Aggregate):
+    title: String(required=True, max_length=1000)
+    slug: String(required=True, max_length=1024)
+    content: Text(required=True)
+    posted_at: DateTime(default=_utcnow_func)
+
+
+class Comment(Entity, part_of="Post"):
+    content: Text(required=True)
+    post = Reference("Post")
+
+
+class Post(Aggregate):
+    title: String(required=True, max_length=1000)
+    slug: String(required=True, max_length=1024)
+    content: Text(required=True)
+
+    comments = HasMany(Comment)
+
+
+class PostWithMeta(Aggregate):
+    title: String(required=True, max_length=1000)
+    slug: String(required=True, max_length=1024)
+    content: Text(required=True)
+
+    meta = HasOne("PostMeta")
+
+
+class PostMeta(Entity, part_of=PostWithMeta):
+    likes: Integer(default=0)
+
+
+class Email(ValueObject):
+    address: String(max_length=254, required=True)
+
+
+class User(Aggregate):
+    email = ValueObjectField(Email, required=True)
+    password: String(required=True, max_length=255)
 
 
 class TestAggregateWithNoEnclosedEntitiesOrValueObjects:
     def test_basic_as_dict(self, test_domain):
-        class Post(BaseAggregate):
-            title: String(required=True, max_length=1000)
-            slug: String(required=True, max_length=1024)
-            content: Text(required=True)
-
-        test_domain.register(Post)
+        test_domain.register(PostWithoutComments)
         test_domain.init(traverse=False)
 
-        post = Post(title="Test Post", slug="test-post", content="Do Re Mi Fa")
+        post = PostWithoutComments(
+            title="Test Post", slug="test-post", content="Do Re Mi Fa"
+        )
 
         assert post.to_dict() == {
             "id": post.id,
@@ -37,17 +71,11 @@ class TestAggregateWithNoEnclosedEntitiesOrValueObjects:
         }
 
     def test_as_dict_with_date_fields(self, test_domain):
-        class Post(BaseAggregate):
-            title: String(required=True, max_length=1000)
-            slug: String(required=True, max_length=1024)
-            content: Text(required=True)
-            posted_at: DateTime(default=_utcnow_func)
-
-        test_domain.register(Post)
+        test_domain.register(PostWithPostedAt)
         test_domain.init(traverse=False)
 
         current_time = datetime.now(UTC)
-        post = Post(
+        post = PostWithPostedAt(
             title="Test Post",
             slug="test-post",
             content="Do Re Mi Fa",
@@ -64,20 +92,8 @@ class TestAggregateWithNoEnclosedEntitiesOrValueObjects:
         }
 
     def test_as_dict_with_aggregate_that_has_many_entities(self, test_domain):
-        class Comment(BaseEntity):
-            content: Text(required=True)
-
-            post = Reference("Post")
-
-        class Post(BaseAggregate):
-            title: String(required=True, max_length=1000)
-            slug: String(required=True, max_length=1024)
-            content: Text(required=True)
-
-            comments = HasMany(Comment)
-
         test_domain.register(Post)
-        test_domain.register(Comment, part_of=Post)
+        test_domain.register(Comment)
         test_domain.init(traverse=False)
 
         post = Post(title="Test Post", slug="test-post", content="Do Re Mi Fa")
@@ -100,19 +116,8 @@ class TestAggregateWithNoEnclosedEntitiesOrValueObjects:
     def test_as_dict_with_aggregate_that_has_many_entities_with_reference(
         self, test_domain
     ):
-        class Comment(BaseEntity):
-            content: Text(required=True)
-            post = Reference("Post")
-
-        class Post(BaseAggregate):
-            title: String(required=True, max_length=1000)
-            slug: String(required=True, max_length=1024)
-            content: Text(required=True)
-
-            comments = HasMany(Comment)
-
         test_domain.register(Post)
-        test_domain.register(Comment, part_of=Post)
+        test_domain.register(Comment)
         test_domain.init(traverse=False)
 
         post = Post(title="Test Post", slug="test-post", content="Do Re Mi Fa")
@@ -133,23 +138,16 @@ class TestAggregateWithNoEnclosedEntitiesOrValueObjects:
         }
 
     def test_as_dict_with_aggregate_that_has_one_entity(self, test_domain):
-        class Post(BaseAggregate):
-            title: String(required=True, max_length=1000)
-            slug: String(required=True, max_length=1024)
-            content: Text(required=True)
-
-            meta = HasOne("PostMeta")
-
-        class PostMeta(BaseEntity):
-            likes: Integer(default=0)
-
-        test_domain.register(Post)
-        test_domain.register(PostMeta, part_of=Post)
+        test_domain.register(PostWithMeta)
+        test_domain.register(PostMeta)
         test_domain.init(traverse=False)
 
         meta = PostMeta(likes=27)
-        post = Post(
-            title="Test Post", slug="test-post", content="Do Re Mi Fa", meta=meta
+        post = PostWithMeta(
+            title="Test Post",
+            slug="test-post",
+            content="Do Re Mi Fa",
+            meta=meta,
         )
 
         assert post.to_dict() == {
@@ -162,13 +160,6 @@ class TestAggregateWithNoEnclosedEntitiesOrValueObjects:
         }
 
     def test_as_dict_with_aggregate_that_has_a_value_object(self, test_domain):
-        class Email(BaseValueObject):
-            address: String(max_length=254, required=True)
-
-        class User(BaseAggregate):
-            email = ValueObject(Email, required=True)
-            password: String(required=True, max_length=255)
-
         test_domain.register(User)
         test_domain.init(traverse=False)
 

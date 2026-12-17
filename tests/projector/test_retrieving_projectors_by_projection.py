@@ -17,17 +17,15 @@ from .elements import (
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(LoggedIn, part_of=User)
-    test_domain.register(LoggedOut, part_of=User)
+    test_domain.register(Registered)
+    test_domain.register(LoggedIn)
+    test_domain.register(LoggedOut)
     test_domain.register(Token)
     test_domain.register(FullUser)
     test_domain.register(NewUserReport)
-    test_domain.register(TokenProjector, projector_for=Token, aggregates=[User])
-    test_domain.register(FullUserProjector, projector_for=FullUser, aggregates=[User])
-    test_domain.register(
-        NewUserProjector, projector_for=NewUserReport, aggregates=[User]
-    )
+    test_domain.register(TokenProjector)
+    test_domain.register(FullUserProjector)
+    test_domain.register(NewUserProjector)
     test_domain.init(traverse=False)
 
 

@@ -1,29 +1,27 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
+from protean import Aggregate, Entity, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import HasMany, Integer, Reference, String
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     name: String()
 
 
-class Client(BaseAggregate):
+class Client(Aggregate):
     name: String(required=True, max_length=100)
     contacts = HasMany("tests.repository.test_tracking_seen_objects.Contact")
 
 
-class Contact(BaseEntity):
+class Contact(Entity, part_of=Client):
     email: String(required=True, max_length=200)
     is_active: Integer(default=1)
 
     client = Reference(Client)
 
 
-class ClientContactAdded(BaseEvent):
+class ClientContactAdded(Event, part_of=Client):
     contact_email: String()
 
 
@@ -31,8 +29,8 @@ class ClientContactAdded(BaseEvent):
 def register(test_domain):
     test_domain.register(User)
     test_domain.register(Client)
-    test_domain.register(Contact, part_of=Client)
-    test_domain.register(ClientContactAdded, part_of=Client)
+    test_domain.register(Contact)
+    test_domain.register(ClientContactAdded)
     test_domain.init(traverse=False)
 
 

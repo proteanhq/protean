@@ -1,17 +1,14 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Event, EventHandler, Projection, Projector, Upcaster
+from protean.core.aggregate import apply
+from protean.core.projector import on
 from protean.fields import Float, Identifier, String
 from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of="Order"):
     """An order was placed, in the version 2 schema that renamed 'amount' to 'total' and added the currency."""
 
     __version__ = 2
@@ -20,7 +17,7 @@ class OrderPlaced(BaseEvent):
     currency = String(required=True)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, event_sourced=True):
     order_id = Identifier(identifier=True)
     total = Float(default=0.0)
     currency = String(default="USD")
@@ -32,7 +29,12 @@ class Order(BaseAggregate):
         self.currency = event.currency
 
 
-class UpcastOrderPlacedV1ToV2(BaseUpcaster):
+class UpcastOrderPlacedV1ToV2(
+    Upcaster,
+    event_type=OrderPlaced,
+    from_version=1,
+    to_version=2,
+):
     """Version 1 had 'amount' in place of 'total' and no currency."""
 
     def upcast(self, data: dict) -> dict:
@@ -45,19 +47,19 @@ _handler_received_events: list[OrderPlaced] = []
 _projector_received_events: list[OrderPlaced] = []
 
 
-class OrderAnalyticsHandler(BaseEventHandler):
+class OrderAnalyticsHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced) -> None:
         _handler_received_events.append(event)
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     total = Float()
     currency = String()
 
 
-class OrderSummaryProjector(BaseProjector):
+class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
     @on(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced) -> None:
         _projector_received_events.append(event)
@@ -65,19 +67,12 @@ class OrderSummaryProjector(BaseProjector):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Order, event_sourced=True)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(OrderAnalyticsHandler, part_of=Order)
+    test_domain.register(Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(OrderAnalyticsHandler)
     test_domain.register(OrderSummary)
-    test_domain.register(
-        OrderSummaryProjector, projector_for=OrderSummary, aggregates=[Order]
-    )
-    test_domain.upcaster(
-        UpcastOrderPlacedV1ToV2,
-        event_type=OrderPlaced,
-        from_version=1,
-        to_version=2,
-    )
+    test_domain.register(OrderSummaryProjector)
+    test_domain.register(UpcastOrderPlacedV1ToV2)
     test_domain.init(traverse=False)
 
 

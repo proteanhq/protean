@@ -2,23 +2,22 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.fields import Date, Float, HasMany, HasOne, Integer, String
 from protean.utils.reflection import declared_fields
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     tracking_id: String(max_length=50)
     order = HasOne("Order")
 
 
-class Order(BaseEntity):
+class Order(Entity, part_of=Shipment):
     ordered_on: Date()
     items = HasMany("OrderItem")
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity, part_of=Order):
     product_id: String(max_length=50)
     quantity: Integer()
     price: Float()
@@ -27,8 +26,8 @@ class OrderItem(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Shipment)
-    test_domain.register(Order, part_of=Shipment)
-    test_domain.register(OrderItem, part_of=Order)
+    test_domain.register(Order)
+    test_domain.register(OrderItem)
     test_domain.init(traverse=False)
 
 

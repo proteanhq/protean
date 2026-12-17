@@ -2,18 +2,17 @@ from datetime import datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import ObjectNotFoundError, TooManyObjectsError
 from protean.fields import Date, Float, HasMany, Integer, String
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     ordered_on: Date()
     items = HasMany("OrderItem")
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity, part_of=Order):
     product_id: String(max_length=50)
     quantity: Integer()
     price: Float()
@@ -22,7 +21,7 @@ class OrderItem(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderItem, part_of=Order)
+    test_domain.register(OrderItem)
     test_domain.init(traverse=False)
 
 

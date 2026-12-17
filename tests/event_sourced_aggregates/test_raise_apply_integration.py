@@ -6,12 +6,11 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Entity, Event, ValueObject
+from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Float, HasMany, Identifier, Reference, String, ValueObject
+from protean.fields import Float, HasMany, Identifier, Reference, String
+from protean.fields import ValueObject as ValueObjectField
 
 
 class UserStatus(Enum):
@@ -19,22 +18,22 @@ class UserStatus(Enum):
     INACTIVE = "INACTIVE"
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event, part_of="User"):
     user_id: Identifier(required=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
 
 
-class UserActivated(BaseEvent):
+class UserActivated(Event, part_of="User"):
     user_id: Identifier(required=True)
 
 
-class UserRenamed(BaseEvent):
+class UserRenamed(Event, part_of="User"):
     user_id: Identifier(required=True)
     name: String(required=True, max_length=50)
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     user_id: Identifier(identifier=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
@@ -68,18 +67,18 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class AccountOpened(BaseEvent):
+class AccountOpened(Event, part_of="Account"):
     account_number: String(required=True)
     holder_name: String(required=True)
     initial_balance: Float(required=True)
 
 
-class DepositMade(BaseEvent):
+class DepositMade(Event, part_of="Account"):
     account_number: String(required=True)
     amount: Float(required=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     account_number: String(identifier=True)
     holder_name: String(required=True)
     balance: Float(default=0.0)
@@ -110,22 +109,22 @@ class Account(BaseAggregate):
         self.balance = (self.balance or 0.0) + event.amount
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(max_length=100)
     city: String(max_length=50)
 
 
-class PersonCreated(BaseEvent):
+class PersonCreated(Event, part_of="Person"):
     person_id: Identifier(required=True)
     name: String(required=True)
     street: String()
     city: String()
 
 
-class Person(BaseAggregate):
+class Person(Aggregate, event_sourced=True):
     person_id: Identifier(identifier=True)
     name: String(required=True)
-    address: ValueObject(Address)
+    address: ValueObjectField(Address)
 
     @classmethod
     def create(cls, person_id, name, street=None, city=None):
@@ -143,23 +142,23 @@ class Person(BaseAggregate):
             self.address = Address(street=event.street, city=event.city)
 
 
-class LineItem(BaseEntity):
+class LineItem(Entity, part_of="Order"):
     product_name: String(max_length=100)
     quantity: Float(default=1.0)
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of="Order"):
     order_id: Identifier(required=True)
     customer: String(required=True)
 
 
-class ItemAdded(BaseEvent):
+class ItemAdded(Event, part_of="Order"):
     order_id: Identifier(required=True)
     product_name: String(required=True)
     quantity: Float(required=True)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, event_sourced=True):
     order_id: Identifier(identifier=True)
     customer: String(required=True)
     items: HasMany(LineItem)
@@ -191,12 +190,12 @@ class Order(BaseAggregate):
         )
 
 
-class ItemCreated(BaseEvent):
+class ItemCreated(Event, part_of="Item"):
     item_id: Identifier(required=True)
     name: String(required=True)
 
 
-class Item(BaseAggregate):
+class Item(Aggregate, event_sourced=True):
     item_id: Identifier(identifier=True)
     name: String(required=True)
     audit_log: String(default="")
@@ -211,16 +210,16 @@ class Item(BaseAggregate):
         self.audit_log = f"created:{event.name}"
 
 
-class Team(BaseAggregate):
+class Team(Aggregate):
     name: String()
 
 
-class PlayerSigned(BaseEvent):
+class PlayerSigned(Event, part_of="Player"):
     player_id: Identifier(required=True)
     name: String(required=True)
 
 
-class Player(BaseAggregate):
+class Player(Aggregate, event_sourced=True):
     player_id: Identifier(identifier=True)
     name: String()
     team = Reference("Team")
@@ -231,26 +230,58 @@ class Player(BaseAggregate):
         self.name = event.name
 
 
+class Simple(Aggregate):
+    msg: String()
+
+
+class SimpleEvent(Event, part_of=Simple):
+    msg: String()
+
+
+class Orphan(Aggregate, event_sourced=True):
+    data: String()
+
+
+class OrphanEvent(Event, part_of=Orphan):
+    data: String()
+
+
+class Opened(Event, part_of="ReplayedOrphan"):
+    data: String()
+
+
+class ReplayedOrphan(Aggregate, event_sourced=True):
+    data: String()
+
+    @apply
+    def opened(self, event: Opened) -> None:
+        self.data = event.data
+
+
+class ReplayedOrphanEvent(Event, part_of=ReplayedOrphan):
+    data: String()
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(UserActivated, part_of=User)
-    test_domain.register(UserRenamed, part_of=User)
-    test_domain.register(Account, event_sourced=True)
-    test_domain.register(AccountOpened, part_of=Account)
-    test_domain.register(DepositMade, part_of=Account)
-    test_domain.register(Item, event_sourced=True)
-    test_domain.register(ItemCreated, part_of=Item)
-    test_domain.register(Person, event_sourced=True)
-    test_domain.register(PersonCreated, part_of=Person)
-    test_domain.register(Order, event_sourced=True)
-    test_domain.register(LineItem, part_of=Order)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(ItemAdded, part_of=Order)
+    test_domain.register(User)
+    test_domain.register(UserRegistered)
+    test_domain.register(UserActivated)
+    test_domain.register(UserRenamed)
+    test_domain.register(Account)
+    test_domain.register(AccountOpened)
+    test_domain.register(DepositMade)
+    test_domain.register(Item)
+    test_domain.register(ItemCreated)
+    test_domain.register(Person)
+    test_domain.register(PersonCreated)
+    test_domain.register(Order)
+    test_domain.register(LineItem)
+    test_domain.register(OrderPlaced)
+    test_domain.register(ItemAdded)
     test_domain.register(Team)
-    test_domain.register(Player, event_sourced=True)
-    test_domain.register(PlayerSigned, part_of=Player)
+    test_domain.register(Player)
+    test_domain.register(PlayerSigned)
     test_domain.init(traverse=False)
 
 
@@ -481,14 +512,8 @@ class TestBackwardCompatibility:
     def test_non_es_aggregate_unaffected(self, test_domain):
         # On an aggregate that is not event-sourced, `raise_()` runs no `@apply`
         # handler.
-        class SimpleEvent(BaseEvent):
-            msg: String()
-
-        class Simple(BaseAggregate):
-            msg: String()
-
         test_domain.register(Simple)
-        test_domain.register(SimpleEvent, part_of=Simple)
+        test_domain.register(SimpleEvent)
         test_domain.init(traverse=False)
 
         s = Simple(msg="hello")
@@ -502,14 +527,8 @@ class TestMissingApplyHandler:
     def test_event_without_apply_handler_warns_at_init(self, test_domain, caplog):
         import logging
 
-        class OrphanEvent(BaseEvent):
-            data: String()
-
-        class Orphan(BaseAggregate):
-            data: String()
-
-        test_domain.register(Orphan, event_sourced=True)
-        test_domain.register(OrphanEvent, part_of=Orphan)
+        test_domain.register(Orphan)
+        test_domain.register(OrphanEvent)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain"):
             test_domain.init(traverse=False)
@@ -520,14 +539,8 @@ class TestMissingApplyHandler:
         )
 
     def test_raise_without_handler_raises_runtime_error(self, test_domain):
-        class OrphanEvent(BaseEvent):
-            data: String()
-
-        class Orphan(BaseAggregate):
-            data: String()
-
-        test_domain.register(Orphan, event_sourced=True)
-        test_domain.register(OrphanEvent, part_of=Orphan)
+        test_domain.register(Orphan)
+        test_domain.register(OrphanEvent)
         test_domain.init(traverse=False)
 
         orphan = Orphan(data="test")
@@ -535,28 +548,17 @@ class TestMissingApplyHandler:
             orphan.raise_(OrphanEvent(data="boom"))
 
     def test_replay_without_handler_raises_incorrect_usage_error(self, test_domain):
-        class Opened(BaseEvent):
-            data: String()
-
-        class OrphanEvent(BaseEvent):
-            data: String()
-
-        class Orphan(BaseAggregate):
-            data: String()
-
-            @apply
-            def opened(self, event: Opened) -> None:
-                self.data = event.data
-
-        test_domain.register(Orphan, event_sourced=True)
-        test_domain.register(Opened, part_of=Orphan)
-        test_domain.register(OrphanEvent, part_of=Orphan)
+        test_domain.register(ReplayedOrphan)
+        test_domain.register(Opened)
+        test_domain.register(ReplayedOrphanEvent)
         test_domain.init(traverse=False)
 
         with pytest.raises(
             IncorrectUsageError, match="No @apply handler registered for event"
         ):
-            Orphan.from_events([Opened(data="first"), OrphanEvent(data="boom")])
+            ReplayedOrphan.from_events(
+                [Opened(data="first"), ReplayedOrphanEvent(data="boom")]
+            )
 
 
 class TestFactEventExclusion:

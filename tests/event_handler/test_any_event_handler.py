@@ -1,29 +1,28 @@
 import pytest
 
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Event, EventHandler
 from protean.exceptions import IncorrectUsageError
 from protean.utils.mixins import handle
 
 
-class AllEventHandler(BaseEventHandler):
+class AllEventHandler(EventHandler, stream_category="$all"):
     @handle("$any")
-    def universal_handler(self, event: BaseEventHandler) -> None:
+    def universal_handler(self, event: EventHandler) -> None:
         pass
 
 
-class MultipleAnyEventHandler(BaseEventHandler):
+class MultipleAnyEventHandler(EventHandler, stream_category="$all"):
     @handle("$any")
-    def handler1(self, event: BaseEvent) -> None:
+    def handler1(self, event: Event) -> None:
         pass
 
     @handle("$any")
-    def handler2(self, event: BaseEvent) -> None:
+    def handler2(self, event: Event) -> None:
         pass
 
 
 def test_any_handler(test_domain):
-    test_domain.register(AllEventHandler, stream_category="$all")
+    test_domain.register(AllEventHandler)
     test_domain.init(traverse=False)
 
     assert set(AllEventHandler._handlers) == {"$any"}
@@ -31,7 +30,7 @@ def test_any_handler(test_domain):
 
 
 def test_that_a_second_any_handler_method_raises_error(test_domain):
-    test_domain.register(MultipleAnyEventHandler, stream_category="$all")
+    test_domain.register(MultipleAnyEventHandler)
 
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.init(traverse=False)

@@ -1,11 +1,11 @@
 import pytest
 from pydantic import Field
 
-from protean.core.projection import BaseProjection
+from protean import Projection
 from protean.exceptions import ObjectNotFoundError
 
 
-class PersonProjection(BaseProjection):
+class PersonProjection(Projection):
     person_id: str = Field(json_schema_extra={"identifier": True})
     first_name: str
     last_name: str | None = None

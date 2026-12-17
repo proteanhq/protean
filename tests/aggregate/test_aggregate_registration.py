@@ -1,40 +1,42 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import ConfigurationError
 from protean.fields import String
 from protean.utils import _fully_qualified_name
 
 
+class User(Aggregate):
+    name: String(max_length=50)
+
+
+class UserWithDatabase(Aggregate, database="foobar"):
+    name: String(max_length=50)
+
+
+class Cat(Aggregate, database="foobar"):
+    name: String(max_length=50)
+
+
 class TestAggregateRegistration:
     def test_manual_registration_of_aggregate(self, test_domain):
-        class User(BaseAggregate):
-            name: String(max_length=50)
-
         test_domain.register(User)
 
         assert _fully_qualified_name(User) in test_domain.registry.aggregates
 
-    def test_settings_in_manual_registration(self, test_domain):
-        class User(BaseAggregate):
-            name: String(max_length=50)
+    def test_database_class_keyword_is_kept_on_registration(self, test_domain):
+        test_domain.register(UserWithDatabase)
 
-        test_domain.register(User, database="foobar")
+        assert UserWithDatabase.meta_.database == "foobar"
+        assert "database_model" not in dict(UserWithDatabase.meta_)
 
-        assert User.meta_.database == "foobar"
-        assert "database_model" not in dict(User.meta_)
+    def test_database_class_keyword_sets_the_provider(self, test_domain):
+        test_domain.register(UserWithDatabase)
 
-    def test_setting_provider_in_decorator_based_registration(self, test_domain):
-        @test_domain.aggregate(database="foobar")
-        class User(BaseAggregate):
-            name: String(max_length=50)
+        assert UserWithDatabase.meta_.database == "foobar"
 
-        assert User.meta_.database == "foobar"
-
-    def test_additional_options_in_decorator_based_registration(self, test_domain):
-        @test_domain.aggregate(database="foobar")
-        class Cat:
-            name: String(max_length=50)
+    def test_database_class_keyword_on_another_aggregate(self, test_domain):
+        test_domain.register(Cat)
 
         assert Cat.meta_.database == "foobar"
 
@@ -47,21 +49,18 @@ class TestDatabaseModelOptionIsRejected:
     """
 
     def test_manual_registration_with_database_model_raises(self, test_domain):
-        class User(BaseAggregate):
-            name: String(max_length=50)
-
         with pytest.raises(ConfigurationError) as exc:
             test_domain.register(User, database_model="UserModel")
 
         assert "Unknown option" in str(exc.value)
         assert "database_model" in str(exc.value)
 
-    def test_decorator_registration_with_database_model_raises(self, test_domain):
+    def test_database_model_class_keyword_raises(self):
+        """A ``database_model`` class keyword raises at class creation."""
         with pytest.raises(ConfigurationError) as exc:
 
-            @test_domain.aggregate(database="foobar", database_model="UserModel")
-            class User:
+            class User(Aggregate, database="foobar", database_model="UserModel"):
                 name: String(max_length=50)
 
-        assert "Unknown option" in str(exc.value)
+        assert "Unknown class keyword" in str(exc.value)
         assert "database_model" in str(exc.value)

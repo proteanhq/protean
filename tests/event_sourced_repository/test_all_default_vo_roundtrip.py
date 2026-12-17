@@ -2,28 +2,28 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Event, ValueObject
+from protean.core.aggregate import apply
 from protean.domain import Domain
-from protean.fields import Identifier, Integer, ValueObject
+from protean.fields import Identifier, Integer
+from protean.fields import ValueObject as ValueObjectField
 from tests.shared import MESSAGE_DB_URI
 
 
-class StockLevels(BaseValueObject):
+class StockLevels(ValueObject):
     on_hand = Integer(default=0)
     reserved = Integer(default=0)
     available = Integer(default=0)
 
 
-class StockInitialized(BaseEvent):
+class StockInitialized(Event, part_of="InventoryItem"):
     item_id = Identifier(required=True)
     initial_quantity = Integer(required=True)
 
 
-class InventoryItem(BaseAggregate):
+class InventoryItem(Aggregate, event_sourced=True):
     item_id = Identifier(identifier=True)
-    levels = ValueObject(StockLevels)
+    levels = ValueObjectField(StockLevels)
 
     @classmethod
     def initialize(cls, item_id, initial_quantity):
@@ -57,8 +57,8 @@ def register_elements(test_domain):
     # build their own domain.
     if test_domain is None:
         return
-    test_domain.register(InventoryItem, event_sourced=True)
-    test_domain.register(StockInitialized, part_of=InventoryItem)
+    test_domain.register(InventoryItem)
+    test_domain.register(StockInitialized)
     test_domain.init(traverse=False)
 
 
@@ -85,8 +85,8 @@ def _make_messagedb_domain():
         "provider": "message_db",
         "database_uri": MESSAGE_DB_URI,
     }
-    domain.register(InventoryItem, event_sourced=True)
-    domain.register(StockInitialized, part_of=InventoryItem)
+    domain.register(InventoryItem)
+    domain.register(StockInitialized)
     domain.init(traverse=False)
     return domain
 
@@ -98,12 +98,14 @@ class TestAllDefaultValueObjectRoundTripOnMessageDB:
     def domain(self):
         # The autouse ``_isolate_message_db`` fixture gives this test a clean
         # store. ``no_test_domain`` makes ``test_domain`` yield ``None``, so
-        # ``run_around_tests`` does nothing. Closing the store here avoids a
-        # connection-pool leak.
+        # ``run_around_tests`` does nothing. Closing the domain here closes the
+        # store, which avoids a connection-pool leak, and releases its classes.
         domain = _make_messagedb_domain()
-        with domain.domain_context():
-            yield domain
-            domain.event_store._adapter.close()
+        try:
+            with domain.domain_context():
+                yield domain
+        finally:
+            domain.close()
 
     def test_all_default_vo_reloads_as_equal_vo(self, domain):
         reloaded = _round_trip(domain, initial_quantity=0)

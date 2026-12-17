@@ -1,21 +1,20 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Event, Upcaster
+from protean.core.aggregate import apply
 from protean.exceptions import DeserializationError
 from protean.fields import Float, Identifier, String
 from protean.utils.eventing import Message
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 3
     order_id = Identifier(required=True)
     total_amount = Float(required=True)
     currency = String(required=True)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, event_sourced=True):
     order_id = Identifier(identifier=True)
     total_amount = Float()
     currency = String()
@@ -29,7 +28,7 @@ class Order(BaseAggregate):
         self.status = "placed"
 
 
-class UpcastV1ToV2(BaseUpcaster):
+class UpcastV1ToV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     """Version 1 had no currency, so the upcast sets USD."""
 
     def upcast(self, data: dict) -> dict:
@@ -37,7 +36,7 @@ class UpcastV1ToV2(BaseUpcaster):
         return data
 
 
-class UpcastV2ToV3(BaseUpcaster):
+class UpcastV2ToV3(Upcaster, event_type=OrderPlaced, from_version=2, to_version=3):
     """Version 3 renamed the field 'amount' to 'total_amount'."""
 
     def upcast(self, data: dict) -> dict:
@@ -47,14 +46,10 @@ class UpcastV2ToV3(BaseUpcaster):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Order, event_sourced=True)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.upcaster(
-        UpcastV1ToV2, event_type=OrderPlaced, from_version=1, to_version=2
-    )
-    test_domain.upcaster(
-        UpcastV2ToV3, event_type=OrderPlaced, from_version=2, to_version=3
-    )
+    test_domain.register(Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(UpcastV1ToV2)
+    test_domain.register(UpcastV2ToV3)
     test_domain.init(traverse=False)
 
 

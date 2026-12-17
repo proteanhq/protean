@@ -1,25 +1,24 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.fields import String
 from protean.fields.basic import Identifier
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class UserLoggedIn(BaseEvent):
+class UserLoggedIn(Event, part_of="User"):
     user_id: Identifier(identifier=True)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(UserLoggedIn, part_of="User")
+    test_domain.register(User)
+    test_domain.register(UserLoggedIn)
 
 
 def test_event_does_not_have_stream_category_before_domain_init():

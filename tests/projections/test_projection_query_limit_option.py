@@ -1,14 +1,26 @@
 import pytest
 
-from protean.core.projection import BaseProjection
+from protean import Projection
 from protean.fields import Identifier, Integer, String
 
 
-class Person(BaseProjection):
+class Person(Projection):
     person_id: Identifier(identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
+
+
+class PersonWithLimit(Person, limit=500):
+    pass
+
+
+class PersonWithoutLimit(Person, limit=None):
+    pass
+
+
+class PersonWithNegativeLimit(Person, limit=-1):
+    pass
 
 
 @pytest.fixture(autouse=True)
@@ -23,20 +35,20 @@ def test_entity_query_limit_is_100_by_default(test_domain):
 
 
 def test_entity_query_limit_can_be_explicitly_set_in_entity_config(test_domain):
-    test_domain.register(Person, limit=500)
+    test_domain.register(PersonWithLimit)
 
-    assert Person.meta_.limit == 500
+    assert PersonWithLimit.meta_.limit == 500
 
 
 def test_entity_query_limit_can_be_unlimited(test_domain):
-    test_domain.register(Person, limit=None)
+    test_domain.register(PersonWithoutLimit)
 
-    assert Person.meta_.limit is None
+    assert PersonWithoutLimit.meta_.limit is None
 
 
 def test_entity_query_limit_is_unlimited_when_limit_is_set_to_negative_value(
     test_domain,
 ):
-    test_domain.register(Person, limit=-1)
+    test_domain.register(PersonWithNegativeLimit)
 
-    assert Person.meta_.limit is None
+    assert PersonWithNegativeLimit.meta_.limit is None

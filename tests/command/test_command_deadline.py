@@ -3,9 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.domain.command_processor import (
     coerce_timeout,
     raise_if_expired,
@@ -21,25 +19,25 @@ from tests.shared import FrozenClock
 handled = []
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     user_id: Identifier(identifier=True)
     email: String()
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     user_id: Identifier(identifier=True)
     email: String()
 
 
-class Activate(BaseCommand):
+class Activate(Command, part_of=User):
     user_id: Identifier(identifier=True)
 
 
-class Ping(BaseCommand):
+class Ping(Command, part_of=User):
     user_id: Identifier(identifier=True)
 
 
-class UserCommandHandlers(BaseCommandHandler):
+class UserCommandHandlers(CommandHandler, part_of=User):
     @handle(Register)
     def register(self, command: Register):
         handled.append(command.user_id)
@@ -55,7 +53,7 @@ class UserCommandHandlers(BaseCommandHandler):
 PING_TIMEOUT_SECONDS = 120
 
 
-class TimedPingHandler(BaseCommandHandler):
+class TimedPingHandler(CommandHandler, part_of=User, timeout=PING_TIMEOUT_SECONDS):
     @handle(Ping)
     def ping(self, command: Ping):
         handled.append(("ping", command.user_id))
@@ -64,11 +62,11 @@ class TimedPingHandler(BaseCommandHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(Activate, part_of=User)
-    test_domain.register(Ping, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
-    test_domain.register(TimedPingHandler, part_of=User, timeout=PING_TIMEOUT_SECONDS)
+    test_domain.register(Register)
+    test_domain.register(Activate)
+    test_domain.register(Ping)
+    test_domain.register(UserCommandHandlers)
+    test_domain.register(TimedPingHandler)
     test_domain.init(traverse=False)
 
 

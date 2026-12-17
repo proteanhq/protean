@@ -4,21 +4,11 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.domain_service import BaseDomainService
-from protean.core.entity import BaseEntity, invariant
-from protean.core.event import BaseEvent
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, DomainService, Entity, Event, ValueObject
+from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import (
-    DateTime,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    String,
-    ValueObject,
-)
+from protean.fields import DateTime, Float, HasMany, Identifier, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 
 
 class OrderStatus(Enum):
@@ -28,12 +18,12 @@ class OrderStatus(Enum):
     DELIVERED = "DELIVERED"
 
 
-class OrderConfirmed(BaseEvent):
+class OrderConfirmed(Event, part_of="Order"):
     order_id: Identifier(required=True)
     confirmed_at: DateTime(required=True)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     items = HasMany("OrderItem")
     status: String(choices=OrderStatus, default=OrderStatus.PENDING.value)
@@ -44,27 +34,27 @@ class Order(BaseAggregate):
         self.raise_(OrderConfirmed(order_id=self.id, confirmed_at=datetime.now(UTC)))
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity, part_of=Order):
     product_id: Identifier(required=True)
     quantity: Integer()
     price: Float()
 
 
-class Warehouse(BaseValueObject):
+class Warehouse(ValueObject, part_of="Inventory"):
     location: String()
     contact: String()
 
 
-class StockReserved(BaseEvent):
+class StockReserved(Event, part_of="Inventory"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
     reserved_at: DateTime(required=True)
 
 
-class Inventory(BaseAggregate):
+class Inventory(Aggregate):
     product_id: Identifier(required=True)
     quantity: Integer()
-    warehouse = ValueObject(Warehouse)
+    warehouse = ValueObjectField(Warehouse)
 
     def reserve_stock(self, quantity: int):
         self.quantity -= quantity
@@ -77,7 +67,7 @@ class Inventory(BaseAggregate):
         )
 
 
-class OrderPlacementService(BaseDomainService):
+class OrderPlacementService(DomainService, part_of=[Order, Inventory]):
     def __init__(self, order, inventories):
         super().__init__(order, inventories)
 
@@ -106,12 +96,12 @@ class OrderPlacementService(BaseDomainService):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderItem, part_of=Order)
-    test_domain.register(OrderConfirmed, part_of=Order)
+    test_domain.register(OrderItem)
+    test_domain.register(OrderConfirmed)
     test_domain.register(Inventory)
-    test_domain.register(Warehouse, part_of=Inventory)
-    test_domain.register(StockReserved, part_of=Inventory)
-    test_domain.register(OrderPlacementService, part_of=[Order, Inventory])
+    test_domain.register(Warehouse)
+    test_domain.register(StockReserved)
+    test_domain.register(OrderPlacementService)
     test_domain.init(traverse=False)
 
 

@@ -1,59 +1,74 @@
 import pytest
 
-from protean import Entity
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields import HasMany, String
 from protean.utils.reflection import declared_fields
 
 
+class AbstractComment(Entity, abstract=True):
+    body = String()
+
+
+class CommentWithoutAggregate(Entity):
+    body = String()
+
+
+class CommentRegisteredAbstract(Entity):
+    body = String()
+
+
+class Post(Aggregate):
+    title = String()
+    comments = HasMany("Comment")
+    reactions = HasMany("Reaction")
+
+
+class Authored(Entity, abstract=True):
+    author = String(max_length=50, required=True)
+
+
+class Comment(Authored, Entity, part_of=Post):
+    body = String()
+
+
+class Reaction(Authored, Entity, part_of=Post):
+    emoji = String(max_length=8)
+
+
 def test_registering_an_entity_with_abstract_marks_it_abstract(test_domain):
-    class Comment(BaseEntity):
-        body = String()
+    test_domain.register(CommentRegisteredAbstract, abstract=True)
 
-    test_domain.register(Comment, abstract=True)
-
-    assert Comment.meta_.abstract is True
+    assert CommentRegisteredAbstract.meta_.abstract is True
     with pytest.raises(NotSupportedError, match="marked abstract"):
-        Comment(body="Hi")
+        CommentRegisteredAbstract(body="Hi")
 
 
-def test_decorating_an_entity_with_abstract_marks_it_abstract(test_domain):
-    @test_domain.entity(abstract=True)
-    class Comment:
-        body = String()
+def test_an_entity_declared_with_abstract_cannot_be_instantiated(test_domain):
+    """The `abstract` class keyword marks the entity abstract, so it cannot be instantiated."""
+    assert AbstractComment.meta_.abstract is True
+    with pytest.raises(NotSupportedError, match="marked abstract"):
+        AbstractComment(body="Hi")
 
-    assert Comment.meta_.abstract is True
+
+def test_declaring_an_entity_with_abstract_marks_it_abstract(test_domain):
+    """An entity declared with the `abstract` class keyword is abstract and the domain initializes."""
+    assert AbstractComment.meta_.abstract is True
     test_domain.init(traverse=False)
 
 
 def test_an_entity_without_abstract_still_needs_an_aggregate(test_domain):
     with pytest.raises(IncorrectUsageError, match="needs to be associated"):
-
-        @test_domain.entity
-        class Comment:
-            body = String()
+        test_domain.register(CommentWithoutAggregate)
 
 
 def test_concrete_entities_inherit_fields_from_an_abstract_base(test_domain):
-    @test_domain.aggregate
-    class Post:
-        title = String()
-        comments = HasMany("Comment")
-        reactions = HasMany("Reaction")
-
-    class Authored(Entity, abstract=True):
-        author = String(max_length=50, required=True)
+    test_domain.register(Post)
 
     assert "id" not in declared_fields(Authored)
 
-    @test_domain.entity(part_of=Post)
-    class Comment(Authored):
-        body = String()
-
-    @test_domain.entity(part_of=Post)
-    class Reaction(Authored):
-        emoji = String(max_length=8)
+    test_domain.register(Comment)
+    test_domain.register(Reaction)
 
     test_domain.init(traverse=False)
 

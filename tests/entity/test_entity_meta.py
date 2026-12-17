@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.database_model import BaseDatabaseModel
+from protean import DatabaseModel
 from protean.fields.resolved import ResolvedField
 from protean.utils.container import Options
 from protean.utils.reflection import attributes, declared_fields
@@ -18,32 +18,31 @@ from .elements import (
 )
 
 
-class SqlPersonModel(BaseDatabaseModel):
+class SqlPersonModel(DatabaseModel, part_of=SqlPerson, schema_name="people"):
     pass
 
 
-class DbPersonModel(BaseDatabaseModel):
+class DbPersonModel(DatabaseModel, part_of=DbPerson, schema_name="pepes"):
     pass
 
 
-class AdultModel(BaseDatabaseModel):
+class AdultModel(DatabaseModel, part_of=Adult, schema_name="adults"):
     pass
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Account)
-    test_domain.register(AbstractPerson, abstract=True)
-    test_domain.register(ConcretePerson, part_of=Account)
-    test_domain.register(Person, part_of=Account)
-    test_domain.register(PersonAutoSSN, part_of=Account)
-    test_domain.register(Relative, part_of=Account)
-    test_domain.register(SqlPerson, part_of=Account)
-    test_domain.register(SqlPersonModel, part_of=SqlPerson, schema_name="people")
-    test_domain.register(DbPerson, part_of=Account)
-    test_domain.register(DbPersonModel, part_of=DbPerson, schema_name="pepes")
-    test_domain.register(Adult, part_of=Account)
-    test_domain.register(AdultModel, part_of=Adult, schema_name="adults")
+    test_domain.register(ConcretePerson)
+    test_domain.register(Person)
+    test_domain.register(PersonAutoSSN)
+    test_domain.register(Relative)
+    test_domain.register(SqlPerson)
+    test_domain.register(SqlPersonModel)
+    test_domain.register(DbPerson)
+    test_domain.register(DbPersonModel)
+    test_domain.register(Adult)
+    test_domain.register(AdultModel)
     test_domain.init(traverse=False)
 
 

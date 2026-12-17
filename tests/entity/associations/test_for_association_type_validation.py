@@ -1,28 +1,27 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import ValidationError
 from protean.fields import HasMany, HasOne, Integer, Reference, String
 from protean.utils.reflection import fields
 
 
-class University(BaseAggregate):
+class University(Aggregate):
     name: String(max_length=50)
     departments = HasMany("Department")
 
 
-class Department(BaseEntity):
+class Department(Entity, part_of=University):
     name: String(max_length=50)
     dean = HasOne("Dean")
 
 
-class Dean(BaseEntity):
+class Dean(Entity, part_of=Department):
     name: String(max_length=50)
     age: Integer(min_value=21)
 
 
-class Library(BaseAggregate):
+class Library(Aggregate):
     name: String(max_length=50)
 
 
@@ -31,7 +30,7 @@ def _reads_departments(value):
     value.departments
 
 
-class Book(BaseEntity):
+class Book(Entity, part_of=Library):
     title: String(max_length=50)
     university = Reference("University", validators=[_reads_departments])
 
@@ -39,10 +38,10 @@ class Book(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(University)
-    test_domain.register(Department, part_of=University)
-    test_domain.register(Dean, part_of=Department)
+    test_domain.register(Department)
+    test_domain.register(Dean)
     test_domain.register(Library)
-    test_domain.register(Book, part_of=Library)
+    test_domain.register(Book)
     test_domain.init(traverse=False)
 
 

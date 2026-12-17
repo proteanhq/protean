@@ -26,7 +26,7 @@ from typing import NamedTuple
 
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
 from protean.utils.consume_idempotency import run_once
@@ -112,22 +112,20 @@ def _expected(cell: Cell) -> Outcome:
     )
 
 
-class OnDefault(BaseSubscriber):
+class OnDefault(Subscriber, stream="in", idempotent=True):
     def __call__(self, payload: dict) -> None:
         pass
 
 
-class OnSecondary(BaseSubscriber):
+class OnSecondary(Subscriber, stream="in", idempotent=True, database="secondary"):
     def __call__(self, payload: dict) -> None:
         pass
 
 
 def _setup(test_domain) -> None:
     test_domain.config["databases"]["secondary"] = {"provider": "memory"}
-    test_domain.register(OnDefault, stream="in", idempotent=True)
-    test_domain.register(
-        OnSecondary, stream="in", idempotent=True, database="secondary"
-    )
+    test_domain.register(OnDefault)
+    test_domain.register(OnSecondary)
     test_domain.init(traverse=False)
     test_domain.setup_database()
 

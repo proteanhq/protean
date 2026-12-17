@@ -4,24 +4,22 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, ProcessManager
 from protean.fields import Identifier
 from protean.utils.eventing import Message
 from protean.utils.globals import g
 from protean.utils.mixins import handle
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     shipment_id: Identifier()
 
 
-class ShipmentBooked(BaseEvent):
+class ShipmentBooked(Event, part_of=Shipment):
     shipment_id: Identifier()
 
 
-class ShipmentPM(BaseProcessManager):
+class ShipmentPM(ProcessManager, stream_categories=["test::shipment"]):
     shipment_id: Identifier()
 
     @handle(ShipmentBooked, start=True, correlate="shipment_id")
@@ -32,8 +30,8 @@ class ShipmentPM(BaseProcessManager):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Shipment)
-    test_domain.register(ShipmentBooked, part_of=Shipment)
-    test_domain.register(ShipmentPM, stream_categories=["test::shipment"])
+    test_domain.register(ShipmentBooked)
+    test_domain.register(ShipmentPM)
     test_domain.init(traverse=False)
 
 

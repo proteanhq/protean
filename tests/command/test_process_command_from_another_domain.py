@@ -1,25 +1,24 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
+from protean import Aggregate, Command
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_id: Identifier(identifier=True)
     name: String()
 
 
-class OpenAccount(BaseCommand):
+class OpenAccount(Command, part_of=Account):
     account_id: Identifier(identifier=True)
     name: String()
 
 
 def test_processing_a_command_registered_in_another_domain_raises(test_domain):
     test_domain.register(Account)
-    test_domain.register(OpenAccount, part_of=Account)
+    test_domain.register(OpenAccount)
     test_domain.init(traverse=False)
 
     command = OpenAccount(account_id="1", name="Savings")

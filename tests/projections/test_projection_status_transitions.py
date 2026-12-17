@@ -4,7 +4,7 @@ from enum import Enum
 
 import pytest
 
-from protean.core.projection import BaseProjection
+from protean import Projection
 from protean.exceptions import ValidationError
 from protean.fields import field
 
@@ -15,7 +15,7 @@ class OrderStatus(Enum):
     CONFIRMED = "CONFIRMED"
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id: str = field(identifier=True)
     status: OrderStatus = field(
         default=OrderStatus.DRAFT,

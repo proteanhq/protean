@@ -2,26 +2,30 @@ from __future__ import annotations
 
 import pytest
 
+from protean import Aggregate, ApplicationService
 from protean.core.application_service import use_case
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields import String
 
 
+class Order(Aggregate):
+    reference = String()
+
+
+class PlaceOrder(ApplicationService, part_of=Order):
+    def __init__(self, gateway, notifier=None):
+        self.gateway = gateway
+        self.notifier = notifier
+
+    @use_case
+    def run(self):
+        return f"placed via {self.gateway}"
+
+
 @pytest.fixture
 def domain(test_domain):
-    @test_domain.aggregate
-    class Order:
-        reference = String()
-
-    @test_domain.application_service(part_of=Order)
-    class PlaceOrder:
-        def __init__(self, gateway, notifier=None):
-            self.gateway = gateway
-            self.notifier = notifier
-
-        @use_case
-        def run(self):
-            return f"placed via {self.gateway}"
+    test_domain.register(Order)
+    test_domain.register(PlaceOrder)
 
     test_domain.init(traverse=False)
     test_domain.PlaceOrder = PlaceOrder
@@ -46,10 +50,10 @@ class TestConstructorInjection:
         assert service.gateway.charge(10) == "charged 10"
 
     def test_the_base_class_still_refuses_instantiation(self):
-        from protean.core.application_service import BaseApplicationService
+        from protean import ApplicationService
 
         with pytest.raises(NotSupportedError):
-            BaseApplicationService()
+            ApplicationService()
 
 
 @pytest.mark.no_test_domain
@@ -61,12 +65,10 @@ class TestUseCaseSaysWhatIsMissing:
 
         domain = Domain(name="NoContext")
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate, domain=domain):
             reference = String()
 
-        @domain.application_service(part_of=Order)
-        class PlaceOrder:
+        class PlaceOrder(ApplicationService, part_of=Order):
             def __init__(self, gateway):
                 self.gateway = gateway
 
