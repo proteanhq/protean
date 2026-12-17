@@ -42,6 +42,7 @@ from mypy.nodes import (
     TempNode,
     TypeInfo,
     Var,
+    get_member_expr_fullname,
 )
 from mypy.plugin import AnalyzeTypeContext, ClassDefContext, FunctionContext, Plugin
 from mypy.types import (
@@ -191,6 +192,10 @@ DECORATOR_BASE_CLASS_MAP: dict[str, str] = {
 }
 
 _BASE_CLASS_FQNS: frozenset[str] = frozenset(DECORATOR_BASE_CLASS_MAP.values())
+
+# ``field()``, the only factory that takes ``init``. mypy resolves each
+# re-export, such as ``protean.fields.field``, to this name.
+_FIELD_FUNCTION_FULLNAME = "protean.fields.spec.field"
 
 # Elements from these decorators get an ``id`` field at runtime.
 _AUTO_ID_DECORATORS: set[str] = {"aggregate", "entity"}
@@ -764,6 +769,10 @@ def _synthesize_init(
     fields = _factory_fields(ctx)
     _add_annotation_only_fields(ctx, fields)
     _add_plain_annotation_fields(ctx, fields)
+    # The class's own methods set an ``init=False`` field, so it is no keyword,
+    # also when a parent's ``__init__`` takes the same name.
+    excluded = _init_false_field_names(ctx)
+    fields = [field for field in fields if field[0] not in excluded]
 
     # Fields declared on decorated parent elements, unless redeclared here.
     inherited: list[tuple[str, Type]] = []
@@ -777,19 +786,60 @@ def _synthesize_init(
             info.names["__init__"] = SymbolTableNode(MDEF, init_sym.node)
             return
         inherited = _generated_init_keywords(info)
-    own_names = {name for name, _ in fields}
+    own_names = {name for name, _ in fields} | excluded
     fields = [
         (name, field_type) for name, field_type in inherited if name not in own_names
     ] + fields
 
     if add_id and decorator_name in _AUTO_ID_DECORATORS:
-        has_id = any(f[0] == "id" for f in fields)
+        has_id = "id" in excluded or any(f[0] == "id" for f in fields)
         if not has_id:
             with contextlib.suppress(KeyError, AssertionError):
                 str_type = ctx.api.named_type("builtins.str", [])
                 fields.insert(0, ("id", str_type))
 
     _install_synthesized_init(ctx, info, fields)
+
+
+def _init_false_field_names(ctx: ClassDefContext) -> set[str]:
+    """Return the names declared in the class body as ``field(..., init=False)``.
+
+    A non-literal ``init`` keeps the field, because the plugin cannot evaluate it.
+    """
+    names: set[str] = set()
+    for stmt in ctx.cls.defs.body:
+        if (
+            isinstance(stmt, AssignmentStmt)
+            and len(stmt.lvalues) == 1
+            and isinstance(stmt.lvalues[0], NameExpr)
+            and isinstance(stmt.rvalue, CallExpr)
+            and _is_field_function(ctx, stmt.rvalue.callee)
+            and not _get_call_kwarg_bool(stmt.rvalue, "init", default=True)
+        ):
+            names.add(stmt.lvalues[0].name)
+    return names
+
+
+def _is_field_function(ctx: ClassDefContext, callee: Expression) -> bool:
+    """Tell whether *callee* names Protean's ``field()``, under any import.
+
+    Resolves the written name, so a user's own function named ``field`` does
+    not count.
+    """
+    if isinstance(callee, NameExpr):
+        written: str | None = callee.name
+    elif isinstance(callee, MemberExpr):
+        written = get_member_expr_fullname(callee)
+    else:
+        return False
+    if written is None:
+        return False
+    sym = ctx.api.lookup_qualified(written, callee, suppress_errors=True)
+    return (
+        sym is not None
+        and sym.node is not None
+        and sym.node.fullname == _FIELD_FUNCTION_FULLNAME
+    )
 
 
 def _declares_own_init(ctx: ClassDefContext, info: TypeInfo) -> bool:

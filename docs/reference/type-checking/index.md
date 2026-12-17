@@ -151,7 +151,10 @@ type-check. In a decorated domain service, `super().__init__(...)` reaches
 events, projections and queries also get a keyword `__init__` built from their
 Protean field declarations and their plain annotations. A plain annotation such
 as `note: str` or `note: str = "draft"` is a pydantic field at runtime, and it is
-accepted as a keyword of its annotated type. A class that defines its own
+accepted as a keyword of its annotated type. The `__init__` leaves out a field
+declared with `field(init=False)`, so mypy reports a call that passes it. A
+class that redeclares a parent's field with `init=False` leaves it out too.
+`init` counts only as a literal `True` or `False`. A class that defines its own
 `__init__`, with or without a decorator, keeps it, because that `__init__` is
 the one that runs. A decorated class that
 extends such a class keeps that `__init__` for the same reason.

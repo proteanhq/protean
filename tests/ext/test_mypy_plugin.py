@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 from mypy import api as mypy_api
 
+from tests.ext.test_typed_dispatch import _parse_pyright_report
+
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 _TEST_CONFIG = Path(__file__).parent / "mypy_plugin_test_config.ini"
 
@@ -427,6 +429,7 @@ _CLASS_KEYWORD_FIXTURE_FILES = [
     "class_keywords_valid.py",
     "class_keywords_wrong.py",
     "class_keywords_init.py",
+    "init_false_fields.py",
 ]
 
 _NO_PLUGIN_CONFIG = Path(__file__).parent / "typed_dispatch_mypy_no_plugin_config.ini"
@@ -676,3 +679,115 @@ class TestDaemonRecheck:
             'shop.py:16: error: Unexpected keyword argument "nme" for "Order"; '
             'did you mean "name"?  [call-arg]'
         )
+
+
+_INIT_FALSE = "init_false_fields.py"
+
+# Each call that passes an ``init=False`` field, with the class mypy names.
+_INIT_FALSE_PASSING_CALLS = {
+    "# class form passes": "Order",
+    "# decorator form passes": "Invoice",
+    "# subclass passes": "Shipment",
+    "# redeclared passes": "Redeclared",
+    "# qualified passes": "Qualified",
+    "# identifier passes": "Stamped",
+}
+
+
+class TestInitFalseFields:
+    """An ``init=False`` field declared with ``field()`` is not an ``__init__`` keyword."""
+
+    @pytest.mark.parametrize("marker", list(_INIT_FALSE_PASSING_CALLS))
+    def test_call_passing_the_field_is_reported(self, marker: str) -> None:
+        errors = _errors_on(_INIT_FALSE, marker)
+        assert len(errors) == 1, errors
+        assert f'for "{_INIT_FALSE_PASSING_CALLS[marker]}"' in errors[0]
+        assert "Unexpected keyword argument" in errors[0]
+        assert errors[0].endswith("[call-arg]")
+
+    def test_no_other_line_is_reported(self) -> None:
+        _notes, errors = _run_mypy_class_keywords()[_INIT_FALSE]
+        expected = sorted(
+            _line_of(_INIT_FALSE, marker) for marker in _INIT_FALSE_PASSING_CALLS
+        )
+        reported = sorted(int(error.split(":")[1]) for error in errors)
+        assert reported == expected
+
+    @pytest.mark.parametrize(
+        "marker",
+        [
+            "# class form omits",
+            "# decorator form omits",
+            "# subclass omits",
+            "# kept keywords",
+            "# restored keeps",
+        ],
+    )
+    def test_call_omitting_the_field_is_clean(self, marker: str) -> None:
+        assert _errors_on(_INIT_FALSE, marker) == []
+
+    def test_declaration_with_transitions_is_clean(self) -> None:
+        lines = (FIXTURES_DIR / _INIT_FALSE).read_text().splitlines()
+        declarations = [
+            number
+            for number, line in enumerate(lines, 1)
+            if "init=False, transitions=" in line
+        ]
+        assert len(declarations) == 2
+        _notes, errors = _run_mypy_class_keywords()[_INIT_FALSE]
+        assert [e for e in errors if int(e.split(":")[1]) in declarations] == []
+
+
+@lru_cache(maxsize=1)
+def _pyright_init_false_errors() -> list[tuple[int, str]]:
+    pyright = shutil.which("pyright")
+    if pyright is None:
+        pytest.skip("pyright executable not found on PATH")
+    proc = subprocess.run(
+        [pyright, "--outputjson", str(FIXTURES_DIR / _INIT_FALSE)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    report = _parse_pyright_report(proc.stdout)
+    if report is None:
+        raise AssertionError(
+            f"pyright did not emit JSON:\nstdout={proc.stdout}\nstderr={proc.stderr}"
+        )
+    # pyright numbers lines from 0.
+    return [
+        (diag["range"]["start"]["line"] + 1, diag["message"])
+        for diag in report["generalDiagnostics"]
+        if diag["severity"] == "error"
+    ]
+
+
+def _pyright_errors_on(marker: str) -> list[str]:
+    line = _line_of(_INIT_FALSE, marker)
+    return [
+        message for number, message in _pyright_init_false_errors() if number == line
+    ]
+
+
+class TestInitFalseFieldsPyright:
+    """pyright in standard mode reads the class-form aggregate of the fixture."""
+
+    # TODO(#2559): pyright reads the transform on Pydantic's metaclass, which
+    # does not list ``field``, so it keeps the ``init=False`` field as a keyword.
+    @pytest.mark.xfail(strict=True, reason="pyright reads Pydantic's transform")
+    def test_call_passing_the_field_is_reported(self) -> None:
+        errors = _pyright_errors_on("# class form passes")
+        assert errors == ['No parameter named "status"']
+
+    def test_call_omitting_the_field_is_clean(self) -> None:
+        assert _pyright_errors_on("# class form omits") == []
+
+    def test_declarations_are_clean(self) -> None:
+        lines = (FIXTURES_DIR / _INIT_FALSE).read_text().splitlines()
+        declarations = {
+            number
+            for number, line in enumerate(lines, 1)
+            if "init=False, transitions=" in line
+        }
+        assert len(declarations) == 2
+        assert [n for n, _ in _pyright_init_false_errors() if n in declarations] == []
