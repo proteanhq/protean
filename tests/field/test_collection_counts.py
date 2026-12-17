@@ -269,7 +269,9 @@ class TestCountsFitCheck:
         [list[str] | int, list[str] | set[str]],
         ids=["list-or-int", "list-or-set"],
     )
-    def test_a_count_on_a_union_with_another_arm_raises(self, annotation):
+    def test_a_count_on_a_union_with_another_arm_raises_the_union_refusal(
+        self, annotation
+    ):
         with pytest.raises(IncorrectUsageError) as exc:
             type(
                 "Widget",
@@ -283,7 +285,7 @@ class TestCountsFitCheck:
 
         message = str(exc.value)
         assert "`tags`" in message
-        assert "`max_length` fits" in message
+        assert "A field holds one type" in message
 
     @pytest.mark.parametrize(
         ("annotation", "count", "shown"),

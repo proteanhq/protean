@@ -140,7 +140,7 @@ matches exactly, so a subclass of `str` that is not an Enum is a plain class.
 
 A free-form JSON field holds any JSON value:
 
-```python hl_lines="13"
+```python hl_lines="12"
 --8<-- "guides/domain-definition/fields/defining-fields/003/domain.py:full"
 ```
 
@@ -172,7 +172,7 @@ names the class, the field and the form to write:
 | `NewType("Sku", str)` | the base type, `str` |
 | a plain class | a value object |
 | a `type` statement alias, such as `type Sku = str` | the alias's value, written on the field |
-| `Annotated[...]` with a Pydantic `Field(...)`, a constrained type such as `conint(gt=0)`, or a `= Field(...)` default | the plain type with `field(...)`, or a field function such as `String(max_length=50)` |
+| `Annotated[T, ...]` on a legal type `T`, with any metadata such as a Pydantic `Field(...)`, a constrained type such as `conint(gt=0)`, or a `= Field(...)` default | the plain type with `field(...)`, or a field function such as `String(max_length=50)` |
 | a collection inside a collection | a value object |
 | `dict[int, T]` | `dict[str, T]` |
 | `set[LineItem]` or `dict[str, LineItem]` with a child entity `LineItem` | `list[LineItem]` |
@@ -189,7 +189,7 @@ class Protean cannot find yet.
 All three styles can coexist in a single class. Each field is processed
 according to its form:
 
-```python hl_lines="12-20"
+```python hl_lines="11-19"
 --8<-- "guides/domain-definition/fields/defining-fields/004/domain.py:full"
 ```
 

@@ -206,6 +206,7 @@ REFUSED = [
     (Any, "`dict[str, Any] | list[Any]` for free-form JSON"),
     (Any | None, "`dict[str, Any] | list[Any]` for free-form JSON"),
     (int | Any, "`dict[str, Any] | list[Any]` for free-form JSON"),
+    (list[int] | Any, "`dict[str, Any] | list[Any]` for free-form JSON"),
     (list[Any | None], "`dict[str, Any] | list[Any]` for free-form JSON"),
     (dict[str, list[Any]], "A collection does not hold a collection"),
     (list[object], "Declare a value object"),
@@ -294,6 +295,30 @@ class TestPydanticFieldDefault:
                 cost: ValueObject(Money) = Field(None, alias="cost")
 
 
+class TestRefusedAnnotationWithAFieldDefault:
+    def test_a_none_default_on_a_refused_annotation_names_the_type(self):
+        message = _refusal(tuple[int, int], value=field(default=None))
+
+        assert "`list[T]`" in message
+
+    def test_a_field_call_on_a_refused_annotated_names_the_type(self):
+        message = _refusal(Annotated[dict, Field(default_factory=dict)], value=field())
+
+        assert "`dict[str, T]`" in message
+
+    def test_a_private_name_with_field_keeps_the_field_message(self):
+        with pytest.raises(IncorrectUsageError, match="`field\\(\\)`"):
+
+            class Order(BaseAggregate):
+                _cache: dict = field()
+
+    def test_a_class_variable_with_field_keeps_the_field_message(self):
+        with pytest.raises(IncorrectUsageError, match="ClassVar"):
+
+            class Order(BaseAggregate):
+                cache: ClassVar[dict] = field()
+
+
 class TestQuotedAnnotations:
     @pytest.mark.parametrize(
         "annotation",
@@ -370,6 +395,50 @@ class TestValueObjectDescriptors:
 
         assert Open(cost=Money(amount=1.0)).cost == Money(amount=1.0)
         assert Opened(cost=Money(amount=1.0)).cost == Money(amount=1.0)
+
+    def test_a_command_and_an_event_accept_a_required_value_object_field(
+        self, test_domain
+    ):
+        @test_domain.aggregate
+        class Account:
+            name: str
+
+        @test_domain.command(part_of=Account)
+        class Open:
+            cost = ValueObject(Money, required=True)
+            fee: ValueObject(Money, required=True)
+
+        @test_domain.event(part_of=Account)
+        class Opened:
+            cost = ValueObject(Money, required=True)
+            fee: ValueObject(Money)
+
+        test_domain.register(Money)
+        test_domain.init(traverse=False)
+
+        opened = Open(cost=Money(amount=1.0), fee=Money(amount=0.5))
+        assert opened.cost == Money(amount=1.0)
+        assert opened.fee == Money(amount=0.5)
+        assert Opened(cost=Money(amount=2.0)).fee is None
+
+    def test_a_value_object_accepts_each_value_object_field_form(self, test_domain):
+        class Route(BaseValueObject):
+            origin = ValueObject(Money)
+            destination: ValueObject(Money, required=True)
+            named = ValueObject("Money")
+
+        test_domain.register(Money)
+        test_domain.register(Route)
+        test_domain.init(traverse=False)
+
+        route = Route(
+            origin=Money(amount=1.0),
+            destination=Money(amount=2.0),
+            named=Money(amount=3.0),
+        )
+        assert route.origin == Money(amount=1.0)
+        assert route.destination == Money(amount=2.0)
+        assert route.named == Money(amount=3.0)
 
     def test_a_value_object_accepts_a_quoted_value_object_field(self, test_domain):
         class Shipment(BaseValueObject):

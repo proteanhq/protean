@@ -346,7 +346,7 @@ class TestFieldFormChecksAtClassCreation:
             str(exc.value)
         )
 
-    def test_map_on_a_union_of_enums_raises(self):
+    def test_map_on_a_union_of_enums_raises_the_union_refusal(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(Aggregate):
@@ -354,7 +354,8 @@ class TestFieldFormChecksAtClassCreation:
                     transitions={OrderStatus.DRAFT: [OrderStatus.PLACED]}
                 )
 
-        assert "Field `status` of `Order` declares `transitions`" in str(exc.value)
+        assert "Field `status` of `Order` is annotated" in str(exc.value)
+        assert "A field holds one type" in str(exc.value)
 
     def test_target_from_another_enum_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:

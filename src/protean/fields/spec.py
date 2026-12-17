@@ -2359,13 +2359,16 @@ def resolve_fieldspecs(cls: type) -> None:
             default, or a default that fails the field's validation. A
             ``field(init=False)`` declaration has no default, no default
             factory and no ``| None``. An annotation outside the legal field
-            types, or a Pydantic ``Field(...)`` default.
+            types, or a Pydantic ``Field(...)`` default. A refused annotation
+            raises before any check on its ``field()`` call.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
     evaluated = {name: reader.evaluate(value) for name, value in own_annots.items()}
-    assigned = _specs_from_namespace(cls, evaluated)
+    # The legal-type check runs before the ``field()`` checks, so a refused
+    # annotation raises its own message whatever its default.
     _check_legal_annotations(cls, evaluated)
+    assigned = _specs_from_namespace(cls, evaluated)
     annotated, plain_defaults = _specs_from_annotations(cls, evaluated, assigned)
     field_meta = {**assigned, **annotated}
     for name, spec in field_meta.items():
