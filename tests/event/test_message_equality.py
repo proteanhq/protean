@@ -38,6 +38,15 @@ class Opaque:
     """A type with neither ``to_dict`` nor ``model_dump``, so JSON cannot encode it."""
 
 
+class EqualsOne(Opaque):
+    """An unencodable value that compares equal to ``1``."""
+
+    def __eq__(self, other: object) -> bool:
+        return other == 1
+
+    __hash__ = None
+
+
 class OrderWrapped(Event, part_of=Order):
     order_id: Identifier(identifier=True)
     blob: Custom(Opaque, validators=[PlainValidator(lambda v: v)])
@@ -206,6 +215,16 @@ class TestPayloadsJsonCannotEncode:
         b = OrderWrapped(order_id="1", blob=Opaque())
 
         assert a != b
+
+    def test_unencodable_value_and_encodable_value_it_equals_are_unequal(self):
+        # Only the first message hashes, so equal messages would break the
+        # hash contract.
+        a = OrderWrapped(order_id="1", blob=EqualsOne())
+        b = OrderWrapped(order_id="1", blob=1)
+
+        assert a.payload == b.payload
+        assert a != b
+        assert b != a
 
     def test_messages_with_one_int_past_the_digit_limit_are_equal(self):
         # JSON raises ValueError on an int longer than the int-to-str digit limit.
