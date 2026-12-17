@@ -737,7 +737,10 @@ def _comprehension_parts(
         )
         parts.extend((condition, inner) for condition in generator.ifs)
     if isinstance(node, ast.DictComp):
-        parts.extend([(node.key, inner), (node.value, inner)])
+        parts.append((node.key, inner))
+        # From Python 3.15, ``{**d for d in ...}`` leaves ``value`` as None.
+        if node.value is not None:
+            parts.append((node.value, inner))
     else:
         parts.append((node.elt, inner))
     return parts

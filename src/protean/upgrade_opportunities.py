@@ -634,7 +634,9 @@ def _comprehension_scope(
         body.extend(_as_statement(test) for test in generator.ifs)
     if isinstance(node, ast.DictComp):
         body.append(_as_statement(node.key))
-        body.append(_as_statement(node.value))
+        # From Python 3.15, ``{**d for d in ...}`` leaves ``value`` as None.
+        if node.value is not None:
+            body.append(_as_statement(node.value))
     else:
         body.append(_as_statement(node.elt))
     return _Scope(body, frozenset(targets))
