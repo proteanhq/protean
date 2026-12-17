@@ -1,9 +1,9 @@
 """A value object names a nested value object by a string, and the domain resolves it at ``init()``.
 
 Resolving a name rebuilds the class, so a class shared across tests would
-carry the rebuilt state into the next test. Most tests define their classes
-inside the test function. The cross-module tests import them from fixture
-modules, and each class with a string reference serves one test case.
+carry the rebuilt state into the next test. Each class with a string reference
+serves one test case. The cross-module tests import their classes from fixture
+modules.
 """
 
 import sys
@@ -29,59 +29,128 @@ from .vo_cross_module_address import (
     RetryAddress,
 )
 from .vo_cross_module_geo import Geo as CrossModuleGeo
+from .vo_unknown_geo_address import Address as AddressWithUnknownGeo
+from .vo_unknown_geo_address import Outer as OuterOfAddressWithUnknownGeo
+
+
+class AddressWithOptionalGeo(ValueObject):
+    city = String()
+    geo = ValueObjectField("GeoPoint")
+
+
+class AddressWithRequiredGeo(ValueObject):
+    city = String()
+    geo = ValueObjectField("GeoPoint", required=True)
+
+
+class AddressWithGeoAnnotation(ValueObject):
+    city = String()
+    geo: "GeoPoint | None" = None
+
+
+class AddressNamingGeoByQualifiedName(ValueObject):
+    geo = ValueObjectField("tests.value_object.vo_cross_module_geo.Geo")
+
+
+class ChainOuter(ValueObject):
+    address = ValueObjectField("ChainAddress")
+
+
+class ChainAddress(ValueObject):
+    geo = ValueObjectField("GeoPoint")
+
+
+class EmbeddedAddress(ValueObject):
+    city = String()
+    geo = ValueObjectField("GeoPoint")
+
+
+class UnregisteredAddress(ValueObject):
+    city = String()
+    geo = ValueObjectField("GeoPoint")
+
+
+class UnregisteredListAddress(ValueObject):
+    city = String()
+    geo = ValueObjectField("GeoPoint")
+
+
+class AddressWithAliasedGeo(ValueObject):
+    geo: ValueObjectField("GeoPoint") = Field(None, alias="g")
+
+
+class GeoPoint(ValueObject):
+    lat = String()
+
+
+class AddressWithGeoClass(ValueObject):
+    city = String()
+    geo = ValueObjectField(GeoPoint)
+
+
+class AddressWithGeoDefault(ValueObject):
+    geo: ValueObjectField("GeoPoint", required=True) = GeoPoint(lat="1")
+
+
+class CustomerWithEmbeddedAddress(Aggregate):
+    name = String()
+    addr = ValueObjectField(EmbeddedAddress)
+
+
+class CustomerWithUnregisteredAddress(Aggregate):
+    addr = ValueObjectField(UnregisteredAddress)
+
+
+class CustomerWithAddressList(Aggregate):
+    addresses = List(content_type=ValueObjectField(UnregisteredListAddress))
+
+
+class AddressWithUnknownInList(ValueObject):
+    geo: "list[Unknown] | None" = None  # noqa: F821
+
+
+class AddressWithModuleAndUnknownNames(ValueObject):
+    geo: "CrossModuleGeo | Unknown | None" = None  # noqa: F821
+
+
+class Holder(ValueObject):
+    payload: ValueObject | None = None
 
 
 def test_optional_descriptor_names_a_value_object_defined_later(test_domain):
-    class Address(ValueObject):
-        city = String()
-        geo = ValueObjectField("Geo")
-
-    class Geo(ValueObject):
-        lat = String()
-
-    test_domain.register(Address)
-    test_domain.register(Geo)
+    test_domain.register(AddressWithOptionalGeo)
+    test_domain.register(GeoPoint)
     test_domain.init(traverse=False)
 
-    address = Address(city="x", geo=Geo(lat="1"))
-    assert isinstance(address.geo, Geo)
+    address = AddressWithOptionalGeo(city="x", geo=GeoPoint(lat="1"))
+    assert isinstance(address.geo, GeoPoint)
     assert address.geo.lat == "1"
-    assert Address(city="x").geo is None
+    assert AddressWithOptionalGeo(city="x").geo is None
 
 
 def test_required_descriptor_names_a_value_object_defined_later(test_domain):
-    class Address(ValueObject):
-        city = String()
-        geo = ValueObjectField("Geo", required=True)
-
-    class Geo(ValueObject):
-        lat = String()
-
-    test_domain.register(Address)
-    test_domain.register(Geo)
+    test_domain.register(AddressWithRequiredGeo)
+    test_domain.register(GeoPoint)
     test_domain.init(traverse=False)
 
-    assert isinstance(Address(city="x", geo=Geo(lat="1")).geo, Geo)
+    assert isinstance(
+        AddressWithRequiredGeo(city="x", geo=GeoPoint(lat="1")).geo, GeoPoint
+    )
 
     with pytest.raises(ValidationError) as exc:
-        Address(city="x")
+        AddressWithRequiredGeo(city="x")
     assert "geo" in exc.value.messages
 
 
 def test_same_module_string_annotation_names_a_value_object(test_domain):
-    class Address(ValueObject):
-        city = String()
-        geo: "Geo | None" = None
-
-    class Geo(ValueObject):
-        lat = String()
-
-    test_domain.register(Address)
-    test_domain.register(Geo)
+    test_domain.register(AddressWithGeoAnnotation)
+    test_domain.register(GeoPoint)
     test_domain.init(traverse=False)
 
-    assert isinstance(Address(city="x", geo=Geo(lat="1")).geo, Geo)
-    assert Address(city="x").geo is None
+    assert isinstance(
+        AddressWithGeoAnnotation(city="x", geo=GeoPoint(lat="1")).geo, GeoPoint
+    )
+    assert AddressWithGeoAnnotation(city="x").geo is None
 
 
 @pytest.mark.parametrize(
@@ -114,92 +183,62 @@ def test_required_descriptor_names_a_value_object_from_another_module(test_domai
 
 
 def test_descriptor_names_a_value_object_by_fully_qualified_name(test_domain):
-    class Address(ValueObject):
-        geo = ValueObjectField("tests.value_object.vo_cross_module_geo.Geo")
-
-    test_domain.register(Address)
+    test_domain.register(AddressNamingGeoByQualifiedName)
     test_domain.register(CrossModuleGeo)
     test_domain.init(traverse=False)
 
-    assert isinstance(Address(geo=CrossModuleGeo(lat="1")).geo, CrossModuleGeo)
+    address = AddressNamingGeoByQualifiedName(geo=CrossModuleGeo(lat="1"))
+    assert isinstance(address.geo, CrossModuleGeo)
 
 
 def test_chain_of_names_resolves_in_any_order(test_domain):
-    class Outer(ValueObject):
-        address = ValueObjectField("Address")
-
-    class Address(ValueObject):
-        geo = ValueObjectField("Geo")
-
-    class Geo(ValueObject):
-        lat = String()
-
-    test_domain.register(Outer)
-    test_domain.register(Address)
-    test_domain.register(Geo)
+    test_domain.register(ChainOuter)
+    test_domain.register(ChainAddress)
+    test_domain.register(GeoPoint)
     test_domain.init(traverse=False)
 
-    outer = Outer(address=Address(geo=Geo(lat="1")))
+    outer = ChainOuter(address=ChainAddress(geo=GeoPoint(lat="1")))
     assert outer.address.geo.lat == "1"
 
 
 def test_embedding_aggregate_builds_shadow_fields_from_resolved_class(test_domain):
-    class Address(ValueObject):
-        city = String()
-        geo = ValueObjectField("Geo")
-
-    class Geo(ValueObject):
-        lat = String()
-
-    class Customer(Aggregate):
-        name = String()
-        addr = ValueObjectField(Address)
-
-    test_domain.register(Address)
-    test_domain.register(Geo)
-    test_domain.register(Customer)
+    test_domain.register(EmbeddedAddress)
+    test_domain.register(GeoPoint)
+    test_domain.register(CustomerWithEmbeddedAddress)
     test_domain.init(traverse=False)
 
     # The memory repository round trip below passes with a stale shadow
     # field. The SQL and Elasticsearch adapters pick a column type from this
     # attribute, and no public accessor exposes it.
-    shadow = attributes(Customer)["addr_geo"]
-    assert get_args(shadow.field_obj._python_type) == (Geo, type(None))
+    shadow = attributes(CustomerWithEmbeddedAddress)["addr_geo"]
+    assert get_args(shadow.field_obj._python_type) == (GeoPoint, type(None))
 
-    customer = Customer(name="Jo", addr=Address(city="x", geo=Geo(lat="1")))
-    test_domain.repository_for(Customer).add(customer)
+    customer = CustomerWithEmbeddedAddress(
+        name="Jo", addr=EmbeddedAddress(city="x", geo=GeoPoint(lat="1"))
+    )
+    repository = test_domain.repository_for(CustomerWithEmbeddedAddress)
+    repository.add(customer)
 
-    reloaded = test_domain.repository_for(Customer).get(customer.id)
-    assert reloaded.addr == Address(city="x", geo=Geo(lat="1"))
+    reloaded = repository.get(customer.id)
+    assert reloaded.addr == EmbeddedAddress(city="x", geo=GeoPoint(lat="1"))
 
 
 def test_value_object_without_string_reference_keeps_its_fields(test_domain):
-    class Geo(ValueObject):
-        lat = String()
-
-    class Address(ValueObject):
-        city = String()
-        geo = ValueObjectField(Geo)
-
-    container_fields = fields(Address)
+    container_fields = fields(AddressWithGeoClass)
     geo_field = container_fields["geo"]
-    schema = Address.__pydantic_core_schema__
+    schema = AddressWithGeoClass.__pydantic_core_schema__
 
-    test_domain.register(Address)
-    test_domain.register(Geo)
+    test_domain.register(AddressWithGeoClass)
+    test_domain.register(GeoPoint)
     test_domain.init(traverse=False)
 
-    assert fields(Address) is container_fields
-    assert fields(Address)["geo"] is geo_field
-    assert Address.__pydantic_core_schema__ is schema
+    assert fields(AddressWithGeoClass) is container_fields
+    assert fields(AddressWithGeoClass)["geo"] is geo_field
+    assert AddressWithGeoClass.__pydantic_core_schema__ is schema
 
 
 def test_unknown_name_in_descriptor_fails_init(test_domain):
-    class Address(ValueObject):
-        city = String()
-        geo = ValueObjectField("Unknown")
-
-    test_domain.register(Address)
+    test_domain.register(AddressWithUnknownGeo)
 
     with pytest.raises(ConfigurationError) as exc:
         test_domain.init(traverse=False)
@@ -223,10 +262,7 @@ def test_unknown_name_in_string_annotation_fails_init(test_domain):
 
 
 def test_unknown_name_report_leaves_out_builtin_names(test_domain):
-    class Address(ValueObject):
-        geo: "list[Unknown] | None" = None  # noqa: F821
-
-    test_domain.register(Address)
+    test_domain.register(AddressWithUnknownInList)
 
     with pytest.raises(ConfigurationError) as exc:
         test_domain.init(traverse=False)
@@ -236,10 +272,7 @@ def test_unknown_name_report_leaves_out_builtin_names(test_domain):
 
 
 def test_unknown_name_report_leaves_out_module_names(test_domain):
-    class Address(ValueObject):
-        geo: "CrossModuleGeo | Unknown | None" = None  # noqa: F821
-
-    test_domain.register(Address)
+    test_domain.register(AddressWithModuleAndUnknownNames)
 
     with pytest.raises(ConfigurationError) as exc:
         test_domain.init(traverse=False)
@@ -283,14 +316,8 @@ def test_unknown_name_in_a_class_from_an_unloaded_module_fails_init(test_domain)
 
 
 def test_unknown_name_in_an_embedded_value_object_is_reported_on_it(test_domain):
-    class Outer(ValueObject):
-        address = ValueObjectField("Address")
-
-    class Address(ValueObject):
-        geo = ValueObjectField("Unknown")
-
-    test_domain.register(Outer)
-    test_domain.register(Address)
+    test_domain.register(OuterOfAddressWithUnknownGeo)
+    test_domain.register(AddressWithUnknownGeo)
 
     with pytest.raises(ConfigurationError) as exc:
         test_domain.init(traverse=False)
@@ -300,10 +327,7 @@ def test_unknown_name_in_an_embedded_value_object_is_reported_on_it(test_domain)
 
 
 def test_second_init_reports_an_unknown_name_once(test_domain):
-    class Address(ValueObject):
-        geo = ValueObjectField("Unknown")
-
-    test_domain.register(Address)
+    test_domain.register(AddressWithUnknownGeo)
 
     with pytest.raises(ConfigurationError):
         test_domain.init(traverse=False)
@@ -423,22 +447,14 @@ def test_descriptor_naming_a_class_that_is_not_a_value_object_fails_init(
 
 
 def test_unregistered_value_object_embedded_in_an_aggregate_resolves(test_domain):
-    class Address(ValueObject):
-        city = String()
-        geo = ValueObjectField("Geo")
-
-    class Geo(ValueObject):
-        lat = String()
-
-    class Customer(Aggregate):
-        addr = ValueObjectField(Address)
-
-    test_domain.register(Geo)
-    test_domain.register(Customer)
+    test_domain.register(GeoPoint)
+    test_domain.register(CustomerWithUnregisteredAddress)
     test_domain.init(traverse=False)
 
-    customer = Customer(addr=Address(city="x", geo=Geo(lat="1")))
-    assert isinstance(customer.addr.geo, Geo)
+    customer = CustomerWithUnregisteredAddress(
+        addr=UnregisteredAddress(city="x", geo=GeoPoint(lat="1"))
+    )
+    assert isinstance(customer.addr.geo, GeoPoint)
 
 
 @pytest.mark.parametrize("alias", ["list", "union"])
@@ -459,37 +475,22 @@ def test_descriptor_naming_an_alias_over_value_objects_fails_init(test_domain, a
 
 
 def test_descriptor_annotation_keeps_its_default_after_init(test_domain):
-    class Geo(ValueObject):
-        lat = String()
-
-    class Address(ValueObject):
-        geo: ValueObjectField("Geo", required=True) = Geo(lat="1")
-
-    test_domain.register(Geo)
-    test_domain.register(Address)
+    test_domain.register(GeoPoint)
+    test_domain.register(AddressWithGeoDefault)
     test_domain.init(traverse=False)
 
-    assert Address().geo == Geo(lat="1")
+    assert AddressWithGeoDefault().geo == GeoPoint(lat="1")
 
 
 def test_descriptor_annotation_keeps_its_alias_after_init(test_domain):
-    class Address(ValueObject):
-        geo: ValueObjectField("Geo") = Field(None, alias="g")
-
-    class Geo(ValueObject):
-        lat = String()
-
-    test_domain.register(Geo)
-    test_domain.register(Address)
+    test_domain.register(GeoPoint)
+    test_domain.register(AddressWithAliasedGeo)
     test_domain.init(traverse=False)
 
-    assert Address(g=Geo(lat="1")).geo == Geo(lat="1")
+    assert AddressWithAliasedGeo(g=GeoPoint(lat="1")).geo == GeoPoint(lat="1")
 
 
 def test_field_typed_as_the_value_object_base_class_passes_init(test_domain):
-    class Holder(ValueObject):
-        payload: ValueObject | None = None
-
     test_domain.register(Holder)
     test_domain.init(traverse=False)
 
@@ -497,22 +498,14 @@ def test_field_typed_as_the_value_object_base_class_passes_init(test_domain):
 
 
 def test_unregistered_value_object_in_an_aggregate_list_resolves(test_domain):
-    class Address(ValueObject):
-        city = String()
-        geo = ValueObjectField("Geo")
-
-    class Geo(ValueObject):
-        lat = String()
-
-    class Customer(Aggregate):
-        addresses = List(content_type=ValueObjectField(Address))
-
-    test_domain.register(Geo)
-    test_domain.register(Customer)
+    test_domain.register(GeoPoint)
+    test_domain.register(CustomerWithAddressList)
     test_domain.init(traverse=False)
 
-    customer = Customer(addresses=[Address(city="x", geo=Geo(lat="1"))])
-    assert customer.addresses[0].geo == Geo(lat="1")
+    customer = CustomerWithAddressList(
+        addresses=[UnregisteredListAddress(city="x", geo=GeoPoint(lat="1"))]
+    )
+    assert customer.addresses[0].geo == GeoPoint(lat="1")
 
 
 def test_complete_value_object_rebuilds_after_the_value_object_it_embeds(

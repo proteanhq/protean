@@ -16,12 +16,11 @@ from .elements import (
 )
 
 
-def test_vo_marked_abstract_cannot_be_instantiated(test_domain):
-    class AbstractBalance(Balance, abstract=True):
-        amount: Float()
+class AbstractBalance(Balance, abstract=True):
+    amount: Float()
 
-    test_domain.register(AbstractBalance)
 
+def test_vo_marked_abstract_cannot_be_instantiated():
     with pytest.raises(NotSupportedError) as exc:
         AbstractBalance(amount=100.0)
 

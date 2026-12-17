@@ -5,7 +5,7 @@ from protean.core.aggregate import apply
 from protean.fields import Float, Identifier, String
 
 
-class AccountOpened(Event):
+class AccountOpened(Event, part_of="Account"):
     """An owner opened an account with an initial balance in a currency."""
 
     __version__ = 2
@@ -15,7 +15,7 @@ class AccountOpened(Event):
     currency = String(required=True)
 
 
-class AccountCredited(Event):
+class AccountCredited(Event, part_of="Account"):
     """Money was credited to an account, in the unchanged version 1 schema."""
 
     __version__ = 1
@@ -57,8 +57,8 @@ class UpcastAccountOpenedV1ToV2(
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Account)
-    test_domain.register(AccountOpened, part_of=Account)
-    test_domain.register(AccountCredited, part_of=Account)
+    test_domain.register(AccountOpened)
+    test_domain.register(AccountCredited)
     test_domain.register(UpcastAccountOpenedV1ToV2)
     test_domain.init(traverse=False)
 

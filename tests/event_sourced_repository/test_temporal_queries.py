@@ -16,36 +16,36 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class Register(Command):
+class Register(Command, part_of="User"):
     user_id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class ChangeAddress(Command):
+class ChangeAddress(Command, part_of="User"):
     user_id = Identifier()
     address = String()
 
 
-class ChangeName(Command):
+class ChangeName(Command, part_of="User"):
     user_id = Identifier()
     name = String()
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     user_id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class AddressChanged(Event):
+class AddressChanged(Event, part_of="User"):
     user_id = Identifier()
     address = String()
 
 
-class NameChanged(Event):
+class NameChanged(Event, part_of="User"):
     user_id = Identifier()
     name = String()
 
@@ -124,12 +124,12 @@ class UserCommandHandler(CommandHandler, part_of=User):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(ChangeAddress, part_of=User)
-    test_domain.register(AddressChanged, part_of=User)
-    test_domain.register(ChangeName, part_of=User)
-    test_domain.register(NameChanged, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(Registered)
+    test_domain.register(ChangeAddress)
+    test_domain.register(AddressChanged)
+    test_domain.register(ChangeName)
+    test_domain.register(NameChanged)
     test_domain.register(UserCommandHandler)
     test_domain.init(traverse=False)
 

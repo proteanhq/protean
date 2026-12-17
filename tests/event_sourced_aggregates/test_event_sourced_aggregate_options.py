@@ -18,6 +18,16 @@ class Person(Aggregate, event_sourced=True, stream_category="people"):
     age: Integer()
 
 
+class Adult(Aggregate, event_sourced=True):
+    name: String()
+    age: Integer()
+
+
+class Child(Aggregate, event_sourced=True, stream_category="children"):
+    name: String()
+    age: Integer()
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
@@ -36,17 +46,9 @@ def test_stream_category_option_of_an_event_sourced_aggregate():
 def test_stream_category_option_of_an_event_sourced_aggregate_defined_via_annotation(
     test_domain,
 ):
-    class Adult(Aggregate, event_sourced=True):
-        name: String()
-        age: Integer()
-
     test_domain.register(Adult)
 
     assert Adult.meta_.stream_category == "test::adult"
-
-    class Child(Aggregate, event_sourced=True, stream_category="children"):
-        name: String()
-        age: Integer()
 
     test_domain.register(Child)
 

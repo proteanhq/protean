@@ -10,59 +10,59 @@ class Account(Aggregate):
     account_number: String(max_length=50, required=True)
 
 
-class AbstractPerson(Aggregate):
+class AbstractPerson(Aggregate, abstract=True):
     age: Integer(default=5)
 
 
-class ConcretePerson(Entity):
+class ConcretePerson(Entity, part_of=Account):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
 
 
-class Person(Entity):
+class Person(Entity, part_of=Account):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class PersonAutoSSN(Entity):
+class PersonAutoSSN(Entity, part_of=Account):
     ssn: Auto(identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class PersonExplicitID(Entity):
+class PersonExplicitID(Entity, part_of=Account):
     ssn: String(max_length=36, identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class Relative(Entity):
+class Relative(Entity, part_of=Account):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
     relative_of = HasOne(Person)
 
 
-class Adult(Person):
+class Adult(Person, part_of=Account):
     pass
 
 
-class NotAPerson(Entity):
+class NotAPerson(Entity, part_of=Account):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class DbPerson(Entity):
+class DbPerson(Entity, part_of=Account):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class SqlPerson(Person):
+class SqlPerson(Person, part_of=Account):
     pass
 
 
@@ -85,7 +85,7 @@ class Area(Aggregate):
     name: String(max_length=50)
 
 
-class Building(Entity):
+class Building(Entity, part_of=Area):
     name: String(max_length=50)
     floors: Integer()
     status: String(choices=BuildingStatus)

@@ -9,17 +9,17 @@ from protean.fields import Identifier, Integer, String
 from protean.utils import fqn
 
 
-class AccountCreated(Event):
+class AccountCreated(Event, part_of="Account"):
     account_id: Identifier()
     owner: String()
 
 
-class FundsDeposited(Event):
+class FundsDeposited(Event, part_of="Account"):
     account_id: Identifier()
     amount: Integer()
 
 
-class FundsWithdrawn(Event):
+class FundsWithdrawn(Event, part_of="Account"):
     account_id: Identifier()
     amount: Integer()
 
@@ -52,9 +52,9 @@ class Account(Aggregate, event_sourced=True):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Account)
-    test_domain.register(AccountCreated, part_of=Account)
-    test_domain.register(FundsDeposited, part_of=Account)
-    test_domain.register(FundsWithdrawn, part_of=Account)
+    test_domain.register(AccountCreated)
+    test_domain.register(FundsDeposited)
+    test_domain.register(FundsWithdrawn)
     test_domain.init(traverse=False)
 
 

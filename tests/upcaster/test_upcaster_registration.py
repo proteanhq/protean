@@ -5,19 +5,21 @@ from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields import Float, Identifier, String
 
 
-class Order(Aggregate):
+class Order(Aggregate, event_sourced=True):
     order_id = Identifier(identifier=True)
     status = String(default="draft")
 
 
-class OrderPlaced(Event):
+class OrderPlaced(Event, part_of=Order):
     __version__ = 2
     order_id = Identifier(required=True)
     amount = Float(required=True)
     currency = String(default="USD")
 
 
-class UpcastOrderPlacedV1ToV2(Upcaster):
+class UpcastOrderPlacedV1ToV2(
+    Upcaster, event_type=OrderPlaced, from_version=1, to_version=2
+):
     def upcast(self, data: dict) -> dict:
         data["currency"] = "USD"
         return data
@@ -26,14 +28,9 @@ class UpcastOrderPlacedV1ToV2(Upcaster):
 class TestUpcasterRegistration:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.upcaster(
-            UpcastOrderPlacedV1ToV2,
-            event_type=OrderPlaced,
-            from_version=1,
-            to_version=2,
-        )
+        test_domain.register(Order)
+        test_domain.register(OrderPlaced)
+        test_domain.register(UpcastOrderPlacedV1ToV2)
         test_domain.init(traverse=False)
 
     def test_upcaster_is_registered(self, test_domain):
@@ -55,20 +52,21 @@ class TestUpcasterRegistration:
         assert resolved is OrderPlaced
 
 
-class TestUpcasterRegistrationWithDecorator:
-    def test_decorator_with_options(self, test_domain):
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderPlaced, part_of=Order)
+class MyUpcaster(
+    Upcaster,
+    event_type=OrderPlaced,
+    from_version=1,
+    to_version=2,
+):
+    def upcast(self, data: dict) -> dict:
+        data["currency"] = "USD"
+        return data
 
-        class MyUpcaster(
-            Upcaster,
-            event_type=OrderPlaced,
-            from_version=1,
-            to_version=2,
-        ):
-            def upcast(self, data: dict) -> dict:
-                data["currency"] = "USD"
-                return data
+
+class TestUpcasterRegistrationWithClassKeywords:
+    def test_class_keywords_set_the_upcaster_options(self, test_domain):
+        test_domain.register(Order)
+        test_domain.register(OrderPlaced)
 
         test_domain.register(MyUpcaster)
 
@@ -78,41 +76,86 @@ class TestUpcasterRegistrationWithDecorator:
         assert test_domain._upcaster_chain.needs_upcasting("Test.OrderPlaced.v1")
 
 
+class UpcasterWithoutEventType(Upcaster, from_version=1, to_version=2):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
+class UpcasterWithoutFromVersion(Upcaster, event_type=OrderPlaced, to_version=2):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
+class UpcasterWithoutToVersion(Upcaster, event_type=OrderPlaced, from_version=1):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
+class UpcasterWithEqualVersions(
+    Upcaster, event_type=OrderPlaced, from_version=1, to_version=1
+):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
+class UpcasterOfAnAggregate(Upcaster, event_type=Order, from_version=1, to_version=2):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
+class UpcasterWithNegativeFromVersion(
+    Upcaster, event_type=OrderPlaced, from_version=-1, to_version=2
+):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
+class UpcasterWithStringFromVersion(
+    Upcaster, event_type=OrderPlaced, from_version="1", to_version=2
+):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
+class UpcasterWithBooleanFromVersion(
+    Upcaster, event_type=OrderPlaced, from_version=True, to_version=2
+):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
+class UpcasterWithNegativeToVersion(
+    Upcaster, event_type=OrderPlaced, from_version=2, to_version=-1
+):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
+class UpcasterWithStringToVersion(
+    Upcaster, event_type=OrderPlaced, from_version=1, to_version="2"
+):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
 class TestUpcasterValidation:
     def test_error_missing_event_type(self, test_domain):
         with pytest.raises(IncorrectUsageError, match="must specify `event_type`"):
-            test_domain.upcaster(
-                UpcastOrderPlacedV1ToV2,
-                from_version=1,
-                to_version=2,
-            )
+            test_domain.register(UpcasterWithoutEventType)
 
     def test_error_missing_from_version(self, test_domain):
         with pytest.raises(IncorrectUsageError, match="must specify `from_version`"):
-            test_domain.upcaster(
-                UpcastOrderPlacedV1ToV2,
-                event_type=OrderPlaced,
-                to_version=2,
-            )
+            test_domain.register(UpcasterWithoutFromVersion)
 
     def test_error_missing_to_version(self, test_domain):
         with pytest.raises(IncorrectUsageError, match="must specify `to_version`"):
-            test_domain.upcaster(
-                UpcastOrderPlacedV1ToV2,
-                event_type=OrderPlaced,
-                from_version=1,
-            )
+            test_domain.register(UpcasterWithoutToVersion)
 
     def test_error_same_from_and_to_version(self, test_domain):
         with pytest.raises(
             IncorrectUsageError, match="from_version and to_version must differ"
         ):
-            test_domain.upcaster(
-                UpcastOrderPlacedV1ToV2,
-                event_type=OrderPlaced,
-                from_version=1,
-                to_version=1,
-            )
+            test_domain.register(UpcasterWithEqualVersions)
 
     def test_error_event_type_not_an_event(self, test_domain):
         # A user who passed a string reference finds that form in the message.
@@ -120,12 +163,7 @@ class TestUpcasterValidation:
             IncorrectUsageError,
             match="must be an Event class or a string reference to one",
         ):
-            test_domain.upcaster(
-                UpcastOrderPlacedV1ToV2,
-                event_type=Order,
-                from_version=1,
-                to_version=2,
-            )
+            test_domain.register(UpcasterOfAnAggregate)
 
     # One loop runs the positive-integer check on `from_version` and `to_version`.
     # Each name has its own tests. When a mutation drops either name from the
@@ -135,49 +173,24 @@ class TestUpcasterValidation:
         # A negative version is truthy, so the "must specify" check accepts it and
         # the positive-integer check rejects it.
         with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
-            test_domain.upcaster(
-                UpcastOrderPlacedV1ToV2,
-                event_type=OrderPlaced,
-                from_version=-1,
-                to_version=2,
-            )
+            test_domain.register(UpcasterWithNegativeFromVersion)
 
     def test_error_non_integer_from_version(self, test_domain):
         with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
-            test_domain.upcaster(
-                UpcastOrderPlacedV1ToV2,
-                event_type=OrderPlaced,
-                from_version="1",
-                to_version=2,
-            )
+            test_domain.register(UpcasterWithStringFromVersion)
 
     def test_error_boolean_from_version(self, test_domain):
         """``True`` is an ``int`` subclass, and the IR schema rejects it."""
         with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
-            test_domain.upcaster(
-                UpcastOrderPlacedV1ToV2,
-                event_type=OrderPlaced,
-                from_version=True,
-                to_version=2,
-            )
+            test_domain.register(UpcasterWithBooleanFromVersion)
 
     def test_error_negative_to_version(self, test_domain):
         with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
-            test_domain.upcaster(
-                UpcastOrderPlacedV1ToV2,
-                event_type=OrderPlaced,
-                from_version=2,
-                to_version=-1,
-            )
+            test_domain.register(UpcasterWithNegativeToVersion)
 
     def test_error_non_integer_to_version(self, test_domain):
         with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
-            test_domain.upcaster(
-                UpcastOrderPlacedV1ToV2,
-                event_type=OrderPlaced,
-                from_version=1,
-                to_version="2",
-            )
+            test_domain.register(UpcasterWithStringToVersion)
 
     def test_base_upcaster_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError):

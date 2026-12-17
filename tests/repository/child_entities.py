@@ -14,13 +14,13 @@ class Post(Aggregate):
     comments = HasMany("tests.repository.child_entities.Comment")
 
 
-class PostMeta(Entity):
+class PostMeta(Entity, part_of=Post):
     likes: Integer(default=0)
 
     post = Reference(Post)
 
 
-class Comment(Entity):
+class Comment(Entity, part_of=Post):
     content: Text(required=True)
     commented_at: DateTime(default=datetime.now)
 
@@ -32,7 +32,7 @@ class Team(Aggregate):
     members = HasMany("tests.repository.child_entities.Member")
 
 
-class Member(Entity):
+class Member(Entity, part_of=Team):
     name: String(required=True, max_length=100)
     score: Integer(default=0)
 

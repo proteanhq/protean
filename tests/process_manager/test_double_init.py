@@ -25,16 +25,13 @@ from .elements import (
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
     test_domain.register(Payment)
-    test_domain.register(PaymentConfirmed, part_of=Payment)
-    test_domain.register(PaymentFailed, part_of=Payment)
+    test_domain.register(PaymentConfirmed)
+    test_domain.register(PaymentFailed)
     test_domain.register(Shipping)
-    test_domain.register(ShipmentDelivered, part_of=Shipping)
-    test_domain.register(
-        OrderFulfillmentPM,
-        stream_categories=["test::order", "test::payment", "test::shipping"],
-    )
+    test_domain.register(ShipmentDelivered)
+    test_domain.register(OrderFulfillmentPM)
 
 
 def test_double_init_with_process_manager(test_domain):

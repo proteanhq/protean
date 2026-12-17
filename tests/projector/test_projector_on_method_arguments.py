@@ -20,10 +20,10 @@ class DummyProjector(Projector, projector_for="Token", aggregates=[User]):
 @pytest.fixture(autouse=True)
 def register(test_domain):
     test_domain.register(User)
-    test_domain.register(LoggedIn, part_of=User)
-    test_domain.register(LoggedOut, part_of=User)
+    test_domain.register(LoggedIn)
+    test_domain.register(LoggedOut)
     test_domain.register(Token)
-    test_domain.register(TokenProjector, projector_for="Token", aggregates=[User])
+    test_domain.register(TokenProjector)
 
 
 def test_on_method_arguments_can_only_be_event_classes(test_domain):

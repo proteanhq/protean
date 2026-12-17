@@ -7,12 +7,12 @@ from protean.fields import ValueObject as ValueObjectField
 from .elements import Person, PersonRepository
 
 
-class Balance(ValueObject):
+class Balance(ValueObject, part_of="Account"):
     currency: String(max_length=3)
     amount: Float()
 
 
-class BalanceUpdated(Event):
+class BalanceUpdated(Event, part_of="Account"):
     account_id: Identifier(required=True)
     old_amount: Float()
     new_amount: Float()
@@ -37,7 +37,7 @@ class Account(Aggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
-    test_domain.register(PersonRepository, part_of=Person)
+    test_domain.register(PersonRepository)
     test_domain.init(traverse=False)
 
 
@@ -144,8 +144,8 @@ class TestValueObjectFieldState:
     @pytest.fixture(autouse=True)
     def register_vo_elements(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(Balance, part_of=Account)
-        test_domain.register(BalanceUpdated, part_of=Account)
+        test_domain.register(Balance)
+        test_domain.register(BalanceUpdated)
         test_domain.init(traverse=False)
 
     def test_aggregate_marked_changed_on_value_object_update(self, test_domain):

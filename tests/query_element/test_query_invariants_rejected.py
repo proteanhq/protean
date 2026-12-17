@@ -16,7 +16,7 @@ class CustomerMustBeSet:
             raise ValidationError({"customer_id": ["is required"]})
 
 
-def test_a_post_invariant_on_a_decorated_query_raises(test_domain):
+def test_a_post_invariant_on_a_query_with_part_of_raises(test_domain):
     test_domain.register(OrderSummary)
 
     with pytest.raises(
@@ -31,12 +31,10 @@ def test_a_post_invariant_on_a_decorated_query_raises(test_domain):
                 if not self.customer_id:
                     raise ValidationError({"customer_id": ["is required"]})
 
-        test_domain.register(GetOrders)
-
     assert str(exc.value).startswith("Query `GetOrders` declares invariant")
 
 
-def test_a_pre_invariant_on_a_decorated_query_raises(test_domain):
+def test_a_pre_invariant_on_a_query_with_part_of_raises(test_domain):
     test_domain.register(OrderSummary)
 
     with pytest.raises(IncorrectUsageError, match="`GetOrders`.*`customer_is_set`"):
@@ -48,8 +46,6 @@ def test_a_pre_invariant_on_a_decorated_query_raises(test_domain):
             def customer_is_set(self):
                 pass
 
-        test_domain.register(GetOrders)
-
 
 def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
     with pytest.raises(
@@ -60,7 +56,9 @@ def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
             customer_id = Identifier()
 
 
-def test_an_invariant_inherited_from_a_mixin_raises_on_a_decorated_query(test_domain):
+def test_an_invariant_inherited_from_a_mixin_raises_on_a_query_with_part_of(
+    test_domain,
+):
     test_domain.register(OrderSummary)
 
     with pytest.raises(
@@ -69,8 +67,6 @@ def test_an_invariant_inherited_from_a_mixin_raises_on_a_decorated_query(test_do
 
         class GetOrders(CustomerMustBeSet, Query, part_of=OrderSummary):
             customer_id = Identifier()
-
-        test_domain.register(GetOrders)
 
     assert "validators=" not in str(exc.value)
     assert test_domain.registry.queries == {}
@@ -103,11 +99,12 @@ def test_the_message_leaves_out_the_command_and_event_hint():
     )
 
 
+class GetOrders(Query, part_of=OrderSummary):
+    status = String(validators=[MinLengthValidator(3)])
+
+
 def test_a_query_with_a_field_validator_registers_and_validates(test_domain):
     test_domain.register(OrderSummary)
-
-    class GetOrders(Query, part_of=OrderSummary):
-        status = String(validators=[MinLengthValidator(3)])
 
     test_domain.register(GetOrders)
 

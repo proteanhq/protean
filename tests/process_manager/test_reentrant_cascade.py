@@ -74,7 +74,9 @@ class ReservationCommandHandler(CommandHandler, part_of=Reservation):
         current_domain.repository_for(Reservation).add(reservation)
 
 
-class FulfillmentSaga(ProcessManager):
+class FulfillmentSaga(
+    ProcessManager, stream_categories=["test::order", "test::reservation"]
+):
     order_id = Identifier()
     status = String(default="new")
 
@@ -93,7 +95,9 @@ class FulfillmentSaga(ProcessManager):
         self.status = "reserved"
 
 
-class ExplodingSaga(ProcessManager):
+class ExplodingSaga(
+    ProcessManager, stream_categories=["test::order", "test::reservation"]
+):
     """An order saga whose second step raises an error. A test checks that the error reaches the caller."""
 
     order_id = Identifier()
@@ -153,14 +157,12 @@ def register_elements(test_domain):
 
 
 def _register_saga(test_domain, saga_cls):
-    """Register one saga on the order and reservation streams and run ``init()`` again.
+    """Register one saga and run ``init()`` again.
 
     Each test registers only the saga it needs, so only that saga's handlers
     run. The error test must not also run the happy-path saga.
     """
-    test_domain.register(
-        saga_cls, stream_categories=["test::order", "test::reservation"]
-    )
+    test_domain.register(saga_cls)
     test_domain.init(traverse=False)
 
 

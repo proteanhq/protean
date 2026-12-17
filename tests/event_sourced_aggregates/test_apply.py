@@ -15,17 +15,17 @@ class UserStatus(Enum):
     ARCHIVED = "ARCHIVED"
 
 
-class UserRegistered(Event):
+class UserRegistered(Event, part_of="User"):
     user_id: Identifier(required=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
 
 
-class UserActivated(Event):
+class UserActivated(Event, part_of="User"):
     user_id: Identifier(required=True)
 
 
-class UserRenamed(Event):
+class UserRenamed(Event, part_of="User"):
     user_id: Identifier(required=True)
     name: String(required=True, max_length=50)
 
@@ -61,12 +61,24 @@ class User(Aggregate, event_sourced=True):
         self.name = event.name
 
 
+class UserArchived(Event, part_of=User):
+    user_id: Identifier(required=True)
+
+
+class Sent(Event):
+    email_id: Identifier()
+
+
+class Send(Command):
+    email_id: Identifier()
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(UserActivated, part_of=User)
-    test_domain.register(UserRenamed, part_of=User)
+    test_domain.register(UserRegistered)
+    test_domain.register(UserActivated)
+    test_domain.register(UserRenamed)
     test_domain.init(traverse=False)
 
 
@@ -86,9 +98,6 @@ def test_apply_decorator_marks_methods():
 def test_apply_decorator_method_should_have_exactly_one_argument():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class Sent(Event):
-            email_id: Identifier()
-
         class _(Aggregate):
             email_id: Identifier(identifier=True)
 
@@ -102,9 +111,6 @@ def test_apply_decorator_method_should_have_exactly_one_argument():
 
 
 def test_that_apply_decorator_without_event_cls_raises_error():
-    class Send(Command):
-        email_id: Identifier()
-
     with pytest.raises(IncorrectUsageError) as exc:
 
         class _(Aggregate):
@@ -150,9 +156,6 @@ def test_that_apply_decorator_without_event_cls_raises_error():
 
 def test_event_without_apply_handler_warns_at_init(test_domain, caplog):
     import logging
-
-    class UserArchived(Event, part_of=User):
-        user_id: Identifier(required=True)
 
     test_domain.register(UserArchived)
 

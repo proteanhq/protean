@@ -15,6 +15,11 @@ class Order(Aggregate):
     placed_at: DateTime()
 
 
+class TimeStamped(Aggregate, event_sourced=True, auto_add_id_field=False):
+    created_at: DateTime(default=_utcnow_func)
+    updated_at: DateTime(default=_utcnow_func)
+
+
 def test_auto_id_field_generation():
     assert "id" in fields(User)
 
@@ -33,10 +38,6 @@ def test_no_auto_id_field_generation_when_an_identifier_is_provided():
 
 
 def test_that_an_aggregate_can_opt_to_have_no_id_field_by_default(test_domain):
-    class TimeStamped(Aggregate, event_sourced=True, auto_add_id_field=False):
-        created_at: DateTime(default=_utcnow_func)
-        updated_at: DateTime(default=_utcnow_func)
-
     test_domain.register(TimeStamped)
 
     assert "id" not in declared_fields(TimeStamped)

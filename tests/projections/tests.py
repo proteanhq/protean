@@ -108,6 +108,25 @@ class OrderedPersonSubclass(Person, order_by=("last_name",)):
     pass
 
 
+class Comment(Projection):
+    comment_id: Identifier(identifier=True)
+    content: String(max_length=500)
+
+
+class PersonWithNoDatabaseAndCache(Projection, database=None, cache=None):
+    person_id: Identifier(identifier=True)
+    first_name: String(max_length=50, required=True)
+    last_name: String(max_length=50)
+    age: Integer(default=21)
+
+
+class PersonWithCache(Projection, cache="default"):
+    person_id: Identifier(identifier=True)
+    first_name: String(max_length=50, required=True)
+    last_name: String(max_length=50)
+    age: Integer(default=21)
+
+
 class BuildingStatus(Enum):
     WIP = "WIP"
     DONE = "DONE"
@@ -122,7 +141,6 @@ class Building(Projection):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(AbstractPerson)
     test_domain.register(Person)
     test_domain.register(PersonAutoSSN)
     test_domain.register(PersonExplicitID)
@@ -149,19 +167,12 @@ def test_projection_cannot_be_instantiated(test_domain):
 
 class TestProjectionRegistration:
     def test_manual_registration_of_projection(self, test_domain):
-        class Comment(Projection):
-            comment_id: Identifier(identifier=True)
-            content: String(max_length=500)
-
         test_domain.register(Comment)
 
         assert _fully_qualified_name(Comment) in test_domain.registry.projections
 
-    def test_setting_provider_in_decorator_based_registration(self, test_domain):
-        class Comment(Projection):
-            comment_id: Identifier(identifier=True)
-            content: String(max_length=500)
-
+    def test_registration_of_a_class_form_projection(self, test_domain):
+        """A projection declared with the class form registers by its full name."""
         test_domain.register(Comment)
 
         assert _fully_qualified_name(Comment) in test_domain.registry.projections
@@ -264,22 +275,9 @@ class TestProjectionMeta:
         self, test_domain
     ):
         with pytest.raises(NotSupportedError):
-
-            class PersonWithNoDatabaseAndCache(Projection, database=None, cache=None):
-                person_id: Identifier(identifier=True)
-                first_name: String(max_length=50, required=True)
-                last_name: String(max_length=50)
-                age: Integer(default=21)
-
             test_domain.register(PersonWithNoDatabaseAndCache)
 
     def test_that_specifying_cache_overrides_database_provider(self, test_domain):
-        class PersonWithCache(Projection, cache="default"):
-            person_id: Identifier(identifier=True)
-            first_name: String(max_length=50, required=True)
-            last_name: String(max_length=50)
-            age: Integer(default=21)
-
         test_domain.register(PersonWithCache)
 
         assert PersonWithCache.meta_.database is None

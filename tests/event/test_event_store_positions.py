@@ -10,7 +10,7 @@ from protean.utils import Processing
 from protean.utils.eventing import Message
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     user_id: Identifier(identifier=True)
     email: String()
 
@@ -46,7 +46,7 @@ def register_elements(test_domain):
     # call it with the message read back from the store.
     test_domain.config["event_processing"] = Processing.ASYNC.value
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.register(PositionRecorder)
     test_domain.init(traverse=False)
     seen_positions.clear()

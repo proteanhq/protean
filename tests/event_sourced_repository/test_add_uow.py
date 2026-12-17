@@ -9,7 +9,7 @@ from protean.fields import Identifier, String
 from protean.utils.globals import current_uow
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
@@ -30,7 +30,7 @@ class User(Aggregate, event_sourced=True):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.init(traverse=False)
 
 

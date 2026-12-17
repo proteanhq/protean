@@ -24,7 +24,7 @@ MESSAGE_ID = "msg-1"
 PAYLOAD = {"data": {}, "metadata": {"headers": {"id": MESSAGE_ID}}}
 
 
-class Forward(Subscriber):
+class Forward(Subscriber, stream=IN, idempotent=True):
     calls: list[dict] = []
 
     def __call__(self, payload: dict) -> None:
@@ -32,25 +32,25 @@ class Forward(Subscriber):
         current_domain.brokers["default"].publish(OUT, {"n": 1})
 
 
-class ForwardNothing(Subscriber):
+class ForwardNothing(Subscriber, stream=IN, idempotent=True):
     calls: list[dict] = []
 
     def __call__(self, payload: dict) -> None:
         type(self).calls.append(payload)
 
 
-class ForwardInner(Subscriber):
+class ForwardInner(Subscriber, stream=IN, idempotent=True):
     def __call__(self, payload: dict) -> None:
         current_domain.brokers["default"].publish(OUT, {"inner": 1})
 
 
-class ForwardTwo(Subscriber):
+class ForwardTwo(Subscriber, stream=IN, idempotent=True):
     def __call__(self, payload: dict) -> None:
         current_domain.brokers["default"].publish(OUT, {"n": 1})
         current_domain.brokers["default"].publish(OUT, {"n": 2})
 
 
-class Outer(Subscriber):
+class Outer(Subscriber, stream=IN, idempotent=True):
     """Publish one message and hand the payload to ``ForwardInner``."""
 
     calls: list[dict] = []
@@ -61,7 +61,7 @@ class Outer(Subscriber):
         dispatch_to_subscriber(ForwardInner, payload)
 
 
-class OuterOnSecondary(Subscriber):
+class OuterOnSecondary(Subscriber, stream=IN, idempotent=True, database="secondary"):
     """``Outer`` with its marker in the ``secondary`` database."""
 
     def __call__(self, payload: dict) -> None:
@@ -69,14 +69,14 @@ class OuterOnSecondary(Subscriber):
         dispatch_to_subscriber(ForwardInner, payload)
 
 
-class AroundSecondary(Subscriber):
+class AroundSecondary(Subscriber, stream=IN, idempotent=True):
     """Hand the payload to ``OuterOnSecondary``."""
 
     def __call__(self, payload: dict) -> None:
         dispatch_to_subscriber(OuterOnSecondary, payload)
 
 
-class Echo(Subscriber):
+class Echo(Subscriber, stream=IN, idempotent=True):
     """Publish the payload it receives back to its own stream."""
 
     calls: list[dict] = []
@@ -86,17 +86,17 @@ class Echo(Subscriber):
         current_domain.brokers["default"].publish(IN, payload)
 
 
-class ForwardToSecondary(Subscriber):
+class ForwardToSecondary(Subscriber, stream=IN, idempotent=True):
     def __call__(self, payload: dict) -> None:
         current_domain.brokers["secondary"].publish(OUT, {"to": "secondary"})
 
 
-class ForwardThroughDomainBrokers(Subscriber):
+class ForwardThroughDomainBrokers(Subscriber, stream=IN, idempotent=True):
     def __call__(self, payload: dict) -> None:
         current_domain.brokers.publish(OUT, {"via": "domain"})
 
 
-class ForwardATimestamp(Subscriber):
+class ForwardATimestamp(Subscriber, stream=IN, idempotent=True):
     def __call__(self, payload: dict) -> None:
         current_domain.brokers["default"].publish(
             OUT, {"at": datetime(2026, 12, 12, 17, 0, tzinfo=UTC)}
@@ -114,7 +114,7 @@ def _reset_calls():
 def _register(test_domain, *subscribers) -> None:
     test_domain.config["brokers"]["secondary"] = {"provider": "inline"}
     for subscriber_cls in subscribers:
-        test_domain.register(subscriber_cls, stream=IN, idempotent=True)
+        test_domain.register(subscriber_cls)
     test_domain.init(traverse=False)
     # The ``db`` fixture creates the tables before the registration.
     test_domain.setup_database()
@@ -393,9 +393,7 @@ class TestUnsentMessages:
         self, test_domain, monkeypatch
     ):
         test_domain.config["databases"]["secondary"] = {"provider": "memory"}
-        test_domain.register(
-            OuterOnSecondary, stream=IN, idempotent=True, database="secondary"
-        )
+        test_domain.register(OuterOnSecondary)
         _register(test_domain, ForwardInner)
         _fail_next_publish(test_domain, monkeypatch)
 
@@ -412,9 +410,7 @@ class TestUnsentMessages:
         self, test_domain, monkeypatch
     ):
         test_domain.config["databases"]["secondary"] = {"provider": "memory"}
-        test_domain.register(
-            OuterOnSecondary, stream=IN, idempotent=True, database="secondary"
-        )
+        test_domain.register(OuterOnSecondary)
         _register(test_domain, AroundSecondary, ForwardInner)
         _fail_next_publish(test_domain, monkeypatch)
 

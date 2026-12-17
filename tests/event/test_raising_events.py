@@ -7,7 +7,7 @@ from protean.fields import String
 from protean.fields.basic import Identifier
 
 
-class UserLoggedIn(Event):
+class UserLoggedIn(Event, part_of="User"):
     user_id: Identifier(identifier=True)
 
 
@@ -24,7 +24,7 @@ class User(Aggregate, event_sourced=True, stream_category="authentication"):
 @pytest.mark.eventstore
 def test_raising_event(test_domain):
     test_domain.register(User)
-    test_domain.register(UserLoggedIn, part_of=User)
+    test_domain.register(UserLoggedIn)
     test_domain.init(traverse=False)
 
     identifier = str(uuid4())

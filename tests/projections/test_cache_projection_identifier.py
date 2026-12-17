@@ -11,6 +11,39 @@ from protean.exceptions import IncorrectUsageError
 from protean.fields import Auto, Identifier, Integer, String
 
 
+class CachedLog(Projection, cache="default"):
+    entry = Auto(identifier=True, increment=True)
+    message = String()
+
+
+class BaseLog(Projection, abstract=True, cache="default"):
+    entry = Auto(identifier=True, increment=True)
+
+
+class AuditLog(BaseLog, Projection, cache="default"):
+    message = String()
+
+
+class CachedLogWithGeneratedIdentifier(Projection, cache="default"):
+    entry = Auto(identifier=True)
+    message = String()
+
+
+class DbLog(Projection, database="default"):
+    entry = Auto(identifier=True, increment=True)
+    message = String()
+
+
+class Contact(Projection, cache="default"):
+    cid = Identifier(identifier=True)
+    name = String()
+
+
+class Counter(Projection, cache="default"):
+    cid = Integer(identifier=True)
+    name = String()
+
+
 def _none_keys(test_domain) -> list[str]:
     return [
         key
@@ -20,13 +53,9 @@ def _none_keys(test_domain) -> list[str]:
 
 
 class TestRegistrationRejectsADatabaseAssignedIdentifier:
-    def test_decorator_with_cache_raises(self, test_domain):
+    def test_cache_class_keyword_raises_on_register(self, test_domain):
+        """Registering a cached class with a database-assigned identifier raises."""
         with pytest.raises(IncorrectUsageError) as exc:
-
-            class CachedLog(Projection, cache="default"):
-                entry = Auto(identifier=True, increment=True)
-                message = String()
-
             test_domain.register(CachedLog)
 
         message = str(exc.value)
@@ -37,10 +66,6 @@ class TestRegistrationRejectsADatabaseAssignedIdentifier:
         assert "pass the identifier when you create the projection" in message
 
     def test_register_with_cache_raises(self, test_domain):
-        class CachedLog(Projection, cache="default"):
-            entry = Auto(identifier=True, increment=True)
-            message = String()
-
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.register(CachedLog)
 
@@ -48,35 +73,20 @@ class TestRegistrationRejectsADatabaseAssignedIdentifier:
         assert "`entry`" in str(exc.value)
 
     def test_subclass_of_an_abstract_base_raises(self, test_domain):
-        class BaseLog(Projection, abstract=True, cache="default"):
-            entry = Auto(identifier=True, increment=True)
-
         with pytest.raises(IncorrectUsageError) as exc:
-
-            class AuditLog(BaseLog, Projection, cache="default"):
-                message = String()
-
             test_domain.register(AuditLog)
 
         assert "`AuditLog`" in str(exc.value)
         assert "`entry`" in str(exc.value)
 
     def test_generated_identifier_with_cache_registers(self, test_domain):
-        class CachedLog(Projection, cache="default"):
-            entry = Auto(identifier=True)
-            message = String()
+        test_domain.register(CachedLogWithGeneratedIdentifier)
 
-        test_domain.register(CachedLog)
-
-        assert CachedLog.meta_.cache == "default"
+        assert CachedLogWithGeneratedIdentifier.meta_.cache == "default"
 
 
 class TestDatabaseBackedProjectionKeepsIncrement:
     def test_two_saves_get_distinct_identifiers(self, test_domain):
-        class DbLog(Projection, database="default"):
-            entry = Auto(identifier=True, increment=True)
-            message = String()
-
         test_domain.register(DbLog)
 
         test_domain.init(traverse=False)
@@ -95,10 +105,6 @@ class TestDatabaseBackedProjectionKeepsIncrement:
 class TestCacheRejectsAMissingIdentifier:
     @pytest.fixture
     def unsaved_log(self, test_domain):
-        class DbLog(Projection, database="default"):
-            entry = Auto(identifier=True, increment=True)
-            message = String()
-
         test_domain.register(DbLog)
 
         test_domain.init(traverse=False)
@@ -115,10 +121,6 @@ class TestCacheRejectsAMissingIdentifier:
         assert _none_keys(test_domain) == []
 
     def test_remove_raises_and_deletes_nothing(self, test_domain):
-        class Contact(Projection, cache="default"):
-            cid = Identifier(identifier=True)
-            name = String()
-
         test_domain.register(Contact)
 
         test_domain.init(traverse=False)
@@ -136,10 +138,6 @@ class TestCacheRejectsAMissingIdentifier:
 
 class TestCacheAcceptsAFalsyIdentifier:
     def test_zero_id_is_added_and_removed(self, test_domain):
-        class Counter(Projection, cache="default"):
-            cid = Integer(identifier=True)
-            name = String()
-
         test_domain.register(Counter)
 
         test_domain.init(traverse=False)

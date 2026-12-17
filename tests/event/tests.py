@@ -13,6 +13,84 @@ from protean.utils.reflection import data_fields, declared_fields, fields
 from .elements import Person, PersonAdded
 
 
+class Email(ValueObject):
+    address: String(max_length=255)
+
+
+class EmailWithRequiredAddress(ValueObject):
+    address: String(max_length=254, required=True)
+
+
+class User(Aggregate):
+    email = ValueObjectField(Email, required=True)
+    name: String(max_length=50)
+
+
+class UserAdded(Event, part_of=User):
+    id: Identifier(identifier=True)
+    email: Email | None = None
+    name: str | None = None
+
+
+class UserAddedWithValueObjectField(Event, part_of=User):
+    id: Identifier(identifier=True)
+    email = ValueObjectField(Email)
+    name: str | None = None
+
+
+class UserAddedWithoutId(Event, part_of=User):
+    email: Email | None = None
+    name: str | None = None
+
+
+class UserRegistered(Event, part_of=User):
+    id: Identifier(identifier=True)
+    email = ValueObjectField(Email, required=True)
+
+
+class Customer(Aggregate, event_sourced=True):
+    name: String(max_length=50)
+
+
+class CustomerCreated(Event, part_of=Customer):
+    id: Identifier(identifier=True)
+    name: String(max_length=50)
+    contact: ValueObjectField(EmailWithRequiredAddress, required=True)
+
+
+class Address(ValueObject):
+    street: String(max_length=50, required=True)
+    city: String(max_length=25, required=True)
+
+
+class PersonWithAddress(Aggregate):
+    name: String(max_length=50)
+    address = ValueObjectField(Address, required=True)
+
+
+class PersonWithAddressAdded(Event, part_of=PersonWithAddress):
+    id: Identifier(identifier=True)
+    name: str | None = None
+    address: Address | None = None
+
+
+class AnnotatedDomainEvent(Event, part_of=Person):
+    def special_method(self):
+        pass
+
+
+class ExternalEvent(Event):
+    foo: String()
+
+
+class UserExtendingPerson(Person):
+    pass
+
+
+class UserAddedExtendingPersonAdded(PersonAdded, part_of=UserExtendingPerson):
+    pass
+
+
 class TestDomainEventDefinition:
     def test_domain_event_dict_keys(self):
         assert all(
@@ -29,18 +107,6 @@ class TestDomainEventDefinition:
         )
 
     def test_that_domain_event_can_accommodate_value_objects(self, test_domain):
-        class Email(ValueObject):
-            address: String(max_length=255)
-
-        class User(Aggregate):
-            email = ValueObjectField(Email, required=True)
-            name: String(max_length=50)
-
-        class UserAdded(Event, part_of=User):
-            id: Identifier(identifier=True)
-            email: Email | None = None
-            name: str | None = None
-
         test_domain.register(User)
         test_domain.register(UserAdded)
         test_domain.init(traverse=False)
@@ -146,24 +212,11 @@ class TestDomainEventDefinition:
         }
 
     def test_error_on_invalid_value_object(self, test_domain):
-        class Address(ValueObject):
-            street: String(max_length=50, required=True)
-            city: String(max_length=25, required=True)
-
-        class Person(Aggregate):
-            name: String(max_length=50)
-            address = ValueObjectField(Address, required=True)
-
-        class PersonAdded(Event, part_of=Person):
-            id: Identifier(identifier=True)
-            name: str | None = None
-            address: Address | None = None
-
-        test_domain.register(PersonAdded)
+        test_domain.register(PersonWithAddressAdded)
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError) as exc:
-            PersonAdded(
+            PersonWithAddressAdded(
                 id=str(uuid.uuid4()),
                 name="John Doe",
                 address={"street": "123 Main St"},
@@ -172,23 +225,11 @@ class TestDomainEventDefinition:
         assert exc.value.messages == {"city": ["is required"]}
 
     def test_event_can_hold_vo_descriptor(self, test_domain):
-        class Email(ValueObject):
-            address: String(max_length=255)
-
-        class User(Aggregate):
-            email = ValueObjectField(Email, required=True)
-            name: String(max_length=50)
-
-        class UserAdded(Event, part_of=User):
-            id: Identifier(identifier=True)
-            email = ValueObjectField(Email)
-            name: str | None = None
-
         test_domain.register(User)
-        test_domain.register(UserAdded)
+        test_domain.register(UserAddedWithValueObjectField)
         test_domain.init(traverse=False)
 
-        event = UserAdded(
+        event = UserAddedWithValueObjectField(
             id="user-1",
             email=Email(address="john@example.com"),
             name="John",
@@ -200,22 +241,11 @@ class TestDomainEventDefinition:
         assert d["email"] == {"address": "john@example.com"}
 
         # The value object adds no flattened shadow field.
-        df = declared_fields(UserAdded)
+        df = declared_fields(UserAddedWithValueObjectField)
         assert "email" in df
         assert "email_address" not in df
 
     def test_event_can_hold_required_vo_descriptor(self, test_domain):
-        class Email(ValueObject):
-            address: String(max_length=255)
-
-        class User(Aggregate):
-            email = ValueObjectField(Email, required=True)
-            name: String(max_length=50)
-
-        class UserRegistered(Event, part_of=User):
-            id: Identifier(identifier=True)
-            email = ValueObjectField(Email, required=True)
-
         test_domain.register(User)
         test_domain.register(UserRegistered)
         test_domain.init(traverse=False)
@@ -227,48 +257,30 @@ class TestDomainEventDefinition:
         assert event.email.address == "alice@example.com"
 
     def test_event_can_hold_vo_declared_as_annotation(self, test_domain):
-        class Email(ValueObject):
-            address: String(max_length=254, required=True)
-
-        class Customer(Aggregate, event_sourced=True):
-            name: String(max_length=50)
-
-        class CustomerCreated(Event, part_of=Customer):
-            id: Identifier(identifier=True)
-            name: String(max_length=50)
-            contact: ValueObjectField(Email, required=True)
-
         test_domain.register(Customer)
-        test_domain.register(Email)
+        test_domain.register(EmailWithRequiredAddress)
         test_domain.register(CustomerCreated)
         test_domain.init(traverse=False)
 
         event = CustomerCreated(
-            id="123", name="Dave", contact=Email(address="dave@example.com")
+            id="123",
+            name="Dave",
+            contact=EmailWithRequiredAddress(address="dave@example.com"),
         )
-        assert event.contact == Email(address="dave@example.com")
+        assert event.contact == EmailWithRequiredAddress(address="dave@example.com")
 
     def test_that_domain_event_can_be_reconstructed_from_dict_enclosing_vo(
         self, test_domain
     ):
-        class Email(ValueObject):
-            address: String(max_length=255)
-
-        class User(Aggregate):
-            email = ValueObjectField(Email, required=True)
-            name: String(max_length=50)
-
-        class UserAdded(Event, part_of=User):
-            email: Email | None = None
-            name: str | None = None
-
         test_domain.register(User)
-        test_domain.register(UserAdded)
+        test_domain.register(UserAddedWithoutId)
         test_domain.init(traverse=False)
 
-        assert UserAdded(
+        assert UserAddedWithoutId(
             email=Email(address="john.doe@gmail.com"), name="John Doe"
-        ) == UserAdded(email=Email(address="john.doe@gmail.com"), name="John Doe")
+        ) == UserAddedWithoutId(
+            email=Email(address="john.doe@gmail.com"), name="John Doe"
+        )
 
 
 class TestDomainEventInitialization:
@@ -278,7 +290,7 @@ class TestDomainEventInitialization:
 
     def test_that_domain_event_can_be_instantiated(self, test_domain):
         test_domain.register(Person)
-        test_domain.register(PersonAdded, part_of=Person)
+        test_domain.register(PersonAdded)
         test_domain.init(traverse=False)
 
         service = PersonAdded(id=str(uuid.uuid4()), first_name="John", last_name="Doe")
@@ -286,7 +298,7 @@ class TestDomainEventInitialization:
 
     def test_event_missing_required_fields_raises_validation_error(self, test_domain):
         test_domain.register(Person)
-        test_domain.register(PersonAdded, part_of=Person)
+        test_domain.register(PersonAdded)
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError) as exc:
@@ -297,7 +309,7 @@ class TestDomainEventInitialization:
 
     def test_event_extra_fields_raises_validation_error(self, test_domain):
         test_domain.register(Person)
-        test_domain.register(PersonAdded, part_of=Person)
+        test_domain.register(PersonAdded)
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError) as exc:
@@ -313,15 +325,11 @@ class TestDomainEventInitialization:
 
 class TestDomainEventRegistration:
     def test_that_domain_event_can_be_registered_with_domain(self, test_domain):
-        test_domain.register(PersonAdded, part_of=Person)
+        test_domain.register(PersonAdded)
 
         assert _fully_qualified_name(PersonAdded) in test_domain.registry.events
 
     def test_that_domain_event_can_be_registered_via_annotations(self, test_domain):
-        class AnnotatedDomainEvent(Event, part_of=Person):
-            def special_method(self):
-                pass
-
         test_domain.register(AnnotatedDomainEvent)
 
         assert (
@@ -329,15 +337,12 @@ class TestDomainEventRegistration:
         )
 
     def test_domain_stores_event_type_for_easy_retrieval(self, test_domain):
-        test_domain.register(PersonAdded, part_of=Person)
+        test_domain.register(PersonAdded)
         test_domain.init(traverse=False)
 
         assert PersonAdded.__type__ in test_domain._events_and_commands
 
     def test_registering_external_event(self, test_domain):
-        class ExternalEvent(Event):
-            foo: String()
-
         test_domain.register_external_event(ExternalEvent, "Bar.ExternalEvent.v1")
 
         assert "Bar.ExternalEvent.v1" in test_domain._events_and_commands
@@ -357,7 +362,7 @@ class TestDomainEventEquivalence:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
-        test_domain.register(PersonAdded, part_of=Person)
+        test_domain.register(PersonAdded)
         test_domain.init(traverse=False)
 
     def test_that_two_domain_events_with_same_values_are_considered_equal(self):
@@ -383,17 +388,13 @@ class TestDomainEventEquivalence:
     ):
         identifier = str(uuid.uuid4())
 
-        class User(Person):
-            pass
-
-        class UserAdded(PersonAdded, part_of=User):
-            pass
-
-        test_domain.register(User)
-        test_domain.register(UserAdded)
+        test_domain.register(UserExtendingPerson)
+        test_domain.register(UserAddedExtendingPersonAdded)
         test_domain.init(traverse=False)
 
         event_1 = PersonAdded(id=identifier, first_name="John", last_name="Doe")
-        event_2 = UserAdded(id=identifier, first_name="John", last_name="Doe")
+        event_2 = UserAddedExtendingPersonAdded(
+            id=identifier, first_name="John", last_name="Doe"
+        )
 
         assert event_1 != event_2

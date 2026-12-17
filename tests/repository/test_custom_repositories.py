@@ -17,7 +17,7 @@ class PersonCustomRepository(Repository, part_of=PersonGeneric):
         return self.query.filter(age__gte=minimum_age).all().items
 
 
-class PersonSQLite(Aggregate):
+class PersonSQLite(Aggregate, database="sqlite"):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
@@ -28,7 +28,9 @@ class PersonSQLiteGenericRepository(Repository, part_of=PersonSQLite):
         return self.query.filter(age__gte=minimum_age).all().items
 
 
-class PersonSQLiteCustomRepository(Repository):
+class PersonSQLiteCustomRepository(
+    Repository, part_of=PersonSQLite, database_type="sqlite"
+):
     def find_adults(self, minimum_age: int = 21) -> list[PersonGeneric]:
         provider = current_domain.get_provider("sqlite")
         result = provider.raw("SELECT * FROM PERSON_GENERIC WHERE AGE >= 21")
@@ -75,7 +77,7 @@ class TestRepositoryConstructionAndRegistration:
     def test_default_repository_construction_and_registration_for_non_memory_database(
         self, custom_test_domain
     ):
-        custom_test_domain.register(PersonSQLite, database="sqlite")
+        custom_test_domain.register(PersonSQLite)
         custom_test_domain.repository_for(PersonSQLite)
 
         repo_cls_constructed = custom_test_domain.databases._repositories[
@@ -89,10 +91,8 @@ class TestRepositoryConstructionAndRegistration:
     def test_custom_repository_construction_and_registration_for_non_memory_database(
         self, custom_test_domain
     ):
-        custom_test_domain.register(PersonSQLite, database="sqlite")
-        custom_test_domain.register(
-            PersonSQLiteCustomRepository, part_of=PersonSQLite, database_type="sqlite"
-        )
+        custom_test_domain.register(PersonSQLite)
+        custom_test_domain.register(PersonSQLiteCustomRepository)
         custom_test_domain.repository_for(PersonSQLite)
 
         repo_cls_constructed = custom_test_domain.databases._repositories[
@@ -106,11 +106,9 @@ class TestRepositoryConstructionAndRegistration:
     def test_that_sqlite_repository_is_chosen_over_generic_provider(
         self, custom_test_domain
     ):
-        custom_test_domain.register(PersonSQLite, database="sqlite")
+        custom_test_domain.register(PersonSQLite)
         custom_test_domain.register(PersonSQLiteGenericRepository)
-        custom_test_domain.register(
-            PersonSQLiteCustomRepository, part_of=PersonSQLite, database_type="sqlite"
-        )
+        custom_test_domain.register(PersonSQLiteCustomRepository)
         custom_test_domain.repository_for(PersonSQLite)
 
         repo_cls_constructed = custom_test_domain.databases._repositories[

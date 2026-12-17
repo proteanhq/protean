@@ -12,29 +12,29 @@ class UnknownCommand(Command):
     foo: String()
 
 
-class User(Aggregate):
+class User(Aggregate, event_sourced=True):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(Command):
+class Register(Command, part_of=User):
     user_id: Identifier()
     email: String()
 
 
-class ChangeAddress(Command):
+class ChangeAddress(Command, part_of=User):
     user_id: Identifier()
     full_address: String()
 
 
-class UserCommandHandlers(CommandHandler):
+class UserCommandHandlers(CommandHandler, part_of=User):
     @handle(Register)
     def register(self, _: Register) -> None:
         pass
 
 
-class AdminUserCommandHandlers(CommandHandler):
+class AdminUserCommandHandlers(CommandHandler, part_of=User):
     @handle(Register)
     def register(self, _: Register) -> None:
         pass
@@ -57,11 +57,17 @@ class PostCommandHandler(CommandHandler, part_of=Post):
         pass
 
 
+class AddressCommandHandlers(CommandHandler, part_of=User):
+    @handle(ChangeAddress)
+    def change_address(self, _: ChangeAddress) -> None:
+        pass
+
+
 def test_retrieving_handler_by_command(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(ChangeAddress, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Register)
+    test_domain.register(ChangeAddress)
+    test_domain.register(UserCommandHandlers)
     test_domain.register(Post)
     test_domain.register(Create)
     test_domain.register(PostCommandHandler)
@@ -74,10 +80,10 @@ def test_retrieving_handler_by_command(test_domain):
 def test_for_no_errors_when_no_handler_method_has_not_been_defined_for_a_command(
     test_domain,
 ):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(ChangeAddress, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Register)
+    test_domain.register(ChangeAddress)
+    test_domain.register(UserCommandHandlers)
     test_domain.init(traverse=False)
 
     assert test_domain.command_handler_for(ChangeAddress()) is None
@@ -94,10 +100,10 @@ def test_retrieving_handlers_for_unknown_command(test_domain):
 
 
 def test_error_on_defining_multiple_handlers_for_a_command(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
-    test_domain.register(AdminUserCommandHandlers, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Register)
+    test_domain.register(UserCommandHandlers)
+    test_domain.register(AdminUserCommandHandlers)
 
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.init(traverse=False)
@@ -109,10 +115,10 @@ def test_error_on_defining_multiple_handlers_for_a_command(test_domain):
 
 
 def test_duplicate_command_handlers_reported_by_check(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
-    test_domain.register(AdminUserCommandHandlers, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Register)
+    test_domain.register(UserCommandHandlers)
+    test_domain.register(AdminUserCommandHandlers)
 
     report = test_domain.check(traverse=False)
 
@@ -130,16 +136,10 @@ def test_dispatching_an_unhandled_command_leaves_the_handler_map_unchanged(
     test_domain,
 ):
     """Dispatching an unhandled command adds no key to the handler map (#2448)."""
-
-    class AddressCommandHandlers(CommandHandler, part_of=User):
-        @handle(ChangeAddress)
-        def change_address(self, _: ChangeAddress) -> None:
-            pass
-
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(ChangeAddress, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Register)
+    test_domain.register(ChangeAddress)
+    test_domain.register(UserCommandHandlers)
     test_domain.register(AddressCommandHandlers)
     test_domain.init(traverse=False)
 

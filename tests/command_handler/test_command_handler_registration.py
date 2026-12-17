@@ -15,10 +15,11 @@ class Register(Command):
     email: String()
 
 
-def test_registering_an_command_handler_manually(test_domain):
-    class UserCommandHandler(CommandHandler, part_of=User):
-        pass
+class UserCommandHandler(CommandHandler, part_of=User):
+    pass
 
+
+def test_registering_an_command_handler_manually(test_domain):
     try:
         test_domain.register(UserCommandHandler)
     except Exception:
@@ -30,16 +31,14 @@ def test_registering_an_command_handler_manually(test_domain):
     )
 
 
-def test_registering_an_command_handler_via_annotation(test_domain):
+def test_registering_an_command_handler_with_class_keywords(test_domain):
+    """A handler that declares `part_of` as a class keyword registers without options."""
     try:
-
-        class UserCommandHandler(CommandHandler, part_of=User):
-            pass
-
         test_domain.register(UserCommandHandler)
-
     except Exception:
-        pytest.fail("Failed to register an Command Handler via annotation")
+        pytest.fail(
+            "Failed to register an Command Handler declared with class keywords"
+        )
 
     assert (
         _fully_qualified_name(UserCommandHandler)

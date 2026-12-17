@@ -11,48 +11,48 @@ from protean.ir.builder import IRBuilder
 from protean.ir.diff import classify_changes, diff_ir
 
 
-class CartOpened(Event):
+class CartOpened(Event, part_of="Cart"):
     cart_id: Identifier(required=True)
 
 
-class ItemAdded(Event):
+class ItemAdded(Event, part_of="Cart"):
     """A retired event whose handler still calls ``add_items`` for the removed ``items`` association."""
 
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class ItemRemoved(Event):
+class ItemRemoved(Event, part_of="Cart"):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class ItemLookedUp(Event):
+class ItemLookedUp(Event, part_of="Cart"):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class ItemsFiltered(Event):
+class ItemsFiltered(Event, part_of="Cart"):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class GhostAdded(Event):
+class GhostAdded(Event, part_of="Cart"):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class AddOnAdded(Event):
+class AddOnAdded(Event, part_of="Cart"):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class NestedItemAdded(Event):
+class NestedItemAdded(Event, part_of="Cart"):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class CartItem(Entity):
+class CartItem(Entity, part_of="LiveCart"):
     name: String(max_length=50)
 
 
@@ -125,9 +125,9 @@ def register_elements(test_domain):
         AddOnAdded,
         NestedItemAdded,
     ):
-        test_domain.register(event_cls, part_of=Cart)
+        test_domain.register(event_cls)
     test_domain.register(LiveCart)
-    test_domain.register(CartItem, part_of=LiveCart)
+    test_domain.register(CartItem)
     test_domain.init(traverse=False)
     helper_results.clear()
 
@@ -303,24 +303,17 @@ def _basket_domain(with_items: bool):
     if not with_items:
         options["reserved"] = ["items"]
 
-    class BasketOpened(Event, part_of="Basket"):
+    class BasketOpened(Event, part_of="Basket", domain=domain):
         basket_id = Identifier(required=True)
 
-    domain.register(BasketOpened)
-
-    class BasketItemAdded(Event, part_of="Basket"):
+    class BasketItemAdded(Event, part_of="Basket", domain=domain):
         basket_id = Identifier(required=True)
         name = String(required=True)
 
-    domain.register(BasketItemAdded)
-
-    class BasketItem(Entity, part_of="Basket"):
+    class BasketItem(Entity, part_of="Basket", domain=domain):
         name = String()
 
-    domain.register(BasketItem)
-
-    @domain.aggregate(**options)
-    class Basket:
+    class Basket(Aggregate, domain=domain, **options):
         basket_id = Identifier(identifier=True)
         if with_items:
             items = HasMany(BasketItem)

@@ -17,7 +17,7 @@ class ProductCatalog(Projection):
     name = String(max_length=200)
 
 
-class GetOrdersByCustomer(Query):
+class GetOrdersByCustomer(Query, part_of=OrderSummary):
     customer_id = Identifier(required=True)
 
 
@@ -30,6 +30,24 @@ class Order(Aggregate):
     customer_name = String(max_length=100)
 
 
+class NoPartOfHandler(QueryHandler):
+    @read(GetOrdersByCustomer)
+    def get_by_customer(self, query):
+        return []
+
+
+class WrongPartOfHandler(QueryHandler, part_of=Order):
+    @read(GetOrdersByCustomer)
+    def get_by_customer(self, query):
+        return []
+
+
+class StringPartOfHandler(QueryHandler, part_of="OrderSummary"):
+    @read(GetOrdersByCustomer)
+    def get_by_customer(self, query):
+        return []
+
+
 class TestPartOfValidation:
     def test_part_of_is_required(self, test_domain):
         with pytest.raises(
@@ -38,22 +56,12 @@ class TestPartOfValidation:
         ):
             test_domain.register(OrderSummary)
 
-            class NoPartOfHandler(QueryHandler):
-                @read(GetOrdersByCustomer)
-                def get_by_customer(self, query):
-                    return []
-
             test_domain.register(NoPartOfHandler)
 
     def test_part_of_must_be_a_projection(self, test_domain):
         test_domain.register(Order)
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-
-        class WrongPartOfHandler(QueryHandler, part_of=Order):
-            @read(GetOrdersByCustomer)
-            def get_by_customer(self, query):
-                return []
+        test_domain.register(GetOrdersByCustomer)
 
         with pytest.raises(
             IncorrectUsageError,
@@ -63,12 +71,7 @@ class TestPartOfValidation:
 
     def test_string_part_of_resolves_to_projection(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-
-        class StringPartOfHandler(QueryHandler, part_of="OrderSummary"):
-            @read(GetOrdersByCustomer)
-            def get_by_customer(self, query):
-                return []
+        test_domain.register(GetOrdersByCustomer)
 
         test_domain.register(StringPartOfHandler)
         test_domain.init(traverse=False)
@@ -76,18 +79,19 @@ class TestPartOfValidation:
         assert StringPartOfHandler.meta_.part_of == OrderSummary
 
 
+class MismatchedHandler(QueryHandler, part_of=OrderSummary):
+    # SearchProducts belongs to ProductCatalog. This handler belongs to OrderSummary.
+    @read(SearchProducts)
+    def search(self, query):
+        return []
+
+
 class TestQueryProjectionMismatch:
     def test_query_projection_must_match_handler_projection(self, test_domain):
         test_domain.register(OrderSummary)
         test_domain.register(ProductCatalog)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.register(SearchProducts)
-
-        class MismatchedHandler(QueryHandler, part_of=OrderSummary):
-            # SearchProducts belongs to ProductCatalog. This handler belongs to OrderSummary.
-            @read(SearchProducts)
-            def search(self, query):
-                return []
 
         test_domain.register(MismatchedHandler)
 
@@ -98,17 +102,19 @@ class TestQueryProjectionMismatch:
             test_domain.init(traverse=False)
 
 
+class GhostProjection(Projection):
+    item_id = Identifier(identifier=True)
+    name = String(max_length=100)
+
+
+# With no ``@read`` methods, the handler passes ``_setup_query_handlers``.
+class EmptyHandler(QueryHandler, part_of=GhostProjection):
+    pass
+
+
 class TestValidateDomainCatchesUnregisteredProjection:
     def test_query_handler_with_unregistered_projection(self, test_domain):
         from protean.utils import DomainObjects, fqn
-
-        class GhostProjection(Projection):
-            item_id = Identifier(identifier=True)
-            name = String(max_length=100)
-
-        # With no ``@read`` methods, the handler passes ``_setup_query_handlers``.
-        class EmptyHandler(QueryHandler, part_of=GhostProjection):
-            pass
 
         test_domain.register(GhostProjection)
         test_domain.register(EmptyHandler)
@@ -124,17 +130,31 @@ class TestValidateDomainCatchesUnregisteredProjection:
             test_domain.init(traverse=False)
 
 
+class NotAQuery:
+    pass
+
+
+class BadTargetHandler(QueryHandler, part_of=OrderSummary):
+    @read(NotAQuery)
+    def bad_method(self, query):
+        return []
+
+
+class OrphanQuery(Query, abstract=True):
+    """Abstract query with no part_of."""
+
+    value = String()
+
+
+class BadHandler(QueryHandler, part_of=OrderSummary):
+    @read(OrphanQuery)
+    def handle(self, query):
+        return []
+
+
 class TestHandlerMethodValidation:
     def test_read_target_must_be_a_query(self, test_domain):
         test_domain.register(OrderSummary)
-
-        class NotAQuery:
-            pass
-
-        class BadTargetHandler(QueryHandler, part_of=OrderSummary):
-            @read(NotAQuery)
-            def bad_method(self, query):
-                return []
 
         test_domain.register(BadTargetHandler)
 
@@ -146,19 +166,6 @@ class TestHandlerMethodValidation:
 
     def test_query_must_have_part_of(self, test_domain):
         test_domain.register(OrderSummary)
-
-        class OrphanQuery(Query, abstract=True):
-            """Abstract query with no part_of."""
-
-            value = String()
-
-        # The factory raises for a query with no part_of unless it is abstract.
-        test_domain.register(OrphanQuery)
-
-        class BadHandler(QueryHandler, part_of=OrderSummary):
-            @read(OrphanQuery)
-            def handle(self, query):
-                return []
 
         test_domain.register(BadHandler)
 

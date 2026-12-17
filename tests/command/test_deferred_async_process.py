@@ -57,15 +57,6 @@ def _close_built_domains():
             domain.close()
 
 
-class DispatchStarted(Event):
-    notification_id = Identifier(required=True)
-
-
-class ResultRecorded(Event):
-    notification_id = Identifier(required=True)
-    status = String(required=True)
-
-
 class Notification(Aggregate):
     status = String(max_length=20, default="PENDING")
     touched = Integer(default=0)
@@ -79,6 +70,15 @@ class Notification(Aggregate):
     def record(self, status: str) -> None:
         self.status = status
         self.raise_(ResultRecorded(notification_id=self.id, status=status))
+
+
+class DispatchStarted(Event, part_of=Notification):
+    notification_id = Identifier(required=True)
+
+
+class ResultRecorded(Event, part_of=Notification):
+    notification_id = Identifier(required=True)
+    status = String(required=True)
 
 
 class RecordResult(Command, part_of=Notification):
@@ -102,6 +102,7 @@ class Probe:
     recorded_events: list[str] = []
     handled: list[str] = []
     resubmit_key: str | None = None
+    caller_seen: dict[str, object] = {}
 
     @classmethod
     def reset(cls) -> None:
@@ -112,6 +113,7 @@ class Probe:
         cls.recorded_events = []
         cls.handled = []
         cls.resubmit_key = None
+        cls.caller_seen = {}
 
 
 def _write_concurrently(notification_id: str) -> None:
@@ -190,10 +192,30 @@ class NotificationService(ApplicationService, part_of=Notification):
         return result
 
 
+class Caller(EventHandler, part_of=Notification):
+    @handle(DispatchStarted)
+    def send(self, event: DispatchStarted) -> None:
+        Probe.caller_seen["result"] = current_domain.process(
+            RecordResult(notification_id=event.notification_id, status="X"),
+            asynchronous=True,
+        )
+        Probe.caller_seen["attempts"] = Probe.attempts
+
+
+class FailingCaller(EventHandler, part_of=Notification):
+    @handle(DispatchStarted)
+    def send(self, event: DispatchStarted) -> None:
+        current_domain.process(
+            RecordResult(notification_id=event.notification_id, status="X"),
+            asynchronous=True,
+        )
+        raise RuntimeError("caller failed")
+
+
 def _register(domain: Domain) -> None:
     domain.register(Notification)
-    domain.register(DispatchStarted, part_of=Notification)
-    domain.register(ResultRecorded, part_of=Notification)
+    domain.register(DispatchStarted)
+    domain.register(ResultRecorded)
     domain.register(RecordResult)
     domain.register(ArchiveNotification)
     domain.register(RecordResultHandler)
@@ -366,17 +388,6 @@ class TestInsideUnitOfWork:
         assert _status(test_domain, notification_id) == "PENDING"
 
     def test_in_a_handler_returns_none_before_the_handler_runs(self, test_domain):
-        seen: dict[str, object] = {}
-
-        class Caller(EventHandler, part_of=Notification):
-            @handle(DispatchStarted)
-            def send(self, event: DispatchStarted) -> None:
-                seen["result"] = current_domain.process(
-                    RecordResult(notification_id=event.notification_id, status="X"),
-                    asynchronous=True,
-                )
-                seen["attempts"] = Probe.attempts
-
         test_domain.config["event_processing"] = Processing.ASYNC.value
         test_domain.register(Caller)
         test_domain.init(traverse=False)
@@ -384,7 +395,7 @@ class TestInsideUnitOfWork:
 
         Caller._handle(event_message)
 
-        assert seen == {"result": None, "attempts": 0}
+        assert Probe.caller_seen == {"result": None, "attempts": 0}
         # The command ran once the handler's unit of work committed
         assert Probe.attempts == 1
         assert _status(test_domain, notification_id) == "X"
@@ -426,15 +437,6 @@ class TestInsideUnitOfWork:
         assert Probe.attempts == 1
 
     def test_rolled_back_caller_never_runs_the_command(self, test_domain):
-        class FailingCaller(EventHandler, part_of=Notification):
-            @handle(DispatchStarted)
-            def send(self, event: DispatchStarted) -> None:
-                current_domain.process(
-                    RecordResult(notification_id=event.notification_id, status="X"),
-                    asynchronous=True,
-                )
-                raise RuntimeError("caller failed")
-
         test_domain.config["event_processing"] = Processing.ASYNC.value
         test_domain.register(FailingCaller)
         test_domain.init(traverse=False)

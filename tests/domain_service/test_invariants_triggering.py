@@ -18,7 +18,7 @@ class OrderStatus(Enum):
     DELIVERED = "DELIVERED"
 
 
-class OrderItem(Entity):
+class OrderItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     quantity: Integer()
     price: Float()
@@ -30,7 +30,7 @@ class OrderItemVO(ValueObject):
     price: Float()
 
 
-class OrderConfirmed(Event):
+class OrderConfirmed(Event, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     items: List(content_type=ValueObjectField(OrderItemVO), required=True)
@@ -67,12 +67,12 @@ class Order(Aggregate):
         )
 
 
-class Warehouse(ValueObject):
+class Warehouse(ValueObject, part_of="Inventory"):
     location: String()
     contact: String()
 
 
-class StockReserved(Event):
+class StockReserved(Event, part_of="Inventory"):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
     reserved_at: DateTime(required=True)
@@ -160,11 +160,11 @@ class OrderPlacementService(DomainService, part_of=[Order, Inventory]):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderItem, part_of=Order)
-    test_domain.register(OrderConfirmed, part_of=Order)
+    test_domain.register(OrderItem)
+    test_domain.register(OrderConfirmed)
     test_domain.register(Inventory)
-    test_domain.register(Warehouse, part_of=Inventory)
-    test_domain.register(StockReserved, part_of=Inventory)
+    test_domain.register(Warehouse)
+    test_domain.register(StockReserved)
     test_domain.register(OrderPlacementService)
     test_domain.init(traverse=False)
 

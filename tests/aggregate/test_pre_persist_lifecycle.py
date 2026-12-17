@@ -15,7 +15,7 @@ from tests.shared import FrozenClock
 _SENTINEL = datetime(2000, 1, 1, tzinfo=UTC)
 
 
-class Comment(Entity):
+class Comment(Entity, part_of="Post"):
     body: String(max_length=100)
 
 
@@ -30,7 +30,7 @@ class Post(Aggregate):
     comments = HasMany(Comment)
 
 
-class Entry(Entity):
+class Entry(Entity, part_of="Account"):
     memo: String(max_length=50)
     updated_at: DateTime(auto_now=True)
 
@@ -102,7 +102,7 @@ class Reading(Aggregate):
             raise ValidationError({"updated_at": ["Readings are frozen in 2031"]})
 
 
-class WalletOpened(Event):
+class WalletOpened(Event, part_of="Wallet"):
     wallet_id: Identifier()
 
 
@@ -128,16 +128,16 @@ class AccountSummary(Projection):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
-    test_domain.register(Comment, part_of=Post)
+    test_domain.register(Comment)
     test_domain.register(Account)
-    test_domain.register(Entry, part_of=Account)
+    test_domain.register(Entry)
     test_domain.register(Ledger)
     test_domain.register(LedgerAudited)
     test_domain.register(Batch)
     test_domain.register(Reading)
     test_domain.register(AccountSummary)
     test_domain.register(Wallet)
-    test_domain.register(WalletOpened, part_of=Wallet)
+    test_domain.register(WalletOpened)
     test_domain.init(traverse=False)
 
 

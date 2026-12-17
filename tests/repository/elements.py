@@ -13,7 +13,7 @@ class Person(Aggregate):
     age: Integer(default=21)
 
 
-class PersonRepository(Repository):
+class PersonRepository(Repository, part_of=Person):
     def find_adults(self, minimum_age: int = 21) -> list[Person]:
         return self.query.filter(age__gte=minimum_age).all().items
 

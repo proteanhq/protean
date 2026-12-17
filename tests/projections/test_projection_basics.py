@@ -69,11 +69,29 @@ class PersonWithoutId(Projection):
     last_name: str | None = None
 
 
+class AbstractBase(Projection, abstract=True):
+    age: int = 0
+
+
+class ConcreteView(AbstractBase):
+    view_id: str = Field(json_schema_extra={"identifier": True})
+    name: str | None = None
+
+
+class CachedPerson(Projection, cache="default"):
+    person_id: str = Field(json_schema_extra={"identifier": True})
+    first_name: str
+
+
+class NoProviderPerson(Projection, database=None, cache=None):
+    person_id: str = Field(json_schema_extra={"identifier": True})
+    first_name: str
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
     test_domain.register(PersonExplicitID)
-    test_domain.register(AbstractPerson)
     test_domain.register(Building)
     test_domain.register(OrderedPerson)
     test_domain.init(traverse=False)
@@ -120,13 +138,6 @@ class TestProjectionRegistration:
         # ``__pydantic_init_subclass__`` skips ``__track_id_field()`` while the
         # inherited ``meta_.abstract`` is True at class creation.
         # ``_derive_element_class`` triggers id tracking again when it clears the flag.
-        class AbstractBase(Projection, abstract=True):
-            age: int = 0
-
-        class ConcreteView(AbstractBase):
-            view_id: str = Field(json_schema_extra={"identifier": True})
-            name: str | None = None
-
         test_domain.register(ConcreteView)
         test_domain.init(traverse=False)
 
@@ -356,17 +367,9 @@ class TestProjectionMeta:
         assert Person.meta_.cache is None
 
     def test_cache_overrides_provider(self, test_domain):
-        class CachedPerson(Projection, cache="default"):
-            person_id: str = Field(json_schema_extra={"identifier": True})
-            first_name: str
-
         test_domain.register(CachedPerson)
         assert CachedPerson.meta_.database is None
 
     def test_error_without_provider_or_cache(self, test_domain):
-        class NoProviderPerson(Projection, database=None, cache=None):
-            person_id: str = Field(json_schema_extra={"identifier": True})
-            first_name: str
-
         with pytest.raises(NotSupportedError):
             test_domain.register(NoProviderPerson)

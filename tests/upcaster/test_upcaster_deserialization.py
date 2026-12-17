@@ -7,7 +7,7 @@ from protean.fields import Float, Identifier, String
 from protean.utils.eventing import Message
 
 
-class OrderPlaced(Event):
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 3
     order_id = Identifier(required=True)
     total_amount = Float(required=True)
@@ -47,7 +47,7 @@ class UpcastV2ToV3(Upcaster, event_type=OrderPlaced, from_version=2, to_version=
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
     test_domain.register(UpcastV1ToV2)
     test_domain.register(UpcastV2ToV3)
     test_domain.init(traverse=False)

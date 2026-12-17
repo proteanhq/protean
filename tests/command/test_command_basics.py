@@ -4,29 +4,29 @@ from protean import Aggregate, Command
 from protean.fields import Identifier, String
 
 
-class User(Aggregate):
+class User(Aggregate, event_sourced=True):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(Command):
+class Register(Command, part_of=User):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
 def test_domain_stores_command_type_for_easy_retrieval(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Register)
     test_domain.init(traverse=False)
 
     assert Register.__type__ in test_domain._events_and_commands
 
 
 def test_positional_dict_with_kwargs_raises_type_error(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Register)
     test_domain.init(traverse=False)
 
     with pytest.raises(TypeError) as exc:
@@ -38,8 +38,8 @@ def test_positional_dict_with_kwargs_raises_type_error(test_domain):
 
 
 def test_merged_dict_unpacked_as_keywords(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Register)
     test_domain.init(traverse=False)
 
     command = Register(**({"user_id": "1", "name": "John"} | {"name": "Jane"}))
@@ -48,8 +48,8 @@ def test_merged_dict_unpacked_as_keywords(test_domain):
 
 
 def test_non_dict_positional_arg_raises_type_error(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Register, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Register)
     test_domain.init(traverse=False)
 
     with pytest.raises(TypeError) as exc:

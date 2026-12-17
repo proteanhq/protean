@@ -12,7 +12,7 @@ class UserStatus(Enum):
     ARCHIVED = "ARCHIVED"
 
 
-class Account(Entity):
+class Account(Entity, part_of="User"):
     password_hash: String(max_length=512)
 
     def change_password(self, password):
@@ -20,7 +20,7 @@ class Account(Entity):
         self.raise_(PasswordChanged(account_id=self.id, user_id=self.user_id))
 
 
-class PasswordChanged(Event):
+class PasswordChanged(Event, part_of="User"):
     account_id: Identifier(required=True)
     user_id: Identifier(required=True)
 
@@ -70,11 +70,11 @@ class UserRenamed(Event, part_of=User):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Account, part_of=User)
+    test_domain.register(Account)
     test_domain.register(UserRegistered)
     test_domain.register(UserActivated)
     test_domain.register(UserRenamed)
-    test_domain.register(PasswordChanged, part_of=User)
+    test_domain.register(PasswordChanged)
     test_domain.init(traverse=False)
 
 

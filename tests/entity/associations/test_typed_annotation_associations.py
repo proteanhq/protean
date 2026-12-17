@@ -9,11 +9,11 @@ from protean.utils.reflection import attributes, declared_fields
 
 
 # Defined before the aggregates so the unquoted annotations can name them.
-class Entry(Entity):
+class Entry(Entity, part_of="Cart"):
     sku: str = String(required=True)
 
 
-class Note(Entity):
+class Note(Entity, part_of="Cart"):
     text: str | None = String()
 
 
@@ -79,8 +79,8 @@ class OrderItem(Entity, part_of=Order):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Cart)
-    test_domain.register(Entry, part_of=Cart)
-    test_domain.register(Note, part_of=Cart)
+    test_domain.register(Entry)
+    test_domain.register(Note)
     test_domain.register(Money)
     test_domain.register(Basket)
     test_domain.register(Line)
@@ -267,21 +267,18 @@ class TestDecoratedPlainClasses:
     """Plain classes go through the decorator's namespace preparation first."""
 
     def test_has_many_and_has_one_on_decorated_classes(self, test_domain) -> None:
-        class Wishlist(Aggregate):
+        @test_domain.aggregate
+        class Wishlist:
             items: list["WishItem"] = HasMany("WishItem")
             pin: "WishPin | None" = HasOne("WishPin")
 
-        test_domain.register(Wishlist)
-
-        class WishItem(Entity, part_of=Wishlist):
+        @test_domain.entity(part_of=Wishlist)
+        class WishItem:
             sku: str = String(required=True)
 
-        test_domain.register(WishItem)
-
-        class WishPin(Entity, part_of=Wishlist):
+        @test_domain.entity(part_of=Wishlist)
+        class WishPin:
             label: str | None = String()
-
-        test_domain.register(WishPin)
 
         test_domain.init(traverse=False)
 

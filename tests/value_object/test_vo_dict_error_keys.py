@@ -25,7 +25,7 @@ class Address(ValueObject):
     street = ValueObjectField(Street)
 
 
-class Profile(Entity):
+class Profile(Entity, part_of="User"):
     address: String()
     email = ValueObjectField(Email)
 
@@ -100,7 +100,7 @@ def register_elements(test_domain):
     test_domain.register(Street)
     test_domain.register(Address)
     test_domain.register(User)
-    test_domain.register(Profile, part_of=User)
+    test_domain.register(Profile)
     test_domain.register(Register)
     test_domain.register(Registered)
     test_domain.register(UserCard)

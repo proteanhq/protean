@@ -59,6 +59,25 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
+class Inner(ValueObject):
+    x: float = 0.0
+    y: float = 0.0
+
+
+class Outer(ValueObject):
+    label: str = ""
+    point = ValueObjectField(Inner)
+
+
+class Venue(ValueObject):
+    street: str = ""
+    city: str | None = "Unknown"
+
+
+class Event(Aggregate):
+    venue = ValueObjectField(Venue)
+
+
 class TestVOFieldsBridge:
     def test_vo_descriptor_in_container_fields(self):
         cf = getattr(Customer, _FIELDS, {})
@@ -112,17 +131,6 @@ class TestVOFlattenedInit:
         assert via_instance.billing_address == via_flat.billing_address
 
     def test_vo_to_vo_flattened_init_not_supported(self):
-        from protean import ValueObject
-        from protean.exceptions import ValidationError
-
-        class Inner(ValueObject):
-            x: float = 0.0
-            y: float = 0.0
-
-        class Outer(ValueObject):
-            label: str = ""
-            point = ValueObjectField(Inner)
-
         with pytest.raises(ValidationError) as exc:
             Outer(label="origin", point_x=1.0, point_y=2.0)
 
@@ -130,16 +138,6 @@ class TestVOFlattenedInit:
         assert exc.value.messages["point_y"] == ["Extra inputs are not permitted"]
 
     def test_vo_to_vo_instance_init_works(self):
-        from protean import ValueObject
-
-        class Inner(ValueObject):
-            x: float = 0.0
-            y: float = 0.0
-
-        class Outer(ValueObject):
-            label: str = ""
-            point = ValueObjectField(Inner)
-
         outer = Outer(label="origin", point=Inner(x=1.0, y=2.0))
         assert outer.point.x == 1.0
         assert outer.point.y == 2.0
@@ -202,13 +200,6 @@ class TestNestedVOFlattenedInit:
         ]
 
     def test_omitted_nullable_member_gets_its_default(self, test_domain):
-        class Venue(ValueObject):
-            street: str = ""
-            city: str | None = "Unknown"
-
-        class Event(Aggregate):
-            venue = ValueObjectField(Venue)
-
         test_domain.register(Venue)
         test_domain.register(Event)
         test_domain.init(traverse=False)

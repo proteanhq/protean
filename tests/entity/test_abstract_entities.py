@@ -10,7 +10,6 @@ class AbstractRole(Aggregate, abstract=True):
 
 
 def test_that_abstract_entities_cannot_be_initialized(test_domain):
-    test_domain.register(AbstractRole)
     with pytest.raises(NotSupportedError) as exc2:
         AbstractRole(foo="Titan")
     assert exc2.value.args[0] == (

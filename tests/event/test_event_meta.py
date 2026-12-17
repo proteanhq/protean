@@ -13,14 +13,38 @@ class User(Aggregate, event_sourced=True):
     name: String()
 
 
-class UserLoggedIn(Event, part_of=User):
+class UserLoggedInOfUser(Event, part_of=User):
     user_id: Identifier(identifier=True)
+
+
+class UserLoggedIn(Event):
+    user_id: Identifier(identifier=True)
+
+
+class AbstractEvent(Event, abstract=True):
+    foo: String()
+
+
+class ConcreteEvent(AbstractEvent, part_of=User):
+    bar: String()
+
+
+class OrderPlaced(Event, part_of=User, published=True):
+    order_id: Identifier(identifier=True)
+
+
+class InternalEvent(Event, part_of=User, published=False):
+    data: String()
+
+
+class BadEvent(Event, part_of=User, published="yes"):
+    data: String()
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(UserLoggedIn)
+    test_domain.register(UserLoggedInOfUser)
     test_domain.init(traverse=False)
 
 
@@ -36,25 +60,20 @@ def test_event_definition_without_aggregate_or_stream(test_domain):
     )
 
 
-def test_that_abstract_events_can_be_defined_without_aggregate_or_stream(test_domain):
-    class AbstractEvent(Event, abstract=True):
-        foo: String()
-
+def test_that_abstract_events_can_be_defined_without_aggregate_or_stream():
+    """The class statement of an abstract event needs no `part_of` or stream."""
     try:
-        test_domain.register(AbstractEvent)
+
+        class AbstractEvent(Event, abstract=True):
+            foo: String()
+
     except Exception:
         pytest.fail(
             "Abstract events should be definable without being associated with an aggregate or a stream"
         )
 
 
-def test_that_abstract_events_cannot_be_instantiated(test_domain):
-    class AbstractEvent(Event, abstract=True):
-        foo: String()
-
-    test_domain.register(AbstractEvent)
-    test_domain.init(traverse=False)
-
+def test_that_abstract_events_cannot_be_instantiated():
     with pytest.raises(NotSupportedError) as exc:
         AbstractEvent(foo="bar")
 
@@ -63,13 +82,7 @@ def test_that_abstract_events_cannot_be_instantiated(test_domain):
     )
 
 
-def test_that_abstract_events_cannot_be_built_with_model_construct(test_domain):
-    class AbstractEvent(Event, abstract=True):
-        foo: String()
-
-    test_domain.register(AbstractEvent)
-    test_domain.init(traverse=False)
-
+def test_that_abstract_events_cannot_be_built_with_model_construct():
     with pytest.raises(NotSupportedError) as exc:
         AbstractEvent.model_construct(foo="bar")
 
@@ -79,10 +92,10 @@ def test_that_abstract_events_cannot_be_built_with_model_construct(test_domain):
 
 
 def test_that_truthy_abstract_flag_also_refuses_instantiation(test_domain):
-    class AbstractEvent(Event, abstract=1):
+    class AbstractEvent(Event):
         foo: String()
 
-    test_domain.register(AbstractEvent)
+    test_domain.register(AbstractEvent, abstract=1)
     test_domain.init(traverse=False)
 
     with pytest.raises(NotSupportedError) as exc:
@@ -94,13 +107,6 @@ def test_that_truthy_abstract_flag_also_refuses_instantiation(test_domain):
 
 
 def test_that_concrete_subclass_of_abstract_event_can_be_instantiated(test_domain):
-    class AbstractEvent(Event, abstract=True):
-        foo: String()
-
-    class ConcreteEvent(AbstractEvent, part_of=User):
-        bar: String()
-
-    test_domain.register(AbstractEvent)
     test_domain.register(ConcreteEvent)
     test_domain.init(traverse=False)
 
@@ -112,37 +118,28 @@ def test_that_concrete_subclass_of_abstract_event_can_be_instantiated(test_domai
 
 
 def test_that_part_of_is_resolved_correctly():
-    assert UserLoggedIn.meta_.part_of == User
+    assert UserLoggedInOfUser.meta_.part_of == User
 
 
 def test_aggregate_cluster_of_event():
-    assert UserLoggedIn.meta_.aggregate_cluster == User
+    assert UserLoggedInOfUser.meta_.aggregate_cluster == User
 
 
 class TestPublishedOption:
     def test_published_defaults_to_false(self):
-        assert UserLoggedIn.meta_.published is False
+        assert UserLoggedInOfUser.meta_.published is False
 
     def test_published_true_is_accepted(self, test_domain):
-        class OrderPlaced(Event, part_of=User, published=True):
-            order_id: Identifier(identifier=True)
-
         test_domain.register(OrderPlaced)
 
         assert OrderPlaced.meta_.published is True
 
     def test_published_false_is_accepted(self, test_domain):
-        class InternalEvent(Event, part_of=User, published=False):
-            data: String()
-
         test_domain.register(InternalEvent)
 
         assert InternalEvent.meta_.published is False
 
     def test_invalid_published_raises_error(self, test_domain):
-        class BadEvent(Event, part_of=User, published="yes"):
-            data: String()
-
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.register(BadEvent)
 

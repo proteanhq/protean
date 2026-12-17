@@ -41,15 +41,13 @@ def _build_domain(typed: bool) -> tuple[Domain, dict[str, type]]:
     """
     domain = Domain(name="Parity")
 
-    class Money(ValueObject):
+    class Money(ValueObject, domain=domain):
         amount: int = Integer(required=True)
         currency: str | None = String(max_length=3)
 
-    domain.register(Money)
-
     if typed:
 
-        class Cart(Aggregate):
+        class Cart(Aggregate, domain=domain):
             s: str | None = String()
             t: str | None = Text()
             i: str | None = Identifier()
@@ -66,18 +64,14 @@ def _build_domain(typed: bool) -> tuple[Domain, dict[str, type]]:
             entries: list["Entry"] = HasMany("Entry")
             note: "Note | None" = HasOne("Note")
 
-        domain.register(Cart)
-
-        class Entry(Entity, part_of=Cart):
+        class Entry(Entity, domain=domain, part_of=Cart):
             sku: str = String(required=True)
             parts: list["Part"] = HasMany("Part")
             cart: "Cart | None" = Reference("Cart")
 
-        domain.register(Entry)
-
     else:
 
-        class Cart(Aggregate):  # type: ignore[no-redef]
+        class Cart(Aggregate, domain=domain):  # type: ignore[no-redef]
             s = String()
             t = Text()
             i = Identifier()
@@ -94,24 +88,16 @@ def _build_domain(typed: bool) -> tuple[Domain, dict[str, type]]:
             entries = HasMany("Entry")
             note = HasOne("Note")
 
-        domain.register(Cart)
-
-        class Entry(Entity, part_of=Cart):  # type: ignore[no-redef]
+        class Entry(Entity, domain=domain, part_of=Cart):  # type: ignore[no-redef]
             sku = String(required=True)
             parts = HasMany("Part")
             cart = Reference("Cart")
 
-        domain.register(Entry)
-
-    class Note(Entity, part_of=Cart):
+    class Note(Entity, domain=domain, part_of=Cart):
         text: str | None = String()
 
-    domain.register(Note)
-
-    class Part(Entity, part_of=Entry):
+    class Part(Entity, domain=domain, part_of=Entry):
         code: str | None = String()
-
-    domain.register(Part)
 
     domain.init(traverse=False)
     return domain, {"Cart": Cart, "Entry": Entry, "Note": Note, "Part": Part}

@@ -15,17 +15,17 @@ class UserStatus(Enum):
     ARCHIVED = "ARCHIVED"
 
 
-class UserRegistered(Event):
+class UserRegistered(Event, part_of="User"):
     user_id: Identifier(required=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
 
 
-class UserActivated(Event):
+class UserActivated(Event, part_of="User"):
     user_id: Identifier(required=True)
 
 
-class UserRenamed(Event):
+class UserRenamed(Event, part_of="User"):
     user_id: Identifier(required=True)
     name: String(required=True, max_length=50)
 
@@ -65,7 +65,7 @@ class User(Aggregate, event_sourced=True):
         self.name = event.name
 
 
-class Email(Aggregate):
+class Email(Aggregate, event_sourced=True):
     email_id: Identifier(identifier=True)
 
     @apply
@@ -76,14 +76,15 @@ class Email(Aggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(UserActivated, part_of=User)
-    test_domain.register(UserRenamed, part_of=User)
-    test_domain.register(Email, event_sourced=True)
+    test_domain.register(UserRegistered)
+    test_domain.register(UserActivated)
+    test_domain.register(UserRenamed)
 
 
 @pytest.mark.eventstore
-def test_that_event_is_associated_with_aggregate():
+def test_that_event_is_associated_with_aggregate(test_domain):
+    test_domain.init(traverse=False)
+
     assert UserRegistered.meta_.part_of == User
     assert UserActivated.meta_.part_of == User
     assert UserRenamed.meta_.part_of == User
@@ -93,7 +94,7 @@ def test_that_event_is_associated_with_aggregate():
 def test_that_trying_to_associate_an_event_with_multiple_aggregates_throws_an_error(
     test_domain,
 ):
-    test_domain.register(Email, event_sourced=True)
+    test_domain.register(Email)
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.init(traverse=False)
 
@@ -106,8 +107,7 @@ def test_that_trying_to_associate_an_event_with_multiple_aggregates_throws_an_er
 @pytest.mark.eventstore
 def test_an_unassociated_event_throws_error(test_domain):
     # Build the user directly: `User.register` raises `UserRegistered`, which
-    # needs `Domain.init()`, and the fixture's second event-sourced aggregate
-    # makes `init()` fail in this module.
+    # needs `Domain.init()`.
     user = User(user_id="1", name="<NAME>", email="<EMAIL>")
     with pytest.raises(IncorrectUsageError) as exc:
         user.raise_(UserArchived(user_id=user.user_id))

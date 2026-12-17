@@ -17,10 +17,6 @@ from protean.utils.mixins import handle
 ran: list[str] = []
 
 
-class Registered(Event):
-    user_id = Identifier()
-
-
 class User(Aggregate):
     user_id = Identifier(identifier=True)
     name = String()
@@ -32,20 +28,24 @@ class User(Aggregate):
         return user
 
 
-class FirstReaction(EventHandler):
+class Registered(Event, part_of=User):
+    user_id = Identifier()
+
+
+class FirstReaction(EventHandler, part_of=User):
     @handle(Registered)
     def react(self, event: Registered) -> None:
         ran.append("first")
         raise RuntimeError("first reaction failed")
 
 
-class SecondReaction(EventHandler):
+class SecondReaction(EventHandler, part_of=User):
     @handle(Registered)
     def react(self, event: Registered) -> None:
         ran.append("second")
 
 
-class SecondReactionFails(EventHandler):
+class SecondReactionFails(EventHandler, part_of=User):
     @handle(Registered)
     def react(self, event: Registered) -> None:
         ran.append("second")
@@ -54,9 +54,9 @@ class SecondReactionFails(EventHandler):
 
 def _register(test_domain, *reactions):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     for reaction in reactions:
-        test_domain.register(reaction, part_of=User)
+        test_domain.register(reaction)
     test_domain.init(traverse=False)
 
 

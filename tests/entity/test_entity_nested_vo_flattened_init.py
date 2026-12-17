@@ -20,7 +20,7 @@ class Address(ValueObject):
     location = ValueObjectField(Location)
 
 
-class Shop(Entity):
+class Shop(Entity, part_of="Mall"):
     name: str = ""
     address = ValueObjectField(Address)
 
@@ -39,7 +39,7 @@ def register_elements(test_domain):
     test_domain.register(Location)
     test_domain.register(Address)
     test_domain.register(Mall)
-    test_domain.register(Shop, part_of=Mall)
+    test_domain.register(Shop)
     test_domain.init(traverse=False)
 
 

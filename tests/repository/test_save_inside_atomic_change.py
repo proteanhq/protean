@@ -16,7 +16,7 @@ from protean.fields import HasMany, Identifier, String
 from protean.port.database import DatabaseCapabilities
 
 
-class Note(Entity):
+class Note(Entity, part_of="Ledger"):
     body: String(max_length=50)
 
 
@@ -42,11 +42,11 @@ class LedgerSummary(Projection):
     reviewer: String(max_length=50)
 
 
-class WalletOpened(Event):
+class WalletOpened(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
 
 
-class OwnerSet(Event):
+class OwnerSet(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
     owner: String(required=True)
 
@@ -75,12 +75,12 @@ class Wallet(Aggregate, event_sourced=True):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Ledger)
-    test_domain.register(Note, part_of=Ledger)
+    test_domain.register(Note)
     test_domain.register(Badge)
     test_domain.register(LedgerSummary)
     test_domain.register(Wallet)
-    test_domain.register(WalletOpened, part_of=Wallet)
-    test_domain.register(OwnerSet, part_of=Wallet)
+    test_domain.register(WalletOpened)
+    test_domain.register(OwnerSet)
     test_domain.init(traverse=False)
 
 

@@ -8,10 +8,16 @@ from protean.utils.reflection import declared_fields
 from .elements import AbstractRole, ConcreteRole
 
 
+class CustomBaseClass(Aggregate, abstract=True):
+    foo: String(max_length=25)
+
+
+class ConcreateSubclass(CustomBaseClass, Aggregate):
+    bar: String(max_length=25)
+
+
 class TestAggregateAbstraction:
     def test_that_abstract_entities_cannot_be_initialized(self, test_domain):
-        test_domain.register(AbstractRole, abstract=True)
-
         with pytest.raises(NotSupportedError) as exc2:
             AbstractRole(foo="Titan")
         assert exc2.value.args[0] == (
@@ -27,12 +33,6 @@ class TestAggregateAbstraction:
         assert concrete_role.foo == "Titan"
 
     def test_that_abstract_entities_can_be_created_with_annotations(self, test_domain):
-        class CustomBaseClass(Aggregate, abstract=True):
-            foo: String(max_length=25)
-
-        class ConcreateSubclass(CustomBaseClass, Aggregate):
-            bar: String(max_length=25)
-
         test_domain.register(ConcreateSubclass)
 
         assert all(key in declared_fields(ConcreateSubclass) for key in ["foo", "bar"])

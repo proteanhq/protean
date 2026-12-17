@@ -15,10 +15,11 @@ class Registered(Event):
     email: String()
 
 
-def test_registering_an_event_handler_manually(test_domain):
-    class UserEventHandlers(EventHandler, part_of=User):
-        pass
+class UserEventHandlers(EventHandler, part_of=User):
+    pass
 
+
+def test_registering_an_event_handler_manually(test_domain):
     try:
         test_domain.register(UserEventHandlers)
     except Exception:
@@ -31,10 +32,6 @@ def test_registering_an_event_handler_manually(test_domain):
 
 def test_registering_an_event_handler_via_annotation(test_domain):
     try:
-
-        class UserEventHandlers(EventHandler, part_of=User):
-            pass
-
         test_domain.register(UserEventHandlers)
 
     except Exception:

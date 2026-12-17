@@ -5,13 +5,13 @@ from protean.core.aggregate import apply
 from protean.fields import Identifier, String
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id: Identifier()
     email: String()
     name: String()
 
 
-class Renamed(Event):
+class Renamed(Event, part_of="User"):
     id: Identifier()
     name: String()
 
@@ -34,8 +34,8 @@ class User(Aggregate, event_sourced=True, fact_events=True):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(Renamed, part_of=User)
+    test_domain.register(Registered)
+    test_domain.register(Renamed)
     test_domain.init(traverse=False)
 
 

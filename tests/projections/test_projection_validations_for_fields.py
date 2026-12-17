@@ -6,7 +6,7 @@ from protean.fields import HasOne, Identifier, Reference, String
 from protean.fields import ValueObject as ValueObjectField
 
 
-class User(Aggregate):
+class UserAggregate(Aggregate):
     name: String()
 
 
@@ -18,10 +18,16 @@ class Role(Entity):
     name: String(max_length=50)
 
 
-def test_that_projections_should_have_at_least_one_identifier_field(test_domain):
-    class User(Projection):
-        first_name: String()
+class User(Projection):
+    first_name: String()
 
+
+class UserView(Projection):
+    user_id: Identifier(identifier=True)
+    email = ValueObjectField(Email)
+
+
+def test_that_projections_should_have_at_least_one_identifier_field(test_domain):
     with pytest.raises(IncorrectUsageError) as exception:
         test_domain.register(User)
 
@@ -32,10 +38,6 @@ def test_that_projections_should_have_at_least_one_identifier_field(test_domain)
 
 
 def test_that_projections_can_have_value_object_fields():
-    class UserView(Projection):
-        user_id: Identifier(identifier=True)
-        email = ValueObjectField(Email)
-
     from protean.utils.reflection import _FIELDS
 
     cf = getattr(UserView, _FIELDS, {})

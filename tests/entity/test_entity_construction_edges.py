@@ -16,6 +16,14 @@ class PlainId(Entity):
     name: str | None = None
 
 
+class DoubleQuotedIdentifier(Entity):
+    code: 'Annotated[str, Field(json_schema_extra={"identifier": True})]'
+
+
+class SingleQuotedIdentifier(Entity):
+    code: "Annotated[str, Field(json_schema_extra={'identifier': True})]"
+
+
 class Address(ValueObject):
     street: String(max_length=50)
 
@@ -35,15 +43,9 @@ def register_elements(test_domain):
 
 class TestAutoIdInjection:
     def test_identifier_in_a_double_quoted_string_annotation_skips_the_auto_id(self):
-        class DoubleQuotedIdentifier(Entity):
-            code: 'Annotated[str, Field(json_schema_extra={"identifier": True})]'
-
         assert list(DoubleQuotedIdentifier.model_fields) == ["code"]
 
     def test_identifier_in_a_single_quoted_string_annotation_skips_the_auto_id(self):
-        class SingleQuotedIdentifier(Entity):
-            code: "Annotated[str, Field(json_schema_extra={'identifier': True})]"
-
         assert list(SingleQuotedIdentifier.model_fields) == ["code"]
 
     def test_a_declared_id_annotation_is_not_replaced(self):
@@ -106,6 +108,32 @@ _SAME_NAMED_METHODS = {
     and name not in vars(Entity)
 }
 
+ShadowingOrder = type(
+    "ShadowingOrder",
+    (Aggregate,),
+    {
+        "name": String(max_length=10),
+        "address": ValueObjectField(Address),
+        "lines": HasMany("ShadowingLine"),
+        **_SAME_NAMED_METHODS,
+    },
+)
+ShadowingLine = type(
+    "ShadowingLine",
+    (Entity,),
+    {"sku": String(max_length=10), **_SAME_NAMED_METHODS},
+    part_of=ShadowingOrder,
+)
+ShadowingView = type(
+    "ShadowingView",
+    (Projection,),
+    {
+        "view_id": Identifier(identifier=True),
+        "address": ValueObjectField(Address),
+        **_SAME_NAMED_METHODS,
+    },
+)
+
 
 class TestSubclassMethodsDoNotReplaceHelpers:
     def test_the_attack_covers_the_init_helpers(self):
@@ -120,31 +148,16 @@ class TestSubclassMethodsDoNotReplaceHelpers:
         } <= set(_SAME_NAMED_METHODS)
 
     def test_aggregate_and_entity_build_and_update_normally(self, test_domain):
-        line_cls = type(
-            "ShadowingLine",
-            (Entity,),
-            {"sku": String(max_length=10), **_SAME_NAMED_METHODS},
-        )
-        order_cls = type(
-            "ShadowingOrder",
-            (Aggregate,),
-            {
-                "name": String(max_length=10),
-                "address": ValueObjectField(Address),
-                "lines": HasMany(line_cls),
-                **_SAME_NAMED_METHODS,
-            },
-        )
-        test_domain.register(order_cls)
-        test_domain.register(line_cls, part_of=order_cls)
+        test_domain.register(ShadowingOrder)
+        test_domain.register(ShadowingLine)
         test_domain.init(traverse=False)
 
-        order = order_cls(
-            name="First", address_street="Main", lines=[line_cls(sku="A1")]
+        order = ShadowingOrder(
+            name="First", address_street="Main", lines=[ShadowingLine(sku="A1")]
         )
         order.name = "Second"
         order.address = Address(street="High")
-        order.add_lines(line_cls(sku="B2"))
+        order.add_lines(ShadowingLine(sku="B2"))
 
         assert order.name == "Second"
         assert order.address_street == "High"
@@ -152,18 +165,9 @@ class TestSubclassMethodsDoNotReplaceHelpers:
         assert order.lines[0]._root is order
 
     def test_projection_builds_normally(self, test_domain):
-        view_cls = type(
-            "ShadowingView",
-            (Projection,),
-            {
-                "view_id": Identifier(identifier=True),
-                "address": ValueObjectField(Address),
-                **_SAME_NAMED_METHODS,
-            },
-        )
-        test_domain.register(view_cls)
+        test_domain.register(ShadowingView)
         test_domain.init(traverse=False)
 
-        view = view_cls(view_id="1", address_street="Main")
+        view = ShadowingView(view_id="1", address_street="Main")
 
         assert view.address == Address(street="Main")

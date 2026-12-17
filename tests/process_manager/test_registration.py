@@ -18,15 +18,91 @@ from .elements import (
 )
 
 
+class SimplePM(
+    ProcessManager,
+    stream_categories=[
+        "test::order",
+        "test::payment",
+    ],
+):
+    order_id: Identifier()
+    status: String(default="new")
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_order_placed(self, event: OrderPlaced) -> None:
+        self.order_id = event.order_id
+        self.status = "started"
+
+
+class BadPMWithoutStartHandler(ProcessManager, stream_categories=["test::order"]):
+    order_id: Identifier()
+
+    @handle(OrderPlaced, correlate="order_id")
+    def on_order_placed(self, event: OrderPlaced) -> None:
+        pass
+
+
+class BadPMWithoutCorrelate(ProcessManager, stream_categories=["test::order"]):
+    order_id: Identifier()
+
+    @handle(OrderPlaced, start=True)
+    def on_order_placed(self, event: OrderPlaced) -> None:
+        pass
+
+
+class BadPMWithNonEventHandler(ProcessManager, stream_categories=["test::order"]):
+    order_id: Identifier()
+
+    @handle("not_a_class", start=True, correlate="order_id")
+    def on_something(self, event) -> None:
+        pass
+
+
+class InferredPM(ProcessManager):
+    order_id: Identifier()
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_order_placed(self, event: OrderPlaced) -> None:
+        self.order_id = event.order_id
+
+    @handle(PaymentConfirmed, correlate="order_id")
+    def on_payment_confirmed(self, event: PaymentConfirmed) -> None:
+        pass
+
+
+class AbstractPM(ProcessManager, abstract=True):
+    some_field: String()
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_order(self, event: OrderPlaced) -> None:
+        pass
+
+
+class UnprefixedPM(ProcessManager, stream_categories=["order", "custom::stream"]):
+    order_id: Identifier()
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_order_placed(self, event: OrderPlaced) -> None:
+        self.order_id = event.order_id
+
+
+class AggregatesPM(ProcessManager, aggregates=[Order, Payment]):
+    order_id: Identifier()
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_order_placed(self, event: OrderPlaced) -> None:
+        self.order_id = event.order_id
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
     test_domain.register(Payment)
-    test_domain.register(PaymentConfirmed, part_of=Payment)
-    test_domain.register(PaymentFailed, part_of=Payment)
+    test_domain.register(PaymentConfirmed)
+    test_domain.register(PaymentFailed)
     test_domain.register(Shipping)
-    test_domain.register(ShipmentDelivered, part_of=Shipping)
+    test_domain.register(ShipmentDelivered)
 
 
 def test_base_process_manager_cannot_be_instantiated():
@@ -35,14 +111,7 @@ def test_base_process_manager_cannot_be_instantiated():
 
 
 def test_registering_a_process_manager_manually(test_domain):
-    test_domain.register(
-        OrderFulfillmentPM,
-        stream_categories=[
-            "test::order",
-            "test::payment",
-            "test::shipping",
-        ],
-    )
+    test_domain.register(OrderFulfillmentPM)
     test_domain.init(traverse=False)
 
     assert (
@@ -51,22 +120,7 @@ def test_registering_a_process_manager_manually(test_domain):
     )
 
 
-def test_registering_a_process_manager_via_decorator(test_domain):
-    class SimplePM(
-        ProcessManager,
-        stream_categories=[
-            "test::order",
-            "test::payment",
-        ],
-    ):
-        order_id: Identifier()
-        status: String(default="new")
-
-        @handle(OrderPlaced, start=True, correlate="order_id")
-        def on_order_placed(self, event: OrderPlaced) -> None:
-            self.order_id = event.order_id
-            self.status = "started"
-
+def test_registering_a_process_manager_declared_with_class_keywords(test_domain):
     test_domain.register(SimplePM)
 
     test_domain.init(traverse=False)
@@ -75,14 +129,7 @@ def test_registering_a_process_manager_via_decorator(test_domain):
 
 
 def test_process_manager_requires_at_least_one_start_handler(test_domain):
-    class BadPM(ProcessManager, stream_categories=["test::order"]):
-        order_id: Identifier()
-
-        @handle(OrderPlaced, correlate="order_id")
-        def on_order_placed(self, event: OrderPlaced) -> None:
-            pass
-
-    test_domain.register(BadPM)
+    test_domain.register(BadPMWithoutStartHandler)
 
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.init(traverse=False)
@@ -91,14 +138,7 @@ def test_process_manager_requires_at_least_one_start_handler(test_domain):
 
 
 def test_process_manager_requires_correlate_on_handlers(test_domain):
-    class BadPM(ProcessManager, stream_categories=["test::order"]):
-        order_id: Identifier()
-
-        @handle(OrderPlaced, start=True)
-        def on_order_placed(self, event: OrderPlaced) -> None:
-            pass
-
-    test_domain.register(BadPM)
+    test_domain.register(BadPMWithoutCorrelate)
 
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.init(traverse=False)
@@ -107,14 +147,7 @@ def test_process_manager_requires_correlate_on_handlers(test_domain):
 
 
 def test_process_manager_handler_must_target_events(test_domain):
-    class BadPM(ProcessManager, stream_categories=["test::order"]):
-        order_id: Identifier()
-
-        @handle("not_a_class", start=True, correlate="order_id")
-        def on_something(self, event) -> None:
-            pass
-
-    test_domain.register(BadPM)
+    test_domain.register(BadPMWithNonEventHandler)
 
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.init(traverse=False)
@@ -123,14 +156,7 @@ def test_process_manager_handler_must_target_events(test_domain):
 
 
 def test_process_manager_options(test_domain):
-    test_domain.register(
-        OrderFulfillmentPM,
-        stream_categories=[
-            "test::order",
-            "test::payment",
-            "test::shipping",
-        ],
-    )
+    test_domain.register(OrderFulfillmentPM)
     test_domain.init(traverse=False)
 
     assert OrderFulfillmentPM.meta_.stream_categories == [
@@ -142,17 +168,6 @@ def test_process_manager_options(test_domain):
 
 
 def test_process_manager_stream_categories_inferred_from_events(test_domain):
-    class InferredPM(ProcessManager):
-        order_id: Identifier()
-
-        @handle(OrderPlaced, start=True, correlate="order_id")
-        def on_order_placed(self, event: OrderPlaced) -> None:
-            self.order_id = event.order_id
-
-        @handle(PaymentConfirmed, correlate="order_id")
-        def on_payment_confirmed(self, event: PaymentConfirmed) -> None:
-            pass
-
     test_domain.register(InferredPM)
     test_domain.init(traverse=False)
 
@@ -163,25 +178,13 @@ def test_process_manager_stream_categories_inferred_from_events(test_domain):
 
 
 def test_process_manager_appears_in_registry(test_domain):
-    test_domain.register(
-        OrderFulfillmentPM,
-        stream_categories=["test::order", "test::payment", "test::shipping"],
-    )
+    test_domain.register(OrderFulfillmentPM)
     test_domain.init(traverse=False)
 
     assert len(test_domain.registry.process_managers) == 1
 
 
 def test_abstract_process_manager_cannot_be_instantiated(test_domain):
-    class AbstractPM(ProcessManager, abstract=True):
-        some_field: String()
-
-        @handle(OrderPlaced, start=True, correlate="order_id")
-        def on_order(self, event: OrderPlaced) -> None:
-            pass
-
-    test_domain.register(AbstractPM)
-
     with pytest.raises(NotSupportedError) as exc:
         AbstractPM(some_field="test")
 
@@ -191,13 +194,6 @@ def test_abstract_process_manager_cannot_be_instantiated(test_domain):
 
 
 def test_unprefixed_stream_categories_get_the_domain_name_prefix(test_domain):
-    class UnprefixedPM(ProcessManager, stream_categories=["order", "custom::stream"]):
-        order_id: Identifier()
-
-        @handle(OrderPlaced, start=True, correlate="order_id")
-        def on_order_placed(self, event: OrderPlaced) -> None:
-            self.order_id = event.order_id
-
     test_domain.register(UnprefixedPM)
     test_domain.init(traverse=False)
 
@@ -205,13 +201,6 @@ def test_unprefixed_stream_categories_get_the_domain_name_prefix(test_domain):
 
 
 def test_aggregates_option_sets_stream_categories(test_domain):
-    class AggregatesPM(ProcessManager, aggregates=[Order, Payment]):
-        order_id: Identifier()
-
-        @handle(OrderPlaced, start=True, correlate="order_id")
-        def on_order_placed(self, event: OrderPlaced) -> None:
-            self.order_id = event.order_id
-
     test_domain.register(AggregatesPM)
     test_domain.init(traverse=False)
 

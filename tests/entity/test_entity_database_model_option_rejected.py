@@ -1,6 +1,7 @@
 import pytest
 
 from protean import Aggregate, Entity
+from protean.core.entity import BaseEntity
 from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, String
 
@@ -8,49 +9,41 @@ from protean.fields import HasMany, String
 # ``@domain.database_model(part_of=<Entity>)``.
 
 
-def test_registering_an_entity_with_database_model_raises(test_domain):
-    class Post(Aggregate):
-        title = String()
+class Post(Aggregate):
+    title = String()
+    comments = HasMany("Comment")
 
+
+class Comment(Entity, part_of=Post):
+    body = String()
+
+
+def test_registering_an_entity_with_database_model_raises(test_domain):
     test_domain.register(Post)
 
-    class Comment(Entity, part_of=Post, database_model="CommentModel"):
+    class Comment(BaseEntity):
         body = String()
 
     with pytest.raises(ConfigurationError) as exc:
-        test_domain.register(Comment)
+        test_domain.register(Comment, part_of=Post, database_model="CommentModel")
 
     assert "Unknown option" in str(exc.value)
     assert "database_model" in str(exc.value)
 
 
-def test_decorating_an_entity_with_database_model_raises(test_domain):
-    class Post(Aggregate):
-        title = String()
-
-    test_domain.register(Post)
-
+def test_declaring_an_entity_with_database_model_raises(test_domain):
+    """The class statement rejects `database_model` as an unknown class keyword."""
     with pytest.raises(ConfigurationError) as exc:
 
         class Comment(Entity, part_of=Post, database_model="CommentModel"):
             body = String()
 
-        test_domain.register(Comment)
-
-    assert "Unknown option" in str(exc.value)
+    assert "Unknown class keyword" in str(exc.value)
     assert "database_model" in str(exc.value)
 
 
 def test_an_entity_without_the_option_registers(test_domain):
-    class Post(Aggregate):
-        title = String()
-        comments = HasMany("Comment")
-
     test_domain.register(Post)
-
-    class Comment(Entity, part_of=Post):
-        body = String()
-
     test_domain.register(Comment)
 
     assert Comment.meta_.part_of is Post

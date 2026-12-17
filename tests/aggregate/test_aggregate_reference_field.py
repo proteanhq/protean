@@ -9,7 +9,7 @@ class TestReferenceFieldAssociation:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(Author, part_of=Account)
+        test_domain.register(Author)
         test_domain.init(traverse=False)
 
     def test_initialization_of_an_entity_containing_reference_field(self, test_domain):

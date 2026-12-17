@@ -31,11 +31,12 @@ def test_vo_cannot_contain_fields_marked_as_identifiers():
     )
 
 
+class Address(Entity):
+    street_address: String()
+
+
 def test_vo_cannot_have_association_fields():
     with pytest.raises(IncorrectUsageError) as exception:
-
-        class Address(Entity):
-            street_address: String()
 
         class Office(ValueObject):
             addresses = HasMany(Address)

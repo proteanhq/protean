@@ -8,7 +8,7 @@ from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 
 
-class OrderPlaced(Event):
+class OrderPlaced(Event, part_of="Order"):
     """An order was placed, in the version 2 schema that renamed 'amount' to 'total' and added the currency."""
 
     __version__ = 2
@@ -68,7 +68,7 @@ class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[O
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
     test_domain.register(OrderAnalyticsHandler)
     test_domain.register(OrderSummary)
     test_domain.register(OrderSummaryProjector)

@@ -86,6 +86,10 @@ class CrossDomainPM(
         self.mark_as_complete()
 
 
+class UnhandledExternalEvent(Event):
+    some_field: Identifier()
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
@@ -149,9 +153,6 @@ class TestHandlersForWithExternalEvents:
         assert CrossDomainPM in handlers
 
     def test_handlers_for_unregistered_external_event(self, test_domain):
-        class UnhandledExternalEvent(Event):
-            some_field: Identifier()
-
         test_domain.register_external_event(
             UnhandledExternalEvent, "OtherDomain.UnhandledEvent.v1"
         )

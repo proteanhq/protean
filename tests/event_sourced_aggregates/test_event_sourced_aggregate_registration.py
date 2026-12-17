@@ -10,6 +10,11 @@ class User(Aggregate, event_sourced=True):
     age: Integer()
 
 
+class Person(Aggregate, event_sourced=True):
+    name: String()
+    age: Integer()
+
+
 def test_registering_an_event_sourced_aggregate_manually(test_domain):
     try:
         test_domain.register(User)
@@ -21,11 +26,6 @@ def test_registering_an_event_sourced_aggregate_manually(test_domain):
 
 def test_registering_an_event_sourced_aggregate_via_annotation(test_domain):
     try:
-
-        class Person(Aggregate, event_sourced=True):
-            name: String()
-            age: Integer()
-
         test_domain.register(Person)
 
     except Exception:

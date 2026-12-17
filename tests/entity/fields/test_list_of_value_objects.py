@@ -12,7 +12,7 @@ class Address(ValueObject):
     country: String(max_length=25)
 
 
-class Customer(Entity):
+class Customer(Entity, part_of="Order"):
     name: String(max_length=50, required=True)
     email: String(max_length=254, required=True)
     addresses: List(content_type=ValueObjectField(Address))
@@ -26,7 +26,7 @@ class Order(Aggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(Customer, part_of=Order)
+    test_domain.register(Customer)
     test_domain.register(Address)
     test_domain.init(traverse=False)
 

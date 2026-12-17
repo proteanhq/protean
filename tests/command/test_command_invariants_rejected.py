@@ -20,6 +20,11 @@ class User(Aggregate):
     email = String()
 
 
+class Register(Command, part_of=User):
+    user_id = Identifier(identifier=True)
+    name = String(validators=[MinLengthValidator(3)])
+
+
 class NameMustBeLong:
     @invariant.post
     def name_must_be_long(self):
@@ -27,7 +32,7 @@ class NameMustBeLong:
             raise ValidationError({"name": ["too short"]})
 
 
-def test_a_post_invariant_on_a_decorated_command_raises(test_domain):
+def test_a_post_invariant_on_a_command_with_part_of_raises(test_domain):
     test_domain.register(User)
 
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`") as exc:
@@ -41,12 +46,10 @@ def test_a_post_invariant_on_a_decorated_command_raises(test_domain):
                 if not self.name:
                     raise ValidationError({"name": ["is required"]})
 
-        test_domain.register(Register)
-
     assert str(exc.value).startswith("Command `Register` declares invariant")
 
 
-def test_a_pre_invariant_on_a_decorated_command_raises(test_domain):
+def test_a_pre_invariant_on_a_command_with_part_of_raises(test_domain):
     test_domain.register(User)
 
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`"):
@@ -60,8 +63,6 @@ def test_a_pre_invariant_on_a_decorated_command_raises(test_domain):
                 if not self.name:
                     raise ValidationError({"name": ["is required"]})
 
-        test_domain.register(Register)
-
 
 def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_must_be_long`"):
@@ -71,7 +72,9 @@ def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
             name = String()
 
 
-def test_an_invariant_inherited_from_a_mixin_raises_on_a_decorated_command(test_domain):
+def test_an_invariant_inherited_from_a_mixin_raises_on_a_command_with_part_of(
+    test_domain,
+):
     test_domain.register(User)
 
     with pytest.raises(
@@ -81,8 +84,6 @@ def test_an_invariant_inherited_from_a_mixin_raises_on_a_decorated_command(test_
         class Register(NameMustBeLong, Command, part_of=User):
             user_id = Identifier(identifier=True)
             name = String()
-
-        test_domain.register(Register)
 
     assert HINT in str(exc.value)
     assert test_domain.registry.commands == {}
@@ -126,8 +127,6 @@ def test_an_inherited_invariant_wrapped_in_classmethod_or_staticmethod_raises(
             user_id = Identifier(identifier=True)
             name = String()
 
-        test_domain.register(Register)
-
 
 def test_the_message_points_to_field_constraints_and_validators():
     with pytest.raises(IncorrectUsageError) as exc:
@@ -145,11 +144,6 @@ def test_the_message_points_to_field_constraints_and_validators():
 
 def test_a_command_with_a_field_validator_registers_and_validates(test_domain):
     test_domain.register(User)
-
-    class Register(Command, part_of=User):
-        user_id = Identifier(identifier=True)
-        name = String(validators=[MinLengthValidator(3)])
-
     test_domain.register(Register)
 
     test_domain.init(traverse=False)

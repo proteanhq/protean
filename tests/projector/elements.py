@@ -16,17 +16,17 @@ class User(Aggregate):
         return user
 
 
-class Registered(Event):
+class Registered(Event, part_of=User):
     user_id: Identifier()
     email: String()
     name: String()
 
 
-class LoggedIn(Event):
+class LoggedIn(Event, part_of=User):
     user_id: Identifier()
 
 
-class LoggedOut(Event):
+class LoggedOut(Event, part_of=User):
     user_id: Identifier()
 
 
@@ -47,7 +47,7 @@ class NewUserReport(Projection):
     registered_at: DateTime(default=datetime.now)
 
 
-class TokenProjector(Projector):
+class TokenProjector(Projector, projector_for=Token, aggregates=[User]):
     @on(LoggedIn)
     def on_logged_in(self, event: LoggedIn):
         token = Token(id=event.user_id, email=event.email, key=event.key)
@@ -62,7 +62,7 @@ class TokenProjector(Projector):
         current_domain.repository_for(Token)._dao.delete(token)
 
 
-class FullUserProjector(Projector):
+class FullUserProjector(Projector, projector_for=FullUser, aggregates=[User]):
     @on(Registered)
     def on_registered(self, event: Registered):
         pass
@@ -76,7 +76,7 @@ class FullUserProjector(Projector):
         pass
 
 
-class NewUserProjector(Projector):
+class NewUserProjector(Projector, projector_for=NewUserReport, aggregates=[User]):
     @on(Registered)
     def on_registered(self, event: Registered):
         pass
@@ -94,7 +94,7 @@ class Transaction(Aggregate):
         return transaction
 
 
-class Transacted(Event):
+class Transacted(Event, part_of=Transaction):
     user_id: Identifier()
     amount: Float()
     at: DateTime(default=datetime.now)
@@ -106,7 +106,9 @@ class Balances(Projection):
     balance: Float()
 
 
-class TransactionProjector(Projector):
+class TransactionProjector(
+    Projector, projector_for=Balances, aggregates=[Transaction, User]
+):
     @on(Registered)
     def on_registered(self, event: Registered):
         balance = Balances(user_id=event.user_id, name=event.name, balance=0)

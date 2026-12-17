@@ -22,18 +22,18 @@ class Money(ValueObject):
     currency = String(max_length=3, default="USD")
 
 
-class GetOrdersByCustomer(Query):
+class GetOrdersByCustomer(Query, part_of=OrderSummary):
     customer_id = Identifier(required=True)
     status = String()
     page = Integer(default=1)
     page_size = Integer(default=20)
 
 
-class GetOrderById(Query):
+class GetOrderById(Query, part_of=OrderSummary):
     order_id = Identifier(required=True)
 
 
-class GetOrdersPage(Query):
+class GetOrdersPage(Query, part_of=OrderSummary):
     """A page of a customer's orders.
 
     The query sets a missing page size from the page number during construction.

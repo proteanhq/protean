@@ -6,10 +6,10 @@ from .elements import LoggedIn, LoggedOut, Token, TokenProjector, User
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(LoggedIn, part_of=User)
-    test_domain.register(LoggedOut, part_of=User)
+    test_domain.register(LoggedIn)
+    test_domain.register(LoggedOut)
     test_domain.register(Token)
-    test_domain.register(TokenProjector, projector_for=Token, aggregates=[User])
+    test_domain.register(TokenProjector)
     test_domain.init(traverse=False)
 
 
@@ -20,10 +20,10 @@ def test_that_a_handler_is_recorded_against_projector(test_domain):
 
 def test_that_multiple_handlers_can_be_recorded_against_the_same_event(test_domain):
     test_domain.register(User)
-    test_domain.register(LoggedIn, part_of=User)
-    test_domain.register(LoggedOut, part_of=User)
+    test_domain.register(LoggedIn)
+    test_domain.register(LoggedOut)
     test_domain.register(Token)
-    test_domain.register(TokenProjector, projector_for=Token, aggregates=[User])
+    test_domain.register(TokenProjector)
     test_domain.init(traverse=False)
 
     assert len(TokenProjector._handlers) == 2

@@ -50,25 +50,25 @@ class Shipping(Aggregate):
         return shipping
 
 
-class OrderPlaced(Event):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier()
     customer_id: Identifier()
     total: Float()
 
 
-class PaymentConfirmed(Event):
+class PaymentConfirmed(Event, part_of=Payment):
     payment_id: Identifier()
     order_id: Identifier()
     amount: Float()
 
 
-class PaymentFailed(Event):
+class PaymentFailed(Event, part_of=Payment):
     payment_id: Identifier()
     order_id: Identifier()
     reason: String()
 
 
-class ShipmentDelivered(Event):
+class ShipmentDelivered(Event, part_of=Shipping):
     order_id: Identifier()
 
 
@@ -81,7 +81,10 @@ class CancelOrder(Command):
     order_id: Identifier()
 
 
-class OrderFulfillmentPM(ProcessManager):
+class OrderFulfillmentPM(
+    ProcessManager,
+    stream_categories=["test::order", "test::payment", "test::shipping"],
+):
     order_id: Identifier()
     payment_id: Identifier()
     status: String(default="new")

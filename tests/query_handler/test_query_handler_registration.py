@@ -13,12 +13,24 @@ class OrderSummary(Projection):
     total_amount = Float()
 
 
-class GetOrdersByCustomer(Query):
+class GetOrdersByCustomer(Query, part_of=OrderSummary):
     customer_id = Identifier(required=True)
 
 
-class OrderSummaryQueryHandler(QueryHandler):
+class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
     @read(GetOrdersByCustomer)
+    def get_by_customer(self, query):
+        return []
+
+
+class MyQueryHandler(QueryHandler, part_of=OrderSummary):
+    @read(GetOrdersByCustomer)
+    def get_by_customer(self, query):
+        return []
+
+
+class MisusedQueryHandler(QueryHandler, part_of=OrderSummary):
+    @handle(GetOrdersByCustomer)
     def get_by_customer(self, query):
         return []
 
@@ -26,24 +38,24 @@ class OrderSummaryQueryHandler(QueryHandler):
 class TestQueryHandlerRegistration:
     def test_query_handler_can_be_registered_with_decorator(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-        test_domain.register(OrderSummaryQueryHandler, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
+        test_domain.register(OrderSummaryQueryHandler)
         test_domain.init(traverse=False)
 
         assert DomainObjects.QUERY_HANDLER.value in test_domain.registry._elements
 
     def test_query_handler_appears_in_registry(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-        test_domain.register(OrderSummaryQueryHandler, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
+        test_domain.register(OrderSummaryQueryHandler)
         test_domain.init(traverse=False)
 
         assert len(test_domain.registry.query_handlers) == 1
 
     def test_query_handler_element_type(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-        test_domain.register(OrderSummaryQueryHandler, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
+        test_domain.register(OrderSummaryQueryHandler)
         test_domain.init(traverse=False)
 
         assert OrderSummaryQueryHandler.element_type == DomainObjects.QUERY_HANDLER
@@ -54,14 +66,9 @@ class TestQueryHandlerRegistration:
         ):
             QueryHandler()
 
-    def test_query_handler_registered_via_domain_decorator(self, test_domain):
+    def test_query_handler_registered_with_part_of_class_keyword(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-
-        class MyQueryHandler(QueryHandler, part_of=OrderSummary):
-            @read(GetOrdersByCustomer)
-            def get_by_customer(self, query):
-                return []
+        test_domain.register(GetOrdersByCustomer)
 
         test_domain.register(MyQueryHandler)
 
@@ -72,12 +79,7 @@ class TestQueryHandlerRegistration:
     def test_handle_decorator_on_query_handler_method_is_rejected(self, test_domain):
         """``@handle`` runs the method in a Unit of Work, and a query handler only reads, so it needs ``@read``."""
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-
-        class MisusedQueryHandler(QueryHandler, part_of=OrderSummary):
-            @handle(GetOrdersByCustomer)
-            def get_by_customer(self, query):
-                return []
+        test_domain.register(GetOrdersByCustomer)
 
         test_domain.register(MisusedQueryHandler)
 

@@ -35,6 +35,10 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
+class UnregisteredQuery(Query):
+    value = String()
+
+
 class TestDispatchErrors:
     def test_dispatch_non_query_raises_error(self, test_domain):
         with pytest.raises(IncorrectUsageError, match="is not a Query"):
@@ -45,9 +49,6 @@ class TestDispatchErrors:
             test_domain.dispatch({"customer_id": "123"})
 
     def test_dispatch_unregistered_query_raises_error(self, test_domain):
-        class UnregisteredQuery(Query):
-            value = String()
-
         with pytest.raises(
             IncorrectUsageError,
             match="is not registered",

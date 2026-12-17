@@ -64,13 +64,13 @@ class UserMetrics(EventHandler, part_of=User):
         pass
 
 
-class AllEventsHandler(EventHandler):
+class AllEventsHandler(EventHandler, stream_category="$all"):
     @handle("$any")
     def universal_handler(self, _: Event) -> None:
         pass
 
 
-class UserAuditHandler(EventHandler):
+class UserAuditHandler(EventHandler, part_of=User):
     """Handle every event on one aggregate's stream through `$any`.
 
     ``part_of`` scopes the handler, and ``_handlers`` keys it under ``"$any"``.
@@ -79,6 +79,10 @@ class UserAuditHandler(EventHandler):
     @handle("$any")
     def audit(self, _: Event) -> None:
         pass
+
+
+class ExternalEvent(Event):
+    foo = String()
 
 
 @pytest.fixture(autouse=True)
@@ -114,13 +118,13 @@ def test_dispatching_an_unhandled_event_leaves_the_handler_map_unchanged(test_do
 
 
 def test_that_all_streams_handler_is_returned(test_domain):
-    test_domain.register(AllEventsHandler, stream_category="$all")
+    test_domain.register(AllEventsHandler)
     test_domain.init(traverse=False)
     assert test_domain.handlers_for(Renamed()) == {AllEventsHandler}
 
 
 def test_that_all_streams_handler_is_always_returned_with_other_handlers(test_domain):
-    test_domain.register(AllEventsHandler, stream_category="$all")
+    test_domain.register(AllEventsHandler)
     test_domain.init(traverse=False)
 
     assert test_domain.handlers_for(Registered()) == {
@@ -133,7 +137,7 @@ def test_that_all_streams_handler_is_always_returned_with_other_handlers(test_do
 
 def test_that_part_of_any_handler_is_returned_for_its_streams_events(test_domain):
     """Synchronous dispatch finds a `$any` handler through ``handlers_for`` (#1023)."""
-    test_domain.register(UserAuditHandler, part_of=User)
+    test_domain.register(UserAuditHandler)
     test_domain.init(traverse=False)
 
     assert UserAuditHandler in test_domain.handlers_for(Registered())
@@ -148,11 +152,7 @@ def test_that_part_of_any_handler_is_not_returned_for_external_events(test_domai
     Honouring `$any` there would send every unrelated event to an
     aggregate-scoped handler. Only `$all`-stream `$any` handlers apply globally.
     """
-
-    class ExternalEvent(Event):
-        foo = String()
-
-    test_domain.register(UserAuditHandler, part_of=User)
+    test_domain.register(UserAuditHandler)
     test_domain.register_external_event(ExternalEvent, "Bar.ExternalEvent.v1")
     test_domain.init(traverse=False)
 

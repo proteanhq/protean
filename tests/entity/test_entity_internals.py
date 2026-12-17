@@ -18,7 +18,7 @@ class Order(Aggregate):
     items = HasMany("OrderItem")
 
 
-class OrderItem(Entity):
+class OrderItem(Entity, part_of=Order):
     product_name: String(required=True, max_length=100)
     quantity: Integer(min_value=1)
 
@@ -37,6 +37,19 @@ class CustomerEvent(Event, part_of=Customer):
     name: String(required=True)
 
 
+class Post(Aggregate):
+    title: String(required=True, max_length=100)
+    author = Reference("Author")
+
+
+class Author(Entity, part_of=Post):
+    name: String(required=True, max_length=50)
+
+
+class StandaloneEntity(Entity):
+    name: String()
+
+
 class TestEntityInitKeywords:
     def test_keywords_with_descriptor_kwargs(self, test_domain):
         test_domain.register(Customer)
@@ -49,13 +62,6 @@ class TestEntityInitKeywords:
         assert customer.address.street == "123 Main St"
 
     def test_keywords_with_shadow_kwargs(self, test_domain):
-        class Post(Aggregate):
-            title: String(required=True, max_length=100)
-            author = Reference("Author")
-
-        class Author(Entity, part_of=Post):
-            name: String(required=True, max_length=50)
-
         test_domain.register(Post)
         test_domain.register(Author)
         test_domain.init(traverse=False)
@@ -68,7 +74,7 @@ class TestEntityInitKeywords:
 class TestEntityUpdateData:
     def test_non_dict_positional_arg_raises(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
         order = Order(name="Test")
@@ -81,7 +87,7 @@ class TestEntityUpdateData:
 
     def test_validation_error_collection_in_update_data(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
         order = Order(name="Test")
@@ -92,7 +98,7 @@ class TestEntityUpdateData:
 class TestEntityState:
     def test_state_setter(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
         order = Order(name="Test")
@@ -105,7 +111,7 @@ class TestEntityDeepCopy:
     def test_deepcopy_without_memo(self, test_domain):
         """__deepcopy__ with memo=None."""
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
         order = Order(name="Test")
@@ -115,7 +121,7 @@ class TestEntityDeepCopy:
 
     def test_deepcopy_memo_prevents_infinite_loop(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
         order = Order(name="Test")
@@ -126,7 +132,7 @@ class TestEntityDeepCopy:
 
     def test_deepcopy_with_none_pydantic_private(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
         order = Order(name="Test")
@@ -139,7 +145,7 @@ class TestEntityDeepCopy:
 class TestEntityEqualityEdgeCases:
     def test_eq_with_different_type(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
         order = Order(name="Test")
@@ -149,7 +155,7 @@ class TestEntityEqualityEdgeCases:
 
     def test_eq_without_id_field(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
         order1 = Order(name="Test")
@@ -164,7 +170,7 @@ class TestEntityEqualityEdgeCases:
 
     def test_hash_without_id_field(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
         order = Order(name="Test")
@@ -178,7 +184,7 @@ class TestEntityEqualityEdgeCases:
 
     def test_str_without_id_field(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
         order = Order(name="Test")
@@ -194,7 +200,7 @@ class TestEntityEqualityEdgeCases:
 class TestEntityRaiseMismatchedEvent:
     def test_raise_mismatched_event_from_child_entity(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.register(Customer)
         test_domain.register(CustomerEvent)
         test_domain.init(traverse=False)
@@ -210,9 +216,6 @@ class TestEntityRaiseMismatchedEvent:
 
 class TestEntityPartOfRequired:
     def test_entity_without_part_of_raises(self, test_domain):
-        class StandaloneEntity(Entity):
-            name: String()
-
         with pytest.raises(IncorrectUsageError, match="needs to be associated"):
             test_domain.register(StandaloneEntity)
             test_domain.init(traverse=False)
@@ -236,12 +239,12 @@ class Country(Aggregate):
     name: String(required=True, max_length=50)
 
 
-class City(Entity):
+class City(Entity, part_of=Country):
     name: String(required=True, max_length=100)
     country = Reference(Country, required=True)
 
 
-class Province(Entity):
+class Province(Entity, part_of=Country):
     name: String(required=True, max_length=100)
     country = Reference(Country, required=False)
 
@@ -268,8 +271,8 @@ class TestShadowFieldPriorityOnAggregates:
         test_domain.register(Store)
         test_domain.register(Warehouse)
         test_domain.register(Country)
-        test_domain.register(City, part_of=Country)
-        test_domain.register(Province, part_of=Country)
+        test_domain.register(City)
+        test_domain.register(Province)
         test_domain.register(BillingAddress)
         test_domain.register(BillingCustomer)
         test_domain.register(Employee)
@@ -308,8 +311,8 @@ class TestShadowFieldPriorityOnEntities:
         test_domain.register(Store)
         test_domain.register(Warehouse)
         test_domain.register(Country)
-        test_domain.register(City, part_of=Country)
-        test_domain.register(Province, part_of=Country)
+        test_domain.register(City)
+        test_domain.register(Province)
         test_domain.register(BillingAddress)
         test_domain.register(BillingCustomer)
         test_domain.register(Employee)
@@ -456,7 +459,7 @@ class TestModelPostInitContextKwargs:
     @pytest.fixture(autouse=True)
     def register(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
     def test_version_kwarg_restored_in_model_post_init(self, test_domain):

@@ -8,7 +8,7 @@ from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 
 
-class UserRegistered(Event):
+class UserRegistered(Event, part_of="User"):
     id: Identifier(required=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
@@ -35,7 +35,7 @@ class User(Aggregate, event_sourced=True):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(UserRegistered, part_of=User)
+    test_domain.register(UserRegistered)
     test_domain.init(traverse=False)
 
 

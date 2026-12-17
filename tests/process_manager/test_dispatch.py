@@ -70,17 +70,14 @@ def register_elements(test_domain, request):
     if "no_test_domain" in request.keywords:
         return
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
     test_domain.register(Payment)
-    test_domain.register(PaymentConfirmed, part_of=Payment)
-    test_domain.register(PaymentFailed, part_of=Payment)
+    test_domain.register(PaymentConfirmed)
+    test_domain.register(PaymentFailed)
     test_domain.register(Shipping)
-    test_domain.register(ShipmentDelivered, part_of=Shipping)
+    test_domain.register(ShipmentDelivered)
     test_domain.register(OrderNoteAdded)
-    test_domain.register(
-        OrderFulfillmentPM,
-        stream_categories=["test::order", "test::payment", "test::shipping"],
-    )
+    test_domain.register(OrderFulfillmentPM)
     test_domain.init(traverse=False)
 
 
@@ -196,14 +193,17 @@ class TestDispatchBeforeInit:
     def test_dispatch_after_check_without_init_raises_configuration_error(self):
         """``domain.check()`` wires a process manager's handlers and sets up no event store."""
         domain = Domain(name="Unstarted")
-        domain.register(Parcel)
-        domain.register(ParcelSent)
-        domain.register(ParcelPM)
-        domain.check(traverse=False)
+        try:
+            domain.register(Parcel)
+            domain.register(ParcelSent)
+            domain.register(ParcelPM)
+            domain.check(traverse=False)
 
-        with domain.domain_context():
-            with pytest.raises(ConfigurationError) as exc:
-                given(ParcelPM, ParcelSent(parcel_id="P-1"))
+            with domain.domain_context():
+                with pytest.raises(ConfigurationError) as exc:
+                    given(ParcelPM, ParcelSent(parcel_id="P-1"))
+        finally:
+            domain.close()
 
         assert str(exc.value) == "Event store is not configured"
 
@@ -211,14 +211,17 @@ class TestDispatchBeforeInit:
     def test_transition_without_init_raises_configuration_error(self):
         """A PM has no transition event class until its domain runs ``init()``."""
         domain = Domain(name="Uninitialized")
-        domain.register(Crate)
-        domain.register(CrateSent)
-        domain.register(CratePM)
+        try:
+            domain.register(Crate)
+            domain.register(CrateSent)
+            domain.register(CratePM)
 
-        with domain.domain_context():
-            pm = CratePM(crate_id="C-1")
-            with pytest.raises(ConfigurationError) as exc:
-                CratePM._persist_transition(pm, "on_sent")
+            with domain.domain_context():
+                pm = CratePM(crate_id="C-1")
+                with pytest.raises(ConfigurationError) as exc:
+                    CratePM._persist_transition(pm, "on_sent")
+        finally:
+            domain.close()
 
         assert str(exc.value) == (
             "Process Manager `CratePM` has no transition event class. "

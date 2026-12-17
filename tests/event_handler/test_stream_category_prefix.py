@@ -8,7 +8,7 @@ class Order(Aggregate):
     name = String()
 
 
-class OrderPlaced(Event):
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier(required=True)
     client_id = Identifier()
 
@@ -24,13 +24,57 @@ class ReturnRequested(Event, part_of=Return):
 received: list[str] = []
 
 
-class ReportHandler(EventHandler):
+class ReportHandler(EventHandler, stream_category="all_orders"):
     @handle("$any")
     def record(self, event):
         received.append(event.return_id)
 
 
-class OrderHandler(EventHandler):
+class ReportHandlerOnAllStream(EventHandler, stream_category="$all"):
+    @handle("$any")
+    def record(self, event):
+        received.append(event.return_id)
+
+
+class ReportHandlerWithQualifiedCategory(
+    EventHandler, stream_category="billing::invoice"
+):
+    @handle("$any")
+    def record(self, event):
+        received.append(event.return_id)
+
+
+class ReportHandlerWithSourceStream(
+    EventHandler, stream_category="$all", source_stream="user"
+):
+    @handle("$any")
+    def record(self, event):
+        received.append(event.return_id)
+
+
+class ReportHandlerWithQualifiedSourceStream(
+    EventHandler, stream_category="$all", source_stream="identity::user"
+):
+    @handle("$any")
+    def record(self, event):
+        received.append(event.return_id)
+
+
+class OrderHandler(EventHandler, part_of=Order):
+    @handle(OrderPlaced)
+    def on_placed(self, event: OrderPlaced) -> None:
+        pass
+
+
+class OrderHandlerWithStringPartOf(EventHandler, part_of="Order"):
+    @handle(OrderPlaced)
+    def on_placed(self, event: OrderPlaced) -> None:
+        pass
+
+
+class OrderHandlerWithSequentialBy(
+    EventHandler, stream_category="order", sequential_by="client_id"
+):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         pass
@@ -42,26 +86,28 @@ class ExternalSubscriber(Subscriber, stream="payments"):
 
 
 def test_a_bare_category_gets_the_domain_prefix(test_domain):
-    test_domain.register(ReportHandler, stream_category="all_orders")
+    test_domain.register(ReportHandler)
 
     assert ReportHandler.meta_.stream_category == "test::all_orders"
 
 
 def test_all_stays_as_written(test_domain):
-    test_domain.register(ReportHandler, stream_category="$all")
+    test_domain.register(ReportHandlerOnAllStream)
 
-    assert ReportHandler.meta_.stream_category == "$all"
+    assert ReportHandlerOnAllStream.meta_.stream_category == "$all"
 
 
 def test_a_qualified_category_stays_as_written(test_domain):
-    test_domain.register(ReportHandler, stream_category="billing::invoice")
+    test_domain.register(ReportHandlerWithQualifiedCategory)
 
-    assert ReportHandler.meta_.stream_category == "billing::invoice"
+    assert (
+        ReportHandlerWithQualifiedCategory.meta_.stream_category == "billing::invoice"
+    )
 
 
 def test_a_category_derived_from_part_of_is_not_prefixed_twice(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderHandler, part_of=Order)
+    test_domain.register(OrderHandler)
 
     assert OrderHandler.meta_.stream_category == "test::order"
     assert OrderHandler.meta_.stream_category == Order.meta_.stream_category
@@ -70,7 +116,7 @@ def test_a_category_derived_from_part_of_is_not_prefixed_twice(test_domain):
 def test_a_handler_registered_before_its_aggregate_gets_the_same_category(
     test_domain,
 ):
-    test_domain.register(OrderHandler, part_of=Order)
+    test_domain.register(OrderHandler)
     test_domain.register(Order)
 
     assert OrderHandler.meta_.stream_category == "test::order"
@@ -79,12 +125,12 @@ def test_a_handler_registered_before_its_aggregate_gets_the_same_category(
 
 def test_a_string_part_of_resolves_to_the_prefixed_aggregate_category(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(OrderHandler, part_of="Order")
+    test_domain.register(OrderPlaced)
+    test_domain.register(OrderHandlerWithStringPartOf)
     test_domain.init(traverse=False)
 
-    assert OrderHandler.meta_.part_of is Order
-    assert OrderHandler.meta_.stream_category == "test::order"
+    assert OrderHandlerWithStringPartOf.meta_.part_of is Order
+    assert OrderHandlerWithStringPartOf.meta_.stream_category == "test::order"
 
 
 def test_a_subscriber_stream_is_not_prefixed(test_domain):
@@ -98,7 +144,7 @@ def test_a_bare_category_reads_the_aggregate_with_that_category(test_domain):
     test_domain.config["event_processing"] = "async"
     test_domain.register(Return)
     test_domain.register(ReturnRequested)
-    test_domain.register(ReportHandler, stream_category="all_orders")
+    test_domain.register(ReportHandler)
     test_domain.init(traverse=False)
 
     returned = Return(reason="damaged")
@@ -116,25 +162,26 @@ def test_an_explicit_category_matches_the_partition_key_of_its_events(test_domai
     The map is keyed by the category the events are written to.
     """
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(
-        OrderHandler, stream_category="order", sequential_by="client_id"
-    )
+    test_domain.register(OrderPlaced)
+    test_domain.register(OrderHandlerWithSequentialBy)
     test_domain.init(traverse=False)
 
     assert test_domain._partition_keys == {"test::order": "client_id"}
-    assert OrderHandler.meta_.stream_category in test_domain._partition_keys
+    assert (
+        OrderHandlerWithSequentialBy.meta_.stream_category
+        in test_domain._partition_keys
+    )
 
 
 def test_a_bare_source_stream_gets_the_domain_prefix(test_domain):
-    test_domain.register(ReportHandler, stream_category="$all", source_stream="user")
+    test_domain.register(ReportHandlerWithSourceStream)
 
-    assert ReportHandler.meta_.source_stream == "test::user"
+    assert ReportHandlerWithSourceStream.meta_.source_stream == "test::user"
 
 
 def test_a_qualified_source_stream_stays_as_written(test_domain):
-    test_domain.register(
-        ReportHandler, stream_category="$all", source_stream="identity::user"
-    )
+    test_domain.register(ReportHandlerWithQualifiedSourceStream)
 
-    assert ReportHandler.meta_.source_stream == "identity::user"
+    assert (
+        ReportHandlerWithQualifiedSourceStream.meta_.source_stream == "identity::user"
+    )

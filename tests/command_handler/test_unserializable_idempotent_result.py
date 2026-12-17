@@ -24,12 +24,12 @@ runs: list[str] = []
 handled_events: list[str] = []
 
 
-class Tagged(Event):
-    item_id: Identifier(required=True)
-
-
 class Item(Aggregate):
     name: String(max_length=50)
+
+
+class Tagged(Event, part_of=Item):
+    item_id: Identifier(required=True)
 
 
 class TagItem(Command, part_of=Item):
@@ -61,7 +61,7 @@ def register_elements(test_domain):
     test_domain._idempotency_store = None
 
     test_domain.register(Item)
-    test_domain.register(Tagged, part_of=Item)
+    test_domain.register(Tagged)
     test_domain.register(TagItem)
     test_domain.register(ItemHandlers)
     test_domain.register(ItemEvents)

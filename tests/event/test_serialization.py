@@ -33,7 +33,7 @@ class PersonScheduled(Event, part_of=PersonWithDates):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
-    test_domain.register(PersonAdded, part_of=Person)
+    test_domain.register(PersonAdded)
     test_domain.register(PersonWithDates)
     test_domain.register(PersonRegisteredWithDate)
     test_domain.register(PersonScheduled)

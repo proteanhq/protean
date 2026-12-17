@@ -12,6 +12,29 @@ from protean.fields import Identifier, Integer, String
 from protean.utils.reflection import id_field
 
 
+class CustomerKeyed(Projection):
+    customer_id = Identifier(identifier=True)
+
+
+class AbstractCustomerKeyed(Projection, abstract=True):
+    customer_id = Identifier(identifier=True)
+
+
+class AbstractPairKeyed(Projection, abstract=True):
+    customer_id = Identifier(identifier=True)
+    product_id = Identifier(identifier=True)
+
+
+class PairWithOwnIdentifier(Projection):
+    pair_id = Identifier(identifier=True)
+    customer_id = Identifier()
+    product_id = Identifier()
+
+
+class PairOnAbstractBase(AbstractCustomerKeyed):
+    quantity = Integer(default=0)
+
+
 def test_two_identifier_fields_raise_at_class_creation(test_domain):
     with pytest.raises(NotSupportedError) as exc:
 
@@ -31,12 +54,9 @@ def test_two_identifier_fields_raise_at_class_creation(test_domain):
 
 
 def test_subclass_adding_second_identifier_raises(test_domain):
-    class Base(Projection):
-        customer_id = Identifier(identifier=True)
-
     with pytest.raises(NotSupportedError) as exc:
 
-        class Pair(Base):
+        class Pair(CustomerKeyed):
             product_id = Identifier(identifier=True)
 
     message = exc.value.args[0]["_projection"][0]
@@ -46,14 +66,9 @@ def test_subclass_adding_second_identifier_raises(test_domain):
 
 
 def test_one_identifier_is_unchanged(test_domain):
-    class Pair(Projection):
-        pair_id = Identifier(identifier=True)
-        customer_id = Identifier()
-        product_id = Identifier()
+    test_domain.register(PairWithOwnIdentifier)
 
-    test_domain.register(Pair)
-
-    assert id_field(Pair).field_name == "pair_id"
+    assert id_field(PairWithOwnIdentifier).field_name == "pair_id"
 
 
 def test_abstract_projection_with_two_identifier_fields_is_not_checked(
@@ -68,14 +83,11 @@ def test_abstract_projection_with_two_identifier_fields_is_not_checked(
 
 
 def test_decorated_subclass_adding_second_identifier_raises(test_domain):
-    class Base(Projection):
-        customer_id = Identifier(identifier=True)
-
-    test_domain.register(Base)
+    test_domain.register(CustomerKeyed)
 
     with pytest.raises(NotSupportedError) as exc:
 
-        class Pair(Base, Projection):
+        class Pair(CustomerKeyed, Projection):
             product_id = Identifier(identifier=True)
 
         test_domain.register(Pair)
@@ -85,12 +97,9 @@ def test_decorated_subclass_adding_second_identifier_raises(test_domain):
 
 
 def test_subclass_of_abstract_base_adding_second_identifier_raises(test_domain):
-    class Base(Projection, abstract=True):
-        customer_id = Identifier(identifier=True)
-
     with pytest.raises(NotSupportedError) as exc:
 
-        class Pair(Base, Projection):
+        class Pair(AbstractCustomerKeyed, Projection):
             product_id = Identifier(identifier=True)
 
         test_domain.register(Pair)
@@ -100,13 +109,9 @@ def test_subclass_of_abstract_base_adding_second_identifier_raises(test_domain):
 
 
 def test_subclass_of_abstract_base_with_two_identifiers_raises(test_domain):
-    class Base(Projection, abstract=True):
-        customer_id = Identifier(identifier=True)
-        product_id = Identifier(identifier=True)
-
     with pytest.raises(NotSupportedError) as exc:
 
-        class Pair(Base, Projection):
+        class Pair(AbstractPairKeyed, Projection):
             quantity = Integer(default=0)
 
         test_domain.register(Pair)
@@ -116,28 +121,18 @@ def test_subclass_of_abstract_base_with_two_identifiers_raises(test_domain):
 
 
 def test_subclass_of_abstract_base_with_one_identifier_registers(test_domain):
-    class Base(Projection, abstract=True):
-        customer_id = Identifier(identifier=True)
+    test_domain.register(PairOnAbstractBase)
 
-    class Pair(Base, Projection):
-        quantity = Integer(default=0)
-
-    test_domain.register(Pair)
-
-    assert id_field(Pair).field_name == "customer_id"
+    assert id_field(PairOnAbstractBase).field_name == "customer_id"
 
 
 def test_subclass_of_explicit_abstract_base_adding_second_identifier_raises(
     test_domain,
 ):
-    class Base(Projection, abstract=True):
-        customer_id = Identifier(identifier=True)
-
-    test_domain.register(Base)
-
+    """A second identifier on a subclass of an ``abstract=True`` base raises."""
     with pytest.raises(NotSupportedError) as exc:
 
-        class Pair(Base, Projection):
+        class Pair(AbstractCustomerKeyed, Projection):
             product_id = Identifier(identifier=True)
 
         test_domain.register(Pair)

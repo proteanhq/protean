@@ -7,6 +7,40 @@ from protean.fields import Identifier, String
 from protean.utils.eventing import Message
 
 
+class Order(Aggregate):
+    order_id = Identifier(identifier=True)
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id = Identifier(identifier=True)
+    name = String()
+
+
+# `_raw` names the type `Test.OrderPlaced.v1`, and the type string reads the
+# class name, so each variant keeps the name `OrderPlaced`.
+OrderPlacedWithRequiredName = type(
+    "OrderPlaced",
+    (Event,),
+    {"order_id": Identifier(identifier=True), "name": String(required=True)},
+    part_of=Order,
+)
+
+OrderPlacedWithRenamedField = type(
+    "OrderPlaced",
+    (Event,),
+    {
+        "order_id": Identifier(identifier=True),
+        "customer_name": String(renamed_from="name"),
+    },
+    part_of=Order,
+)
+
+
+class PlaceOrder(Command, part_of=Order):
+    order_id = Identifier(identifier=True)
+    name = String()
+
+
 def _raw(data: dict, type_string: str = "Test.OrderPlaced.v1", kind: str = "EVENT"):
     return {
         "data": data,
@@ -41,13 +75,6 @@ class TestStrictDefault:
         assert _default_config()["lenient_deserialization"] is False
 
     def test_unknown_field_raises_by_default(self, test_domain):
-        class Order(Aggregate):
-            order_id = Identifier(identifier=True)
-
-        class OrderPlaced(Event, part_of=Order):
-            order_id = Identifier(identifier=True)
-            name = String()
-
         test_domain.register(Order)
         test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
@@ -59,9 +86,6 @@ class TestStrictDefault:
 class TestLenientConfig:
     def _setup(self, test_domain, lenient):
         test_domain.config["lenient_deserialization"] = lenient
-
-        class Order(Aggregate):
-            order_id = Identifier(identifier=True)
 
         class OrderPlaced(Event, part_of=Order):
             order_id = Identifier(identifier=True)
@@ -93,15 +117,8 @@ class TestLenientConfig:
     def test_all_unknown_fields_still_raises_on_required(self, test_domain):
         test_domain.config["lenient_deserialization"] = True
 
-        class Order(Aggregate):
-            order_id = Identifier(identifier=True)
-
-        class OrderPlaced(Event, part_of=Order):
-            order_id = Identifier(identifier=True)
-            name = String(required=True)
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced)
+        test_domain.register(OrderPlacedWithRequiredName)
         test_domain.init(traverse=False)
 
         with pytest.raises(DeserializationError):
@@ -112,17 +129,14 @@ class TestPerEventOverride:
     def _register(self, test_domain, config_lenient, event_lenient):
         test_domain.config["lenient_deserialization"] = config_lenient
 
-        class Order(Aggregate):
-            order_id = Identifier(identifier=True)
-
         opts = {} if event_lenient is None else {"lenient": event_lenient}
 
-        class OrderPlaced(Event):
+        class OrderPlaced(Event, part_of=Order, **opts):
             order_id = Identifier(identifier=True)
             name = String()
 
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order, **opts)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
     def test_event_lenient_true_overrides_config_false(self, test_domain):
@@ -137,13 +151,6 @@ class TestPerEventOverride:
 
     def test_default_option_is_none(self, test_domain):
         """`None` defers to the domain config."""
-
-        class Order(Aggregate):
-            order_id = Identifier(identifier=True)
-
-        class OrderPlaced(Event, part_of=Order):
-            order_id = Identifier(identifier=True)
-
         test_domain.register(Order)
         test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
@@ -156,15 +163,8 @@ class TestLenientWithRename:
         """Alias resolution runs before the lenient drop, so a renamed key loads into its field."""
         test_domain.config["lenient_deserialization"] = True
 
-        class Order(Aggregate):
-            order_id = Identifier(identifier=True)
-
-        class OrderPlaced(Event, part_of=Order):
-            order_id = Identifier(identifier=True)
-            customer_name = String(renamed_from="name")
-
         test_domain.register(Order)
-        test_domain.register(OrderPlaced)
+        test_domain.register(OrderPlacedWithRenamedField)
         test_domain.init(traverse=False)
 
         event = _load(test_domain, {"order_id": "1", "name": "Alice", "gone": "X"})
@@ -175,13 +175,6 @@ class TestLenientWithRename:
 class TestCommandParity:
     def test_command_lenient_deserialization(self, test_domain):
         test_domain.config["lenient_deserialization"] = True
-
-        class Order(Aggregate):
-            order_id = Identifier(identifier=True)
-
-        class PlaceOrder(Command, part_of=Order):
-            order_id = Identifier(identifier=True)
-            name = String()
 
         test_domain.register(Order)
         test_domain.register(PlaceOrder)

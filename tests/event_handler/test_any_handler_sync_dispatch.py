@@ -11,12 +11,12 @@ from protean.utils.mixins import handle
 audit_log: list[str] = []
 
 
-class Register(Command):
+class Register(Command, part_of="User"):
     user_id = Identifier()
     name = String()
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     user_id = Identifier()
     name = String()
 
@@ -52,8 +52,8 @@ class AuditHandler(EventHandler, part_of=User):
 def test_any_handler_fires_under_sync_dispatch(test_domain):
     """Synchronous dispatch, the default in tests, routes through ``domain.handlers_for`` (#1023)."""
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(Registered)
     test_domain.register(UserCommandHandler)
     test_domain.register(AuditHandler)
     test_domain.init(traverse=False)

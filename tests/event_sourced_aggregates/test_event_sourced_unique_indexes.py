@@ -6,12 +6,11 @@ from protean.exceptions import IncorrectUsageError
 from protean.fields import HasMany, HasOne, Identifier, String
 
 
-class Opened(Event):
-    account_id = Identifier(required=True)
-
-
 def _register_account(test_domain, **opts):
-    class Account(Aggregate):
+    class Opened(Event, part_of="Account"):
+        account_id = Identifier(required=True)
+
+    class Account(Aggregate, **opts):
         email = String(max_length=50)
         phone = String(max_length=20)
 
@@ -19,9 +18,84 @@ def _register_account(test_domain, **opts):
         def opened(self, event: Opened) -> None:
             self.id = event.account_id
 
-    test_domain.register(Account, **opts)
-    test_domain.register(Opened, part_of=Account)
+    test_domain.register(Account)
+    test_domain.register(Opened)
     return Account
+
+
+class UniqueIndexOnAccount:
+    class Account(
+        Aggregate,
+        event_sourced=True,
+        indexes=[Index("email", unique=True)],
+    ):
+        email = String(max_length=50)
+
+
+class UniqueIndexOnAbstractAccount:
+    class Account(
+        Aggregate,
+        event_sourced=True,
+        abstract=True,
+        indexes=[Index("email", unique=True)],
+    ):
+        email = String(max_length=50)
+
+
+class Customer(Aggregate, indexes=[Index("email", unique=True)]):
+    email = String(max_length=50)
+
+
+class UniqueIndexOnEmail:
+    class Account(Aggregate, event_sourced=True):
+        emails = HasMany("Email")
+
+    class Email(Entity, part_of=Account, indexes=[Index("address", unique=True)]):
+        address = String(max_length=50)
+
+
+class UniqueIndexOnAbstractEmail:
+    class Account(Aggregate, event_sourced=True):
+        email = String(max_length=50)
+
+    class Email(
+        Entity,
+        part_of=Account,
+        abstract=True,
+        indexes=[Index("address", unique=True)],
+    ):
+        address = String(max_length=50)
+
+
+class UniqueIndexOnNestedEmail:
+    class Account(Aggregate, event_sourced=True):
+        profile = HasOne("Profile")
+
+    class Profile(Entity, part_of=Account):
+        emails = HasMany("Email")
+
+    class Email(Entity, part_of=Profile, indexes=[Index("address", unique=True)]):
+        address = String(max_length=50)
+
+
+class AccountWithIndexedEmails(Aggregate, event_sourced=True):
+    emails = HasMany("IndexedEmail")
+
+
+class IndexedEmail(
+    Entity, part_of=AccountWithIndexedEmails, indexes=[Index("address")]
+):
+    address = String(max_length=50)
+
+
+class CustomerWithEmails(Aggregate):
+    emails = HasMany("CustomerEmail")
+
+
+class CustomerEmail(
+    Entity, part_of=CustomerWithEmails, indexes=[Index("address", unique=True)]
+):
+    address = String(max_length=50)
 
 
 class TestUniqueIndexOnEventSourcedAggregate:
@@ -51,12 +125,7 @@ class TestUniqueIndexOnEventSourcedAggregate:
         assert "`Account` declares `Index('phone', unique=True)`" in str(exc.value)
 
     def test_unique_index_on_abstract_aggregate_raises_at_init(self, test_domain):
-        _register_account(
-            test_domain,
-            event_sourced=True,
-            abstract=True,
-            indexes=[Index("email", unique=True)],
-        )
+        test_domain.register(UniqueIndexOnAbstractAccount.Account, abstract=True)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -98,15 +167,8 @@ class TestUniqueIndexOnEventSourcedAggregate:
 
         assert "`Index('email', 'phone', unique=True)`" in str(exc.value)
 
-    def test_unique_index_via_decorator_raises_at_init(self, test_domain):
-        class Account(
-            Aggregate,
-            event_sourced=True,
-            indexes=[Index("email", unique=True)],
-        ):
-            email = String(max_length=50)
-
-        test_domain.register(Account)
+    def test_unique_index_via_class_keyword_raises_at_init(self, test_domain):
+        test_domain.register(UniqueIndexOnAccount.Account)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -142,9 +204,6 @@ class TestUniqueIndexOnEventSourcedAggregate:
         assert Account.meta_.indexes == [Index("email")]
 
     def test_unique_index_on_non_event_sourced_aggregate_initializes(self, test_domain):
-        class Customer(Aggregate, indexes=[Index("email", unique=True)]):
-            email = String(max_length=50)
-
         test_domain.register(Customer)
 
         test_domain.init(traverse=False)
@@ -165,15 +224,8 @@ class TestUniqueIndexOnEventSourcedAggregate:
 
 class TestUniqueIndexOnEntityOfEventSourcedAggregate:
     def test_unique_index_on_entity_raises_at_init(self, test_domain):
-        class Account(Aggregate, event_sourced=True):
-            emails = HasMany("Email")
-
-        test_domain.register(Account)
-
-        class Email(Entity, part_of=Account, indexes=[Index("address", unique=True)]):
-            address = String(max_length=50)
-
-        test_domain.register(Email)
+        test_domain.register(UniqueIndexOnEmail.Account)
+        test_domain.register(UniqueIndexOnEmail.Email)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -183,15 +235,8 @@ class TestUniqueIndexOnEntityOfEventSourcedAggregate:
         assert "`Email` belongs to the event-sourced aggregate `Account`" in message
 
     def test_check_reports_unique_index_on_entity_once(self, test_domain):
-        class Account(Aggregate, event_sourced=True):
-            emails = HasMany("Email")
-
-        test_domain.register(Account)
-
-        class Email(Entity, part_of=Account, indexes=[Index("address", unique=True)]):
-            address = String(max_length=50)
-
-        test_domain.register(Email)
+        test_domain.register(UniqueIndexOnEmail.Account)
+        test_domain.register(UniqueIndexOnEmail.Email)
 
         result = test_domain.check(traverse=False)
 
@@ -208,18 +253,8 @@ class TestUniqueIndexOnEntityOfEventSourcedAggregate:
         )
 
     def test_unique_index_on_abstract_entity_raises_at_init(self, test_domain):
-        class Account(Aggregate, event_sourced=True):
-            email = String(max_length=50)
-
-        test_domain.register(Account)
-
-        class Email(
-            Entity,
-            part_of=Account,
-            abstract=True,
-            indexes=[Index("address", unique=True)],
-        ):
-            address = String(max_length=50)
+        test_domain.register(UniqueIndexOnAbstractEmail.Account)
+        test_domain.register(UniqueIndexOnAbstractEmail.Email, abstract=True)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -229,20 +264,9 @@ class TestUniqueIndexOnEntityOfEventSourcedAggregate:
         )
 
     def test_unique_index_on_nested_entity_raises_at_init(self, test_domain):
-        class Account(Aggregate, event_sourced=True):
-            profile = HasOne("Profile")
-
-        test_domain.register(Account)
-
-        class Profile(Entity, part_of=Account):
-            emails = HasMany("Email")
-
-        test_domain.register(Profile)
-
-        class Email(Entity, part_of=Profile, indexes=[Index("address", unique=True)]):
-            address = String(max_length=50)
-
-        test_domain.register(Email)
+        test_domain.register(UniqueIndexOnNestedEmail.Account)
+        test_domain.register(UniqueIndexOnNestedEmail.Profile)
+        test_domain.register(UniqueIndexOnNestedEmail.Email)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -252,33 +276,19 @@ class TestUniqueIndexOnEntityOfEventSourcedAggregate:
         )
 
     def test_non_unique_index_on_entity_initializes(self, test_domain):
-        class Account(Aggregate, event_sourced=True):
-            emails = HasMany("Email")
-
-        test_domain.register(Account)
-
-        class Email(Entity, part_of=Account, indexes=[Index("address")]):
-            address = String(max_length=50)
-
-        test_domain.register(Email)
+        test_domain.register(AccountWithIndexedEmails)
+        test_domain.register(IndexedEmail)
 
         test_domain.init(traverse=False)
 
-        assert Email.meta_.indexes == [Index("address")]
+        assert IndexedEmail.meta_.indexes == [Index("address")]
 
     def test_unique_index_on_entity_of_non_event_sourced_aggregate_initializes(
         self, test_domain
     ):
-        class Customer(Aggregate):
-            emails = HasMany("Email")
-
-        test_domain.register(Customer)
-
-        class Email(Entity, part_of=Customer, indexes=[Index("address", unique=True)]):
-            address = String(max_length=50)
-
-        test_domain.register(Email)
+        test_domain.register(CustomerWithEmails)
+        test_domain.register(CustomerEmail)
 
         test_domain.init(traverse=False)
 
-        assert Email.meta_.indexes == [Index("address", unique=True)]
+        assert CustomerEmail.meta_.indexes == [Index("address", unique=True)]

@@ -30,7 +30,6 @@ class AbstractWidget(Aggregate, abstract=True):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Widget)
-    test_domain.register(AbstractWidget)
     test_domain.init(traverse=False)
 
 

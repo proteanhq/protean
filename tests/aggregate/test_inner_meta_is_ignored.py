@@ -12,6 +12,20 @@ from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, String
 
 
+class LedgerWithOptions(
+    Aggregate, stream_category="custom_ledgers", database="secondary"
+):
+    name = String()
+
+
+class Ledger(Aggregate):
+    entries = HasMany("Entry")
+
+
+class Entry(Entity, part_of=Ledger, limit=10):
+    memo = String()
+
+
 def test_inner_meta_on_a_decorated_aggregate_raises(test_domain):
     with pytest.raises(ConfigurationError, match="class keywords"):
 
@@ -24,20 +38,14 @@ def test_inner_meta_on_a_decorated_aggregate_raises(test_domain):
         test_domain.register(Ledger)
 
 
-def test_decorator_options_configure_an_aggregate(test_domain):
-    class Ledger(Aggregate, stream_category="custom_ledgers", database="secondary"):
-        name = String()
+def test_class_keywords_configure_an_aggregate(test_domain):
+    test_domain.register(LedgerWithOptions)
 
-    test_domain.register(Ledger)
-
-    assert Ledger.meta_.stream_category == "test::custom_ledgers"
-    assert Ledger.meta_.database == "secondary"
+    assert LedgerWithOptions.meta_.stream_category == "test::custom_ledgers"
+    assert LedgerWithOptions.meta_.database == "secondary"
 
 
 def test_inner_meta_on_a_decorated_entity_raises(test_domain):
-    class Ledger(Aggregate):
-        entries = HasMany("Entry")
-
     test_domain.register(Ledger)
 
     with pytest.raises(ConfigurationError, match="class keywords"):
@@ -51,15 +59,8 @@ def test_inner_meta_on_a_decorated_entity_raises(test_domain):
         test_domain.register(Entry)
 
 
-def test_decorator_options_configure_an_entity(test_domain):
-    class Ledger(Aggregate):
-        entries = HasMany("Entry")
-
+def test_class_keywords_configure_an_entity(test_domain):
     test_domain.register(Ledger)
-
-    class Entry(Entity, part_of=Ledger, limit=10):
-        memo = String()
-
     test_domain.register(Entry)
 
     test_domain.init(traverse=False)

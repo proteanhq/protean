@@ -10,7 +10,7 @@ from .elements import Account, Author
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Account)
-    test_domain.register(Author, part_of=Account)
+    test_domain.register(Author)
     test_domain.init(traverse=False)
 
 

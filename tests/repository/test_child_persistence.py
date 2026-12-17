@@ -8,10 +8,10 @@ from .child_entities import Comment, Member, Post, PostMeta, Team
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
-    test_domain.register(PostMeta, part_of=Post)
-    test_domain.register(Comment, part_of=Post)
+    test_domain.register(PostMeta)
+    test_domain.register(Comment)
     test_domain.register(Team)
-    test_domain.register(Member, part_of=Team)
+    test_domain.register(Member)
     test_domain.init(traverse=False)
 
 

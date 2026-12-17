@@ -15,8 +15,8 @@ from .child_entities import Comment, Post, PostMeta
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
-    test_domain.register(PostMeta, part_of=Post)
-    test_domain.register(Comment, part_of=Post)
+    test_domain.register(PostMeta)
+    test_domain.register(Comment)
     test_domain.init(traverse=False)
 
 

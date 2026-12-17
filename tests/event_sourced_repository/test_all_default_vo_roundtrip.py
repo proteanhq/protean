@@ -16,12 +16,12 @@ class StockLevels(ValueObject):
     available = Integer(default=0)
 
 
-class StockInitialized(Event):
+class StockInitialized(Event, part_of="InventoryItem"):
     item_id = Identifier(required=True)
     initial_quantity = Integer(required=True)
 
 
-class InventoryItem(Aggregate):
+class InventoryItem(Aggregate, event_sourced=True):
     item_id = Identifier(identifier=True)
     levels = ValueObjectField(StockLevels)
 
@@ -57,8 +57,8 @@ def register_elements(test_domain):
     # build their own domain.
     if test_domain is None:
         return
-    test_domain.register(InventoryItem, event_sourced=True)
-    test_domain.register(StockInitialized, part_of=InventoryItem)
+    test_domain.register(InventoryItem)
+    test_domain.register(StockInitialized)
     test_domain.init(traverse=False)
 
 
@@ -85,8 +85,8 @@ def _make_messagedb_domain():
         "provider": "message_db",
         "database_uri": MESSAGE_DB_URI,
     }
-    domain.register(InventoryItem, event_sourced=True)
-    domain.register(StockInitialized, part_of=InventoryItem)
+    domain.register(InventoryItem)
+    domain.register(StockInitialized)
     domain.init(traverse=False)
     return domain
 
@@ -98,12 +98,14 @@ class TestAllDefaultValueObjectRoundTripOnMessageDB:
     def domain(self):
         # The autouse ``_isolate_message_db`` fixture gives this test a clean
         # store. ``no_test_domain`` makes ``test_domain`` yield ``None``, so
-        # ``run_around_tests`` does nothing. Closing the store here avoids a
-        # connection-pool leak.
+        # ``run_around_tests`` does nothing. Closing the domain here closes the
+        # store, which avoids a connection-pool leak, and releases its classes.
         domain = _make_messagedb_domain()
-        with domain.domain_context():
-            yield domain
-            domain.event_store._adapter.close()
+        try:
+            with domain.domain_context():
+                yield domain
+        finally:
+            domain.close()
 
     def test_all_default_vo_reloads_as_equal_vo(self, domain):
         reloaded = _round_trip(domain, initial_quantity=0)

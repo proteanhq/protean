@@ -9,14 +9,14 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class Register(Command):
+class Register(Command, part_of="User"):
     id = Identifier(identifier=True)
     email = String()
     name = String()
     password_hash = String()
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
     name = String()
@@ -63,8 +63,8 @@ class UserCommandHandler(CommandHandler, part_of=User):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(Registered)
     test_domain.register(UserCommandHandler)
     test_domain.init(traverse=False)
 

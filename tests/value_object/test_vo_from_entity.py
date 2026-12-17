@@ -18,7 +18,7 @@ from protean.fields import (
 from protean.fields import ValueObject as ValueObjectField
 
 
-class LineItem(Entity):
+class LineItem(Entity, part_of="Cart"):
     product_id: Identifier(required=True)
     price: Float(required=True)
     quantity: Integer(required=True)
@@ -29,7 +29,7 @@ class Address(ValueObject):
     city: String(required=True)
 
 
-class ShippingDetail(Entity):
+class ShippingDetail(Entity, part_of="Cart"):
     tracking_number: String(required=True)
     address: ValueObjectField(Address, required=True)
 
@@ -39,7 +39,7 @@ class Delivery(Entity):
     address: ValueObjectField(Address)
 
 
-class Invoice(Entity):
+class Invoice(Entity, part_of="Cart"):
     invoice_number: String(identifier=True)
     amount: Float(required=True)
     note: String()
@@ -54,6 +54,87 @@ class Cart(Aggregate):
     customer_id: Identifier(required=True)
     items = HasMany(LineItem)
     shipping = HasOne(ShippingDetail)
+
+
+ManualLineItemValueObject = value_object_from_entity(LineItem)
+
+
+class CreateCart(Command, part_of=Cart):
+    cart_id: Identifier(identifier=True)
+    items: List(content_type=ValueObjectFromEntity(LineItem))
+
+
+class CmdA(Command, part_of=Cart):
+    items: List(content_type=ValueObjectField(ManualLineItemValueObject))
+
+
+class CmdB(Command, part_of=Cart):
+    items: List(content_type=ValueObjectFromEntity(LineItem))
+
+
+class Notebook(Aggregate):
+    title: String()
+    note = HasOne("Note")
+
+
+class Article(Aggregate):
+    title: String()
+    tags = HasMany("Tag")
+
+
+class Journal(Aggregate):
+    title: String()
+    entry = HasOne("Entry")
+
+
+class Shelf(Entity):
+    label: String()
+    books = HasMany("Book")
+
+
+class Library(Aggregate):
+    name: String()
+    shelf = HasOne(Shelf)
+
+
+class Warehouse(Aggregate):
+    name: String()
+    address = ValueObjectField("Address")
+
+
+class Diary(Aggregate):
+    title: String()
+    page = HasOne("Page")
+
+
+class Ledger(Aggregate):
+    title: String()
+    memo = HasOne("Memo")
+    lines = HasMany("LedgerLine")
+
+
+class Memo(Entity, part_of=Ledger):
+    text: String()
+
+
+class LedgerLine(Entity, part_of=Ledger):
+    amount: Float()
+
+
+class Product(Aggregate, fact_events=True):
+    name: String(required=True)
+    price: Float(required=True)
+    tags = HasMany("Tag")
+
+
+class Tag(Entity, part_of=Product):
+    label: String(required=True)
+
+
+class Order(Aggregate, fact_events=True):
+    customer_id: Identifier(required=True)
+    total: Float(required=True)
+    ordered_at: DateTime(default=lambda: datetime.now(UTC))
 
 
 class TestValueObjectFromEntity:
@@ -92,11 +173,11 @@ class TestValueObjectFromEntity:
 
     def test_reference_fields_excluded(self, test_domain):
         test_domain.register(Cart)
-        test_domain.register(LineItem, part_of=Cart)
-        test_domain.register(ShippingDetail, part_of=Cart)
+        test_domain.register(LineItem)
+        test_domain.register(ShippingDetail)
         test_domain.init(traverse=False)
 
-        # Registering LineItem with part_of=Cart adds a cart_id reference field.
+        # Registering LineItem, which is part of Cart, adds a cart_id reference field.
         VO = value_object_from_entity(LineItem)
         vo_field_names = set(VO.model_fields.keys())
 
@@ -127,8 +208,8 @@ class TestValueObjectFromEntity:
 
     def test_required_vo_field_preserved(self, test_domain):
         test_domain.register(Cart)
-        test_domain.register(LineItem, part_of=Cart)
-        test_domain.register(ShippingDetail, part_of=Cart)
+        test_domain.register(LineItem)
+        test_domain.register(ShippingDetail)
         test_domain.init(traverse=False)
 
         VO = value_object_from_entity(ShippingDetail)
@@ -141,8 +222,8 @@ class TestValueObjectFromEntity:
 
     def test_optional_vo_field_preserved(self, test_domain):
         test_domain.register(Cart)
-        test_domain.register(LineItem, part_of=Cart)
-        test_domain.register(ShippingDetail, part_of=Cart)
+        test_domain.register(LineItem)
+        test_domain.register(ShippingDetail)
         test_domain.init(traverse=False)
 
         VO = value_object_from_entity(Delivery)
@@ -159,8 +240,8 @@ class TestValueObjectFromEntity:
 
     def test_recursive_has_one(self, test_domain):
         test_domain.register(Cart)
-        test_domain.register(LineItem, part_of=Cart)
-        test_domain.register(ShippingDetail, part_of=Cart)
+        test_domain.register(LineItem)
+        test_domain.register(ShippingDetail)
         test_domain.init(traverse=False)
 
         VO = value_object_from_entity(Cart)
@@ -177,8 +258,8 @@ class TestValueObjectFromEntity:
 
     def test_recursive_has_many(self, test_domain):
         test_domain.register(Cart)
-        test_domain.register(LineItem, part_of=Cart)
-        test_domain.register(ShippingDetail, part_of=Cart)
+        test_domain.register(LineItem)
+        test_domain.register(ShippingDetail)
         test_domain.init(traverse=False)
 
         VO = value_object_from_entity(Cart)
@@ -195,8 +276,8 @@ class TestValueObjectFromEntity:
 
     def test_vo_with_embedded_value_object(self, test_domain):
         test_domain.register(Cart)
-        test_domain.register(LineItem, part_of=Cart)
-        test_domain.register(ShippingDetail, part_of=Cart)
+        test_domain.register(LineItem)
+        test_domain.register(ShippingDetail)
         test_domain.init(traverse=False)
 
         VO = value_object_from_entity(ShippingDetail)
@@ -210,13 +291,10 @@ class TestValueObjectFromEntity:
 
 class TestValueObjectFromEntityField:
     def test_inline_usage_in_command(self, test_domain):
-        class CreateCart(Command, part_of=Cart):
-            cart_id: Identifier(identifier=True)
-            items: List(content_type=ValueObjectFromEntity(LineItem))
 
         test_domain.register(Cart)
-        test_domain.register(LineItem, part_of=Cart)
-        test_domain.register(ShippingDetail, part_of=Cart)
+        test_domain.register(LineItem)
+        test_domain.register(ShippingDetail)
         test_domain.register(CreateCart)
         test_domain.init(traverse=False)
 
@@ -229,17 +307,10 @@ class TestValueObjectFromEntityField:
         assert isinstance(cmd.items[0], ValueObject)
 
     def test_field_produces_same_shape_as_manual_vo(self, test_domain):
-        ManualVO = value_object_from_entity(LineItem)
-
-        class CmdA(Command, part_of=Cart):
-            items: List(content_type=ValueObjectField(ManualVO))
-
-        class CmdB(Command, part_of=Cart):
-            items: List(content_type=ValueObjectFromEntity(LineItem))
 
         test_domain.register(Cart)
-        test_domain.register(LineItem, part_of=Cart)
-        test_domain.register(ShippingDetail, part_of=Cart)
+        test_domain.register(LineItem)
+        test_domain.register(ShippingDetail)
         test_domain.register(CmdA)
         test_domain.register(CmdB)
         test_domain.init(traverse=False)
@@ -254,9 +325,6 @@ class TestValueObjectFromEntityField:
 
 class TestUnresolvedAssociationTarget:
     def test_has_one_with_string_target_raises(self):
-        class Notebook(Aggregate):
-            title: String()
-            note = HasOne("Note")
 
         with pytest.raises(IncorrectUsageError) as exc:
             value_object_from_entity(Notebook)
@@ -268,9 +336,6 @@ class TestUnresolvedAssociationTarget:
         assert "project after domain.init()" in message
 
     def test_has_many_with_string_target_raises(self):
-        class Article(Aggregate):
-            title: String()
-            tags = HasMany("Tag")
 
         with pytest.raises(IncorrectUsageError) as exc:
             value_object_from_entity(Article)
@@ -282,9 +347,6 @@ class TestUnresolvedAssociationTarget:
         assert "project after domain.init()" in message
 
     def test_value_object_from_entity_field_with_string_target_raises(self):
-        class Journal(Aggregate):
-            title: String()
-            entry = HasOne("Entry")
 
         with pytest.raises(IncorrectUsageError) as exc:
             ValueObjectFromEntity(Journal)
@@ -295,13 +357,6 @@ class TestUnresolvedAssociationTarget:
         assert "Pass the class itself to HasOne" in message
 
     def test_string_target_on_nested_entity_raises(self):
-        class Shelf(Entity):
-            label: String()
-            books = HasMany("Book")
-
-        class Library(Aggregate):
-            name: String()
-            shelf = HasOne(Shelf)
 
         with pytest.raises(IncorrectUsageError) as exc:
             value_object_from_entity(Library)
@@ -311,9 +366,6 @@ class TestUnresolvedAssociationTarget:
         assert "'Book'" in message
 
     def test_value_object_field_with_string_target_raises(self):
-        class Warehouse(Aggregate):
-            name: String()
-            address = ValueObjectField("Address")
 
         with pytest.raises(IncorrectUsageError) as exc:
             value_object_from_entity(Warehouse)
@@ -325,9 +377,6 @@ class TestUnresolvedAssociationTarget:
         assert "project after domain.init()" in message
 
     def test_excluded_string_target_does_not_raise(self):
-        class Diary(Aggregate):
-            title: String()
-            page = HasOne("Page")
 
         VO = value_object_from_entity(Diary, exclude={"page"})
 
@@ -335,16 +384,6 @@ class TestUnresolvedAssociationTarget:
         assert VO(title="Mine").title == "Mine"
 
     def test_string_targets_project_after_domain_init(self, test_domain):
-        class Ledger(Aggregate):
-            title: String()
-            memo = HasOne("Memo")
-            lines = HasMany("LedgerLine")
-
-        class Memo(Entity, part_of=Ledger):
-            text: String()
-
-        class LedgerLine(Entity, part_of=Ledger):
-            amount: Float()
 
         test_domain.register(Ledger)
         test_domain.register(Memo)
@@ -365,9 +404,9 @@ class TestFromValueObject:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Cart)
-        test_domain.register(LineItem, part_of=Cart)
-        test_domain.register(ShippingDetail, part_of=Cart)
-        test_domain.register(Invoice, part_of=Cart)
+        test_domain.register(LineItem)
+        test_domain.register(ShippingDetail)
+        test_domain.register(Invoice)
         test_domain.init(traverse=False)
 
     def test_basic_round_trip(self):
@@ -421,13 +460,6 @@ class TestFromValueObject:
 
 class TestFactEventRefactoring:
     def test_fact_event_with_entity_children(self, test_domain):
-        class Product(Aggregate, fact_events=True):
-            name: String(required=True)
-            price: Float(required=True)
-            tags = HasMany("Tag")
-
-        class Tag(Entity, part_of=Product):
-            label: String(required=True)
 
         test_domain.register(Product)
         test_domain.register(Tag)
@@ -447,10 +479,6 @@ class TestFactEventRefactoring:
         assert tag.label == "sale"
 
     def test_fact_event_with_callable_default(self, test_domain):
-        class Order(Aggregate, fact_events=True):
-            customer_id: Identifier(required=True)
-            total: Float(required=True)
-            ordered_at: DateTime(default=lambda: datetime.now(UTC))
 
         test_domain.register(Order)
         test_domain.init(traverse=False)

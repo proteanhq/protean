@@ -81,6 +81,15 @@ class TestDispatchBasic:
         assert result == {"order_id": "order-99", "status": "shipped"}
 
 
+class ViewBasedHandler(QueryHandler):
+    @read(GetOrderById)
+    def get_by_id(self, query):
+        from protean.utils.globals import current_domain
+
+        view = current_domain.view_for(OrderSummary)
+        return view.get(query.order_id)
+
+
 class TestDispatchWithReadView:
     def test_dispatch_with_view_for(self, test_domain):
         """QueryHandler can use domain.view_for() inside handler methods."""
@@ -93,14 +102,6 @@ class TestDispatchWithReadView:
                 total_amount=100.0,
             )
         )
-
-        class ViewBasedHandler(QueryHandler):
-            @read(GetOrderById)
-            def get_by_id(self, query):
-                from protean.utils.globals import current_domain
-
-                view = current_domain.view_for(OrderSummary)
-                return view.get(query.order_id)
 
         # Registering ViewBasedHandler needs a fresh domain, so the test reads the view directly.
         view = test_domain.view_for(OrderSummary)

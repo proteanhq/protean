@@ -9,12 +9,12 @@ from protean.fields.basic import Identifier
 from protean.utils.eventing import Message
 
 
-class UserRegistered(Event):
+class UserRegistered(Event, part_of="User"):
     user_id: Identifier(identifier=True)
     email: String()
 
 
-class UserActivated(Event):
+class UserActivated(Event, part_of="User"):
     user_id: Identifier(identifier=True)
 
 
@@ -39,11 +39,20 @@ class User(Aggregate, event_sourced=True):
         pass
 
 
+class Order(Aggregate, fact_events=True):
+    id: Identifier(identifier=True)
+    amount: String()
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id: Identifier(identifier=True)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(UserActivated, part_of=User)
+    test_domain.register(UserRegistered)
+    test_domain.register(UserActivated)
     test_domain.init(traverse=False)
 
 
@@ -274,14 +283,6 @@ class TestFactEventEnrichment:
 
     def test_enrichers_run_on_fact_events(self, test_domain):
         """Fact events raised during repository.add() also get enriched."""
-
-        class Order(Aggregate, fact_events=True):
-            id: Identifier(identifier=True)
-            amount: String()
-
-        class OrderPlaced(Event, part_of=Order):
-            order_id: Identifier(identifier=True)
-
         test_domain.register(Order)
         test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)

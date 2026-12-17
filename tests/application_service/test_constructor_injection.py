@@ -8,22 +8,23 @@ from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields import String
 
 
+class Order(Aggregate):
+    reference = String()
+
+
+class PlaceOrder(ApplicationService, part_of=Order):
+    def __init__(self, gateway, notifier=None):
+        self.gateway = gateway
+        self.notifier = notifier
+
+    @use_case
+    def run(self):
+        return f"placed via {self.gateway}"
+
+
 @pytest.fixture
 def domain(test_domain):
-    class Order(Aggregate):
-        reference = String()
-
     test_domain.register(Order)
-
-    class PlaceOrder(ApplicationService, part_of=Order):
-        def __init__(self, gateway, notifier=None):
-            self.gateway = gateway
-            self.notifier = notifier
-
-        @use_case
-        def run(self):
-            return f"placed via {self.gateway}"
-
     test_domain.register(PlaceOrder)
 
     test_domain.init(traverse=False)
@@ -64,10 +65,8 @@ class TestUseCaseSaysWhatIsMissing:
 
         domain = Domain(name="NoContext")
 
-        class Order(Aggregate):
+        class Order(Aggregate, domain=domain):
             reference = String()
-
-        domain.register(Order)
 
         class PlaceOrder(ApplicationService, part_of=Order):
             def __init__(self, gateway):
@@ -76,8 +75,6 @@ class TestUseCaseSaysWhatIsMissing:
             @use_case
             def run(self):
                 return f"placed via {self.gateway}"
-
-        domain.register(PlaceOrder)
 
         domain.init(traverse=False)
         return domain, PlaceOrder

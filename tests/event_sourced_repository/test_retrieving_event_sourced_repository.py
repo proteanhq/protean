@@ -11,6 +11,18 @@ class User(Aggregate, event_sourced=True):
     age: Integer()
 
 
+class CustomUserRepository(EventSourcedRepository):
+    pass
+
+
+class CustomAggregate(Aggregate):
+    pass
+
+
+class CustomRepository(EventSourcedRepository, part_of=CustomAggregate):
+    pass
+
+
 def test_that_event_sourced_repository_is_returned_for_event_sourced_aggregate(
     test_domain,
 ):
@@ -25,9 +37,6 @@ def test_that_event_sourced_repository_is_returned_for_event_sourced_aggregate(
 def test_that_a_custom_repository_cannot_be_associated_with_event_sourced_aggregates(
     test_domain,
 ):
-    class CustomUserRepository(EventSourcedRepository):
-        pass
-
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.register(CustomUserRepository)
 
@@ -40,12 +49,6 @@ def test_that_a_custom_repository_cannot_be_associated_with_event_sourced_aggreg
 def test_that_an_event_sourced_repository_can_only_be_associated_with_an_event_sourced_aggregate(
     test_domain,
 ):
-    class CustomAggregate(Aggregate):
-        pass
-
-    class CustomRepository(EventSourcedRepository, part_of=CustomAggregate):
-        pass
-
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.register(CustomAggregate)
         test_domain.register(CustomRepository)
@@ -55,7 +58,7 @@ def test_that_an_event_sourced_repository_can_only_be_associated_with_an_event_s
     )
 
 
-class Account(Aggregate):
+class Account(Aggregate, event_sourced=True):
     name: String()
 
 
@@ -64,21 +67,29 @@ class Ledger(Aggregate, event_sourced=True):
 
 
 def _another_account_aggregate() -> type[Aggregate]:
-    class Account(Aggregate):
+    class Account(Aggregate, event_sourced=True):
         name: String()
 
     return Account
 
 
-class AccountESRepository(EventSourcedRepository):
+class AccountESRepository(EventSourcedRepository, part_of=Account):
     def find_es_custom(self):
         return []
 
 
+class AccountESRepositoryWithStringPartOf(AccountESRepository, part_of="Account"):
+    pass
+
+
+class AccountAuditRepository(EventSourcedRepository, part_of=Account):
+    pass
+
+
 class TestRegisteredEventSourcedRepositoryIsReturned:
     def test_a_registered_event_sourced_repository_is_returned(self, test_domain):
-        test_domain.register(Account, event_sourced=True)
-        test_domain.register(AccountESRepository, part_of=Account)
+        test_domain.register(Account)
+        test_domain.register(AccountESRepository)
         test_domain.init(traverse=False)
 
         repo = test_domain.repository_for(Account)
@@ -89,17 +100,17 @@ class TestRegisteredEventSourcedRepositoryIsReturned:
     def test_a_repository_registered_with_a_string_part_of_is_returned(
         self, test_domain
     ):
-        test_domain.register(Account, event_sourced=True)
-        test_domain.register(AccountESRepository, part_of="Account")
+        test_domain.register(Account)
+        test_domain.register(AccountESRepositoryWithStringPartOf)
         test_domain.init(traverse=False)
 
         repo = test_domain.repository_for(Account)
 
-        assert isinstance(repo, AccountESRepository)
+        assert isinstance(repo, AccountESRepositoryWithStringPartOf)
         assert hasattr(repo, "find_es_custom")
 
     def test_a_repository_is_generated_when_none_is_registered(self, test_domain):
-        test_domain.register(Account, event_sourced=True)
+        test_domain.register(Account)
         test_domain.init(traverse=False)
 
         repo = test_domain.repository_for(Account)
@@ -111,9 +122,9 @@ class TestRegisteredEventSourcedRepositoryIsReturned:
     def test_a_repository_registered_for_another_aggregate_is_not_returned(
         self, test_domain
     ):
-        test_domain.register(Account, event_sourced=True)
+        test_domain.register(Account)
         test_domain.register(Ledger)
-        test_domain.register(AccountESRepository, part_of=Account)
+        test_domain.register(AccountESRepository)
         test_domain.init(traverse=False)
 
         repo = test_domain.repository_for(Ledger)
@@ -122,24 +133,18 @@ class TestRegisteredEventSourcedRepositoryIsReturned:
         assert repo.meta_.part_of is Ledger
 
     def test_the_last_registered_repository_is_returned(self, test_domain):
-        class AccountAuditRepository(EventSourcedRepository, part_of=Account):
-            pass
-
-        test_domain.register(Account, event_sourced=True)
-        test_domain.register(AccountESRepository, part_of=Account)
+        test_domain.register(Account)
+        test_domain.register(AccountESRepository)
         test_domain.register(AccountAuditRepository)
         test_domain.init(traverse=False)
 
         assert isinstance(test_domain.repository_for(Account), AccountAuditRepository)
 
     def test_a_class_registered_again_keeps_its_place(self, test_domain):
-        class AccountAuditRepository(EventSourcedRepository, part_of=Account):
-            pass
-
-        test_domain.register(Account, event_sourced=True)
-        test_domain.register(AccountESRepository, part_of=Account)
+        test_domain.register(Account)
+        test_domain.register(AccountESRepository)
         test_domain.register(AccountAuditRepository)
-        test_domain.register(AccountESRepository, part_of=Account)
+        test_domain.register(AccountESRepository)
         test_domain.init(traverse=False)
 
         assert isinstance(test_domain.repository_for(Account), AccountAuditRepository)
@@ -150,9 +155,9 @@ class TestRegisteredEventSourcedRepositoryIsReturned:
         other_account = _another_account_aggregate()
         assert other_account.__name__ == Account.__name__
 
-        test_domain.register(Account, event_sourced=True)
-        test_domain.register(other_account, event_sourced=True)
-        test_domain.register(AccountESRepository, part_of=Account)
+        test_domain.register(Account)
+        test_domain.register(other_account)
+        test_domain.register(AccountESRepository)
         test_domain.init(traverse=False)
 
         repo = test_domain.repository_for(other_account)

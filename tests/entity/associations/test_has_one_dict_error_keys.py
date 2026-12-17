@@ -12,7 +12,7 @@ class Email(ValueObject):
     address: String(required=True)
 
 
-class Badge(Entity):
+class Badge(Entity, part_of="User"):
     code: String(required=True)
 
     @invariant.post(code="BADGE_LOWERCASE")
@@ -21,7 +21,7 @@ class Badge(Entity):
             raise ValidationError({"code": ["is lowercase"]})
 
 
-class Medal(Entity):
+class Medal(Entity, part_of="Profile"):
     code: String(required=True)
 
     @invariant.post(code="BADGE_LOWERCASE")
@@ -30,7 +30,7 @@ class Medal(Entity):
             raise ValidationError({"code": ["is lowercase"]})
 
 
-class Profile(Entity):
+class Profile(Entity, part_of="User"):
     code: String()
     email = ValueObjectField(Email)
     badge = HasOne(Medal)
@@ -47,9 +47,9 @@ class User(Aggregate, fact_events=True):
 def register_elements(test_domain):
     test_domain.register(Email)
     test_domain.register(User)
-    test_domain.register(Profile, part_of=User)
-    test_domain.register(Badge, part_of=User)
-    test_domain.register(Medal, part_of=Profile)
+    test_domain.register(Profile)
+    test_domain.register(Badge)
+    test_domain.register(Medal)
     test_domain.init(traverse=False)
 
 

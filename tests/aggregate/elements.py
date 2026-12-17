@@ -29,7 +29,7 @@ class Person(Aggregate):
     age: Integer(default=21)
 
 
-class PersonRepository(Repository):
+class PersonRepository(Repository, part_of=Person):
     pass
 
 
@@ -47,7 +47,7 @@ class SubclassRole(Role):
     pass
 
 
-class AbstractRole(Aggregate):
+class AbstractRole(Aggregate, abstract=True):
     foo: String(max_length=25)
 
 
@@ -61,7 +61,7 @@ class Post(Aggregate):
     author = Reference("tests.aggregate.elements.Author")
 
 
-class Comment(Entity):
+class Comment(Entity, part_of=Post):
     content: Text()
     added_on: DateTime()
 
@@ -75,13 +75,13 @@ class Account(Aggregate):
     author = HasOne("tests.aggregate.elements.Author")
 
 
-class Author(Entity):
+class Author(Entity, part_of=Account):
     first_name: String(required=True, max_length=25)
     last_name: String(max_length=25)
     account = Reference("tests.aggregate.elements.Account")
 
 
-class Profile(Entity):
+class Profile(Entity, part_of=Account):
     about_me: Text()
     account = Reference("tests.aggregate.elements.Account")
 

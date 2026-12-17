@@ -16,19 +16,13 @@ class Aggregate2(Aggregate):
     pass
 
 
-class BaseService(DomainService):
+class BaseService(DomainService, part_of=[Aggregate1, Aggregate2]):
     @invariant.post
     def n_rule(self):
         pass
 
     def __call__(self):
         pass
-
-
-@pytest.fixture(autouse=True)
-def register_aggregates(test_domain):
-    test_domain.register(Aggregate1)
-    test_domain.register(Aggregate2)
 
 
 class StrictService(DomainService, part_of=[Aggregate1, Aggregate2]):
@@ -40,53 +34,80 @@ class StrictService(DomainService, part_of=[Aggregate1, Aggregate2]):
         return "done"
 
 
+class StrictServiceWithPostOverride(StrictService, part_of=[Aggregate1, Aggregate2]):
+    @invariant.post
+    def n_rule(self):
+        pass
+
+
+class ServiceWithNewInvariants(BaseService, part_of=[Aggregate1, Aggregate2]):
+    @invariant.post
+    def z_rule(self):
+        pass
+
+    @invariant.post
+    def a_rule(self):
+        pass
+
+
+class ServiceWithPreOverride(BaseService, part_of=[Aggregate1, Aggregate2]):
+    @invariant.pre
+    def n_rule(self):
+        pass
+
+
+class Child(BaseService, part_of=[Aggregate1, Aggregate2]):
+    def n_rule(self):
+        pass
+
+
+class ServiceWithPlainMethod(BaseService, part_of=[Aggregate1, Aggregate2]):
+    def process(self):
+        pass
+
+
+class Shadow(StrictService):
+    def n_rule(self):
+        pass
+
+
+@pytest.fixture(autouse=True)
+def register_aggregates(test_domain):
+    test_domain.register(Aggregate1)
+    test_domain.register(Aggregate2)
+
+
 def test_post_override_runs_in_place_of_the_base_invariant(test_domain):
-    class Child(StrictService, part_of=[Aggregate1, Aggregate2]):
-        @invariant.post
-        def n_rule(self):
-            pass
-
     test_domain.register(StrictService)
-    test_domain.register(Child)
+    test_domain.register(StrictServiceWithPostOverride)
 
-    assert Child(Aggregate1(), Aggregate2())() == "done"
+    assert StrictServiceWithPostOverride(Aggregate1(), Aggregate2())() == "done"
     with pytest.raises(ValidationError) as exc:
         StrictService(Aggregate1(), Aggregate2())()
     assert exc.value.messages == {"n": ["base: rejected"]}
 
 
 def test_invariants_are_registered_in_name_order(test_domain):
-    class Child(BaseService, part_of=[Aggregate1, Aggregate2]):
-        @invariant.post
-        def z_rule(self):
-            pass
+    test_domain.register(ServiceWithNewInvariants)
 
-        @invariant.post
-        def a_rule(self):
-            pass
-
-    test_domain.register(Child)
-
-    assert list(Child._invariants["post"]) == ["a_rule", "n_rule", "z_rule"]
+    assert list(ServiceWithNewInvariants._invariants["post"]) == [
+        "a_rule",
+        "n_rule",
+        "z_rule",
+    ]
 
 
 def test_pre_override_replaces_the_base_post_invariant(test_domain):
-    class Child(BaseService, part_of=[Aggregate1, Aggregate2]):
-        @invariant.pre
-        def n_rule(self):
-            pass
+    test_domain.register(ServiceWithPreOverride)
 
-    test_domain.register(Child)
-
-    assert Child._invariants["pre"]["n_rule"] is vars(Child)["n_rule"]
-    assert "n_rule" not in Child._invariants["post"]
+    assert (
+        ServiceWithPreOverride._invariants["pre"]["n_rule"]
+        is vars(ServiceWithPreOverride)["n_rule"]
+    )
+    assert "n_rule" not in ServiceWithPreOverride._invariants["post"]
 
 
 def test_plain_method_shadowing_an_invariant_raises(test_domain):
-    class Child(BaseService, part_of=[Aggregate1, Aggregate2]):
-        def n_rule(self):
-            pass
-
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.register(Child)
 
@@ -97,23 +118,14 @@ def test_plain_method_shadowing_an_invariant_raises(test_domain):
 
 
 def test_subclass_of_a_registered_service_keeps_the_invariant(test_domain):
-    test_domain.register(BaseService, part_of=[Aggregate1, Aggregate2])
+    test_domain.register(BaseService)
+    test_domain.register(ServiceWithPlainMethod)
 
-    class Child(BaseService, part_of=[Aggregate1, Aggregate2]):
-        def process(self):
-            pass
-
-    test_domain.register(Child)
-
-    assert set(Child._invariants["post"]) == {"n_rule"}
+    assert set(ServiceWithPlainMethod._invariants["post"]) == {"n_rule"}
 
 
 def test_plain_method_shadowing_a_registered_service_invariant_raises(test_domain):
-    test_domain.register(BaseService, part_of=[Aggregate1, Aggregate2])
-
-    class Child(BaseService, part_of=[Aggregate1, Aggregate2]):
-        def n_rule(self):
-            pass
+    test_domain.register(BaseService)
 
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.register(Child)
@@ -132,10 +144,6 @@ def test_clone_of_a_service_keeps_its_invariants(test_domain):
 
 
 def test_clone_with_a_plain_method_shadowing_an_invariant_raises(test_domain):
-    class Shadow(StrictService):
-        def n_rule(self):
-            pass
-
     clone = clone_class(Shadow, "ShadowCopy")
 
     with pytest.raises(IncorrectUsageError) as exc:

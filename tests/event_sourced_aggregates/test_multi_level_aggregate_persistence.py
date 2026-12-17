@@ -6,7 +6,7 @@ from protean.fields import HasMany, HasOne, Identifier, Integer, List, String
 from protean.fields import ValueObject as ValueObjectField
 
 
-class Department(Entity):
+class Department(Entity, part_of="University"):
     name: String(max_length=50)
     dean = HasOne("Dean")
 
@@ -41,14 +41,14 @@ class DepartmentVO(ValueObject):
     dean = ValueObjectField(DeanVO)
 
 
-class UniversityCreated(Event):
+class UniversityCreated(Event, part_of="University"):
     id: Identifier(identifier=True)
     _version: Integer()
     name: String(max_length=50)
     departments: List(content_type=ValueObjectField(DepartmentVO))
 
 
-class NameChanged(Event):
+class NameChanged(Event, part_of="University"):
     id: Identifier(identifier=True)
     name: String(max_length=50)
 
@@ -95,11 +95,11 @@ class University(Aggregate, event_sourced=True):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(University)
-    test_domain.register(Department, part_of=University)
+    test_domain.register(Department)
     test_domain.register(Dean)
     test_domain.register(Office)
-    test_domain.register(UniversityCreated, part_of=University)
-    test_domain.register(NameChanged, part_of=University)
+    test_domain.register(UniversityCreated)
+    test_domain.register(NameChanged)
     test_domain.init(traverse=False)
 
 

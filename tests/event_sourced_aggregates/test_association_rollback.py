@@ -12,11 +12,11 @@ from protean.exceptions import ValidationError
 from protean.fields import HasMany, Identifier, String
 
 
-class CartOpened(Event):
+class CartOpened(Event, part_of="Cart"):
     cart_id: Identifier(required=True)
 
 
-class LineAdded(Event):
+class LineAdded(Event, part_of="Cart"):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
@@ -53,8 +53,8 @@ class Line(Entity, part_of=Cart):
 def register_elements(test_domain):
     test_domain.register(Cart)
     test_domain.register(Line)
-    test_domain.register(CartOpened, part_of=Cart)
-    test_domain.register(LineAdded, part_of=Cart)
+    test_domain.register(CartOpened)
+    test_domain.register(LineAdded)
     test_domain.init(traverse=False)
 
 

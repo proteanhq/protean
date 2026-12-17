@@ -42,6 +42,52 @@ class UserCommandHandlers(CommandHandler, part_of=User):
         return {"user_id": command.user_id, "counter": call_counter}
 
 
+# A second handler for Register would fail with the multiple-handlers error.
+class Activate(Command, part_of=User):
+    user_id: Identifier(identifier=True)
+
+
+activate_fail_once = {"should_fail": True}
+
+
+class ActivateHandlers(CommandHandler, part_of=User):
+    @handle(Activate)
+    def activate(self, command: Activate):
+        if activate_fail_once["should_fail"]:
+            activate_fail_once["should_fail"] = False
+            raise RuntimeError("Transient error")
+        return {"user_id": command.user_id, "status": "success"}
+
+
+class UpdateEmail(Command, part_of=User):
+    user_id: Identifier(identifier=True)
+    email: String()
+
+
+update_email_fail_flag = {"should_fail": True}
+
+
+class UpdateEmailHandlers(CommandHandler, part_of=User):
+    @handle(UpdateEmail)
+    def update_email(self, command: UpdateEmail):
+        if update_email_fail_flag["should_fail"]:
+            update_email_fail_flag["should_fail"] = False
+            raise RuntimeError("DB connection lost")
+        return {"email": command.email, "status": "updated"}
+
+
+class ChargePayment(Command, part_of=User):
+    user_id: Identifier(identifier=True)
+    amount: String()
+
+
+class ChargePaymentHandlers(CommandHandler, part_of=User):
+    @handle(ChargePayment)
+    def charge(self, command: ChargePayment):
+        key = command._metadata.headers.idempotency_key
+        return {"amount": command.amount, "external_key": key}
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.config["idempotency"]["redis_url"] = REDIS_IDEMPOTENCY_URL
@@ -144,20 +190,7 @@ class TestFailureRecovery:
         test_domain.config["idempotency"]["error_ttl"] = 1
         test_domain._idempotency_store = None
 
-        # A second handler for Register would fail with the multiple-handlers error.
-        class Activate(Command, part_of=User):
-            user_id: Identifier(identifier=True)
-
-        fail_once = {"should_fail": True}
-
-        class ActivateHandlers(CommandHandler, part_of=User):
-            @handle(Activate)
-            def activate(self, command: Activate):
-                if fail_once["should_fail"]:
-                    fail_once["should_fail"] = False
-                    raise RuntimeError("Transient error")
-                return {"user_id": command.user_id, "status": "success"}
-
+        activate_fail_once["should_fail"] = True
         test_domain.register(Activate)
         test_domain.register(ActivateHandlers)
         test_domain.init(traverse=False)
@@ -231,20 +264,7 @@ class TestFullFlowIntegration:
         test_domain.config["idempotency"]["error_ttl"] = 1
         test_domain._idempotency_store = None
 
-        class UpdateEmail(Command, part_of=User):
-            user_id: Identifier(identifier=True)
-            email: String()
-
-        fail_flag = {"should_fail": True}
-
-        class UpdateEmailHandlers(CommandHandler, part_of=User):
-            @handle(UpdateEmail)
-            def update_email(self, command: UpdateEmail):
-                if fail_flag["should_fail"]:
-                    fail_flag["should_fail"] = False
-                    raise RuntimeError("DB connection lost")
-                return {"email": command.email, "status": "updated"}
-
+        update_email_fail_flag["should_fail"] = True
         test_domain.register(UpdateEmail)
         test_domain.register(UpdateEmailHandlers)
         test_domain.init(traverse=False)
@@ -273,16 +293,6 @@ class TestFullFlowIntegration:
         assert result == result2
 
     def test_idempotency_key_passed_to_external_service(self, test_domain):
-        class ChargePayment(Command, part_of=User):
-            user_id: Identifier(identifier=True)
-            amount: String()
-
-        class ChargePaymentHandlers(CommandHandler, part_of=User):
-            @handle(ChargePayment)
-            def charge(self, command: ChargePayment):
-                key = command._metadata.headers.idempotency_key
-                return {"amount": command.amount, "external_key": key}
-
         test_domain.register(ChargePayment)
         test_domain.register(ChargePaymentHandlers)
         test_domain.init(traverse=False)

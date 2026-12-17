@@ -9,42 +9,42 @@ from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Boolean, Float, Identifier, String
 
 
-class WalletOpened(Event):
+class WalletOpened(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
 
 
-class AmountSet(Event):
+class AmountSet(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
     amount: Float(required=True)
 
 
-class NoteAdded(Event):
+class NoteAdded(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
     note: String(required=True)
 
 
-class WalletLocked(Event):
+class WalletLocked(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
 
 
-class LabelChanged(Event):
+class LabelChanged(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
     label: String(required=True)
 
 
-class Unhandled(Event):
+class Unhandled(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
 
 
-class ChainStarted(Event):
+class ChainStarted(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
 
 
-class ChainThenForbid(Event):
+class ChainThenForbid(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
 
 
-class WalletAborted(Event):
+class WalletAborted(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
 
 
@@ -118,15 +118,15 @@ class Wallet(Aggregate, event_sourced=True):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Wallet)
-    test_domain.register(WalletOpened, part_of=Wallet)
-    test_domain.register(AmountSet, part_of=Wallet)
-    test_domain.register(NoteAdded, part_of=Wallet)
-    test_domain.register(WalletLocked, part_of=Wallet)
-    test_domain.register(LabelChanged, part_of=Wallet)
-    test_domain.register(Unhandled, part_of=Wallet)
-    test_domain.register(ChainStarted, part_of=Wallet)
-    test_domain.register(ChainThenForbid, part_of=Wallet)
-    test_domain.register(WalletAborted, part_of=Wallet)
+    test_domain.register(WalletOpened)
+    test_domain.register(AmountSet)
+    test_domain.register(NoteAdded)
+    test_domain.register(WalletLocked)
+    test_domain.register(LabelChanged)
+    test_domain.register(Unhandled)
+    test_domain.register(ChainStarted)
+    test_domain.register(ChainThenForbid)
+    test_domain.register(WalletAborted)
     test_domain.init(traverse=False)
 
 

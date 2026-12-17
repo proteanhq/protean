@@ -6,55 +6,56 @@ from protean.fields import HasMany, String
 from protean.utils.reflection import declared_fields
 
 
-def test_registering_an_entity_with_abstract_marks_it_abstract(test_domain):
-    class Comment(Entity, abstract=True):
-        body = String()
+class AbstractComment(Entity, abstract=True):
+    body = String()
 
-    test_domain.register(Comment)
 
-    assert Comment.meta_.abstract is True
+class CommentWithoutAggregate(Entity):
+    body = String()
+
+
+class Post(Aggregate):
+    title = String()
+    comments = HasMany("Comment")
+    reactions = HasMany("Reaction")
+
+
+class Authored(Entity, abstract=True):
+    author = String(max_length=50, required=True)
+
+
+class Comment(Authored, Entity, part_of=Post):
+    body = String()
+
+
+class Reaction(Authored, Entity, part_of=Post):
+    emoji = String(max_length=8)
+
+
+def test_an_entity_declared_with_abstract_cannot_be_instantiated(test_domain):
+    """The `abstract` class keyword marks the entity abstract, so it cannot be instantiated."""
+    assert AbstractComment.meta_.abstract is True
     with pytest.raises(NotSupportedError, match="marked abstract"):
-        Comment(body="Hi")
+        AbstractComment(body="Hi")
 
 
-def test_decorating_an_entity_with_abstract_marks_it_abstract(test_domain):
-    class Comment(Entity, abstract=True):
-        body = String()
-
-    assert Comment.meta_.abstract is True
+def test_declaring_an_entity_with_abstract_marks_it_abstract(test_domain):
+    """An entity declared with the `abstract` class keyword is abstract and the domain initializes."""
+    assert AbstractComment.meta_.abstract is True
     test_domain.init(traverse=False)
 
 
 def test_an_entity_without_abstract_still_needs_an_aggregate(test_domain):
     with pytest.raises(IncorrectUsageError, match="needs to be associated"):
-
-        class Comment(Entity):
-            body = String()
-
-        test_domain.register(Comment)
+        test_domain.register(CommentWithoutAggregate)
 
 
 def test_concrete_entities_inherit_fields_from_an_abstract_base(test_domain):
-    class Post(Aggregate):
-        title = String()
-        comments = HasMany("Comment")
-        reactions = HasMany("Reaction")
-
     test_domain.register(Post)
-
-    class Authored(Entity, abstract=True):
-        author = String(max_length=50, required=True)
 
     assert "id" not in declared_fields(Authored)
 
-    class Comment(Authored, Entity, part_of=Post):
-        body = String()
-
     test_domain.register(Comment)
-
-    class Reaction(Authored, Entity, part_of=Post):
-        emoji = String(max_length=8)
-
     test_domain.register(Reaction)
 
     test_domain.init(traverse=False)

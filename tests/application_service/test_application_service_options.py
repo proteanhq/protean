@@ -10,34 +10,33 @@ class User(Aggregate):
     name: String()
 
 
+class UserApplicationServiceWithPartOf(ApplicationService, part_of=User):
+    pass
+
+
+class UserApplicationService(ApplicationService):
+    pass
+
+
 def test_that_base_command_handler_cannot_be_instantianted():
     with pytest.raises(NotSupportedError):
         ApplicationService()
 
 
-def test_part_of_specified_during_registration(test_domain):
-    class UserApplicationService(ApplicationService, part_of=User):
-        pass
-
-    test_domain.register(UserApplicationService)
-    assert UserApplicationService.meta_.part_of == User
+def test_part_of_specified_as_class_keyword(test_domain):
+    test_domain.register(UserApplicationServiceWithPartOf)
+    assert UserApplicationServiceWithPartOf.meta_.part_of == User
 
 
 def test_part_of_defined_via_annotation(
     test_domain,
 ):
-    class UserApplicationService(ApplicationService, part_of=User):
-        pass
+    test_domain.register(UserApplicationServiceWithPartOf)
 
-    test_domain.register(UserApplicationService)
-
-    assert UserApplicationService.meta_.part_of == User
+    assert UserApplicationServiceWithPartOf.meta_.part_of == User
 
 
 def test_part_of_is_mandatory(test_domain):
-    class UserApplicationService(ApplicationService):
-        pass
-
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.register(UserApplicationService)
 

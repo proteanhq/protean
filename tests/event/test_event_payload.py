@@ -9,7 +9,7 @@ from protean.utils import fqn
 from protean.utils.eventing import MessageEnvelope
 
 
-class UserLoggedIn(Event):
+class UserLoggedIn(Event, part_of="User"):
     user_id: Identifier(identifier=True)
 
 
@@ -29,7 +29,7 @@ class User(Aggregate, event_sourced=True):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(UserLoggedIn, part_of=User)
+    test_domain.register(UserLoggedIn)
     test_domain.init(traverse=False)
 
 

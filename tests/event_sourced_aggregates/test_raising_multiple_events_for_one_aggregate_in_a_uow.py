@@ -9,26 +9,26 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class Register(Command):
+class Register(Command, part_of="User"):
     user_id = Identifier()
     email = String()
 
 
-class RenameAndActivate(Command):
+class RenameAndActivate(Command, part_of="User"):
     user_id = Identifier()
 
 
-class Registered(Event):
+class Registered(Event, part_of="User"):
     id = Identifier()
     email = String()
 
 
-class Renamed(Event):
+class Renamed(Event, part_of="User"):
     id = Identifier()
     name = String()
 
 
-class Activated(Event):
+class Activated(Event, part_of="User"):
     id = Identifier()
 
 
@@ -76,12 +76,12 @@ class UserCommandHandler(CommandHandler, part_of=User):
 
 def test_that_multiple_events_are_raised_per_aggregate_in_the_same_uow(test_domain):
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(RenameAndActivate, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(RenameAndActivate)
     test_domain.register(UserCommandHandler)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(Renamed, part_of=User)
-    test_domain.register(Activated, part_of=User)
+    test_domain.register(Registered)
+    test_domain.register(Renamed)
+    test_domain.register(Activated)
     test_domain.init(traverse=False)
 
     identifier = str(uuid4())
