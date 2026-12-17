@@ -336,7 +336,7 @@ class BaseProcessManager(
 
     @classmethod
     def _rebuild_from_values(cls, **values: Any) -> Self:
-        """Build an instance from values it held before, ``init=False`` fields included.
+        """Build an instance from framework-held values, ``init=False`` fields included.
 
         Every element built during the call, such as an embedded value object,
         takes its ``init=False`` fields too.
@@ -623,11 +623,14 @@ class BaseProcessManager(
         # ``BaseModel.__setattr__`` skips the frozen and transition checks,
         # because the rebuild restores a state the process manager already
         # reached. It also keeps a subclass's own ``__setattr__`` out of the rebuild.
-        for fname, value in list(pm_dict.items()):
-            if value is None:
-                continue
-            with contextlib.suppress(ValidationError):
-                BaseModel.__setattr__(pm, fname, value)
+        # An embedded value object built from a stored dict takes its
+        # ``init=False`` fields, so the assignments run inside ``rebuilding()``.
+        with rebuilding():
+            for fname, value in list(pm_dict.items()):
+                if value is None:
+                    continue
+                with contextlib.suppress(ValidationError):
+                    BaseModel.__setattr__(pm, fname, value)
 
         pm._initialized = True
         return pm

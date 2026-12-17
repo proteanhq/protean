@@ -692,7 +692,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     @classmethod
     def _rebuild_from_values(cls, **values: Any) -> Self:
-        """Build an instance from values it held before, ``init=False`` fields included.
+        """Build an instance from framework-held values, ``init=False`` fields included.
 
         Every element built during the call, such as an embedded value object,
         takes its ``init=False`` fields too.
@@ -1103,7 +1103,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         A ``None`` on an identifier or unique field is dropped, so an
         auto-generated identity field gets its default and passes validation.
-        An explicit ``None`` on any other field is kept.
+        An explicit ``None`` on any other field is kept. The entity takes the
+        value object's value for an ``init=False`` field.
         """
         data = vo.to_dict()
 
@@ -1114,7 +1115,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             ):
                 id_or_unique.add(fname)
 
-        return cls(
+        # The value object carries the values of an entity, ``init=False``
+        # fields included, so the entity is rebuilt from them.
+        return cls._rebuild_from_values(
             **{k: v for k, v in data.items() if not (v is None and k in id_or_unique)}
         )
 

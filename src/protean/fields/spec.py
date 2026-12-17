@@ -2680,7 +2680,7 @@ def refuse_init_false(cls: type, kwargs: Mapping[str, Any]) -> None:
     refused = [
         name
         for name in kwargs
-        if (spec := specs.get(name)) is not None and spec.init is False
+        if (spec := specs.get(name)) is not None and not spec.init
     ]
     if refused:
         names = ", ".join(f"`{name}`" for name in refused)
@@ -2688,8 +2688,8 @@ def refuse_init_false(cls: type, kwargs: Mapping[str, Any]) -> None:
             ("fields", "have", "them") if len(refused) > 1 else ("field", "has", "it")
         )
         raise TypeError(
-            f"{cls.__name__}() got {noun} {names}, which {verb} `init=False`. "
-            f"The class's own methods set {pronoun}."
+            f"{cls.__name__}() got {noun} {names}, which {verb} `init=False`, "
+            f"so the constructor does not take {pronoun}."
         )
 
 

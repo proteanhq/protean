@@ -367,7 +367,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     @classmethod
     def _rebuild_from_values(cls, **values: Any) -> Self:
-        """Build an instance from values it held before, ``init=False`` fields included.
+        """Build an instance from framework-held values, ``init=False`` fields included.
 
         Every element built during the call, such as an embedded value object,
         takes its ``init=False`` fields too.

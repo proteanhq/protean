@@ -1,4 +1,5 @@
 import datetime
+import threading
 from enum import Enum
 
 import pytest
@@ -16,6 +17,7 @@ from protean import (
 )
 from protean.exceptions import ValidationError
 from protean.fields import HasMany, Identifier, field
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import is_rebuilding, rebuilding
 from protean.utils.mixins import handle
 
@@ -70,6 +72,16 @@ class Money(ValueObject):
     ref: str = field(default_factory=make_ref, init=False)
 
 
+class Geo(ValueObject):
+    lat: float = 0.0
+    ref: str = field(default_factory=make_ref, init=False)
+
+
+class Site(ValueObject):
+    city: str = ""
+    geo = ValueObjectField(Geo)
+
+
 class PlaceOrder(Command):
     customer: str | None = None
     ref: str = field(default_factory=make_ref, init=False)
@@ -103,6 +115,8 @@ def register_elements(test_domain):
     test_domain.register(LineItem, part_of=Order)
     test_domain.register(OrderSummary)
     test_domain.register(Money)
+    test_domain.register(Geo)
+    test_domain.register(Site)
     test_domain.register(PlaceOrder, part_of=Order)
     test_domain.register(OrderPlaced, part_of=Order)
     test_domain.register(OrderById, part_of=OrderSummary)
@@ -115,10 +129,7 @@ class TestAggregateConstructor:
         with pytest.raises(TypeError) as exc:
             Order(status=OrderStatus.PLACED)
 
-        message = str(exc.value)
-        assert "Order" in message
-        assert "`status`" in message
-        assert "init=False" in message
+        assert "Order() got field `status`, which has `init=False`" in str(exc.value)
 
     def test_two_init_false_fields_are_named_together(self):
         with pytest.raises(TypeError) as exc:
@@ -136,7 +147,9 @@ class TestAggregateConstructor:
         with pytest.raises(TypeError) as exc:
             SpecialBasket(status=OrderStatus.PLACED)
 
-        assert "SpecialBasket" in str(exc.value)
+        assert "SpecialBasket() got field `status`, which has `init=False`" in str(
+            exc.value
+        )
 
 
 class TestEntityAndProjectionConstructors:
@@ -144,13 +157,17 @@ class TestEntityAndProjectionConstructors:
         with pytest.raises(TypeError) as exc:
             LineItem(checked=True)
 
-        assert "`checked`" in str(exc.value)
+        assert "LineItem() got field `checked`, which has `init=False`" in str(
+            exc.value
+        )
 
     def test_a_projection_refuses_an_init_false_field(self):
         with pytest.raises(TypeError) as exc:
             OrderSummary(order_id="1", status="PLACED")
 
-        assert "`status`" in str(exc.value)
+        assert "OrderSummary() got field `status`, which has `init=False`" in str(
+            exc.value
+        )
 
 
 class TestAssignment:
@@ -169,6 +186,24 @@ class TestAssignment:
 
         assert exc.value.messages["status"] == ["A placed order needs items"]
 
+    def test_the_assignment_marks_a_loaded_aggregate_changed(self, test_domain):
+        test_domain.repository_for(Order).add(Order(items=[LineItem()]))
+        order = test_domain.repository_for(Order).query.all().first
+        assert not order.state_.is_changed
+
+        order.place()
+
+        assert order.state_.is_changed
+
+    def test_the_assignment_validates_the_value(self):
+        order = Order()
+
+        with pytest.raises(ValidationError) as exc:
+            order.status = "NOT-A-STATUS"
+
+        assert "status" in exc.value.messages
+        assert order.status == OrderStatus.DRAFT
+
 
 class TestOtherElements:
     @pytest.mark.parametrize(
@@ -180,20 +215,23 @@ class TestOtherElements:
         with pytest.raises(TypeError) as exc:
             element(ref="x")
 
-        assert "`ref`" in str(exc.value)
-        assert "init=False" in str(exc.value)
+        assert f"{element.__name__}() got field `ref`, which has `init=False`" in str(
+            exc.value
+        )
 
     def test_a_process_manager_refuses_ref(self):
         with pytest.raises(TypeError) as exc:
             Fulfilment(order_id="1", ref="x")
 
-        assert "`ref`" in str(exc.value)
+        assert "Fulfilment() got field `ref`, which has `init=False`" in str(exc.value)
 
     def test_an_event_refuses_placed_at(self):
         with pytest.raises(TypeError) as exc:
             OrderPlaced(placed_at=now_utc())
 
-        assert "`placed_at`" in str(exc.value)
+        assert "OrderPlaced() got field `placed_at`, which has `init=False`" in str(
+            exc.value
+        )
 
     @pytest.mark.parametrize(
         "element",
@@ -217,14 +255,37 @@ class TestReplace:
         with pytest.raises(TypeError) as exc:
             Money(amount=1).replace(ref="x")
 
-        assert "`ref`" in str(exc.value)
-        assert "init=False" in str(exc.value)
+        assert "Money() got field `ref`, which has `init=False`" in str(exc.value)
 
     def test_replace_refuses_the_field_inside_a_rebuild(self):
         money = Money(amount=1)
 
         with rebuilding(), pytest.raises(TypeError):
             money.replace(ref="x")
+
+    def test_replace_refuses_the_field_of_an_embedded_value_object(self):
+        site = Site(city="Pune", geo=Geo(lat=1.0))
+
+        with pytest.raises(TypeError) as exc:
+            site.replace(geo={"lat": 2.0, "ref": "FORGED"})
+
+        assert "Geo() got field `ref`, which has `init=False`" in str(exc.value)
+
+    def test_replace_builds_an_embedded_value_object_from_a_dict(self):
+        site = Site(city="Pune", geo=Geo(lat=1.0))
+
+        replaced = site.replace(geo={"lat": 2.0})
+
+        assert replaced.geo.lat == 2.0
+        assert replaced.geo.ref == "REF-1"
+
+    def test_replace_reports_a_bad_embedded_value_by_field(self):
+        site = Site(city="Pune", geo=Geo(lat=1.0))
+
+        with pytest.raises(ValidationError) as exc:
+            site.replace(geo={"lat": "north"})
+
+        assert "geo.lat" in exc.value.messages
 
 
 class TestRebuildFlag:
@@ -261,3 +322,33 @@ class TestRebuildFlag:
             assert Basket(status=OrderStatus.PLACED).status == OrderStatus.PLACED
 
         assert is_rebuilding() is False
+
+    def test_a_rebuild_on_one_thread_leaves_another_thread_refusing(self):
+        inside = threading.Event()
+        release = threading.Event()
+        outcome: list[str] = []
+
+        def hold_a_rebuild() -> None:
+            with rebuilding():
+                inside.set()
+                release.wait(timeout=5)
+
+        def construct() -> None:
+            try:
+                Basket(status=OrderStatus.PLACED)
+                outcome.append("accepted")
+            except TypeError:
+                outcome.append("refused")
+
+        holder = threading.Thread(target=hold_a_rebuild)
+        holder.start()
+        try:
+            assert inside.wait(timeout=5)
+            other = threading.Thread(target=construct)
+            other.start()
+            other.join(timeout=5)
+        finally:
+            release.set()
+            holder.join(timeout=5)
+
+        assert outcome == ["refused"]

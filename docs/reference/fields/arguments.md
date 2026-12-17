@@ -370,12 +370,21 @@ the flag with the field.
 
 The constructor refuses a field with `init=False`. `Order(status=OrderStatus.PLACED)`
 raises `TypeError`. The message names the class, the field and `init=False`.
-The check runs on every element that takes `field()`. A value object's
-`replace()` raises the same `TypeError` for such a field. When you leave the
-field out, the copy keeps its current value. A method sets the field by
-assignment, and the assignment runs the invariants as any other assignment
-does. When Protean loads an element from a repository, the event store, a
-snapshot or a cache, it keeps the stored value of the field.
+The constructor of every element that declares fields runs this check. A value
+object's `replace()` raises the same `TypeError` for such a field, and for a
+dict that sets the field on an embedded value object. When you leave the field
+out, the copy keeps its current value.
+
+On an entity, an aggregate, a projection or a process manager, a method sets
+the field by assignment. The assignment follows the rules of any other field
+assignment: Protean validates the value and runs the invariants. A value
+object, an event, a command and a query are immutable, so the field keeps the
+value it starts with.
+
+When Protean loads an element from a repository, the event store, a snapshot
+or a cache, it keeps the stored value of the field. The check is off while
+Protean builds the loaded element, and that includes every element built
+inside the load, such as an embedded value object.
 
 ## `frozen`
 

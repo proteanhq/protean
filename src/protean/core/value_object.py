@@ -16,7 +16,7 @@ from typing import (
     override,
 )
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, TypeAdapter
 from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
@@ -485,7 +485,7 @@ class BaseValueObject(
 
     @classmethod
     def _rebuild_from_values(cls, **values: Any) -> Self:
-        """Build an instance from values it held before, ``init=False`` fields included.
+        """Build an instance from framework-held values, ``init=False`` fields included.
 
         Every element built during the call, such as an embedded value object,
         takes its ``init=False`` fields too.
@@ -570,7 +570,9 @@ class BaseValueObject(
         sets the field to ``None``. Only omitted fields keep their values. A key
         in ``kwargs`` that is not a declared field raises
         ``IncorrectUsageError``. A key that is an ``init=False`` field raises
-        ``TypeError``, and an omitted ``init=False`` field keeps its value.
+        ``TypeError``, and so does a value that sets an ``init=False`` field of
+        an embedded value object. An omitted ``init=False`` field keeps its
+        value.
         """
         fields = getattr(self, _FIELDS, {})
         unknown = set(kwargs) - set(fields)
@@ -581,12 +583,31 @@ class BaseValueObject(
             )
 
         refuse_init_false(type(self), kwargs)
+        self._refuse_nested_init_false(kwargs)
 
         new_data: dict[str, Any] = {}
         for fname in fields:
             new_data[fname] = kwargs.get(fname, getattr(self, fname))
 
         return type(self)._rebuild_from_values(**new_data)
+
+    @classmethod
+    def _refuse_nested_init_false(cls, kwargs: Mapping[str, Any]) -> None:
+        """Raise ``TypeError`` when a value in ``kwargs`` sets a nested ``init=False`` field.
+
+        ``replace()`` builds the copy inside ``rebuilding()``, so a dict for an
+        embedded value object would set that value object's ``init=False``
+        fields. Validating each value outside the flag runs the refusal.
+        """
+        for fname, value in kwargs.items():
+            finfo = cls.model_fields.get(fname)
+            if finfo is None:
+                continue
+            # Only the refusal matters here. The copy validates the value
+            # again and reports a bad value with the field's name.
+            field_type: Any = Annotated[finfo.annotation, finfo]
+            with contextlib.suppress(PydanticValidationError, ValidationError):
+                TypeAdapter(field_type).validate_python(value)
 
     def to_dict(self) -> dict[str, Any]:
         """Return the field values as a dictionary."""
