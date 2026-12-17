@@ -22,14 +22,18 @@ def _exists(path: Path) -> bool:
     return path.exists() or path.is_symlink()
 
 
+_PROBE_PREFIX = ".CaseProbe-"
+
+
 def _fs_folds_case(root: Path) -> bool:
     """Return whether the filesystem that holds *root* folds path case.
 
     When *root* has a cased letter, the check compares *root* with its
-    case-flipped spelling. Otherwise it flips the name of an entry in *root*.
-    When no entry name has a cased letter, it creates a temporary probe file in
-    *root*, checks the flipped name and removes the probe file. A path that
-    cannot be read, or a probe file that cannot be created, reads as ``False``.
+    case-flipped spelling, and a root that cannot be read reads as ``False``.
+    Otherwise it flips the name of an entry in *root*. When no entry gives an
+    answer, it creates a temporary probe file in *root*, checks the flipped
+    name and removes the probe file. A probe file that cannot be created reads
+    as ``True``.
     """
     swapped = str(root).swapcase()
     if swapped != str(root):
@@ -44,49 +48,68 @@ def _fs_folds_case(root: Path) -> bool:
     return _probe_folds_case(root)
 
 
-def _same_entry(directory: Path, name: str) -> bool:
-    """Return whether *name* and its case-flipped spelling are one entry in *directory*."""
-    # ``lstat`` judges a symlink by its own name. ``samefile`` follows the link
-    # and raises on a broken one.
+def _same_entry(directory: Path, name: str) -> bool | None:
+    """Return whether *name* and its case-flipped spelling are one entry in *directory*.
+
+    Returns ``None`` when *name* itself cannot be read, such as after another
+    process removed it.
+    """
+    # ``lstat`` reads a symlink itself. ``samefile`` follows the link and raises
+    # on a broken one.
     try:
-        return os.path.samestat(
-            os.lstat(directory / name), os.lstat(directory / name.swapcase())
-        )
+        entry = os.lstat(directory / name)
+    except OSError:
+        return None
+    try:
+        flipped = os.lstat(directory / name.swapcase())
     except OSError:
         return False
+    return os.path.samestat(entry, flipped)
 
 
 def _entry_folds_case(directory: Path) -> bool | None:
-    """Return whether *directory* folds case, judged by an entry with a cased name.
+    """Return whether *directory* folds case, judged by an entry with an ASCII letter.
 
-    Returns ``None`` when no entry name in *directory* has a cased letter, or
-    when *directory* cannot be listed.
+    Only an entry whose name is ASCII and holds an ASCII letter counts, and
+    probe files are skipped. Returns ``None`` when *directory* cannot be listed
+    or no such entry can be read.
     """
+    # Every case-insensitive filesystem folds ASCII letters. Outside ASCII, the
+    # filesystem's folding can differ from ``str.swapcase``, so a flipped name
+    # that does not exist proves nothing.
     try:
         with os.scandir(directory) as entries:
-            name = next((e.name for e in entries if e.name != e.name.swapcase()), None)
+            for entry in entries:
+                name = entry.name
+                if (
+                    name.isascii()
+                    and name != name.swapcase()
+                    and not name.startswith(_PROBE_PREFIX)
+                ):
+                    folds = _same_entry(directory, name)
+                    if folds is not None:
+                        return folds
     except OSError:
         return None
-    if name is None:
-        return None
-    return _same_entry(directory, name)
+    return None
 
 
 def _probe_folds_case(directory: Path) -> bool:
     """Return whether *directory* folds case, judged by a temporary probe file.
 
     Creates a probe file with a cased name in *directory*, checks its flipped
-    name and removes the probe file. Returns ``False`` when the probe file
-    cannot be created.
+    name and removes the probe file. A probe file that cannot be removed stays
+    in *directory*. Returns ``True`` when the probe file cannot be created or
+    read, so the duplicate guard stays on.
     """
     try:
-        fd, probe = tempfile.mkstemp(prefix=".CaseProbe-", dir=directory)
+        fd, probe = tempfile.mkstemp(prefix=_PROBE_PREFIX, dir=directory)
     except OSError:
-        return False
+        return True
     # Windows cannot unlink an open file.
     os.close(fd)
     try:
-        return _same_entry(directory, os.path.basename(probe))
+        return _same_entry(directory, os.path.basename(probe)) is not False
     finally:
         with contextlib.suppress(OSError):
             os.unlink(probe)
@@ -107,10 +130,12 @@ def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
     """Write the files of *plan* under *project_path*, all or nothing.
 
     The applier supports create operations only. It never overwrites a path.
-    Every check runs before the first write, with one exception. When the
-    resolved project root and its entries hold no cased letter, the case check
-    creates a temporary probe file in the root and removes it before the other
-    checks. When a write fails partway, the applier deletes the files and
+    Every check runs before the first target write. The case check can itself
+    write a temporary probe file in the root and remove it before the other
+    checks. It does so for a plan with two or more operations, when the
+    resolved root has no cased letter and the check finds no readable entry
+    whose ASCII name has a letter. A probe file that cannot be removed stays in
+    the root. When a write fails partway, the applier deletes the files and
     directories it created. The error names any path the applier cannot remove.
     The applier never removes a directory that existed before. It creates any
     missing directory on the way to a target, such as the ``src/<package>/`` a
@@ -147,7 +172,9 @@ def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
     # ``thing.py`` are one file. On a
     # case-insensitive filesystem, a duplicate check on the raw string would let
     # the second create truncate the first.
-    fold_case = _fs_folds_case(root_resolved)
+    # One operation cannot repeat a target, so a single-create plan skips the
+    # check and its probe file.
+    fold_case = len(plan.operations) > 1 and _fs_folds_case(root_resolved)
 
     creates = _validated_creates(plan, root, root_resolved, fold_case)
 

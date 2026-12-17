@@ -18,6 +18,7 @@ from protean.scaffold.apply import (
     _entry_folds_case,
     _fs_folds_case,
     _probe_folds_case,
+    _same_entry,
 )
 
 # The tests touch only the filesystem, and the autouse fixture would build a
@@ -441,15 +442,46 @@ def test_the_probe_file_reports_the_filesystem_and_is_removed(tmp_path):
 @pytest.mark.skipif(
     hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores chmod"
 )
-def test_a_probe_file_that_cannot_be_created_reads_as_case_sensitive(tmp_path):
+def test_a_probe_file_that_cannot_be_created_keeps_the_guard_on(tmp_path):
     locked = tmp_path / "locked"
     locked.mkdir()
     locked.chmod(0o500)
     try:
-        assert _probe_folds_case(locked) is False
+        assert _probe_folds_case(locked) is True
         assert list(locked.iterdir()) == []
     finally:
         locked.chmod(0o700)
+
+
+def test_a_root_without_a_cased_letter_falls_back_to_the_probe(tmp_path, monkeypatch):
+    folds_case = _tmp_folds_case(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    os.utime(tmp_path, ns=(0, 0))
+
+    # ``.`` has no cased letter, and the empty directory has no entry to flip.
+    assert _fs_folds_case(Path(".")) is folds_case
+    assert tmp_path.stat().st_mtime_ns != 0
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_root_without_a_cased_letter_reads_an_entry_without_writing(
+    tmp_path, monkeypatch
+):
+    folds_case = _tmp_folds_case(tmp_path)
+    (tmp_path / "Thing.py").write_text("x\n")
+    monkeypatch.chdir(tmp_path)
+    os.utime(tmp_path, ns=(0, 0))
+
+    assert _fs_folds_case(Path(".")) is folds_case
+    assert tmp_path.stat().st_mtime_ns == 0
+
+
+def test_a_root_with_a_cased_letter_writes_no_probe_file(tmp_path):
+    folds_case = _tmp_folds_case(tmp_path)
+    os.utime(tmp_path, ns=(0, 0))
+
+    assert _fs_folds_case(tmp_path) is folds_case
+    assert tmp_path.stat().st_mtime_ns == 0
 
 
 def test_an_entry_with_a_cased_name_reports_the_filesystem(tmp_path):
@@ -480,6 +512,24 @@ def test_entries_without_a_cased_letter_give_no_answer(tmp_path):
 
     assert _entry_folds_case(tmp_path) is None
     assert sorted(p.name for p in tmp_path.iterdir()) == ["1", "2"]
+
+
+def test_entries_outside_ascii_give_no_answer(tmp_path):
+    # A filesystem can fold a non-ASCII name differently from ``str.swapcase``.
+    (tmp_path / "Ä").write_text("x\n")
+
+    assert _entry_folds_case(tmp_path) is None
+
+
+def test_another_callers_probe_file_gives_no_answer(tmp_path):
+    # Another caller can remove its probe file between the listing and the check.
+    (tmp_path / ".CaseProbe-abc").write_text("")
+
+    assert _entry_folds_case(tmp_path) is None
+
+
+def test_an_entry_that_is_gone_gives_no_answer(tmp_path):
+    assert _same_entry(tmp_path, "Gone") is None
 
 
 def test_two_files_that_differ_only_in_case_read_as_case_sensitive(tmp_path):

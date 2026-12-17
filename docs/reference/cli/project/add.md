@@ -135,7 +135,10 @@ protean add aggregate Order --path ./my-project
 
 `add` only creates files; it never edits an existing one. Before writing, it
 checks every target: if any already exists, it writes nothing and exits `1`,
-rather than overwrite your code. If a write fails partway through, it deletes the
+rather than overwrite your code. One file can come before these checks. When the
+project path has no cased letter, such as `/1/2`, and no file in it has an ASCII
+name with a letter, `add` creates a temporary `.CaseProbe-` file, checks
+whether the filesystem folds case, and removes the file before the checks. If a write fails partway through, it deletes the
 files it wrote and removes the directories it created, then exits `1`. Removal is
 best-effort: if it cannot remove something (a permission error, say), the error
 names what is left on disk. So after a successful `add`, `protean verify` is
