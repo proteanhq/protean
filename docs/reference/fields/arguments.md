@@ -378,9 +378,8 @@ out, the copy keeps its current value.
 On an entity, an aggregate, a projection or a process manager, a method sets
 the field by assignment. Protean validates the assigned value as it does for
 any other field. On an entity or an aggregate, the assignment also runs the
-invariants. A value
-object, an event, a command and a query are immutable, so the field keeps the
-value it starts with.
+invariants. A value object, an event, a command and a query are immutable, so
+the field keeps the value it starts with.
 
 When Protean loads an element from a repository, the event store, a snapshot
 or a cache, it keeps the stored value of the field. The check is off while
