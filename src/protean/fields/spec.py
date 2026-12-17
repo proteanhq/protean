@@ -163,10 +163,14 @@ class FieldSpec:
             match. The check runs after ``sanitize``, and a ``None`` value skips
             it.
         init: ``False`` marks a field that the class's own methods set.
+        frozen: ``True`` refuses every assignment to the field after the
+            element is built, except from an ``@apply`` handler of the
+            element's own aggregate.
 
     Raises:
         ValidationError: ``auto_now`` or ``auto_now_add`` is set on a field that is
-            not a date or datetime, both are set, or the field is also required.
+            not a date or datetime, both are set, ``auto_now`` is set with
+            ``frozen``, or the field is also required.
             ``min_value``, ``max_value``, ``greater_than`` or ``less_than`` is
             NaN or infinite, a
             ``decimal.Decimal`` or numeric string too large for a float where
@@ -191,6 +195,10 @@ class FieldSpec:
     # annotation's ``| None``, and ``None`` leaves the choice to ``resolve_type``.
     _default_is_value: bool
     _accepts_none: bool | None
+    # ``_spec_from_annotation`` turns ``default=None`` on a ``T | None`` field
+    # into no default. This records the declared ``None`` for
+    # ``_check_frozen_init_false``.
+    _none_default: bool
 
     def __init__(
         self,
@@ -224,6 +232,7 @@ class FieldSpec:
         less_than: float | decimal.Decimal | None = None,
         pattern: str | None = None,
         init: bool = True,
+        frozen: bool = False,
     ) -> None:
         self.python_type = python_type
         self.field_kind = field_kind
@@ -248,6 +257,9 @@ class FieldSpec:
         self.less_than = less_than
         self.pattern = pattern
         self.init = init
+        # ``field()`` passes only ``frozen=True``. The legacy form takes any
+        # value, so a truthy non-bool such as ``1`` does not freeze the field.
+        self.frozen = frozen is True
         self.precision = precision
         self.scale = scale
         self.content_type = content_type
@@ -273,6 +285,7 @@ class FieldSpec:
         self._auto_generated = False
         self._default_is_value = False
         self._accepts_none = None
+        self._none_default = False
         self.deprecated = _normalize_deprecated(deprecated)
         self.renamed_from = normalize_field_renamed_from(renamed_from)
 
@@ -285,43 +298,7 @@ class FieldSpec:
                 stacklevel=3,
             )
 
-        if self.auto_now or self.auto_now_add:
-            if self.python_type not in (_dt.datetime, _dt.date):
-                raise ProteanValidationError(
-                    {
-                        "auto_now": [
-                            (
-                                "auto_now/auto_now_add are only supported on "
-                                "DateTime and Date fields"
-                            )
-                        ]
-                    }
-                )
-            if self.auto_now and self.auto_now_add:
-                raise ProteanValidationError(
-                    {
-                        "auto_now": [
-                            (
-                                "auto_now and auto_now_add are mutually exclusive: "
-                                "auto_now stamps on every save, auto_now_add only on "
-                                "create"
-                            )
-                        ]
-                    }
-                )
-            if self.required:
-                raise ProteanValidationError(
-                    {
-                        "auto_now": [
-                            (
-                                "auto_now/auto_now_add fields cannot be required: the "
-                                "value is stamped at save time, so the field must be "
-                                "optional (drop required=True)"
-                            )
-                        ]
-                    }
-                )
-
+        _check_auto_now(self)
         _check_new_rules(self)
         _check_bounds(self)
 
@@ -483,6 +460,63 @@ def _callable_name(fn: Callable[..., Any]) -> str:
 
 
 _BOUND_NAMES = ("min_value", "max_value", "greater_than", "less_than")
+
+
+def _check_auto_now(spec: FieldSpec) -> None:
+    """Raise when ``auto_now`` or ``auto_now_add`` is set on a field that cannot take it.
+
+    Raises:
+        ValidationError: The field is not a date or datetime, ``auto_now`` is
+            set with ``frozen`` or with ``auto_now_add``, or the field is required.
+    """
+    if spec.auto_now or spec.auto_now_add:
+        if spec.python_type not in (_dt.datetime, _dt.date):
+            raise ProteanValidationError(
+                {
+                    "auto_now": [
+                        (
+                            "auto_now/auto_now_add are only supported on "
+                            "DateTime and Date fields"
+                        )
+                    ]
+                }
+            )
+        if spec.auto_now and spec.frozen:
+            raise ProteanValidationError(
+                {
+                    "auto_now": [
+                        (
+                            "auto_now and frozen cannot be combined: auto_now "
+                            "changes the value on every save, and a frozen "
+                            "field never changes after it is built"
+                        )
+                    ]
+                }
+            )
+        if spec.auto_now and spec.auto_now_add:
+            raise ProteanValidationError(
+                {
+                    "auto_now": [
+                        (
+                            "auto_now and auto_now_add are mutually exclusive: "
+                            "auto_now stamps on every save, auto_now_add only on "
+                            "create"
+                        )
+                    ]
+                }
+            )
+        if spec.required:
+            raise ProteanValidationError(
+                {
+                    "auto_now": [
+                        (
+                            "auto_now/auto_now_add fields cannot be required: the "
+                            "value is stamped at save time, so the field must be "
+                            "optional (drop required=True)"
+                        )
+                    ]
+                }
+            )
 
 
 def _check_new_rules(spec: FieldSpec) -> None:
@@ -744,13 +778,9 @@ def _add_default(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
         kwargs["default"] = None
 
 
-def _add_protean_metadata(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
+def _add_protean_flags(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
     if spec.unique:
         json_extra["unique"] = True
-    if spec.referenced_as:
-        json_extra["referenced_as"] = spec.referenced_as
-    if spec.field_kind != "standard":
-        json_extra["field_kind"] = spec.field_kind
     # The IR records only an explicit ``sanitize=True``. An unset field sanitizes
     # by the domain setting at validation time. The field declares nothing about it.
     if spec.sanitize is True:
@@ -761,12 +791,22 @@ def _add_protean_metadata(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
         json_extra["auto_now_add"] = True
     if getattr(spec, "_increment", False):
         json_extra["increment"] = True
+    if spec._auto_generated:
+        json_extra["_auto_generated"] = True
+    if spec.frozen:
+        json_extra["_frozen"] = True
+
+
+def _add_protean_metadata(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
+    _add_protean_flags(spec, json_extra)
+    if spec.referenced_as:
+        json_extra["referenced_as"] = spec.referenced_as
+    if spec.field_kind != "standard":
+        json_extra["field_kind"] = spec.field_kind
     if spec.validators:
         json_extra["_validators"] = list(spec.validators)
     if spec.error_messages:
         json_extra["_error_messages"] = spec.error_messages
-    if spec._auto_generated:
-        json_extra["_auto_generated"] = True
     if spec.transitions is not None:
         json_extra["transitions"] = spec.transitions
     if spec.deprecated is not None:
@@ -1042,6 +1082,7 @@ def field[T](
     deprecated: str | dict[str, Any] | None = None,
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
     init: bool = True,
+    frozen: bool = False,
     transitions: Mapping[T, Sequence[T]] | None,
 ) -> T: ...  # pragma: no cover
 
@@ -1069,6 +1110,7 @@ def field(
     deprecated: str | dict[str, Any] | None = None,
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
     init: bool = True,
+    frozen: bool = False,
 ) -> Any: ...  # pragma: no cover
 
 
@@ -1094,6 +1136,7 @@ def field(
     deprecated: str | dict[str, Any] | None = None,
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
     init: bool = True,
+    frozen: bool = False,
     transitions: Mapping[Any, Sequence[Any]] | None = None,
 ) -> Any:
     """Declare the rules of a field whose annotation states its type.
@@ -1162,7 +1205,13 @@ def field(
         init: ``False`` marks a field that the class's own methods set. Such
             a field needs a ``default``, a ``default_factory`` or an
             annotation that accepts ``None``, which then gives a new instance
-            ``None``.
+            ``None``. A frozen ``init=False`` field needs a ``default`` or a
+            ``default_factory``, see ``frozen``.
+        frozen: ``True`` refuses every assignment to the field after the
+            element is built, the value it already holds included, with a
+            ``ValidationError`` keyed by the field name. The constructor, a
+            repository load and an ``@apply`` handler of the element's own
+            aggregate set the field.
         transitions: For an Enum field: a map from each state to the states it
             may change to, each named as a member of the Enum. An assignment
             the map does not allow raises ``ValidationError``. A state that is
@@ -1190,6 +1239,9 @@ def field(
             a member of that Enum. ``transitions`` is set on a value object, a
             command, an event or a query. ``init`` is ``False`` and the field
             has no ``default``, no ``default_factory`` and no ``| None``.
+            ``frozen=True`` is set on a value object, a command, an event or
+            a query. ``frozen`` is ``True``, ``init`` is ``False`` and the
+            field has no ``default`` and no ``default_factory``.
         ValidationError: When the class is created: a value bound is NaN,
             infinite or too large for the IR to write.
     """
@@ -1214,8 +1266,10 @@ def field(
         "description": description or None,
         "deprecated": deprecated,
         "renamed_from": renamed_from,
-        # ``None`` drops the keyword, so only ``init=False`` reaches the spec.
+        # ``None`` drops the keyword, so only ``init=False`` and
+        # ``frozen=True`` reach the spec.
         "init": False if init is False else None,
+        "frozen": True if frozen is True else None,
         "transitions": transitions,
     }
     options = {
@@ -1552,6 +1606,24 @@ def refuse_transitions(cls: type, kind: str) -> None:
             )
 
 
+def refuse_frozen(cls: type, kind: str) -> None:
+    """Raise when a field of ``cls`` declares ``frozen``.
+
+    ``kind`` names the element kind in the message, such as ``"A command"``.
+
+    Raises:
+        IncorrectUsageError: A field declares ``frozen=True``.
+    """
+    specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    for name, spec in specs.items():
+        if spec.frozen:
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{cls.__name__}` declares `frozen`. "
+                f"{kind} never changes after it is built, so `frozen` adds "
+                f"nothing. Remove `frozen`."
+            )
+
+
 def _check_pattern(declarer: str, pattern: Any) -> None:
     if not isinstance(pattern, str):
         raise IncorrectUsageError(
@@ -1691,7 +1763,8 @@ def _spec_from_annotation(
 ) -> FieldSpec:
     """Build the spec an annotation, its default and its ``field()`` options declare."""
     python_type, accepts_none = _split_optional(annotation)
-    if default is None and accepts_none:
+    none_default = default is None and accepts_none
+    if none_default:
         # ``T | None = None`` is an optional field, the same spec as ``String()``.
         default = _UNSET
         required = False
@@ -1713,6 +1786,7 @@ def _spec_from_annotation(
     )
     spec._default_is_value = True
     spec._accepts_none = accepts_none
+    spec._none_default = none_default
     return spec
 
 
@@ -2264,6 +2338,32 @@ def _skip_type_check(
     return declared
 
 
+def _check_frozen_init_false(owner: str, name: str, spec: FieldSpec) -> None:
+    """Raise when a frozen ``init=False`` field has no value to start with.
+
+    An ``| None`` annotation alone does not count as a default here. An
+    explicit ``default=None`` does, and so does a generated ``Auto`` value.
+
+    Raises:
+        IncorrectUsageError: ``spec.frozen`` is ``True``, ``spec.init`` is
+            ``False``, the field is not generated, and it has no default and
+            no default factory.
+    """
+    if (
+        spec.frozen
+        and not spec.init
+        and spec.field_kind != "auto"
+        and spec.default is _UNSET
+        and spec.default_factory is None
+        and not spec._none_default
+    ):
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` has `frozen=True`, `init=False` and "
+            f"no default, so nothing can give it a value. Add a `default` or "
+            f"a `default_factory`."
+        )
+
+
 def _check_init_false(owner: str, name: str, spec: FieldSpec) -> None:
     """Raise when an ``init=False`` field has no value to start with.
 
@@ -2407,9 +2507,11 @@ def resolve_fieldspecs(cls: type) -> None:
             ``list``, ``dict`` or ``set`` default, a function or class as its
             default, or a default that fails the field's validation. A
             ``field(init=False)`` declaration has no default, no default
-            factory and no ``| None``. An annotation outside the legal field
-            types, or a Pydantic ``Field(...)`` default. A refused annotation
-            raises before any check on its ``field()`` call.
+            factory and no ``| None``. A ``frozen=True``, ``init=False``
+            declaration has no default and no default factory. An annotation
+            outside the legal field types, or a Pydantic ``Field(...)``
+            default. A refused annotation raises before any check on its
+            ``field()`` call.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
@@ -2426,6 +2528,7 @@ def resolve_fieldspecs(cls: type) -> None:
         _check_choice_types(cls.__name__, name, spec)
     _check_defaults(cls, own_annots, evaluated, field_meta, reader)
     for name, spec in field_meta.items():
+        _check_frozen_init_false(cls.__name__, name, spec)
         _check_init_false(cls.__name__, name, spec)
 
     resolved_annots = dict(own_annots)

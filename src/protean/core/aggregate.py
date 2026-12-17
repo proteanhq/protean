@@ -23,6 +23,7 @@ from protean.core.entity import (
     _restore_entities,
     _snapshot_entity,
     _snapshot_entity_trees,
+    applying_aggregate,
 )
 from protean.core.event import BaseEvent
 from protean.core.index import reject_raw_indexes
@@ -479,6 +480,9 @@ class BaseAggregate(BaseEntity):
         ``_version`` a second time there. Every event an event-sourced
         aggregate raises needs an ``@apply`` handler, and a missing one raises
         ``IncorrectUsageError``.
+
+        ``applying_aggregate`` holds this aggregate while the handlers run, and
+        gets its previous value back when they return or raise.
         """
         event_name = fqn(event.__class__)
 
@@ -488,8 +492,12 @@ class BaseAggregate(BaseEntity):
                 f"in `{self.__class__.__name__}`"
             )
 
-        for fn in self._projections[event_name]:
-            fn(self, event)
+        token = applying_aggregate.set(self)
+        try:
+            for fn in self._projections[event_name]:
+                fn(self, event)
+        finally:
+            applying_aggregate.reset(token)
 
     def _apply(self, event: Any) -> None:
         """Apply ``event`` during replay and increment ``_version`` by one.

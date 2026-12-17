@@ -1,7 +1,7 @@
 """The ``field_transitions`` fixture runs through mypy with the plugin and pyright in standard mode.
 
 Both checkers report one error on each wrong declaration and none on the
-correct ones. The pyright test skips only when the executable is absent.
+correct ones, a declaration with ``frozen=True`` beside the map included. The pyright test skips only when the executable is absent.
 """
 
 import shutil
@@ -27,6 +27,9 @@ def _fixture_line(marker: str) -> int:
 
 _WRONG_TARGET_LINE = _fixture_line("WrongTarget")
 _WRONG_KEY_LINE = _fixture_line("WrongKey")
+# The declaration spans lines. mypy reports the line of the field name, and
+# pyright the line of the map below it.
+_WRONG_FROZEN_TARGET_LINE = _fixture_line("WrongFrozenTarget")
 
 
 def _mypy_error_lines() -> list[int]:
@@ -73,8 +76,16 @@ def _pyright_error_lines() -> list[int]:
 
 
 def test_mypy_flags_each_wrong_map_once() -> None:
-    assert sorted(_mypy_error_lines()) == [_WRONG_TARGET_LINE, _WRONG_KEY_LINE]
+    assert sorted(_mypy_error_lines()) == [
+        _WRONG_TARGET_LINE,
+        _WRONG_KEY_LINE,
+        _WRONG_FROZEN_TARGET_LINE,
+    ]
 
 
 def test_pyright_flags_each_wrong_map_once() -> None:
-    assert sorted(_pyright_error_lines()) == [_WRONG_TARGET_LINE, _WRONG_KEY_LINE]
+    assert sorted(_pyright_error_lines()) == [
+        _WRONG_TARGET_LINE,
+        _WRONG_KEY_LINE,
+        _WRONG_FROZEN_TARGET_LINE + 1,
+    ]

@@ -23,6 +23,7 @@ from protean.core.entity import (
     _value_object_shadow_names,
     _write_shadow_values,
     check_status_assignment,
+    refuse_frozen_assignment,
 )
 from protean.core.index import reject_raw_indexes
 from protean.exceptions import (
@@ -377,6 +378,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     @override
     def __setattr__(self, name: str, value: Any) -> None:
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
+            refuse_frozen_assignment(self, name)
             id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
             if name == id_field_name:
                 existing = getattr(self, name, None)
@@ -402,6 +404,12 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             self._state.mark_changed()
         else:
             super().__setattr__(name, value)
+
+    @override
+    def __delattr__(self, name: str) -> None:
+        if name in type(self).model_fields and getattr(self, "_initialized", False):
+            refuse_frozen_assignment(self, name)
+        super().__delattr__(name)
 
     @override
     def __eq__(self, other: object) -> bool:

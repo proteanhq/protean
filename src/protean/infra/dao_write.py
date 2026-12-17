@@ -50,6 +50,7 @@ from protean.core.aggregate import (
     _pre_persist_change,
     _reject_save_inside_atomic_change,
 )
+from protean.core.entity import filling_on_save
 from protean.core.index import Index
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from protean.port.dao import InsertIfAbsentPort
@@ -96,7 +97,10 @@ def _stamp_lifecycle_timestamps(entity_obj: Any, to_stamp: dict[str, Field]) -> 
         value: datetime.date | datetime.datetime = (
             now.date() if base_type is datetime.date else now
         )
-        setattr(entity_obj, name, value)
+        # ``auto_now`` cannot be frozen, so a frozen field here is an
+        # ``auto_now_add`` field taking its first stored value.
+        with filling_on_save(entity_obj, name):
+            setattr(entity_obj, name, value)
 
 
 @contextmanager
@@ -244,7 +248,8 @@ def _reflect_auto_fields(entity_obj: Any, model_obj: Any) -> None:
             else:
                 field_val = getattr(model_obj, attribute_name)
 
-            setattr(entity_obj, field_name, field_val)
+            with filling_on_save(entity_obj, field_name):
+                setattr(entity_obj, field_name, field_val)
 
 
 def create(dao: DAO, /, *args: Any, **kwargs: Any) -> BaseEntity:

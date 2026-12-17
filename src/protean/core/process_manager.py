@@ -17,7 +17,7 @@ from typing import (
 from pydantic import BaseModel, ConfigDict, PrivateAttr, ValidationError
 from pydantic_core import PydanticUndefined, to_jsonable_python
 
-from protean.core.entity import check_status_assignment
+from protean.core.entity import check_status_assignment, refuse_frozen_assignment
 from protean.core.event import BaseEvent
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
@@ -232,6 +232,9 @@ class BaseProcessManager(
     _version: int = PrivateAttr(default=-1)
     _is_complete: bool = PrivateAttr(default=False)
     _correlation_value: str | None = PrivateAttr(default=None)
+    # ``False`` until the build ends. ``__setattr__`` checks a model field write
+    # only once it is set, so the build writes defaults and stored state freely.
+    _initialized: bool = PrivateAttr(default=False)
 
     # ``_setup_process_managers`` sets this to the generated transition event class.
     _transition_event_cls: ClassVar[type[BaseEvent] | None] = None
@@ -349,10 +352,22 @@ class BaseProcessManager(
         return self._correlation_value == cast(Self, other)._correlation_value
 
     @override
+    def model_post_init(self, context: Any, /) -> None:
+        super().model_post_init(context)
+        self._initialized = True
+
+    @override
     def __setattr__(self, name: str, value: Any) -> None:
-        if name in type(self).model_fields:
+        if name in type(self).model_fields and getattr(self, "_initialized", False):
+            refuse_frozen_assignment(self, name)
             check_status_assignment(self, name, getattr(self, name, None), value)
         super().__setattr__(name, value)
+
+    @override
+    def __delattr__(self, name: str) -> None:
+        if name in type(self).model_fields and getattr(self, "_initialized", False):
+            refuse_frozen_assignment(self, name)
+        super().__delattr__(name)
 
     @override
     def __hash__(self) -> int:
@@ -476,6 +491,7 @@ class BaseProcessManager(
                     "_version": -1,
                     "_is_complete": False,
                     "_correlation_value": correlation_value,
+                    "_initialized": False,
                 },
             )
 
@@ -502,6 +518,7 @@ class BaseProcessManager(
                 pm_dict[id_field_name] = correlation_value
 
             cls._apply_defaults(pm, defaults)
+            pm._initialized = True
             return pm
         else:
             return None
@@ -547,6 +564,7 @@ class BaseProcessManager(
                 "_version": -1,
                 "_is_complete": False,
                 "_correlation_value": correlation_value,
+                "_initialized": False,
             },
         )
 
@@ -579,14 +597,16 @@ class BaseProcessManager(
         # back as a string. Assigning through the model converts it to the
         # field's type. A value that no longer validates, such as one written
         # before the field's type changed, is kept as stored so the PM still loads.
-        # ``BaseModel.__setattr__`` skips the transition check, because the
-        # rebuild restores a state the process manager already reached.
+        # ``BaseModel.__setattr__`` skips the frozen and transition checks,
+        # because the rebuild restores a state the process manager already
+        # reached. It also keeps a subclass's own ``__setattr__`` out of the rebuild.
         for fname, value in list(pm_dict.items()):
             if value is None:
                 continue
             with contextlib.suppress(ValidationError):
                 BaseModel.__setattr__(pm, fname, value)
 
+        pm._initialized = True
         return pm
 
     @classmethod

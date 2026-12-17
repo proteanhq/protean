@@ -8,6 +8,7 @@ import threading
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from contextvars import ContextVar
 from enum import Enum
 from functools import partial
 from typing import (
@@ -113,6 +114,34 @@ logger = logging.getLogger(__name__)
 # Pydantic ``super().__init__()`` call. Pydantic clears ``__dict__`` during
 # validation and would erase data stored on the instance.
 _init_context: threading.local = threading.local()
+
+# The aggregate whose ``@apply`` handler is running, and ``None`` outside every
+# handler. ``BaseAggregate._apply_handler`` sets it on the live path and in
+# replay. While it is set, ``refuse_frozen_assignment`` lets a write through on
+# that aggregate and on the entities attached to it. It also lets one through on
+# an unattached entity of the aggregate's cluster, which covers a child the
+# handler has built and not yet added.
+applying_aggregate: ContextVar[Any | None] = ContextVar(
+    "applying_aggregate", default=None
+)
+
+# The element and field name the save path fills: an ``auto_now_add`` stamp on
+# create, or a store-generated ``Auto(increment=True)`` value.
+# ``refuse_frozen_assignment`` lets that one write through.
+_filling_on_save: ContextVar[tuple[Any, str] | None] = ContextVar(
+    "_filling_on_save", default=None
+)
+
+
+@contextmanager
+def filling_on_save(element: Any, field_name: str) -> Iterator[None]:
+    """Let the save path write ``field_name`` of ``element`` inside the block."""
+    token = _filling_on_save.set((element, field_name))
+    try:
+        yield
+    finally:
+        _filling_on_save.reset(token)
+
 
 # Descriptor types that bypass Pydantic's ``__setattr__``.
 # ``object.__setattr__()`` routes them through the descriptor protocol.
@@ -939,6 +968,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             return
 
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
+            refuse_frozen_assignment(self, name)
             target, snapshots = _precheck_model_field(self, name, value)
 
             try:
@@ -962,6 +992,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             _set_shadow_field(self, name, value)
         else:
             super().__setattr__(name, value)
+
+    @override
+    def __delattr__(self, name: str) -> None:
+        if name in type(self).model_fields and getattr(self, "_initialized", False):
+            refuse_frozen_assignment(self, name)
+        super().__delattr__(name)
 
     def _set_root_and_owner(self, root: Any, owner: Any) -> None:
         """Set the root and owner of this entity, and the root of every child below it.
@@ -1914,6 +1950,39 @@ class invariant:
             return _mark_invariant(f, "post", code)
 
         return decorate(func) if func is not None else decorate
+
+
+def refuse_frozen_assignment(element: Any, field_name: str) -> None:
+    """Raise ``ValidationError`` when ``field_name`` is frozen.
+
+    A write passes inside an ``@apply`` handler of the aggregate that holds the
+    element, and inside a ``filling_on_save`` block for this element and field.
+    The caller runs it on a model field write or delete after the element is
+    built, before any other check, so the field keeps its value.
+    """
+    field_obj = getattr(type(element), _FIELDS, {}).get(field_name)
+    if not (isinstance(field_obj, ResolvedField) and field_obj.frozen):
+        return
+    fill = _filling_on_save.get()
+    if fill is not None and fill[0] is element and fill[1] == field_name:
+        return
+    if _applying_to(element):
+        return
+    raise ValidationError({field_name: ["is frozen and cannot be changed"]})
+
+
+def _applying_to(element: Any) -> bool:
+    """Return whether an ``@apply`` handler of the aggregate holding ``element`` runs."""
+    aggregate = applying_aggregate.get()
+    if aggregate is None:
+        return False
+    if element is aggregate:
+        return True
+    root = getattr(element, "_root", None)
+    if root is not None:
+        return root is aggregate
+    cluster = getattr(getattr(type(element), "meta_", None), "aggregate_cluster", None)
+    return cluster is not None and cluster is type(aggregate)
 
 
 def check_status_assignment(

@@ -221,3 +221,20 @@ def test_init_false_fields_start_with_their_default_and_none():
     assert fields["status"].init is False
     assert fields["placed_at"].init is False
     assert fields["customer"].init is True
+
+
+def test_frozen_field_refuses_assignment_after_construction():
+    example = load_example("guides/domain-definition/fields/options/014/domain.py")
+
+    with example.domain.domain_context():
+        account = example.Account(email="al@example.com", signup_channel="web")
+        assert account.signup_channel == "web"
+
+        with pytest.raises(ValidationError) as exc:
+            account.signup_channel = "store"
+
+        assert exc.value.messages == {
+            "signup_channel": ["is frozen and cannot be changed"]
+        }
+        assert account.signup_channel == "web"
+        assert example.Account.__protean_field_meta__["signup_channel"].frozen
