@@ -5,13 +5,13 @@ teardown, so a pair of tests checks it: the first imports a module, and the seco
 finds it gone. The second skips when the first did not run in the same process.
 """
 
+import importlib
 import sys
 from pathlib import Path
 from types import ModuleType
 
 import pytest
 
-from protean.exceptions import NoDomainException
 from protean.utils.domain_discovery import derive_domain
 from tests.shared import (
     SUPPORT_DOMAINS,
@@ -81,12 +81,23 @@ def test_a_module_in_a_folder_without_an_init_file_loads_again():
     assert derive_domain("nested.web") is not first
 
 
-def test_a_folder_without_an_init_file_is_removed_after_a_failed_import():
+@pytest.mark.parametrize(
+    ("folder", "missing", "left_behind"),
+    [
+        ("test2", "src.missing", "src"),
+        ("test3", "test3.nested.missing", "test3.nested"),
+    ],
+)
+def test_a_folder_without_an_init_file_is_removed_after_a_failed_import(
+    folder, missing, left_behind
+):
     before = set(sys.modules)
-    change_working_directory_to("test3")
-    with pytest.raises(NoDomainException):
-        derive_domain("nested.missing")
+    change_working_directory_to(folder)
+    sys.path.insert(0, str(SUPPORT_DOMAINS))
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module(missing)
+    assert left_behind in sys.modules
 
     forget_support_modules(before)
 
-    assert derive_domain("nested.web") is not None
+    assert not sys.modules.keys() - before
