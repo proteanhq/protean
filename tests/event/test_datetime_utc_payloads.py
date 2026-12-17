@@ -4,8 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.exceptions import DeserializationError
 from protean.fields import DateTime, Identifier
 from protean.utils.eventing import Message
@@ -13,11 +12,11 @@ from protean.utils.eventing import Message
 NINE_UTC = datetime(2026, 1, 1, 9, tzinfo=UTC)
 
 
-class Meeting(BaseAggregate):
+class Meeting(Aggregate):
     meeting_id = Identifier(identifier=True)
 
 
-class MeetingScheduled(BaseEvent):
+class MeetingScheduled(Event, part_of=Meeting):
     meeting_id = Identifier(identifier=True)
     at = DateTime()
     moment = DateTime(choices=[datetime(2026, 1, 1, 9)])
@@ -26,7 +25,7 @@ class MeetingScheduled(BaseEvent):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Meeting)
-    test_domain.register(MeetingScheduled, part_of=Meeting)
+    test_domain.register(MeetingScheduled)
     test_domain.init(traverse=False)
 
 

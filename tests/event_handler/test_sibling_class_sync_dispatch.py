@@ -9,9 +9,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.exceptions import TransactionError
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
@@ -19,11 +17,7 @@ from protean.utils.mixins import handle
 ran: list[str] = []
 
 
-class Registered(BaseEvent):
-    user_id = Identifier()
-
-
-class User(BaseAggregate):
+class User(Aggregate):
     user_id = Identifier(identifier=True)
     name = String()
 
@@ -34,20 +28,24 @@ class User(BaseAggregate):
         return user
 
 
-class FirstReaction(BaseEventHandler):
+class Registered(Event, part_of=User):
+    user_id = Identifier()
+
+
+class FirstReaction(EventHandler, part_of=User):
     @handle(Registered)
     def react(self, event: Registered) -> None:
         ran.append("first")
         raise RuntimeError("first reaction failed")
 
 
-class SecondReaction(BaseEventHandler):
+class SecondReaction(EventHandler, part_of=User):
     @handle(Registered)
     def react(self, event: Registered) -> None:
         ran.append("second")
 
 
-class SecondReactionFails(BaseEventHandler):
+class SecondReactionFails(EventHandler, part_of=User):
     @handle(Registered)
     def react(self, event: Registered) -> None:
         ran.append("second")
@@ -56,9 +54,9 @@ class SecondReactionFails(BaseEventHandler):
 
 def _register(test_domain, *reactions):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     for reaction in reactions:
-        test_domain.register(reaction, part_of=User)
+        test_domain.register(reaction)
     test_domain.init(traverse=False)
 
 

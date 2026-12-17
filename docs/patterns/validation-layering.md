@@ -272,8 +272,7 @@ business rule layer. Use an invariant instead:
 ```python
 # fragment
 # Anti-pattern: email validated in both VO and aggregate
-@domain.value_object
-class Email:
+class Email(ValueObject):
     address: String(required=True)
 
     @invariant.post
@@ -282,9 +281,8 @@ class Email:
             raise ValidationError({"address": ["Invalid email"]})
 
 
-@domain.aggregate
-class User:
-    email = ValueObject(Email, required=True)
+class User(Aggregate):
+    email = ValueObjectField(Email, required=True)
 
     @invariant.post
     def email_must_be_valid(self):

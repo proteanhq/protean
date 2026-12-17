@@ -38,8 +38,7 @@ A domain element's class docstring is data. The IR copies it into the element's
 one. The docstring says what the concept means in the domain:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     """A customer's request to buy products, from checkout to delivery."""
 ```
 

@@ -9,7 +9,7 @@ services encapsulate business rules that span multiple aggregates.
 
 ---
 
-::: protean.core.application_service.BaseApplicationService
+::: protean.ApplicationService
     options:
       inherited_members: false
 
@@ -17,6 +17,6 @@ services encapsulate business rules that span multiple aggregates.
 
 ---
 
-::: protean.core.domain_service.BaseDomainService
+::: protean.DomainService
     options:
       inherited_members: false

@@ -12,18 +12,18 @@ decorator.
 
 ---
 
-::: protean.core.command_handler.BaseCommandHandler
+::: protean.CommandHandler
     options:
       inherited_members: false
 
 ---
 
-::: protean.core.event_handler.BaseEventHandler
+::: protean.EventHandler
     options:
       inherited_members: false
 
 ---
 
-::: protean.core.query_handler.BaseQueryHandler
+::: protean.QueryHandler
     options:
       inherited_members: false

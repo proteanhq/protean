@@ -1,8 +1,8 @@
 from datetime import datetime
 from enum import Enum
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity, invariant
+from protean import Aggregate, Entity
+from protean.core.entity import invariant
 from protean.exceptions import ValidationError
 from protean.fields import Date, Float, HasMany, Integer, String
 
@@ -13,7 +13,7 @@ class OrderStatus(Enum):
     DELIVERED = "DELIVERED"
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     ordered_on: Date()
     total: Float()
     items = HasMany("OrderItem")
@@ -52,7 +52,7 @@ class Order(BaseAggregate):
                 raise ValidationError("Item quantities should be positive")
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity, part_of=Order):
     product_id: String(max_length=50)
     quantity: Integer()
     price: Float()
@@ -65,7 +65,7 @@ class OrderItem(BaseEntity):
 
 def test_that_entity_has_recorded_invariants(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderItem, part_of=Order)
+    test_domain.register(OrderItem)
     test_domain.init(traverse=False)
 
     assert len(Order._invariants["pre"]) == 1

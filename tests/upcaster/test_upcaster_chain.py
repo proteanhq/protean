@@ -1,18 +1,16 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Event, Upcaster
 from protean.exceptions import ConfigurationError
 from protean.fields import Float, Identifier, String
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, event_sourced=True):
     order_id = Identifier(identifier=True)
     status = String(default="draft")
 
 
-class OrderPlacedV3(BaseEvent):
+class OrderPlacedV3(Event, part_of=Order):
     """Current OrderPlaced schema, which older stored payloads upcast to."""
 
     __version__ = 3
@@ -21,7 +19,7 @@ class OrderPlacedV3(BaseEvent):
     currency = String(required=True)
 
 
-class OrderShipped(BaseEvent):
+class OrderShipped(Event, part_of=Order):
     """Target of one upcast step, from version 1 to version 2."""
 
     __version__ = 2
@@ -30,19 +28,31 @@ class OrderShipped(BaseEvent):
     carrier = String(default="unknown")
 
 
-class UpcastOrderPlacedV1ToV2(BaseUpcaster):
+class UpcastOrderPlacedV1ToV2(
+    Upcaster,
+    event_type=OrderPlacedV3,
+    from_version=1,
+    to_version=2,
+):
     def upcast(self, data: dict) -> dict:
         data["currency"] = "USD"
         return data
 
 
-class UpcastOrderPlacedV2ToV3(BaseUpcaster):
+class UpcastOrderPlacedV2ToV3(
+    Upcaster,
+    event_type=OrderPlacedV3,
+    from_version=2,
+    to_version=3,
+):
     def upcast(self, data: dict) -> dict:
         data["total_amount"] = data.pop("amount")
         return data
 
 
-class UpcastOrderShippedV1ToV2(BaseUpcaster):
+class UpcastOrderShippedV1ToV2(
+    Upcaster, event_type=OrderShipped, from_version=1, to_version=2
+):
     def upcast(self, data: dict) -> dict:
         data["carrier"] = "unknown"
         return data
@@ -51,14 +61,9 @@ class UpcastOrderShippedV1ToV2(BaseUpcaster):
 class TestSingleStepChain:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderShipped, part_of=Order)
-        test_domain.upcaster(
-            UpcastOrderShippedV1ToV2,
-            event_type=OrderShipped,
-            from_version=1,
-            to_version=2,
-        )
+        test_domain.register(Order)
+        test_domain.register(OrderShipped)
+        test_domain.register(UpcastOrderShippedV1ToV2)
         test_domain.init(traverse=False)
 
     def test_chain_is_built(self, test_domain):
@@ -81,20 +86,10 @@ class TestSingleStepChain:
 class TestMultiStepChain:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderPlacedV3, part_of=Order)
-        test_domain.upcaster(
-            UpcastOrderPlacedV1ToV2,
-            event_type=OrderPlacedV3,
-            from_version=1,
-            to_version=2,
-        )
-        test_domain.upcaster(
-            UpcastOrderPlacedV2ToV3,
-            event_type=OrderPlacedV3,
-            from_version=2,
-            to_version=3,
-        )
+        test_domain.register(Order)
+        test_domain.register(OrderPlacedV3)
+        test_domain.register(UpcastOrderPlacedV1ToV2)
+        test_domain.register(UpcastOrderPlacedV2ToV3)
         test_domain.init(traverse=False)
 
     def test_v1_chain_exists(self, test_domain):
@@ -131,8 +126,8 @@ class TestMultiStepChain:
 class TestNoUpcasting:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderShipped, part_of=Order)
+        test_domain.register(Order)
+        test_domain.register(OrderShipped)
         test_domain.init(traverse=False)
 
     def test_no_chain_for_current_version(self, test_domain):
@@ -150,95 +145,94 @@ class TestNoUpcasting:
         assert result == data
 
 
+class DuplicateUpcaster(
+    Upcaster,
+    event_type=OrderShipped,
+    from_version=1,
+    to_version=2,
+):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
 class TestDuplicateUpcaster:
     def test_error_on_duplicate_from_version(self, test_domain):
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderShipped, part_of=Order)
-
-        test_domain.upcaster(
-            UpcastOrderShippedV1ToV2,
-            event_type=OrderShipped,
-            from_version=1,
-            to_version=2,
-        )
-
-        class DuplicateUpcaster(BaseUpcaster):
-            def upcast(self, data: dict) -> dict:
-                return data
-
-        test_domain.upcaster(
-            DuplicateUpcaster,
-            event_type=OrderShipped,
-            from_version=1,
-            to_version=2,
-        )
+        test_domain.register(Order)
+        test_domain.register(OrderShipped)
+        test_domain.register(UpcastOrderShippedV1ToV2)
+        test_domain.register(DuplicateUpcaster)
 
         with pytest.raises(ConfigurationError, match="Duplicate upcaster"):
             test_domain.init(traverse=False)
 
 
+class CycleA(Upcaster, event_type=OrderShipped, from_version=1, to_version=2):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
+class CycleB(Upcaster, event_type=OrderShipped, from_version=2, to_version=1):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
 class TestCycleDetection:
     def test_error_on_cycle(self, test_domain):
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderShipped, part_of=Order)
+        test_domain.register(Order)
+        test_domain.register(OrderShipped)
 
-        class CycleA(BaseUpcaster):
-            def upcast(self, data: dict) -> dict:
-                return data
-
-        class CycleB(BaseUpcaster):
-            def upcast(self, data: dict) -> dict:
-                return data
-
-        test_domain.upcaster(
-            CycleA, event_type=OrderShipped, from_version=1, to_version=2
-        )
-        test_domain.upcaster(
-            CycleB, event_type=OrderShipped, from_version=2, to_version=1
-        )
+        test_domain.register(CycleA)
+        test_domain.register(CycleB)
 
         with pytest.raises(ConfigurationError, match="does not converge"):
             test_domain.init(traverse=False)
+
+
+class BranchA(Upcaster, event_type=OrderPlacedV3, from_version=1, to_version=2):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
+class BranchB(
+    Upcaster,
+    event_type=OrderPlacedV3,
+    from_version=10,
+    to_version=3,
+):
+    def upcast(self, data: dict) -> dict:
+        return data
 
 
 class TestNonConvergentChain:
     def test_error_on_multiple_terminal_versions(self, test_domain):
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderPlacedV3, part_of=Order)
-
-        class BranchA(BaseUpcaster):
-            def upcast(self, data: dict) -> dict:
-                return data
-
-        class BranchB(BaseUpcaster):
-            def upcast(self, data: dict) -> dict:
-                return data
+        test_domain.register(Order)
+        test_domain.register(OrderPlacedV3)
 
         # The chains 1 to 2 and 10 to 3 end at two different versions.
-        test_domain.upcaster(
-            BranchA, event_type=OrderPlacedV3, from_version=1, to_version=2
-        )
-        test_domain.upcaster(
-            BranchB, event_type=OrderPlacedV3, from_version=10, to_version=3
-        )
+        test_domain.register(BranchA)
+        test_domain.register(BranchB)
 
         with pytest.raises(ConfigurationError, match="does not converge"):
             test_domain.init(traverse=False)
 
 
+class WrongTarget(
+    Upcaster,
+    event_type=OrderShipped,
+    from_version=1,
+    to_version=99,
+):
+    def upcast(self, data: dict) -> dict:
+        return data
+
+
 class TestChainDoesNotReachCurrentVersion:
     def test_error_when_terminal_version_has_no_event(self, test_domain):
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderShipped, part_of=Order)
-
-        class WrongTarget(BaseUpcaster):
-            def upcast(self, data: dict) -> dict:
-                return data
+        test_domain.register(Order)
+        test_domain.register(OrderShipped)
 
         # No event is registered at version 99.
-        test_domain.upcaster(
-            WrongTarget, event_type=OrderShipped, from_version=1, to_version=99
-        )
+        test_domain.register(WrongTarget)
 
         with pytest.raises(
             ConfigurationError, match="no event is registered with type string"

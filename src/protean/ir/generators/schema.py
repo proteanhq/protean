@@ -54,13 +54,22 @@ def _target_ref(target: str, ref_path: RefPath | None) -> str:
 
 
 def _dict_schema(field: dict[str, Any], ref_path: RefPath | None) -> dict[str, Any]:
+    schema: dict[str, Any] = {"type": "object"}
     target = field.get("target")
-    if not target:
-        return {"type": "object"}
-    return {
-        "additionalProperties": {"$ref": _target_ref(target, ref_path)},
-        "type": "object",
-    }
+    if target:
+        schema["additionalProperties"] = {"$ref": _target_ref(target, ref_path)}
+    _add_counts(schema, field, "maxProperties", "minProperties")
+    return dict(sorted(schema.items()))
+
+
+def _add_counts(
+    schema: dict[str, Any], field: dict[str, Any], max_key: str, min_key: str
+) -> None:
+    """Write a collection field's ``max_length`` and ``min_length`` under the given keywords."""
+    if field.get("max_length") is not None:
+        schema[max_key] = field["max_length"]
+    if field.get("min_length") is not None:
+        schema[min_key] = field["min_length"]
 
 
 def _field_to_schema(
@@ -106,6 +115,7 @@ def _list_schema(field: dict[str, Any]) -> dict[str, Any]:
     content_type = field.get("content_type")
     if content_type and content_type in _TYPE_MAP:
         schema["items"] = dict(sorted(_TYPE_MAP[content_type].items()))
+    _add_counts(schema, field, "maxItems", "minItems")
     return dict(sorted(schema.items()))
 
 

@@ -3,8 +3,9 @@ from enum import Enum
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, atomic_change
-from protean.core.entity import BaseEntity, invariant
+from protean import Aggregate, Entity
+from protean.core.aggregate import atomic_change
+from protean.core.entity import invariant
 from protean.exceptions import ValidationError
 from protean.fields import Date, Float, HasMany, Identifier, Integer, String
 
@@ -15,7 +16,7 @@ class OrderStatus(Enum):
     DELIVERED = "DELIVERED"
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer_id: Identifier()
     order_date: Date()
     total_amount: Float()
@@ -69,7 +70,7 @@ class Order(BaseAggregate):
         self.status = OrderStatus.SHIPPED.value
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity, part_of=Order):
     product_id: Identifier()
     quantity: Integer()
     price: Float()
@@ -92,7 +93,7 @@ class OrderItem(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderItem, part_of=Order)
+    test_domain.register(OrderItem)
     test_domain.init(traverse=False)
 
 

@@ -95,7 +95,7 @@ If any validation fails, `domain.init()` raises an error immediately.
 ## What We Built
 
 - **Event versioning** with `__version__ = 2` on the event class.
-- An **upcaster** with `@domain.upcaster()` that transforms old payloads.
+- An **upcaster** declared as a subclass of `Upcaster` that transforms old payloads.
 - **Upcaster chains** that automatically compose (v1 → v2 → v3).
 - **Startup validation** that catches broken chains at init time.
 - **Lazy migration**: Events are never rewritten, only transformed at

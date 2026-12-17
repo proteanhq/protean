@@ -279,6 +279,51 @@ def test_build_prunes_a_file_the_render_no_longer_produces(tmp_path: Path) -> No
     assert not orphan.parent.exists()
 
 
+def test_build_prunes_a_dropped_skill_with_a_subdirectory(tmp_path: Path) -> None:
+    write_plugin(tmp_path, PACK_VERSION)
+    skill_dir = tmp_path / PLUGIN_SKILLS_ROOT / "ghost"
+    (skill_dir / "references").mkdir(parents=True)
+    (skill_dir / SKILL_FILE).write_text("stale skill\n", encoding="utf-8")
+    (skill_dir / "references" / "notes.md").write_text("stale\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["build-plugin", "-o", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert not (skill_dir / "references").exists()
+    assert not skill_dir.exists()
+
+
+def test_write_prunes_a_dropped_skill_nested_several_levels(tmp_path: Path) -> None:
+    write_plugin(tmp_path, PACK_VERSION)
+    skill_dir = tmp_path / PLUGIN_SKILLS_ROOT / "ghost"
+    nested = skill_dir / "references" / "sub"
+    nested.mkdir(parents=True)
+    (nested / "notes.md").write_text("stale\n", encoding="utf-8")
+
+    write_plugin(tmp_path, PACK_VERSION)
+
+    assert not skill_dir.exists()
+    assert (tmp_path / PLUGIN_SKILLS_ROOT).is_dir()
+
+
+def test_build_keeps_a_dropped_skill_directory_that_holds_a_bytecode_cache(
+    tmp_path: Path,
+) -> None:
+    write_plugin(tmp_path, PACK_VERSION)
+    skill_dir = tmp_path / PLUGIN_SKILLS_ROOT / "ghost"
+    cache = skill_dir / "__pycache__"
+    cache.mkdir(parents=True)
+    (cache / "x.cpython-314.pyc").write_bytes(b"\x00")
+    (skill_dir / SKILL_FILE).write_text("stale skill\n", encoding="utf-8")
+    (skill_dir / "references").mkdir()
+
+    write_plugin(tmp_path, PACK_VERSION)
+
+    assert not (skill_dir / SKILL_FILE).exists()
+    assert not (skill_dir / "references").exists()
+    assert (cache / "x.cpython-314.pyc").is_file()
+
+
 def test_check_ignores_a_bytecode_cache_in_the_tree(tmp_path: Path) -> None:
     write_plugin(tmp_path, PACK_VERSION)
     cache = tmp_path / PLUGIN_SKILLS_ROOT / "aggregate" / "__pycache__"

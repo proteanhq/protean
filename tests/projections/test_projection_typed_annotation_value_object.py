@@ -6,25 +6,25 @@
 
 import pytest
 
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
-from protean.fields import Identifier, String, ValueObject
+from protean import Projection, ValueObject
+from protean.fields import Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes, declared_fields
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: str | None = String()
     city: str | None = String()
 
 
-class AddressView(BaseProjection):
+class AddressView(Projection):
     customer_id: str = Identifier(identifier=True)
-    address: Address | None = ValueObject(Address)
+    address: Address | None = ValueObjectField(Address)
 
 
-class QuotedAddressView(BaseProjection):
+class QuotedAddressView(Projection):
     customer_id: str = Identifier(identifier=True)
-    address: "Address | None" = ValueObject("Address")
+    address: "Address | None" = ValueObjectField("Address")
 
 
 @pytest.fixture(autouse=True)
@@ -38,7 +38,7 @@ def register_elements(test_domain):
 @pytest.mark.parametrize("view_cls", [AddressView, QuotedAddressView])
 class TestTypedAnnotationValueObject:
     def test_field_is_a_value_object_descriptor(self, view_cls) -> None:
-        assert isinstance(declared_fields(view_cls)["address"], ValueObject)
+        assert isinstance(declared_fields(view_cls)["address"], ValueObjectField)
         assert "address" not in view_cls.model_fields
 
     def test_attributes_are_flattened(self, view_cls) -> None:

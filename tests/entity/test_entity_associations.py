@@ -3,8 +3,7 @@ from uuid import uuid4
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.fields import HasMany, HasOne, Reference
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import (
@@ -13,7 +12,7 @@ from protean.utils.reflection import (
 )
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -23,7 +22,7 @@ class Order(BaseAggregate):
     shipping = HasOne("tests.entity.test_entity_associations.ShippingInfo")
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity, part_of=Order):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -33,7 +32,7 @@ class OrderItem(BaseEntity):
     order = Reference("tests.entity.test_entity_associations.Order")
 
 
-class ShippingInfo(BaseEntity):
+class ShippingInfo(Entity, part_of=Order):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -45,8 +44,8 @@ class ShippingInfo(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderItem, part_of=Order)
-    test_domain.register(ShippingInfo, part_of=Order)
+    test_domain.register(OrderItem)
+    test_domain.register(ShippingInfo)
     test_domain.init(traverse=False)
 
 

@@ -4,8 +4,7 @@ import re
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import HasMany, HasOne, String
 from protean.infra.dao import DAO
@@ -16,78 +15,78 @@ from tests.shared import provider_adapter
 _MODULE = "tests.repository.test_remove_child_descendants"
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name: String(default="o")
     lines = HasMany(f"{_MODULE}.Line")
     note = HasOne(f"{_MODULE}.Note")
 
 
-class Line(BaseEntity):
+class Line(Entity, part_of=Order):
     name: String(default="l")
     parts = HasMany(f"{_MODULE}.Part")
     label = HasOne(f"{_MODULE}.Label")
 
 
-class Part(BaseEntity):
+class Part(Entity, part_of=Line):
     name: String(default="p")
     marks = HasMany(f"{_MODULE}.Mark")
 
 
-class Mark(BaseEntity):
+class Mark(Entity, part_of=Part):
     name: String(default="m")
 
 
-class Label(BaseEntity):
+class Label(Entity, part_of=Line):
     text: String(default="lbl")
 
 
-class Note(BaseEntity):
+class Note(Entity, part_of=Order):
     text: String(default="n")
     tags = HasMany(f"{_MODULE}.Tag")
     stamp = HasOne(f"{_MODULE}.Stamp")
 
 
-class Stamp(BaseEntity):
+class Stamp(Entity, part_of=Note):
     code: String(default="s")
 
 
-class Tag(BaseEntity):
+class Tag(Entity, part_of=Note):
     name: String(default="t")
 
 
-class Shelf(BaseAggregate):
+class Shelf(Aggregate):
     name: String(default="s")
     racks = HasMany(f"{_MODULE}.Rack")
 
 
-class Rack(BaseEntity):
+class Rack(Entity, part_of=Shelf):
     name: String(default="r")
     bins = HasMany(f"{_MODULE}.Bin")
 
 
-class Bin(BaseEntity):
+class Bin(Entity, part_of=Rack):
     name: String(default="b")
     bags = HasMany(f"{_MODULE}.Bag")
 
 
-class Bag(BaseEntity):
+class Bag(Entity, part_of=Bin):
     name: String(default="c")
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(Line, part_of=Order)
-    test_domain.register(Part, part_of=Line)
-    test_domain.register(Mark, part_of=Part)
-    test_domain.register(Label, part_of=Line)
-    test_domain.register(Note, part_of=Order)
-    test_domain.register(Tag, part_of=Note)
-    test_domain.register(Stamp, part_of=Note)
+    test_domain.register(Line)
+    test_domain.register(Part)
+    test_domain.register(Mark)
+    test_domain.register(Label)
+    test_domain.register(Note)
+    test_domain.register(Tag)
+    test_domain.register(Stamp)
     test_domain.register(Shelf)
-    test_domain.register(Rack, part_of=Shelf)
-    test_domain.register(Bin, part_of=Rack)
-    test_domain.register(Bag, part_of=Bin)
+    test_domain.register(Rack)
+    test_domain.register(Bin)
+    test_domain.register(Bag)
     test_domain.init(traverse=False)
 
 

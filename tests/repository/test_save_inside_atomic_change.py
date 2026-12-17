@@ -6,22 +6,21 @@ inside it would store a state no check has passed.
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply, atomic_change
-from protean.core.entity import BaseEntity, invariant
-from protean.core.event import BaseEvent
+from protean import Aggregate, Entity, Event, Projection
+from protean.core.aggregate import apply, atomic_change
+from protean.core.entity import invariant
 from protean.core.index import Index
-from protean.core.projection import BaseProjection
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import HasMany, Identifier, String
 from protean.port.database import DatabaseCapabilities
 
 
-class Note(BaseEntity):
+class Note(Entity, part_of="Ledger"):
     body: String(max_length=50)
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate):
     updated_by: String(max_length=50)
     reviewer: String(max_length=50)
     notes = HasMany(Note)
@@ -34,25 +33,25 @@ class Ledger(BaseAggregate):
             )
 
 
-class Badge(BaseAggregate):
+class Badge(Aggregate, indexes=[Index("code", unique=True)]):
     code: String(max_length=20, unique=True)
 
 
-class LedgerSummary(BaseProjection):
+class LedgerSummary(Projection):
     ledger_id: Identifier(identifier=True)
     reviewer: String(max_length=50)
 
 
-class WalletOpened(BaseEvent):
+class WalletOpened(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
 
 
-class OwnerSet(BaseEvent):
+class OwnerSet(Event, part_of="Wallet"):
     wallet_id: Identifier(required=True)
     owner: String(required=True)
 
 
-class Wallet(BaseAggregate):
+class Wallet(Aggregate, event_sourced=True):
     owner: String(max_length=50)
 
     @classmethod
@@ -76,12 +75,12 @@ class Wallet(BaseAggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Ledger)
-    test_domain.register(Note, part_of=Ledger)
-    test_domain.register(Badge, indexes=[Index("code", unique=True)])
+    test_domain.register(Note)
+    test_domain.register(Badge)
     test_domain.register(LedgerSummary)
-    test_domain.register(Wallet, event_sourced=True)
-    test_domain.register(WalletOpened, part_of=Wallet)
-    test_domain.register(OwnerSet, part_of=Wallet)
+    test_domain.register(Wallet)
+    test_domain.register(WalletOpened)
+    test_domain.register(OwnerSet)
     test_domain.init(traverse=False)
 
 

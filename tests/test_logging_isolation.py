@@ -1,10 +1,17 @@
 import logging
+import os
+import subprocess
+import sys
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 import structlog
 
+from protean.domain import Domain
+from protean.integrations.logging import ProteanRedactionFilter
 from tests.logging_isolation import LoggingSnapshot
+from tests.shared import init_without_logging
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -123,3 +130,54 @@ def test_a_filter_added_to_pytest_capture_handler_is_removed(caplog):
 
     assert caplog.handler in root.handlers
     assert caplog.handler.filters == saved
+
+
+def test_logging_is_unconfigured_when_a_test_starts():
+    # Each test's logging snapshot would keep what a module configured at import.
+    filters = logging.getLogger().filters
+
+    assert not any(isinstance(f, ProteanRedactionFilter) for f in filters)
+    assert logging.getLogger("protean.server.engine").level == logging.NOTSET
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "tests/serialization/test_regression_cases.py",
+        "tests/verification/test_replay_determinism.py",
+    ],
+)
+def test_loading_a_suite_that_initializes_its_domain_leaves_logging_alone(path):
+    """The child pytest loads the suite's conftest before any root handler exists."""
+    env = {k: v for k, v in os.environ.items() if k != "PROTEAN_NO_AUTO_LOGGING"}
+    check = test_logging_is_unconfigured_when_a_test_starts.__name__
+
+    result = subprocess.run(
+        [
+            *(sys.executable, "-m", "pytest", "-p", "no:randomly"),
+            *(path, f"{__file__}::{check}", "-k", check),
+        ],
+        cwd=Path(__file__).parents[1],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stdout
+    assert "1 passed" in result.stdout
+
+
+def test_init_without_logging_skips_logging_configuration(monkeypatch):
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [])
+    monkeypatch.delenv("PROTEAN_NO_AUTO_LOGGING", raising=False)
+    filters = list(root.filters)
+    domain = Domain(name="Quiet")
+
+    init_without_logging(domain)
+
+    assert root.handlers == []
+    assert root.filters == filters
+    assert "PROTEAN_NO_AUTO_LOGGING" not in os.environ

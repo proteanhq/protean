@@ -2,9 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 from protean.ir.diagnostics import DiagnosticCode
@@ -14,22 +12,22 @@ from protean.utils.mixins import handle
 counter = 0
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     user_id: Identifier(identifier=True)
     email: String()
 
 
-class Login(BaseCommand):
+class Login(Command):
     user_id: Identifier()
 
 
-class UserCommandHandlers(BaseCommandHandler):
+class UserCommandHandlers(CommandHandler, part_of=User):
     @handle(Register)
     def register(self, event: Register) -> None:
         global counter
@@ -40,8 +38,8 @@ class UserCommandHandlers(BaseCommandHandler):
 @pytest.fixture(autouse=True)
 def register(test_domain):
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(UserCommandHandlers)
     test_domain.init(traverse=False)
 
 
@@ -63,8 +61,8 @@ def test_unregistered_command_raises_error(test_domain):
 
 def test_that_command_can_be_processed_inline(test_domain):
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(UserCommandHandlers)
     test_domain.init(traverse=False)
 
     assert test_domain.config["command_processing"] == Processing.SYNC.value
@@ -85,8 +83,8 @@ def test_that_command_is_persisted_in_message_store(test_domain):
 
 def test_command_handler_returns_value_when_processed_synchronously(test_domain):
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(UserCommandHandlers)
     test_domain.init(traverse=False)
 
     user_id = str(uuid4())

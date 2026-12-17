@@ -1,12 +1,12 @@
 import pytest
 
+from protean import ValueObject
 from protean.core.entity import invariant
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import ValidationError
 from protean.fields import Float, String
 
 
-class Balance(BaseValueObject):
+class Balance(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Float(required=True)
 

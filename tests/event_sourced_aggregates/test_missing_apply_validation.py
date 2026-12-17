@@ -1,21 +1,21 @@
 import logging
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import apply
 from protean.fields import Identifier, Integer, String
 
 
-class Deposited(BaseEvent):
+class Deposited(Event, part_of="Account"):
     account_id: Identifier()
     amount: Integer()
 
 
-class Withdrawn(BaseEvent):
+class Withdrawn(Event, part_of="Account"):
     account_id: Identifier()
     amount: Integer()
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     account_id: Identifier(identifier=True)
     balance: Integer(default=0)
 
@@ -24,12 +24,68 @@ class Account(BaseAggregate):
         self.balance += event.amount
 
 
+class FullAccountDeposited(Event, part_of="FullAccount"):
+    account_id: Identifier()
+    amount: Integer()
+
+
+class FullAccountWithdrawn(Event, part_of="FullAccount"):
+    account_id: Identifier()
+    amount: Integer()
+
+
+class FullAccount(Aggregate, event_sourced=True):
+    account_id: Identifier(identifier=True)
+    balance: Integer(default=0)
+
+    @apply
+    def deposited(self, event: FullAccountDeposited) -> None:
+        self.balance += event.amount
+
+    @apply
+    def withdrawn(self, event: FullAccountWithdrawn) -> None:
+        self.balance -= event.amount
+
+
+class RegularAggregate(Aggregate):
+    name: String()
+
+
+class SomethingHappened(Event, part_of=RegularAggregate):
+    name: String()
+
+
+class OtherAggregate(Aggregate):
+    name: String()
+
+
+class OtherEvent(Event, part_of=OtherAggregate):
+    name: String()
+
+
+class Ledger(Aggregate, event_sourced=True):
+    ledger_id: Identifier(identifier=True)
+
+
+class EntryRecorded(Event, part_of=Ledger):
+    ledger_id: Identifier()
+
+
+class Wallet(Aggregate, event_sourced=True, fact_events=True):
+    wallet_id: Identifier(identifier=True)
+    balance: Integer(default=0)
+
+
+class WalletCreated(Event, part_of=Wallet):
+    wallet_id: Identifier()
+
+
 class TestMissingApplyValidation:
     def test_event_without_apply_warns_at_init(self, test_domain, caplog):
-        test_domain.register(Account, event_sourced=True)
-        test_domain.register(Deposited, part_of=Account)
+        test_domain.register(Account)
+        test_domain.register(Deposited)
         # `Account` has no `@apply` handler for `Withdrawn`.
-        test_domain.register(Withdrawn, part_of=Account)
+        test_domain.register(Withdrawn)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain"):
             test_domain.init(traverse=False)
@@ -42,21 +98,9 @@ class TestMissingApplyValidation:
         )
 
     def test_all_events_with_apply_no_warning(self, test_domain, caplog):
-        class FullAccount(BaseAggregate):
-            account_id: Identifier(identifier=True)
-            balance: Integer(default=0)
-
-            @apply
-            def deposited(self, event: Deposited) -> None:
-                self.balance += event.amount
-
-            @apply
-            def withdrawn(self, event: Withdrawn) -> None:
-                self.balance -= event.amount
-
-        test_domain.register(FullAccount, event_sourced=True)
-        test_domain.register(Deposited, part_of=FullAccount)
-        test_domain.register(Withdrawn, part_of=FullAccount)
+        test_domain.register(FullAccount)
+        test_domain.register(FullAccountDeposited)
+        test_domain.register(FullAccountWithdrawn)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain"):
             test_domain.init(traverse=False)
@@ -64,14 +108,8 @@ class TestMissingApplyValidation:
         assert not any("@apply handler" in r.message for r in caplog.records)
 
     def test_non_es_aggregate_events_not_checked(self, test_domain, caplog):
-        class RegularAggregate(BaseAggregate):
-            name: String()
-
-        class SomethingHappened(BaseEvent):
-            name: String()
-
         test_domain.register(RegularAggregate)
-        test_domain.register(SomethingHappened, part_of=RegularAggregate)
+        test_domain.register(SomethingHappened)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain"):
             test_domain.init(traverse=False)
@@ -79,16 +117,10 @@ class TestMissingApplyValidation:
         assert not any("@apply handler" in r.message for r in caplog.records)
 
     def test_event_from_different_aggregate_not_warned(self, test_domain, caplog):
-        class OtherAggregate(BaseAggregate):
-            name: String()
-
-        class OtherEvent(BaseEvent):
-            name: String()
-
-        test_domain.register(Account, event_sourced=True)
-        test_domain.register(Deposited, part_of=Account)
+        test_domain.register(Account)
+        test_domain.register(Deposited)
         test_domain.register(OtherAggregate)
-        test_domain.register(OtherEvent, part_of=OtherAggregate)
+        test_domain.register(OtherEvent)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain"):
             test_domain.init(traverse=False)
@@ -97,14 +129,8 @@ class TestMissingApplyValidation:
         assert not any("@apply handler" in r.message for r in caplog.records)
 
     def test_warning_message_names_event_and_aggregate(self, test_domain, caplog):
-        class Ledger(BaseAggregate):
-            ledger_id: Identifier(identifier=True)
-
-        class EntryRecorded(BaseEvent):
-            ledger_id: Identifier()
-
-        test_domain.register(Ledger, event_sourced=True)
-        test_domain.register(EntryRecorded, part_of=Ledger)
+        test_domain.register(Ledger)
+        test_domain.register(EntryRecorded)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain"):
             test_domain.init(traverse=False)
@@ -117,15 +143,8 @@ class TestMissingApplyValidation:
         assert len(matching) == 1
 
     def test_fact_events_excluded_from_check(self, test_domain, caplog):
-        class Wallet(BaseAggregate):
-            wallet_id: Identifier(identifier=True)
-            balance: Integer(default=0)
-
-        class WalletCreated(BaseEvent):
-            wallet_id: Identifier()
-
-        test_domain.register(Wallet, event_sourced=True, fact_events=True)
-        test_domain.register(WalletCreated, part_of=Wallet)
+        test_domain.register(Wallet)
+        test_domain.register(WalletCreated)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain"):
             test_domain.init(traverse=False)

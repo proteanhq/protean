@@ -216,8 +216,12 @@ resolution, they benefit from Pydantic's core machinery:
   at the domain level, and converting datetimes to JSON-safe strings). This
   is the canonical serialization method for all domain elements.
 - **JSON Schema generation** via `model_json_schema()`. A constraint that
-  Pydantic runs maps to its JSON Schema keyword: `max_length` becomes
-  `maxLength`, and `choices` becomes `enum`. A `pattern` appears as the
+  Pydantic runs maps to its JSON Schema keyword. `max_length` becomes
+  `maxLength` on a string, `maxItems` on a list and `maxProperties` on a
+  typed dict such as `dict[str, int]`. On `Dict()` and on
+  `dict[str, Any] | list[Any]`, Pydantic writes `maxLength` beside the
+  `anyOf`, and a JSON Schema validator applies `maxLength` only to strings.
+  `choices` becomes `enum`. A `pattern` appears as the
   `_pattern` key, because Pydantic does not run it.
 - **Nested ValueObject validation**: Because ValueObject classes are Pydantic
   models, embedding them in an Aggregate or Entity produces proper nested
@@ -342,8 +346,7 @@ A string that names a class declared later in the module does not evaluate
 when the class is built. Protean leaves that bare annotation to Pydantic, which
 resolves the name later. A name local to the function that declares the
 class does not evaluate either, because the class's module does not hold it.
-Pydantic resolves that name later for a class that subclasses a base class.
-On a decorated class, Pydantic raises `PydanticUserError`.
+Pydantic resolves that name later for a class declared with a class statement.
 A `field()` call with such an annotation raises
 `IncorrectUsageError`, because Protean needs the type to build the field.
 

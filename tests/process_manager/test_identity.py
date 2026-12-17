@@ -2,24 +2,22 @@ import operator
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, ProcessManager
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 from protean.utils.reflection import declared_fields
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name = String()
 
 
-class Placed(BaseEvent):
+class Placed(Event, part_of=Order):
     order_id = Identifier(required=True)
 
 
-class WithBase(BaseProcessManager):
+class WithBase(ProcessManager, aggregates=[Order]):
     order_id = Identifier()
     state = String(default="new")
 
@@ -35,11 +33,11 @@ class DecoratorOnly:
     def on_placed(self, event: Placed) -> None: ...
 
 
-class ChildOfWithBase(WithBase):
+class ChildOfWithBase(WithBase, aggregates=[Order]):
     pass
 
 
-class OldShape(BaseProcessManager):
+class OldShape(ProcessManager, aggregates=[Order]):
     """A process manager whose ``id`` field receives the correlation value.
 
     Its transitions match those that an earlier decorator-form process manager wrote.
@@ -53,11 +51,28 @@ class OldShape(BaseProcessManager):
     def on_placed(self, event: Placed) -> None: ...
 
 
+class OldShapeInDecoratorOnlyStream(
+    ProcessManager, aggregates=[Order], stream_category="decorator_only"
+):
+    """``OldShape`` writing to the stream category of ``DecoratorOnly``."""
+
+    id = Identifier(identifier=True)
+    order_id = Identifier()
+    state = String(default="placed")
+
+    @handle(Placed, start=True, correlate="order_id")
+    def on_placed(self, event: Placed) -> None: ...
+
+
+class Registered(ProcessManager):
+    order_id = Identifier()
+
+
 @pytest.fixture
 def pm_classes(test_domain):
     test_domain.register(Order)
-    test_domain.register(Placed, part_of=Order)
-    with_base = test_domain.register(WithBase, aggregates=[Order])
+    test_domain.register(Placed)
+    with_base = test_domain.register(WithBase)
     decorator_only = test_domain.process_manager(aggregates=[Order])(DecoratorOnly)
     test_domain.init(traverse=False)
     return [with_base, decorator_only]
@@ -79,16 +94,16 @@ class TestDeclaredFields:
     def test_auto_add_id_field_is_not_an_option(self, test_domain, value):
         with pytest.raises(ConfigurationError) as exc:
 
-            @test_domain.process_manager(aggregates=[Order], auto_add_id_field=value)
-            class WithOption:
+            class WithOption(
+                ProcessManager,
+                aggregates=[Order],
+                auto_add_id_field=value,
+            ):
                 order_id = Identifier()
 
         assert "auto_add_id_field" in str(exc.value)
 
     def test_register_rejects_auto_add_id_field(self, test_domain):
-        class Registered(BaseProcessManager):
-            order_id = Identifier()
-
         with pytest.raises(ConfigurationError) as exc:
             test_domain.register(
                 Registered, aggregates=[Order], auto_add_id_field=False
@@ -111,7 +126,7 @@ class TestStartedInstanceEquality:
             assert a != c
 
     def test_a_child_class_is_not_equal_to_its_parent(self, test_domain, pm_classes):
-        test_domain.register(ChildOfWithBase, aggregates=[Order])
+        test_domain.register(ChildOfWithBase)
         test_domain.init(traverse=False)
 
         parent = pm_classes[0]._load_or_create("o-1", is_start=True)
@@ -153,16 +168,15 @@ class TestReloadedInstanceEquality:
 class TestStreamWrittenWithAnIdField:
     def test_the_stream_still_loads(self, test_domain, pm_classes):
         decorator_only = pm_classes[1]
-        test_domain.register(
-            OldShape,
-            aggregates=[Order],
-            stream_category="decorator_only",
-        )
+        test_domain.register(OldShapeInDecoratorOnlyStream)
         test_domain.init(traverse=False)
-        assert OldShape.meta_.stream_category == decorator_only.meta_.stream_category
+        assert (
+            OldShapeInDecoratorOnlyStream.meta_.stream_category
+            == decorator_only.meta_.stream_category
+        )
 
-        OldShape._handle(Placed(order_id="o-7"))
-        stream_name = f"{OldShape.meta_.stream_category}-o-7"
+        OldShapeInDecoratorOnlyStream._handle(Placed(order_id="o-7"))
+        stream_name = f"{OldShapeInDecoratorOnlyStream.meta_.stream_category}-o-7"
         messages = test_domain.event_store.read(stream_name)
         assert len(messages) == 1
         assert messages[0].to_domain_object().state["id"] == "o-7"
@@ -174,7 +188,7 @@ class TestStreamWrittenWithAnIdField:
         assert pm == decorator_only._load_or_create("o-7", is_start=False)
 
     def test_an_explicit_id_field_reads_the_stored_value(self, test_domain, pm_classes):
-        test_domain.register(OldShape, aggregates=[Order])
+        test_domain.register(OldShape)
         test_domain.init(traverse=False)
 
         OldShape._handle(Placed(order_id="o-6"))
@@ -186,7 +200,7 @@ class TestStreamWrittenWithAnIdField:
     def test_an_explicit_id_field_takes_the_correlation_value_when_none_is_stored(
         self, test_domain, pm_classes
     ):
-        test_domain.register(OldShape, aggregates=[Order])
+        test_domain.register(OldShape)
         test_domain.init(traverse=False)
 
         OldShape._handle(Placed(order_id="o-9"))
@@ -203,7 +217,7 @@ class TestStreamWrittenWithAnIdField:
     def test_class_keyword_rejects_auto_add_id_field(self):
         with pytest.raises(ConfigurationError) as exc:
 
-            class Keyworded(BaseProcessManager, auto_add_id_field=False):
+            class Keyworded(ProcessManager, auto_add_id_field=False):
                 order_id = Identifier()
 
         assert "auto_add_id_field" in str(exc.value)

@@ -6,8 +6,7 @@ A developer raises a domain event when an order is placed:
 
 ```python
 # fragment
-@domain.event(part_of=Order)
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
 ```
 
@@ -16,8 +15,7 @@ send a confirmation email:
 
 ```python
 # fragment
-@domain.event_handler(part_of=Notification)
-class NotificationEventHandler(BaseEventHandler):
+class NotificationEventHandler(EventHandler, part_of=Notification):
 
     @handle(OrderPlaced)
     def send_confirmation(self, event: OrderPlaced):
@@ -40,8 +38,7 @@ different bounded context. Now a projector also needs the data:
 
 ```python
 # fragment
-@domain.projector(projector_for=OrderSummaryProjection, aggregates=[Order])
-class OrderSummaryProjector(BaseProjector):
+class OrderSummaryProjector(Projector, projector_for=OrderSummaryProjection, aggregates=[Order]):
 
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
@@ -234,8 +231,7 @@ consumer needs should be omitted:
 ```python
 # fragment
 # Too much -- includes internal implementation details
-@domain.event(part_of=Order)
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     internal_processing_flags: Dict()     # Internal detail, no consumer needs this
@@ -355,8 +351,7 @@ consider that consumers may be added later.
 ```python
 # fragment
 # Anti-pattern: event that's useless without a query
-@domain.event(part_of=Order)
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
     # That's it. Every consumer must load the Order aggregate.
 ```
@@ -366,8 +361,7 @@ class OrderPlaced(BaseEvent):
 ```python
 # fragment
 # Anti-pattern: event with every field from the aggregate
-@domain.event(part_of=Order)
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     customer_name: String()
@@ -395,8 +389,7 @@ can compute.
 ```python
 # fragment
 # Anti-pattern: leaking implementation details
-@domain.event(part_of=Order)
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
     state_machine_state: String()   # Internal implementation detail
     _version: Integer()             # Framework concern

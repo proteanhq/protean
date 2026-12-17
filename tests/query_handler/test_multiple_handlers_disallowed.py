@@ -2,39 +2,100 @@ import re
 
 import pytest
 
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
+from protean import Projection, Query, QueryHandler
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields import Float, Identifier, String
 from protean.utils.mixins import read
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     customer_name = String(max_length=100)
     total_amount = Float()
 
 
-class GetOrdersByCustomer(BaseQuery):
+class GetOrdersByCustomer(Query, part_of=OrderSummary):
     customer_id = Identifier(required=True)
+
+
+class DuplicateHandler(QueryHandler, part_of=OrderSummary):
+    @read(GetOrdersByCustomer)
+    def method_one(self, query):
+        return []
+
+    @read(GetOrdersByCustomer)
+    def method_two(self, query):
+        return []
+
+
+class FirstHandler(QueryHandler, part_of=OrderSummary):
+    @read(GetOrdersByCustomer)
+    def by_customer(self, query):
+        return []
+
+
+class SecondHandler(QueryHandler, part_of=OrderSummary):
+    @read(GetOrdersByCustomer)
+    def by_customer(self, query):
+        return []
+
+
+class ZListOrders(Query, part_of=OrderSummary):
+    customer_id = Identifier(required=True)
+
+
+class AGetOrder(Query, part_of=OrderSummary):
+    order_id = Identifier(required=True)
+
+
+class FirstHandlerOfListAndGet(QueryHandler, part_of=OrderSummary):
+    @read(ZListOrders)
+    def fetch_orders(self, query):
+        return []
+
+    @read(AGetOrder)
+    def get_order(self, query):
+        return None
+
+
+class SecondHandlerOfListAndGet(QueryHandler, part_of=OrderSummary):
+    @read(ZListOrders)
+    def fetch_orders(self, query):
+        return []
+
+    @read(AGetOrder)
+    def get_order(self, query):
+        return None
+
+
+class ThirdHandler(QueryHandler, part_of=OrderSummary):
+    @read(ZListOrders)
+    def fetch_orders(self, query):
+        return []
+
+
+class GetOrderById(Query, part_of=OrderSummary):
+    order_id = Identifier(required=True)
+
+
+class OrderHandler(QueryHandler, part_of=OrderSummary):
+    @read(GetOrderById)
+    def by_id(self, query):
+        return None
+
+
+class CustomerHandler(QueryHandler, part_of=OrderSummary):
+    @read(GetOrdersByCustomer)
+    def by_customer(self, query):
+        return ["customer-orders"]
 
 
 class TestMultipleHandlersDisallowed:
     def test_two_methods_for_same_query_in_one_handler(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
 
-        class DuplicateHandler(BaseQueryHandler):
-            @read(GetOrdersByCustomer)
-            def method_one(self, query):
-                return []
-
-            @read(GetOrdersByCustomer)
-            def method_two(self, query):
-                return []
-
-        test_domain.register(DuplicateHandler, part_of=OrderSummary)
+        test_domain.register(DuplicateHandler)
 
         with pytest.raises(
             NotSupportedError,
@@ -44,20 +105,10 @@ class TestMultipleHandlersDisallowed:
 
     def test_two_handler_classes_for_same_query(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
 
-        class FirstHandler(BaseQueryHandler):
-            @read(GetOrdersByCustomer)
-            def by_customer(self, query):
-                return []
-
-        class SecondHandler(BaseQueryHandler):
-            @read(GetOrdersByCustomer)
-            def by_customer(self, query):
-                return []
-
-        test_domain.register(FirstHandler, part_of=OrderSummary)
-        test_domain.register(SecondHandler, part_of=OrderSummary)
+        test_domain.register(FirstHandler)
+        test_domain.register(SecondHandler)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -69,20 +120,10 @@ class TestMultipleHandlersDisallowed:
 
     def test_check_reports_two_handler_classes_for_same_query(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
 
-        class FirstHandler(BaseQueryHandler):
-            @read(GetOrdersByCustomer)
-            def by_customer(self, query):
-                return []
-
-        class SecondHandler(BaseQueryHandler):
-            @read(GetOrdersByCustomer)
-            def by_customer(self, query):
-                return []
-
-        test_domain.register(FirstHandler, part_of=OrderSummary)
-        test_domain.register(SecondHandler, part_of=OrderSummary)
+        test_domain.register(FirstHandler)
+        test_domain.register(SecondHandler)
 
         report = test_domain.check(traverse=False)
 
@@ -100,43 +141,14 @@ class TestMultipleHandlersDisallowed:
         ]
 
     def test_message_lists_every_duplicated_query_sorted(self, test_domain):
-        class ZListOrders(BaseQuery):
-            customer_id = Identifier(required=True)
-
-        class AGetOrder(BaseQuery):
-            order_id = Identifier(required=True)
-
         test_domain.register(OrderSummary)
         # The handlers read ZListOrders first, so only sorting puts AGetOrder first.
-        test_domain.register(ZListOrders, part_of=OrderSummary)
-        test_domain.register(AGetOrder, part_of=OrderSummary)
+        test_domain.register(ZListOrders)
+        test_domain.register(AGetOrder)
 
-        class FirstHandler(BaseQueryHandler):
-            @read(ZListOrders)
-            def fetch_orders(self, query):
-                return []
-
-            @read(AGetOrder)
-            def get_order(self, query):
-                return None
-
-        class SecondHandler(BaseQueryHandler):
-            @read(ZListOrders)
-            def fetch_orders(self, query):
-                return []
-
-            @read(AGetOrder)
-            def get_order(self, query):
-                return None
-
-        class ThirdHandler(BaseQueryHandler):
-            @read(ZListOrders)
-            def fetch_orders(self, query):
-                return []
-
-        test_domain.register(FirstHandler, part_of=OrderSummary)
-        test_domain.register(SecondHandler, part_of=OrderSummary)
-        test_domain.register(ThirdHandler, part_of=OrderSummary)
+        test_domain.register(FirstHandlerOfListAndGet)
+        test_domain.register(SecondHandlerOfListAndGet)
+        test_domain.register(ThirdHandler)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -147,25 +159,12 @@ class TestMultipleHandlersDisallowed:
         )
 
     def test_handler_classes_for_different_queries_pass_init(self, test_domain):
-        class GetOrderById(BaseQuery):
-            order_id = Identifier(required=True)
-
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-        test_domain.register(GetOrderById, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
+        test_domain.register(GetOrderById)
 
-        class CustomerHandler(BaseQueryHandler):
-            @read(GetOrdersByCustomer)
-            def by_customer(self, query):
-                return []
-
-        class OrderHandler(BaseQueryHandler):
-            @read(GetOrderById)
-            def by_id(self, query):
-                return None
-
-        test_domain.register(CustomerHandler, part_of=OrderSummary)
-        test_domain.register(OrderHandler, part_of=OrderSummary)
+        test_domain.register(CustomerHandler)
+        test_domain.register(OrderHandler)
 
         test_domain.init(traverse=False)
 
@@ -175,26 +174,12 @@ class TestMultipleHandlersDisallowed:
         self, test_domain
     ):
         """Dispatching an unread query adds no key to the handler map (#2448)."""
-
-        class GetOrderById(BaseQuery):
-            order_id = Identifier(required=True)
-
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-        test_domain.register(GetOrderById, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
+        test_domain.register(GetOrderById)
 
-        class OrderHandler(BaseQueryHandler):
-            @read(GetOrderById)
-            def by_id(self, query):
-                return None
-
-        class CustomerHandler(BaseQueryHandler):
-            @read(GetOrdersByCustomer)
-            def by_customer(self, query):
-                return ["customer-orders"]
-
-        test_domain.register(OrderHandler, part_of=OrderSummary)
-        test_domain.register(CustomerHandler, part_of=OrderSummary)
+        test_domain.register(OrderHandler)
+        test_domain.register(CustomerHandler)
         test_domain.init(traverse=False)
 
         query = GetOrdersByCustomer(customer_id="c1")

@@ -65,8 +65,8 @@ class _ReferenceField(Field):
     def _cast_to_type(self, value: Any) -> Any:
         """Return ``value`` without validation.
 
-        ``Reference.__set__`` sets the value after it checks the referenced entity's
-        type and identity.
+        The shadow value is stored unchecked: an identifier carries no class to
+        check against the target.
         """
         return value
 
@@ -88,7 +88,9 @@ class Reference(FieldCacheMixin, Field):
     The entity also gets a shadow attribute that holds the referenced entity's
     identifier. Its name is ``referenced_as`` when set, else
     ``<field>_<identifier field>``. Assigning an unsaved entity, whose identifier is
-    ``None``, raises ``ValueError``.
+    ``None``, raises ``ValueError``. Assigning an object that is not an instance of
+    the resolved ``to_cls``, or passing one to the entity's constructor, raises
+    ``ValidationError``.
 
     Args:
         to_cls: The target entity class, or its name.
@@ -207,6 +209,26 @@ class Reference(FieldCacheMixin, Field):
 
     def _fetch_objects(self, key: str, value: Any) -> Any:
         return current_domain.repository_for(self.to_cls).find_by(**{key: value})
+
+    @override
+    def _load(self, value: Any) -> Any:
+        """Return ``value`` after ``Field._load``.
+
+        Raises:
+            ValidationError: ``value`` is neither an empty value nor an instance of
+                the resolved ``to_cls``. The check runs before the validators.
+        """
+        # A falsy object such as ``0`` is checked too. Only the field's empty values
+        # skip the check.
+        if (
+            value not in self.empty_values
+            # An unresolved ``to_cls`` is a string, and ``isinstance`` cannot take it.
+            and isinstance(self.to_cls, type)
+            and not isinstance(value, self.to_cls)
+        ):
+            raise _wrong_type_error(self.field_name, self.to_cls)
+
+        return super()._load(value)
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
@@ -459,7 +481,7 @@ class HasOne(Association):
                 ) from err
 
         if value is not None and not isinstance(value, self._target_cls):
-            raise _wrong_type_error(self)
+            raise _wrong_type_error(self.field_name, self._target_cls)
 
         super().__set__(instance, value)
 
@@ -769,11 +791,11 @@ def _postcheck_root(instance: Any) -> None:
         instance._root._postcheck()
 
 
-def _wrong_type_error(field: Association) -> ValidationError:
+def _wrong_type_error(field_name: "str | None", cls: type) -> ValidationError:
     return ValidationError(
         {
             "_entity": [
-                f"Value assigned to '{field.field_name}' is not of type '{field._target_cls.__name__}'"
+                f"Value assigned to '{field_name}' is not of type '{cls.__name__}'"
             ]
         }
     )
@@ -782,7 +804,7 @@ def _wrong_type_error(field: Association) -> ValidationError:
 def _check_item_types(field: Association, items: list[Any]) -> None:
     for item in items:
         if not isinstance(item, field._target_cls):
-            raise _wrong_type_error(field)
+            raise _wrong_type_error(field.field_name, field._target_cls)
 
 
 def _id_field_name(entity_or_cls: Any) -> str:

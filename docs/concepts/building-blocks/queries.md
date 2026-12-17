@@ -48,7 +48,7 @@ immediately.
 ### A query can declare its result type. { data-toc-label="Result Type" }
 
 A query may state the type its handler returns by subscripting the base:
-`class GetOrderById(BaseQuery[OrderSummary])`. `domain.dispatch(query)` then
+`class GetOrderById(Query[OrderSummary])`. `domain.dispatch(query)` then
 resolves to that type at the call site instead of `Any`, checked by both mypy
 and pyright. Declaring the result type is optional and changes nothing at
 runtime.

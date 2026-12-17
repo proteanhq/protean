@@ -6,7 +6,7 @@ when an old stored payload loads.
 
 import pytest
 
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Event, Upcaster
 from protean.domain import Domain
 from protean.fields import String
 from protean.ir.builder import IRBuilder
@@ -33,6 +33,59 @@ class TestMissingUpcasterSourceVersions:
         assert missing_upcaster_source_versions(edges, current) == expected
 
 
+class Order(Aggregate, event_sourced=True):
+    name = String()
+
+
+class OrderPlaced(Event, part_of=Order):
+    __version__ = 3
+    name = String()
+
+
+class OrderPlacedAtVersion2(Event, part_of=Order):
+    __version__ = 2
+    name = String()
+
+
+class OrderPlacedAtVersion1(Event, part_of=Order):  # The default version is 1.
+    name = String()
+
+
+class BaseOrderEvent(Event, part_of=Order, abstract=True):
+    __version__ = 2
+    name = String()
+
+
+class UpcastV1ToV2(
+    Upcaster,
+    event_type=OrderPlaced,
+    from_version=1,
+    to_version=2,
+):
+    def upcast(self, data):
+        return data
+
+
+class UpcastV2ToV3(
+    Upcaster,
+    event_type=OrderPlaced,
+    from_version=2,
+    to_version=3,
+):
+    def upcast(self, data):
+        return data
+
+
+class UpcastV1ToV2ByEventName(
+    Upcaster,
+    event_type="OrderPlacedAtVersion2",
+    from_version=1,
+    to_version=2,
+):
+    def upcast(self, data):
+        return data
+
+
 @pytest.mark.no_test_domain
 class TestUpcasterGapDiagnostic:
     def _gaps(self, domain):
@@ -41,159 +94,111 @@ class TestUpcasterGapDiagnostic:
 
     def test_zero_upcasters_at_v2_is_a_gap(self):
         domain = Domain(name="GapZero")
+        try:
+            domain.register(Order)
+            domain.register(OrderPlacedAtVersion2)
 
-        @domain.aggregate(event_sourced=True)
-        class Order:
-            name = String()
-
-        @domain.event(part_of=Order)
-        class OrderPlaced:
-            __version__ = 2
-            name = String()
-
-        gaps = self._gaps(domain)
-        assert len(gaps) == 1
-        assert gaps[0]["level"] == "warning"
-        assert "OrderPlaced" in gaps[0]["element"]
-        assert "v1" in gaps[0]["message"]
+            gaps = self._gaps(domain)
+            assert len(gaps) == 1
+            assert gaps[0]["level"] == "warning"
+            assert (
+                gaps[0]["element"]
+                == "tests.upcaster.test_upcaster_gap.OrderPlacedAtVersion2"
+            )
+            assert "v1" in gaps[0]["message"]
+        finally:
+            domain.close()
 
     def test_partial_coverage_is_a_gap(self):
         domain = Domain(name="GapPartial")
+        try:
+            domain.register(Order)
+            domain.register(OrderPlaced)
+            domain.register(UpcastV2ToV3)
 
-        @domain.aggregate(event_sourced=True)
-        class Order:
-            name = String()
-
-        @domain.event(part_of=Order)
-        class OrderPlaced:
-            __version__ = 3
-            name = String()
-
-        @domain.upcaster(event_type=OrderPlaced, from_version=2, to_version=3)
-        class UpcastV2ToV3(BaseUpcaster):
-            def upcast(self, data):
-                return data
-
-        gaps = self._gaps(domain)
-        assert len(gaps) == 1
-        # The 2-to-3 upcaster covers v2 and leaves v1 uncovered.
-        assert "OrderPlaced" in gaps[0]["element"]
-        assert "v1" in gaps[0]["message"]
+            gaps = self._gaps(domain)
+            assert len(gaps) == 1
+            # The 2-to-3 upcaster covers v2 and leaves v1 uncovered.
+            assert "OrderPlaced" in gaps[0]["element"]
+            assert "v1" in gaps[0]["message"]
+        finally:
+            domain.close()
 
     def test_full_coverage_is_not_a_gap(self):
         domain = Domain(name="NoGap")
+        try:
+            domain.register(Order)
+            domain.register(OrderPlaced)
+            domain.register(UpcastV1ToV2)
+            domain.register(UpcastV2ToV3)
 
-        @domain.aggregate(event_sourced=True)
-        class Order:
-            name = String()
-
-        @domain.event(part_of=Order)
-        class OrderPlaced:
-            __version__ = 3
-            name = String()
-
-        @domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-        class UpcastV1ToV2(BaseUpcaster):
-            def upcast(self, data):
-                return data
-
-        @domain.upcaster(event_type=OrderPlaced, from_version=2, to_version=3)
-        class UpcastV2ToV3(BaseUpcaster):
-            def upcast(self, data):
-                return data
-
-        assert self._gaps(domain) == []
+            assert self._gaps(domain) == []
+        finally:
+            domain.close()
 
     def test_v1_event_is_not_a_gap(self):
         domain = Domain(name="V1Only")
+        try:
+            domain.register(Order)
+            domain.register(OrderPlacedAtVersion1)
 
-        @domain.aggregate(event_sourced=True)
-        class Order:
-            name = String()
-
-        @domain.event(part_of=Order)
-        class OrderPlaced:  # The default version is 1.
-            name = String()
-
-        assert self._gaps(domain) == []
+            assert self._gaps(domain) == []
+        finally:
+            domain.close()
 
     def test_abstract_event_is_not_a_gap(self):
         """An abstract event is a base class with no stored payloads, so the check skips it at any version."""
         domain = Domain(name="AbsGap")
+        try:
+            domain.register(Order)
+            domain.register(BaseOrderEvent, abstract=True)
 
-        @domain.aggregate(event_sourced=True)
-        class Order:
-            name = String()
-
-        @domain.event(part_of=Order, abstract=True)
-        class BaseOrderEvent:
-            __version__ = 2
-            name = String()
-
-        assert self._gaps(domain) == []
+            assert self._gaps(domain) == []
+        finally:
+            domain.close()
 
     def test_string_event_type_upcaster_is_credited(self):
         domain = Domain(name="StrCovered")
+        try:
+            domain.register(Order)
+            domain.register(OrderPlacedAtVersion2)
+            domain.register(UpcastV1ToV2ByEventName)
 
-        @domain.aggregate(event_sourced=True)
-        class Order:
-            name = String()
-
-        @domain.event(part_of=Order)
-        class OrderPlaced:
-            __version__ = 2
-            name = String()
-
-        @domain.upcaster(event_type="OrderPlaced", from_version=1, to_version=2)
-        class UpcastV1ToV2(BaseUpcaster):
-            def upcast(self, data):
-                return data
-
-        assert self._gaps(domain) == []
+            assert self._gaps(domain) == []
+        finally:
+            domain.close()
 
     def test_rule_reads_the_upcaster_edges_from_the_ir(self, monkeypatch):
         # The rule reads its edges from ``ir["upcasters"]``. An edge missing there
         # is a gap even while the registry still holds its upcaster.
         domain = Domain(name="IrEdges")
+        try:
+            domain.register(Order)
+            domain.register(OrderPlaced)
+            domain.register(UpcastV1ToV2)
+            domain.register(UpcastV2ToV3)
 
-        @domain.aggregate(event_sourced=True)
-        class Order:
-            name = String()
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            assert ir["upcasters"]["OrderPlaced"] == [
+                {"from_version": 1, "to_version": 2},
+                {"from_version": 2, "to_version": 3},
+            ]
+            assert all(d["code"] != "UPCASTER_GAP" for d in ir["diagnostics"])
 
-        @domain.event(part_of=Order)
-        class OrderPlaced:
-            __version__ = 3
-            name = String()
+            # The IR section loses the 2 -> 3 edge, and the registry keeps it.
+            original = IRBuilder._build_upcasters
 
-        @domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-        class UpcastV1ToV2(BaseUpcaster):
-            def upcast(self, data):
-                return data
+            def without_last_edge(builder):
+                section = original(builder)
+                section["OrderPlaced"] = section["OrderPlaced"][:1]
+                return section
 
-        @domain.upcaster(event_type=OrderPlaced, from_version=2, to_version=3)
-        class UpcastV2ToV3(BaseUpcaster):
-            def upcast(self, data):
-                return data
+            monkeypatch.setattr(IRBuilder, "_build_upcasters", without_last_edge)
+            ir = IRBuilder(domain).build()
 
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        assert ir["upcasters"]["OrderPlaced"] == [
-            {"from_version": 1, "to_version": 2},
-            {"from_version": 2, "to_version": 3},
-        ]
-        assert all(d["code"] != "UPCASTER_GAP" for d in ir["diagnostics"])
-
-        # The IR section loses the 2 -> 3 edge, and the registry keeps it.
-        original = IRBuilder._build_upcasters
-
-        def without_last_edge(builder):
-            section = original(builder)
-            section["OrderPlaced"] = section["OrderPlaced"][:1]
-            return section
-
-        monkeypatch.setattr(IRBuilder, "_build_upcasters", without_last_edge)
-        ir = IRBuilder(domain).build()
-
-        gaps = [d for d in ir["diagnostics"] if d["code"] == "UPCASTER_GAP"]
-        assert len(gaps) == 1
-        assert "v1, v2" in gaps[0]["message"]
+            gaps = [d for d in ir["diagnostics"] if d["code"] == "UPCASTER_GAP"]
+            assert len(gaps) == 1
+            assert "v1, v2" in gaps[0]["message"]
+        finally:
+            domain.close()

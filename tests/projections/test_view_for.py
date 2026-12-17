@@ -1,8 +1,7 @@
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.projection import BaseProjection
+from protean import Aggregate, Projection
 from protean.core.queryset import ReadOnlyQuerySet
 from protean.core.view import ReadView
 from protean.exceptions import (
@@ -15,20 +14,20 @@ from protean.integrations.pytest import assert_no_subquery_wrap, assert_query_co
 from tests.shared import provider_adapter
 
 
-class PersonProjection(BaseProjection):
+class PersonProjection(Projection):
     person_id: str = Field(json_schema_extra={"identifier": True})
     first_name: str
     last_name: str | None = None
     age: int = 21
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     first_name: str
     last_name: str | None = None
     age: int = 21
 
 
-class CachedPersonProjection(BaseProjection):
+class CachedPersonProjection(Projection, cache="default"):
     person_id: str = Field(json_schema_extra={"identifier": True})
     first_name: str
     last_name: str | None = None
@@ -243,7 +242,7 @@ class TestReadViewNoWriteAccess:
 class TestCacheBackedReadView:
     @pytest.fixture(autouse=True)
     def register_cached_projection(self, test_domain):
-        test_domain.register(CachedPersonProjection, cache="default")
+        test_domain.register(CachedPersonProjection)
         test_domain.init(traverse=False)
 
     @pytest.fixture

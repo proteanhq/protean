@@ -102,9 +102,8 @@ The examples in this section use the `User` aggregate from that domain:
 The session-scoped `app_fixture` initializes the domain **once** for the
 entire test run. The per-test `_ctx` fixture activates the domain context
 and automatically resets all data (providers, brokers, event store) after
-each test. Since your domain elements are decorated in your application
-code, `domain.init()` (called inside `setup()`) discovers and wires them
-automatically.
+each test. `domain.init()` (called inside `setup()`) registers each element
+class in the domain's folder and wires them automatically.
 
 !!!tip "Use `domain.toml` for test configuration"
     Instead of setting `event_processing` and `command_processing` in code,
@@ -154,6 +153,25 @@ in `TEST_DB` fails the run instead of quietly falling back to memory:
 # fragment
 --8<-- "guides/testing/fixtures-and-patterns/integration_ready/test_provider.py:provider_check"
 ```
+
+## Element classes in tests
+
+An application's tests use `DomainFixture` on the application's domain.
+`init()` registers every element class in the domain's folder, so the tests
+declare no element classes and register nothing.
+
+A library's tests have no application domain. They declare element classes at
+module level, and a fixture builds a domain for each test. The fixture passes
+each class to `register()` with no options, calls `init(traverse=False)` and
+closes the domain after the test:
+
+```python
+--8<-- "guides/testing/fixtures-and-patterns/library/test_library.py:library"
+```
+
+A class belongs to one live domain at a time. `domain.close()` releases the
+class, so the next test's domain can register it. The fixture calls `close()`
+in a `finally` block, so a step that raises still releases the class.
 
 ## Common Fixture Patterns
 

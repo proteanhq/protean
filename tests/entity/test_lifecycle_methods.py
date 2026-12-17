@@ -1,13 +1,12 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import ValidationError
 
 from .elements import Area, Building, BuildingStatus
 
 
-@pytest.mark.parametrize("base", [BaseEntity, BaseAggregate])
+@pytest.mark.parametrize("base", [Entity, Aggregate])
 def test_base_has_no_defaults_hook(base):
     assert hasattr(base, "defaults") is False
 
@@ -16,7 +15,7 @@ class TestFactory:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Area)
-        test_domain.register(Building, part_of=Area)
+        test_domain.register(Building)
         test_domain.init(traverse=False)
 
     def test_that_building_is_marked_as_done_if_4_floors(self):
@@ -48,7 +47,7 @@ class TestFactory:
 class TestInvariantValidation:
     def test_that_building_cannot_be_WIP_if_above_4_floors(self, test_domain):
         test_domain.register(Area)
-        test_domain.register(Building, part_of=Area)
+        test_domain.register(Building)
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError):

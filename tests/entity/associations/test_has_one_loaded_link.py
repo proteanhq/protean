@@ -2,18 +2,17 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.fields import HasOne, String
 from protean.infra.dao import DAO
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     number = String(required=True)
     receipt = HasOne("Receipt")
 
 
-class Receipt(BaseEntity):
+class Receipt(Entity, part_of=Order):
     text = String(required=True)
 
 
@@ -21,7 +20,7 @@ class Receipt(BaseEntity):
 def register_elements(test_domain):
     test_domain.config["identity_type"] = "uuid"
     test_domain.register(Order)
-    test_domain.register(Receipt, part_of=Order)
+    test_domain.register(Receipt)
     test_domain.init(traverse=False)
 
 

@@ -1,9 +1,6 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, EventHandler, ProcessManager
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
@@ -19,22 +16,45 @@ from .elements import (
 )
 
 
+class User(Aggregate):
+    name: String()
+
+
+class UserRegistered(Event, part_of=User):
+    user_id: Identifier()
+
+
+class UserEventHandlers(EventHandler, part_of=User):
+    @handle(UserRegistered)
+    def on_registered(self, event: UserRegistered) -> None:
+        pass
+
+
+class SomeEvent(Event):
+    ext_order_id: Identifier()
+
+
+class DictCorrelatePM(ProcessManager):
+    my_order_id: Identifier()
+
+    @handle(SomeEvent, start=True, correlate={"my_order_id": "ext_order_id"})
+    def on_something(self, event: SomeEvent) -> None:
+        pass
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
     test_domain.register(Payment)
-    test_domain.register(PaymentConfirmed, part_of=Payment)
-    test_domain.register(PaymentFailed, part_of=Payment)
+    test_domain.register(PaymentConfirmed)
+    test_domain.register(PaymentFailed)
     test_domain.register(Shipping)
-    test_domain.register(ShipmentDelivered, part_of=Shipping)
+    test_domain.register(ShipmentDelivered)
 
 
 def test_handle_decorator_preserves_start_attribute(test_domain):
-    test_domain.register(
-        OrderFulfillmentPM,
-        stream_categories=["test::order", "test::payment", "test::shipping"],
-    )
+    test_domain.register(OrderFulfillmentPM)
     test_domain.init(traverse=False)
 
     for handlers in OrderFulfillmentPM._handlers.values():
@@ -46,10 +66,7 @@ def test_handle_decorator_preserves_start_attribute(test_domain):
 
 
 def test_handle_decorator_preserves_correlate_attribute(test_domain):
-    test_domain.register(
-        OrderFulfillmentPM,
-        stream_categories=["test::order", "test::payment", "test::shipping"],
-    )
+    test_domain.register(OrderFulfillmentPM)
     test_domain.init(traverse=False)
 
     for handlers in OrderFulfillmentPM._handlers.values():
@@ -58,10 +75,7 @@ def test_handle_decorator_preserves_correlate_attribute(test_domain):
 
 
 def test_handle_decorator_preserves_end_attribute(test_domain):
-    test_domain.register(
-        OrderFulfillmentPM,
-        stream_categories=["test::order", "test::payment", "test::shipping"],
-    )
+    test_domain.register(OrderFulfillmentPM)
     test_domain.init(traverse=False)
 
     for handlers in OrderFulfillmentPM._handlers.values():
@@ -73,20 +87,9 @@ def test_handle_decorator_preserves_end_attribute(test_domain):
 
 
 def test_handle_decorator_backward_compat_with_event_handlers(test_domain):
-    class UserRegistered(BaseEvent):
-        user_id: Identifier()
-
-    class User(BaseAggregate):
-        name: String()
-
-    class UserEventHandlers(BaseEventHandler):
-        @handle(UserRegistered)
-        def on_registered(self, event: UserRegistered) -> None:
-            pass
-
     test_domain.register(User)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(UserEventHandlers, part_of=User)
+    test_domain.register(UserRegistered)
+    test_domain.register(UserEventHandlers)
     test_domain.init(traverse=False)
 
     assert UserRegistered.__type__ in UserEventHandlers._handlers
@@ -98,10 +101,7 @@ def test_handle_decorator_backward_compat_with_event_handlers(test_domain):
 
 
 def test_handlers_recorded_in_process_manager(test_domain):
-    test_domain.register(
-        OrderFulfillmentPM,
-        stream_categories=["test::order", "test::payment", "test::shipping"],
-    )
+    test_domain.register(OrderFulfillmentPM)
     test_domain.init(traverse=False)
 
     # One handler each for OrderPlaced, PaymentConfirmed, PaymentFailed and ShipmentDelivered.
@@ -109,16 +109,6 @@ def test_handlers_recorded_in_process_manager(test_domain):
 
 
 def test_handle_with_dict_correlate():
-    class SomeEvent(BaseEvent):
-        ext_order_id: Identifier()
-
-    class DictCorrelatePM(BaseProcessManager):
-        my_order_id: Identifier()
-
-        @handle(SomeEvent, start=True, correlate={"my_order_id": "ext_order_id"})
-        def on_something(self, event: SomeEvent) -> None:
-            pass
-
     handler_method = DictCorrelatePM.on_something
     assert getattr(handler_method, "_correlate", None) == {
         "my_order_id": "ext_order_id"

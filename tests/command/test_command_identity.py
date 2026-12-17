@@ -1,15 +1,15 @@
-from protean.core.command import BaseCommand
+from protean import Command
 from protean.fields import Identifier, String
 from protean.utils.reflection import has_id_field, id_field
 
 
-class Register(BaseCommand):
+class Register(Command):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class SendEmail(BaseCommand):
+class SendEmail(Command):
     to: String()
     subject: String()
     content: String()

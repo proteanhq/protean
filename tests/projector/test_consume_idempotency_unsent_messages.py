@@ -4,10 +4,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Event, Projection, Projector
+from protean.core.projector import on
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
 from protean.fields import Identifier, Integer, String
@@ -25,20 +23,25 @@ from protean.utils.projection_rebuilder import _truncate_projection
 OUT = "out"
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     name = String()
 
 
-class ReviewApproved(BaseEvent):
+class ReviewApproved(Event, part_of=Product):
     product_id = Identifier()
 
 
-class ProductStats(BaseProjection):
+class ProductStats(Projection):
     product_id = Identifier(identifier=True)
     total_reviews = Integer(default=0)
 
 
-class AnnouncingProjector(BaseProjector):
+class AnnouncingProjector(
+    Projector,
+    projector_for=ProductStats,
+    aggregates=[Product],
+    idempotent=True,
+):
     """Store the product's stats and announce the review on a broker."""
 
     calls: list[str] = []
@@ -92,14 +95,9 @@ def _sent(test_domain) -> list[dict]:
 def _register(test_domain):
     AnnouncingProjector.calls = []
     test_domain.register(Product)
-    test_domain.register(ReviewApproved, part_of=Product)
+    test_domain.register(ReviewApproved)
     test_domain.register(ProductStats)
-    test_domain.register(
-        AnnouncingProjector,
-        projector_for=ProductStats,
-        aggregates=[Product],
-        idempotent=True,
-    )
+    test_domain.register(AnnouncingProjector)
     test_domain.init(traverse=False)
     # The ``db`` fixture creates the tables before the registration.
     test_domain.setup_database()

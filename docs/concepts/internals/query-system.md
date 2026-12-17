@@ -40,7 +40,7 @@ Every repository has a `_dao` property that provides access to the Data
 Access Object. The DAO is constructed lazily and cached:
 
 ```
-BaseRepository._dao
+Repository._dao
     → DAO(domain, provider, adapter)
         adapter = provider._dao_for(entity_cls, model_cls)
             → provider._adapter.dao_for(entity_cls, model_cls)
@@ -63,7 +63,7 @@ methods use `self.query` and `self.find_by` (which delegate to the internal
 
 **Key source files:**
 
-- `src/protean/core/repository.py`: `BaseRepository` with `add()`, `get()`,
+- `src/protean/core/repository.py`: `Repository` with `add()`, `get()`,
   `_dao` property, and `_sync_children()` for cascading child entities.
 - `src/protean/infra/dao.py`: the `DAO` service. It holds the claim and
   batch-delete operations. Its lifecycle methods (`get`, `find_by`, `exists`,
@@ -439,7 +439,7 @@ answers*. Every filter or sort beyond a primary-key lookup needs a matching
 index or the database resorts to a full scan.
 
 Protean keeps that knowledge in the domain layer: an aggregate declares the
-indexes its query paths need with the `indexes=` decorator option, alongside
+indexes its query paths need with the `indexes=` class keyword, alongside
 its fields and invariants. This mirrors the ports-and-adapters split the query
 system already follows: the portable `Q`/QuerySet API on one side, the
 adapter-specific SQL on the other. You declare portable indexes (composite,

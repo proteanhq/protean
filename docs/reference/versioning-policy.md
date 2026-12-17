@@ -140,8 +140,8 @@ The full reasoning is in
 ## What the contract covers
 
 The promise applies to the **Stable** tier of Protean's public surface.
-[Stable surface](stable-surface.md) lists exactly which imports, decorators,
-options, config keys, and CLI commands are covered. It also lists which are
+[Stable surface](stable-surface.md) lists exactly which imports, element bases,
+class keywords, config keys, and CLI commands are covered. It also lists which are
 **Provisional** (usable and documented, may change in a minor with a changelog
 notice), and which are **Internal** and carry no promise at all.
 

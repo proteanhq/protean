@@ -61,6 +61,7 @@ from protean.fields import (
     Decimal as DecimalField,
 )
 from protean.fields import ValueObject as ValueObjectField
+from tests.shared import init_without_logging
 
 serialization_domain = Domain(name="Serialization")
 
@@ -154,7 +155,7 @@ class OpenCart(Command, domain=serialization_domain, part_of="Cart"):
     opened_at = DateTime()
 
 
-serialization_domain.init(traverse=False)
+init_without_logging(serialization_domain)
 
 
 def optional(strategy: st.SearchStrategy[Any]) -> st.SearchStrategy[Any]:

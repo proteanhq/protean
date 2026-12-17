@@ -3,8 +3,9 @@ from uuid import UUID
 
 import pytest
 
-from protean.core.value_object import BaseValueObject
-from protean.fields import Custom, Date, DateTime, List, String, ValueObject
+from protean import ValueObject
+from protean.fields import Custom, Date, DateTime, List, String
+from protean.fields import ValueObject as ValueObjectField
 
 
 class UnhashableDate(date):
@@ -40,49 +41,49 @@ class ValueErrorDate(date):
         raise ValueError("hash failed")
 
 
-class Delivery(BaseValueObject):
+class Delivery(ValueObject):
     on: Date()
 
 
-class Appointment(BaseValueObject):
+class Appointment(ValueObject):
     at: DateTime()
 
 
-class OpeningHours(BaseValueObject):
+class OpeningHours(ValueObject):
     opens: Custom(time)
 
 
-class Shift(BaseValueObject):
+class Shift(ValueObject):
     length: Custom(timedelta)
 
 
-class Checksum(BaseValueObject):
+class Checksum(ValueObject):
     digest: Custom(bytes)
 
 
-class Reference(BaseValueObject):
+class Reference(ValueObject):
     token: Custom(UUID)
 
 
-class Period(BaseValueObject):
+class Period(ValueObject):
     starts: Date()
 
 
-class Booking(BaseValueObject):
-    period: ValueObject(Period)
+class Booking(ValueObject):
+    period: ValueObjectField(Period)
 
 
-class Window(BaseValueObject):
+class Window(ValueObject):
     opens: Date()
     closes: Date()
 
 
-class Agenda(BaseValueObject):
+class Agenda(ValueObject):
     on: Date()
     topics: List(content_type=String)
 
 
-class Badge(BaseValueObject):
+class Badge(ValueObject):
     color: String(choices=["red", "blue"])
 
 

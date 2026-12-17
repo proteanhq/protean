@@ -4,25 +4,25 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of="User"):
     user_id = Identifier()
     name = String()
 
 
-class Renamed(BaseEvent):
+class Renamed(Event, part_of="User"):
     user_id = Identifier()
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     user_id = Identifier(identifier=True)
     name = String()
 
@@ -47,9 +47,9 @@ class User(BaseAggregate):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(Renamed, part_of=User)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(Renamed)
     test_domain.init(traverse=False)
 
 

@@ -84,8 +84,8 @@ sequenceDiagram
 
 ## Configuration Options
 
-The [`BaseSubscriber`][protean.core.subscriber.BaseSubscriber] reference lists
-each option the decorator accepts.
+The [`Subscriber`](../../reference/domain-elements/element-bases.md#subscriber)
+reference lists each class keyword it accepts.
 
 ### `stream` (required)
 
@@ -158,8 +158,7 @@ from sharing it:
 
 ```python
 # fragment
-@domain.subscriber(stream="payments")
-class PaymentSubscriber:
+class PaymentSubscriber(Subscriber, stream="payments"):
     def __call__(self, payload: dict) -> None:
         message_id = payload["metadata"]["headers"]["id"]
         current_domain.process(
@@ -358,7 +357,7 @@ boundaries, see
 
 | Aspect | Event Handler | Subscriber |
 |--------|--------------|------------|
-| **Decorator** | `@domain.event_handler` | `@domain.subscriber` |
+| **Base** | `EventHandler` | `Subscriber` |
 | **Message source** | Internal event store | External message broker |
 | **Association** | `part_of` an aggregate | `stream` on a broker |
 | **Payload type** | Typed domain event objects | Raw `dict` payloads |

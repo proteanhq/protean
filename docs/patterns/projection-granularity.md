@@ -14,8 +14,7 @@ mirrors its structure:
 ```python
 # fragment
 # Anti-pattern: projection that mirrors the Order aggregate 1:1
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Auto(identifier=True)
     customer_id: Identifier(required=True)
     customer_name: String(required=True)
@@ -26,8 +25,7 @@ class Order:
     shipped_at: DateTime()
 
 
-@domain.projection
-class OrderProjection:
+class OrderProjection(Projection):
     order_id: Identifier(identifier=True)
     customer_id: Identifier()
     customer_name: String()
@@ -65,15 +63,13 @@ every API endpoint or UI component:
 ```python
 # fragment
 # Anti-pattern: hyper-specific projections for every endpoint
-@domain.projection
-class OrderListItem:       # For GET /orders
+class OrderListItem(Projection):       # For GET /orders
     order_id: Identifier(identifier=True)
     customer_name: String()
     status: String()
     total: Float()
 
-@domain.projection
-class OrderDetail:         # For GET /orders/{id}
+class OrderDetail(Projection):         # For GET /orders/{id}
     order_id: Identifier(identifier=True)
     customer_name: String()
     customer_email: String()
@@ -82,8 +78,7 @@ class OrderDetail:         # For GET /orders/{id}
     item_count: Integer()
     shipped_at: DateTime()
 
-@domain.projection
-class OrderForShipping:    # For the shipping dashboard
+class OrderForShipping(Projection):    # For the shipping dashboard
     order_id: Identifier(identifier=True)
     customer_name: String()
     status: String()
@@ -325,8 +320,7 @@ aggregate's table does not support well.
 ```python
 # fragment
 # Anti-pattern: projection is a field-for-field copy of the aggregate
-@domain.aggregate
-class Invoice:
+class Invoice(Aggregate):
     invoice_id: Auto(identifier=True)
     customer_id: Identifier(required=True)
     amount: Float(required=True)
@@ -334,8 +328,7 @@ class Invoice:
     issued_at: DateTime()
     due_at: DateTime()
 
-@domain.projection
-class InvoiceProjection:
+class InvoiceProjection(Projection):
     invoice_id: Identifier(identifier=True)
     customer_id: Identifier()
     amount: Float()
@@ -354,15 +347,13 @@ name, precompute derived fields) or remove the projection entirely.
 ```python
 # fragment
 # Anti-pattern: separate projections for every slight variation
-@domain.projection
-class InvoiceListView:       # list page
+class InvoiceListView(Projection):       # list page
     invoice_id: Identifier(identifier=True)
     customer_name: String()
     amount: Float()
     status: String()
 
-@domain.projection
-class InvoiceDetailView:     # detail page
+class InvoiceDetailView(Projection):     # detail page
     invoice_id: Identifier(identifier=True)
     customer_name: String()
     customer_email: String()
@@ -370,8 +361,7 @@ class InvoiceDetailView:     # detail page
     status: String()
     issued_at: DateTime()
 
-@domain.projection
-class InvoiceForExport:      # CSV export
+class InvoiceForExport(Projection):      # CSV export
     invoice_id: Identifier(identifier=True)
     customer_name: String()
     amount: Float()
@@ -388,8 +378,7 @@ optional fields and let the API layer select what to return.
 ```python
 # fragment
 # Anti-pattern: projector loads aggregates to fill projection fields
-@domain.projector(projector_for=OrderSummary, aggregates=[Order])
-class OrderSummaryProjector:
+class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
 
     @on(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced) -> None:

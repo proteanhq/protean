@@ -9,8 +9,7 @@ webhooks fire in rapid succession:
 
 ```python
 # fragment
-@domain.event_handler(part_of=Client)
-class ClientCreationHandler(BaseEventHandler):
+class ClientCreationHandler(EventHandler, part_of=Client):
     @handle(HubspotClientCreated)
     def on_created(self, event: HubspotClientCreated):
         repo = current_domain.repository_for(Client)
@@ -18,8 +17,7 @@ class ClientCreationHandler(BaseEventHandler):
         repo.add(client)
 
 
-@domain.event_handler(part_of=Client)
-class ClientAssociationHandler(BaseEventHandler):
+class ClientAssociationHandler(EventHandler, part_of=Client):
     @handle(HubspotAssociationChanged)
     def on_association_changed(self, event: HubspotAssociationChanged):
         repo = current_domain.repository_for(Client)
@@ -100,7 +98,7 @@ blocks.
 
 | Problem Class | Primary Solution | Protean Mechanism |
 |--------------|-----------------|-------------------|
-| Concurrent creation | Process Manager or single handler | `@domain.process_manager` with `correlate` |
+| Concurrent creation | Process Manager or single handler | `ProcessManager` base with `correlate` |
 | Concurrent mutation | Optimistic concurrency control | Automatic `_version` + `@handle` retry |
 | Causal dependency | Process Manager | PM tracks state, buffers until prerequisites met |
 | Duplicate processing | Idempotent operations | Set-based design, dedup tracking |

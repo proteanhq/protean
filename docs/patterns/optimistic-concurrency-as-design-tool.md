@@ -13,11 +13,11 @@ answer it with "something went wrong, try again":
 
 ```python
 # fragment
+from protean import ApplicationService
 from protean.exceptions import ExpectedVersionError
 
 
-@domain.application_service(part_of=Order)
-class OrderService(BaseApplicationService):
+class OrderService(ApplicationService, part_of=Order):
 
     @use_case
     def update_order(self, order_id: str, data: dict) -> Order:
@@ -400,8 +400,7 @@ nothing to do with each other.
 ```python
 # fragment
 # Anti-pattern: large aggregate creates false conflicts
-@domain.aggregate
-class Order(BaseAggregate):
+class Order(Aggregate):
     order_id: Auto(identifier=True)
     customer_name: String()          # Changes independently
     customer_email: String()         # Changes independently

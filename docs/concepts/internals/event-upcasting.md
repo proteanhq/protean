@@ -45,8 +45,8 @@ cache misses.
 
 ### Upcasters register through the standard element lifecycle
 
-Like every other element, `@domain.upcaster(...)` routes through
-`_register_element`. As a result an upcaster:
+Like every other element, a class statement on the `Upcaster` base routes
+through `_register_element`. As a result an upcaster:
 
 - has a `UPCASTER` entry in the `DomainObjects` enum,
 - is stored in the `_DomainRegistry` (the general element registry),
@@ -64,9 +64,12 @@ assignment, fact-event generation) never enumerate upcasters.
 
 Registration flow:
 
-1. `@domain.upcaster(...)` calls `_register_element(DomainObjects.UPCASTER, ...)`,
-   which runs `upcaster_factory()` for validation and stores the class in the registry.
-2. During `domain.init()`, `_build_upcaster_chains()` reads the registered
+1. `domain.init()` registers each `Upcaster` class in the domain's folder. A
+   class statement with `domain=` registers its class when Python creates it.
+   Either path calls `_register_element(DomainObjects.UPCASTER, ...)`, which
+   runs `upcaster_factory()` for validation and stores the class in the
+   registry.
+2. Later in `domain.init()`, `_build_upcaster_chains()` reads the registered
    upcasters from the registry and builds the chain. The build fails fast: a
    malformed chain raises `ConfigurationError`, and so does an `event_type`
    string that names no registered event.
@@ -74,14 +77,15 @@ Registration flow:
    (`DomainValidator.validate_all()`), surfacing a malformed chain as an error
    (exit code 1) rather than raising.
 
-### `BaseUpcaster`
+### `Upcaster`
 
-Defined in `src/protean/core/upcaster.py`. Extends `Element` and
+Defined in `src/protean/core/upcaster.py`, and exported from `protean` as
+`Upcaster`. Extends `Element` and
 `OptionsMixin` (the same base classes used by all Protean elements) for
 consistent meta-option handling.
 
-The [`BaseUpcaster`][protean.core.upcaster.BaseUpcaster] reference lists each
-option `@domain.upcaster` accepts and the values it allows.
+The [`Upcaster`][protean.Upcaster] reference lists each
+class keyword the `Upcaster` base accepts and the values it allows.
 `upcaster_factory()` checks those values when the upcaster registers.
 
 **Abstract method:**
@@ -97,10 +101,10 @@ The method receives the raw payload dict (as it was stored in the event store)
 and must return the transformed dict. It operates on **serialized data**, not
 typed event objects.
 
-### `@domain.upcaster` Decorator
+### The `Upcaster` Class Statement
 
-The decorator method on `Domain` supports both decorator-with-args and
-direct-call registration:
+A class statement on the `Upcaster` base takes the `event_type`,
+`from_version`, and `to_version` class keywords:
 
 ??? example "The event and aggregate this example uses"
 
@@ -112,9 +116,9 @@ direct-call registration:
 --8<-- "concepts/internals/event-upcasting/001/domain.py:registration"
 ```
 
-Both paths call `upcaster_factory()` for validation and store the result in
-the domain registry. Together the two upcasters above form the chain
-`v1 → v2 → v3`.
+`domain.init()` registers both classes, and runs `upcaster_factory()` on each
+for validation. Together the two upcasters above form the
+chain `v1 → v2 → v3`.
 
 ## Chain Building
 
@@ -321,7 +325,7 @@ This means `metadata.headers.type` still contains the old type string
 (e.g. `"Domain.OrderPlaced.v1"`) even though the constructed event is the
 current version. That header tells you which version was actually stored.
 
-`metadata.domain.version` is different. `BaseEvent.__init__` rebuilds the
+`metadata.domain.version` is different. `Event.__init__` rebuilds the
 domain metadata and sets `version` from the event class. On the constructed
 event, `metadata.domain.version` therefore reads the current version (`3` for a
 `v1` message upcast to `v3`). The stored version stays on the `Message` that

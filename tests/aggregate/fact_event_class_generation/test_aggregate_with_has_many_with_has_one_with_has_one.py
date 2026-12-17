@@ -1,31 +1,30 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate, element_to_fact_event
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.value_object import BaseValueObject
-from protean.fields import HasMany, HasOne, Integer, String, ValueObject
+from protean import Aggregate, Entity, Event, ValueObject
+from protean.core.aggregate import element_to_fact_event
+from protean.fields import HasMany, HasOne, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.basic import ValueObjectList
 from protean.utils.reflection import declared_fields
 
 
-class University(BaseAggregate):
+class University(Aggregate):
     name: String(max_length=50)
     departments = HasMany("Department")
 
 
-class Department(BaseEntity):
+class Department(Entity, part_of=University):
     name: String(max_length=50)
     dean = HasOne("Dean")
 
 
-class Dean(BaseEntity):
+class Dean(Entity, part_of=Department):
     name: String(max_length=50)
     age: Integer(min_value=21)
     office = HasOne("Office")
 
 
-class Office(BaseEntity):
+class Office(Entity, part_of=Dean):
     building: String(max_length=25)
     room: Integer(min_value=1)
 
@@ -33,9 +32,9 @@ class Office(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(University)
-    test_domain.register(Department, part_of=University)
-    test_domain.register(Dean, part_of=Department)
-    test_domain.register(Office, part_of=Dean)
+    test_domain.register(Department)
+    test_domain.register(Dean)
+    test_domain.register(Office)
     test_domain.init(traverse=False)
 
 
@@ -46,7 +45,7 @@ def event_cls():
 
 def test_fact_event_class_generation(event_cls):
     assert event_cls.__name__ == "UniversityFactEvent"
-    assert issubclass(event_cls, BaseEvent)
+    assert issubclass(event_cls, Event)
     assert len(declared_fields(event_cls)) == 3
 
     assert all(
@@ -59,7 +58,7 @@ def test_departments_is_a_list_of_value_objects(event_cls):
     departments_field = declared_fields(event_cls)["departments"]
 
     assert isinstance(departments_field, ValueObjectList)
-    assert isinstance(departments_field.content_type, ValueObject)
+    assert isinstance(departments_field.content_type, ValueObjectField)
     assert (
         departments_field.content_type._value_object_cls.__name__
         == "DepartmentValueObject"
@@ -73,7 +72,7 @@ def test_dean_is_a_value_object(event_cls):
     ]
     dean_vo_cls = dean_field._value_object_cls
 
-    assert issubclass(dean_vo_cls, BaseValueObject)
+    assert issubclass(dean_vo_cls, ValueObject)
     assert dean_vo_cls.__name__ == "DeanValueObject"
 
 
@@ -86,7 +85,7 @@ def test_office_is_a_value_object(event_cls):
     office_field = declared_fields(dean_vo_cls)["office"]
     office_vo_cls = office_field._value_object_cls
 
-    assert issubclass(office_vo_cls, BaseValueObject)
+    assert issubclass(office_vo_cls, ValueObject)
     assert office_vo_cls.__name__ == "OfficeValueObject"
 
 

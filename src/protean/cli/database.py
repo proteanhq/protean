@@ -124,23 +124,6 @@ def truncate(
     print("All table data deleted successfully.")
 
 
-@app.command(name="setup-outbox")
-@handle_cli_exceptions("db setup-outbox")
-def setup_outbox(
-    domain: Annotated[str, typer.Option(help="Domain module path")] = ".",
-) -> None:
-    """Create only outbox tables (for stream subscription migration)."""
-    derived_domain = load_domain(domain)
-    try:
-        with derived_domain.domain_context():
-            derived_domain.setup_outbox()
-    except ConfigurationError as exc:
-        print(f"Error: {exc.args[0]}")
-        raise typer.Abort() from exc
-
-    print("Outbox tables created successfully.")
-
-
 def _with_migrator[T](
     derived_domain: "Domain",
     directory: Path,

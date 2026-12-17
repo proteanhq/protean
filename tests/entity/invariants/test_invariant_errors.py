@@ -1,7 +1,7 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity, invariant
+from protean import Aggregate, Entity
+from protean.core.entity import invariant
 from protean.exceptions import ValidationError
 from protean.fields import Float, HasMany, Identifier, Integer, String
 from protean.ir.diagnostics import DiagnosticCode
@@ -10,12 +10,12 @@ POST = DiagnosticCode.INVARIANT_POST_FAILED.value
 PRE = DiagnosticCode.INVARIANT_PRE_FAILED.value
 
 
-class Inventory(BaseAggregate):
+class Inventory(Aggregate):
     name: String(max_length=50)
     products = HasMany("Product")
 
 
-class Product(BaseEntity):
+class Product(Entity, part_of=Inventory):
     name: String(max_length=10, required=True)
     price: Float(required=True)
     quantity: Integer(required=True)
@@ -26,7 +26,7 @@ class Product(BaseEntity):
             raise ValidationError({"price": ["Price must be positive"]})
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_number: Identifier(identifier=True)
     balance: Float(default=0.0)
     status: String(choices=["ACTIVE", "FROZEN"], default="ACTIVE")
@@ -46,7 +46,7 @@ class Account(BaseAggregate):
 def register_elements(test_domain):
     test_domain.register(Account)
     test_domain.register(Inventory)
-    test_domain.register(Product, part_of=Inventory)
+    test_domain.register(Product)
     test_domain.init(traverse=False)
 
 

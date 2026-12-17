@@ -24,11 +24,11 @@ from .elements import (
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Account)
-    test_domain.register(Person, part_of=Account)
-    test_domain.register(PersonAutoSSN, part_of=Account)
-    test_domain.register(PersonExplicitID, part_of=Account)
-    test_domain.register(Adult, part_of=Account)
-    test_domain.register(NotAPerson, part_of=Account)
+    test_domain.register(Person)
+    test_domain.register(PersonAutoSSN)
+    test_domain.register(PersonExplicitID)
+    test_domain.register(Adult)
+    test_domain.register(NotAPerson)
     test_domain.init(traverse=False)
 
 

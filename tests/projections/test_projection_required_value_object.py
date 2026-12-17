@@ -1,45 +1,46 @@
 import pytest
 
-from protean.core.projection import BaseProjection, _projection_init_context
-from protean.core.value_object import BaseValueObject
+from protean import Projection, ValueObject
+from protean.core.projection import _projection_init_context
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, String, ValueObject
+from protean.fields import Float, Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 from tests.shared import provider_adapter
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount = Float()
 
 
-class Cost(BaseValueObject):
+class Cost(ValueObject):
     amount = Float()
     currency = String(max_length=3)
 
 
-class Price(BaseProjection):
+class Price(Projection):
     pid = Identifier(identifier=True)
-    price = ValueObject(Money, required=True)
+    price = ValueObjectField(Money, required=True)
 
 
-class OptionalPrice(BaseProjection):
+class OptionalPrice(Projection):
     pid = Identifier(identifier=True)
-    price = ValueObject(Money)
+    price = ValueObjectField(Money)
 
 
-class CachedPrice(BaseProjection):
+class CachedPrice(Projection, cache="default"):
     pid = Identifier(identifier=True)
-    price = ValueObject(Money, required=True)
+    price = ValueObjectField(Money, required=True)
 
 
-class NamedPrice(BaseProjection):
+class NamedPrice(Projection):
     pid = Identifier(identifier=True)
     name = String(required=True)
-    price = ValueObject(Money, required=True)
+    price = ValueObjectField(Money, required=True)
 
 
-class CostedItem(BaseProjection):
+class CostedItem(Projection):
     pid = Identifier(identifier=True)
-    cost = ValueObject(Cost, required=True)
+    cost = ValueObjectField(Cost, required=True)
 
 
 @pytest.fixture(scope="session")
@@ -56,7 +57,7 @@ def register_elements(test_domain):
     test_domain.register(NamedPrice)
     test_domain.register(Cost)
     test_domain.register(CostedItem)
-    test_domain.register(CachedPrice, cache="default")
+    test_domain.register(CachedPrice)
     test_domain.init(traverse=False)
 
 

@@ -15,8 +15,7 @@ The naive approach uses an event handler that hard-codes the entire workflow:
 
 ```python
 # fragment
-@domain.event_handler(part_of=Order)
-class OrderWorkflow:
+class OrderWorkflow(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def start_payment(self, event):
         current_domain.process(RequestPayment(order_id=event.order_id, amount=event.total))
@@ -79,7 +78,7 @@ from the aggregates the process coordinates.
 
 ## How Protean Supports It
 
-Protean provides a `@domain.process_manager` element with:
+Protean provides a `ProcessManager` base with:
 
 - **Declarative correlation** via the `correlate` parameter on `@handle`
 - **Automatic lifecycle** via `start=True`, `end=True`, and

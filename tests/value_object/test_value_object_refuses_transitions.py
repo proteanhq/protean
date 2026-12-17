@@ -4,7 +4,7 @@ from enum import Enum
 
 import pytest
 
-from protean.core.value_object import BaseValueObject
+from protean import ValueObject
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Status, field
 
@@ -23,7 +23,7 @@ MESSAGE = (
 def test_field_form_raises():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class Snapshot(BaseValueObject):
+        class Snapshot(ValueObject):
             status: OrderStatus = field(
                 transitions={OrderStatus.DRAFT: [OrderStatus.PLACED]}
             )
@@ -34,7 +34,7 @@ def test_field_form_raises():
 def test_field_form_with_an_empty_map_raises():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class Snapshot(BaseValueObject):
+        class Snapshot(ValueObject):
             status: OrderStatus = field(transitions={})
 
     assert str(exc.value) == MESSAGE
@@ -43,7 +43,7 @@ def test_field_form_with_an_empty_map_raises():
 def test_status_with_an_empty_map_raises():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class Snapshot(BaseValueObject):
+        class Snapshot(ValueObject):
             status = Status(OrderStatus, transitions={})
 
     assert str(exc.value) == MESSAGE

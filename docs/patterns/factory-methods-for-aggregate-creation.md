@@ -6,8 +6,7 @@ You write a command handler to place an order from a shopping cart:
 
 ```python
 # fragment
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
 
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
@@ -114,8 +113,7 @@ section below covers.
 
 ```python
 # fragment
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
 
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
@@ -372,9 +370,9 @@ answers "how do I apply a rule that spans several things which already exist?"
 ## Why this is not a framework element
 
 Evans listed Factories next to Aggregates and Repositories as DDD lifecycle
-patterns. That raises a fair question: should Protean ship a `@domain.factory`
-decorator and a `BaseFactory`, making factories registered elements the way
-command handlers and repositories are?
+patterns. That raises a fair question: should Protean ship a `Factory` base,
+making factories registered elements the way command handlers and
+repositories are?
 
 It deliberately does not, for three reasons:
 
@@ -386,8 +384,8 @@ It deliberately does not, for three reasons:
 
 - **Factories take too many shapes.** A factory can be a constructor, a
   classmethod, a method on another aggregate, or a standalone class. One
-  `BaseFactory` would be either too thin to earn its place or too narrow to fit
-  them all.
+  `Factory` base would be either too thin to earn its place or too narrow to
+  fit them all.
 
 - **Python already has the tools.** A classmethod is the natural form of a
   factory method, and a standalone factory is a class. Neither needs registering

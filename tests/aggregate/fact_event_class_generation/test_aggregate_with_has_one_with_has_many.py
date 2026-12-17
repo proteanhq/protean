@@ -1,8 +1,7 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate, element_to_fact_event
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
+from protean import Aggregate, Entity, Event
+from protean.core.aggregate import element_to_fact_event
 from protean.fields import (
     Date,
     Float,
@@ -16,17 +15,17 @@ from protean.fields.basic import ValueObjectList
 from protean.utils.reflection import declared_fields
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     tracking_id: String(max_length=50)
     order = HasOne("Order")
 
 
-class Order(BaseEntity):
+class Order(Entity, part_of=Shipment):
     ordered_on: Date()
     items = HasMany("OrderItem")
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity, part_of=Order):
     product_id: String(max_length=50)
     quantity: Integer()
     price: Float()
@@ -35,8 +34,8 @@ class OrderItem(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Shipment)
-    test_domain.register(Order, part_of=Shipment)
-    test_domain.register(OrderItem, part_of=Order)
+    test_domain.register(Order)
+    test_domain.register(OrderItem)
     test_domain.init(traverse=False)
 
 
@@ -47,7 +46,7 @@ def event_cls():
 
 def test_fact_event_class_generation(event_cls):
     assert event_cls.__name__ == "ShipmentFactEvent"
-    assert issubclass(event_cls, BaseEvent)
+    assert issubclass(event_cls, Event)
     assert len(declared_fields(event_cls)) == 3
 
     assert all(

@@ -3,8 +3,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.projection import BaseProjection
+from protean import DatabaseModel, Projection
 from protean.exceptions import (
     IncorrectUsageError,
     InvalidOperationError,
@@ -23,38 +22,38 @@ from protean.utils.reflection import (
 )
 
 
-class AbstractPerson(BaseProjection):
+class AbstractPerson(Projection, abstract=True):
     age: Integer(default=5)
 
 
-class ConcretePerson(BaseProjection):
+class ConcretePerson(Projection):
     person_id: Identifier(identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
 
 
-class Person(BaseProjection):
+class Person(Projection):
     person_id: Identifier(identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class PersonAutoSSN(BaseProjection):
+class PersonAutoSSN(Projection):
     ssn: Auto(identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class PersonExplicitID(BaseProjection):
+class PersonExplicitID(Projection):
     ssn: String(max_length=36, identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class PersonWithoutIdField(BaseProjection):
+class PersonWithoutIdField(Projection):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
@@ -64,14 +63,14 @@ class Adult(Person):
     pass
 
 
-class NotAPerson(BaseProjection):
+class NotAPerson(Projection):
     identifier: Identifier(identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class DbPerson(BaseProjection):
+class DbPerson(Projection):
     person_id: Identifier(identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
@@ -82,31 +81,50 @@ class SqlPerson(Person):
     pass
 
 
-class DbPersonModel(BaseDatabaseModel):
+class DbPersonModel(DatabaseModel, part_of=DbPerson, schema_name="peoples"):
     pass
 
 
-class SqlPersonModel(BaseDatabaseModel):
+class SqlPersonModel(DatabaseModel, part_of=SqlPerson, schema_name="people"):
     pass
 
 
-class DifferentDbPerson(Person):
+class DifferentDbPerson(Person, database="non-default"):
     pass
 
 
-class SqlDifferentDbPerson(Person):
+class SqlDifferentDbPerson(Person, database="non-default-sql"):
     pass
 
 
-class OrderedPerson(BaseProjection):
+class OrderedPerson(Projection, order_by=("first_name",)):
     person_id: Identifier(identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class OrderedPersonSubclass(Person):
+class OrderedPersonSubclass(Person, order_by=("last_name",)):
     pass
+
+
+class Comment(Projection):
+    comment_id: Identifier(identifier=True)
+    content: String(max_length=500)
+
+
+class PersonWithNoDatabaseAndCache(Projection, database=None, cache=None):
+    person_id: Identifier(identifier=True)
+    first_name: String(max_length=50, required=True)
+    last_name: String(max_length=50)
+    age: Integer(default=21)
+
+
+class PersonWithCache(Projection, cache="default"):
+    person_id: Identifier(identifier=True)
+    first_name: String(max_length=50, required=True)
+    last_name: String(max_length=50)
+    age: Integer(default=21)
 
 
 class BuildingStatus(Enum):
@@ -114,7 +132,7 @@ class BuildingStatus(Enum):
     DONE = "DONE"
 
 
-class Building(BaseProjection):
+class Building(Projection):
     building_id: Identifier(identifier=True)
     name: String(max_length=50)
     floors: Integer()
@@ -130,39 +148,33 @@ def register_elements(test_domain):
     test_domain.register(Adult)
     test_domain.register(NotAPerson)
     test_domain.register(DbPerson)
-    test_domain.register(DbPersonModel, part_of=DbPerson, schema_name="peoples")
+    test_domain.register(DbPersonModel)
     test_domain.register(SqlPerson)
-    test_domain.register(SqlPersonModel, part_of=SqlPerson, schema_name="people")
-    test_domain.register(DifferentDbPerson, database="non-default")
-    test_domain.register(SqlDifferentDbPerson, database="non-default-sql")
-    test_domain.register(OrderedPerson, order_by=("first_name",))
-    test_domain.register(OrderedPersonSubclass, order_by=("last_name",))
+    test_domain.register(SqlPersonModel)
+    test_domain.register(DifferentDbPerson)
+    test_domain.register(SqlDifferentDbPerson)
+    test_domain.register(OrderedPerson)
+    test_domain.register(OrderedPersonSubclass)
     test_domain.register(Building)
     test_domain.init(traverse=False)
 
 
 def test_projection_cannot_be_instantiated(test_domain):
     with pytest.raises(NotSupportedError) as excinfo:
-        BaseProjection()
+        Projection()
 
     assert "BaseProjection cannot be instantiated" in str(excinfo.value)
 
 
 class TestProjectionRegistration:
     def test_manual_registration_of_projection(self, test_domain):
-        class Comment(BaseProjection):
-            comment_id: Identifier(identifier=True)
-            content: String(max_length=500)
-
         test_domain.register(Comment)
 
         assert _fully_qualified_name(Comment) in test_domain.registry.projections
 
-    def test_setting_provider_in_decorator_based_registration(self, test_domain):
-        @test_domain.projection
-        class Comment:
-            comment_id: Identifier(identifier=True)
-            content: String(max_length=500)
+    def test_registration_of_a_class_form_projection(self, test_domain):
+        """A projection declared with the class form registers by its full name."""
+        test_domain.register(Comment)
 
         assert _fully_qualified_name(Comment) in test_domain.registry.projections
 
@@ -264,25 +276,10 @@ class TestProjectionMeta:
         self, test_domain
     ):
         with pytest.raises(NotSupportedError):
-
-            class PersonWithNoDatabaseAndCache(BaseProjection):
-                person_id: Identifier(identifier=True)
-                first_name: String(max_length=50, required=True)
-                last_name: String(max_length=50)
-                age: Integer(default=21)
-
-            test_domain.register(
-                PersonWithNoDatabaseAndCache, database=None, cache=None
-            )
+            test_domain.register(PersonWithNoDatabaseAndCache)
 
     def test_that_specifying_cache_overrides_database_provider(self, test_domain):
-        class PersonWithCache(BaseProjection):
-            person_id: Identifier(identifier=True)
-            first_name: String(max_length=50, required=True)
-            last_name: String(max_length=50)
-            age: Integer(default=21)
-
-        test_domain.register(PersonWithCache, cache="default")
+        test_domain.register(PersonWithCache)
 
         assert PersonWithCache.meta_.database is None
 

@@ -642,10 +642,8 @@ class TestVerifyUsageErrors:
 
         With an empty ``--domain`` and no ``PROTEAN_DOMAIN``, ``derive_domain``
         searches for a ``domain.py`` in the working directory and on
-        ``sys.path``. Other CLI tests chdir into a support project such as
-        test10, which has a ``domain.py``. They never restore ``sys.path`` or
-        ``sys.modules``. A ``domain`` module left behind would let this test
-        find a real domain, so the test hides every cached or discoverable one.
+        ``sys.path``. This test hides every cached or discoverable one, so the
+        result does not depend on the tests that ran before it.
         """
         monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
         monkeypatch.chdir(tmp_path)

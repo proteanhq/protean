@@ -111,8 +111,7 @@ The check in this `__post_init__` never runs:
 
 ```python
 # fragment
-@domain.value_object
-class EmailAddress:
+class EmailAddress(ValueObject):
     address = String(max_length=254)
 
     def __post_init__(self):
@@ -123,15 +122,14 @@ class EmailAddress:
 Protean runs the invariant each time it builds the value object:
 
 ```python
-from protean import Domain, invariant
+from protean import Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
 from protean.fields import String
 
 domain = Domain(name="Mailing")
 
 
-@domain.value_object
-class EmailAddress:
+class EmailAddress(ValueObject):
     address = String(max_length=254, required=True)
 
     @invariant.post

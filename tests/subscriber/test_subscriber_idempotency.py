@@ -1,6 +1,6 @@
 """Consume-side idempotency for broker subscribers (ADR-0017).
 
-A subscriber registered with ``idempotent=True`` records a
+A subscriber declared with ``idempotent=True`` records a
 ``(metadata.headers.id, subscriber fqn)`` marker in its ``provider``, in the same
 UnitOfWork as its writes, so a redelivered payload is applied once. The engine
 path (``Engine.handle_broker_message``) and the sync path
@@ -13,8 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Subscriber
 from protean.domain import Processing
 from protean.exceptions import ConfigurationError, InsufficientDataError
 from protean.fields import String
@@ -31,11 +30,11 @@ STREAM = "payments"
 MESSAGE_ID = "billing::payment-42-0"
 
 
-class Receipt(BaseAggregate):
+class Receipt(Aggregate):
     reference = String(max_length=50)
 
 
-class RecordReceipt(BaseSubscriber):
+class RecordReceipt(Subscriber, stream=STREAM, idempotent=True):
     calls: list[dict] = []
 
     def __call__(self, payload: dict) -> None:
@@ -45,14 +44,46 @@ class RecordReceipt(BaseSubscriber):
         )
 
 
-class AuditReceipt(BaseSubscriber):
+class RecordReceiptWithoutIdempotency(RecordReceipt, stream=STREAM):
+    pass
+
+
+class AuditReceipt(Subscriber, stream=STREAM):
     calls: list[dict] = []
 
     def __call__(self, payload: dict) -> None:
         type(self).calls.append(payload)
 
 
-class SaveThenFail(BaseSubscriber):
+class IdempotentAuditReceipt(AuditReceipt, stream=STREAM, idempotent=True):
+    pass
+
+
+class AuditReceiptOnOtherDatabase(
+    AuditReceipt, stream=STREAM, idempotent=True, database="other"
+):
+    pass
+
+
+class AuditReceiptOnMissingDatabase(
+    AuditReceipt, stream=STREAM, idempotent=True, database="missing"
+):
+    pass
+
+
+class AuditReceiptOnLegacyDatabase(
+    AuditReceipt, stream=STREAM, idempotent=True, database="legacy"
+):
+    pass
+
+
+class AuditReceiptWithoutIdempotencyOnMissingDatabase(
+    AuditReceipt, stream=STREAM, database="missing"
+):
+    pass
+
+
+class SaveThenFail(Subscriber, stream=STREAM, idempotent=True):
     calls: list[dict] = []
 
     def __call__(self, payload: dict) -> None:
@@ -63,7 +94,7 @@ class SaveThenFail(BaseSubscriber):
         raise RuntimeError("downstream failure")
 
 
-class SeesItsMarker(BaseSubscriber):
+class SeesItsMarker(Subscriber, stream=STREAM, idempotent=True):
     marked_during_call: list[bool] = []
 
     def __call__(self, payload: dict) -> None:
@@ -73,7 +104,7 @@ class SeesItsMarker(BaseSubscriber):
         )
 
 
-class RecordingErrors(BaseSubscriber):
+class RecordingErrors(Subscriber, stream=STREAM, idempotent=True):
     calls: list[dict] = []
     errors: list[Exception] = []
 
@@ -85,14 +116,31 @@ class RecordingErrors(BaseSubscriber):
         cls.errors.append(exc)
 
 
+class RecordingErrorsWithoutIdempotency(RecordingErrors, stream=STREAM):
+    pass
+
+
 @pytest.fixture(autouse=True)
 def _reset_state(test_domain):
     # The tests store the markers and receipts in the memory provider for every
     # database the run targets. They cover delivery only.
     test_domain.config["databases"]["default"] = {"provider": "memory"}
-    for cls in (RecordReceipt, AuditReceipt, SaveThenFail, RecordingErrors):
+    for cls in (
+        RecordReceipt,
+        RecordReceiptWithoutIdempotency,
+        AuditReceipt,
+        IdempotentAuditReceipt,
+        AuditReceiptOnOtherDatabase,
+        AuditReceiptOnMissingDatabase,
+        AuditReceiptOnLegacyDatabase,
+        AuditReceiptWithoutIdempotencyOnMissingDatabase,
+        SaveThenFail,
+        RecordingErrors,
+        RecordingErrorsWithoutIdempotency,
+    ):
         cls.calls = []
     RecordingErrors.errors = []
+    RecordingErrorsWithoutIdempotency.errors = []
     SeesItsMarker.marked_during_call = []
     yield
 
@@ -104,10 +152,10 @@ def _payload(message_id: str | None = MESSAGE_ID, reference: str = "r-1") -> dic
     return payload
 
 
-def _register(test_domain, *subscribers, **opts) -> None:
+def _register(test_domain, *subscribers) -> None:
     test_domain.register(Receipt)
     for subscriber_cls in subscribers:
-        test_domain.register(subscriber_cls, stream=STREAM, **opts)
+        test_domain.register(subscriber_cls)
     test_domain.init(traverse=False)
 
 
@@ -143,17 +191,17 @@ class TestOptions:
         assert AuditReceipt.meta_.idempotent is False
         assert AuditReceipt.meta_.database == "default"
 
-    def test_options_register_on_the_subscriber(self, test_domain):
+    def test_class_keywords_set_the_options_on_the_subscriber(self, test_domain):
         test_domain.config["databases"]["other"] = {"provider": "memory"}
-        _register(test_domain, AuditReceipt, idempotent=True, database="other")
+        _register(test_domain, AuditReceiptOnOtherDatabase)
 
-        assert AuditReceipt.meta_.idempotent is True
-        assert AuditReceipt.meta_.database == "other"
+        assert AuditReceiptOnOtherDatabase.meta_.idempotent is True
+        assert AuditReceiptOnOtherDatabase.meta_.database == "other"
 
 
 class TestMarkerStorage:
     def test_marker_is_written_to_the_default_provider(self, test_domain):
-        _register(test_domain, RecordReceipt, idempotent=True)
+        _register(test_domain, RecordReceipt)
 
         assert _deliver(test_domain, RecordReceipt, _payload()) is True
 
@@ -162,17 +210,19 @@ class TestMarkerStorage:
 
     def test_marker_is_written_to_the_named_provider_only(self, test_domain):
         test_domain.config["databases"]["other"] = {"provider": "memory"}
-        _register(test_domain, AuditReceipt, idempotent=True, database="other")
+        _register(test_domain, AuditReceiptOnOtherDatabase)
 
-        assert _deliver(test_domain, AuditReceipt, _payload()) is True
+        assert _deliver(test_domain, AuditReceiptOnOtherDatabase, _payload()) is True
 
-        assert _is_marked(test_domain, "other", AuditReceipt, MESSAGE_ID)
-        assert not _is_marked(test_domain, "default", AuditReceipt, MESSAGE_ID)
+        assert _is_marked(test_domain, "other", AuditReceiptOnOtherDatabase, MESSAGE_ID)
+        assert not _is_marked(
+            test_domain, "default", AuditReceiptOnOtherDatabase, MESSAGE_ID
+        )
 
     def test_marker_tables_exist_after_init_for_an_only_subscriber_domain(
         self, test_domain
     ):
-        _register(test_domain, AuditReceipt, idempotent=True)
+        _register(test_domain, IdempotentAuditReceipt)
 
         assert "default" in test_domain._infrastructure.processed_message_repos
 
@@ -185,38 +235,36 @@ class TestMarkerStorage:
     def test_marker_tables_exist_for_every_named_provider(self, test_domain):
         test_domain.config["databases"]["other"] = {"provider": "memory"}
         test_domain.register(Receipt)
-        test_domain.register(RecordReceipt, stream=STREAM, idempotent=True)
-        test_domain.register(
-            AuditReceipt, stream=STREAM, idempotent=True, database="other"
-        )
+        test_domain.register(RecordReceipt)
+        test_domain.register(AuditReceiptOnOtherDatabase)
         test_domain.init(traverse=False)
 
         repos = test_domain._infrastructure.processed_message_repos
         assert {"default", "other"} <= set(repos)
 
     def test_cleanup_prunes_an_old_subscriber_marker(self, test_domain):
-        _register(test_domain, AuditReceipt, idempotent=True)
+        _register(test_domain, IdempotentAuditReceipt)
         clock = FrozenClock(datetime.now(UTC))
         test_domain.clock = clock
-        _deliver(test_domain, AuditReceipt, _payload())
-        assert _is_marked(test_domain, "default", AuditReceipt, MESSAGE_ID)
+        _deliver(test_domain, IdempotentAuditReceipt, _payload())
+        assert _is_marked(test_domain, "default", IdempotentAuditReceipt, MESSAGE_ID)
 
         clock.advance(timedelta(days=8))
 
         assert cleanup_processed_messages(test_domain) == 1
-        assert not _is_marked(test_domain, "default", AuditReceipt, MESSAGE_ID)
+        assert not _is_marked(
+            test_domain, "default", IdempotentAuditReceipt, MESSAGE_ID
+        )
 
 
 class TestProviderValidation:
     def test_init_rejects_an_unknown_provider(self, test_domain):
-        test_domain.register(
-            AuditReceipt, stream=STREAM, idempotent=True, database="missing"
-        )
+        test_domain.register(AuditReceiptOnMissingDatabase)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
 
-        assert "AuditReceipt" in str(exc.value)
+        assert "AuditReceiptOnMissingDatabase" in str(exc.value)
         assert "`missing`" in str(exc.value)
         assert "not configured" in str(exc.value)
 
@@ -225,22 +273,18 @@ class TestProviderValidation:
             "provider": "memory",
             "managed": False,
         }
-        test_domain.register(
-            AuditReceipt, stream=STREAM, idempotent=True, database="legacy"
-        )
+        test_domain.register(AuditReceiptOnLegacyDatabase)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
 
-        assert "AuditReceipt" in str(exc.value)
+        assert "AuditReceiptOnLegacyDatabase" in str(exc.value)
         assert "`legacy`" in str(exc.value)
         assert "not managed" in str(exc.value)
 
     def test_init_accepts_a_managed_provider(self, test_domain):
         test_domain.config["databases"]["other"] = {"provider": "memory"}
-        test_domain.register(
-            AuditReceipt, stream=STREAM, idempotent=True, database="other"
-        )
+        test_domain.register(AuditReceiptOnOtherDatabase)
 
         test_domain.init(traverse=False)
 
@@ -249,16 +293,18 @@ class TestProviderValidation:
     def test_init_ignores_the_provider_of_a_non_idempotent_subscriber(
         self, test_domain
     ):
-        test_domain.register(AuditReceipt, stream=STREAM, database="missing")
+        test_domain.register(AuditReceiptWithoutIdempotencyOnMissingDatabase)
 
         test_domain.init(traverse=False)
 
-        assert AuditReceipt.meta_.database == "missing"
+        assert AuditReceiptWithoutIdempotencyOnMissingDatabase.meta_.database == (
+            "missing"
+        )
 
 
 class TestEngineDelivery:
     def test_redelivery_is_applied_once(self, test_domain):
-        _register(test_domain, RecordReceipt, idempotent=True)
+        _register(test_domain, RecordReceipt)
 
         assert _deliver(test_domain, RecordReceipt, _payload()) is True
         assert _deliver(test_domain, RecordReceipt, _payload()) is True
@@ -267,16 +313,16 @@ class TestEngineDelivery:
         assert len(_receipts(test_domain)) == 1
 
     def test_redelivery_is_applied_twice_without_the_option(self, test_domain):
-        _register(test_domain, RecordReceipt)
+        _register(test_domain, RecordReceiptWithoutIdempotency)
 
-        _deliver(test_domain, RecordReceipt, _payload())
-        _deliver(test_domain, RecordReceipt, _payload())
+        _deliver(test_domain, RecordReceiptWithoutIdempotency, _payload())
+        _deliver(test_domain, RecordReceiptWithoutIdempotency, _payload())
 
-        assert len(RecordReceipt.calls) == 2
+        assert len(RecordReceiptWithoutIdempotency.calls) == 2
         assert len(_receipts(test_domain)) == 2
 
     def test_a_raise_rolls_back_the_writes_and_leaves_no_marker(self, test_domain):
-        _register(test_domain, SaveThenFail, idempotent=True)
+        _register(test_domain, SaveThenFail)
 
         assert _deliver(test_domain, SaveThenFail, _payload()) is False
 
@@ -287,7 +333,7 @@ class TestEngineDelivery:
         assert len(SaveThenFail.calls) == 2
 
     def test_the_marker_is_written_after_the_subscriber_returns(self, test_domain):
-        _register(test_domain, SeesItsMarker, idempotent=True)
+        _register(test_domain, SeesItsMarker)
 
         assert _deliver(test_domain, SeesItsMarker, _payload()) is True
 
@@ -295,17 +341,17 @@ class TestEngineDelivery:
         assert _is_marked(test_domain, "default", SeesItsMarker, MESSAGE_ID)
 
     def test_two_subscribers_on_one_stream_each_apply_once(self, test_domain):
-        _register(test_domain, RecordReceipt, AuditReceipt, idempotent=True)
+        _register(test_domain, RecordReceipt, IdempotentAuditReceipt)
 
         for _ in range(2):
             _deliver(test_domain, RecordReceipt, _payload())
-            _deliver(test_domain, AuditReceipt, _payload())
+            _deliver(test_domain, IdempotentAuditReceipt, _payload())
 
         assert len(RecordReceipt.calls) == 1
-        assert len(AuditReceipt.calls) == 1
-        assert fqn(RecordReceipt) != fqn(AuditReceipt)
+        assert len(IdempotentAuditReceipt.calls) == 1
+        assert fqn(RecordReceipt) != fqn(IdempotentAuditReceipt)
         assert _is_marked(test_domain, "default", RecordReceipt, MESSAGE_ID)
-        assert _is_marked(test_domain, "default", AuditReceipt, MESSAGE_ID)
+        assert _is_marked(test_domain, "default", IdempotentAuditReceipt, MESSAGE_ID)
 
     @pytest.mark.parametrize(
         "payload",
@@ -318,7 +364,7 @@ class TestEngineDelivery:
         ids=["no-metadata", "headers-without-id", "blank-id", "non-string-id"],
     )
     def test_a_payload_without_an_id_is_an_error(self, test_domain, caplog, payload):
-        _register(test_domain, RecordingErrors, idempotent=True)
+        _register(test_domain, RecordingErrors)
 
         with caplog.at_level(logging.ERROR):
             # The broker delivery id is passed and must not stand in as the key.
@@ -337,7 +383,7 @@ class TestEngineDelivery:
         assert not _is_marked(test_domain, "default", RecordingErrors, "broker-1")
 
     def test_an_over_long_id_is_an_error(self, test_domain, caplog):
-        _register(test_domain, RecordingErrors, idempotent=True)
+        _register(test_domain, RecordingErrors)
         long_id = "x" * (MESSAGE_ID_MAX_LENGTH + 1)
 
         with caplog.at_level(logging.ERROR):
@@ -356,7 +402,7 @@ class TestEngineDelivery:
         assert any(fqn(RecordingErrors) in m and "longer than" in m for m in messages)
 
     def test_an_id_at_the_length_limit_is_applied_once(self, test_domain):
-        _register(test_domain, RecordingErrors, idempotent=True)
+        _register(test_domain, RecordingErrors)
         limit_id = "x" * MESSAGE_ID_MAX_LENGTH
 
         assert _deliver(test_domain, RecordingErrors, _payload(limit_id)) is True
@@ -367,16 +413,21 @@ class TestEngineDelivery:
         assert _is_marked(test_domain, "default", RecordingErrors, limit_id)
 
     def test_a_payload_without_an_id_runs_without_the_option(self, test_domain):
-        _register(test_domain, RecordingErrors)
+        _register(test_domain, RecordingErrorsWithoutIdempotency)
 
-        assert _deliver(test_domain, RecordingErrors, {"reference": "r-1"}) is True
+        assert (
+            _deliver(
+                test_domain, RecordingErrorsWithoutIdempotency, {"reference": "r-1"}
+            )
+            is True
+        )
 
-        assert RecordingErrors.calls == [{"reference": "r-1"}]
+        assert RecordingErrorsWithoutIdempotency.calls == [{"reference": "r-1"}]
 
 
 class TestSyncDelivery:
     def test_republish_is_applied_once(self, test_domain):
-        _register(test_domain, RecordReceipt, idempotent=True)
+        _register(test_domain, RecordReceipt)
 
         _publish(test_domain, _payload())
         _publish(test_domain, _payload())
@@ -386,15 +437,15 @@ class TestSyncDelivery:
         assert _is_marked(test_domain, "default", RecordReceipt, MESSAGE_ID)
 
     def test_republish_is_applied_twice_without_the_option(self, test_domain):
-        _register(test_domain, RecordReceipt)
+        _register(test_domain, RecordReceiptWithoutIdempotency)
 
         _publish(test_domain, _payload())
         _publish(test_domain, _payload())
 
-        assert len(RecordReceipt.calls) == 2
+        assert len(RecordReceiptWithoutIdempotency.calls) == 2
 
     def test_a_raise_rolls_back_the_writes_and_leaves_no_marker(self, test_domain):
-        _register(test_domain, SaveThenFail, idempotent=True)
+        _register(test_domain, SaveThenFail)
 
         with pytest.raises(RuntimeError, match="downstream failure"):
             _publish(test_domain, _payload())
@@ -403,7 +454,7 @@ class TestSyncDelivery:
         assert not _is_marked(test_domain, "default", SaveThenFail, MESSAGE_ID)
 
     def test_a_payload_without_an_id_raises(self, test_domain):
-        _register(test_domain, RecordingErrors, idempotent=True)
+        _register(test_domain, RecordingErrors)
 
         with pytest.raises(InsufficientDataError, match=r"metadata\.headers\.id"):
             _publish(test_domain, {"reference": "r-1"})
@@ -411,7 +462,7 @@ class TestSyncDelivery:
         assert RecordingErrors.calls == []
 
     def test_an_over_long_id_raises(self, test_domain):
-        _register(test_domain, RecordingErrors, idempotent=True)
+        _register(test_domain, RecordingErrors)
 
         with pytest.raises(InsufficientDataError, match="longer than"):
             _publish(test_domain, _payload("x" * (MESSAGE_ID_MAX_LENGTH + 1)))
@@ -419,8 +470,8 @@ class TestSyncDelivery:
         assert RecordingErrors.calls == []
 
     def test_a_payload_without_an_id_runs_without_the_option(self, test_domain):
-        _register(test_domain, RecordingErrors)
+        _register(test_domain, RecordingErrorsWithoutIdempotency)
 
         _publish(test_domain, {"reference": "r-1"})
 
-        assert RecordingErrors.calls == [{"reference": "r-1"}]
+        assert RecordingErrorsWithoutIdempotency.calls == [{"reference": "r-1"}]

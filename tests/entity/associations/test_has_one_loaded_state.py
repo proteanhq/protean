@@ -2,54 +2,53 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import ExpectedVersionError
 from protean.fields import Dict, HasMany, HasOne, List, String
 from protean.infra.dao import DAO
 
 
-class Post(BaseAggregate):
+class Post(Aggregate):
     title = String(required=True)
     summary = HasOne("Summary")
     comments = HasMany("Comment")
 
 
-class Summary(BaseEntity):
+class Summary(Entity, part_of=Post):
     text = String(required=True)
     tags = List(content_type=String)
     prefs = Dict()
     note = HasOne("Note")
 
 
-class Note(BaseEntity):
+class Note(Entity, part_of=Summary):
     body = String(required=True)
 
 
-class Comment(BaseEntity):
+class Comment(Entity, part_of=Post):
     body = String(required=True)
 
 
-class Shelf(BaseAggregate):
+class Shelf(Aggregate):
     name = String(required=True)
     slots = HasMany("Slot")
 
 
-class Slot(BaseEntity):
+class Slot(Entity, part_of=Shelf):
     position = String(required=True)
     label = HasOne("Label")
 
 
-class Label(BaseEntity):
+class Label(Entity, part_of=Slot):
     text = String(required=True)
 
 
-class Book(BaseAggregate):
+class Book(Aggregate):
     title = String(required=True)
     cover = HasOne("Cover", via="book_ref")
 
 
-class Cover(BaseEntity):
+class Cover(Entity, part_of=Book):
     colour = String(required=True)
     book_ref = String()
 
@@ -57,14 +56,14 @@ class Cover(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
-    test_domain.register(Summary, part_of=Post)
-    test_domain.register(Note, part_of=Summary)
-    test_domain.register(Comment, part_of=Post)
+    test_domain.register(Summary)
+    test_domain.register(Note)
+    test_domain.register(Comment)
     test_domain.register(Book)
-    test_domain.register(Cover, part_of=Book)
+    test_domain.register(Cover)
     test_domain.register(Shelf)
-    test_domain.register(Slot, part_of=Shelf)
-    test_domain.register(Label, part_of=Slot)
+    test_domain.register(Slot)
+    test_domain.register(Label)
     test_domain.init(traverse=False)
 
 

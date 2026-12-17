@@ -4,9 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, Event
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 from protean.utils import Processing, fqn
@@ -20,25 +18,35 @@ from protean.utils.eventing import (
 from protean.utils.globals import g
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Login(BaseCommand):
+class Login(Command, part_of=User):
     user_id: Identifier(identifier=True)
 
 
-class LoggedIn(BaseEvent):
+class Logout(Command, part_of=User):
+    __version__ = 2
+    user_id: Identifier(identifier=True)
+
+
+class LoginWithVersionOptionAndAttribute(Command, part_of=User, version=2):
+    __version__ = 2
+    user_id: Identifier(identifier=True)
+
+
+class LoggedIn(Event, part_of=User):
     user_id: Identifier(identifier=True)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Login, part_of=User)
-    test_domain.register(LoggedIn, part_of=User)
+    test_domain.register(Login)
+    test_domain.register(LoggedIn)
     test_domain.init(traverse=False)
 
 
@@ -59,6 +67,11 @@ class TestMetadataType:
 
 
 class TestMetadataVersion:
+    # The type string reads the class name, so this command keeps the name
+    # `Logout` beside the module-level `Logout` that sets `__version__`.
+    class Logout(Command, part_of=User, version=3):
+        user_id: Identifier(identifier=True)
+
     def test_metadata_has_command_version(self):
         # `_metadata` is a pydantic private attribute, so the test reads the class fields.
         from protean.utils.eventing import Metadata
@@ -70,11 +83,7 @@ class TestMetadataVersion:
         assert command._metadata.domain.version == 1
 
     def test_overridden_version(self, test_domain):
-        class Logout(BaseCommand):
-            __version__ = 2
-            user_id: Identifier(identifier=True)
-
-        test_domain.register(Logout, part_of=User)
+        test_domain.register(Logout)
         test_domain.init(traverse=False)
 
         command = Logout(user_id=str(uuid4()))
@@ -82,22 +91,16 @@ class TestMetadataVersion:
         assert Logout.__type__ == "Test.Logout.v2"
 
     def test_version_option(self, test_domain):
-        @test_domain.command(part_of=User, version=3)
-        class Logout(BaseCommand):
-            user_id: Identifier(identifier=True)
+        test_domain.register(self.Logout)
 
         test_domain.init(traverse=False)
 
-        assert Logout.__version__ == 3
-        assert Logout.__type__ == "Test.Logout.v3"
+        assert self.Logout.__version__ == 3
+        assert self.Logout.__type__ == "Test.Logout.v3"
 
     def test_version_option_and_class_attribute_conflict(self, test_domain):
         with pytest.raises(IncorrectUsageError, match="declares its version twice"):
-
-            @test_domain.command(part_of=User, version=2)
-            class Login(BaseCommand):
-                __version__ = 2
-                user_id: Identifier(identifier=True)
+            test_domain.register(LoginWithVersionOptionAndAttribute)
 
 
 class TestMetadataAsynchronous:

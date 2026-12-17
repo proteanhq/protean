@@ -6,8 +6,7 @@ An event handler processes `OrderPlaced` events and awards loyalty points:
 
 ```python
 # fragment
-@domain.event_handler(part_of=Order)
-class LoyaltyEventHandler:
+class LoyaltyEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def award_points(self, event: OrderPlaced):
         repo = current_domain.repository_for(CustomerLoyalty)

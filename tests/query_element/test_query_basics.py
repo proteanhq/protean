@@ -8,7 +8,7 @@ from .elements import GetOrdersByCustomer, GetOrdersPage, OrderSummary
 class TestQueryCreation:
     def test_create_query_with_fields(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q = GetOrdersByCustomer(customer_id="C-123", status="pending")
@@ -19,7 +19,7 @@ class TestQueryCreation:
 
     def test_defaults_applied(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q = GetOrdersByCustomer(customer_id="C-123")
@@ -29,7 +29,7 @@ class TestQueryCreation:
 
     def test_required_field_missing_raises(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError):
@@ -37,7 +37,7 @@ class TestQueryCreation:
 
     def test_extra_fields_rejected(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError):
@@ -47,7 +47,7 @@ class TestQueryCreation:
 class TestQueryImmutability:
     def test_query_is_immutable(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q = GetOrdersByCustomer(customer_id="C-123")
@@ -56,7 +56,7 @@ class TestQueryImmutability:
 
     def test_query_can_set_a_field_while_it_is_being_built(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersPage, part_of=OrderSummary)
+        test_domain.register(GetOrdersPage)
         test_domain.init(traverse=False)
 
         q = GetOrdersPage(customer_id="C-123", page=3)
@@ -69,7 +69,7 @@ class TestQueryImmutability:
 class TestQuerySerialization:
     def test_to_dict(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q = GetOrdersByCustomer(customer_id="C-123", status="pending")
@@ -83,7 +83,7 @@ class TestQuerySerialization:
 
     def test_payload_property(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q = GetOrdersByCustomer(customer_id="C-123")
@@ -92,7 +92,7 @@ class TestQuerySerialization:
 
     def test_to_dict_returns_copy(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q = GetOrdersByCustomer(customer_id="C-123")
@@ -105,7 +105,7 @@ class TestQuerySerialization:
 class TestQueryEquality:
     def test_queries_with_same_data_are_equal(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q1 = GetOrdersByCustomer(customer_id="C-123", status="pending")
@@ -114,7 +114,7 @@ class TestQueryEquality:
 
     def test_queries_with_different_data_are_not_equal(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q1 = GetOrdersByCustomer(customer_id="C-123")
@@ -123,7 +123,7 @@ class TestQueryEquality:
 
     def test_query_not_equal_to_different_type(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q = GetOrdersByCustomer(customer_id="C-123")
@@ -132,7 +132,7 @@ class TestQueryEquality:
 
     def test_query_is_hashable(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q = GetOrdersByCustomer(customer_id="C-123")
@@ -140,7 +140,7 @@ class TestQueryEquality:
 
     def test_equal_queries_have_same_hash(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q1 = GetOrdersByCustomer(customer_id="C-123", status="pending")
@@ -149,7 +149,7 @@ class TestQueryEquality:
 
     def test_query_can_be_used_in_set(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q1 = GetOrdersByCustomer(customer_id="C-123")
@@ -163,7 +163,7 @@ class TestQueryEquality:
 class TestQueryKeywordOnlyConstruction:
     def test_positional_dict_raises(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         with pytest.raises(TypeError) as exc:
@@ -178,7 +178,7 @@ class TestQueryKeywordOnlyConstruction:
 
     def test_merged_dict_unpacked_as_keywords(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         template = {"customer_id": "C-123", "status": "pending"}
@@ -188,7 +188,7 @@ class TestQueryKeywordOnlyConstruction:
 
     def test_non_dict_positional_arg_raises(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         with pytest.raises(TypeError) as exc:
@@ -202,7 +202,7 @@ class TestQueryKeywordOnlyConstruction:
 class TestQueryHasNoMessageInfrastructure:
     def test_query_has_no_metadata(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         q = GetOrdersByCustomer(customer_id="C-123")
@@ -210,7 +210,7 @@ class TestQueryHasNoMessageInfrastructure:
 
     def test_query_has_type_string_for_handler_routing(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         assert hasattr(GetOrdersByCustomer, "__type__")
@@ -219,7 +219,7 @@ class TestQueryHasNoMessageInfrastructure:
 
     def test_query_not_in_events_and_commands(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         for type_string in test_domain._events_and_commands:
@@ -227,7 +227,7 @@ class TestQueryHasNoMessageInfrastructure:
 
     def test_query_has_no_aggregate_cluster(self, test_domain):
         test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
+        test_domain.register(GetOrdersByCustomer)
         test_domain.init(traverse=False)
 
         assert not hasattr(GetOrdersByCustomer.meta_, "aggregate_cluster")

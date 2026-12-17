@@ -1,28 +1,27 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.exceptions import IncorrectUsageError
 from protean.ir.diagnostics import DiagnosticCode
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name: str | None = None
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: str | None = None
     name: str | None = None
 
 
-class UnregisteredEvent(BaseEvent):
+class UnregisteredEvent(Event):
     data: str | None = None
 
 
 class TestEventKeywordOnlyConstruction:
     def test_non_dict_positional_arg_raises_type_error(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         with pytest.raises(TypeError) as exc_info:
@@ -34,7 +33,7 @@ class TestEventKeywordOnlyConstruction:
 
     def test_dict_positional_arg_with_kwargs_raises(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         with pytest.raises(TypeError) as exc_info:
@@ -46,7 +45,7 @@ class TestEventKeywordOnlyConstruction:
 
     def test_expected_version_keyword_is_kept(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         event = OrderPlaced(order_id="123", _expected_version=4)
@@ -55,7 +54,7 @@ class TestEventKeywordOnlyConstruction:
     def test_expected_version_keyword_of_minus_one_is_kept(self, test_domain):
         """`-1` means the stream must be empty."""
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         event = OrderPlaced(order_id="123", _expected_version=-1)

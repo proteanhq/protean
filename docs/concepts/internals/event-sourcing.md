@@ -105,8 +105,8 @@ def _apply(self, event):
 ```
 
 `_replaying` is the replay-only signal that lets an assignment to a
-[`reserved`](../../reference/domain-elements/element-decorators.md) (removed)
-field name drop instead of raising. `BaseAggregate.__getattr__` reads the same
+[`reserved`](../../reference/domain-elements/element-bases.md) (removed)
+field name drop instead of raising. `Aggregate.__getattr__` reads the same
 flag: while it is set, a call to the `add_<name>` or `remove_<name>` helper of
 a reserved association does nothing, so the child entities that the call would
 have added are not rebuilt. `get_one_from_<name>` and `filter_<name>` still
@@ -132,7 +132,7 @@ Pydantic validation**. Uses `__new__` to skip `__init__` entirely:
 8. Discovers invariants from the MRO
 
 `_create_for_reconstitution()` follows the same pattern as the
-`BaseEntity.__deepcopy__` method.
+`Entity.__deepcopy__` method.
 
 ### `_create_new(**identity_kwargs)`
 

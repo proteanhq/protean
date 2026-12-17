@@ -197,8 +197,8 @@ not emitted as a CloudEvents extension. Dropping only removes unknown fields,
 so a payload still missing a required field raises as usual.
 
 The default is strict: an unknown field raises, so a typo or genuine schema
-drift is not silently swallowed. A per-event `lenient` meta option
-(`@domain.event(lenient=True/False)`) overrides this config for a specific
+drift is not silently swallowed. A per-event `lenient` class keyword
+(`class X(Event, lenient=True/False)`) overrides this config for a specific
 class. Field-rename [`renamed_from`](../fields/arguments.md#renamed_from)
 aliases resolve first, so a renamed old key is kept, not dropped.
 
@@ -575,8 +575,8 @@ Env-var interpolation always yields a string, so
 `check_infra_imports = "${INFRA|true}"` is rejected as a bad value.
 
 Individual elements can silence specific codes for themselves with the
-`suppress_checks` decorator option (for example
-`@domain.aggregate(suppress_checks=["AGGREGATE_TOO_LARGE"])`), which takes
+`suppress_checks` class keyword (for example
+`class Order(Aggregate, suppress_checks=["AGGREGATE_TOO_LARGE"])`), which takes
 precedence over the `[lint.suppressions]` allow-list.
 
 ### `observatory`

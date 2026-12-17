@@ -1,8 +1,8 @@
 from enum import Enum
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
-from protean.fields import String, ValueObject
+from protean import Aggregate, ValueObject
+from protean.fields import String
+from protean.fields import ValueObject as ValueObjectField
 
 
 class FileType(Enum):
@@ -10,11 +10,11 @@ class FileType(Enum):
     PPT = "PPT"
 
 
-class File(BaseValueObject):
+class File(ValueObject):
     url: String(max_length=1024)
     type: String(max_length=15, choices=FileType)
 
 
-class Resource(BaseAggregate):
+class Resource(Aggregate):
     title: String(required=True, max_length=50)
-    associated_file = ValueObject(File)
+    associated_file = ValueObjectField(File)

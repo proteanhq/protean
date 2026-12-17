@@ -1,18 +1,23 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Integer, String
 from protean.utils import _fully_qualified_name
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
+    name: String()
+    age: Integer()
+
+
+class Person(Aggregate, event_sourced=True):
     name: String()
     age: Integer()
 
 
 def test_registering_an_event_sourced_aggregate_manually(test_domain):
     try:
-        test_domain.register(User, event_sourced=True)
+        test_domain.register(User)
     except Exception:
         pytest.fail("Failed to register an Event Sourced Aggregate")
 
@@ -21,11 +26,7 @@ def test_registering_an_event_sourced_aggregate_manually(test_domain):
 
 def test_registering_an_event_sourced_aggregate_via_annotation(test_domain):
     try:
-
-        @test_domain.aggregate(event_sourced=True)
-        class Person:
-            name: String()
-            age: Integer()
+        test_domain.register(Person)
 
     except Exception:
         pytest.fail("Failed to register an Event Sourced Aggregate via annotation")

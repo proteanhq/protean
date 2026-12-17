@@ -44,7 +44,7 @@ For configuration options, see
 
 ### [Register Elements](./register-elements.md)
 
-Register domain elements with decorators or manual registration.
+Declare domain elements as class statements, and register them by folder or with `register()`.
 
 ### [Initialize Domain](./initialize-domain.md)
 
@@ -86,8 +86,8 @@ Generate JSON Schema files for domain elements.
 
 - [Domain Constructor Reference](../../reference/domain-elements/domain-constructor.md):
   Full parameter documentation.
-- [Element Decorators](../../reference/domain-elements/element-decorators.md):
-  All decorators and their options.
+- [Element Bases](../../reference/domain-elements/element-bases.md):
+  The base of each element kind and its class keywords.
 - [Object Model](../../reference/domain-elements/object-model.md):
   Common structure and traits shared by all domain elements.
 - [Compatibility Checking](../compatibility-checking.md):

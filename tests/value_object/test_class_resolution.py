@@ -1,15 +1,15 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
-from protean.fields import Float, String, ValueObject
+from protean import Aggregate, ValueObject
+from protean.fields import Float, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import declared_fields
 
 
-class Account(BaseAggregate):
-    balance = ValueObject("Balance", required=True)
+class Account(Aggregate):
+    balance = ValueObjectField("Balance", required=True)
     kind: String(max_length=15, required=True)
 
 
-class Balance(BaseValueObject):
+class Balance(ValueObject):
     currency: String(max_length=3)
     amount: Float()
 

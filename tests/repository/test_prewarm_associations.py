@@ -8,12 +8,12 @@ from uuid import uuid4
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 
 from .child_entities import Comment, Post, PostMeta
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -24,8 +24,8 @@ class Person(BaseAggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
-    test_domain.register(PostMeta, part_of=Post)
-    test_domain.register(Comment, part_of=Post)
+    test_domain.register(PostMeta)
+    test_domain.register(Comment)
     test_domain.register(Person)
     test_domain.init(traverse=False)
 

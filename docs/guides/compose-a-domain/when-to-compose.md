@@ -8,8 +8,8 @@ dependencies and injects them into objects during application startup.
 Your domain should be composed at the start of the application lifecycle, once,
 before any request or task is handled. This means:
 
-1. **Instantiate** the `Domain` and register elements (via decorators or
-   manual registration).
+1. **Instantiate** the `Domain` and declare its elements as classes on their
+   bases.
 2. **Initialize** the domain with `domain.init()` to activate adapters,
    validate element registration, and resolve dependencies.
 3. **Push a domain context** before processing requests, so that

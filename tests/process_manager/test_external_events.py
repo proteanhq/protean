@@ -2,33 +2,34 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, ProcessManager
 from protean.fields import Float, Identifier, String
 from protean.utils.mixins import handle
 
 
-class Enrollment(BaseAggregate):
+class Enrollment(Aggregate):
     student_id: Identifier()
     course_id: Identifier()
     status: String(default="pending")
 
 
-class EnrollmentRequested(BaseEvent):
+class EnrollmentRequested(Event, part_of=Enrollment):
     enrollment_id: Identifier()
     student_id: Identifier()
     course_id: Identifier()
 
 
-class PaymentReceived(BaseEvent):
+class PaymentReceived(Event):
     """A payment for an enrollment that the external billing domain received."""
 
     enrollment_id: Identifier()
     amount: Float()
 
 
-class EnrollmentPM(BaseProcessManager):
+class EnrollmentPM(
+    ProcessManager,
+    stream_categories=["test::enrollment", "test::billing"],
+):
     enrollment_id: Identifier()
     status: String(default="new")
 
@@ -70,14 +71,11 @@ class TestPMWithExternalEvents:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Enrollment)
-        test_domain.register(EnrollmentRequested, part_of=Enrollment)
+        test_domain.register(EnrollmentRequested)
         test_domain.register_external_event(
             PaymentReceived, "Billing.PaymentReceived.v1"
         )
-        test_domain.register(
-            EnrollmentPM,
-            stream_categories=["test::enrollment", "test::billing"],
-        )
+        test_domain.register(EnrollmentPM)
         test_domain.init(traverse=False)
 
     def test_setup_succeeds_with_external_event(self):

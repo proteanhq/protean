@@ -73,7 +73,7 @@ own commands and events.
 
 ### Subscribers
 
-Protean's `@domain.subscriber` listens to a broker stream and receives
+The `Subscriber` base reads a broker stream and receives
 raw `dict` payloads from external domains:
 
 ```python
@@ -224,8 +224,7 @@ boundary before passing it into your domain.
 # Anti-pattern: importing from another domain's package
 from order_domain.events import OrderPlaced
 
-@domain.subscriber(stream="orders")
-class OrderEventsSubscriber:
+class OrderEventsSubscriber(Subscriber, stream="orders"):
     def __call__(self, payload: dict) -> None:
         event = OrderPlaced(**payload)  # Direct dependency on external code
         ...
@@ -248,8 +247,7 @@ Domains](sharing-event-classes-across-domains.md) for alternatives.
 ```python
 # fragment
 # Anti-pattern: using external payload directly in handler
-@domain.event_handler(part_of=Shipment)
-class ShipmentEventHandler(BaseEventHandler):
+class ShipmentEventHandler(EventHandler, part_of=Shipment):
 
     @handle(SomeInternalEvent)
     def on_event(self, event):

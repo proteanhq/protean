@@ -187,8 +187,9 @@ We will explore more about persistence in Application Layer guide.
 
 ## `choices`
 
-A set of allowed choices for the field value. When supplied as an `Enum`, the
-value of the field is validated to be one among the specified options.
+The values a field accepts. A field function such as `String()` takes a list or
+an `Enum` class. `String(choices=BuildingStatus)` accepts the values of the
+`BuildingStatus` members.
 
 ```python hl_lines="9-11 17"
 --8<-- "guides/domain-definition/fields/options/007/domain.py:full"
@@ -211,6 +212,48 @@ In [3]: building.status = "COMPLETED"
 ...
 ValidationError: {'status': ["Input should be 'WIP' or 'DONE'"]}
 ```
+
+`field()` takes `choices` as a list of values of the annotated type:
+
+```python
+# fragment
+class Shirt(Aggregate):
+    size: str = field(choices=["S", "M", "L"])
+```
+
+When Protean creates the class, it checks the type of each choice. It removes
+`| None` from the annotation and compares the type exactly, so a subclass
+fails. A choice of another type raises `IncorrectUsageError`, and the message
+names the field and the first such choice. The check refuses these declarations:
+
+| Declaration | Choice at fault |
+|---|---|
+| `count: int = field(choices=[True, 1])` | `True`, a `bool` |
+| `ratio: float = field(choices=[1, 2.5])` | `1`, an `int` |
+| <code>size: str &#124; None = field(choices=["S", None])</code> | `None` |
+| `day: date = field(choices=[datetime(2026, 1, 1)])` | the `datetime` value |
+| `level = String(choices=Priority)`, where `Priority` has the values 1 and 2 | `1`, an `int` |
+
+The check also runs on the field functions and on a field function passed as
+`content_type`, such as `List(content_type=String(choices=Priority))`. It skips
+[`Status`](./simple-fields.md#status), which takes the values of its Enum of any
+type.
+
+`field()` refuses three more forms of `choices` with `IncorrectUsageError`:
+
+- **An `Enum` class:** annotate the field with the Enum instead, as in
+  `level: Priority`.
+- **A tuple or a set:** pass a list, as in `choices=["S", "M"]`.
+- **An empty list:** the field would accept no value.
+
+`choices` also raises `IncorrectUsageError` on a type that no value has
+exactly. `field()`, `List()` and `Dict()` each refuse it:
+
+- **A `list`, `set` or `dict` type, or a union of `list` and `dict` types such
+  as `dict[str, Any] | list[Any]`:** annotate the items with an Enum instead, as
+  in `sizes: list[Size]`.
+- **Any other union, such as <code>int &#124; str</code>, `Any`, a `Literal` or
+  a `NewType`:** annotate the field with one type, such as `str` or `int`.
 
 ## `referenced_as`
 
@@ -315,7 +358,7 @@ and the message names the class, the field, the keyword and the type. Each keywo
 
 ```python
 # fragment
-class Product(BaseAggregate):
+class Product(Aggregate):
     sku: str = field(max_length=20, pattern=r"[A-Z]{3}-\d{3}")
     quantity: int = field(greater_than=0)
     unit_price: Decimal = field(min_value=Decimal("0.01"), precision=10, scale=2)
@@ -324,11 +367,13 @@ class Product(BaseAggregate):
 
 | Keyword | Annotated types it fits |
 |---|---|
-| `max_length`, `min_length`, `pattern`, `sanitize` | `str` |
+| `max_length`, `min_length` | `str`, `list`, `set`, `dict`, and a union of `list` and `dict` types, such as <code>dict[str, Any] &#124; list[Any]</code> |
+| `pattern`, `sanitize` | `str` |
 | `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal` |
 | `precision`, `scale` | `Decimal` |
 | `transitions` | An Enum class |
 | `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from` | Any type |
+| [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal` and a `NewType` |
 
 Protean compares the type exactly for each keyword with a listed type, so it
 refuses a subclass of that type. `transitions` fits any Enum class. A `bool`
@@ -343,7 +388,26 @@ than `int`, `float` or `Decimal`, and for `pattern` outside `String()`.
 
 ### `max_length` and `min_length`
 
-The most and the fewest characters a `str` value allows.
+The most and the fewest characters a `str` value allows. On a `list` or a `set`,
+they count items. On a `dict`, they count keys. On the free-form
+`dict[str, Any] | list[Any]`, they count the keys of a dict value or the items
+of a list value. `tags: list[str] = field(max_length=2)` refuses three tags,
+and the error is keyed on `tags`.
+
+A required `str` field also gets `min_length=1`. A required collection field
+gets no such bound, so it accepts an empty value.
+
+The IR records the counts of a collection field as `max_length` and
+`min_length`. The generated JSON Schema writes them as `maxItems` and `minItems`
+on a `list[...]` annotation or a `List()` field. It writes them as
+`maxProperties` and `minProperties` on a dict. On `Dict()` and the free-form
+union, the JSON Schema types the value as an object, so it carries no count for
+a list value. The IR has no type for a `set` or a bare `list` yet, so the IR and
+the JSON Schema leave out the counts of these fields.
+
+Each limit takes an `int` of zero or more, and `min_length` must not be above
+`max_length`. Any other value raises `IncorrectUsageError` when Protean creates
+the class.
 
 ### `min_value` and `max_value`
 

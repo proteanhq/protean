@@ -36,10 +36,10 @@ Name queries with the intent they represent, typically starting with `Get`,
 | `List<Entity>` | `ListActiveProducts` | Listing with optional filters |
 | `Search<Entity>` | `SearchOrders` | Full-text or complex multi-field search |
 
-### Decorator Options
+### Class Keywords
 
-The [`BaseQuery`][protean.core.query.BaseQuery] reference lists each option
-the decorator accepts.
+The [`Query`](../../reference/domain-elements/element-bases.md#query) reference
+lists each class keyword it accepts.
 
 ## Defining a Query Handler
 
@@ -81,7 +81,7 @@ correct method, and returns the result directly.
 ### Typing the dispatch result
 
 By default `domain.dispatch()` returns `Any`. A query can declare the type its
-handler returns by subscripting `BaseQuery`, and then `dispatch` resolves to
+handler returns by subscripting `Query`, and then `dispatch` resolves to
 that type at the call site:
 
 ```python hl_lines="13 30-31"
@@ -91,7 +91,7 @@ that type at the call site:
 The result type must match what the handler returns; the query declares it once,
 next to its fields. This is plain typing, so it works under both mypy and pyright
 with no plugin. Declaring the result type is optional: a query that does not
-subscript `BaseQuery` keeps dispatching to `Any`, and runtime behavior is
+subscript `Query` keeps dispatching to `Any`, and runtime behavior is
 identical either way. See the decision record on typed query dispatch,
 [ADR-0043](../../adr/0043-typed-query-dispatch.md).
 

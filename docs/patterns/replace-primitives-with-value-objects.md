@@ -214,8 +214,7 @@ Protean explicitly rejects identifier fields on value objects:
 
 ```python
 # fragment
-@domain.value_object
-class Money:
+class Money(ValueObject):
     id: Auto(identifier=True)  # Raises IncorrectUsageError
     amount: Float()
     currency: String()
@@ -345,8 +344,7 @@ relationship, don't force them into a value object. `created_at` and
 ```python
 # fragment
 # Anti-pattern: value object that adds no value
-@domain.value_object
-class Name:
+class Name(ValueObject):
     value: String(required=True)
     # No validation, no operations, no composition
 ```

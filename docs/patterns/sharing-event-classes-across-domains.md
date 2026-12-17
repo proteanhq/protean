@@ -62,16 +62,14 @@ Shared (contract, not code):
   - Published on stream: "orders"
 
 Order domain (publisher):
-  @domain.event(part_of=Order)
-  class OrderPlaced(BaseEvent):     # Order domain's own class
+  class OrderPlaced(Event, part_of=Order):     # Order domain's own class
       order_id = Identifier(...)
       customer_id = Identifier(...)
       items = List(...)
       total = Float(...)
 
 Fulfillment domain (consumer):
-  @domain.event(part_of=Shipment)
-  class ExternalOrderPlaced(BaseEvent):  # Fulfillment domain's own class
+  class ExternalOrderPlaced(Event, part_of=Shipment):  # Fulfillment domain's own class
       order_id = Identifier(...)
       customer_id = Identifier(...)
       items = List(...)
@@ -295,7 +293,7 @@ accidental shared kernel, coupling by convenience, not by design.
 ```python
 # fragment
 # Anti-pattern: sharing events that include internal details
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     items: List(required=True)

@@ -3,11 +3,9 @@ from enum import Enum
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate, atomic_change
-from protean.core.entity import BaseEntity, invariant
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
+from protean import Aggregate, Entity, Event, Projection, apply
+from protean.core.aggregate import atomic_change
+from protean.core.entity import invariant
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ObjectNotFoundError, ValidationError
 from protean.fields import Date, DateTime, HasMany, Identifier, Status, String
@@ -17,11 +15,11 @@ from tests.shared import FrozenClock
 _SENTINEL = datetime(2000, 1, 1, tzinfo=UTC)
 
 
-class Comment(BaseEntity):
+class Comment(Entity, part_of="Post"):
     body: String(max_length=100)
 
 
-class Post(BaseAggregate):
+class Post(Aggregate):
     title: String(max_length=50)
     created_at: DateTime(auto_now_add=True)
     updated_at: DateTime(auto_now=True)
@@ -32,12 +30,12 @@ class Post(BaseAggregate):
     comments = HasMany(Comment)
 
 
-class Entry(BaseEntity):
+class Entry(Entity, part_of="Account"):
     memo: String(max_length=50)
     updated_at: DateTime(auto_now=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     status: String(default="OPEN")
     updated_at: DateTime(auto_now=True)
     entries = HasMany(Entry)
@@ -51,7 +49,7 @@ class Account(BaseAggregate):
         self.status = "CLOSED"
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate):
     """``Account`` without an ``auto_now`` field, for the enricher cases."""
 
     status: String(default="OPEN")
@@ -80,11 +78,11 @@ class BatchStage(Enum):
     ARCHIVED = "ARCHIVED"
 
 
-class LedgerAudited(BaseEvent):
+class LedgerAudited(Event, part_of=Ledger):
     ledger_id: Identifier()
 
 
-class Batch(BaseAggregate):
+class Batch(Aggregate):
     stage: Status(
         BatchStage,
         default="DRAFT",
@@ -93,7 +91,7 @@ class Batch(BaseAggregate):
     note: String(max_length=50)
 
 
-class Reading(BaseAggregate):
+class Reading(Aggregate):
     value: String(max_length=50)
     updated_at: DateTime(auto_now=True)
     created_at: DateTime(auto_now_add=True)
@@ -104,11 +102,11 @@ class Reading(BaseAggregate):
             raise ValidationError({"updated_at": ["Readings are frozen in 2031"]})
 
 
-class WalletOpened(BaseEvent):
+class WalletOpened(Event, part_of="Wallet"):
     wallet_id: Identifier()
 
 
-class Wallet(BaseAggregate):
+class Wallet(Aggregate, event_sourced=True):
     updated_by: String(max_length=50)
 
     @classmethod
@@ -122,7 +120,7 @@ class Wallet(BaseAggregate):
         pass
 
 
-class AccountSummary(BaseProjection):
+class AccountSummary(Projection):
     account_id: Identifier(identifier=True)
     updated_at: DateTime(auto_now=True)
 
@@ -130,16 +128,16 @@ class AccountSummary(BaseProjection):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
-    test_domain.register(Comment, part_of=Post)
+    test_domain.register(Comment)
     test_domain.register(Account)
-    test_domain.register(Entry, part_of=Account)
+    test_domain.register(Entry)
     test_domain.register(Ledger)
-    test_domain.register(LedgerAudited, part_of=Ledger)
+    test_domain.register(LedgerAudited)
     test_domain.register(Batch)
     test_domain.register(Reading)
     test_domain.register(AccountSummary)
-    test_domain.register(Wallet, event_sourced=True)
-    test_domain.register(WalletOpened, part_of=Wallet)
+    test_domain.register(Wallet)
+    test_domain.register(WalletOpened)
     test_domain.init(traverse=False)
 
 

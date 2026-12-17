@@ -2,19 +2,17 @@ from unittest import mock
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     user_id: Identifier()
     email: String()
 
@@ -23,7 +21,7 @@ def dummy(*args):
     pass
 
 
-class UserCommandHandlers(BaseCommandHandler):
+class UserCommandHandlers(CommandHandler, part_of=User):
     @handle(Register)
     def register(self, command: Register) -> None:
         dummy(self, command)
@@ -32,8 +30,8 @@ class UserCommandHandlers(BaseCommandHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(UserCommandHandlers)
     test_domain.init(traverse=False)
 
 

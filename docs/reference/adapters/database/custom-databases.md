@@ -134,22 +134,22 @@ DAO raises `IncorrectUsageError` when `data` is neither `None` nor a mapping.
 
 ### 3. DatabaseModel
 
-**Extends**: `protean.core.database_model.BaseDatabaseModel` and
+**Extends**: the `DatabaseModel` base, importable from `protean`, and
 `protean.port.database.DatabaseModelPort`
 
 The DatabaseModel converts between domain entities and database records.
 `DatabaseModelPort` lists the three class methods Protean calls on it.
-`BaseDatabaseModel` implements `to_entity` and `to_records`, so your model
-must implement `from_entity` and overrides the other two only when the store
-needs it:
+The `DatabaseModel` base implements `to_entity` and `to_records`. Your model
+must implement `from_entity`. Override the other two only when the store needs
+it:
 
 | Method | Purpose |
 |--------|---------|
-| `from_entity(entity)` | Convert a domain entity or projection to a database record. The Port types `entity` as <code>BaseEntity &#124; BaseProjection</code> |
+| `from_entity(entity)` | Convert a domain entity or projection to a database record. The Port types `entity` as <code>Entity &#124; Projection</code> |
 | `to_entity(item)` | Convert a database record to a domain entity or projection |
 | `to_records(items, fields)` | Build read-only records holding only `fields`, for `QuerySet.only()` |
 
-Subclass `BaseDatabaseModel` first and then `DatabaseModelPort`. When your
+Subclass `DatabaseModel` first and then `DatabaseModelPort`. When your
 model also subclasses a database library's base class whose metaclass is not
 `type` or `abc.ABCMeta` itself, Python raises a metaclass conflict `TypeError`
 for the Port. A metaclass derived from `ABCMeta` conflicts too, unless it

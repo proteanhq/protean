@@ -60,8 +60,7 @@ The command handler in Step 1 calls `order.place()`, which raises
 ```python
 # fragment
 # On the aggregate
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     # ... fields ...
 
     def place(self):
@@ -77,8 +76,7 @@ class Order:
 
 
 # React in a separate handler
-@domain.event_handler(part_of=Inventory)
-class InventoryHandler:
+class InventoryHandler(EventHandler, part_of=Inventory):
     @handle(OrderPlaced)
     def reserve_stock(self, event: OrderPlaced):
         # Update inventory in its own transaction

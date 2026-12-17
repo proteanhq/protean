@@ -11,7 +11,7 @@ traits.
 Protean elements have a `meta_` attribute that holds the configuration options
 specified for the element.
 
-Options are passed as parameters to the element decorator:
+Options are passed as class keywords on the class statement:
 
 ```python hl_lines="7"
 --8<-- "guides/compose-a-domain/021/domain.py:full"
@@ -37,8 +37,10 @@ Out[1]:
 
 ### `abstract`
 
-`abstract` is a common meta attribute available on all elements. An element
-that is marked abstract cannot be instantiated.
+Every element kind takes the `abstract` class keyword. A class declared with
+`abstract=True` registers in no domain. Use it as a base that subclasses share.
+Creating an instance of an abstract aggregate, entity, value object, command,
+event, projection or process manager raises `NotSupportedError`.
 
 !!!note
     Field orders are preserved in container elements.

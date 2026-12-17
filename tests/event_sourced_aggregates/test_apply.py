@@ -2,9 +2,8 @@ from enum import Enum
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, Event
+from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 from protean.utils import fqn
@@ -16,22 +15,22 @@ class UserStatus(Enum):
     ARCHIVED = "ARCHIVED"
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event, part_of="User"):
     user_id: Identifier(required=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
 
 
-class UserActivated(BaseEvent):
+class UserActivated(Event, part_of="User"):
     user_id: Identifier(required=True)
 
 
-class UserRenamed(BaseEvent):
+class UserRenamed(Event, part_of="User"):
     user_id: Identifier(required=True)
     name: String(required=True, max_length=50)
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     user_id: Identifier(identifier=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
@@ -62,12 +61,24 @@ class User(BaseAggregate):
         self.name = event.name
 
 
+class UserArchived(Event, part_of=User):
+    user_id: Identifier(required=True)
+
+
+class Sent(Event):
+    email_id: Identifier()
+
+
+class Send(Command):
+    email_id: Identifier()
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(UserActivated, part_of=User)
-    test_domain.register(UserRenamed, part_of=User)
+    test_domain.register(User)
+    test_domain.register(UserRegistered)
+    test_domain.register(UserActivated)
+    test_domain.register(UserRenamed)
     test_domain.init(traverse=False)
 
 
@@ -87,10 +98,7 @@ def test_apply_decorator_marks_methods():
 def test_apply_decorator_method_should_have_exactly_one_argument():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class Sent(BaseEvent):
-            email_id: Identifier()
-
-        class _(BaseAggregate):
+        class _(Aggregate):
             email_id: Identifier(identifier=True)
 
             @apply
@@ -103,12 +111,9 @@ def test_apply_decorator_method_should_have_exactly_one_argument():
 
 
 def test_that_apply_decorator_without_event_cls_raises_error():
-    class Send(BaseCommand):
-        email_id: Identifier()
-
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class _(BaseAggregate):
+        class _(Aggregate):
             email_id: Identifier(identifier=True)
 
             @apply
@@ -122,7 +127,7 @@ def test_that_apply_decorator_without_event_cls_raises_error():
 
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class _(BaseAggregate):
+        class _(Aggregate):
             email_id: Identifier(identifier=True)
 
             @apply
@@ -136,7 +141,7 @@ def test_that_apply_decorator_without_event_cls_raises_error():
 
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class _(BaseAggregate):
+        class _(Aggregate):
             email_id: Identifier(identifier=True)
 
             @apply
@@ -152,10 +157,7 @@ def test_that_apply_decorator_without_event_cls_raises_error():
 def test_event_without_apply_handler_warns_at_init(test_domain, caplog):
     import logging
 
-    class UserArchived(BaseEvent):
-        user_id: Identifier(required=True)
-
-    test_domain.register(UserArchived, part_of=User)
+    test_domain.register(UserArchived)
 
     with caplog.at_level(logging.WARNING, logger="protean.domain"):
         test_domain.init(traverse=False)

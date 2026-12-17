@@ -2,23 +2,22 @@
 
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-The domain object is used by the domain's elements to register themselves with
-the domain.
+Each domain element is a class statement on the base class of its kind.
+`domain.init()` registers each class in the domain's folder.
 
-## With decorators
+## With a class statement
 
 ```python hl_lines="7-10"
 --8<-- "guides/compose-a-domain/002/domain.py:full"
 ```
 
-The [decorators](../../reference/domain-elements/element-decorators.md) section
-lists every domain decorator, with examples.
+The [element bases](../../reference/domain-elements/element-bases.md) reference
+lists the base of every element kind.
 
 ## Passing additional options
 
-Each element takes options as decorator arguments. The options depend on
-the element kind. A [class statement](../../reference/domain-elements/element-decorators.md#class-statements)
-takes the same options as class keywords.
+Each element takes options as class keywords. The options depend on the
+element kind.
 
 ```python hl_lines="7"
 --8<-- "guides/compose-a-domain/015/domain.py:full"
@@ -27,27 +26,24 @@ takes the same options as class keywords.
 In the above example, the `User` aggregate's default stream category **`user`**
 is customized to **`account`**.
 
-Review the [object model](../../reference/domain-elements/object-model.md) to understand
-multiple ways to pass these options. Refer to each domain element's
-documentation to understand the additional options supported by that element.
-
-See [element decorators](../../reference/domain-elements/element-decorators.md) for the full list of domain elements and their options.
+The [element bases](../../reference/domain-elements/element-bases.md#bases-and-their-class-keywords)
+reference lists the class keywords of each element kind.
 
 ## By folder
 
 `domain.init()` registers each element class in the domain's folder, including
-a class with no decorator and no `domain=`. The domain's folder is the folder
+a class with no `domain=`. The domain's folder is the folder
 that holds the domain file, with every subfolder at any depth.
 
 ```text
 shop/
 ├── domain.py        # shop = Domain()
 ├── orders/
-│   └── order.py     # class Order(BaseAggregate)
+│   └── order.py     # class Order(Aggregate)
 └── billing/
     ├── domain.toml
     ├── domain.py    # billing = Domain()
-    └── invoice.py   # class Invoice(BaseAggregate)
+    └── invoice.py   # class Invoice(Aggregate)
 ```
 
 Here `shop.init()` registers `Order`. A subfolder that holds a `domain.toml`,
@@ -65,18 +61,19 @@ A folder belongs to one domain. When a second domain calls `init()` on a folder
 that overlaps a folder another live domain holds, `init()` raises
 `IncorrectUsageError` and names the first domain. `domain.close()` releases the
 folder. `init(traverse=False)` claims no folder, so you register each class with
-a decorator, `domain=` or `register()`.
+`domain=` or `register()`.
 
 These rules apply once a domain holds its folder:
 
 - A class in the folder that names another domain raises
   `IncorrectUsageError`. It names the domain through `domain=`, a parent class,
   or a class it passes as `part_of`, `projector_for` or `event_type`. A parent
-  class or a linked class declared with `domain=` names that domain. One that a
-  domain registered with a decorator or `register()` names that domain, unless
-  it is a value object or an event. The message names both domains.
+  class or a linked class declared with `domain=` names that domain. One that
+  another live domain holds names that domain, unless it is a value object or
+  an event. The message names both domains. A class
+  that a domain registered passes no domain on, so this check only refuses.
 - `init()` raises `IncorrectUsageError` for a class in the folder that another
-  live domain registered with `register()` or a decorator.
+  live domain registered, unless it is a value object with no `part_of`.
 - After `init()`, a class statement in the folder raises `IncorrectUsageError`.
   This covers a class inside a function and a class in a module that first
   loads after `init()`. An abstract class and a class that names the folder's
@@ -118,10 +115,9 @@ that a live domain holds, `register()` raises `IncorrectUsageError`:
 A class belongs to one live domain at a time. Close domain `Shop` first.
 ```
 
-The decorators, `register()` and the folder traversal all raise it.
+`register()` and the folder traversal both raise it.
 A shared value object is exempt: each live domain whose elements name it in a
-field registers it. A value object registered with a `part_of` option is not
-exempt.
+field registers it. A value object declared with `part_of` is not exempt.
 
 `domain.close()` releases every class the domain holds. Each class gets back the
 options, fields and field states it had before registration. A shared value
@@ -180,16 +176,17 @@ reloaded before the module it imports.
 
 ## Explicit registration
 
-You can also choose to register elements manually.
+A class statement with `domain=` registers the class when Python runs it. Use
+`domain=` for a class outside the domain's folder:
 
-```python hl_lines="8-11"
+```python hl_lines="8"
 --8<-- "guides/compose-a-domain/014/domain.py:full"
 ```
 
-Note that the `User` class has been subclassed from `BaseAggregate`. That is
-how Protean understands the kind of domain element being registered. Each type
-of element in Protean has a distinct base class of its own.
-
-Also, additional options are now passed in the `register` call to the domain.
+`domain.register(cls)` registers a class declared with no domain. A library's
+tests declare their classes at module level and register them in a per-test
+domain with `register()`. Pass `register()` the class alone. The class keeps
+the options of its class statement. The
+[testing guide](../testing/index.md) shows both test paths.
 
 See the [object model](../../reference/domain-elements/object-model.md) for details on base classes and registration.

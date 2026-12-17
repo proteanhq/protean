@@ -9,28 +9,26 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, ProcessManager
 from protean.fields import Decimal, Identifier, String
 from protean.utils.mixins import handle
 
 
-class Invoice(BaseAggregate):
+class Invoice(Aggregate):
     customer_id: Identifier()
 
 
-class InvoiceIssued(BaseEvent):
+class InvoiceIssued(Event, part_of=Invoice):
     invoice_id: Identifier()
     total: Decimal(precision=19, scale=4)
 
 
-class PaymentReceived(BaseEvent):
+class PaymentReceived(Event, part_of=Invoice):
     invoice_id: Identifier()
     amount: Decimal(precision=19, scale=4)
 
 
-class CollectionPM(BaseProcessManager):
+class CollectionPM(ProcessManager, stream_categories=["test::invoice"]):
     invoice_id: Identifier()
     outstanding: Decimal(precision=19, scale=4)
     status: String(default="open")
@@ -51,9 +49,9 @@ class CollectionPM(BaseProcessManager):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Invoice)
-    test_domain.register(InvoiceIssued, part_of=Invoice)
-    test_domain.register(PaymentReceived, part_of=Invoice)
-    test_domain.register(CollectionPM, stream_categories=["test::invoice"])
+    test_domain.register(InvoiceIssued)
+    test_domain.register(PaymentReceived)
+    test_domain.register(CollectionPM)
     test_domain.init(traverse=False)
 
 

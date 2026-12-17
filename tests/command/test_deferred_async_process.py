@@ -9,12 +9,15 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.application_service import BaseApplicationService, use_case
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import (
+    Aggregate,
+    ApplicationService,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+)
+from protean.core.application_service import use_case
 from protean.core.unit_of_work import UnitOfWork, run_after_commit
 from protean.domain import Domain
 from protean.exceptions import (
@@ -54,16 +57,7 @@ def _close_built_domains():
             domain.close()
 
 
-class DispatchStarted(BaseEvent):
-    notification_id = Identifier(required=True)
-
-
-class ResultRecorded(BaseEvent):
-    notification_id = Identifier(required=True)
-    status = String(required=True)
-
-
-class Notification(BaseAggregate):
+class Notification(Aggregate):
     status = String(max_length=20, default="PENDING")
     touched = Integer(default=0)
 
@@ -78,12 +72,21 @@ class Notification(BaseAggregate):
         self.raise_(ResultRecorded(notification_id=self.id, status=status))
 
 
-class RecordResult(BaseCommand):
+class DispatchStarted(Event, part_of=Notification):
+    notification_id = Identifier(required=True)
+
+
+class ResultRecorded(Event, part_of=Notification):
+    notification_id = Identifier(required=True)
+    status = String(required=True)
+
+
+class RecordResult(Command, part_of=Notification):
     notification_id = Identifier(identifier=True)
     status = String(required=True)
 
 
-class ArchiveNotification(BaseCommand):
+class ArchiveNotification(Command, part_of=Notification):
     """A command this domain registers no handler for."""
 
     notification_id = Identifier(identifier=True)
@@ -99,6 +102,7 @@ class Probe:
     recorded_events: list[str] = []
     handled: list[str] = []
     resubmit_key: str | None = None
+    caller_seen: dict[str, object] = {}
 
     @classmethod
     def reset(cls) -> None:
@@ -109,6 +113,7 @@ class Probe:
         cls.recorded_events = []
         cls.handled = []
         cls.resubmit_key = None
+        cls.caller_seen = {}
 
 
 def _write_concurrently(notification_id: str) -> None:
@@ -131,7 +136,7 @@ def _write_concurrently(notification_id: str) -> None:
     thread.join()
 
 
-class RecordResultHandler(BaseCommandHandler):
+class RecordResultHandler(CommandHandler, part_of=Notification):
     @handle(RecordResult)
     def record(self, command: RecordResult) -> str:
         Probe.attempts += 1
@@ -148,7 +153,7 @@ class RecordResultHandler(BaseCommandHandler):
         return f"recorded-{command.status}"
 
 
-class Dispatcher(BaseEventHandler):
+class Dispatcher(EventHandler, part_of=Notification):
     """Calls the channel, then records its result.
 
     It reaches no repository before the call.
@@ -163,7 +168,7 @@ class Dispatcher(BaseEventHandler):
         )
 
 
-class RecordedListener(BaseEventHandler):
+class RecordedListener(EventHandler, part_of=Notification):
     @handle(ResultRecorded)
     def on_recorded(self, event: ResultRecorded) -> None:
         Probe.recorded_events.append(event.status)
@@ -175,7 +180,7 @@ class RecordedListener(BaseEventHandler):
             )
 
 
-class NotificationService(BaseApplicationService):
+class NotificationService(ApplicationService, part_of=Notification):
     @use_case
     def record_later(self, notification_id: str) -> object:
         result = current_domain.process(
@@ -187,16 +192,36 @@ class NotificationService(BaseApplicationService):
         return result
 
 
+class Caller(EventHandler, part_of=Notification):
+    @handle(DispatchStarted)
+    def send(self, event: DispatchStarted) -> None:
+        Probe.caller_seen["result"] = current_domain.process(
+            RecordResult(notification_id=event.notification_id, status="X"),
+            asynchronous=True,
+        )
+        Probe.caller_seen["attempts"] = Probe.attempts
+
+
+class FailingCaller(EventHandler, part_of=Notification):
+    @handle(DispatchStarted)
+    def send(self, event: DispatchStarted) -> None:
+        current_domain.process(
+            RecordResult(notification_id=event.notification_id, status="X"),
+            asynchronous=True,
+        )
+        raise RuntimeError("caller failed")
+
+
 def _register(domain: Domain) -> None:
     domain.register(Notification)
-    domain.register(DispatchStarted, part_of=Notification)
-    domain.register(ResultRecorded, part_of=Notification)
-    domain.register(RecordResult, part_of=Notification)
-    domain.register(ArchiveNotification, part_of=Notification)
-    domain.register(RecordResultHandler, part_of=Notification)
-    domain.register(Dispatcher, part_of=Notification)
-    domain.register(RecordedListener, part_of=Notification)
-    domain.register(NotificationService, part_of=Notification)
+    domain.register(DispatchStarted)
+    domain.register(ResultRecorded)
+    domain.register(RecordResult)
+    domain.register(ArchiveNotification)
+    domain.register(RecordResultHandler)
+    domain.register(Dispatcher)
+    domain.register(RecordedListener)
+    domain.register(NotificationService)
     domain.init(traverse=False)
 
 
@@ -363,25 +388,14 @@ class TestInsideUnitOfWork:
         assert _status(test_domain, notification_id) == "PENDING"
 
     def test_in_a_handler_returns_none_before_the_handler_runs(self, test_domain):
-        seen: dict[str, object] = {}
-
-        class Caller(BaseEventHandler):
-            @handle(DispatchStarted)
-            def send(self, event: DispatchStarted) -> None:
-                seen["result"] = current_domain.process(
-                    RecordResult(notification_id=event.notification_id, status="X"),
-                    asynchronous=True,
-                )
-                seen["attempts"] = Probe.attempts
-
         test_domain.config["event_processing"] = Processing.ASYNC.value
-        test_domain.register(Caller, part_of=Notification)
+        test_domain.register(Caller)
         test_domain.init(traverse=False)
         notification_id, event_message = _stored_dispatch_started(test_domain)
 
         Caller._handle(event_message)
 
-        assert seen == {"result": None, "attempts": 0}
+        assert Probe.caller_seen == {"result": None, "attempts": 0}
         # The command ran once the handler's unit of work committed
         assert Probe.attempts == 1
         assert _status(test_domain, notification_id) == "X"
@@ -423,17 +437,8 @@ class TestInsideUnitOfWork:
         assert Probe.attempts == 1
 
     def test_rolled_back_caller_never_runs_the_command(self, test_domain):
-        class FailingCaller(BaseEventHandler):
-            @handle(DispatchStarted)
-            def send(self, event: DispatchStarted) -> None:
-                current_domain.process(
-                    RecordResult(notification_id=event.notification_id, status="X"),
-                    asynchronous=True,
-                )
-                raise RuntimeError("caller failed")
-
         test_domain.config["event_processing"] = Processing.ASYNC.value
-        test_domain.register(FailingCaller, part_of=Notification)
+        test_domain.register(FailingCaller)
         test_domain.init(traverse=False)
 
         notification_id, event_message = _stored_dispatch_started(test_domain)

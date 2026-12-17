@@ -118,8 +118,9 @@ When you do want a deadline, opt in at the narrowest scope that fits:
 1. **Per command**: Pass `deadline`/`timeout` to `domain.process()` for
    intents with a genuine, specific validity window. This scope states the
    intent most clearly.
-2. **Per handler**: `@domain.command_handler(timeout=...)` when every command
-   for an aggregate shares a latency budget.
+2. **Per handler**: the `timeout=...` class keyword on the command handler
+   (`class X(CommandHandler, timeout=...)`) when every command for an
+   aggregate shares a latency budget.
 3. **Per domain**: `command_default_timeout` as a last-resort safety net.
 
 Set the narrowest one that expresses the real rule. A domain-wide default is

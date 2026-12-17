@@ -1,70 +1,93 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Event, Projection, Projector
+from protean.core.projector import on
 from protean.fields import Identifier, String
 from protean.server import Engine
 
 
-class Return(BaseAggregate):
+class Return(Aggregate):
     reason = String()
 
 
-class ReturnRequested(BaseEvent):
+class ReturnInAllOrders(Aggregate, stream_category="all_orders"):
+    reason = String()
+
+
+class ReturnRequested(Event, part_of=ReturnInAllOrders):
     return_id = Identifier(required=True)
 
 
-class ReturnReport(BaseProjection):
+class ReturnReport(Projection):
     return_id = Identifier(identifier=True)
 
 
 received: list[str] = []
 
 
-class ReturnReportProjector(BaseProjector):
+class ReturnReportProjectorForAllOrdersAndAll(
+    Projector, projector_for=ReturnReport, stream_categories=["all_orders", "$all"]
+):
+    pass
+
+
+class ReturnReportProjectorForBillingInvoice(
+    Projector, projector_for=ReturnReport, stream_categories=["billing::invoice"]
+):
+    pass
+
+
+class ReturnReportProjectorForReturn(
+    Projector, projector_for=ReturnReport, aggregates=[Return]
+):
+    pass
+
+
+class ReturnReportProjectorForAllOrders(
+    Projector, projector_for=ReturnReport, stream_categories=["all_orders"]
+):
     @on(ReturnRequested)
     def on_requested(self, event: ReturnRequested) -> None:
         received.append(event.return_id)
 
 
-def _register(test_domain, **opts):
-    test_domain.register(ReturnReport)
-    test_domain.register(ReturnReportProjector, projector_for=ReturnReport, **opts)
-
-
 def test_a_bare_category_gets_the_domain_prefix(test_domain):
-    _register(test_domain, stream_categories=["all_orders", "$all"])
+    test_domain.register(ReturnReport)
+    test_domain.register(ReturnReportProjectorForAllOrdersAndAll)
 
-    assert ReturnReportProjector.meta_.stream_categories == [
+    assert ReturnReportProjectorForAllOrdersAndAll.meta_.stream_categories == [
         "test::all_orders",
         "$all",
     ]
 
 
 def test_a_qualified_category_stays_as_written(test_domain):
-    _register(test_domain, stream_categories=["billing::invoice"])
+    test_domain.register(ReturnReport)
+    test_domain.register(ReturnReportProjectorForBillingInvoice)
 
-    assert ReturnReportProjector.meta_.stream_categories == ["billing::invoice"]
+    assert ReturnReportProjectorForBillingInvoice.meta_.stream_categories == [
+        "billing::invoice"
+    ]
 
 
 def test_a_category_derived_from_aggregates_is_not_prefixed_twice(test_domain):
     test_domain.register(Return)
-    _register(test_domain, aggregates=[Return])
+    test_domain.register(ReturnReport)
+    test_domain.register(ReturnReportProjectorForReturn)
 
-    assert ReturnReportProjector.meta_.stream_categories == ["test::return"]
+    assert ReturnReportProjectorForReturn.meta_.stream_categories == ["test::return"]
 
 
 def test_a_bare_category_reads_the_aggregate_with_that_category(test_domain):
     received.clear()
     test_domain.config["event_processing"] = "async"
-    test_domain.register(Return, stream_category="all_orders")
-    test_domain.register(ReturnRequested, part_of=Return)
-    _register(test_domain, stream_categories=["all_orders"])
+    test_domain.register(ReturnInAllOrders)
+    test_domain.register(ReturnRequested)
+    test_domain.register(ReturnReport)
+    test_domain.register(ReturnReportProjectorForAllOrders)
     test_domain.init(traverse=False)
 
-    returned = Return(reason="damaged")
+    returned = ReturnInAllOrders(reason="damaged")
     returned.raise_(ReturnRequested(return_id=returned.id))
-    test_domain.repository_for(Return).add(returned)
+    test_domain.repository_for(ReturnInAllOrders).add(returned)
 
     Engine(domain=test_domain, test_mode=True).run()
 

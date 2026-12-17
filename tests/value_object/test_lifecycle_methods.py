@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.value_object import BaseValueObject
+from protean import ValueObject
 from protean.exceptions import ValidationError
 
 from .elements import Building, BuildingStatus
@@ -12,7 +12,7 @@ def register_vo(test_domain):
 
 
 def test_base_value_object_has_no_defaults_hook():
-    assert hasattr(BaseValueObject, "defaults") is False
+    assert hasattr(ValueObject, "defaults") is False
 
 
 def test_that_building_is_marked_as_done_if_4_floors():

@@ -7,8 +7,7 @@ the `@invariant.pre/post(code=...)` override, and the location.
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.domain_service import BaseDomainService
+from protean import Aggregate, DomainService
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
 from protean.fields import Float, Identifier
@@ -18,17 +17,17 @@ PRE = DiagnosticCode.INVARIANT_PRE_FAILED.value
 POST = DiagnosticCode.INVARIANT_POST_FAILED.value
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_id: Identifier(identifier=True)
     balance: Float(default=0.0)
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate):
     ledger_id: Identifier(identifier=True)
     total: Float(default=0.0)
 
 
-class RecordTransfer(BaseDomainService):
+class RecordTransfer(DomainService, part_of=[Account, Ledger]):
     def __init__(self, account, ledger, amount):
         super().__init__(account, ledger)
         self.account = account
@@ -59,7 +58,7 @@ class RecordTransfer(BaseDomainService):
 def register_elements(test_domain):
     test_domain.register(Account)
     test_domain.register(Ledger)
-    test_domain.register(RecordTransfer, part_of=[Account, Ledger])
+    test_domain.register(RecordTransfer)
     test_domain.init(traverse=False)
 
 

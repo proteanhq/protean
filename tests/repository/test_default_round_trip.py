@@ -1,10 +1,10 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Boolean, Integer, String
 
 
-class Ticket(BaseAggregate):
+class Ticket(Aggregate):
     title = String(max_length=50, default="untitled")
     qty = Integer(default="3")
     urgent = Boolean(default=False)

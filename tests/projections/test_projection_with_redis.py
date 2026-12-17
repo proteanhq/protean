@@ -1,8 +1,8 @@
-from protean.core.projection import BaseProjection
+from protean import Projection
 from protean.fields import Identifier, Integer, String
 
 
-class Person(BaseProjection):
+class Person(Projection):
     person_id: Identifier(identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)

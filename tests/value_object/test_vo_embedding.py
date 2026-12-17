@@ -3,10 +3,9 @@ from uuid import uuid4
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import ValueObject
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import (
     _FIELDS,
@@ -15,39 +14,39 @@ from protean.utils.reflection import (
 )
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: str = ""
     city: str = ""
     zip_code: str = ""
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
     )
     name: str = ""
-    billing_address = ValueObject(Address)
+    billing_address = ValueObjectField(Address)
 
 
-class Location(BaseValueObject):
+class Location(ValueObject):
     latitude: float = 0.0
     longitude: float = 0.0
 
 
-class ShippingAddress(BaseValueObject):
+class ShippingAddress(ValueObject):
     street: str = ""
     city: str = ""
-    location = ValueObject(Location)
+    location = ValueObjectField(Location)
 
 
-class Store(BaseAggregate):
+class Store(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
     )
     name: str = ""
-    shipping_address = ValueObject(ShippingAddress)
+    shipping_address = ValueObjectField(ShippingAddress)
 
 
 @pytest.fixture(autouse=True)
@@ -60,11 +59,30 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
+class Inner(ValueObject):
+    x: float = 0.0
+    y: float = 0.0
+
+
+class Outer(ValueObject):
+    label: str = ""
+    point = ValueObjectField(Inner)
+
+
+class Venue(ValueObject):
+    street: str = ""
+    city: str | None = "Unknown"
+
+
+class Event(Aggregate):
+    venue = ValueObjectField(Venue)
+
+
 class TestVOFieldsBridge:
     def test_vo_descriptor_in_container_fields(self):
         cf = getattr(Customer, _FIELDS, {})
         assert "billing_address" in cf
-        assert isinstance(cf["billing_address"], ValueObject)
+        assert isinstance(cf["billing_address"], ValueObjectField)
 
     def test_annotated_fields_coexist(self):
         cf = getattr(Customer, _FIELDS, {})
@@ -113,17 +131,6 @@ class TestVOFlattenedInit:
         assert via_instance.billing_address == via_flat.billing_address
 
     def test_vo_to_vo_flattened_init_not_supported(self):
-        from protean.core.value_object import BaseValueObject
-        from protean.exceptions import ValidationError
-
-        class Inner(BaseValueObject):
-            x: float = 0.0
-            y: float = 0.0
-
-        class Outer(BaseValueObject):
-            label: str = ""
-            point = ValueObject(Inner)
-
         with pytest.raises(ValidationError) as exc:
             Outer(label="origin", point_x=1.0, point_y=2.0)
 
@@ -131,16 +138,6 @@ class TestVOFlattenedInit:
         assert exc.value.messages["point_y"] == ["Extra inputs are not permitted"]
 
     def test_vo_to_vo_instance_init_works(self):
-        from protean.core.value_object import BaseValueObject
-
-        class Inner(BaseValueObject):
-            x: float = 0.0
-            y: float = 0.0
-
-        class Outer(BaseValueObject):
-            label: str = ""
-            point = ValueObject(Inner)
-
         outer = Outer(label="origin", point=Inner(x=1.0, y=2.0))
         assert outer.point.x == 1.0
         assert outer.point.y == 2.0
@@ -203,13 +200,6 @@ class TestNestedVOFlattenedInit:
         ]
 
     def test_omitted_nullable_member_gets_its_default(self, test_domain):
-        class Venue(BaseValueObject):
-            street: str = ""
-            city: str | None = "Unknown"
-
-        class Event(BaseAggregate):
-            venue = ValueObject(Venue)
-
         test_domain.register(Venue)
         test_domain.register(Event)
         test_domain.init(traverse=False)

@@ -40,8 +40,8 @@ The tests on this page exercise this domain:
     --8<-- "guides/testing/domain-model-tests/bookstore/__init__.py:domain"
     ```
 
-`DomainFixture.setup()` calls `domain.init()` to discover and wire all
-decorated domain elements, and creates database schema if needed.
+`DomainFixture.setup()` calls `domain.init()` to register and wire each
+element class in the domain's folder, and creates database schema if needed.
 `domain_context()` activates the domain for each test and resets all
 data (providers, brokers, event store) on exit.
 

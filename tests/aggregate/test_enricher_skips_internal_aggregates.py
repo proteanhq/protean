@@ -8,13 +8,11 @@ such field.
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Domain, Event
 from protean.fields import Identifier, String
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name: String()
     updated_by: String()
 
@@ -22,11 +20,11 @@ class Order(BaseAggregate):
         self.raise_(Placed(order_id=self.id))
 
 
-class Placed(BaseEvent):
+class Placed(Event, part_of=Order):
     order_id: Identifier()
 
 
-class Unregistered(BaseAggregate):
+class Unregistered(Aggregate):
     name: String()
 
 
@@ -36,7 +34,7 @@ def _domain(*, outbox: bool = False) -> tuple[Domain, list[str]]:
         domain.config["enable_outbox"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
     domain.register(Order)
-    domain.register(Placed, part_of=Order)
+    domain.register(Placed)
 
     seen: list[str] = []
 

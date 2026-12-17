@@ -55,9 +55,9 @@ or `float` field refuses `True` and `False`.
 A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so
 `name: str` accepts a value that `name: String(required=True)` refuses.
 
-`field()` sets the rules of a plain type, such as `max_length` and
-`min_value`. It takes no `choices`. Use a field function for a field that
-needs an option `field()` does not take.
+`field()` sets the rules of a plain type, such as `max_length`, `min_value`
+and `choices`. Use a field function for a field that needs an option `field()`
+does not take.
 
 A field is required unless it has a default:
 
@@ -186,10 +186,8 @@ Under this import, Python stores each annotation as a string. Protean evaluates
 each string against the class's module and the class body. A string that names
 a class declared later in the module does not evaluate yet. A name local to
 the function that declares the class does not evaluate either. For a bare
-annotation on a class that subclasses a base class, Pydantic resolves the name
-later. On a decorated class, Pydantic raises `PydanticUserError` for a
-function-local name. For a `field()` call, Protean raises `IncorrectUsageError`
-and names the field.
+annotation on a class statement, Pydantic resolves the name later. For a
+`field()` call, Protean raises `IncorrectUsageError` and names the field.
 
 An association field such as `ValueObject(...)`, `HasOne(...)` or
 `HasMany(...)` stays a string in the annotation position under this import, and

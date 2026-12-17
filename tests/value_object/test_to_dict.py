@@ -2,28 +2,27 @@ from datetime import UTC, datetime
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, ValueObject
 from protean.fields.basic import DateTime, String
-from protean.fields.embedded import ValueObject
+from protean.fields.embedded import ValueObject as ValueObjectField
 
 
-class SimpleVO(BaseValueObject):
+class SimpleVO(ValueObject):
     foo: String()
     bar: String()
 
 
-class VOWithDateTime(BaseValueObject):
+class VOWithDateTime(ValueObject):
     foo: String()
     now: DateTime()
 
 
-class SimpleVOEntity(BaseAggregate):
-    vo = ValueObject(SimpleVO)
+class SimpleVOEntity(Aggregate):
+    vo = ValueObjectField(SimpleVO)
 
 
-class EntityWithDateTimeVO(BaseAggregate):
-    vo = ValueObject(VOWithDateTime)
+class EntityWithDateTimeVO(Aggregate):
+    vo = ValueObjectField(VOWithDateTime)
 
 
 class TestAsDict:

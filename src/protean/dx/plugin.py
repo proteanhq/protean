@@ -187,11 +187,12 @@ def plugin_drift(root: Path, version: str) -> list[str]:
 
 
 def write_plugin(root: Path, version: str) -> None:
-    """Write the rendered plugin tree under *root*, so that it equals the render.
+    """Write the rendered plugin tree under *root*, so that it matches the render.
 
     Writes raw bytes, which bypass newline translation. Deletes each file the render
-    no longer produces, then removes the directories left empty. A skill dropped
-    from the pack does not leave an orphan behind.
+    no longer produces, then removes the directories left empty. Leaves files under
+    a ``__pycache__`` directory in place, together with the directories that hold
+    them, so a dropped skill that holds a bytecode cache keeps its directory.
     """
     rendered = render_plugin_files(version)
     for relative, data in rendered.items():
@@ -206,6 +207,9 @@ def write_plugin(root: Path, version: str) -> None:
 def _prune_empty_dirs(root: Path) -> None:
     if not root.is_dir():
         return
-    for dirpath, dirnames, filenames in os.walk(root, topdown=False):
-        if not dirnames and not filenames:
-            Path(dirpath).rmdir()
+    # os.walk yields a parent's dirnames before this loop removes the children
+    # in them, so that list is stale. Read the directory itself at visit time.
+    for dirpath, _, _ in os.walk(root, topdown=False):
+        directory = Path(dirpath)
+        if not any(directory.iterdir()):
+            directory.rmdir()

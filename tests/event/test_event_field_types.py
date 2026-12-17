@@ -1,24 +1,22 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
+from protean import Aggregate, Entity, Event
 from protean.exceptions import IncorrectUsageError
 from protean.fields import HasMany, HasOne, String
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
     account = HasOne("Account")
     addresses = HasMany("Address")
 
 
-class Account(BaseEntity):
+class Account(Entity):
     password_hash: String()
 
 
-class Address(BaseEntity):
+class Address(Entity):
     street: String()
     city: String()
     state: String()
@@ -31,7 +29,7 @@ def test_events_cannot_hold_associations():
         match="Commands and Events can only contain basic field types",
     ):
 
-        class UserRegistered(BaseEvent):
+        class UserRegistered(Event):
             email: String()
             name: String()
             account = HasOne(Account)

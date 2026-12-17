@@ -2,23 +2,22 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.fields import Date, HasMany, String
 from protean.utils.reflection import declared_fields
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     name: String(max_length=50)
     orders = HasMany("Order")
     addresses = HasMany("Address")
 
 
-class Order(BaseEntity):
+class Order(Entity, part_of=Customer):
     ordered_on: Date()
 
 
-class Address(BaseEntity):
+class Address(Entity, part_of=Customer):
     street: String(max_length=50)
     city: String(max_length=50)
     state: String(max_length=50)
@@ -28,8 +27,8 @@ class Address(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Customer)
-    test_domain.register(Order, part_of=Customer)
-    test_domain.register(Address, part_of=Customer)
+    test_domain.register(Order)
+    test_domain.register(Address)
     test_domain.init(traverse=False)
 
 

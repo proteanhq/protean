@@ -19,6 +19,7 @@ from protean import (
 )
 from protean.exceptions import ValidationError
 from protean.fields import Float, Identifier, String
+from protean.integrations.pytest import DomainFixture
 
 # --8<-- [start:given_import]
 from protean.testing import given
@@ -186,10 +187,17 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 # conftest.py
 
 
+@pytest.fixture(scope="session")
+def fidelis_fixture():
+    fixture = DomainFixture(domain)
+    fixture.setup()
+    yield fixture
+    fixture.teardown()
+
+
 @pytest.fixture(autouse=True)
-def fidelis_domain():
-    domain.init()
-    with domain.domain_context():
+def fidelis_domain(fidelis_fixture):
+    with fidelis_fixture.domain_context():
         yield domain
 
 

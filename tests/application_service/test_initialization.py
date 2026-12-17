@@ -1,35 +1,46 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.application_service import BaseApplicationService
+from protean import Aggregate, ApplicationService
 from protean.exceptions import NotSupportedError
 from protean.utils import _fully_qualified_name
 
 
-class DummyAggregate(BaseAggregate):
+class DummyAggregate(Aggregate):
     pass
 
 
-class DummyApplicationService(BaseApplicationService):
+class DummyApplicationService(ApplicationService, part_of=DummyAggregate):
     def do_application_process(self):
         print("Performing application process...")
+
+
+class DummyApplicationServiceWithStringPartOf(
+    ApplicationService, part_of="DummyAggregate"
+):
+    def do_application_process(self):
+        print("Performing application process...")
+
+
+class AnnotatedApplicationService(ApplicationService, part_of=DummyAggregate):
+    def special_method(self):
+        pass
 
 
 class TestApplicationServiceInitialization:
     def test_that_base_application_service_class_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError):
-            BaseApplicationService()
+            ApplicationService()
 
     def test_that_application_service_can_be_instantiated(self, test_domain):
         test_domain.register(DummyAggregate)
-        test_domain.register(DummyApplicationService, part_of=DummyAggregate)
+        test_domain.register(DummyApplicationService)
         service = DummyApplicationService()
         assert service is not None
 
 
 class TestApplicationServiceRegistration:
     def test_that_application_service_can_be_registered_with_domain(self, test_domain):
-        test_domain.register(DummyApplicationService, part_of=DummyAggregate)
+        test_domain.register(DummyApplicationService)
 
         assert (
             _fully_qualified_name(DummyApplicationService)
@@ -39,10 +50,7 @@ class TestApplicationServiceRegistration:
     def test_that_application_service_can_be_registered_via_annotations(
         self, test_domain
     ):
-        @test_domain.application_service(part_of=DummyAggregate)
-        class AnnotatedApplicationService:
-            def special_method(self):
-                pass
+        test_domain.register(AnnotatedApplicationService)
 
         assert (
             _fully_qualified_name(AnnotatedApplicationService)
@@ -53,7 +61,7 @@ class TestApplicationServiceRegistration:
         self, test_domain
     ):
         test_domain.register(DummyAggregate)
-        test_domain.register(DummyApplicationService, part_of="DummyAggregate")
+        test_domain.register(DummyApplicationServiceWithStringPartOf)
         test_domain.init(traverse=False)
 
-        assert DummyApplicationService.meta_.part_of == DummyAggregate
+        assert DummyApplicationServiceWithStringPartOf.meta_.part_of == DummyAggregate

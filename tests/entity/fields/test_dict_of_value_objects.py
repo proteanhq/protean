@@ -2,33 +2,32 @@ import json
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Dict, HasOne, String, ValueObject
+from protean.fields import Dict, HasOne, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(max_length=100)
     city: String(max_length=25)
 
 
-class Customer(BaseEntity):
+class Customer(Entity, part_of="Order"):
     name: String(max_length=50, required=True)
     email: String(max_length=254, required=True)
-    addresses: Dict(value_type=ValueObject(Address))
+    addresses: Dict(value_type=ValueObjectField(Address))
 
 
 # Customer is an entity, so a persistence round-trip needs an enclosing aggregate.
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer = HasOne(Customer)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(Customer, part_of=Order)
+    test_domain.register(Customer)
     test_domain.register(Address)
     test_domain.init(traverse=False)
 

@@ -1,29 +1,33 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Entity, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasOne, Identifier, Reference, String, ValueObject
+from protean.fields import HasOne, Identifier, Reference, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class User(BaseAggregate):
+class UserAggregate(Aggregate):
     name: String()
 
 
-class Email(BaseValueObject):
+class Email(ValueObject):
     address: String()
 
 
-class Role(BaseEntity):
+class Role(Entity):
     name: String(max_length=50)
 
 
-def test_that_projections_should_have_at_least_one_identifier_field(test_domain):
-    class User(BaseProjection):
-        first_name: String()
+class User(Projection):
+    first_name: String()
 
+
+class UserView(Projection):
+    user_id: Identifier(identifier=True)
+    email = ValueObjectField(Email)
+
+
+def test_that_projections_should_have_at_least_one_identifier_field(test_domain):
     with pytest.raises(IncorrectUsageError) as exception:
         test_domain.register(User)
 
@@ -34,21 +38,17 @@ def test_that_projections_should_have_at_least_one_identifier_field(test_domain)
 
 
 def test_that_projections_can_have_value_object_fields():
-    class UserView(BaseProjection):
-        user_id: Identifier(identifier=True)
-        email = ValueObject(Email)
-
     from protean.utils.reflection import _FIELDS
 
     cf = getattr(UserView, _FIELDS, {})
     assert "email" in cf
-    assert isinstance(cf["email"], ValueObject)
+    assert isinstance(cf["email"], ValueObjectField)
 
 
 def test_that_projections_cannot_have_references():
     with pytest.raises(IncorrectUsageError) as exception:
 
-        class User(BaseProjection):
+        class User(Projection):
             user_id: Identifier(identifier=True)
             role = Reference(Role)
 
@@ -61,7 +61,7 @@ def test_that_projections_cannot_have_references():
 def test_that_projections_cannot_have_associations():
     with pytest.raises(IncorrectUsageError) as exception:
 
-        class User(BaseProjection):
+        class User(Projection):
             user_id: Identifier(identifier=True)
             role = HasOne(Role)
 

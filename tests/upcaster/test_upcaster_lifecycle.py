@@ -1,33 +1,28 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Event, Upcaster
 from protean.fields import String
 from protean.utils import DomainObjects
 
 
-class Order(BaseAggregate):
+class Order(Aggregate, event_sourced=True):
     name = String(max_length=100)
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     __version__ = 2
     name = String()
 
 
-class UpcastOrderPlacedV1ToV2(BaseUpcaster):
+class UpcastOrderPlacedV1ToV2(
+    Upcaster, event_type=OrderPlaced, from_version=1, to_version=2
+):
     def upcast(self, data):
         return data
 
 
 def _register_valid(test_domain):
-    test_domain.register(Order, event_sourced=True)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.upcaster(
-        UpcastOrderPlacedV1ToV2,
-        event_type=OrderPlaced,
-        from_version=1,
-        to_version=2,
-    )
+    test_domain.register(Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(UpcastOrderPlacedV1ToV2)
 
 
 class TestUpcasterStandardLifecycle:
@@ -43,17 +38,12 @@ class TestUpcasterStandardLifecycle:
         _register_valid(test_domain)
         assert UpcastOrderPlacedV1ToV2 in test_domain._upcasters
 
-    def test_imperative_register_routes_like_the_decorator(self, test_domain):
-        # The class carries ``element_type``, so ``domain.register`` adds the same
-        # registry entry as ``@domain.upcaster``.
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.register(
-            UpcastOrderPlacedV1ToV2,
-            event_type=OrderPlaced,
-            from_version=1,
-            to_version=2,
-        )
+    def test_register_takes_the_upcaster_options_from_the_class(self, test_domain):
+        # The class statement carries ``event_type`` and both versions, so
+        # ``domain.register`` takes the class alone.
+        test_domain.register(Order)
+        test_domain.register(OrderPlaced)
+        test_domain.register(UpcastOrderPlacedV1ToV2)
         assert UpcastOrderPlacedV1ToV2 in test_domain._upcasters
 
 
@@ -79,33 +69,51 @@ class TestUpcasterInIR:
     def test_upcaster_free_domain_omits_the_section(self, test_domain):
         # Leaving the section out keeps the IR and its checksum byte-identical for
         # a domain with no upcasters.
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         assert "upcasters" not in test_domain.to_ir()
 
 
+class UpcastA(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
+    def upcast(self, data):
+        return data
+
+
+class UpcastB(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
+    def upcast(self, data):
+        return data
+
+
+class UpcastByName(
+    Upcaster,
+    event_type="OrderPlaced",
+    from_version=1,
+    to_version=2,
+):
+    def upcast(self, data):
+        return data
+
+
+class UpcastByNameOfUnregisteredEvent(
+    Upcaster,
+    event_type="Nonexistent",
+    from_version=1,
+    to_version=2,
+):
+    def upcast(self, data):
+        return data
+
+
 class TestMalformedChainReportedByCheck:
     def test_duplicate_chain_is_a_structured_error(self, test_domain):
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderPlaced, part_of=Order)
-
-        class UpcastA(BaseUpcaster):
-            def upcast(self, data):
-                return data
-
-        class UpcastB(BaseUpcaster):
-            def upcast(self, data):
-                return data
+        test_domain.register(Order)
+        test_domain.register(OrderPlaced)
 
         # Two upcasters for one event and one ``from_version`` make the chain malformed.
-        test_domain.upcaster(
-            UpcastA, event_type=OrderPlaced, from_version=1, to_version=2
-        )
-        test_domain.upcaster(
-            UpcastB, event_type=OrderPlaced, from_version=1, to_version=2
-        )
+        test_domain.register(UpcastA)
+        test_domain.register(UpcastB)
 
         result = test_domain.check(traverse=False)
 
@@ -130,23 +138,11 @@ class TestMalformedChainReportedByCheck:
     def test_repeated_check_is_idempotent(self, test_domain):
         # The chain build keeps no state across calls, so a second ``check()``
         # reports the same single error.
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(Order)
+        test_domain.register(OrderPlaced)
 
-        class UpcastA(BaseUpcaster):
-            def upcast(self, data):
-                return data
-
-        class UpcastB(BaseUpcaster):
-            def upcast(self, data):
-                return data
-
-        test_domain.upcaster(
-            UpcastA, event_type=OrderPlaced, from_version=1, to_version=2
-        )
-        test_domain.upcaster(
-            UpcastB, event_type=OrderPlaced, from_version=1, to_version=2
-        )
+        test_domain.register(UpcastA)
+        test_domain.register(UpcastB)
 
         first = [
             e
@@ -162,16 +158,10 @@ class TestMalformedChainReportedByCheck:
         assert second == first
 
     def test_string_event_type_resolves_for_a_registered_event(self, test_domain):
-        test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(Order)
+        test_domain.register(OrderPlaced)
 
-        class UpcastByName(BaseUpcaster):
-            def upcast(self, data):
-                return data
-
-        test_domain.upcaster(
-            UpcastByName, event_type="OrderPlaced", from_version=1, to_version=2
-        )
+        test_domain.register(UpcastByName)
 
         result = test_domain.check(traverse=False)
 
@@ -187,15 +177,9 @@ class TestMalformedChainReportedByCheck:
         # The chain check finds no registered event at the end of the chain. It
         # reports the unknown name as a structured error before the code can raise
         # ``AttributeError``.
-        test_domain.register(Order, event_sourced=True)
+        test_domain.register(Order)
 
-        class UpcastByName(BaseUpcaster):
-            def upcast(self, data):
-                return data
-
-        test_domain.upcaster(
-            UpcastByName, event_type="Nonexistent", from_version=1, to_version=2
-        )
+        test_domain.register(UpcastByNameOfUnregisteredEvent)
 
         result = test_domain.check(traverse=False)
 

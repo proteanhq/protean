@@ -1,21 +1,20 @@
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Float, String, ValueObject
+from protean.fields import Float, String
+from protean.fields import ValueObject as ValueObjectField
 
 domain = Domain(__name__)
 
 
-@domain.value_object
-class Balance:
+class Balance(ValueObject, domain=domain):
     currency: String(max_length=3, required=True)
     amount: Float(required=True)
 
 
-@domain.aggregate
-class Account:
-    balance = ValueObject(Balance)
+class Account(Aggregate, domain=domain):
+    balance = ValueObjectField(Balance)
     name: String(max_length=30)
 
 

@@ -5,23 +5,23 @@ from uuid import uuid4
 import pytest
 
 import protean.core.entity as entity_module
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.entity import BaseEntity, invariant
-from protean.core.event import BaseEvent
+from protean import Aggregate, Entity, Event
+from protean.core.aggregate import apply
+from protean.core.entity import invariant
 from protean.exceptions import ValidationError
 from protean.fields import HasMany, Identifier, String
 
 
-class CartOpened(BaseEvent):
+class CartOpened(Event, part_of="Cart"):
     cart_id: Identifier(required=True)
 
 
-class LineAdded(BaseEvent):
+class LineAdded(Event, part_of="Cart"):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class Cart(BaseAggregate):
+class Cart(Aggregate, event_sourced=True):
     cart_id: Identifier(identifier=True)
     lines = HasMany("Line")
 
@@ -45,16 +45,16 @@ class Cart(BaseAggregate):
         self.add_lines(Line(name=event.name))
 
 
-class Line(BaseEntity):
+class Line(Entity, part_of=Cart):
     name: String(max_length=50)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Cart, event_sourced=True)
-    test_domain.register(Line, part_of=Cart)
-    test_domain.register(CartOpened, part_of=Cart)
-    test_domain.register(LineAdded, part_of=Cart)
+    test_domain.register(Cart)
+    test_domain.register(Line)
+    test_domain.register(CartOpened)
+    test_domain.register(LineAdded)
     test_domain.init(traverse=False)
 
 

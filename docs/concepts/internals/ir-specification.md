@@ -28,7 +28,7 @@ that the guard exists and when it runs. It leaves out what the guard checks.
 
 **Declare, don't detect.** Some information the IR needs cannot be found by
 introspection, such as whether an event is published. The developer declares
-that information explicitly through `Meta` options, and the IR does not detect
+that information explicitly through class keywords, and the IR does not detect
 it by static analysis of Python source.
 
 **Aggregate-centric, flow-aware.**
@@ -147,7 +147,7 @@ baseline against the current schema to clear it.
 | `elements` | Flat index by element type for O(1) lookup | Derived from all sections |
 | `diagnostics` | Builder warnings and errors | Informational, IR is valid regardless |
 | `enrichers` | Registered aggregate, command and event enrichers | `Domain.register_*_enricher()` |
-| `upcasters` | Registered upcaster edges, by event class name | `@domain.upcaster` |
+| `upcasters` | Registered upcaster edges, by event class name | the `Upcaster` class statement |
 | `value_objects` | Value objects that no cluster places | Registered value objects outside every cluster, except abstract and internal ones |
 
 ### Top-Level Metadata
@@ -467,7 +467,7 @@ All possible keys (no single field has all of them):
 | `unique` | Uniqueness constraint |
 | `default` | Default value (see serialization rules below) |
 | `description` | Human-readable description |
-| `max_length`, `min_length` | String length constraints |
+| `max_length`, `min_length` | The length bounds of a string, or the item or key count of a `List` or `Dict` field. A `set[...]` field or a bare `list` field has the `type` `String`, and its entry leaves these keys out (counts added in v0.4.0) |
 | `max_value`, `min_value` | Value bounds. A `decimal.Decimal` bound on a field whose `type` is `Decimal` (a `Decimal` field, or a `Custom` field over `decimal.Decimal`) is written as a decimal string (`"0.01"`). An `Integer` field writes an integral `decimal.Decimal` or numeric-string bound as an integer. Any other `decimal.Decimal` bound, and a numeric-string bound on a `Float` field, is written as a float. An `int` or `float` bound stays a number. A field raises `ValidationError` when it is declared with a NaN or infinite bound, or with a bound that this rule would write as an infinite float or an integer with more digits than Python writes as text |
 | `greater_than`, `less_than` | Exclusive value bounds: the bound itself fails. The builder writes them by the rule for `max_value` and `min_value`, so a `decimal.Decimal` bound on a `Decimal` field is a decimal string (added in v0.4.0) |
 | `pattern` | Regular expression that the whole string value must match, as declared on `field()` or `String()` (added in v0.4.0) |
@@ -906,7 +906,7 @@ diagnostics is still a valid document.
 - Python AST or source code
 - Element inheritance (Protean elements are flat, matched by `__type__`)
 - Aggregate business methods (not in framework metadata)
-- Custom Meta options (framework uses a predefined set only)
+- Custom class keywords (framework uses a predefined set only)
 
 ### Key Trade-offs
 
