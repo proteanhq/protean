@@ -9,6 +9,7 @@ import datetime
 import decimal
 import enum
 import importlib
+import re
 import runpy
 import typing
 import uuid
@@ -202,7 +203,13 @@ LEGAL = [
 ]
 
 
-@pytest.mark.parametrize("annotation", LEGAL, ids=repr)
+def _test_id(annotation) -> str:
+    # pytest-xdist needs the same test ids in every worker, and an object's
+    # default repr carries its memory address.
+    return re.sub(r" at 0x[0-9a-f]+", "", repr(annotation))
+
+
+@pytest.mark.parametrize("annotation", LEGAL, ids=_test_id)
 def test_a_legal_annotation_builds_the_class(annotation):
     assert _declare(annotation).__name__ == "Order"
 
@@ -305,7 +312,7 @@ REFUSED = [
 
 
 @pytest.mark.parametrize(
-    ("annotation", "advice"), REFUSED, ids=[repr(a) for a, _ in REFUSED]
+    ("annotation", "advice"), REFUSED, ids=[_test_id(a) for a, _ in REFUSED]
 )
 def test_a_refused_annotation_names_the_form_to_write(annotation, advice):
     message = _refusal(annotation)
