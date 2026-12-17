@@ -77,6 +77,7 @@ from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject, _ShadowField
 from protean.fields.resolved import (
     ResolvedField,
+    enum_value_type,
     is_free_form_list,
     is_free_form_list_type,
 )
@@ -654,8 +655,9 @@ def _resolve_python_type(shim: ResolvedField) -> type | None:
     An Optional or Union annotation gives one arm. ``list[X]`` gives ``list``,
     and ``dict[K, V]`` gives ``dict``. A field with ``choices`` resolves to a
     ``Literal``. A ``Literal`` whose values share one mapped type gives that
-    type. Any other ``Literal``, or any other annotation that is not a class,
-    gives ``None``.
+    type. An Enum whose values are all ``str`` or all ``int`` gives that value
+    type, because the column holds the member's value. Any other ``Literal``, or
+    any other annotation that is not a class, gives ``None``.
     """
     python_type = _union_column_arm(shim._python_type)
     if python_type is None:
@@ -670,6 +672,9 @@ def _resolve_python_type(shim: ResolvedField) -> type | None:
     if origin is dict or python_type is dict:
         return dict
 
+    value_type = enum_value_type(python_type)
+    if value_type is not None:
+        return value_type
     return python_type if isinstance(python_type, type) else None
 
 
@@ -1505,6 +1510,8 @@ def _mysql_fixed_field_key_width(field_obj: typing.Any) -> int:
         return _mysql_decimal_key_width(
             getattr(field_obj, "precision", None), getattr(field_obj, "scale", None)
         )
+    if python_type is uuid.UUID:
+        return _mysql_identity_key_width(GUID)
     return 0
 
 
@@ -2198,6 +2205,10 @@ def _resolved_field_column_type(field_obj: ResolvedField) -> typing.Any:
         return sa_types.PickleType
     if python_type is None:
         return sa_types.String
+    # ``_PYTHON_TYPE_TO_SA`` leaves ``uuid.UUID`` out, so an ``ARRAY`` of UUIDs
+    # keeps its ``String`` items.
+    if python_type is uuid.UUID:
+        return GUID
     return _PYTHON_TYPE_TO_SA.get(python_type, sa_types.String)
 
 
@@ -2263,6 +2274,8 @@ def _array_item_sa_type(python_type: typing.Any) -> typing.Any:
     # scalar ``DateTime`` column.
     if python_type is _datetime:
         return UTCDateTime()
+    # An Enum item is stored as its member's value.
+    python_type = enum_value_type(python_type) or python_type
     return _PYTHON_TYPE_TO_SA.get(python_type, sa_types.String)
 
 

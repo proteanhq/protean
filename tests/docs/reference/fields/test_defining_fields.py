@@ -1,3 +1,5 @@
+import json
+import uuid
 from datetime import date
 
 import pytest
@@ -134,3 +136,27 @@ def test_plain_type_fields_validate_and_default():
         "born_on": ["is required"],
     }
     assert "name" in empty_exc.value.messages
+
+
+def test_enum_and_uuid_fields_hold_the_member_and_a_uuid():
+    example = load_example(
+        "guides/domain-definition/fields/defining-fields/007/domain.py"
+    )
+
+    with example.domain.domain_context():
+        shipment = example.Shipment(
+            status="packed",
+            priority=2,
+            tracking_ref="6f1c1f3e-2b4a-4c55-9a0e-3d2b7f9c8e10",
+        )
+        data = shipment.to_dict()
+        with pytest.raises(ValidationError) as exc:
+            example.Shipment(priority=3, tracking_ref="not-a-uuid")
+
+    assert shipment.status is example.ShipmentStatus.PACKED
+    assert shipment.priority is example.Priority.HIGH
+    assert type(shipment.tracking_ref) is uuid.UUID
+    assert data["priority"] == 2
+    assert data["tracking_ref"] == "6f1c1f3e-2b4a-4c55-9a0e-3d2b7f9c8e10"
+    assert json.loads(json.dumps(data))["status"] == "packed"
+    assert set(exc.value.messages) == {"priority", "tracking_ref"}

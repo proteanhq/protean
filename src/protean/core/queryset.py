@@ -161,12 +161,13 @@ class QuerySet:
             assert attr_name is not None
 
             new_key_name = key.replace(extracted_key_name, attr_name)
-            # The store holds a custom field as its ``as_dict()`` value. A filter
-            # value that is a live instance goes through the same serialization.
-            # Without it, the criterion would compare an object that the store
-            # never saw, or pass that object to the database driver. A plain
-            # value, such as a raw primitive or an ``__isnull`` flag, passes
-            # through unchanged, and an ``__in`` list is serialized item by item.
+            # The store holds a custom field as its ``as_dict()`` value, an Enum
+            # member as its value and a ``UUID`` as its text. A filter value goes
+            # through the same conversion. Without it, the criterion would
+            # compare an object that the store never saw, or pass that object to
+            # the database driver. A plain value, such as a raw primitive or an
+            # ``__isnull`` flag, passes through unchanged, and an ``__in`` list
+            # is converted item by item.
             new_kwargs[new_key_name] = serialize_custom_value(field_obj, value)
 
         # ``exclude(a=1, b=2)`` drops a record that matches either condition.
@@ -176,6 +177,7 @@ class QuerySet:
         conditions = [arg for arg in args if not (isinstance(arg, Q) and not arg)]
         for condition in conditions:
             self._check_q_leaves(condition)
+        conditions = [self._stored_form_q(condition) for condition in conditions]
         clone._add_q(Q(*conditions, _negated=negate, **new_kwargs))
         return clone
 
@@ -298,6 +300,27 @@ class QuerySet:
         except KeyError:
             return
         _refuse_element_lookup(field_obj, field_name, lookup_name)
+
+    def _stored_form_q(self, node: Any) -> Any:
+        """Return a copy of a ``Q`` with each leaf value in its stored form.
+
+        A keyword filter's value goes through the same conversion. A leaf whose
+        name matches no field keeps its value. The caller's ``Q`` is unchanged.
+        """
+        if isinstance(node, Q):
+            return Q._new_instance(
+                [self._stored_form_q(child) for child in node.children],
+                node.connector,
+                node.negated,
+            )
+
+        key, value = node
+        field_name, _ = split_lookup_key(key)
+        try:
+            field_obj = self._resolve_field(field_name)
+        except KeyError:
+            return node
+        return (key, serialize_custom_value(field_obj, value))
 
     def _resolve_field(self, name: str) -> Any:
         """Return the field object for a field name or an attribute name.

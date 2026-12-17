@@ -1,5 +1,6 @@
 import datetime
 import typing
+import uuid
 from enum import Enum
 from unittest.mock import MagicMock
 
@@ -226,6 +227,29 @@ class TestResolvedFieldAsDict:
             BLUE = "blue"
 
         assert rf.as_dict(Color.RED) == "red"
+
+    def test_as_dict_with_uuid(self):
+        rf = self._make_field()
+        ref = uuid.UUID("12345678-1234-5678-1234-567812345678")
+        assert rf.as_dict(ref) == "12345678-1234-5678-1234-567812345678"
+
+    def test_as_dict_with_list_of_uuids(self):
+        rf = self._make_field()
+        refs = [uuid.uuid4(), uuid.uuid4()]
+        assert rf.as_dict(refs) == [str(ref) for ref in refs]
+
+    def test_as_dict_with_dict_of_enum_members(self):
+        rf = self._make_field()
+
+        class Size(Enum):
+            SMALL = 1
+            LARGE = 2
+
+        assert rf.as_dict({"a": Size.SMALL, "b": Size.LARGE}) == {"a": 1, "b": 2}
+
+    def test_as_dict_with_none(self):
+        rf = self._make_field()
+        assert rf.as_dict(None) is None
 
     def test_as_dict_with_list_of_values(self):
         rf = self._make_field()

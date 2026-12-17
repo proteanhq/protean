@@ -219,14 +219,14 @@ def _entity_to_dict(
             value = getattr(entity, attribute_name, None)
             key = attribute_name
 
-        # A ``Custom`` field holds an instance of an application-defined type.
-        # SQLAlchemy maps it to a string column and Elasticsearch indexes it
-        # raw, so the driver rejects the object on write. Every adapter's
-        # ``from_entity`` calls this function. Serializing the value here makes
+        # A ``Custom`` field holds an instance of an application-defined type,
+        # and an Enum or ``uuid.UUID`` field holds a member or a ``UUID``. A
+        # database driver rejects such an object on write. Every adapter's
+        # ``from_entity`` calls this function. Converting the value here makes
         # every adapter store the same plain value. ``to_entity`` hands that
         # value back to the field's parser. The shadow attribute of an embedded
-        # value object carries the real field, so this covers a custom field
-        # inside one too.
+        # value object carries the real field, so this covers a field inside
+        # one too. An identifier keeps the object the entity holds.
         item_dict[key] = serialize_custom_value(attr_obj, value)
     return item_dict
 
