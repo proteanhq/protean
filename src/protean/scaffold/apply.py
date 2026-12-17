@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import tempfile
 from pathlib import Path
 
 from protean.scaffold.change_plan import ChangePlan, CreateFileOperation
@@ -24,15 +25,71 @@ def _exists(path: Path) -> bool:
 def _fs_folds_case(root: Path) -> bool:
     """Return whether the filesystem that holds *root* folds path case.
 
-    On a case-sensitive filesystem the case-flipped spelling of *root* does not
-    exist, and ``samefile`` raises. An absolute project root always contains a
-    cased letter, so the flip changes the path.
+    When *root* has a cased letter, the check compares *root* with its
+    case-flipped spelling. Otherwise it flips the name of an entry in *root*.
+    When no entry name has a cased letter, it creates a temporary probe file in
+    *root*, checks the flipped name and removes the probe file. A path that
+    cannot be read, or a probe file that cannot be created, reads as ``False``.
     """
     swapped = str(root).swapcase()
+    if swapped != str(root):
+        try:
+            return os.path.samefile(root, swapped)
+        except OSError:
+            return False
+
+    entry_folds = _entry_folds_case(root)
+    if entry_folds is not None:
+        return entry_folds
+    return _probe_folds_case(root)
+
+
+def _same_entry(directory: Path, name: str) -> bool:
+    """Return whether *name* and its case-flipped spelling are one entry in *directory*."""
+    # ``lstat`` judges a symlink by its own name. ``samefile`` follows the link
+    # and raises on a broken one.
     try:
-        return os.path.samefile(root, swapped)
+        return os.path.samestat(
+            os.lstat(directory / name), os.lstat(directory / name.swapcase())
+        )
     except OSError:
         return False
+
+
+def _entry_folds_case(directory: Path) -> bool | None:
+    """Return whether *directory* folds case, judged by an entry with a cased name.
+
+    Returns ``None`` when no entry name in *directory* has a cased letter, or
+    when *directory* cannot be listed.
+    """
+    try:
+        with os.scandir(directory) as entries:
+            name = next((e.name for e in entries if e.name != e.name.swapcase()), None)
+    except OSError:
+        return None
+    if name is None:
+        return None
+    return _same_entry(directory, name)
+
+
+def _probe_folds_case(directory: Path) -> bool:
+    """Return whether *directory* folds case, judged by a temporary probe file.
+
+    Creates a probe file with a cased name in *directory*, checks its flipped
+    name and removes the probe file. Returns ``False`` when the probe file
+    cannot be created.
+    """
+    try:
+        fd, probe = tempfile.mkstemp(prefix=".CaseProbe-", dir=directory)
+    except OSError:
+        return False
+    # Windows cannot unlink an open file.
+    os.close(fd)
+    try:
+        return _same_entry(directory, os.path.basename(probe))
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(probe)
 
 
 class ApplyError(Exception):
@@ -50,11 +107,14 @@ def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
     """Write the files of *plan* under *project_path*, all or nothing.
 
     The applier supports create operations only. It never overwrites a path.
-    Every check runs before the first write. When a write fails partway, the
-    applier deletes the files and directories it created. The error names any
-    path the applier cannot remove. The applier never removes a directory that
-    existed before. It creates any missing directory on the way to a target,
-    such as the ``src/<package>/`` a create needs.
+    Every check runs before the first write, with one exception. When the
+    resolved project root and its entries hold no cased letter, the case check
+    creates a temporary probe file in the root and removes it before the other
+    checks. When a write fails partway, the applier deletes the files and
+    directories it created. The error names any path the applier cannot remove.
+    The applier never removes a directory that existed before. It creates any
+    missing directory on the way to a target, such as the ``src/<package>/`` a
+    create needs.
 
     Args:
         project_path: The project root, an existing directory that the applier

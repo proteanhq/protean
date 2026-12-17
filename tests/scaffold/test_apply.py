@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,7 +14,11 @@ from protean.scaffold import (
     EditFileOperation,
     apply_plan,
 )
-from protean.scaffold.apply import _fs_folds_case
+from protean.scaffold.apply import (
+    _entry_folds_case,
+    _fs_folds_case,
+    _probe_folds_case,
+)
 
 # The tests touch only the filesystem, and the autouse fixture would build a
 # ``Domain`` that no test uses.
@@ -25,6 +31,16 @@ def _snapshot(root: Path) -> dict[str, bytes]:
         for path in sorted(root.rglob("*"))
         if path.is_file()
     }
+
+
+def _tmp_folds_case(directory: Path) -> bool:
+    # The platform is an unreliable guide on macOS, so the tests probe the
+    # filesystem under ``tmp_path`` directly.
+    probe = directory / "CaseProbe"
+    probe.mkdir()
+    folds_case = (directory / "caseprobe").exists()
+    probe.rmdir()
+    return folds_case
 
 
 def test_apply_writes_every_create_operation(tmp_path):
@@ -381,12 +397,7 @@ def test_differently_spelled_duplicate_paths_are_refused(tmp_path):
 
 def test_case_variant_duplicates_follow_the_filesystem(tmp_path):
     # ``Thing.py`` and ``thing.py`` are one file only on a filesystem that folds case.
-    # The test probes the filesystem under ``tmp_path``, because the platform is an
-    # unreliable guide on macOS.
-    probe = tmp_path / "CaseProbe"
-    probe.mkdir()
-    folds_case = (tmp_path / "caseprobe").exists()
-    probe.rmdir()
+    folds_case = _tmp_folds_case(tmp_path)
 
     plan = ChangePlan(
         operations=(
@@ -411,6 +422,73 @@ def test_case_variant_duplicates_follow_the_filesystem(tmp_path):
 def test_a_root_that_cannot_be_compared_reads_as_case_sensitive(tmp_path):
     # The probe can read neither spelling of a missing root.
     assert _fs_folds_case(tmp_path / "missing") is False
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="/ folds case on macOS")
+def test_the_filesystem_root_reads_as_case_sensitive_on_linux():
+    # ``/`` has no cased letter, so the root flip alone cannot tell.
+    assert _fs_folds_case(Path("/")) is False
+
+
+def test_the_probe_file_reports_the_filesystem_and_is_removed(tmp_path):
+    folds_case = _tmp_folds_case(tmp_path)
+
+    assert _probe_folds_case(tmp_path) is folds_case
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="chmod does not block writes")
+@pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores chmod"
+)
+def test_a_probe_file_that_cannot_be_created_reads_as_case_sensitive(tmp_path):
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o500)
+    try:
+        assert _probe_folds_case(locked) is False
+        assert list(locked.iterdir()) == []
+    finally:
+        locked.chmod(0o700)
+
+
+def test_an_entry_with_a_cased_name_reports_the_filesystem(tmp_path):
+    folds_case = _tmp_folds_case(tmp_path)
+    (tmp_path / "1").mkdir()
+    (tmp_path / "Thing.py").write_text("x\n")
+    before = sorted(p.name for p in tmp_path.iterdir())
+
+    assert _entry_folds_case(tmp_path) is folds_case
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
+
+
+def test_a_broken_symlink_entry_reports_the_filesystem(tmp_path):
+    folds_case = _tmp_folds_case(tmp_path)
+    try:
+        (tmp_path / "Link").symlink_to(tmp_path / "missing")
+    except OSError:
+        pytest.skip("symlinks are unavailable")
+
+    # ``samefile`` would follow the link and read as case-sensitive.
+    assert _entry_folds_case(tmp_path) is folds_case
+    assert [p.name for p in tmp_path.iterdir()] == ["Link"]
+
+
+def test_entries_without_a_cased_letter_give_no_answer(tmp_path):
+    (tmp_path / "1").mkdir()
+    (tmp_path / "2").write_text("x\n")
+
+    assert _entry_folds_case(tmp_path) is None
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["1", "2"]
+
+
+def test_two_files_that_differ_only_in_case_read_as_case_sensitive(tmp_path):
+    if _tmp_folds_case(tmp_path):
+        pytest.skip("tmp_path folds case")
+    (tmp_path / "Foo").write_text("upper\n")
+    (tmp_path / "fOO").write_text("lower\n")
+
+    assert _entry_folds_case(tmp_path) is False
 
 
 def test_missing_project_directory_is_refused_and_creates_nothing(tmp_path):
