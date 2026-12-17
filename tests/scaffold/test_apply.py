@@ -536,6 +536,62 @@ def test_an_entry_that_is_gone_gives_no_answer(tmp_path):
     assert _same_entry(tmp_path, "Gone") is None
 
 
+def _lstat_failing_on(monkeypatch, failing_name: str, exc: OSError) -> None:
+    real_lstat = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        if os.path.basename(path) == failing_name:
+            raise exc
+        return real_lstat(path, *args, **kwargs)
+
+    monkeypatch.setattr("protean.scaffold.apply.os.lstat", lstat)
+
+
+def test_an_error_reading_the_flipped_name_gives_no_answer(tmp_path, monkeypatch):
+    (tmp_path / "Foo").write_text("x\n")
+    _lstat_failing_on(monkeypatch, "fOO", PermissionError("denied"))
+
+    assert _same_entry(tmp_path, "Foo") is None
+
+
+def test_an_entry_removed_between_lookups_gives_no_answer(tmp_path, monkeypatch):
+    (tmp_path / "Foo").write_text("x\n")
+    real_lstat = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        if os.path.basename(path) == "fOO":
+            (tmp_path / "Foo").unlink()
+            raise FileNotFoundError(path)
+        return real_lstat(path, *args, **kwargs)
+
+    monkeypatch.setattr("protean.scaffold.apply.os.lstat", lstat)
+
+    assert _same_entry(tmp_path, "Foo") is None
+
+
+def test_an_entry_replaced_between_lookups_gives_no_answer(tmp_path, monkeypatch):
+    (tmp_path / "Foo").write_text("x\n")
+    (tmp_path / "1").write_text("y\n")
+    real_lstat = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        if os.path.basename(path) == "fOO":
+            os.replace(tmp_path / "1", tmp_path / "Foo")
+            raise FileNotFoundError(path)
+        return real_lstat(path, *args, **kwargs)
+
+    monkeypatch.setattr("protean.scaffold.apply.os.lstat", lstat)
+
+    assert _same_entry(tmp_path, "Foo") is None
+
+
+def test_a_missing_flipped_name_reads_as_case_sensitive(tmp_path, monkeypatch):
+    (tmp_path / "Foo").write_text("x\n")
+    _lstat_failing_on(monkeypatch, "fOO", FileNotFoundError("fOO"))
+
+    assert _same_entry(tmp_path, "Foo") is False
+
+
 def test_two_files_that_differ_only_in_case_read_as_case_sensitive(tmp_path):
     if _tmp_folds_case(tmp_path):
         pytest.skip("tmp_path folds case")

@@ -51,8 +51,8 @@ def _fs_folds_case(root: Path) -> bool:
 def _same_entry(directory: Path, name: str) -> bool | None:
     """Return whether *name* and its case-flipped spelling are one entry in *directory*.
 
-    Returns ``None`` when *name* itself cannot be read, such as after another
-    process removed it.
+    Returns ``None`` when either lookup fails for a reason other than a missing
+    flipped name, or when *name* changes between the lookups.
     """
     # ``lstat`` reads a symlink itself. ``samefile`` follows the link and raises
     # on a broken one.
@@ -62,8 +62,16 @@ def _same_entry(directory: Path, name: str) -> bool | None:
         return None
     try:
         flipped = os.lstat(directory / name.swapcase())
+    except FileNotFoundError:
+        # Another process can remove *name* between the two lookups, and the
+        # flipped lookup then fails on a case-folding filesystem too.
+        try:
+            again = os.lstat(directory / name)
+        except OSError:
+            return None
+        return False if os.path.samestat(entry, again) else None
     except OSError:
-        return False
+        return None
     return os.path.samestat(entry, flipped)
 
 
