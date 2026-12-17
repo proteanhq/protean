@@ -3,8 +3,7 @@
 A field rejects a NaN or infinite bound, a bound that overflows a float on a
 field the IR writes it to as a float, and an integer bound with more digits
 than Python writes as text. ``FieldSpec`` raises ``ValidationError`` keyed on
-the argument when the field is declared, and an element raises it for a
-Pydantic constraint when Protean builds the class.
+the argument when the field is declared.
 """
 
 import datetime
@@ -13,10 +12,7 @@ import sys
 from typing import Annotated, Literal
 
 import pytest
-from annotated_types import Ge, Gt
-from pydantic import Field
 
-from protean import Aggregate
 from protean.exceptions import ValidationError
 from protean.fields import Auto, Custom, Date, Decimal, Float, Integer
 
@@ -31,10 +27,6 @@ def _error(declare) -> tuple[str, str]:
     assert len(messages) == 1
     ((key, (message,)),) = messages.items()
     return key, message
-
-
-class AccountWithFiniteBound(Aggregate):
-    x: Annotated[float, Field(le=1.5)]
 
 
 class TestNonFiniteBound:
@@ -245,60 +237,3 @@ def test_a_long_bound_is_shortened_in_the_message():
         "min_value",
         "-1.222222E+10400 does not fit a float",
     )
-
-
-class TestPydanticConstraint:
-    # A ``Field(le=...)`` bound never passes through ``FieldSpec``. The element
-    # checks it when Protean builds the class.
-    @pytest.mark.parametrize(
-        ("annotation", "key", "message"),
-        [
-            (
-                Annotated[float, Field(le=INF)],
-                "max_value",
-                "must be a finite number, not inf",
-            ),
-            (
-                Annotated[float, Field(lt=INF)],
-                "less_than",
-                "must be a finite number, not inf",
-            ),
-            (
-                Annotated[float, Field(ge=float("nan"))],
-                "min_value",
-                "must be a finite number, not nan",
-            ),
-            (
-                Annotated[float, Field(gt=-INF)],
-                "greater_than",
-                "must be a finite number, not -inf",
-            ),
-            (
-                Annotated[int, Field(le=decimal.Decimal("1E+10000"))],
-                "max_value",
-                TOO_LARGE,
-            ),
-            (
-                Annotated[float, Gt(INF), Ge(0)],
-                "greater_than",
-                "must be a finite number, not inf",
-            ),
-            (
-                Annotated[float, Field(lt=float("nan"), le=1.5)],
-                "less_than",
-                "must be a finite number, not nan",
-            ),
-        ],
-    )
-    def test_raises_keyed_on_the_bound(self, annotation, key, message):
-        def declare():
-            type(
-                "Account",
-                (Aggregate,),
-                {"__module__": __name__, "__annotations__": {"x": annotation}},
-            )
-
-        assert _error(declare) == (key, message)
-
-    def test_a_finite_bound_is_kept(self):
-        assert AccountWithFiniteBound.__container_fields__["x"].max_value == 1.5

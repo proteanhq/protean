@@ -7,17 +7,16 @@ domain's ``identity_type`` sets.
 
 import itertools
 import uuid
-from decimal import Decimal
-from typing import Annotated
 
 import pytest
-from pydantic import Field
 from sqlalchemy import inspect
 
 from protean import Aggregate, Entity
 from protean.domain import Domain
 from protean.fields import (
     Auto,
+    Custom,
+    Decimal,
     Float,
     HasMany,
     Identifier,
@@ -148,15 +147,11 @@ class WithIdentifier(Aggregate):
 
 
 class Device(Aggregate):
-    serial: Annotated[uuid.UUID, Field(json_schema_extra={"identifier": True})]
-
-
-class Mixed(Aggregate):
-    key: Annotated[int | str, Field(json_schema_extra={"identifier": True})]
+    serial = Custom(uuid.UUID, identifier=True)
 
 
 class Priced(Aggregate):
-    price: Annotated[Decimal, Field(json_schema_extra={"identifier": True})]
+    price = Decimal(identifier=True)
 
 
 class Weighed(Aggregate):
@@ -364,7 +359,6 @@ class TestAnIdentifierOfAnotherTypeGetsItsOwnColumn:
         yield from registered_domain(
             identity_type,
             Device,
-            Mixed,
             Priced,
             Weighed,
         )
@@ -373,7 +367,6 @@ class TestAnIdentifierOfAnotherTypeGetsItsOwnColumn:
         "table, column, column_type",
         [
             ("device", "serial", "CHAR(32)"),
-            ("mixed", "key", "VARCHAR(255)"),
             ("priced", "price", "NUMERIC"),
             ("weighed", "weight", "FLOAT"),
         ],
@@ -391,10 +384,3 @@ class TestAnIdentifierOfAnotherTypeGetsItsOwnColumn:
 
         assert loaded.serial == serial
         assert type(loaded.serial) is uuid.UUID
-
-    def test_a_union_identifier_stores_a_string_value(self, domain):
-        create_tables(domain)
-
-        loaded = round_trip(domain, Mixed(key="abc"), "abc")
-
-        assert loaded.key == "abc"

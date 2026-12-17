@@ -33,9 +33,8 @@ class Archive(Aggregate):
 
 
 class Variants(Aggregate):
-    typing_list: typing.List | None = None  # noqa: UP006 (the spelling under test)
-    optional_items: list[Any | None] | None = None
-    object_list: list[object] | None = None
+    typing_list: typing.List[Any] | None = None  # noqa: UP006 (the spelling under test)
+    dict_rows: list[dict[str, Any]] | None = None
     list_or_dict: list[Any] | dict[str, Any] | None = None
 
 
@@ -214,7 +213,7 @@ class TestEveryEntryPointRefuses:
 
 
 @pytest.mark.parametrize("domain", ["memory"], indirect=True)
-@pytest.mark.parametrize("field", ["typing_list", "optional_items", "object_list"])
+@pytest.mark.parametrize("field", ["typing_list", "dict_rows"])
 def test_each_spelling_of_a_free_form_list_refuses(domain, field):
     query = domain.repository_for(Variants).query
 

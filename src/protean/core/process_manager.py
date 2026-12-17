@@ -39,6 +39,7 @@ from protean.utils import (
     inflection,
 )
 from protean.utils.class_form import (
+    FRAMEWORK_BUILT,
     ElementModelMetaclass,
     check_held,
     check_not_pending,
@@ -105,6 +106,7 @@ def _generate_pm_transition_event(pm_cls: type[Any]) -> type[BaseEvent]:
             "is_complete": bool,
         },
         "is_complete": False,
+        FRAMEWORK_BUILT: True,
     }
 
     # ``type(...)`` has the return type ``type``. The cast narrows it to

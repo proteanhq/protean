@@ -1,13 +1,11 @@
 import contextlib
-from typing import Annotated
 
 import pytest
 from elasticsearch.dsl import Keyword, Text
 from elasticsearch.exceptions import NotFoundError
-from pydantic import Field
 
 from protean import Aggregate, DatabaseModel, ValueObject
-from protean.fields import Auto, Identifier, List, String
+from protean.fields import Auto, Identifier, List, String, field
 from protean.fields import Text as TextField
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.query import Q
@@ -29,10 +27,10 @@ class Article(Aggregate):
     note = String(max_length=10000)
     ref = Identifier()
     remark: str | None = None
-    subtitle: Annotated[str, Field(max_length=50000)] | None = None
-    rank: Annotated[int, Field(ge=0)] | None = None
-    caption: Annotated[str, Field(max_length=100)] | None = None
-    aside: Annotated[str | None, "metadata"] | None = None
+    subtitle: str | None = field(max_length=50000)
+    rank: int | None = field(min_value=0)
+    caption: str | None = field(max_length=100)
+    aside: str | None = None
 
 
 class Post(Aggregate):
@@ -147,7 +145,7 @@ class TestLongStringMapping:
             "aside",
         }
 
-    def test_an_optional_annotated_field_maps_to_its_wrapped_type(self, article_repo):
+    def test_an_optional_bounded_integer_maps_to_integer(self, article_repo):
         assert _stored_properties(article_repo)["rank"] == {"type": "integer"}
 
     def test_a_non_identity_auto_field_keeps_keyword(self, test_domain):

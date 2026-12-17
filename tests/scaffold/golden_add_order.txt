@@ -13,11 +13,10 @@ Put your invariants and behavior in ``aggregate.py``, the hand-owned subclass
 (the generation-gap seam, ADR-0035).
 """
 
-from typing import Annotated, Self
-
-from pydantic import Field
+from typing import Self
 
 from protean import Aggregate
+from protean.fields import String
 
 from .events import OrderCreated
 
@@ -25,7 +24,7 @@ from .events import OrderCreated
 class OrderBase(Aggregate, abstract=True):
     """Generated structure and wiring for Order. Edit the subclass, not this."""
 
-    name: Annotated[str, Field(max_length=100)]
+    name: str = String(max_length=100, required=True)
 
     @classmethod
     def create(cls, name: str) -> Self:
@@ -57,32 +56,26 @@ class Order(OrderBase):
 ===== src/myproj/order/commands.py =====
 """Commands for the Order aggregate."""
 
-from typing import Annotated
-
-from pydantic import Field
-
 from protean import Command
+from protean.fields import String
 
 
 class CreateOrder(Command, part_of="Order"):
     """Command to create a new Order."""
 
-    name: Annotated[str, Field(max_length=100)]
+    name: str = String(max_length=100, required=True)
 ===== src/myproj/order/events.py =====
 """Events emitted by the Order aggregate."""
 
-from typing import Annotated
-
-from pydantic import Field
-
 from protean import Event
+from protean.fields import String
 
 
 class OrderCreated(Event, part_of="Order"):
     """Event emitted when a Order is created."""
 
     order_id: str
-    name: Annotated[str, Field(max_length=100)]
+    name: str = String(max_length=100, required=True)
 ===== src/myproj/order/command_handlers.py =====
 """Command handlers for the Order aggregate."""
 
@@ -111,18 +104,15 @@ class OrderCommandHandler(CommandHandler, part_of="Order"):
 ===== src/myproj/order/projection.py =====
 """Read-model projection for the Order aggregate."""
 
-from typing import Annotated
-
 from protean import Projection
-from protean.fields import Identifier
-from pydantic import Field
+from protean.fields import Identifier, String
 
 
 class OrderSummary(Projection):
     """A read-optimized view of Order aggregates."""
 
     order_id: Identifier(identifier=True)
-    name: Annotated[str, Field(max_length=100)]
+    name: str = String(max_length=100, required=True)
 ===== src/myproj/order/projectors.py =====
 """Projector that keeps OrderSummary up to date."""
 

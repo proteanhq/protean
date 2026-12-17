@@ -23,8 +23,7 @@ annotation:
 ```
 
 You can also assign fields as class attributes (`name = String(...)`). The two
-styles are interchangeable and can be mixed freely. A third escape hatch lets
-you use raw Pydantic annotations when you need more control.
+styles are interchangeable and can be mixed freely.
 
 A field can state its type as a plain Python annotation. `field()` sets its
 default:

@@ -10,7 +10,7 @@ import decimal
 import enum
 import typing
 import warnings
-from typing import Annotated, ClassVar
+from typing import Annotated, Any, ClassVar
 
 import pytest
 from pydantic import Field
@@ -124,19 +124,19 @@ class TestFieldCall:
                 value: int = field(default_factory=lambda x: x)
 
     @pytest.mark.parametrize(
-        "factory",
+        ("annotation", "factory"),
         [
-            pytest.param(dict, id="builtin-without-signature"),
-            pytest.param(lambda *args: 0, id="var-positional"),
-            pytest.param(lambda **kwargs: 0, id="var-keyword"),
-            pytest.param(lambda x=1: x, id="parameter-with-default"),
+            pytest.param(dict[str, Any], dict, id="builtin-without-signature"),
+            pytest.param(int, lambda *args: 0, id="var-positional"),
+            pytest.param(int, lambda **kwargs: 0, id="var-keyword"),
+            pytest.param(int, lambda x=1: x, id="parameter-with-default"),
         ],
     )
     def test_field_accepts_a_factory_callable_with_no_arguments(
-        self, test_domain, factory
+        self, test_domain, annotation, factory
     ):
         class Holder(Aggregate):
-            value: dict | int = field(default_factory=factory)
+            value: annotation = field(default_factory=factory)
 
         test_domain.register(Holder)
         test_domain.init(traverse=False)
@@ -440,7 +440,7 @@ class TestEllipsisDefault:
 
 
 class AccountWithFactEvents(Aggregate, fact_events=True):
-    code: Annotated[str, Field(max_length=10)]
+    code: str | None = field(max_length=10, default=None)
 
 
 class AccountWithTagsAndFactEvents(Aggregate, fact_events=True):
@@ -793,8 +793,6 @@ class CustomerWithExcludedNames(Aggregate):
     _cache: int = 0
     limit: ClassVar[int] = 5
     address: Address | None = None
-    md: Annotated[dict, Field(default_factory=dict)]
-    code: str = Field(max_length=10)
 
 
 class CustomerWithBareId(Aggregate):
@@ -808,14 +806,10 @@ class TestExclusions:
         test_domain.init(traverse=False)
 
         meta = _meta(CustomerWithExcludedNames)
-        for name in ("_cache", "limit", "address", "md", "code"):
+        for name in ("_cache", "limit", "address"):
             assert name not in meta
         assert CustomerWithExcludedNames.limit == 5
-
-        customer = CustomerWithExcludedNames(name="Ann", code="X")
-        assert customer.md == {}
-        with pytest.raises(ValidationError):
-            CustomerWithExcludedNames(name="Ann", code="X" * 11)
+        assert CustomerWithExcludedNames(name="Ann").name == "Ann"
 
     @pytest.mark.parametrize(
         "annotation",
@@ -1171,17 +1165,8 @@ class HolderWithIntList(Aggregate):
     tags: list[int]
 
 
-class HolderWithBareList(Aggregate):
-    values: typing.List = field(default_factory=list)  # noqa: UP006 - the bare typing.List is the case under test
-
-
-class HolderWithDicts(Aggregate):
-    names: dict[str, int]
-    counts: dict[int, int]
-
-
-class CustomerWithUnionCode(Aggregate):
-    code: int | str
+class HolderWithFreeFormList(Aggregate):
+    values: typing.List[Any] = field(default_factory=list)  # noqa: UP006 - typing.List is the case under test
 
 
 class CustomerWithBadges(Aggregate):
@@ -1192,31 +1177,18 @@ class TestOtherTypes:
     def test_list_records_its_element_type(self):
         assert _meta(HolderWithIntList)["tags"].content_type is int
 
-    def test_list_without_an_element_type(self, test_domain):
-        test_domain.register(HolderWithBareList)
+    def test_free_form_list_records_any_as_its_element_type(self, test_domain):
+        test_domain.register(HolderWithFreeFormList)
         test_domain.init(traverse=False)
 
-        assert _meta(HolderWithBareList)["values"].content_type is None
-        assert HolderWithBareList().values == []
+        assert _meta(HolderWithFreeFormList)["values"].content_type is Any
+        assert HolderWithFreeFormList().values == []
 
     def test_list_plain_default_raises(self):
         with pytest.raises(IncorrectUsageError, match="default_factory"):
 
             class Holder(Aggregate):
                 tags: list[int] = [1]
-
-    def test_dict_with_keys_other_than_str_builds_no_spec(self):
-        assert "names" in _meta(HolderWithDicts)
-        assert "counts" not in _meta(HolderWithDicts)
-
-    def test_bare_union_without_none_builds_no_spec(self, test_domain):
-        test_domain.register(CustomerWithUnionCode)
-        test_domain.init(traverse=False)
-
-        assert "code" not in getattr(
-            CustomerWithUnionCode, "__protean_field_meta__", {}
-        )
-        assert CustomerWithUnionCode(code="A1").code == "A1"
 
     def test_field_call_on_a_type_outside_the_factory_list(self, test_domain):
         test_domain.register(CustomerWithBadges)

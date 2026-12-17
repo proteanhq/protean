@@ -7,7 +7,16 @@ import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import DateTime, Dict, Integer, List, Status, String, field
+from protean.fields import (
+    DateTime,
+    Dict,
+    Integer,
+    List,
+    Status,
+    String,
+    field,
+)
+from protean.fields.spec import FieldSpec
 
 
 class StatusChoices(Enum):
@@ -169,15 +178,6 @@ class TestChoicesTakeTheFieldType:
 
         assert "level" in Task.__protean_field_meta__
 
-    def test_a_literal_of_mixed_types_builds(self, test_domain):
-        class Badge(Aggregate):
-            code: Literal["a", 1]
-
-        test_domain.register(Badge)
-        test_domain.init(traverse=False)
-
-        assert Badge(code=1).code == 1
-
     def test_an_optional_field_accepts_none_outside_its_choices(self, test_domain):
         class Shirt(Aggregate):
             size: str | None = field(choices=["S", "M"])
@@ -261,7 +261,7 @@ class TestChoicesForm:
         assert "as an empty list, which accepts no value" in message
 
     @pytest.mark.parametrize(
-        ("annotation", "choices"),
+        ("python_type", "choices"),
         [
             (int | str, [1, "a"]),
             (Any, [1]),
@@ -270,17 +270,11 @@ class TestChoicesForm:
         ],
         ids=["union", "any", "literal", "newtype"],
     )
-    def test_choices_on_a_type_no_value_has_raise(self, annotation, choices):
+    def test_choices_on_a_type_no_value_has_raise(self, python_type, choices):
         with pytest.raises(IncorrectUsageError) as exc:
-            type(
-                "Coded",
-                (Aggregate,),
-                {
-                    "__module__": __name__,
-                    "__annotations__": {"code": annotation},
-                    "code": field(choices=choices),
-                },
-            )
+
+            class Coded(Aggregate):
+                code = FieldSpec(python_type, choices=choices)
 
         message = str(exc.value)
         assert "`code`" in message

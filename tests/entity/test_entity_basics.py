@@ -1,29 +1,22 @@
-from typing import Annotated
 from uuid import uuid4
 
 import pytest
-from pydantic import Field
 
 from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import NotSupportedError, ValidationError
+from protean.fields import field
 
 
 class Warehouse(Aggregate):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
-    name: Annotated[str, Field(max_length=50)]
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    name: str = field(max_length=50)
 
 
 class Product(Entity, part_of=Warehouse):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
-    name: Annotated[str, Field(max_length=50)]
-    price: float = Field(ge=0)
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    name: str = field(max_length=50)
+    price: float = field(min_value=0)
     quantity: int = 0
 
     @invariant.post
@@ -35,10 +28,7 @@ class Product(Entity, part_of=Warehouse):
 class StrictProduct(Entity, part_of=Warehouse):
     """A product sold from a warehouse until it is discontinued."""
 
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     name: str
     status: str = "active"
     price: float = 0.0

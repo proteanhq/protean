@@ -1,11 +1,11 @@
 from uuid import uuid4
 
 import pytest
-from pydantic import Field
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import (
     _FIELDS,
@@ -21,10 +21,7 @@ class Address(ValueObject):
 
 
 class Customer(Aggregate):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     name: str = ""
     billing_address = ValueObjectField(Address)
 
@@ -41,10 +38,7 @@ class ShippingAddress(ValueObject):
 
 
 class Store(Aggregate):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     name: str = ""
     shipping_address = ValueObjectField(ShippingAddress)
 

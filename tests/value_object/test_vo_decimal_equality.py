@@ -1,19 +1,13 @@
 import enum
 from datetime import date, datetime
 from decimal import Decimal as D
-from ipaddress import IPv4Address
-from typing import Annotated, Literal, NewType
 
 import pytest
 from pydantic import (
-    AfterValidator,
-    BeforeValidator,
     PlainSerializer,
     PlainValidator,
-    WrapValidator,
     model_validator,
 )
-from pydantic import Field as PydanticField
 
 from protean import ValueObject
 from protean.core.value_object import _value_hashed_field_names
@@ -33,7 +27,6 @@ from protean.fields import (
     Text,
 )
 from protean.fields import ValueObject as ValueObjectField
-from protean.fields.spec import FieldSpec
 
 
 class Price(ValueObject):
@@ -168,11 +161,7 @@ def _custom(cls):
 
 
 def _single_field_vo(name, field):
-    if isinstance(field, FieldSpec):
-        return type(name, (ValueObject,), {"value": field})
-    # Otherwise the field is a raw annotation, such as
-    # ``Annotated[T, PlainValidator(...)]``.
-    return type(name, (ValueObject,), {"__annotations__": {"value": field}})
+    return type(name, (ValueObject,), {"value": field})
 
 
 class Level(enum.Enum):
@@ -193,20 +182,7 @@ def _keep_unhashable_decimal(value):
     return value if isinstance(value, D) else UnhashableDecimal(str(value))
 
 
-class Cash(ValueObject):
-    kind: Literal["cash"] = "cash"
-    amount: Decimal()
-
-
-class Card(ValueObject):
-    kind: Literal["card"] = "card"
-    amount: Decimal()
-
-
 OMITTED = object()
-
-# Pydantic resolves this alias through a definition that refers to itself.
-type NoneAlias = NoneAlias | None
 
 
 # Each row is one case of the input that ``__hash__`` handles. Some fields can
@@ -214,14 +190,10 @@ type NoneAlias = NoneAlias | None
 # by value. Pydantic's core schema for each field sets its types. For any other
 # field, ``__hash__`` adds a constant. The cases vary these inputs:
 #
-# - the schema's output type: a built-in scalar, ``None``, a ``Literal`` or
-#   ``Status``, an optional or other union of those, a nested value object, a
-#   container, a custom type, or a type alias of any of these.
-# - the validators around the cast: none, a ``BeforeValidator``, Protean's own
-#   after-validators, a user ``AfterValidator``, or a ``PlainValidator`` or
-#   ``WrapValidator`` that replaces the cast, on a ``Custom`` field or a raw
-#   ``Annotated`` declaration.
-# - annotation metadata that cannot be hashed, at any depth.
+# - the schema's output type: a built-in scalar, ``None``, a ``Status``, a
+#   nested value object, a container or a custom type.
+# - the validators around the cast: none, Protean's own after-validators, or a
+#   ``PlainValidator`` that replaces the cast on a ``Custom`` field.
 # - the stored values: equal or unequal, of the same or different types,
 #   hashable or not.
 # - where a value comes from: assigned, a static default, or a default
@@ -308,22 +280,6 @@ HASH_SPACE = [
         True,
         False,
     ),
-    (
-        "raw-annotated-decimal-plain-validator",
-        lambda: Annotated[D, PlainValidator(_keep_unhashable_decimal)],
-        UnhashableDecimal("1.0"),
-        D(1),
-        True,
-        False,
-    ),
-    (
-        "raw-annotated-decimal-wrap-validator",
-        lambda: Annotated[D, WrapValidator(lambda v, _: _keep_unhashable_decimal(v))],
-        UnhashableDecimal("1.0"),
-        D(1),
-        True,
-        False,
-    ),
     # Without a replacing validator, Pydantic casts a ``Decimal`` subclass to a
     # plain ``Decimal``, so the declared type still bounds the stored value.
     ("custom-decimal-no-validator", lambda: Custom(D), D("1.0"), D(1), True, True),
@@ -342,88 +298,6 @@ HASH_SPACE = [
         D(1),
         True,
         True,
-    ),
-    ("literal", lambda: Literal["a", 1], "a", "a", True, True),
-    ("literal-differs", lambda: Literal["a", 1], "a", 1, False, True),
-    ("union-of-scalars", lambda: int | str, 1, 1, True, True),
-    ("union-of-scalars-differs", lambda: int | str, 1, "1", False, True),
-    ("union-with-container", lambda: int | list[int], [1], [1], True, False),
-    ("new-type", lambda: NewType("Sku", str), "x", "x", True, True),
-    (
-        "tagged-union-of-vos",
-        lambda: Annotated[Cash | Card, PydanticField(discriminator="kind")],
-        Cash(amount=D("1.0")),
-        Cash(amount=D(1)),
-        True,
-        True,
-    ),
-    (
-        "tagged-union-of-vos-differs",
-        lambda: Annotated[Cash | Card, PydanticField(discriminator="kind")],
-        Cash(amount=D(1)),
-        Card(amount=D(1)),
-        False,
-        True,
-    ),
-    # Pydantic wraps the instance check in ``lax-or-strict`` and
-    # ``json-or-python`` schemas, which do not bound the stored type.
-    (
-        "ip-address",
-        lambda: IPv4Address,
-        IPv4Address("10.0.0.1"),
-        IPv4Address("10.0.0.1"),
-        True,
-        False,
-    ),
-    ("self-referencing-alias", lambda: NoneAlias, None, None, True, False),
-    ("new-type-differs", lambda: NewType("Sku", str), "x", "y", False, True),
-    (
-        "before-validator",
-        lambda: Annotated[D, BeforeValidator(lambda v: _keep_unhashable_decimal(v))],
-        UnhashableDecimal("1.0"),
-        D(1),
-        True,
-        True,
-    ),
-    (
-        "user-after-validator",
-        lambda: Annotated[D, AfterValidator(lambda v: UnhashableDecimal(str(v)))],
-        D("1.0"),
-        D(1),
-        True,
-        False,
-    ),
-    (
-        "unhashable-metadata-on-scalar",
-        lambda: Annotated[int, {"unit": "items"}],
-        1,
-        1,
-        True,
-        True,
-    ),
-    (
-        "unhashable-metadata-in-optional",
-        lambda: Annotated[int, {"unit": "items"}] | None,
-        1,
-        1,
-        True,
-        True,
-    ),
-    (
-        "unhashable-metadata-in-list",
-        lambda: list[Annotated[int, {"unit": "items"}]],
-        [1],
-        [1],
-        True,
-        False,
-    ),
-    (
-        "unhashable-metadata-in-list-differs",
-        lambda: list[Annotated[int, {"unit": "items"}]],
-        [1],
-        [2],
-        False,
-        False,
     ),
     (
         "decimal-static-default",

@@ -1,16 +1,15 @@
 """Events emitted by the Example aggregate."""
 
 from datetime import datetime
-from typing import Annotated
 
 from protean import Event
-from pydantic import Field
+from protean.fields import String
 
 
 class ExampleCreated(Event, part_of="Example"):
     """Event emitted when an Example is created."""
 
     example_id: str
-    name: Annotated[str, Field(max_length=100)]
-    description: Annotated[str, Field(max_length=500)] | None = None
+    name: str = String(max_length=100, required=True)
+    description: str | None = String(max_length=500, default=None)
     created_at: datetime

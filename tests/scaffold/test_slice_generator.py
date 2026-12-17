@@ -139,7 +139,7 @@ def test_rich_fragment_is_reflected_in_every_file(tmp_path):
     plan = generate_slice_plan(fragment, "blog")
 
     base = _content_for(plan, "aggregate_base.py")
-    assert "title: Annotated[str, Field(max_length=200)]" in base
+    assert "title: str = String(max_length=200, required=True)" in base
     assert "body: Text(required=True)" in base
     assert "note: Text(required=True, max_length=500)" in base
     assert "views: int" in base
@@ -149,18 +149,18 @@ def test_rich_fragment_is_reflected_in_every_file(tmp_path):
     assert "created_at: datetime" in base
     assert "author_ref: Identifier(required=True)" in base
     assert "from datetime import date, datetime" in base
-    assert "from typing import Annotated, Self" in base
-    assert "from pydantic import Field" in base
-    assert "from protean.fields import Identifier, Text" in base
+    assert "from typing import Self" in base
+    assert "from pydantic import Field" not in base
+    assert "from protean.fields import Identifier, String, Text" in base
 
     # The create factory parameter reads ``title: str``. The field declaration
-    # itself uses ``Annotated``.
+    # itself uses ``String``.
     assert "views: int" in base
     assert "title: str" in base
     assert "article_id=article.id," in base
     assert "title=article.title," in base
 
-    assert "title: Annotated[str, Field(max_length=200)]" in _content_for(
+    assert "title: str = String(max_length=200, required=True)" in _content_for(
         plan, "commands.py"
     )
     assert "article_id: str" in _content_for(plan, "events.py")
@@ -187,7 +187,7 @@ def test_write_side_only_fragment_derives_the_default_read_side(tmp_path):
     assert "class OrderSummary(Projection):" in projection
     # The surfaced id is the projection's identity key.
     assert "order_id: Identifier(identifier=True)" in projection
-    assert "name: Annotated[str, Field(max_length=100)]" in projection
+    assert "name: str = String(max_length=100, required=True)" in projection
 
     projectors = _content_for(plan, "projectors.py")
     assert (
@@ -578,7 +578,7 @@ def test_event_id_as_a_string_long_enough_for_the_id_is_accepted():
 
     plan = generate_slice_plan(fragment, "myproj")
 
-    assert "order_id: Annotated[str, Field(max_length=36)]" in _content_for(
+    assert "order_id: str = String(max_length=36, required=True)" in _content_for(
         plan, "events.py"
     )
 
@@ -735,13 +735,13 @@ def test_clash_with_a_derived_read_side_name_raises(clashing_name):
 
 @pytest.mark.parametrize(
     "clashing_name",
-    ["Aggregate", "Self", "Annotated", "on", "Event", "Projector", "current_domain"],
+    ["Aggregate", "Self", "String", "on", "Event", "Projector", "current_domain"],
 )
 def test_element_name_clashing_with_a_generated_import_raises(clashing_name):
     """When a module imports a symbol and defines a class of that name, the class rebinds the name.
 
     ``aggregate_base.py`` imports the event alongside ``Aggregate``, ``Self`` and,
-    for a bounded String field, ``Annotated``. ``events.py`` imports ``Event``, and
+    for a bounded String field, ``String``. ``events.py`` imports ``Event``, and
     ``projectors.py`` imports the event alongside ``Projector`` and ``on``. An event
     named ``Aggregate`` makes ``class OrderBase(Aggregate)`` inherit the event in
     place of the aggregate base, and the create path then lacks ``raise_``.
@@ -1854,12 +1854,10 @@ def test_event_docstring_is_unchanged_for_the_default_event():
 
 
 def test_required_strings_keep_the_plain_annotation_form():
-    """A required ``String`` renders as a bare annotation or as ``Annotated[..., Field(max_length=N)]``.
+    """A required ``String`` renders as a bare annotation or as ``str = String(max_length=N, required=True)``.
 
-    Pydantic reads either form as a required field. The bare ``str`` form builds
-    a required ``String`` with the ``min_length=1`` floor, so it refuses ``""``.
-    The ``Annotated[str, Field(max_length=N)]`` form carries no such floor and
-    accepts ``""``.
+    Both forms build a required ``String`` with the ``min_length=1`` floor, so
+    each refuses ``""``.
     """
     fragment = _aligned_fragment(
         {
@@ -1872,7 +1870,7 @@ def test_required_strings_keep_the_plain_annotation_form():
     base = _content_for(generate_slice_plan(fragment, "myproj"), "aggregate_base.py")
 
     assert "code: str" in base
-    assert "name: Annotated[str, Field(max_length=100)]" in base
+    assert "name: str = String(max_length=100, required=True)" in base
     assert "body: Text(required=True)" in base
 
 
@@ -2031,7 +2029,7 @@ def test_parsed_model_promotes_to_a_plan():
             "projectors.py",
         )
     ]
-    assert "name: Annotated[str, Field(max_length=100)]" in _content_for(
+    assert "name: str = String(max_length=100, required=True)" in _content_for(
         plan, "aggregate_base.py"
     )
     assert "class OrderProjector" in _content_for(plan, "projectors.py")

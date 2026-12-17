@@ -1,15 +1,15 @@
 import pytest
-from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from protean import Aggregate, Projection
 from protean.adapters.database.memory import MemorySession
 from protean.exceptions import IncorrectUsageError
+from protean.fields import field
 
 
 class PersonProjection(Projection):
-    person_id: str = Field(json_schema_extra={"identifier": True})
+    person_id: str = field(identifier=True)
     first_name: str
     last_name: str | None = None
     age: int = 21
@@ -22,7 +22,7 @@ class Person(Aggregate):
 
 
 class CachedPersonProjection(Projection, cache="default"):
-    person_id: str = Field(json_schema_extra={"identifier": True})
+    person_id: str = field(identifier=True)
     first_name: str
     last_name: str | None = None
 

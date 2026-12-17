@@ -164,23 +164,21 @@ class TestCountsInTheIR:
         assert fields["legacy_map"]["max_length"] == 1
         assert fields["legacy_names"]["max_length"] == 2
 
-    def test_a_set_and_a_bare_list_leave_their_counts_out(self, test_domain):
+    def test_a_set_leaves_its_counts_out(self, test_domain):
         class Bin(Aggregate):
             codes: set[str] = field(max_length=2, min_length=1)
-            bare: list = field(max_length=2)
 
         test_domain.register(Bin)
         test_domain.init(traverse=False)
         element = IRBuilder(test_domain).build()["clusters"][fqn(Bin)]["aggregate"]
 
-        for name in ("codes", "bare"):
-            entry = element["fields"][name]
-            assert entry["type"] == "String"
-            assert "max_length" not in entry
-            assert "min_length" not in entry
-            schema = generate_element_schema(element)["properties"][name]
-            assert "maxLength" not in schema
-            assert "minLength" not in schema
+        entry = element["fields"]["codes"]
+        assert entry["type"] == "String"
+        assert "max_length" not in entry
+        assert "min_length" not in entry
+        schema = generate_element_schema(element)["properties"]["codes"]
+        assert "maxLength" not in schema
+        assert "minLength" not in schema
 
     def test_a_list_without_counts_has_no_count_keys(self, element):
         assert "max_length" not in element["fields"]["labels"]
@@ -293,7 +291,7 @@ class TestCountsFitCheck:
             (list[str], -1, "`-1`"),
             (list[str], True, "`True`"),
             (list[str], 1.5, "`1.5`"),
-            (dict | list, -1, "`-1`"),
+            (dict[str, Any] | list[Any], -1, "`-1`"),
             (str, -1, "`-1`"),
         ],
         ids=["negative", "bool", "float", "dict-or-list", "str"],

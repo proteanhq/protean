@@ -24,11 +24,8 @@ class Shelf(Aggregate):
     any_list: list[Any]
     dict_rows: list[dict[str, Any]]
     optional_any_list: list[Any] | None = None
-    bare_list: list | None = None
     optional_dict_rows: list[dict[str, Any]] | None = None
-    typing_list: typing.List | None = None  # noqa: UP006 (the spelling under test)
-    optional_items: list[Any | None] | None = None
-    object_list: list[object] | None = None
+    typing_list: typing.List[Any] | None = None  # noqa: UP006 (the spelling under test)
     list_or_dict: list[Any] | dict[str, Any] | None = None
     dict_or_list: dict[str, Any] | list[Any] | None = None
     strings: list[str]
@@ -63,11 +60,8 @@ def column_type(attribute: str) -> str:
         "any_list",
         "dict_rows",
         "optional_any_list",
-        "bare_list",
         "optional_dict_rows",
         "typing_list",
-        "optional_items",
-        "object_list",
     ],
 )
 def test_a_free_form_list_is_a_json_column(attribute):

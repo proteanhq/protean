@@ -95,7 +95,7 @@ def test_from_model_builds_and_verifies_a_project(tmp_path):
     )
     # The model's own field types show that the pipeline rendered this model.
     aggregate_source = aggregate_base.read_text(encoding="utf-8")
-    assert "name: Annotated[str, Field(max_length=100)]" in aggregate_source, (
+    assert "name: str = String(max_length=100, required=True)" in aggregate_source, (
         aggregate_source
     )
     assert "quantity: int" in aggregate_source, aggregate_source

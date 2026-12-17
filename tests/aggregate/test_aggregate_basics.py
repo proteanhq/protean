@@ -1,38 +1,28 @@
-from typing import Annotated
 from uuid import uuid4
 
 import pytest
-from pydantic import Field
 
 from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import NotSupportedError, ValidationError
+from protean.fields import field
 
 
 class Person(Aggregate):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     first_name: str
     last_name: str
     age: int = 21
 
 
 class Role(Aggregate):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
-    name: Annotated[str, Field(max_length=15)]
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    name: str = field(max_length=15)
 
 
 class Account(Aggregate):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
-    name: Annotated[str, Field(max_length=50)]
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    name: str = field(max_length=50)
     balance: float = 0.0
 
     @invariant.post
@@ -47,12 +37,9 @@ class Account(Aggregate):
 
 
 class Item(Entity, part_of=Account):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
-    name: Annotated[str, Field(max_length=50)]
-    price: float = Field(ge=0)
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    name: str = field(max_length=50)
+    price: float = field(min_value=0)
 
     @invariant.post
     def price_must_be_positive(self):

@@ -20,7 +20,7 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Any
 
 import pytest
 from sqlalchemy import Column, create_mock_engine
@@ -135,8 +135,7 @@ class Catalogue(Aggregate):
     external_id: Identifier()
     status: String(max_length=10, choices=("open", "closed"))
     level: Integer(choices=(1, 2, 3))
-    bare_list: list | None = None
-    mixed_choice: Literal["a", 1] | None = None
+    bare_list: list[Any] | None = None
     measure_obj: Measure | None = None
 
 

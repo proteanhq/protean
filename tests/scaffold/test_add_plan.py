@@ -118,7 +118,7 @@ def test_names_follow_the_example_slice(tmp_path):
 
     base = _content_for(plan, "aggregate_base.py")
     assert "class OrderBase(Aggregate, abstract=True):" in base
-    assert "name: Annotated[str, Field(max_length=100)]" in base
+    assert "name: str = String(max_length=100, required=True)" in base
     assert "def create(cls, name: str)" in base
 
     assert 'class CreateOrder(Command, part_of="Order"):' in _content_for(
@@ -190,7 +190,7 @@ def test_generated_base_is_abstract_and_the_subclass_is_concrete(tmp_path):
 
     # The subclass inherits the field from the base and does not declare it again.
     assert "class Order(OrderBase):" in subclass.content
-    assert "Field(max_length=100)" not in subclass.content
+    assert "String(max_length=100" not in subclass.content
 
 
 def test_lowercase_name_still_yields_pascal_case_class_and_lowercase_slug(tmp_path):

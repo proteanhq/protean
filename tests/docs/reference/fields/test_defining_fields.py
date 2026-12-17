@@ -47,7 +47,7 @@ def test_assignment_style_fields_validate_and_link_the_manager():
     assert "capacity" in exc.value.messages
 
 
-def test_raw_pydantic_fields_take_their_defaults():
+def test_free_form_json_field_takes_a_fresh_default():
     example = load_example(
         "guides/domain-definition/fields/defining-fields/003/domain.py"
     )

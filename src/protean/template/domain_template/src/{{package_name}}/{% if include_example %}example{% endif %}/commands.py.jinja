@@ -1,13 +1,11 @@
 """Commands for the Example aggregate."""
 
-from typing import Annotated
-
 from protean import Command
-from pydantic import Field
+from protean.fields import String
 
 
 class CreateExample(Command, part_of="Example"):
     """Command to create a new Example."""
 
-    name: Annotated[str, Field(max_length=100)]
-    description: Annotated[str, Field(max_length=500)] | None = None
+    name: str = String(max_length=100, required=True)
+    description: str | None = String(max_length=500, default=None)

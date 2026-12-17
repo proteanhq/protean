@@ -28,11 +28,6 @@ class Level(Enum):
     HIGH = 3
 
 
-class Stage(Enum):
-    INITIAL = None
-    STARTED = "STARTED"
-
-
 TRANSITIONS = {
     OrderStatus.DRAFT: [OrderStatus.PLACED],
     OrderStatus.PLACED: [OrderStatus.CONFIRMED],
@@ -175,35 +170,6 @@ class TestEmptyMap:
         with pytest.raises(ValidationError) as exc:
             order.status = "CONFIRMED"
         assert "'DRAFT' is a terminal state" in _messages(exc, "status")
-
-
-class Job(Aggregate):
-    stage: Stage = field(default=Stage.INITIAL, transitions={})
-
-
-class TestMemberWithNoneValue:
-    """A member whose value is ``None`` is a set state, unlike a field with no value."""
-
-    @pytest.fixture(autouse=True)
-    def register_elements(self, test_domain):
-        test_domain.register(Job)
-        test_domain.init(traverse=False)
-
-    def test_direct_move_out_of_a_terminal_state_raises(self):
-        job = Job()
-        with pytest.raises(ValidationError) as exc:
-            job.stage = Stage.STARTED
-        assert "'None' is a terminal state" in _messages(exc, "stage")
-
-    def test_atomic_move_out_of_a_terminal_state_raises(self):
-        job = Job()
-        with pytest.raises(ValidationError) as exc:
-            with atomic_change(job):
-                job.stage = Stage.STARTED
-        assert "'None' is a terminal state" in _messages(exc, "stage")
-
-    def test_can_transition_to_refuses_the_move(self):
-        assert Job().can_transition_to("stage", Stage.STARTED) is False
 
 
 class OptionalOrder(Aggregate):

@@ -1,11 +1,10 @@
 from uuid import uuid4
 
 import pytest
-from pydantic import Field
 
 from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import HasMany
+from protean.fields import HasMany, field
 from protean.fields import ValueObject as ValueObjectField
 
 
@@ -26,10 +25,7 @@ class Shop(Entity, part_of="Mall"):
 
 
 class Mall(Aggregate):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     name: str = ""
     shops = HasMany(Shop)
 

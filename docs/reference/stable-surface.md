@@ -146,7 +146,7 @@ A class statement such as `class Order(Aggregate)` declares an element. The
 no is named as the predicate itself (`abstract`, `auto_add_id_field`), not
 `is_*` or `has_*`.
 
-**All four field declaration styles are supported.** The annotation style is
+**All three field declaration styles are supported.** The annotation style is
 the documented default:
 
 ```python

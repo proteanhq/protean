@@ -15,7 +15,6 @@ import enum
 from pathlib import Path
 
 import pytest
-from pydantic import Field
 
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean.exceptions import ValidationError
@@ -143,7 +142,7 @@ class ProjAnnot(Projection):
 
 
 class ProjPlain(Projection):
-    proj_id: str = Field(json_schema_extra={"identifier": True})
+    proj_id: str = Identifier(identifier=True)
     title: str
 
 

@@ -6,10 +6,10 @@
 import datetime
 import sys
 import types
+import typing
 from collections import defaultdict
-from collections.abc import Callable
 from enum import Enum
-from typing import Annotated, Any, ClassVar, ForwardRef, Literal, Optional
+from typing import Annotated, Any, ClassVar, ForwardRef, Optional
 
 import pytest
 from pydantic import (
@@ -335,7 +335,7 @@ def test_a_callable_default_hint_shows_how_to_hold_the_callable(module):
         pass
 
     with pytest.raises(IncorrectUsageError) as exc:
-        _define(module, "Order", Aggregate, _declare(type, Carrier, "carrier"))
+        _define(module, "Order", Aggregate, _declare(str, Carrier, "carrier"))
 
     assert "`field(default_factory=lambda: Carrier)`" in str(exc.value)
 
@@ -357,7 +357,7 @@ def test_a_mutable_default_hint_names_the_default_type(test_domain):
     message = _creation_error(
         test_domain,
         "aggregate",
-        _declare(dict[str, list[str]], defaultdict(list), name="index"),
+        _declare(dict[str, str], defaultdict(str), name="index"),
     )
 
     assert "field(default_factory=defaultdict)" in message
@@ -391,9 +391,11 @@ def test_a_default_that_fails_the_field_pattern_raises(test_domain):
     assert "`quantity`" in message
 
 
-def test_a_default_outside_a_literal_raises(test_domain):
+def test_a_default_outside_the_choices_raises(test_domain):
     message = _creation_error(
-        test_domain, "aggregate", _declare(Literal["small", "large"], "huge")
+        test_domain,
+        "aggregate",
+        _declare(str, field(default="huge", choices=["small", "large"])),
     )
 
     assert "`quantity`" in message
@@ -562,11 +564,21 @@ def test_a_string_annotation_that_resolves_is_checked_at_creation(
     assert "which the field rejects" in str(exc.value)
 
 
-def test_a_string_inside_annotated_is_checked_at_creation(module):
+def _with_mixin(annotation: Any, value: Any = ...) -> type:
+    """Create an aggregate that takes the field ``quantity`` from a plain mixin class.
+
+    Protean refuses a Pydantic ``Field(...)`` on an element's own annotation. On
+    a mixin, Pydantic reads it and Protean checks its default.
+    """
+    mixin = type("Mixin", (), {"__module__": __name__, **_declare(annotation, value)})
+    return type("Order", (Aggregate, mixin), {"__module__": __name__})
+
+
+def test_a_string_inside_annotated_is_checked_at_creation():
     annotation = Annotated["int", PydanticField(ge=5)]
 
     with pytest.raises(IncorrectUsageError) as exc:
-        _define(module, "Order", Aggregate, _declare(annotation, 1))
+        _with_mixin(annotation, 1)
 
     assert "greater than or equal to 5" in str(exc.value)
 
@@ -574,10 +586,8 @@ def test_a_string_inside_annotated_is_checked_at_creation(module):
 @pytest.mark.parametrize(
     "annotation",
     [
-        pytest.param(Callable[[ForwardRef("int")], int] | None, id="callable"),
-        pytest.param(
-            Annotated[ForwardRef("Later"), PydanticField(ge=1)], id="annotated"
-        ),
+        pytest.param(typing.List[ForwardRef("int")], id="typing-list"),  # noqa: UP006 - typing.List is the case under test
+        pytest.param(list[ForwardRef("Later")], id="unresolved-name"),
     ],
 )
 def test_a_string_annotation_that_cannot_be_rebuilt_defers_its_check(
@@ -674,10 +684,12 @@ PYDANTIC_FIELD_DEFAULTS = [
 
 
 @pytest.mark.parametrize(("annotation", "value", "reason"), PYDANTIC_FIELD_DEFAULTS)
-def test_a_pydantic_field_default_is_checked_at_creation(
-    test_domain, annotation, value, reason
+def test_a_pydantic_field_default_on_a_mixin_is_checked_at_creation(
+    annotation, value, reason
 ):
-    message = _creation_error(test_domain, "aggregate", _declare(annotation, value))
+    with pytest.raises(IncorrectUsageError) as exc:
+        _with_mixin(annotation, value)
+    message = str(exc.value)
 
     assert "`quantity`" in message
     assert reason in message
@@ -694,17 +706,14 @@ def test_a_pydantic_field_default_is_checked_at_creation(
         ),
     ],
 )
-def test_a_pydantic_field_default_that_pydantic_does_not_validate_builds(
-    test_domain, value
-):
-    cls = _build(test_domain, "aggregate", _declare(int, value))
+def test_a_mixin_default_that_pydantic_does_not_validate_builds(value):
+    cls = _with_mixin(int, value)
 
     assert cls.model_fields["quantity"].annotation is int
 
 
-def test_a_plain_default_beside_annotated_validate_default_off_builds(test_domain):
-    annotation = Annotated[int, PydanticField(validate_default=False)]
-    cls = _build(test_domain, "aggregate", _declare(annotation, "one"))
+def test_a_mixin_default_beside_annotated_validate_default_off_builds():
+    cls = _with_mixin(Annotated[int, PydanticField(validate_default=False)], "one")
 
     assert cls.model_fields["quantity"].default == "one"
 
@@ -743,9 +752,11 @@ class _Point(BaseModel):
 
 
 def test_a_default_of_a_pydantic_model_is_checked_with_its_own_config(test_domain):
-    cls = _build(test_domain, "aggregate", _declare(_Point, _Point(x=1), "origin"))
+    cls = _with_mixin(_Point, _Point(x=1))
+    test_domain.register(cls)
+    test_domain.init(traverse=False)
 
-    assert _construct(cls).origin.x == 1
+    assert cls().quantity.x == 1
 
 
 def test_a_subclass_that_assigns_an_inherited_field_a_wrong_value_raises():

@@ -62,6 +62,7 @@ from protean.fields.base import (
     _FieldValidatorError,
     normalize_field_renamed_from,
 )
+from protean.fields.legal_types import check_annotation, refuse_pydantic_default
 from protean.fields.validators import PatternValidator
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
@@ -2269,6 +2270,55 @@ def _check_init_false(owner: str, name: str, spec: FieldSpec) -> None:
         )
 
 
+def _check_legal_annotations(cls: type, annotations: Mapping[str, Any]) -> None:
+    """Raise when an annotation the class declares as a type is not a legal field type."""
+    if _is_framework_class(cls):
+        return
+    namespace = vars(cls)
+    for name, annotation in annotations.items():
+        default = namespace.get(name, _UNSET)
+        if _skips_legal_check(name, annotation, default):
+            continue
+        if isinstance(default, FieldInfo):
+            refuse_pydantic_default(cls.__name__, name)
+        check_annotation(cls.__name__, name, annotation)
+
+
+def _is_framework_class(cls: type) -> bool:
+    """Return whether the framework declares ``cls`` or builds it with ``type()``."""
+    # The module test exempts framework elements, such as ``Outbox`` and
+    # ``Metadata``, that still declare annotations outside the legal types.
+    module = cls.__module__
+    return (
+        bool(vars(cls).get(FRAMEWORK_BUILT))
+        or module == "protean"
+        or module.startswith("protean.")
+    )
+
+
+def _skips_legal_check(name: str, annotation: Any, default: Any) -> bool:
+    """Return whether an annotation is something other than a type the author wrote.
+
+    A private name, a ``ClassVar``, a name that does not resolve, a field
+    declaration such as ``String()`` or ``ValueObject(Money)`` in the
+    annotation or as the default, and the ``id`` Protean injects are skipped.
+    """
+    if name.startswith("_") or annotation is _UNRESOLVED:
+        return True
+    if _is_class_variable(annotation, annotation):
+        return True
+    if isinstance(annotation, (FieldSpec, FieldBase)):
+        return True
+    if isinstance(default, FieldInfo):
+        extra = default.json_schema_extra
+        return isinstance(extra, dict) and bool(extra.get("_auto_generated"))
+    return isinstance(default, (FieldSpec, FieldBase)) or (
+        default is not _UNSET
+        and not isinstance(default, _FieldDeclaration)
+        and _is_descriptor(default)
+    )
+
+
 def resolve_fieldspecs(cls: type) -> None:
     """Replace the field declarations on ``cls`` with Pydantic annotations.
 
@@ -2282,10 +2332,10 @@ def resolve_fieldspecs(cls: type) -> None:
 
     A bare annotation of ``str``, ``int``, ``float``, ``bool``, ``Decimal``,
     ``date`` or ``datetime``, alone, in a ``list`` or as a ``str``-keyed
-    ``dict`` value, with or without ``| None``, builds a spec. Any other bare
+    ``dict`` value, with or without ``| None``, builds a spec. Any other legal
     annotation goes to Pydantic as written. So do a name that starts with ``_``,
-    a name whose class attribute is a ``FieldInfo`` or a descriptor, and every
-    bare annotation of a class the framework builds, such as a fact event.
+    a ``ClassVar``, a name whose class attribute is a descriptor, and every bare
+    annotation of a class the framework builds, such as a fact event.
 
     Raises:
         IncorrectUsageError: A ``field()`` declaration has no annotation, an
@@ -2308,12 +2358,14 @@ def resolve_fieldspecs(cls: type) -> None:
             ``list``, ``dict`` or ``set`` default, a function or class as its
             default, or a default that fails the field's validation. A
             ``field(init=False)`` declaration has no default, no default
-            factory and no ``| None``.
+            factory and no ``| None``. An annotation outside the legal field
+            types, or a Pydantic ``Field(...)`` default.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
     evaluated = {name: reader.evaluate(value) for name, value in own_annots.items()}
     assigned = _specs_from_namespace(cls, evaluated)
+    _check_legal_annotations(cls, evaluated)
     annotated, plain_defaults = _specs_from_annotations(cls, evaluated, assigned)
     field_meta = {**assigned, **annotated}
     for name, spec in field_meta.items():

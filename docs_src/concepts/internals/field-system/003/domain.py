@@ -9,11 +9,7 @@ class Catalogue(Aggregate):
 
 # isort: split
 
-# --8<-- [start:four_styles]
-from typing import Annotated
-
-from pydantic import Field
-
+# --8<-- [start:three_styles]
 from protean.fields import Float, String
 
 
@@ -21,9 +17,8 @@ class Product(Entity, part_of=Catalogue):
     name: String(max_length=50)  # annotation
     price = Float(min_value=0)  # assignment
     sku: str | None = None  # plain type
-    metadata: Annotated[dict, Field(default_factory=dict)]  # raw Pydantic
 
 
-# --8<-- [end:four_styles]
+# --8<-- [end:three_styles]
 
 domain.init()
