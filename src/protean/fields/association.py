@@ -93,6 +93,10 @@ class Reference(FieldCacheMixin, Field):
     Args:
         to_cls: The target entity class, or its name.
         **kwargs: Options passed on to ``Field``.
+
+    Raises:
+        ValidationError: When the assigned object is not an instance of the
+            resolved ``to_cls``.
     """
 
     #: The paired ``_ReferenceField`` clears it on reset. Nothing reads it. The
@@ -213,6 +217,10 @@ class Reference(FieldCacheMixin, Field):
         value = self._load(value)
 
         if value:
+            # An unresolved ``to_cls`` is a string, and ``isinstance`` cannot take it.
+            if isinstance(self.to_cls, type) and not isinstance(value, self.to_cls):
+                raise _wrong_type_error(self.field_name, self.to_cls)
+
             id_fld = id_field(value)
             assert id_fld is not None
             assert id_fld.field_name is not None
@@ -459,7 +467,7 @@ class HasOne(Association):
                 ) from err
 
         if value is not None and not isinstance(value, self._target_cls):
-            raise _wrong_type_error(self)
+            raise _wrong_type_error(self.field_name, self._target_cls)
 
         super().__set__(instance, value)
 
@@ -769,11 +777,11 @@ def _postcheck_root(instance: Any) -> None:
         instance._root._postcheck()
 
 
-def _wrong_type_error(field: Association) -> ValidationError:
+def _wrong_type_error(field_name: "str | None", cls: type) -> ValidationError:
     return ValidationError(
         {
             "_entity": [
-                f"Value assigned to '{field.field_name}' is not of type '{field._target_cls.__name__}'"
+                f"Value assigned to '{field_name}' is not of type '{cls.__name__}'"
             ]
         }
     )
@@ -782,7 +790,7 @@ def _wrong_type_error(field: Association) -> ValidationError:
 def _check_item_types(field: Association, items: list[Any]) -> None:
     for item in items:
         if not isinstance(item, field._target_cls):
-            raise _wrong_type_error(field)
+            raise _wrong_type_error(field.field_name, field._target_cls)
 
 
 def _id_field_name(entity_or_cls: Any) -> str:

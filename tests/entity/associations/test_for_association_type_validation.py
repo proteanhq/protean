@@ -21,11 +21,16 @@ class Dean(BaseEntity):
     age: Integer(min_value=21)
 
 
+class Library(BaseAggregate):
+    name: String(max_length=50)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(University)
     test_domain.register(Department, part_of=University)
     test_domain.register(Dean, part_of=Department)
+    test_domain.register(Library)
     test_domain.init(traverse=False)
 
 
@@ -147,3 +152,55 @@ class TestPlainValueAssignedToHasMany:
         assert len(university.departments) == 1
         assert isinstance(university.departments[0], Department)
         assert university.departments[0].name == "CS"
+
+
+UNIVERSITY_TYPE_ERROR = {
+    "_entity": ["Value assigned to 'university' is not of type 'University'"]
+}
+
+
+class TestWrongClassAssignedToReference:
+    def test_object_of_another_aggregate_in_constructor_raises_validation_error(self):
+        with pytest.raises(ValidationError) as exc:
+            Department(name="Computer Science", university=Library(name="Central"))
+
+        assert exc.value.messages == UNIVERSITY_TYPE_ERROR
+
+    def test_object_of_another_aggregate_in_assignment_raises_validation_error(self):
+        department = Department(name="Computer Science")
+
+        with pytest.raises(ValidationError) as exc:
+            department.university = Library(name="Central")
+
+        assert exc.value.messages == UNIVERSITY_TYPE_ERROR
+
+    def test_failed_assignment_keeps_the_current_university(self):
+        university = University(name="MIT")
+        department = Department(name="Computer Science", university=university)
+        department.state_.mark_saved()
+
+        with pytest.raises(ValidationError):
+            department.university = Library(name="Central")
+
+        assert department.university is university
+        assert department.university_id == university.id
+        assert not department.state_.is_changed
+
+    def test_object_of_the_target_class_is_accepted(self):
+        first = University(name="MIT")
+        second = University(name="Stanford")
+        department = Department(name="Computer Science", university=first)
+
+        department.university = second
+
+        assert department.university is second
+        assert department.university_id == second.id
+
+    def test_none_resets_the_link(self):
+        university = University(name="MIT")
+        department = Department(name="Computer Science", university=university)
+
+        department.university = None
+
+        assert department.university is None
+        assert getattr(department, "university_id", None) is None
