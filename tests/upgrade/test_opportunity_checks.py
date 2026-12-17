@@ -578,6 +578,20 @@ class TestDefaultSanitizeDetector:
         )
         assert len(_detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS)) == 1
 
+    def test_a_dict_comprehension_without_a_value_still_scans_its_key(self):
+        # Python 3.15 parses ``{**d for d in ...}`` into a DictComp whose value is
+        # None. Build that node by hand so the case runs on every version.
+        tree = ast.parse(
+            "from protean.fields import String\n"
+            "specs = {String(max_length=n): v for n in sizes}\n"
+        )
+        comprehension = next(n for n in ast.walk(tree) if isinstance(n, ast.DictComp))
+        comprehension.value = None
+
+        findings = _detect_default_sanitize([("m", tree)], self.OWNS, NO_DEFAULTS)
+
+        assert len(findings) == 1
+
     def test_a_reassigned_name_is_no_longer_the_factory(self):
         # `String = make_factory()` rebinds the name, so the later call is not
         # Protean's factory.

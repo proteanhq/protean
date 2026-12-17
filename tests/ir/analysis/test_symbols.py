@@ -7,7 +7,11 @@ import pytest
 
 from protean import Domain
 from protean.ir.analysis import SourceProvider, SymbolResolver
-from protean.ir.analysis.symbols import names_bound_by, names_rebound_through_global
+from protean.ir.analysis.symbols import (
+    _comprehension_parts,
+    names_bound_by,
+    names_rebound_through_global,
+)
 from protean.ir.builder import IRBuilder
 from tests.ir.support import behavioral_domain
 from tests.ir.support.behavioral_domain import elements, helpers
@@ -736,6 +740,17 @@ class TestComprehensionScope:
         )
 
         assert resolved == [None, "acme.events.Closed"]
+
+    def test_a_dict_comprehension_without_a_value_yields_only_its_key(self):
+        # Python 3.15 parses ``{**d for d in rows}`` into a DictComp whose value is
+        # None. Build that node by hand so the case runs on every version.
+        node = ast.parse("{d: v for d in rows}", mode="eval").body
+        node.value = None
+
+        parts = _comprehension_parts(node, frozenset())
+
+        assert [ast.unparse(part) for part, _ in parts] == ["rows", "d"]
+        assert parts[1][1] == frozenset({"d"})
 
     def test_the_outermost_iterable_runs_in_the_method_scope(self, tmp_path):
         """The element is the first load in source order, and the iterable's root the second."""
