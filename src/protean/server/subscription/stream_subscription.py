@@ -477,9 +477,9 @@ class StreamSubscription(BaseSubscription):
 
         ``process_batch`` calls this once per message, after the handler result
         is known. The breaker counts a handler failure once, even when the
-        message then goes to the DLQ. A deserialization failure goes to the DLQ
-        earlier in ``process_batch`` and never reaches this method, so it does
-        not advance the breaker.
+        message then goes to the DLQ. ``process_batch`` settles a deserialization
+        failure before the handler runs, so the failure never reaches this
+        method and does not advance the breaker.
 
         Args:
             is_successful: The handler outcome for the message, independent of
@@ -708,7 +708,7 @@ class StreamSubscription(BaseSubscription):
         for identifier, payload in messages:
             message = await self._deserialize_message(identifier, payload, stream)
             if not message:
-                continue  # Message was moved to DLQ during deserialization
+                continue  # Deserialization failed, and the entry is already settled
 
             assert message.metadata is not None, "Message metadata cannot be None"
             message_type = message.metadata.headers.type or "unknown"
@@ -755,11 +755,21 @@ class StreamSubscription(BaseSubscription):
     async def _deserialize_message(
         self, identifier: str, payload: dict[str, Any], stream: str | None = None
     ) -> Message | None:
+        """Deserialize a broker entry, or settle the entry when it cannot be.
+
+        Returns:
+            The message. ``None`` when deserialization fails: the entry then
+            goes to the DLQ when it is on and is acked. When the DLQ publish
+            fails, the entry is nacked after ``retry_delay_seconds`` and stays
+            unacked.
+        """
+        stream = stream or self._default_stream
         try:
             return Message.deserialize(payload)
         except Exception as e:  # noqa: BLE001 - logged, then sent to the DLQ if enabled
             logger.error(f"Deserialization failed for message {identifier}: {e}")
-            await self.move_to_dlq(identifier, payload, stream)
+            moved = await self.move_to_dlq(identifier, payload, stream)
+            await self._settle_after_dlq(identifier, moved, stream)
             return None
 
     async def _acknowledge_message(
@@ -902,13 +912,25 @@ class StreamSubscription(BaseSubscription):
             f"Message {identifier} exhausted retries ({self.max_retries} attempts), "
             f"{'moving to DLQ' if self.enable_dlq else 'discarding'}"
         )
-        if not await self.move_to_dlq(identifier, payload, stream):
+        moved = await self.move_to_dlq(identifier, payload, stream)
+        # On a failed DLQ publish the retry count stays, so the redelivery takes
+        # the exhaust path and tries the DLQ move again.
+        await self._settle_after_dlq(identifier, moved, stream)
+
+    async def _settle_after_dlq(
+        self, identifier: str, moved: bool, stream: str
+    ) -> None:
+        """Ack the entry when ``moved`` is true, else back off and nack it.
+
+        ``moved`` is the result of ``move_to_dlq``. The ack also clears the
+        entry's retry count.
+        """
+        assert self.broker is not None, "Broker not initialized"
+        if not moved:
             # The DLQ publish failed, so the message is held for redelivery and
             # not acked. As on the retry path, the method backs off first. A DLQ
-            # that is down then gets retried at the retry pace. The stream poll loop
-            # reads pending messages again with no delay between polls. The retry
-            # count stays, so the redelivery takes the exhaust path and tries the
-            # DLQ move again.
+            # that is down then gets retried at the retry pace. The stream poll
+            # loop reads pending messages again with no delay between polls.
             await asyncio.sleep(self.retry_delay_seconds)
             nack_result = self.broker.nack(stream, identifier, self.consumer_group)
             if not nack_result:
@@ -919,7 +941,8 @@ class StreamSubscription(BaseSubscription):
 
         # The DLQ move succeeded, or the DLQ is off. The ack removes the message
         # from the pending list.
-        self.broker.ack(stream, identifier, self.consumer_group)
+        if not self.broker.ack(stream, identifier, self.consumer_group):
+            logger.warning(f"Failed to ACK message {identifier} after the DLQ step")
         self.retry_counts.pop(self._retry_key(stream, identifier), None)
 
     async def move_to_dlq(

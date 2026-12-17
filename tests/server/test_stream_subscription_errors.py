@@ -494,6 +494,130 @@ class TestDeserializationDLQ:
         assert dlq_msg["extra"] == 42
         assert "_dlq_metadata" in dlq_msg
         assert sub.retry_counts == {}
+        assert _in_flight(sub, "test_stream") == 0
+
+    @pytest.mark.asyncio
+    async def test_invalid_payload_is_acked_after_the_dlq_move(
+        self, test_domain, broker
+    ):
+        sub = _make_subscription(test_domain, SucceedingHandler)
+        identifier = _deliver(sub, {"corrupt": "data"})
+
+        processed = await sub.process_batch([(identifier, {"corrupt": "data"})])
+
+        assert processed == 0
+        assert _in_flight(sub, "test_stream") == 0
+        assert _read_ids(sub) == []
+        [dlq_msg] = _dlq(sub, "test_stream:dlq")
+        assert dlq_msg["corrupt"] == "data"
+
+    @pytest.mark.asyncio
+    async def test_invalid_backfill_payload_is_acked_on_the_backfill_stream(
+        self, test_domain, broker
+    ):
+        sub = _make_subscription(test_domain, SucceedingHandler, lanes_enabled=True)
+        identifier = _deliver(sub, {"corrupt": "data"}, stream=sub.backfill_stream)
+
+        await sub.process_batch(
+            [(identifier, {"corrupt": "data"})], stream=sub.backfill_stream
+        )
+
+        assert _in_flight(sub, sub.backfill_stream) == 0
+        assert _read_ids(sub, sub.backfill_stream) == []
+        assert len(_dlq(sub, sub.backfill_dlq_stream)) == 1
+        assert _dlq(sub, sub.dlq_stream) == []
+
+    @pytest.mark.asyncio
+    async def test_invalid_payload_is_acked_when_dlq_disabled(
+        self, test_domain, broker
+    ):
+        sub = _make_subscription(test_domain, SucceedingHandler, enable_dlq=False)
+        identifier = _deliver(sub, {"corrupt": "data"})
+
+        await sub.process_batch([(identifier, {"corrupt": "data"})])
+
+        # A read registers the stream it reads. This check therefore runs before
+        # the DLQ read.
+        assert _streams(sub) == {"test_stream"}
+        assert _in_flight(sub, "test_stream") == 0
+        assert _read_ids(sub) == []
+
+    @pytest.mark.asyncio
+    async def test_invalid_payload_is_held_when_the_dlq_publish_fails(
+        self, test_domain, broker, monkeypatch
+    ):
+        sub = _make_subscription(test_domain, SucceedingHandler)
+        identifier = _deliver(sub, {"corrupt": "data"})
+        _publish_fails(broker, monkeypatch)
+
+        await sub.process_batch([(identifier, {"corrupt": "data"})])
+
+        assert _read_ids(sub) == [identifier]
+        assert sub.retry_counts == {}
+        assert _dlq(sub, "test_stream:dlq") == []
+
+    @pytest.mark.asyncio
+    async def test_failed_dlq_publish_backs_off_before_the_nack(
+        self, test_domain, broker, monkeypatch
+    ):
+        sub = _make_subscription(
+            test_domain, SucceedingHandler, retry_delay_seconds=0.25
+        )
+        identifier = _deliver(sub, {"corrupt": "data"})
+        _publish_fails(broker, monkeypatch)
+
+        calls: list[tuple] = []
+
+        async def fake_sleep(delay):
+            calls.append(("sleep", delay))
+
+        real_nack = broker.nack
+
+        def nack(stream, identifier, consumer_group):
+            calls.append(("nack", identifier))
+            return real_nack(stream, identifier, consumer_group)
+
+        monkeypatch.setattr(
+            "protean.server.subscription.stream_subscription.asyncio.sleep",
+            fake_sleep,
+        )
+        monkeypatch.setattr(broker, "nack", nack)
+
+        await sub.process_batch([(identifier, {"corrupt": "data"})])
+
+        assert calls == [("sleep", 0.25), ("nack", identifier)]
+
+    @pytest.mark.asyncio
+    async def test_failed_ack_after_the_dlq_move_is_logged(
+        self, test_domain, broker, monkeypatch, caplog
+    ):
+        sub = _make_subscription(test_domain, SucceedingHandler)
+        identifier = _deliver(sub, {"corrupt": "data"})
+        monkeypatch.setattr(broker, "ack", MagicMock(return_value=False))
+
+        with caplog.at_level(logging.WARNING):
+            await sub.process_batch([(identifier, {"corrupt": "data"})])
+
+        assert _in_flight(sub, "test_stream") == 1
+        assert f"Failed to ACK message {identifier} after the DLQ step" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_valid_message_after_an_invalid_one_is_processed(
+        self, test_domain, broker
+    ):
+        sub = _make_subscription(test_domain, SucceedingHandler)
+        event = StreamTestEvent(test_id=str(uuid4()), message="ok")
+        valid = Message.from_domain_object(event).to_dict()
+        sub.broker.publish("test_stream", {"corrupt": "data"})
+        sub.broker.publish("test_stream", valid)
+        batch = sub.broker.read("test_stream", sub.consumer_group, 10)
+        assert len(batch) == 2
+
+        processed = await sub.process_batch(batch)
+
+        assert processed == 1
+        assert _in_flight(sub, "test_stream") == 0
+        assert len(_dlq(sub, "test_stream:dlq")) == 1
 
 
 class TestDLQDisabled:
