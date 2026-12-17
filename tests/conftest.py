@@ -19,12 +19,15 @@ from tests.shared import (
     POSTGRES_PSYCOPG2_URI,
     POSTGRES_URI,
     REDIS_URI,
+    forget_support_modules,
     provider_adapter,
 )
 
-# The folder assignment tests copy these trees into `tmp_path` and import the
-# copies. Collecting the originals would run their class statements.
-collect_ignore = ["support/folder_trees", "support/upgrade_trees"]
+# The folder assignment tests copy `folder_trees` and `upgrade_trees` into
+# `tmp_path` and import the copies. Collecting the originals would run their class
+# statements. Collecting `domains` would import its modules by top-level names such
+# as `domain`, because `--doctest-modules` imports every file it collects.
+collect_ignore = ["support/domains", "support/folder_trees", "support/upgrade_trees"]
 
 pytest_plugins = ["tests.xdist_coverage"]
 
@@ -625,6 +628,20 @@ def _restore_working_directory():
     yield
     if os.getcwd() != cwd:
         os.chdir(cwd)
+
+
+@pytest.fixture(autouse=True)
+def _forget_support_modules():
+    """Remove the support domain modules a test imports from ``sys.modules``.
+
+    A later test that loads a module of the same name would otherwise get the
+    earlier one, depending on which tests ran before it in the same process.
+    """
+    before = set(sys.modules)
+    yield
+    # `close_support_domains` finds domains through `sys.modules`. A test module's
+    # own fixture calls it, and that fixture tears down before this one.
+    forget_support_modules(before)
 
 
 @pytest.fixture(scope="session", autouse=True)

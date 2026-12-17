@@ -24,6 +24,7 @@ from protean.fields import Identifier, Integer, String
 from protean.server import Engine
 from protean.utils import Processing, fqn
 from protean.utils.mixins import handle
+from tests.shared import init_without_logging
 
 # A property test builds and folds many aggregates per example, so its latency
 # varies. A wall-clock deadline would then fail at random under CI load. The
@@ -105,7 +106,7 @@ verification_domain.register(Created)
 verification_domain.register(Incremented)
 verification_domain.register(Renamed)
 verification_domain.register(AllEvents)
-verification_domain.init(traverse=False)
+init_without_logging(verification_domain)
 
 
 def build_all_subscription():

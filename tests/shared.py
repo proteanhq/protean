@@ -11,9 +11,12 @@ from collections.abc import Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest import mock
 from uuid import UUID
 
 from protean.domain import Domain
+
+SUPPORT_DOMAINS = (Path(__file__).parent / "support" / "domains").resolve()
 
 
 def provider_adapter(domain: Domain, name: str = "default") -> Any:
@@ -127,6 +130,18 @@ def assert_int_is_uuid(value: int) -> None:
         pytest.fail("Invalid UUID")
 
 
+def init_without_logging(domain: Domain) -> None:
+    """Initialize ``domain`` without traversal and without configuring logging.
+
+    Use it for a domain initialized at import time in a module that a
+    ``conftest.py`` imports. pytest loads the conftest files of the paths on its
+    command line before it adds a handler to the root logger, so a plain
+    ``init()`` would configure logging for the whole session.
+    """
+    with mock.patch.dict(os.environ, {"PROTEAN_NO_AUTO_LOGGING": "1"}):
+        domain.init(traverse=False)
+
+
 @contextlib.contextmanager
 def isolated_filesystem() -> Iterator[str]:
     """Create a temporary directory and chdir into it until the context exits.
@@ -159,30 +174,54 @@ def change_working_directory_to(path):
 
     The test can then import the modules in that directory.
     """
-    test_path = (Path(__file__) / ".." / "support" / "domains" / path).resolve()
+    test_path = (SUPPORT_DOMAINS / path).resolve()
 
     os.chdir(test_path)
     sys.path.insert(0, str(test_path))
+
+
+def forget_support_modules(before: set[str]) -> None:
+    """Remove the ``support/domains`` modules missing from ``before``.
+
+    ``before`` holds the ``sys.modules`` names to keep. A support module can have
+    a short top-level name such as ``domain``, and a leftover one would answer the
+    next import of that name.
+    """
+    added = sys.modules.keys() - before
+    files = {name: getattr(sys.modules[name], "__file__", None) for name in added}
+    loaded = {n for n, file in files.items() if file and _in_support_domains(file)}
+    # A folder without ``__init__.py`` imports as a package with no ``__file__``.
+    # Left behind without its parent, it would make the next import fail.
+    folders = {
+        name
+        for name, file in files.items()
+        if not file
+        and any(
+            module.startswith(f"{name}.") or name.startswith(f"{module}.")
+            for module in loaded
+        )
+    }
+    for name in loaded | folders:
+        del sys.modules[name]
 
 
 def close_support_domains() -> None:
     """Close each live domain loaded from ``support/domains``.
 
     That covers each domain that holds a folder there, each domain that holds a
-    class there, and each domain a module there defines. ``protean shell``
+    class there, and each domain a loaded module there defines. ``protean shell``
     initialises its domain without traversal, so that domain claims no folder.
     """
     from protean.utils import folders
 
-    support = (Path(__file__).parent / "support" / "domains").resolve()
     for root, domain in folders.claimed_folders():
-        if root.is_relative_to(support):
+        if root.is_relative_to(SUPPORT_DOMAINS):
             domain.close()
-    _close_domains_holding_classes_in(support)
-    _close_domains_defined_in(support)
+    _close_domains_holding_classes()
+    _close_domains_defined()
 
 
-def _close_domains_holding_classes_in(support: Path) -> None:
+def _close_domains_holding_classes() -> None:
     # The root conftest drops the folder claims a test left open without
     # closing the domain, so such a domain still holds its folder's classes.
     from protean.utils import folders
@@ -195,7 +234,7 @@ def _close_domains_holding_classes_in(support: Path) -> None:
         if holder is None or holder._closed:
             continue
         file = folders.class_file(cls)
-        if file is None or not _is_within(file, support):
+        if file is None or not _in_support_domains(file):
             continue
         # Closing a holder hands a shared class to the next live sharer.
         while (holder := cls.__dict__.get(HELD_BY)) is not None and not holder._closed:
@@ -203,16 +242,18 @@ def _close_domains_holding_classes_in(support: Path) -> None:
 
 
 @functools.cache
-def _is_within(file: str, folder: Path) -> bool:
-    return Path(file).resolve().is_relative_to(folder)
+def _in_support_domains(file: str) -> bool:
+    # ``os.path.realpath`` still works at teardown of a test that patches
+    # ``Path.resolve``.
+    return Path(os.path.realpath(file)).is_relative_to(SUPPORT_DOMAINS)
 
 
-def _close_domains_defined_in(support: Path) -> None:
+def _close_domains_defined() -> None:
     from protean.domain import Domain
 
     for module in list(sys.modules.values()):
         file = getattr(module, "__file__", None)
-        if not file or not _is_within(file, support):
+        if not file or not _in_support_domains(file):
             continue
         for value in list(vars(module).values()):
             if isinstance(value, Domain) and not value._closed:
