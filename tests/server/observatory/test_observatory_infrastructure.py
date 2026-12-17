@@ -251,6 +251,16 @@ class TestEventStoreStatus:
         assert result["status"] == "unhealthy"
         assert result["provider"] == "memory"
 
+    def test_event_store_ping_raises(self, test_domain):
+        with patch.object(
+            test_domain.event_store._adapter,
+            "ping",
+            side_effect=ConnectionError("Connection refused"),
+        ):
+            result = _event_store_status(test_domain)
+
+        assert result["status"] == "unhealthy"
+
     @pytest.mark.no_test_domain
     def test_no_event_store(self, uninitialized_domain):
         result = _event_store_status(uninitialized_domain)
@@ -327,6 +337,18 @@ class TestInfrastructureStatusEndpoint:
             conn = connections[adapter_type]
             assert "status" in conn
             assert "provider" in conn
+
+    def test_reports_unreachable_database_and_event_store(self, client, test_domain):
+        with (
+            patch.object(test_domain.databases["default"], "ping", return_value=False),
+            patch.object(test_domain.event_store._adapter, "ping", return_value=False),
+        ):
+            response = client.get("/api/infrastructure/status")
+
+        assert response.status_code == 200
+        connections = response.json()["connections"]
+        assert connections["database"]["status"] == "unhealthy"
+        assert connections["event_store"]["status"] == "unhealthy"
 
 
 class TestInfrastructureTemplate:

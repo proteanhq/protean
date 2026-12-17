@@ -244,7 +244,7 @@ def create_infrastructure_router(domains: list[Domain]) -> APIRouter:
     router = APIRouter()
 
     @router.get("/infrastructure/status")
-    async def infrastructure_status() -> JSONResponse:
+    def infrastructure_status() -> JSONResponse:
         """Return server information and the connection status of each adapter."""
         # The checks assume that every domain shares the first domain's infrastructure.
         domain = domains[0]
