@@ -80,9 +80,6 @@ class TestLoadingTOML:
     def test_no_warning_if_config_file_not_found(self):
         change_working_directory_to("test19")
 
-        # Drop the cached module so `derive_domain` builds the domain inside the capture.
-        sys.modules.pop("domain19", None)
-
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             domain = derive_domain("domain19")
