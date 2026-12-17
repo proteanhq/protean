@@ -454,7 +454,7 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
 
 
 def _holds_uuid(field_obj: ResolvedField) -> bool:
-    """Return whether the field holds a ``UUID``, alone or as a list item."""
+    """Return whether the field holds a ``UUID``, alone, as a list item or as a dict value."""
     if _without_optional(field_obj._python_type) is uuid.UUID:
         return True
     return field_obj.content_type is uuid.UUID
