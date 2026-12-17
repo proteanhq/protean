@@ -604,7 +604,7 @@ class BaseMessageType(
 
     @override
     def __eq__(self, other: object) -> bool:
-        """Compare by message id (``headers.id``) only."""
+        """Compare the class, the message id (``headers.id``) and the payload."""
         if type(other) is not type(self):
             return False
         self_id = (
@@ -617,7 +617,19 @@ class BaseMessageType(
             if other._metadata and other._metadata.headers
             else None
         )
-        return self_id == other_id
+        if self_id != other_id:
+            return False
+        # Comparing the JSON text that ``__hash__`` hashes keeps equal messages
+        # hashing equal. Dict equality would match ``1.0`` to ``1`` and ``-0.0``
+        # to ``0.0``, which JSON writes differently.
+        self_json = _payload_json(self.payload)
+        other_json = _payload_json(other.payload)
+        if self_json is None and other_json is None:
+            # ``hash()`` raises on both, so dict equality breaks no hash
+            # contract, and ``==`` must not raise.
+            return self.payload == other.payload
+        # When only one side encodes, only one side hashes, so they differ.
+        return self_json == other_json
 
     @override
     def __hash__(self) -> int:
@@ -630,6 +642,17 @@ class BaseMessageType(
         if self._metadata:
             result["_metadata"] = self._metadata.to_dict()
         return result
+
+
+def _payload_json(payload: dict[str, Any]) -> str | None:
+    """Return the JSON text ``__hash__`` hashes, or None when JSON cannot encode it.
+
+    JSON raises on an unknown type, or on an int past the int-to-str digit limit.
+    """
+    try:
+        return json.dumps(payload, sort_keys=True)
+    except (TypeError, ValueError):
+        return None
 
 
 class Message(Element, BaseModel, OptionsMixin):
