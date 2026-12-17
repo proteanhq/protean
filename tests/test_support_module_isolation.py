@@ -101,3 +101,27 @@ def test_a_folder_without_an_init_file_is_removed_after_a_failed_import(
     forget_support_modules(before)
 
     assert not sys.modules.keys() - before
+
+
+def test_a_module_imported_by_its_full_package_name_loads_again():
+    before = set(sys.modules)
+    from tests.support.domains.test6 import publishing6 as first
+
+    close_support_domains()
+    forget_support_modules(before)
+
+    from tests.support.domains.test6 import publishing6 as second
+
+    assert second is not first
+
+
+def test_a_package_whose_parent_is_gone_is_kept():
+    before = set(sys.modules)
+    change_working_directory_to("test3")
+    sys.path.insert(0, str(SUPPORT_DOMAINS))
+    importlib.import_module("test3.nested")
+    del sys.modules["test3"]
+
+    forget_support_modules(before)
+
+    assert sys.modules.pop("test3.nested", None) is not None

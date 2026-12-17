@@ -187,22 +187,24 @@ def forget_support_modules(before: set[str]) -> None:
     a short top-level name such as ``domain``, and a leftover one would answer the
     next import of that name.
     """
-    # A nested package is judged by its parent, so find every module before
-    # removing any.
+    # A nested namespace package cannot give its path once its parent is gone, so
+    # find every module before removing any.
     added = [n for n in sys.modules.keys() - before if _is_support_module(n)]
     for name in added:
         del sys.modules[name]
 
 
 def _is_support_module(name: str) -> bool:
-    module = sys.modules.get(name)
+    module = sys.modules[name]
     if file := getattr(module, "__file__", None):
         return _in_support_domains(file)
     # A folder without ``__init__.py`` imports as a package with no ``__file__``.
-    # Reading a nested one's ``__path__`` raises when its parent is gone.
-    if parent := name.rpartition(".")[0]:
-        return _is_support_module(parent)
-    return any(map(_in_support_domains, getattr(module, "__path__", None) or ()))
+    try:
+        folders = list(getattr(module, "__path__", None) or ())
+    except (KeyError, ModuleNotFoundError):
+        # Another cleanup removed the package's parent.
+        return False
+    return any(map(_in_support_domains, folders))
 
 
 def close_support_domains() -> None:
