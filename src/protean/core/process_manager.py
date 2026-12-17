@@ -364,6 +364,12 @@ class BaseProcessManager(
         super().__setattr__(name, value)
 
     @override
+    def __delattr__(self, name: str) -> None:
+        if name in type(self).model_fields and getattr(self, "_initialized", False):
+            refuse_frozen_assignment(self, name)
+        super().__delattr__(name)
+
+    @override
     def __hash__(self) -> int:
         if self._correlation_value is None:
             return id(self)
@@ -591,14 +597,14 @@ class BaseProcessManager(
         # back as a string. Assigning through the model converts it to the
         # field's type. A value that no longer validates, such as one written
         # before the field's type changed, is kept as stored so the PM still loads.
-        # ``_initialized`` is still ``False``, so ``__setattr__`` skips the
-        # frozen and transition checks: the rebuild restores a state the
-        # process manager already reached.
+        # ``BaseModel.__setattr__`` skips the frozen and transition checks,
+        # because the rebuild restores a state the process manager already
+        # reached. It also keeps a subclass's own ``__setattr__`` out of the rebuild.
         for fname, value in list(pm_dict.items()):
             if value is None:
                 continue
             with contextlib.suppress(ValidationError):
-                setattr(pm, fname, value)
+                BaseModel.__setattr__(pm, fname, value)
 
         pm._initialized = True
         return pm

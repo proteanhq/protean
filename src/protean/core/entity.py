@@ -117,9 +117,26 @@ _init_context: threading.local = threading.local()
 
 # The event whose ``@apply`` handler is running, and ``None`` outside every
 # handler. ``BaseAggregate._apply_handler`` sets it on the live path and in
-# replay. A frozen field accepts a write only while it is set, which also
-# covers a child entity the handler has built and not yet added.
+# replay. While it is set, ``refuse_frozen_assignment`` lets a write through on
+# any aggregate or entity of the event's aggregate cluster, which also covers a
+# child entity the handler has built and not yet added.
 applying_event: ContextVar[Any | None] = ContextVar("applying_event", default=None)
+
+# ``True`` while the save path fills a field the store or the save owns: an
+# ``auto_now_add`` stamp on create, or a store-generated ``Auto(increment=True)``
+# value. ``refuse_frozen_assignment`` lets such a write through.
+_filling_on_save: ContextVar[bool] = ContextVar("_filling_on_save", default=False)
+
+
+@contextmanager
+def filling_on_save() -> Iterator[None]:
+    """Let the save path write a frozen field inside the block."""
+    token = _filling_on_save.set(True)
+    try:
+        yield
+    finally:
+        _filling_on_save.reset(token)
+
 
 # Descriptor types that bypass Pydantic's ``__setattr__``.
 # ``object.__setattr__()`` routes them through the descriptor protocol.
@@ -970,6 +987,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             _set_shadow_field(self, name, value)
         else:
             super().__setattr__(name, value)
+
+    @override
+    def __delattr__(self, name: str) -> None:
+        if name in type(self).model_fields and getattr(self, "_initialized", False):
+            refuse_frozen_assignment(self, name)
+        super().__delattr__(name)
 
     def _set_root_and_owner(self, root: Any, owner: Any) -> None:
         """Set the root and owner of this entity, and the root of every child below it.
@@ -1925,18 +1948,29 @@ class invariant:
 
 
 def refuse_frozen_assignment(element: Any, field_name: str) -> None:
-    """Raise ``ValidationError`` when ``field_name`` is frozen and no ``@apply`` handler runs.
+    """Raise ``ValidationError`` when ``field_name`` is frozen.
 
-    The caller runs it on a model field write after the element is built,
-    before any other check, so the field keeps its value.
+    A write passes inside an ``@apply`` handler of the element's own aggregate,
+    and inside a ``filling_on_save`` block. The caller runs it on a model field
+    write or delete after the element is built, before any other check, so the
+    field keeps its value.
     """
     field_obj = getattr(type(element), _FIELDS, {}).get(field_name)
-    if (
-        isinstance(field_obj, ResolvedField)
-        and field_obj.frozen
-        and applying_event.get() is None
-    ):
-        raise ValidationError({field_name: ["is frozen and cannot be changed"]})
+    if not (isinstance(field_obj, ResolvedField) and field_obj.frozen):
+        return
+    if _filling_on_save.get() or _applying_to(element):
+        return
+    raise ValidationError({field_name: ["is frozen and cannot be changed"]})
+
+
+def _applying_to(element: Any) -> bool:
+    """Return whether an ``@apply`` handler of ``element``'s aggregate runs."""
+    event = applying_event.get()
+    if event is None:
+        return False
+    cluster = getattr(getattr(type(element), "meta_", None), "aggregate_cluster", None)
+    part_of = getattr(getattr(event, "meta_", None), "part_of", None)
+    return cluster is not None and cluster is part_of
 
 
 def check_status_assignment(

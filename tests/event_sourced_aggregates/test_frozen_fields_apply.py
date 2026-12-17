@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Entity, Event
+from protean import Aggregate, Entity, Event, Projection
 from protean.core.aggregate import apply
 from protean.core.entity import applying_event
 from protean.exceptions import ValidationError
@@ -14,6 +14,9 @@ FROZEN = ["is frozen and cannot be changed"]
 
 # The value of ``applying_event`` each ``opened`` run reads.
 SEEN: list = []
+
+# The elements outside ``Account`` that the ``meddled`` handler writes to.
+TARGETS: dict = {}
 
 
 class AccountOpened(Event, part_of="Account"):
@@ -43,6 +46,20 @@ class AccountNested(Event, part_of="Account"):
 class AccountTagged(Event, part_of="Account"):
     account_id: Identifier(required=True)
     tag: String(required=True)
+
+
+class AccountMeddled(Event, part_of="Account"):
+    account_id: Identifier(required=True)
+    target: String(required=True)
+
+
+class Ledger(Aggregate):
+    code: str = field(frozen=True)
+
+
+class AccountView(Projection):
+    account_id: str = field(identifier=True)
+    label: str = field(frozen=True)
 
 
 class Account(Aggregate, event_sourced=True):
@@ -86,6 +103,11 @@ class Account(Aggregate, event_sourced=True):
     def tagged(self, event: AccountTagged) -> None:
         self.tag = event.tag
 
+    @apply
+    def meddled(self, event: AccountMeddled) -> None:
+        target, name = TARGETS[event.target]
+        setattr(target, name, "HACKED")
+
 
 class Line(Entity, part_of=Account):
     sku: str | None = field(default=None, frozen=True)
@@ -102,9 +124,14 @@ def register_elements(test_domain):
         AccountBroken,
         AccountNested,
         AccountTagged,
+        AccountMeddled,
+        Ledger,
+        AccountView,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
+    SEEN.clear()
+    TARGETS.clear()
 
 
 @pytest.fixture
@@ -184,6 +211,32 @@ def test_a_nested_apply_restores_the_outer_event(account):
 
 
 def test_the_variable_holds_the_running_event(account):
-    assert len(SEEN) > 0, "Expected the handler to record an event"
-    assert SEEN[-1] is account._events[0]
+    assert len(SEEN) == 1, "Expected the live handler to record its event"
+    assert SEEN[0] is account._events[0]
     assert applying_event.get() is None
+
+    Account.from_events(account._events)
+
+    assert len(SEEN) == 2, "Expected the replayed handler to record its event"
+    assert SEEN[1] is account._events[0]
+    assert applying_event.get() is None
+
+
+@pytest.mark.parametrize(
+    "target, name",
+    [
+        ("ledger", "code"),
+        ("view", "label"),
+    ],
+)
+def test_handler_write_to_another_element_raises(account, target, name):
+    TARGETS["ledger"] = (Ledger(code="L-1"), "code")
+    TARGETS["view"] = (AccountView(account_id="1", label="first"), "label")
+    element, _ = TARGETS[target]
+    before = getattr(element, name)
+
+    with pytest.raises(ValidationError) as exc:
+        account.raise_(AccountMeddled(account_id=account.account_id, target=target))
+
+    assert exc.value.messages == {name: FROZEN}
+    assert getattr(element, name) == before

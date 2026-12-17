@@ -13,7 +13,7 @@ from protean.exceptions import (
     InvalidOperationError,
     ValidationError,
 )
-from protean.fields import HasMany, String, field
+from protean.fields import Auto, DateTime, HasMany, String, field
 
 FROZEN = ["is frozen and cannot be changed"]
 
@@ -21,6 +21,7 @@ FROZEN = ["is frozen and cannot be changed"]
 class OrderStatus(Enum):
     DRAFT = "DRAFT"
     PLACED = "PLACED"
+    CANCELLED = "CANCELLED"
 
 
 class Account(Aggregate):
@@ -77,6 +78,16 @@ class Receipt(Aggregate):
     ref: str = field(default_factory=make_ref, init=False, frozen=True)
 
 
+class Signup(Aggregate):
+    email = String(max_length=254)
+    created_at = DateTime(auto_now_add=True, frozen=True)
+
+
+class Invoice(Aggregate):
+    number = Auto(identifier=True, increment=True, frozen=True)
+    customer = String(max_length=50)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     for element in (
@@ -89,6 +100,8 @@ def register_elements(test_domain):
         PremiumAccount,
         GuardedAccount,
         Receipt,
+        Signup,
+        Invoice,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -132,6 +145,27 @@ class TestAssignmentAfterConstruction:
 
         assert exc.value.messages == {"signup_channel": FROZEN}
         assert account.signup_channel == "web"
+
+    def test_the_error_carries_no_code(self):
+        account = Account(signup_channel="web")
+
+        with pytest.raises(ValidationError) as exc:
+            account.signup_channel = "store"
+
+        assert exc.value.code is None
+        assert exc.value.codes == []
+
+    def test_delete_raises_and_keeps_the_value(self):
+        account = Account(signup_channel="web")
+
+        with pytest.raises(ValidationError) as exc:
+            del account.signup_channel
+
+        assert exc.value.messages == {"signup_channel": FROZEN}
+        assert account.signup_channel == "web"
+
+    def test_a_truthy_non_bool_does_not_freeze_the_legacy_form(self):
+        assert String(frozen=1).frozen is False
 
     def test_the_value_it_holds_raises(self):
         account = Account(signup_channel="web")
@@ -235,6 +269,52 @@ class TestOtherChecks:
         assert exc.value.messages == {"status": FROZEN}
         assert order.status == OrderStatus.DRAFT
 
+    def test_frozen_runs_before_the_transition_check_on_a_forbidden_move(self):
+        order = Order()
+
+        with pytest.raises(ValidationError) as exc:
+            order.status = OrderStatus.CANCELLED
+
+        assert exc.value.messages == {"status": FROZEN}
+        assert order.status == OrderStatus.DRAFT
+
+
+class TestSavePath:
+    def test_auto_now_add_stamps_on_create_and_holds_on_a_later_save(self, test_domain):
+        repo = test_domain.repository_for(Signup)
+        signup = Signup(email="a@example.com")
+        repo.add(signup)
+        stamped = signup.created_at
+        assert stamped is not None
+
+        loaded = repo.get(signup.id)
+        loaded.email = "b@example.com"
+        repo.add(loaded)
+
+        assert repo.get(signup.id).created_at == stamped
+        with pytest.raises(ValidationError) as exc:
+            loaded.created_at = None
+        assert exc.value.messages == {"created_at": FROZEN}
+
+    def test_increment_identifier_takes_the_store_value(self, test_domain):
+        invoice = Invoice(customer="Acme")
+        assert invoice.number is None
+
+        test_domain.repository_for(Invoice).add(invoice)
+
+        assert invoice.number is not None
+        with pytest.raises(ValidationError) as exc:
+            invoice.number = 999
+        assert exc.value.messages == {"number": FROZEN}
+
+    def test_auto_now_with_frozen_raises_at_class_creation(self):
+        with pytest.raises(ValidationError) as exc:
+
+            class Profile(Aggregate):
+                updated_at = DateTime(auto_now=True, frozen=True)
+
+        assert "frozen" in exc.value.messages["auto_now"][0]
+
 
 class TestFrozenWithInitFalse:
     def test_no_default_raises_at_class_creation(self):
@@ -262,11 +342,24 @@ class TestFrozenWithInitFalse:
         assert "`note`" in str(exc.value)
         assert "| None" not in str(exc.value)
 
-    def test_optional_annotation_with_default_none_builds(self):
+    def test_optional_annotation_with_default_none_builds(self, test_domain):
         class Note(Aggregate):
             note: str | None = field(default=None, init=False, frozen=True)
 
-        assert Note.__protean_field_meta__["note"].frozen is True
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+        note = Note()
+
+        assert note.note is None
+        with pytest.raises(ValidationError) as exc:
+            note.note = "text"
+        assert exc.value.messages == {"note": FROZEN}
+
+    def test_auto_field_needs_no_default(self):
+        class Badge(Aggregate):
+            badge_id = Auto(identifier=True, init=False, frozen=True)
+
+        assert Badge.__protean_field_meta__["badge_id"].frozen is True
 
     def test_init_false_without_frozen_keeps_its_message(self):
         with pytest.raises(IncorrectUsageError) as exc:

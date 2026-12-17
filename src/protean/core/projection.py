@@ -406,6 +406,12 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             super().__setattr__(name, value)
 
     @override
+    def __delattr__(self, name: str) -> None:
+        if name in type(self).model_fields and getattr(self, "_initialized", False):
+            refuse_frozen_assignment(self, name)
+        super().__delattr__(name)
+
+    @override
     def __eq__(self, other: object) -> bool:
         if type(other) is not type(self):
             return False

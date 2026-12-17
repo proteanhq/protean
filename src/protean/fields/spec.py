@@ -164,11 +164,13 @@ class FieldSpec:
             it.
         init: ``False`` marks a field that the class's own methods set.
         frozen: ``True`` refuses every assignment to the field after the
-            element is built, except inside an ``@apply`` handler.
+            element is built, except from an ``@apply`` handler of the
+            element's own aggregate.
 
     Raises:
         ValidationError: ``auto_now`` or ``auto_now_add`` is set on a field that is
-            not a date or datetime, both are set, or the field is also required.
+            not a date or datetime, both are set, ``auto_now`` is set with
+            ``frozen``, or the field is also required.
             ``min_value``, ``max_value``, ``greater_than`` or ``less_than`` is
             NaN or infinite, a
             ``decimal.Decimal`` or numeric string too large for a float where
@@ -255,7 +257,9 @@ class FieldSpec:
         self.less_than = less_than
         self.pattern = pattern
         self.init = init
-        self.frozen = frozen
+        # ``field()`` passes only ``frozen=True``. The legacy form takes any
+        # value, so a truthy non-bool such as ``1`` does not freeze the field.
+        self.frozen = frozen is True
         self.precision = precision
         self.scale = scale
         self.content_type = content_type
@@ -294,43 +298,7 @@ class FieldSpec:
                 stacklevel=3,
             )
 
-        if self.auto_now or self.auto_now_add:
-            if self.python_type not in (_dt.datetime, _dt.date):
-                raise ProteanValidationError(
-                    {
-                        "auto_now": [
-                            (
-                                "auto_now/auto_now_add are only supported on "
-                                "DateTime and Date fields"
-                            )
-                        ]
-                    }
-                )
-            if self.auto_now and self.auto_now_add:
-                raise ProteanValidationError(
-                    {
-                        "auto_now": [
-                            (
-                                "auto_now and auto_now_add are mutually exclusive: "
-                                "auto_now stamps on every save, auto_now_add only on "
-                                "create"
-                            )
-                        ]
-                    }
-                )
-            if self.required:
-                raise ProteanValidationError(
-                    {
-                        "auto_now": [
-                            (
-                                "auto_now/auto_now_add fields cannot be required: the "
-                                "value is stamped at save time, so the field must be "
-                                "optional (drop required=True)"
-                            )
-                        ]
-                    }
-                )
-
+        _check_auto_now(self)
         _check_new_rules(self)
         _check_bounds(self)
 
@@ -492,6 +460,63 @@ def _callable_name(fn: Callable[..., Any]) -> str:
 
 
 _BOUND_NAMES = ("min_value", "max_value", "greater_than", "less_than")
+
+
+def _check_auto_now(spec: FieldSpec) -> None:
+    """Raise when ``auto_now`` or ``auto_now_add`` is set on a field that cannot take it.
+
+    Raises:
+        ValidationError: The field is not a date or datetime, ``auto_now`` is
+            set with ``frozen`` or with ``auto_now_add``, or the field is required.
+    """
+    if spec.auto_now or spec.auto_now_add:
+        if spec.python_type not in (_dt.datetime, _dt.date):
+            raise ProteanValidationError(
+                {
+                    "auto_now": [
+                        (
+                            "auto_now/auto_now_add are only supported on "
+                            "DateTime and Date fields"
+                        )
+                    ]
+                }
+            )
+        if spec.auto_now and spec.frozen:
+            raise ProteanValidationError(
+                {
+                    "auto_now": [
+                        (
+                            "auto_now and frozen cannot be combined: auto_now "
+                            "changes the value on every save, and a frozen "
+                            "field never changes after it is built"
+                        )
+                    ]
+                }
+            )
+        if spec.auto_now and spec.auto_now_add:
+            raise ProteanValidationError(
+                {
+                    "auto_now": [
+                        (
+                            "auto_now and auto_now_add are mutually exclusive: "
+                            "auto_now stamps on every save, auto_now_add only on "
+                            "create"
+                        )
+                    ]
+                }
+            )
+        if spec.required:
+            raise ProteanValidationError(
+                {
+                    "auto_now": [
+                        (
+                            "auto_now/auto_now_add fields cannot be required: the "
+                            "value is stamped at save time, so the field must be "
+                            "optional (drop required=True)"
+                        )
+                    ]
+                }
+            )
 
 
 def _check_new_rules(spec: FieldSpec) -> None:
@@ -1180,11 +1205,13 @@ def field(
         init: ``False`` marks a field that the class's own methods set. Such
             a field needs a ``default``, a ``default_factory`` or an
             annotation that accepts ``None``, which then gives a new instance
-            ``None``.
+            ``None``. A frozen ``init=False`` field needs a ``default`` or a
+            ``default_factory``, see ``frozen``.
         frozen: ``True`` refuses every assignment to the field after the
             element is built, the value it already holds included, with a
             ``ValidationError`` keyed by the field name. The constructor, a
-            repository load and an ``@apply`` handler set the field.
+            repository load and an ``@apply`` handler of the element's own
+            aggregate set the field.
         transitions: For an Enum field: a map from each state to the states it
             may change to, each named as a member of the Enum. An assignment
             the map does not allow raises ``ValidationError``. A state that is
@@ -1212,9 +1239,9 @@ def field(
             a member of that Enum. ``transitions`` is set on a value object, a
             command, an event or a query. ``init`` is ``False`` and the field
             has no ``default``, no ``default_factory`` and no ``| None``.
-            ``frozen`` is set on a value object, a command, an event or a
-            query. ``frozen`` is ``True``, ``init`` is ``False`` and the field
-            has no ``default`` and no ``default_factory``.
+            ``frozen=True`` is set on a value object, a command, an event or
+            a query. ``frozen`` is ``True``, ``init`` is ``False`` and the
+            field has no ``default`` and no ``default_factory``.
         ValidationError: When the class is created: a value bound is NaN,
             infinite or too large for the IR to write.
     """
@@ -2314,16 +2341,18 @@ def _skip_type_check(
 def _check_frozen_init_false(owner: str, name: str, spec: FieldSpec) -> None:
     """Raise when a frozen ``init=False`` field has no value to start with.
 
-    ``| None`` alone gives no value here, because the field would hold ``None``
-    and refuse every assignment.
+    An ``| None`` annotation alone does not count as a default here. An
+    explicit ``default=None`` does, and so does a generated ``Auto`` value.
 
     Raises:
         IncorrectUsageError: ``spec.frozen`` is ``True``, ``spec.init`` is
-            ``False``, and the field has no default and no default factory.
+            ``False``, the field is not generated, and it has no default and
+            no default factory.
     """
     if (
         spec.frozen
         and not spec.init
+        and spec.field_kind != "auto"
         and spec.default is _UNSET
         and spec.default_factory is None
         and not spec._none_default

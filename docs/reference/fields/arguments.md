@@ -363,7 +363,8 @@ A field with `init=False` and an annotation that accepts `None` is optional,
 so it starts as `None` when it has no default.
 
 A field with `init=False` needs a `default`, a `default_factory` or `| None`.
-When a field has none of them, Protean raises `IncorrectUsageError` at class
+A frozen field with `init=False` follows the stricter rule in
+[`frozen`](#frozen). When a field has none of them, Protean raises `IncorrectUsageError` at class
 creation, and the message names the field and its class. A subclass inherits
 the flag with the field.
 
@@ -385,17 +386,35 @@ The check runs before the identifier check, a `transitions` check, Pydantic
 validation and the invariants.
 
 An aggregate, an entity, a projection and a process manager refuse the write.
-On an event-sourced aggregate, an `@apply` handler sets a frozen field on the
-aggregate or on a child entity, on the live path and in replay. A command
-method that assigns the field outside a handler gets the same
-`ValidationError`. A process manager takes a frozen field's value from its
-constructor, its default or its stored state, and a handler write raises.
+They refuse `del` on the field with the same `ValidationError`. The check
+covers assignment only. A change made in place, such as `tags.append(...)` on
+a frozen `list` field, passes.
+
+On an event-sourced aggregate, an `@apply` handler of that aggregate sets a
+frozen field on the aggregate or on its child entities, on the live path and
+in replay. The handler can also set the field on a child it has built and not
+yet added. A command method that assigns the field outside a handler gets the
+same `ValidationError`. A handler write to a frozen field of another
+aggregate, a projection or a process manager raises too.
+
+A save sets a frozen field that the save owns. An `auto_now_add` field gets
+its stamp on the first save, and an `Auto(increment=True)` field gets the
+value the store generates. `auto_now=True` with `frozen=True` raises
+`ValidationError` at class creation, because `auto_now` changes the value on
+every save.
+
+Protean builds a process manager from its start event and rebuilds it from
+its stored transitions. The build sets a frozen field to its default and the
+identifier field to the correlation value. A rebuild sets the stored values.
+Every handler write to a frozen field raises, so a frozen field with no
+default holds `None` unless it is the identifier field.
 
 A value object, a command, an event and a query never change after they are
 built. Each raises `IncorrectUsageError` at class creation when a field
 declares `frozen=True`. A field with `frozen=True` and `init=False` needs a
 `default` or a `default_factory`. Protean raises `IncorrectUsageError` at
 class creation when it has neither, also when the annotation accepts `None`.
+An `Auto` field generates its value, so it needs neither.
 
 ## Rule keywords on `field()`
 

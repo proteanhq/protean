@@ -1,5 +1,7 @@
 """A projection refuses an assignment to a frozen field after construction."""
 
+from enum import Enum
+
 import pytest
 
 from protean import Projection
@@ -9,11 +11,20 @@ from protean.fields import String, field
 FROZEN = ["is frozen and cannot be changed"]
 
 
+class Tier(Enum):
+    BASIC = "BASIC"
+    GOLD = "GOLD"
+    CLOSED = "CLOSED"
+
+
 class CustomerSummary(Projection):
     customer_id: str = field(identifier=True, frozen=True)
     channel: str = field(frozen=True)
     region = String(max_length=10, frozen=True)
     name: str | None = field(default=None)
+    tier: Tier = field(
+        default=Tier.BASIC, transitions={Tier.BASIC: [Tier.GOLD]}, frozen=True
+    )
 
 
 class OrderSummary(Projection):
@@ -53,6 +64,22 @@ def test_frozen_runs_before_the_identifier_check(summary):
         summary.customer_id = "2"
 
     assert exc.value.messages == {"customer_id": FROZEN}
+
+
+def test_frozen_runs_before_the_transition_check(summary):
+    with pytest.raises(ValidationError) as exc:
+        summary.tier = Tier.CLOSED
+
+    assert exc.value.messages == {"tier": FROZEN}
+    assert summary.tier == Tier.BASIC
+
+
+def test_delete_raises_and_keeps_the_value(summary):
+    with pytest.raises(ValidationError) as exc:
+        del summary.channel
+
+    assert exc.value.messages == {"channel": FROZEN}
+    assert summary.channel == "web"
 
 
 def test_identifier_without_frozen_keeps_its_own_refusal():

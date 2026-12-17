@@ -1,5 +1,7 @@
 """A process manager refuses a frozen-field write after its build."""
 
+from datetime import date
+from enum import Enum
 from uuid import uuid4
 
 import pytest
@@ -28,10 +30,31 @@ class OrderRerouted(Event, part_of=Order):
     order_id: Identifier()
 
 
+class OrderCancelled(Event, part_of=Order):
+    order_id: Identifier()
+
+
+class Stage(Enum):
+    NEW = "NEW"
+    SHIPPED = "SHIPPED"
+    CANCELLED = "CANCELLED"
+
+
+OPENED_ON = date(2026, 3, 14)
+
+
+def opened_on() -> date:
+    return OPENED_ON
+
+
 class FulfillmentPM(ProcessManager, stream_categories=["test::order"]):
     order_id: Identifier()
     channel: str = field(default="web", frozen=True)
     note: str | None = field(default=None)
+    opened: date = field(default_factory=opened_on, frozen=True)
+    stage: Stage = field(
+        default=Stage.NEW, transitions={Stage.NEW: [Stage.SHIPPED]}, frozen=True
+    )
 
     @handle(OrderStarted, start=True, correlate="order_id")
     def on_started(self, event: OrderStarted) -> None:
@@ -45,10 +68,21 @@ class FulfillmentPM(ProcessManager, stream_categories=["test::order"]):
     def on_rerouted(self, event: OrderRerouted) -> None:
         self.channel = "store"
 
+    @handle(OrderCancelled, correlate="order_id")
+    def on_cancelled(self, event: OrderCancelled) -> None:
+        self.stage = Stage.CANCELLED
+
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    for element in (Order, OrderStarted, OrderPlaced, OrderRerouted, FulfillmentPM):
+    for element in (
+        Order,
+        OrderStarted,
+        OrderPlaced,
+        OrderRerouted,
+        OrderCancelled,
+        FulfillmentPM,
+    ):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -92,11 +126,35 @@ def test_rebuild_from_transition_events_holds_the_stored_value():
     assert pm is not None
     assert pm.channel == "web"
     assert pm.note == "placed"
+    # The stored state is JSON, so only the rebuild's write turns the stored
+    # string back into a ``date``.
+    assert type(pm.opened) is date
+    assert pm.opened == OPENED_ON
 
     with pytest.raises(ValidationError) as exc:
         pm.channel = "store"
 
     assert exc.value.messages == {"channel": FROZEN}
+
+
+def test_frozen_runs_before_the_transition_check():
+    order_id = str(uuid4())
+    FulfillmentPM._handle(OrderStarted(order_id=order_id))
+
+    with pytest.raises(ValidationError) as exc:
+        FulfillmentPM._handle(OrderCancelled(order_id=order_id))
+
+    assert exc.value.messages == {"stage": FROZEN}
+
+
+def test_delete_raises_and_keeps_the_value():
+    pm = FulfillmentPM(order_id="1", channel="api")
+
+    with pytest.raises(ValidationError) as exc:
+        del pm.channel
+
+    assert exc.value.messages == {"channel": FROZEN}
+    assert pm.channel == "api"
 
 
 def test_constructor_build_refuses_a_write():
